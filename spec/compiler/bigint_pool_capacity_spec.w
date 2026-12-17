@@ -81,6 +81,29 @@ fn check_alternating_reuse() i64
   ccall_nobox("w_rt_bigint_release_thread_tls")
   1
 
+# A shared word stays live until the final release. Alternate general
+# and typed drops, then take both the hot slot and its displaced spare.
+fn check_word_pair() i64
+  ccall_nobox("w_rt_bigint_release_thread_tls")
+  a = ccall_nobox("w_rt_bigint_from_u64", -1) ## i64
+  b = ccall_nobox("w_rt_bigint_from_u64", -2) ## i64
+  ccall_nobox("w_bigint_mark_shared_extern", a)
+  ccall_nobox("w_value_free", a)
+  ccall_nobox("w_bigint_release_extern", b)
+  c = ccall_nobox("w_rt_bigint_from_u64", -3) ## i64
+  if c != b || a == c
+    return 0
+  ccall_nobox("w_bigint_release_extern", a)
+  ccall_nobox("w_value_free", c)
+  hot = ccall_nobox("w_rt_bigint_from_u64", -4) ## i64
+  spare = ccall_nobox("w_rt_bigint_from_u64", -5) ## i64
+  if hot != c || spare != a
+    return 0
+  ccall_nobox("w_value_free", hot)
+  ccall_nobox("w_value_free", spare)
+  ccall_nobox("w_rt_bigint_release_thread_tls")
+  1
+
 # Fill the hot slot and all eight spare entries. Leave the first
 # result live while draining the spares, then check the next miss.
 fn check_word_batch() i64
@@ -113,6 +136,10 @@ fn check_word_batch() i64
   ccall_nobox("w_value_free", extra)
   ccall_nobox("w_rt_bigint_release_thread_tls")
   1
+
+if check_word_pair() != 1
+  << "FAIL BigInt two live words"
+  exit 1
 
 if check_word_batch() != 1
   << "FAIL BigInt one-word spare reuse"

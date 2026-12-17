@@ -511,13 +511,13 @@ use ./par
       # across inline assembly. An unrelated asm block need not force
       # all of the function's short-lived GPR values onto the stack.
       if fast_map != nil
-        fast_regs = [R_X13, R_X14, R_X15, R_X8]
+        fast_regs = [R_X13, R_X14, R_X15, R_X8, R_X7, R_X6, R_X5, R_X4]
         fkeys = fast_map.keys()
         fki = 0
         while fki < fkeys.size()
           foff = fkeys[fki]
           fidx = fast_map[foff]
-          @slot_reg_g[foff] = fast_regs[fidx] if fidx >= 0 && fidx < 4
+          @slot_reg_g[foff] = fast_regs[fidx] if fidx >= 0 && fidx < fast_regs.size()
           fki += 1
 
       cs_g_pool = @fn_ir.uses_ic ? [R_X19, R_X20, R_X21, R_X22, R_X23, R_X24, R_X25, R_X26, R_X27] : [R_X19, R_X20, R_X21, R_X22, R_X23, R_X24, R_X25, R_X26, R_X27, R_X28]
@@ -1678,18 +1678,44 @@ use ./par
             pending = nil
     nil
 
+  -> forwards_return?(block, value)
+    # Inlining can leave several scalar joins in front of the return.
+    # Visit only short chains of unconditional, side-effect-free edges.
+    depth = 0
+    while block.insts.size() == 1
+      term = block.insts[0]
+      if term.op == :ret
+        return term.k0 == LLOP_VAL && term.v0 == value
+      return false if term.op != :br || depth >= 4
+      pred = block.id
+      block = @fn_ir.blocks[term.v0]
+      depth += 1
+      next if block.phis.size() == 0
+      return false if block.phis.size() != 1
+      phi = block.phis[0]
+      j = 0
+      while j < phi.extra.size() && phi.extra[j][0] != pred
+        j += 1
+      return false if j == phi.extra.size() || phi.extra[j][1] != LLOP_VAL || phi.extra[j][2] != value
+      value = phi.dst
+    false
+
   # A shared scalar return needs no copy through the PHI's home.
-  # Forward its incoming value to the ABI register on a jumping edge.
-  -> try_phi_return?(pred, succ)
+  # Conditional edges may also share a single zero result at the epilogue.
+  -> try_phi_return?(pred, succ, edge = nil, zeros = nil)
     return false if succ.phis.size() != 1 || succ.insts.size() != 1
-    ret = succ.insts[0]
     ph = succ.phis[0]
-    return false if ret.op != :ret || ret.k0 != LLOP_VAL || ret.v0 != ph.dst
     return false if ph.ty != LLTY_I64 && ph.ty != LLTY_PTR
+    return false if !forwards_return?(succ, ph.dst)
     j = 0
     while j < ph.extra.size()
       arg = ph.extra[j]
       if arg[0] == pred
+        if edge != nil
+          if arg[1] == LLOP_IMM && arg[2] == 0
+            zeros.push(edge)
+            return true
+          @a.bind(edge)
         load_op64(R_X0, arg[1], arg[2], ph.ty)
         emit_return()
         return true
@@ -1803,13 +1829,23 @@ use ./par
     nil
 
   -> emit_phi_edge_thunks
+    return nil if @edge_list.size() == 0
+    zeros = []
     ei = 0
     while ei < @edge_list.size()
       edge = @edge_list[ei]
-      @a.bind(edge[2])
-      emit_phi_moves_for_edge(edge[0], edge[1])
-      @a.b(@blk_labels[edge[1]])
+      if !@do_peephole || !try_phi_return?(edge[0], @fn_ir.blocks[edge[1]], edge[2], zeros)
+        @a.bind(edge[2])
+        emit_phi_moves_for_edge(edge[0], edge[1])
+        @a.b(@blk_labels[edge[1]])
       ei += 1
+    if zeros.size() > 0
+      ei = 0
+      while ei < zeros.size()
+        @a.bind(zeros[ei])
+        ei += 1
+      @a.mov_imm64(R_X0, 0)
+      @a.ret() if @omit_frame
     nil
 
   -> emit_prologue
@@ -3219,18 +3255,25 @@ use ./par
           r0 = reg_op64(R_X9, ins.k0, ins.v0, ty)
           or_imm_ok = false
           or_imm_v = 0
-          if w_and == 48 && ii < n && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1 && insts[ii].op == :or && (insts[ii].ty == LLTY_I64 || insts[ii].ty == LLTY_PTR)
+          if w_and <= 48 && ii < n && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1 && insts[ii].op == :or && (insts[ii].ty == LLTY_I64 || insts[ii].ty == LLTY_PTR)
             if insts[ii].k0 == LLOP_VAL && insts[ii].v0 == ins.dst && insts[ii].k1 == LLOP_IMM && (insts[ii].v1 & 0xFFFFFFFFFFFF) == 0
               or_imm_ok = true; or_imm_v = insts[ii].v1
             elsif insts[ii].k1 == LLOP_VAL && insts[ii].v1 == ins.dst && insts[ii].k0 == LLOP_IMM && (insts[ii].v0 & 0xFFFFFFFFFFFF) == 0
               or_imm_ok = true; or_imm_v = insts[ii].v0
           if or_imm_ok
-            # 2-instruction NaN-box Fixnum/pointer tagging (`ubfx + movk lsl #48`)!
+            # Preserve the zero gap between the payload and the high
+            # halfword. When the source survives, form the tag in parallel
+            # with the payload and insert only its low bits.
             or_ins = insts[ii]
             ii += 1
             rd = dst_reg64(or_ins.dst, R_X9)
-            a.ubfx_x(rd, r0, 0, 48)
-            a.movk_x(rd, (or_imm_v >> 48) & 0xFFFF, 3)
+            tag = (or_imm_v >> 48) & 0xFFFF
+            if rd != r0 && w_and < 48
+              a.movz_x(rd, tag, 3)
+              a.bfxil_x(rd, r0, 0, w_and)
+            else
+              a.ubfx_x(rd, r0, 0, w_and)
+              a.movk_x(rd, tag, 3)
             commit_dst64(or_ins.dst, rd)
           else
             rd = dst_reg64(ins.dst, R_X9)

@@ -1030,7 +1030,10 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
   # Does this instruction clobber the caller-saved scratch registers a call-free temporary may live in?
   -> clobbers_scratch_regs?
     op = @op
-    return true if op == :call || op == :call_asm || op == :frem || op == :intrinsic || op == :atomicrmw || op == :cmpxchg || op == :fence
+    # AArch64 lowers scalar bit counts directly, without any helper call.
+    if op == :intrinsic
+      return !(@pred == "cttz.i64" || @pred == "ctlz.i64" || @pred == "cttz.i32" || @pred == "ctlz.i32" || @pred == "cttz.i8")
+    return true if op == :call || op == :call_asm || op == :frem || op == :atomicrmw || op == :cmpxchg || op == :fence
     ty = @ty
     ty == LLTY_I128 || ty == LLTY_V2I64 || ty == LLTY_OV64 || ty == LLTY_HFA2D || ty == LLTY_HFA4D
 
@@ -4154,7 +4157,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   cur_off = ((fn_ir.alloca_bytes + 15) / 16) * 16
   slot_is_fp = {}     # byte_offset -> bool (`true` = f64/f32 scalar, `false` = 64-bit GPR scalar; nil = 16-byte wide)
   slot_uses = {}      # byte_offset -> loop-weighted score (1 + w_uses)
-  fast_slots = {}     # byte_offset -> 0..3 caller-saved temporary (x13..x15, x8 on ARM64)
+  fast_slots = {}     # byte_offset -> caller-saved temporary index on ARM64
 
   # 1. Assign pinned slots with exact SSA live-block disjointness coalescing (sequential loops share x19..x28!)
   # Live-block sets are bitsets, 32 blocks per word.
@@ -4268,9 +4271,10 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     vi += 1
 
   # 2. Intra-block linear-scan reuse:
-  #    - Call-free 8-byte GPR temps get up to four caller-saved registers (x13..x15, x8 on A64).
+  #    - Call-free 8-byte GPR temps get x13..x15 and x8, then unused argument registers.
   #    - Temps crossing calls/i128/asm use callee-saved candidate `pool_slots_g` / `pool_slots_f`.
   fast_pool_g = []
+  arg_pool = []
   pool_slots_g = []
   pool_slots_f = []
   # A value live over a call must not disqualify an unrelated hot
@@ -4311,6 +4315,8 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
       c_pref[ii + 1] = c_pref[ii] + (insts[ii].clobbers_scratch_regs?() ? 1 : 0)
       ii += 1
 
+    free_arg = nil
+    arg_base = 0
     free_fg = []
     pi = fast_pool_g.size() - 1
     while pi >= 0
@@ -4383,8 +4389,8 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
           def_clob = c_pref[ii + 1] > c_pref[ii] && insts[ii].op != :call
           mid_clob = (lu > ii + 1) ? (c_pref[lu] > c_pref[ii + 1]) : false
           end_clob = (lu > ii && lu < n_in) ? insts[lu].clobbers_operand_regs?() : false
-          use_fast = !def_clob && !mid_clob && !end_clob && (free_fg.size() > 0 || fast_pool_g.size() < 4)
-          if use_fast
+          call_free = !def_clob && !mid_clob && !end_clob
+          if call_free && (free_fg.size() > 0 || fast_pool_g.size() < 4)
             sl = 0
             if free_fg.size() > 0
               sl = free_fg.pop()
@@ -4397,6 +4403,22 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
               slot_is_fp[sl] = false
               slot_uses[sl] = 0
             free_pool = free_fg
+          elsif call_free && lu > ii && c_pref[lu + 1] == c_pref[lu] && (arg_base < 4 || free_arg.size() > 0)
+            # Calls stage arguments in x0..x7 before consuming every source.
+            # Use x4..x7 only when even the final use is free of clobbers.
+            free_arg = [] if free_arg == nil
+            if free_arg.size() > 0
+              sl = free_arg.pop()
+            else
+              if arg_base == arg_pool.size()
+                arg_pool.push(cur_off)
+                fast_slots[cur_off] = 4 + arg_base
+                slot_is_fp[cur_off] = false
+                slot_uses[cur_off] = 0
+                cur_off += 8
+              sl = arg_pool[arg_base]
+              arg_base += 1
+            free_pool = free_arg
           else
             sl = 0
             if free_g.size() > 0

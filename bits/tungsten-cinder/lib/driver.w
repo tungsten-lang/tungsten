@@ -791,7 +791,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
 
 # Direct Pure-Tungsten Mach-O 64 `MH_EXECUTE` Linker + In-Process SHA-256 Code Signer!
 # Returns `:ok`, `:fallback` (when an input `.o`/`.a` contains unsupported exotic relocations), or `:err`.
--> cinder_direct_link_macho_buf(obj_label, obj_bb, out_path, rt_archive, companions, needs, extra_link_args = "", min_os = "")
+-> cinder_direct_link_macho_buf(obj_label, obj_bb, out_path, rt_archive, companions, needs, extra_link_args = "", min_os = "", rt_buf = nil)
   lnk = MachO64ExecLinker.new()
   lnk.sdk_ver_u32 = cinder_macho_version_u32(min_os) if min_os != ""
   return :fallback if !lnk.add_obj_buf(obj_label, obj_bb)
@@ -800,7 +800,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
     return :fallback if !lnk.add_obj_file(companions[ci])
     ci += 1
   if rt_archive != nil && rt_archive != ""
-    return :fallback if !lnk.add_archive_file(rt_archive)
+    return :fallback if !lnk.add_archive_file(rt_archive, rt_buf)
   return :fallback if !lnk.apply_link_options(needs, extra_link_args)
   lnk.link_to_file(out_path) ? :ok : :err
 
@@ -978,11 +978,13 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
 
 # The final LTO object depends on all IR inputs in merge order. Native
 # libraries, companion objects and linker options are applied afterwards.
-# Reuse only large release modules. Standalone -c and pass timing always
-# compile, and TUNGSTEN_SHARD_CACHE=0 bypasses both reads and writes.
--> cinder_module_object_path(root, modules, tgt, cfg)
+# Even a small caller can expand into several inlined runtime bodies.
+# Standalone -c and pass timing always compile. TUNGSTEN_SHARD_CACHE=0
+# bypasses both reads and writes.
+-> cinder_module_object_path(root, modules, tgt, cfg, has_imports)
   return "" if !cfg.lto_enabled?() || cfg.debug || cfg.print_passes || cfg.opt_level < 2
-  return "" if cinder_blen(modules[0]) < 262144 || env("TUNGSTEN_SHARD_CACHE") == "0"
+  return "" if env("TUNGSTEN_SHARD_CACHE") == "0"
+  return "" if !has_imports && cinder_blen(modules[0]) < 262144
   backend = cinder_backend_digest(root)
   return "" if backend == "missing" || backend == "no-cn"
   cpu = cfg.cpu()
@@ -1137,9 +1139,10 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
   prof = env("CINDER_PROFILE") == "1"
   t_lto0 = clock
   compact_calls = false
+  imports = nil
   if cfg.lto_enabled?() && pt[0] == "arm64" && pt[1] == "macos"
     imports = cinder_native_runtime_imports(src, root, target_triple, cfg)
-    lto_mods.push(imports) if imports != nil
+    lto_mods.push(imports[0]) if imports != nil
   if cfg.lto_enabled?() && cinder_ll_needs_rt_hot_lto?(src)
     rt_env_ov = env("TUNGSTEN_RUNTIME_ARCHIVE")
     use_native_ic = (rt_env_ov != nil && rt_env_ov != "") || file?(root + "/core/runtime/program_slice.w")
@@ -1156,7 +1159,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
   keep_obj = env("CINDER_KEEP_OBJ") == "1"
   obj_path = out_path + ".cinder.o"
 
-  cache_path = cinder_module_object_path(root, lto_mods, tgt, cfg)
+  cache_path = cinder_module_object_path(root, lto_mods, tgt, cfg, imports != nil)
   cached = cache_path != "" ? cinder_read_module_object(cache_path) : nil
   if cached == nil && (cfg.lto_enabled?() || lto_mods.size() > 1)
     eff_src = cinder_lto_merge_modules(lto_mods, cfg.lto_enabled?(), cfg)
@@ -1190,15 +1193,23 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
   ok_ld = false
   used_direct = false
 
+  # Import lookup already resolved the archive for this target and configuration.
+  resolved_rt = uses_rt ? nil : ["", []]
+  if imports != nil && uses_rt
+    needs[:native_w_rt] = true
+    resolved_rt = [imports[1], []]
   if try_direct
-    rt_pair_d = uses_rt ? cinder_find_runtime_objects(root, needs, target_triple, is_mac && !is_x64, cfg) : ["", []]
+    rt_pair_d = resolved_rt != nil ? resolved_rt : cinder_find_runtime_objects(root, needs, target_triple, is_mac && !is_x64, cfg)
     t_rt_d = clock
     d_res = :err
     if rt_pair_d != nil
       rt_a = rt_pair_d[0]
       comps = rt_pair_d[1]
       if is_mac && !is_x64
-        d_res = cinder_direct_link_macho_buf(label_for_err, bb_o, out_path, rt_a, comps, needs, extra_native_args, cinder_macos_min_version(cfg))
+        # The import reader has already loaded this archive. Preserve the
+        # exact bytes through the direct link, without a second file read.
+        rt_buf = imports != nil && imports[1] == rt_a ? imports[2] : nil
+        d_res = cinder_direct_link_macho_buf(label_for_err, bb_o, out_path, rt_a, comps, needs, extra_native_args, cinder_macos_min_version(cfg), rt_buf)
       else
         elf_mach = is_x64 ? ELF_EM_X86_64 : ELF_EM_AARCH64
         d_res = cinder_direct_link_elf_buf(elf_mach, label_for_err, bb_o, out_path, rt_a, comps, needs, extra_native_args)
@@ -1219,7 +1230,7 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
     if !bb_o.write_file(obj_path)
       ccall("w_eputs", "cinder: failed to write " + obj_path)
       return false
-    rt_pair = uses_rt ? cinder_find_runtime_objects(root, needs, target_triple, nil, cfg) : ["", []]
+    rt_pair = resolved_rt != nil ? resolved_rt : cinder_find_runtime_objects(root, needs, target_triple, nil, cfg)
     t_rt = clock
     ok_ld = cinder_system_link(obj_path, out_path, rt_pair, needs, extra_native_args, cfg)
     cinder_fast_unlink(obj_path) if ok_ld && !keep_obj
@@ -1248,8 +1259,9 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
   return nil if !cinder_needs_runtime_imports?(src)
   archive = cinder_ensure_native_w_runtime_archive(root, target_triple, cfg)
   return nil if archive == ""
-  imports = cinder_extract_lto_from_archive(archive, true)
-  imports != nil && imports[0].size() == 1 ? imports[0][0] : nil
+  bb = cinder_read_raw_file_buf(archive)
+  imports = cinder_extract_lto_members(bb, true)
+  imports != nil && imports[0].size() == 1 ? [imports[0][0], archive, bb] : nil
 
 # Build (once, content-addressed) and return a cached Fat-LTO `.o` (`cinder-rt-lto-v1-<hash>.o` in `<store>/compile/`)
 # containing the hot BigInt allocator/release/finisher inlineable boundaries!

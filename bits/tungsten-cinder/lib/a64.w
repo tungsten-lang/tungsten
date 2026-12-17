@@ -612,6 +612,11 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
     imms = (lsb + width - 1) & 31
     emit(0x53000000 | ((lsb & 31) << 16) | (imms << 10) | (rn << 5) | rd)
 
+  # BFXIL Xd, Xn, #lsb, #width
+  -> bfxil_x(rd, rn, lsb, width)
+    imms = (lsb + width - 1) & 63
+    emit(0xB3400000 | ((lsb & 63) << 16) | (imms << 10) | (rn << 5) | rd)
+
   # EXTR Xd, Xn, Xm, #lsb
   -> extr_x(rd, rn, rm, lsb)
     emit(0x93C00000 | (rm << 16) | ((lsb & 63) << 10) | (rn << 5) | rd)

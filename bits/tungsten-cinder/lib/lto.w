@@ -134,7 +134,9 @@ CINDER_RT_IMPORTS = "; cinder runtime imports v1\n"
 # A runtime import payload only describes part of its member. Ordinary
 # archive inputs must still link the complete native member.
 -> cinder_extract_lto_from_archive(ar_path, imports_only = false)
-  bb = cinder_read_raw_file_buf(ar_path)
+  cinder_extract_lto_members(cinder_read_raw_file_buf(ar_path), imports_only)
+
+-> cinder_extract_lto_members(bb, imports_only)
   return nil if bb == nil || bb.len < 8
   return nil if bb.slice_ascii(0, 8) != "!<arch>\n"
 

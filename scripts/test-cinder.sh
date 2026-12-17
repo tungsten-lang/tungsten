@@ -137,6 +137,30 @@ check_lto_cache() (
   expected=7 compile_one
   expect_miss
 
+  # A small module qualifies only when it imports native runtime bodies.
+  if [[ $(uname -sm) == "Darwin arm64" ]]; then
+    cat > "$work/cache.ll" <<'IR'
+declare i64 @w_rt_bigint_from_u64(i64)
+declare void @w_value_free(i64)
+define i32 @main() {
+entry:
+  %word = call i64 @w_rt_bigint_from_u64(i64 -1)
+  call void @w_value_free(i64 %word)
+  ret i32 0
+}
+IR
+    compile_one --fast -mcpu=native
+    expect_miss
+    compile_one --fast -mcpu=native
+    grep -q 'reused LTO object' "$work/profile"
+    TUNGSTEN_SHARD_CACHE=0 compile_one --fast -mcpu=native
+    expect_miss
+    printf '%s\n' 'define i32 @main() {' 'entry:' '  ret i32 0' '}' > "$work/cache.ll"
+    compile_one
+    compile_one
+    expect_miss
+  fi
+
   # A native-only input participates in each link, even on a cache hit.
   write_main '  %v = call i32 @provided()
   ret i32 %v' 'declare i32 @provided()'

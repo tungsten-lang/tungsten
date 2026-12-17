@@ -110,8 +110,9 @@ of both executables and any reference file used.
 ### Object reuse
 
 For non-debug LTO executable builds at `-O2` or higher, Cinder can reuse the
-merged object when the main IR module is at least 256 KiB. The key includes
-the ordered IR inputs, backend, target, CPU features and optimizer settings.
+merged object when the main IR module is at least 256 KiB or the link imports
+native runtime bodies. The key includes the ordered IR inputs (including any
+imported bodies), backend, target, CPU features and optimizer settings.
 Changing any input IR recompiles the module. Native objects and libraries
 participate in every link. A damaged entry is rebuilt. Standalone `-c` and
 `--print-passes` always compile. Set `TUNGSTEN_SHARD_CACHE=0` to bypass object

@@ -393,6 +393,44 @@ MACHO_SHA256_FN_PTR = i64[3]
 
 # ---- 2. Mach-O 64 `MH_OBJECT` & BSD `.a` Static Archive Parser ----
 
+# Cinder writes Mach-O relocations in descending address order. Adjacent
+# records usually belong to the same function or its neighbor. Search
+# just the remaining range on a jump, including unsorted third-party input.
+-> macho_index_relocs(base, nrel, starts, owners, heads, links) (i64 i64 i64[] i32[] i32[] i32[]) i64
+  last = starts.size() - 1
+  owner = last
+  i = 0
+  while i < nrel
+    addr = cinder_load32(base, i << 3)
+    lo = owner
+    hi = owner
+    if addr < starts[owner]
+      hi = owner - 1
+      lo = addr >= starts[hi] ? hi : 0
+    elsif owner < last && addr >= starts[owner + 1]
+      lo = owner + 1
+      hi = last
+    while lo < hi
+      mid = (lo + hi + 1) >> 1
+      if starts[mid] <= addr
+        lo = mid
+      else
+        hi = mid - 1
+    owner = lo
+    owners[i] = owner ## i32
+    links[i] = heads[owner]
+    heads[owner] = i ## i32
+    i += 1
+  0
+
+# Skip a run without repeated section property lookups. The two passes
+# still process every kept record in its original order, including pairs.
+-> macho_skip_dead_relocs(owners, live, i) (i32[] u8[] i64) i64
+  n = owners.size()
+  while i < n && live[owners[i] ## i64] == 0
+    i += 1
+  i
+
 + MachOObjSec
   rw :sectname, :segname, :in_addr, :size, :foff, :align_pow2
   rw :reloff, :nreloc, :flags, :out_kind, :out_off, :out_vaddr
@@ -1145,8 +1183,8 @@ MACHO_SHA256_FN_PTR = i64[3]
     return false if bb == nil
     add_obj_buf(path, bb)
 
-  -> add_archive_file(path)
-    bb = cinder_read_raw_file_buf(path)
+  -> add_archive_file(path, bb = nil)
+    bb = cinder_read_raw_file_buf(path) if bb == nil
     return false if bb == nil
     members = macho_parse_archive_buf(bb, path)
     return false if members == nil
@@ -1537,28 +1575,11 @@ MACHO_SHA256_FN_PTR = i64[3]
                 if has_prefix_anon
                   a_live[0] = 1 ## u8
 
-                # Bucket each relocation `ri` in `sec` into its owning atom via binary search
                 nrel = sec.nreloc
                 r_atom = i32[nrel]
                 r_next = i32[nrel]
                 if nrel > 0
-                  obj_raw_d = obj.bb.raw_ptr()
-                  r_base_d = obj.base_off + sec.reloff
-                  ri = 0
-                  while ri < nrel
-                    ra = cinder_load32(obj_raw_d, r_base_d + (ri << 3))
-                    lo = 0
-                    hi = n_atoms - 1
-                    while lo < hi
-                      mid = (lo + hi + 1) >> 1
-                      if a_starts[mid] <= ra
-                        lo = mid
-                      else
-                        hi = mid - 1
-                    r_atom[ri] = lo ## i32
-                    r_next[ri] = a_head[lo]
-                    a_head[lo] = ri ## i32
-                    ri += 1
+                  macho_index_relocs(obj.bb.raw_ptr() + obj.base_off + sec.reloff, nrel, a_starts, r_atom, a_head, r_next)
 
                 sec.ds_enabled    = true
                 sec.atom_starts   = a_starts
@@ -1747,7 +1768,7 @@ MACHO_SHA256_FN_PTR = i64[3]
           while ri < sec.nreloc
             if sec.ds_enabled && sec.atom_live[sec.rel_atom[ri] ## i64] == 0
               has_sub = false
-              ri += 1
+              ri = macho_skip_dead_relocs(sec.rel_atom, sec.atom_live, ri + 1)
               next
             ro = r_base + (ri << 3)
             r_addr = cinder_load32(obj_raw, ro)
@@ -2265,7 +2286,7 @@ MACHO_SHA256_FN_PTR = i64[3]
             if sec.ds_enabled && sec.atom_live[sec.rel_atom[ri] ## i64] == 0
               pending_add = 0
               has_sub = false
-              ri += 1
+              ri = macho_skip_dead_relocs(sec.rel_atom, sec.atom_live, ri + 1)
               next
             ro = r_base + (ri << 3)
             r_addr = cinder_load32(obj_raw, ro)

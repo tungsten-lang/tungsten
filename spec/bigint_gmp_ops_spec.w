@@ -136,6 +136,18 @@ while shift < 64
   check("four-word toggle [shift]", (other * q).divexact(other), q)
   shift += 1
 
+# Force a full eight-limb quotient and dividend twice as wide. Carry
+# bits from the ninth dividend limb enter the solve for every shift.
+eight = 1 << 512
+shift = 0
+while shift < 64
+  d = eight - (1 << 448) - (1 << 192) + (1 << shift)
+  q = (3 << 510) - (1 << 256) - 7
+  check("eight-word rotation [shift]", (d * q).divexact(d), q)
+  other = (1 << 511) + (1 << 384) + (1 << 129) + 3
+  check("eight-word toggle [shift]", (other * q).divexact(other), q)
+  shift += 1
+
 # At a recursive split, choose both signs of each half difference.
 # The quotient and divisor have dense upper halves so every product
 # reaches its full width. The low halves control the middle carry.

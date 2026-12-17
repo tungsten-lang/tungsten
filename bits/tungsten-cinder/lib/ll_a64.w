@@ -877,7 +877,19 @@ use ./par
   # Return branch target label for jumping from `pred_bid` -> `succ_bid` (creating a PHI copy thunk if `succ` has PHIs!)
   -> branch_target_label(pred_bid, succ_bid)
     succ = @fn_ir.blocks[succ_bid]
-    return @blk_labels[succ_bid] if succ.phis.size() == 0
+    if succ.phis.size() == 0
+      # Inlined void wrappers often end in a chain of empty exit blocks.
+      # Jump straight to the shared epilogue when no edge has work left.
+      if @do_peephole && !@omit_frame && @l_epi >= 0
+        depth = 0
+        while succ.insts.size() == 1
+          term = succ.insts[0]
+          return @l_epi if term.op == :ret_void
+          break if term.op != :br || depth >= 4
+          succ = @fn_ir.blocks[term.v0]
+          break if succ.phis.size() != 0
+          depth += 1
+      return @blk_labels[succ_bid]
     key = pred_bid.to_s() + ":" + succ_bid.to_s()
     existing = @edge_labels[key]
     return existing if existing != nil
@@ -1170,6 +1182,23 @@ use ./par
       @a.msub_x(rd, x, y, z)
     commit_dst64(add.dst, rd)
     masked ? 2 : 1
+
+  # CMP can shift its second operand. For equality we can put a
+  # register-sized constant on the left, avoiding a separate LSR.
+  -> try_shift_compare?(bid, ins, insts, ii)
+    return false if ii + 2 != insts.size() || ins.k0 != LLOP_VAL || ins.k1 != LLOP_IMM || ins.v1 < 1 || ins.v1 > 63
+    cmp = insts[ii]
+    return false if cmp.op != :icmp || cmp.ty != LLTY_I64 || (cmp.pred != :eq && cmp.pred != :ne)
+    return false if cmp.k0 != LLOP_VAL || cmp.v0 != ins.dst || cmp.k1 != LLOP_IMM || cmp.v1 < 4096
+    br = insts[ii + 1]
+    return false if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != cmp.dst
+    uses = @fn_ir.val_uses
+    return false if uses == nil || uses[ins.dst] != 1 || uses[cmp.dst] != 1
+    src = reg_op64(R_X9, ins.k0, ins.v0)
+    @a.mov_imm64(R_X10, cmp.v1)
+    @a.cmp_r(R_X10, src, ins.v1, 1)
+    emit_conditional_edge(bid, br, lla64_icmp_cc(cmp.pred))
+    true
 
   # Match two high-field tests feeding one branch, common in tagged value
   # checks. CMP can shift its second operand. CCMP combines the second
@@ -3133,6 +3162,8 @@ use ./par
           if consumed > 0
             ii += consumed
             next
+        if @do_peephole && op == :lshr && ty == LLTY_I64 && try_shift_compare?(bid, ins, insts, ii)
+          return nil
         if @do_peephole && (op == :lshr || op == :and) && ty == LLTY_I64 && try_field_branch?(bid, ins, insts, ii)
           ii += 5
           next

@@ -3786,6 +3786,206 @@ on arm64
       b 1b
     ASM
 
+  # Eight-word quotient of a sixteen-word dividend. Keep the residual
+  # in x4..x11 and the divisor in x12..x17,x19,x20. Each quotient
+  # word cancels the current low word exactly. Subtract the high and
+  # low products in separate borrow chains, dropping carries past
+  # word seven. For even divisors only the dividend needs a ninth word.
+  fn __bdiv_exact_eight(out, np, dp, inv) (i64 i64 i64 i64) i64
+    asm <<~ASM
+      stp x19, x20, [sp, #-32]!
+      stp x21, x22, [sp, #16]
+      ldp x4, x5, [x1, #0]
+      ldp x12, x13, [x2, #0]
+      ldp x6, x7, [x1, #16]
+      ldp x14, x15, [x2, #16]
+      ldp x8, x9, [x1, #32]
+      ldp x16, x17, [x2, #32]
+      ldp x10, x11, [x1, #48]
+      ldp x19, x20, [x2, #48]
+      tbz x12, #0, 2f
+    1:
+      mul x4, x4, x3
+      umulh x1, x4, x12
+      umulh x2, x4, x13
+      umulh x21, x4, x14
+      umulh x22, x4, x15
+      subs x5, x5, x1
+      sbcs x6, x6, x2
+      sbcs x7, x7, x21
+      sbcs x8, x8, x22
+      umulh x1, x4, x16
+      umulh x2, x4, x17
+      umulh x21, x4, x19
+      sbcs x9, x9, x1
+      sbcs x10, x10, x2
+      sbc x11, x11, x21
+      mul x1, x4, x13
+      mul x2, x4, x14
+      mul x21, x4, x15
+      mul x22, x4, x16
+      subs x5, x5, x1
+      sbcs x6, x6, x2
+      sbcs x7, x7, x21
+      sbcs x8, x8, x22
+      mul x1, x4, x17
+      mul x2, x4, x19
+      mul x21, x4, x20
+      sbcs x9, x9, x1
+      sbcs x10, x10, x2
+      sbc x11, x11, x21
+      mul x5, x5, x3
+      stp x4, x5, [x0, #0]
+      umulh x1, x5, x12
+      umulh x2, x5, x13
+      umulh x21, x5, x14
+      umulh x22, x5, x15
+      subs x6, x6, x1
+      sbcs x7, x7, x2
+      sbcs x8, x8, x21
+      sbcs x9, x9, x22
+      umulh x1, x5, x16
+      umulh x2, x5, x17
+      sbcs x10, x10, x1
+      sbc x11, x11, x2
+      mul x1, x5, x13
+      mul x2, x5, x14
+      mul x21, x5, x15
+      mul x22, x5, x16
+      subs x6, x6, x1
+      sbcs x7, x7, x2
+      sbcs x8, x8, x21
+      sbcs x9, x9, x22
+      mul x1, x5, x17
+      mul x2, x5, x19
+      sbcs x10, x10, x1
+      sbc x11, x11, x2
+      mul x6, x6, x3
+      umulh x1, x6, x12
+      umulh x2, x6, x13
+      umulh x21, x6, x14
+      umulh x22, x6, x15
+      subs x7, x7, x1
+      sbcs x8, x8, x2
+      sbcs x9, x9, x21
+      sbcs x10, x10, x22
+      umulh x1, x6, x16
+      sbc x11, x11, x1
+      mul x1, x6, x13
+      mul x2, x6, x14
+      mul x21, x6, x15
+      mul x22, x6, x16
+      subs x7, x7, x1
+      sbcs x8, x8, x2
+      sbcs x9, x9, x21
+      sbcs x10, x10, x22
+      mul x1, x6, x17
+      sbc x11, x11, x1
+      mul x7, x7, x3
+      stp x6, x7, [x0, #16]
+      umulh x1, x7, x12
+      umulh x2, x7, x13
+      umulh x21, x7, x14
+      umulh x22, x7, x15
+      subs x8, x8, x1
+      sbcs x9, x9, x2
+      sbcs x10, x10, x21
+      sbc x11, x11, x22
+      mul x1, x7, x13
+      mul x2, x7, x14
+      mul x21, x7, x15
+      mul x22, x7, x16
+      subs x8, x8, x1
+      sbcs x9, x9, x2
+      sbcs x10, x10, x21
+      sbc x11, x11, x22
+      mul x8, x8, x3
+      umulh x1, x8, x12
+      umulh x2, x8, x13
+      umulh x21, x8, x14
+      subs x9, x9, x1
+      sbcs x10, x10, x2
+      sbc x11, x11, x21
+      mul x1, x8, x13
+      mul x2, x8, x14
+      mul x21, x8, x15
+      subs x9, x9, x1
+      sbcs x10, x10, x2
+      sbc x11, x11, x21
+      mul x9, x9, x3
+      stp x8, x9, [x0, #32]
+      umulh x1, x9, x12
+      umulh x2, x9, x13
+      subs x10, x10, x1
+      sbc x11, x11, x2
+      mul x1, x9, x13
+      mul x2, x9, x14
+      subs x10, x10, x1
+      sbc x11, x11, x2
+      mul x10, x10, x3
+      umulh x1, x10, x12
+      msub x11, x10, x13, x11
+      sub x11, x11, x1
+      mul x11, x11, x3
+      stp x10, x11, [x0, #48]
+      mov x0, x11
+      ldp x21, x22, [sp, #16]
+      ldp x19, x20, [sp], #32
+      ret
+    2:
+      rbit x2, x12
+      clz x2, x2
+      ldr x1, [x1, #64]
+      neg x21, x2
+      lsr x4, x4, x2
+      lsl x22, x5, x21
+      orr x4, x4, x22
+      lsr x5, x5, x2
+      lsl x22, x6, x21
+      orr x5, x5, x22
+      lsr x6, x6, x2
+      lsl x22, x7, x21
+      orr x6, x6, x22
+      lsr x7, x7, x2
+      lsl x22, x8, x21
+      orr x7, x7, x22
+      lsr x8, x8, x2
+      lsl x22, x9, x21
+      orr x8, x8, x22
+      lsr x9, x9, x2
+      lsl x22, x10, x21
+      orr x9, x9, x22
+      lsr x10, x10, x2
+      lsl x22, x11, x21
+      orr x10, x10, x22
+      lsr x11, x11, x2
+      lsl x22, x1, x21
+      orr x11, x11, x22
+      lsr x12, x12, x2
+      lsl x22, x13, x21
+      orr x12, x12, x22
+      lsr x13, x13, x2
+      lsl x22, x14, x21
+      orr x13, x13, x22
+      lsr x14, x14, x2
+      lsl x22, x15, x21
+      orr x14, x14, x22
+      lsr x15, x15, x2
+      lsl x22, x16, x21
+      orr x15, x15, x22
+      lsr x16, x16, x2
+      lsl x22, x17, x21
+      orr x16, x16, x22
+      lsr x17, x17, x2
+      lsl x22, x19, x21
+      orr x17, x17, x22
+      lsr x19, x19, x2
+      lsl x22, x20, x21
+      orr x19, x19, x22
+      lsr x20, x20, x2
+      b 1b
+    ASM
+
   # Low eight words of A * B. Keep columns 0..7 in x3..x10.
   # Each row finalizes its lowest column, then folds the high halves
   # into the remaining columns. Carries above column seven drop out.
@@ -9204,6 +9404,25 @@ fn __bdiv_exact_shift(lo, hi, count) (i64 i64 i64) i64
   Tungsten.alwaysinline!
   __rt_lshr64(lo, count) | ((hi << 1) << (63 - count))
 
+on arm64
+  fn __bdiv_exact_solve8(np, dp, low) (i64 i64 i64) i64
+    Tungsten.noinline!
+    d = low
+    if (low & 1) == 0
+      d = __bdiv_exact_shift(low, raw_load_u64(dp, 8), ctz(low))
+    inv = w_rt_bn_modinv_odd(d)
+    out = w_rt_bigint_alloc_raw_hot_exact(8)
+    top = __bdiv_exact_eight((out + 16) ## i64, np, dp, inv ## i64)
+    return __bdiv_exact_finish(out, 8, top)
+
+on !arm64
+  fn __bdiv_exact_solve8(np, dp, low) (i64 i64 i64) i64
+    if (low & 1) == 0
+      return __bdiv_exact_short(np, dp, 8, ctz(low))
+    q = w_rt_bigint_alloc_raw_hot(8)
+    __bdiv_exact_wide(q + 16, np, 16, dp, 8, 8, 0)
+    __bdiv_exact_finish(q, 8, raw_load_u64(q, 72))
+
 -> __bgmp_divexact(a, b) (i64 i64) i64
   Tungsten.export!("w_bigint_divexact")
   if __bgmp_both_pos_bigints?(a, b) != 0
@@ -9280,7 +9499,9 @@ fn __bdiv_exact_shift(lo, hi, count) (i64 i64 i64) i64
           raw_store_u64(q, 24, qm)
           raw_store_u64(q, 32, qh)
           return __bdiv_exact_finish(q, 3, qh)
-        elsif (bn == 8 || bn >= 16) && (low & 1) != 0
+        elsif bn == 8 && low != 0
+          return __bdiv_exact_solve8((aa + 16) ## i64, (bb + 16) ## i64, low ## i64)
+        elsif bn >= 16 && (low & 1) != 0
           out = w_rt_bigint_alloc_raw_hot(bn)
           __bdiv_exact_wide(out + 16, aa + 16, an, bb + 16, bn, bn, 0)
           return __bdiv_exact_finish(out, bn, raw_load_u64(out, 8 + bn * 8))

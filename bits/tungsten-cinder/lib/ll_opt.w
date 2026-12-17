@@ -5184,6 +5184,64 @@ LL_IPA_SC = i64[4]
     i += 1
   false
 
+# An inlined constructor can pack a high field in each arm, only for
+# the caller to extract both fields immediately after the join. Pass
+# the masked payload and constant field separately across that edge.
+-> ll_split_field_phis(fn_ir)
+  uses = nil
+  blocks = fn_ir.blocks
+  bi = 0
+  while bi < blocks.size()
+    blk = blocks[bi]
+    bi += 1
+    next if blk.phis.size() != 1 || blk.insts.size() < 2
+    ph = blk.phis[0]
+    low = blk.insts[0]
+    next if ph.ty != LLTY_I64 || low.op != :and || low.ty != LLTY_I64 || low.k0 != LLOP_VAL || low.v0 != ph.dst || low.k1 != LLOP_IMM
+    j = 1
+    while j < blk.insts.size() && blk.insts[j].op != :lshr
+      j += 1
+    next if j == blk.insts.size()
+    high = blk.insts[j]
+    next if high.ty != LLTY_I64 || high.k0 != LLOP_VAL || high.v0 != ph.dst || high.k1 != LLOP_IMM || high.v1 <= 0 || high.v1 >= 64
+    uses = ll_count_uses(fn_ir) if uses == nil
+    next if uses[ph.dst] != 2 || ph.extra.size() < 2
+    payload = LLInst.new(:phi, low.dst, LLTY_I64)
+    field = LLInst.new(:phi, high.dst, LLTY_I64)
+    payload.extra = []
+    field.extra = []
+    i = 0
+    while i < ph.extra.size()
+      arg = ph.extra[i]
+      pred = blocks[arg[0]].insts
+      n = pred.size()
+      break if arg[1] != LLOP_VAL || n < 3 || pred[n - 1].op != :br || pred[n - 1].v0 != blk.id
+      pack = pred[n - 2]
+      mask = pred[n - 3]
+      break if pack.op != :or || pack.ty != LLTY_I64 || pack.dst != arg[2] || uses[pack.dst] != 1
+      break if mask.op != :and || mask.ty != LLTY_I64 || mask.k1 != LLOP_IMM || uses[mask.dst] != 1
+      if pack.k0 == LLOP_VAL && pack.v0 == mask.dst && pack.k1 == LLOP_IMM
+        tag = pack.v1
+      elsif pack.k1 == LLOP_VAL && pack.v1 == mask.dst && pack.k0 == LLOP_IMM
+        tag = pack.v0
+      else
+        break
+      break if (tag & low.v1) != 0 || (mask.v1 >> high.v1) != 0
+      payload.extra.push([arg[0], LLOP_VAL, mask.dst])
+      field.extra.push([arg[0], LLOP_IMM, ll_zext_ty(tag, LLTY_I64) >> high.v1])
+      i += 1
+    next if i != ph.extra.size()
+    ph.extra.each ->(arg)
+      pred = blocks[arg[0]].insts
+      jump = pred.pop()
+      pred.pop()
+      mask = pred[pred.size() - 1]
+      mask.v1 = mask.v1 & low.v1
+      pred.push(jump)
+    blk.phis = [payload, field]
+    blk.insts = blk.insts.slice(1, j - 1) + blk.insts.slice(j + 1, blk.insts.size() - j - 1)
+  nil
+
 -> ll_opt_function(fn_ir, inl_ctx, opt_cfg)
   cfg = opt_cfg != nil ? opt_cfg : CinderOptConfig.new(2)
 
@@ -5249,5 +5307,6 @@ LL_IPA_SC = i64[4]
     ll_run_pass_timed(fn_ir, cfg, "late-array-loops", ->() ll_late_array_loops(fn_ir, cfg, minfo))
   if cfg.opt_level >= 2 && cfg.pass_enabled?("peephole")
     ll_fold_memory(fn_ir)
+    ll_split_field_phis(fn_ir) if cfg.opt_level >= 3
   ll_assign_stack_slots(fn_ir, cfg.opt_level >= 2 && cfg.pass_enabled?("reg-promote"))
   fn_ir

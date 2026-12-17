@@ -73,6 +73,60 @@ use ../lib/cinder
         raise "wrong masked tag"
       i += 1
 
+# A join may pass the two fields separately only when neither field
+# overlaps the other and the packed word has no other uses.
+-> check_field_join(ir, split)
+  info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+  src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+  func = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+  ll_split_field_phis(func)
+  join = func.blocks[3]
+  if join.phis.size() != (split ? 2 : 1)
+    raise "wrong decision for packed PHI"
+  if split
+    if join.phis[1].extra[0][2] != 65531 || join.phis[1].extra[1][2] != 3
+      raise "wrong unsigned high field"
+    if func.blocks[1].insts[0].v1 != 255 || func.blocks[2].insts[0].v1 != 15
+      raise "lost the narrower of the two masks"
+  elsif func.blocks[1].insts.size() != 3
+    raise "partly rewrote a rejected join"
+
+-> check_field_selection()
+  ir = <<~LLVM
+    define i64 @fields(i64 %choose, i64 %x) {
+    entry:
+      %cond = icmp eq i64 %choose, 0
+      br i1 %cond, label %first, label %second
+    first:
+      %a = and i64 %x, 65535
+      %left = or i64 %a, -1407374883553280
+      br label %join
+    second:
+      %b = and i64 %x, 15
+      %right = or i64 844424930131968, %b
+      br label %join
+    join:
+      %word = phi i64 [ %left, %first ], [ %right, %second ]
+      %lo = and i64 %word, 255
+      %hi = lshr i64 %word, 48
+      %sum = add i64 %lo, %hi
+      ret i64 %sum
+    }
+  LLVM
+  check_field_join(ir, true)
+  check_field_join(ir.gsub("844424930131968", "844424930131969"), false)
+  check_field_join(ir.gsub("%x, 15", "%x, 281474976710671"), false)
+  check_field_join(ir.gsub("ret i64 %sum", "ret i64 %word"), false)
+  x64 = cinder_compile_ll_x64(ir, CinderOptConfig.new(3))
+  if x64.build_bytes().len == 0
+    raise "empty x86-64 field selection"
+  if cinder_host_arch() == "arm64"
+    obj = cinder_compile_ll_a64(ir, true, CinderOptConfig.new(3))
+    fp = cinder_jit_emit_buf(obj.text)
+    if fp == 0 || cinder_raw_call2(fp, 0, -1) != 65786 || cinder_raw_call2(fp, 1, -1) != 18
+      raise "wrong extracted fields"
+
+check_field_selection()
 check_masked_tag()
 check_bit_count_registers()
 << "Cinder bit count register checks passed"

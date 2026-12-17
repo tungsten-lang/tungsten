@@ -72,7 +72,39 @@ use ../lib/cinder
   if cc.try_phi_return?(3, join)
     raise "forwarded a different PHI input"
 
+-> check_void_edge
+  func = LLFunc.new("drop", false, false, LLTY_VOID, [])
+  mid = LLBlock.new(1, "mid")
+  last = LLBlock.new(2, "last")
+  jump = LLInst.new(:br)
+  jump.v0 = 2
+  mid.insts = [jump]
+  ret = LLInst.new(:ret_void, -1, LLTY_VOID)
+  last.insts = [ret]
+  func.blocks = [LLBlock.new(0, "entry"), mid, last]
+  cc = LLA64FuncCompiler.new(func, nil, true, CinderOptConfig.new(3))
+  cc.blk_labels = [0, 1, 2]
+  cc.l_epi = 3
+  cc.omit_frame = false
+  if cc.branch_target_label(0, 1) != cc.l_epi
+    raise "missed empty void return chain"
+  last.insts = [LLInst.new(:store), ret]
+  if cc.branch_target_label(0, 1) != 1
+    raise "skipped a store on a return edge"
+  last.insts = [jump]
+  if cc.branch_target_label(0, 1) != 1
+    raise "redirected a cycle to the epilogue"
+  last.insts = [ret]
+  last.phis = [LLInst.new(:phi, 1, LLTY_I64)]
+  if cc.branch_target_label(0, 1) != 1
+    raise "skipped a PHI on a return edge"
+  last.phis = []
+  cc.omit_frame = true
+  if cc.branch_target_label(0, 1) != 1
+    raise "branched to an absent epilogue"
+
 check_return_edge()
+check_void_edge()
 
 # Exercise both the fallthrough and the jumping input with a real frame.
 # The volatile load keeps the optimizer from selecting the value eagerly.
@@ -92,6 +124,21 @@ read:
 }
 LLVM
 
+# The high field comparison must ignore every bit below the shift.
+FIELD_IR = <<~LLVM
+define i64 @field(i64 %x, ptr %p) {
+entry:
+  %field = lshr i64 %x, 12
+  %different = icmp ne i64 %field, 4660
+  br i1 %different, label %other, label %read
+other:
+  ret i64 7
+read:
+  %word = load volatile i64, ptr %p
+  ret i64 %word
+}
+LLVM
+
 if cinder_host_arch() == "arm64"
   obj = cinder_compile_ll_a64(EDGE_IR, true, CinderOptConfig.new(3))
   fp = cinder_jit_emit_buf(obj.text)
@@ -101,5 +148,18 @@ if cinder_host_arch() == "arm64"
   buf.put_u64_le(19)
   if cinder_raw_call2(fp, 0, buf.raw_ptr()) != 7 || cinder_raw_call2(fp, 1, buf.raw_ptr()) != 19
     raise "wrong scalar return from a shared exit"
+
+  field = cinder_compile_ll_a64(FIELD_IR, true, CinderOptConfig.new(3))
+  shifted = false
+  i = 0
+  while i < field.text.len
+    if (field.text.read_u32_le(i) & 0xFFE0FC1F) == 0xEB40301F
+      shifted = true
+    i += 4
+  if !shifted
+    raise "missed CMP with a shifted register"
+  fp = cinder_jit_emit_buf(field.text)
+  if fp == 0 || cinder_raw_call2(fp, 0x1234FFF, buf.raw_ptr()) != 19 || cinder_raw_call2(fp, 0x1235000, buf.raw_ptr()) != 7
+    raise "wrong high field branch"
 
 << "Cinder ARM64 return edge checks passed"

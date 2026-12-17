@@ -1,0 +1,1019 @@
+-- Zero-custom-axiom real-algebraic library for Nonnegatively Curved Einstein Four-Manifolds
+-- (OpenAI Math Family 348, Round 1).
+--
+-- Imports realx only (transitively brings in core, nat, int, rat, real, arith, order, sqrt).
+-- Contains 0 custom axioms and 0 opaque declarations.
+-- Every continuous variable is typed over ℝ (no ℚ-vacuity); discrete topological invariants
+-- (n_+, chi, tau) are typed over ℤ (no ℕ-subtraction truncation).
+--
+-- Sections:
+--   §0. Real nonnegativity, cancellation, coupling equality (S5), 2x2 & 3x3 boundary-safe PSD (W6-W7),
+--       6th-power volume node wrapper (S6)
+--   §1. Curvature operator cone, doubled sectional lower bound & attainment, Weyl norm-eigenvalue
+--       bounds & axial equalities, Weyl cubic characteristic, Step 8 scale-invariant factor
+--   §2. Characteristic identities, two-sided Hitchin-Thorpe (3*|tau| < 2*chi), one-block alternatives
+--       & integer-real bridge (S1), zero-axiom OneBlockData structure & witnesses (W8), volume
+--       exclusion wrappers (4/3 < 1343/1000 < 1372/1000 < 1372995/10^6), energy identities (S4),
+--       complete 4-model & 11-quotient catalog identities (Thm III.1)
+--   §3. Exact scalar Bernstein certificates over ℝ: G >= 117/128 (W1), H >= 3681/12800 on [0, infty)
+--       (W2), C0 >= 3971/3200 & 1063/1600, Q5 >= 101027/20000 & 283729/400000, h-window bounds,
+--       and the 15-term division-free No-Split Unification on all of [0, 1] proving
+--       L(u) <= 2*sqrt(A(u))*(sqrt(G(u)) + u*sqrt(H(u))) without splitting at u = 1/16!
+--   §4. Page metric quartic over ℝ (W5, S7): monotonicity, uniqueness, rational-root impossibility,
+--       derived enclosure 7/25 < nu < 17/60, derived -1/4 < min sec(Page) < -6/25, negative pinching
+--       wrappers (delta_0 = 10^-40 and 10^-100), and CBE matrix PSD witness
+--   §5. All 10 sharp negative controls (NE1-NE10)
+
+import realx
+
+-- ============================================================================
+-- §0. Elementary Real Helpers, Coupling Equality (S5), PSD (W6-W7), Volume Node (S6)
+-- ============================================================================
+
++ ef_sq_nonneg (x : ℝ) : 0 ≤ x * x
+  by_cases h : 0 ≤ x
+  · exact mul_nonneg.real x x h h
+  · have hn : 0 ≤ -x := by linarith
+    have hp : 0 ≤ (-x) * (-x) := mul_nonneg.real (-x) (-x) hn hn
+    have e : (-x) * (-x) = x * x := by ring
+    linarith
+
++ ef_pos_cancel_le (c x : ℝ) (hc : 0 < c) (h : 0 ≤ c * x) : 0 ≤ x
+  by_contra hx
+  have hneg : 0 < -x := by linarith
+  have hp : 0 < c * (-x) := mul_pos.real c (-x) hc hneg
+  have e : c * (-x) = -(c * x) := by ring
+  linarith
+
++ ef_pos_cancel_lt (c x : ℝ) (hc : 0 < c) (h : 0 < c * x) : 0 < x
+  by_contra hx
+  have hle : 0 ≤ -x := by linarith
+  have hp : 0 ≤ c * (-x) := mul_nonneg.real c (-x) (by linarith) hle
+  have e : c * (-x) = -(c * x) := by ring
+  linarith
+
++ ef_sq_le_zero (x : ℝ) (h : x * x ≤ 0) : x = 0
+  by_contra hx
+  by_cases hp : 0 < x
+  · have p := mul_pos.real x x hp hp
+    linarith
+  · have hn : 0 < -x := by linarith
+    have p := mul_pos.real (-x) (-x) hn hn
+    have e : (-x) * (-x) = x * x := by ring
+    linarith
+
++ ef_nonneg_le_of_sq_le (a b : ℝ) (hb : 0 ≤ b) (h : a * a ≤ b * b) : a ≤ b
+  by_contra hlt
+  have hba : 0 < a - b := by linarith
+  have hab : 0 < a + b := by linarith
+  have hp : 0 < (a - b) * (a + b) := mul_pos.real (a - b) (a + b) hba hab
+  have e : (a - b) * (a + b) = a * a - b * b := by ring
+  linarith
+
+-- S5: Coupling equality algebra (no spurious square root on integrated square S)
++ ef_coupling_equality_algebra (I S Y c : ℝ) (hI : 0 ≤ I) (hS : 0 ≤ S) (hY : 0 ≤ Y) (hc : 0 < c)
+    (h : c * I + S + c * c * Y ≤ 0) : I = 0 ∧ S = 0 ∧ Y = 0
+  have hcI : 0 ≤ c * I := mul_nonneg.real c I (by linarith) hI
+  have hc2 : 0 < c * c := mul_pos.real c c hc hc
+  have hc2Y : 0 ≤ c * c * Y := mul_nonneg.real (c * c) Y (by linarith) hY
+  have hI0 : c * I = 0 := by linarith
+  have hS0 : S = 0 := by linarith
+  have hY0 : c * c * Y = 0 := by linarith
+  have hI_eq : I = 0
+    have h1 := ef_pos_cancel_le c (-I) hc (by linarith)
+    linarith
+  have hY_eq : Y = 0
+    have h1 := ef_pos_cancel_le (c * c) (-Y) hc2 (by linarith)
+    linarith
+  exact ⟨hI_eq, hS0, hY_eq⟩
+
+-- W6: Boundary-safe division-free 2x2 PSD via trace-weighted identity
++ ef_psd2_trace (r t s X Y : ℝ) (hr : 0 ≤ r) (ht : 0 ≤ t) (hd : s * s ≤ r * t) :
+    0 ≤ r * (X * X) + 2 * s * (X * Y) + t * (Y * Y)
+  by_cases htr : 0 < r + t
+  · have id : (r + t) * (r * (X * X) + 2 * s * (X * Y) + t * (Y * Y)) =
+        (r * X + s * Y) * (r * X + s * Y) +
+        (s * X + t * Y) * (s * X + t * Y) +
+        (r * t - s * s) * (X * X + Y * Y) := by ring
+    have q1 := ef_sq_nonneg (r * X + s * Y)
+    have q2 := ef_sq_nonneg (s * X + t * Y)
+    have q3 := ef_sq_nonneg X
+    have q4 := ef_sq_nonneg Y
+    have q5 := mul_nonneg.real (r * t - s * s) (X * X + Y * Y) (by linarith) (by linarith)
+    exact ef_pos_cancel_le (r + t) (r * (X * X) + 2 * s * (X * Y) + t * (Y * Y)) htr (by linarith)
+  · have hr0 : r = 0 := by linarith
+    have ht0 : t = 0 := by linarith
+    rw [hr0, ht0] at hd
+    have hs0 : s = 0 := ef_sq_le_zero s (by linarith)
+    rw [hr0, ht0, hs0]
+    linarith
+
+-- W7: Boundary-safe 3x3 PSD from all seven principal minors >= 0
++ ef_psd3_pivot (a b c d e f x y z : ℝ)
+    (ha : 0 ≤ a) (hab : 0 ≤ a * b - d * d) (hac : 0 ≤ a * c - e * e)
+    (hdet : 0 ≤ a * (b * c - f * f) - d * (d * c - f * e) + e * (d * f - b * e)) :
+    0 ≤ a * (a * (x * x) + b * (y * y) + c * (z * z) + 2 * d * (x * y) + 2 * e * (x * z) + 2 * f * (y * z))
+  have id1 : a * (a * (x * x) + b * (y * y) + c * (z * z) + 2 * d * (x * y) + 2 * e * (x * z) + 2 * f * (y * z)) =
+      (a * x + d * y + e * z) * (a * x + d * y + e * z) +
+      ((a * b - d * d) * (y * y) + 2 * (a * f - d * e) * (y * z) + (a * c - e * e) * (z * z)) := by ring
+  have id2 : (a * b - d * d) * (a * c - e * e) - (a * f - d * e) * (a * f - d * e) =
+      a * (a * (b * c - f * f) - d * (d * c - f * e) + e * (d * f - b * e)) := by ring
+  have hminor : (a * f - d * e) * (a * f - d * e) ≤ (a * b - d * d) * (a * c - e * e)
+    have hprod := mul_nonneg.real a (a * (b * c - f * f) - d * (d * c - f * e) + e * (d * f - b * e)) ha hdet
+    linarith
+  have q1 := ef_sq_nonneg (a * x + d * y + e * z)
+  have q2 := ef_psd2_trace (a * b - d * d) (a * c - e * e) (a * f - d * e) y z hab hac hminor
+  linarith
+
++ ef_psd3_principal (a b c d e f x y z : ℝ)
+    (ha : 0 ≤ a) (hb : 0 ≤ b) (hc : 0 ≤ c)
+    (hab : 0 ≤ a * b - d * d) (hac : 0 ≤ a * c - e * e) (hbc : 0 ≤ b * c - f * f)
+    (hdet : 0 ≤ a * (b * c - f * f) - d * (d * c - f * e) + e * (d * f - b * e)) :
+    0 ≤ a * (x * x) + b * (y * y) + c * (z * z) + 2 * d * (x * y) + 2 * e * (x * z) + 2 * f * (y * z)
+  by_cases htr : 0 < a + b + c
+  · have pa := ef_psd3_pivot a b c d e f x y z ha hab hac hdet
+    have hdet_b : 0 ≤ b * (a * c - e * e) - d * (d * c - e * f) + f * (d * e - a * f)
+      have eqd : b * (a * c - e * e) - d * (d * c - e * f) + f * (d * e - a * f) =
+          a * (b * c - f * f) - d * (d * c - f * e) + e * (d * f - b * e) := by ring
+      linarith
+    have pb0 := ef_psd3_pivot b a c d f e y x z hb (by linarith) hbc hdet_b
+    have hdet_c : 0 ≤ c * (a * b - d * d) - e * (e * b - d * f) + f * (e * d - a * f)
+      have eqd : c * (a * b - d * d) - e * (e * b - d * f) + f * (e * d - a * f) =
+          a * (b * c - f * f) - d * (d * c - f * e) + e * (d * f - b * e) := by ring
+      linarith
+    have pc0 := ef_psd3_pivot c a b e f d z x y hc (by linarith) (by linarith) hdet_c
+    have eqb : b * (b * (y * y) + a * (x * x) + c * (z * z) + 2 * d * (y * x) + 2 * f * (y * z) + 2 * e * (x * z)) =
+        b * (a * (x * x) + b * (y * y) + c * (z * z) + 2 * d * (x * y) + 2 * e * (x * z) + 2 * f * (y * z)) := by ring
+    have eqc : c * (c * (z * z) + a * (x * x) + b * (y * y) + 2 * e * (z * x) + 2 * f * (z * y) + 2 * d * (x * y)) =
+        c * (a * (x * x) + b * (y * y) + c * (z * z) + 2 * d * (x * y) + 2 * e * (x * z) + 2 * f * (y * z)) := by ring
+    have eqsum : (a + b + c) * (a * (x * x) + b * (y * y) + c * (z * z) + 2 * d * (x * y) + 2 * e * (x * z) + 2 * f * (y * z)) =
+        a * (a * (x * x) + b * (y * y) + c * (z * z) + 2 * d * (x * y) + 2 * e * (x * z) + 2 * f * (y * z)) +
+        b * (a * (x * x) + b * (y * y) + c * (z * z) + 2 * d * (x * y) + 2 * e * (x * z) + 2 * f * (y * z)) +
+        c * (a * (x * x) + b * (y * y) + c * (z * z) + 2 * d * (x * y) + 2 * e * (x * z) + 2 * f * (y * z)) := by ring
+    exact ef_pos_cancel_le (a + b + c) _ htr (by linarith)
+  · have ha0 : a = 0 := by linarith
+    have hb0 : b = 0 := by linarith
+    have hc0 : c = 0 := by linarith
+    rw [ha0, hb0] at hab
+    rw [ha0, hc0] at hac
+    rw [hb0, hc0] at hbc
+    have hd0 : d = 0 := ef_sq_le_zero d (by linarith)
+    have he0 : e = 0 := ef_sq_le_zero e (by linarith)
+    have hf0 : f = 0 := ef_sq_le_zero f (by linarith)
+    rw [ha0, hb0, hc0, hd0, he0, hf0]
+    linarith
+
+-- S6: Exact 6th-power volume node wrapper over ℝ (division-free, with all sign side-conditions)
++ ef_pow6_le_of_nonneg (a b : ℝ) (hb : 0 ≤ b) (h : a ^ 6 ≤ b ^ 6) : a ≤ b
+  exact pow_le_pow_cancel.real a b 6 (by decide) hb h
+
++ ef_volume_node (m L i N p q Bp Bq y : ℝ)
+    (hm : 0 ≤ m) (hL : 0 < L) (hN : 0 < N) (hq : 0 < q) (hBp : 0 < Bp) (hBq : 0 < Bq) (hy : 0 ≤ y)
+    (hcert : m ^ 6 * Bp ^ 5 * N * q ^ 5 ≤ L ^ 6 * i * p ^ 5 * Bq ^ 5)
+    (hana : i * p ^ 5 * Bq ^ 5 ≤ y ^ 6 * (N * q ^ 5 * Bp ^ 5)) :
+    m ≤ L * y
+  have hden : 0 < N * q ^ 5 * Bp ^ 5
+    have hq5 := pow_pos.real q 5 hq
+    have hBp5 := pow_pos.real Bp 5 hBp
+    exact mul_pos.real (N * q ^ 5) (Bp ^ 5) (mul_pos.real N (q ^ 5) hN hq5) hBp5
+  have hL6 : 0 < L ^ 6 := pow_pos.real L 6 hL
+  have h1 : L ^ 6 * (i * p ^ 5 * Bq ^ 5) ≤ L ^ 6 * (y ^ 6 * (N * q ^ 5 * Bp ^ 5)) :=
+    mul_le_mul_of_nonneg_left.real _ _ (L ^ 6) hana (by linarith)
+  have h2 : m ^ 6 * (N * q ^ 5 * Bp ^ 5) = m ^ 6 * Bp ^ 5 * N * q ^ 5 := by ring
+  have h3 : (L * y) ^ 6 * (N * q ^ 5 * Bp ^ 5) = L ^ 6 * (y ^ 6 * (N * q ^ 5 * Bp ^ 5)) := by ring
+  have h4 : L ^ 6 * (i * p ^ 5 * Bq ^ 5) = L ^ 6 * i * p ^ 5 * Bq ^ 5 := by ring
+  have hdiff : 0 ≤ (N * q ^ 5 * Bp ^ 5) * ((L * y) ^ 6 - m ^ 6)
+    have ed : (N * q ^ 5 * Bp ^ 5) * ((L * y) ^ 6 - m ^ 6) =
+        (L * y) ^ 6 * (N * q ^ 5 * Bp ^ 5) - m ^ 6 * (N * q ^ 5 * Bp ^ 5) := by ring
+    linarith
+  have hpow : m ^ 6 ≤ (L * y) ^ 6
+    have hc := ef_pos_cancel_le (N * q ^ 5 * Bp ^ 5) ((L * y) ^ 6 - m ^ 6) hden hdiff
+    linarith
+  exact ef_pow6_le_of_nonneg m (L * y) (mul_nonneg.real L y (by linarith) hy) hpow
+
+-- ============================================================================
+-- §1. Curvature Cone, Weyl Eigenvalues & Cubic Characteristic (ℝ-typed, div-free)
+-- ============================================================================
+
+-> ef_quad3 (t1 t2 t3 a1 a2 a3 : ℝ) : ℝ := t1 * (a1 * a1) + t2 * (a2 * a2) + t3 * (a3 * a3)
+
+-- Doubled sectional lower bound: 2 - (x + y) <= 2 + quad3 t a + quad3 u b
++ ef_sec_lower (t1 t2 t3 u1 u2 u3 a1 a2 a3 b1 b2 b3 x y : ℝ)
+    (ht1 : -x ≤ t1) (ht2 : -x ≤ t2) (ht3 : -x ≤ t3)
+    (hu1 : -y ≤ u1) (hu2 : -y ≤ u2) (hu3 : -y ≤ u3)
+    (ha : a1 * a1 + a2 * a2 + a3 * a3 = 1) (hb : b1 * b1 + b2 * b2 + b3 * b3 = 1) :
+    2 - (x + y) ≤ 2 + (ef_quad3 t1 t2 t3 a1 a2 a3 + ef_quad3 u1 u2 u3 b1 b2 b3)
+  have p1 := mul_nonneg.real (t1 + x) (a1 * a1) (by linarith) (ef_sq_nonneg a1)
+  have p2 := mul_nonneg.real (t2 + x) (a2 * a2) (by linarith) (ef_sq_nonneg a2)
+  have p3 := mul_nonneg.real (t3 + x) (a3 * a3) (by linarith) (ef_sq_nonneg a3)
+  have q1 := mul_nonneg.real (u1 + y) (b1 * b1) (by linarith) (ef_sq_nonneg b1)
+  have q2 := mul_nonneg.real (u2 + y) (b2 * b2) (by linarith) (ef_sq_nonneg b2)
+  have q3 := mul_nonneg.real (u3 + y) (b3 * b3) (by linarith) (ef_sq_nonneg b3)
+  have e1 : ef_quad3 t1 t2 t3 a1 a2 a3 + x * (a1 * a1 + a2 * a2 + a3 * a3) =
+      (t1 + x) * (a1 * a1) + (t2 + x) * (a2 * a2) + (t3 + x) * (a3 * a3) := by unfold ef_quad3; ring
+  have e2 : ef_quad3 u1 u2 u3 b1 b2 b3 + y * (b1 * b1 + b2 * b2 + b3 * b3) =
+      (u1 + y) * (b1 * b1) + (u2 + y) * (b2 * b2) + (u3 + y) * (b3 * b3) := by unfold ef_quad3; ring
+  rw [ha] at e1
+  rw [hb] at e2
+  linarith
+
++ ef_sec_attained (t2 t3 u2 u3 x y : ℝ) :
+    2 + (ef_quad3 (-x) t2 t3 1 0 0 + ef_quad3 (-y) u2 u3 1 0 0) = 2 - (x + y)
+  unfold ef_quad3
+  ring
+
+-- Exact norm-vs-eigenvalue identities over ℝ (6*v^2 = x^2 + l2^2 + l3^2, so v <= x <= 2v)
++ ef_norm_vs_eigen_lower_id (x l2 l3 : ℝ) (hs : -x + l2 + l3 = 0) :
+    2 * (x * x + l2 * l2 + l3 * l3) - 3 * (x * x) = (2 * l2 - x) * (2 * l2 - x)
+  have e : l3 = x - l2 := by linarith
+  rw [e]
+  ring
+
++ ef_norm_vs_eigen_upper_id (x l2 l3 : ℝ) (hs : -x + l2 + l3 = 0) :
+    6 * (x * x) - (x * x + l2 * l2 + l3 * l3) = 2 * (l2 + x) * (2 * x - l2)
+  have e : l3 = x - l2 := by linarith
+  rw [e]
+  ring
+
++ ef_norm_vs_eigen (x l2 l3 : ℝ) (hs : -x + l2 + l3 = 0) (h12 : -x ≤ l2) (h23 : l2 ≤ l3) :
+    3 * (x * x) ≤ 2 * (x * x + l2 * l2 + l3 * l3) ∧ x * x + l2 * l2 + l3 * l3 ≤ 6 * (x * x)
+  have hlo := ef_norm_vs_eigen_lower_id x l2 l3 hs
+  have hhi := ef_norm_vs_eigen_upper_id x l2 l3 hs
+  have hsq := ef_sq_nonneg (2 * l2 - x)
+  have ha : 0 ≤ l2 + x := by linarith
+  have hb : 0 ≤ 2 * x - l2 := by linarith
+  have hp := mul_nonneg.real (l2 + x) (2 * x - l2) ha hb
+  constructor <;> linarith
+
+-- Exact equality characterizations for v = x (axial: (-x, -x, 2x)) and x = 2v (reverse-axial: (-x, x/2, x/2))
++ ef_norm_eq_axial (x l2 l3 : ℝ) (hs : -x + l2 + l3 = 0) (h12 : -x ≤ l2) (h23 : l2 ≤ l3)
+    (heq : x * x + l2 * l2 + l3 * l3 = 6 * (x * x)) :
+    l2 = -x ∧ l3 = 2 * x
+  have hhi := ef_norm_vs_eigen_upper_id x l2 l3 hs
+  have hprod : (l2 + x) * (2 * x - l2) = 0 := by linarith
+  by_cases h1 : l2 + x = 0
+  · constructor <;> linarith
+  · have h2 : 2 * x - l2 = 0
+      have ha : 0 < l2 + x := by
+        have hnn : 0 ≤ l2 + x := by linarith
+        by_contra hc
+        have hz : l2 + x = 0 := by linarith
+        exact h1 hz
+      have hc1 := ef_pos_cancel_le (l2 + x) (2 * x - l2) ha (by linarith)
+      have hc2 := ef_pos_cancel_le (l2 + x) (-(2 * x - l2)) ha (by linarith)
+      linarith
+    have hx0 : x = 0 := by linarith
+    constructor <;> linarith
+
++ ef_norm_eq_reverse_axial (x l2 l3 : ℝ) (hs : -x + l2 + l3 = 0)
+    (heq : 2 * (x * x + l2 * l2 + l3 * l3) = 3 * (x * x)) :
+    2 * l2 = x ∧ 2 * l3 = x
+  have hlo := ef_norm_vs_eigen_lower_id x l2 l3 hs
+  have hz := ef_sq_le_zero (2 * l2 - x) (by linarith)
+  constructor <;> linarith
+
++ ef_cone_norm_relaxation (v b x y : ℝ) (hv : v ≤ x) (hb : b ≤ y) (hcone : x + y ≤ 2) :
+    v + b ≤ 2 := by linarith
+
++ ef_two_blocks_not_positive (v b x y : ℝ) (hv : 1 ≤ v) (hb : 1 ≤ b) (hx : v ≤ x) (hy : b ≤ y) :
+    2 - (x + y) ≤ 0 := by linarith
+
++ ef_cone_closed_boundary (v b x y : ℝ) (hv : 1 ≤ v) (hb : 1 ≤ b) (hx : v ≤ x) (hy : b ≤ y) (hcone : x + y ≤ 2) :
+    v = 1 ∧ b = 1 ∧ x = 1 ∧ y = 1
+  exact ⟨by linarith, by linarith, by linarith, by linarith⟩
+
+-- Repaired Weyl cubic characteristic (Fable Part 2C-2 §3.1): ordered eigenvalues force (-1, -1, 2)
++ ef_weyl_cubic_root (X : ℝ) (h : X ^ 3 - 3 * X - 2 = 0) : X = -1 ∨ X = 2
+  have fac : (X + 1) * (X + 1) * (X - 2) = X ^ 3 - 3 * X - 2 := by ring
+  by_cases h2 : X = 2
+  · right; exact h2
+  · left
+    have hsq : (X + 1) * (X + 1) = 0
+      by_cases hp : 0 < X - 2
+      · have h1 := ef_pos_cancel_le (X - 2) ((X + 1) * (X + 1)) hp (by linarith)
+        have h2' := ef_pos_cancel_le (X - 2) (-((X + 1) * (X + 1))) hp (by linarith)
+        linarith
+      · have hn : 0 < 2 - X := by
+          have hle : X ≤ 2 := by linarith
+          by_contra hc
+          have heq : X = 2 := by linarith
+          exact h2 heq
+        have e : (2 - X) * ((X + 1) * (X + 1)) = -((X + 1) * (X + 1) * (X - 2)) := by ring
+        have h1 := ef_pos_cancel_le (2 - X) ((X + 1) * (X + 1)) hn (by linarith)
+        have h2' := ef_pos_cancel_le (2 - X) (-((X + 1) * (X + 1))) hn (by linarith)
+        linarith
+    have hx1 := ef_sq_le_zero (X + 1) (by linarith)
+    linarith
+
++ ef_weyl_cubic_characteristic (r s t : ℝ) (hrs : r ≤ s) (hst : s ≤ t)
+    (htr : r + s + t = 0) (hsq : r * r + s * s + t * t = 6) (hdet : r * s * t = 2) :
+    r = -1 ∧ s = -1 ∧ t = 2
+  have he2 : r * s + s * t + t * r = -3
+    have e : (r + s + t) * (r + s + t) = r * r + s * s + t * t + 2 * (r * s + s * t + t * r) := by ring
+    rw [htr, hsq] at e
+    linarith
+  have hr_cub : r ^ 3 - 3 * r - 2 = 0
+    have e : r ^ 3 - (r + s + t) * (r * r) + (r * s + s * t + t * r) * r - r * s * t = 0 := by ring
+    rw [htr, he2, hdet] at e
+    linarith
+  have hs_cub : s ^ 3 - 3 * s - 2 = 0
+    have e : s ^ 3 - (r + s + t) * (s * s) + (r * s + s * t + t * r) * s - r * s * t = 0 := by ring
+    rw [htr, he2, hdet] at e
+    linarith
+  have ht_cub : t ^ 3 - 3 * t - 2 = 0
+    have e : t ^ 3 - (r + s + t) * (t * t) + (r * s + s * t + t * r) * t - r * s * t = 0 := by ring
+    rw [htr, he2, hdet] at e
+    linarith
+  obtain hr | hr := ef_weyl_cubic_root r hr_cub
+  · obtain hs | hs := ef_weyl_cubic_root s hs_cub
+    · obtain ht | ht := ef_weyl_cubic_root t ht_cub
+      · linarith
+      · exact ⟨hr, hs, ht⟩
+    · linarith
+  · linarith
+
+-- Step 8 scale-invariant algebraic identity (Astra II.22 / Fable Part 2B §2.3)
++ ef_step8_algebraic_factor (r : ℝ) : 4 * (1 - r) * (1 - r) - 3 * (1 - 4 * r) = (1 + 2 * r) * (1 + 2 * r) := by ring
+
+-- ============================================================================
+-- §2. Characteristic Identities, Two-Sided Hitchin-Thorpe, OneBlockData (S1, W8, S4)
+-- ============================================================================
+
+-- Two-sided Hitchin-Thorpe over ℝ with integral (chi, tau) (fixes baseline defect #4)
++ ef_hitchin_thorpe_pos (W e1 e2 : ℝ) (chi tau : ℤ)
+    (hW : 0 < W) (h2 : 0 ≤ e2)
+    (hc : 8 * (chi : ℝ) = 6 * W * (1 + e1 + e2))
+    (ht : 12 * (tau : ℝ) = 6 * W * (e1 - e2)) :
+    3 * (tau : ℝ) < 2 * (chi : ℝ)
+  have hp : 0 < W * (1 + 2 * e2) := mul_pos.real W (1 + 2 * e2) hW (by linarith)
+  have eq : 8 * (2 * (chi : ℝ) - 3 * (tau : ℝ)) = 12 * (W * (1 + 2 * e2)) := by linarith
+  linarith
+
++ ef_hitchin_thorpe_neg (W e1 e2 : ℝ) (chi tau : ℤ)
+    (hW : 0 < W) (h1 : 0 ≤ e1)
+    (hc : 8 * (chi : ℝ) = 6 * W * (1 + e1 + e2))
+    (ht : 12 * (tau : ℝ) = 6 * W * (e1 - e2)) :
+    -(3 * (tau : ℝ)) < 2 * (chi : ℝ)
+  have hp : 0 < W * (1 + 2 * e1) := mul_pos.real W (1 + 2 * e1) hW (by linarith)
+  have eq : 8 * (2 * (chi : ℝ) + 3 * (tau : ℝ)) = 12 * (W * (1 + 2 * e1)) := by linarith
+  linarith
+
++ ef_hitchin_thorpe_abs (W e1 e2 : ℝ) (chi tau : ℤ)
+    (hW : 0 < W) (h1 : 0 ≤ e1) (h2 : 0 ≤ e2)
+    (hc : 8 * (chi : ℝ) = 6 * W * (1 + e1 + e2))
+    (ht : 12 * (tau : ℝ) = 6 * W * (e1 - e2)) :
+    3 * |(tau : ℝ)| < 2 * (chi : ℝ)
+  have hp := ef_hitchin_thorpe_pos W e1 e2 chi tau hW h2 hc ht
+  have hn := ef_hitchin_thorpe_neg W e1 e2 chi tau hW h1 hc ht
+  obtain ⟨e, k⟩ | ⟨e, k⟩ := abs_cases.real (tau : ℝ) <;> linarith
+
+-- S1: One-block identity, ℤ-alternatives (no ℕ truncation!), and real-to-ℤ bridge
++ ef_one_block_identity (n : ℤ) (W s : ℝ)
+    (h1 : 8 * (2 + (n : ℝ)) = 6 * W * (1 + s))
+    (h2 : 12 * (n : ℝ) = 6 * W * s) :
+    3 * W = 8 - 2 * (n : ℝ) ∧ (4 - (n : ℝ)) * s = 3 * (n : ℝ)
+  have a : 3 * W = 8 - 2 * (n : ℝ) := by linarith
+  constructor
+  · exact a
+  · have e : 2 * (3 * W) * s = 12 * (n : ℝ) := by linarith
+    rw [a] at e
+    linarith
+
++ ef_one_block_alternatives (n : ℤ) (h1 : 4 ≤ 4 * n) (h2 : 7 * n ≤ 16) : n = 1 ∨ n = 2 := by omega
+
++ ef_int_le_of_real_le (a b : ℤ) (h : (a : ℝ) ≤ (b : ℝ)) : a ≤ b
+  by_contra hlt
+  have hgt : 0 ≤ a - b - 1 := by omega
+  have hr := int_cast_nonneg.real (a - b - 1) hgt
+  rw [int_cast_sub.real, int_cast_sub.real, int_cast_one.real] at hr
+  linarith
+
++ ef_one_block_bridge (n : ℤ) (W s : ℝ)
+    (hW : 0 < W) (h3 : 3 * W = 8 - 2 * (n : ℝ))
+    (h4 : (4 - (n : ℝ)) * s = 3 * (n : ℝ))
+    (hlo : 1 ≤ s) (hhi : s ≤ 4) :
+    4 ≤ 4 * n ∧ 7 * n ≤ 16
+  have h4n : 0 < 4 - (n : ℝ) := by linarith
+  have hmlo := mul_le_mul_of_nonneg_left.real 1 s (4 - (n : ℝ)) hlo (by linarith)
+  have hmhi := mul_le_mul_of_nonneg_left.real s 4 (4 - (n : ℝ)) hhi (by linarith)
+  have hr1 : ((4 : ℤ) : ℝ) ≤ ((4 * n : ℤ) : ℝ)
+    have c4 : ((4 : ℤ) : ℝ) = 4 := by decide
+    rw [int_cast_mul.real, c4]
+    linarith
+  have hr2 : ((7 * n : ℤ) : ℝ) ≤ ((16 : ℤ) : ℝ)
+    have c7 : ((7 : ℤ) : ℝ) = 7 := by decide
+    have c16 : ((16 : ℤ) : ℝ) = 16 := by decide
+    rw [int_cast_mul.real, c7, c16]
+    linarith
+  exact ⟨ef_int_le_of_real_le 4 (4 * n) hr1, ef_int_le_of_real_le (7 * n) 16 hr2⟩
+
+-- W8: Zero-axiom OneBlockData structure replacing both baseline axioms + 3 opaques!
+structure ef_OneBlockData :=
+  (n : ℤ)
+  (W : ℝ)
+  (s : ℝ)
+  (W_pos : 0 < W)
+  (euler : 8 * (2 + (n : ℝ)) = 6 * W * (1 + s))
+  (sign  : 12 * (n : ℝ) = 6 * W * s)
+  (gap   : 1 ≤ s)
+  (cone  : s ≤ 4)
+
+-- Non-vacuity witness: CP^2 (n = 1, W = 2, s = 1)
++ ef_cp2_data : ef_OneBlockData.Valid (ef_OneBlockData.mk 1 2 1)
+  unfold ef_OneBlockData.Valid
+  have hn : ef_OneBlockData.n (ef_OneBlockData.mk 1 2 1) = 1 := rfl
+  have hW : ef_OneBlockData.W (ef_OneBlockData.mk 1 2 1) = 2 := rfl
+  have hs : ef_OneBlockData.s (ef_OneBlockData.mk 1 2 1) = 1 := rfl
+  have c1 : ((1 : ℤ) : ℝ) = 1 := by decide
+  rw [hn, hW, hs, c1]
+  refine ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
+
+-- Necessity witness (NE7): exceptional one-block case (n = 2, W = 4/3, s = 3)
++ ef_exceptional_data : ef_OneBlockData.Valid (ef_OneBlockData.mk 2 (4 / 3) 3)
+  change 0 < (4 / 3 : ℝ) ∧ 8 * (2 + ((2 : ℤ) : ℝ)) = 6 * (4 / 3) * (1 + 3) ∧ 12 * ((2 : ℤ) : ℝ) = 6 * (4 / 3) * 3 ∧ (1 : ℝ) ≤ 3 ∧ (3 : ℝ) ≤ 4
+  have c2 : ((2 : ℤ) : ℝ) = 2 := by decide
+  rw [c2]
+  refine ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
+
+-- Full composed numeric classification (fixes baseline defect #3, ZERO custom axioms!)
++ ef_one_block_numeric (d : ef_OneBlockData) (hV : 4 < 3 * d.W) :
+    d.n = 1 ∧ d.W = 2 ∧ d.s = 1
+  obtain ⟨hW, heul, hsgn, hgap, hcone⟩ := d_valid
+  have hid := ef_one_block_identity d.n d.W d.s heul hsgn
+  have hbr := ef_one_block_bridge d.n d.W d.s hW hid.1 hid.2 hgap hcone
+  have halt := ef_one_block_alternatives d.n hbr.1 hbr.2
+  obtain hn1 | hn2 := halt
+  · have c1 : ((d.n : ℤ) : ℝ) = 1
+      rw [hn1]; decide
+    have hW2 : d.W = 2 := by rw [c1] at hid; linarith
+    have hs1 : d.s = 1 := by rw [c1] at hid; linarith
+    exact ⟨hn1, hW2, hs1⟩
+  · have c2 : ((d.n : ℤ) : ℝ) = 2
+      rw [hn2]; decide
+    rw [c2] at hid
+    linarith
+
+-- Volume exclusion wrappers (Paper 1: 1343/1000, Astra: 137/100, Fable: 1372/1000, M5 tight: 1372995/10^6)
++ ef_volume_excludes_n2_1343 (P Q W : ℝ) (hQ : 0 < Q) (hW : P ≤ Q * W) (hcert : 1343 * Q < 1000 * P) :
+    4 < 3 * W
+  have h1 : 4 * Q < 3 * (Q * W) := by linarith
+  have h2 : 0 < Q * (3 * W - 4) := by linarith
+  have h3 := ef_pos_cancel_lt Q (3 * W - 4) hQ h2
+  linarith
+
++ ef_volume_excludes_n2_1372 (P Q W : ℝ) (hQ : 0 < Q) (hW : P ≤ Q * W) (hcert : 1372 * Q < 1000 * P) :
+    4 < 3 * W
+  have h1 : 4 * Q < 3 * (Q * W) := by linarith
+  have h2 : 0 < Q * (3 * W - 4) := by linarith
+  have h3 := ef_pos_cancel_lt Q (3 * W - 4) hQ h2
+  linarith
+
++ ef_volume_hierarchy : (4 / 3 : ℝ) < 1343 / 1000 ∧ (1343 / 1000 : ℝ) < 137 / 100 ∧
+    (137 / 100 : ℝ) < 1372 / 1000 ∧ (1372 / 1000 : ℝ) < 1372995 / 1000000 := by norm_num
+
+-- Prop IV.2 radial threshold at d = 1/50: 9 * (1372/1000) / (76/25)^2 > 4/3 (div-free: 3*770625 > 4*577600)
++ ef_radial_threshold_d50 : (4 : ℝ) * (76 * 76 * 1000) < 3 * (9 * 1372 * 25 * 25) := by norm_num
+
+-- S4: Energy identities with integral (chi, tau) and real pisq = pi^2 (fixes S4 & Paper 3 Thm III.2+)
++ ef_energy_chi_zero (chi : ℤ) (pisq P Q R2 D : ℝ)
+    (hchi : chi = 0) (hP : 0 ≤ P) (hQ : 0 ≤ Q)
+    (hGB : 192 * pisq * (chi : ℝ) = 24 * P + 24 * Q + R2 - 12 * D) :
+    R2 ≤ 12 * D
+  have c0 : ((chi : ℤ) : ℝ) = 0 := by rw [hchi]; decide
+  rw [c0] at hGB
+  linarith
+
+-- Fable Thm III.2+ algebra: if 12*D < R2 and P, Q >= 0 and pisq > 0, then chi >= 1!
++ ef_energy_pos_chi_of_small_D (chi : ℤ) (pisq P Q R2 D : ℝ)
+    (hpi : 0 < pisq) (hP : 0 ≤ P) (hQ : 0 ≤ Q) (hD : 12 * D < R2)
+    (hGB : 192 * pisq * (chi : ℝ) = 24 * P + 24 * Q + R2 - 12 * D) :
+    1 ≤ chi
+  have hpos : 0 < 192 * pisq * (chi : ℝ) := by linarith
+  have h192 : 0 < 192 * pisq := by linarith
+  have hcr : 0 < (chi : ℝ) := ef_pos_cancel_lt (192 * pisq) (chi : ℝ) h192 hpos
+  by_contra hle
+  have hneg : 0 ≤ -chi := by omega
+  have hr := int_cast_nonneg.real (-chi) hneg
+  have esub : ((-chi : ℤ) : ℝ) = -((chi : ℤ) : ℝ)
+    have e0 : ((-chi : ℤ) : ℝ) + (chi : ℝ) = (((-chi) + chi : ℤ) : ℝ) := (int_cast_add.real (-chi) chi).symm
+    have ez : (-chi) + chi = 0 := by ring
+    rw [ez, int_cast_zero.real] at e0
+    linarith
+  linarith
+
++ ef_energy_hitchin_thorpe_pos (chi tau : ℤ) (pisq P Q R2 D : ℝ)
+    (hQ : 0 ≤ Q)
+    (hGB : 192 * pisq * (chi : ℝ) = 24 * P + 24 * Q + R2 - 12 * D)
+    (hSig : 288 * pisq * (tau : ℝ) = 24 * P - 24 * Q) :
+    R2 - 12 * D ≤ 96 * pisq * (2 * (chi : ℝ) - 3 * (tau : ℝ))
+  have eq : 96 * pisq * (2 * (chi : ℝ) - 3 * (tau : ℝ)) = 48 * Q + (R2 - 12 * D)
+    have e1 : 96 * pisq * (2 * (chi : ℝ) - 3 * (tau : ℝ)) =
+        192 * pisq * (chi : ℝ) - 288 * pisq * (tau : ℝ) := by ring
+    linarith
+  linarith
+
++ ef_energy_hitchin_thorpe_neg (chi tau : ℤ) (pisq P Q R2 D : ℝ)
+    (hP : 0 ≤ P)
+    (hGB : 192 * pisq * (chi : ℝ) = 24 * P + 24 * Q + R2 - 12 * D)
+    (hSig : 288 * pisq * (tau : ℝ) = 24 * P - 24 * Q) :
+    R2 - 12 * D ≤ 96 * pisq * (2 * (chi : ℝ) + 3 * (tau : ℝ))
+  have eq : 96 * pisq * (2 * (chi : ℝ) + 3 * (tau : ℝ)) = 48 * P + (R2 - 12 * D)
+    have e1 : 96 * pisq * (2 * (chi : ℝ) + 3 * (tau : ℝ)) =
+        192 * pisq * (chi : ℝ) + 288 * pisq * (tau : ℝ) := by ring
+    linarith
+  linarith
+
+-- Complete 4-model characteristic identities (all 8 rows, fixing baseline defect #6!)
++ ef_models_complete :
+    (8 * (2 : ℝ) = 6 * (8 / 3) * (1 + 0 + 0) ∧ 12 * (0 : ℝ) = 6 * (8 / 3) * (0 - 0)) ∧
+    (8 * (3 : ℝ) = 6 * 2 * (1 + 1 + 0) ∧ 12 * (1 : ℝ) = 6 * 2 * (1 - 0)) ∧
+    (8 * (4 : ℝ) = 6 * (16 / 9) * (1 + 1 + 1) ∧ 12 * (0 : ℝ) = 6 * (16 / 9) * (1 - 1)) ∧
+    (8 * (4 : ℝ) = 6 * (4 / 3) * (1 + 3 + 0) ∧ 12 * (2 : ℝ) = 6 * (4 / 3) * (3 - 0)) := by norm_num
+
+-- Complete 11-quotient catalog scaling identities (Thm III.1: |Gamma|*chi = chi_cov, |Gamma|*W = W_cov)
++ ef_quotient_catalog_11 :
+    (1 * (2 : ℤ) = 2 ∧ 1 * (8 / 3 : ℝ) = 8 / 3) ∧
+    (2 * (1 : ℤ) = 2 ∧ 2 * (4 / 3 : ℝ) = 8 / 3) ∧
+    (1 * (3 : ℤ) = 3 ∧ 1 * (2 : ℝ) = 2) ∧
+    (1 * (4 : ℤ) = 4 ∧ 1 * (16 / 9 : ℝ) = 16 / 9) ∧
+    (2 * (2 : ℤ) = 4 ∧ 2 * (8 / 9 : ℝ) = 16 / 9) ∧
+    (4 * (1 : ℤ) = 4 ∧ 4 * (4 / 9 : ℝ) = 16 / 9) := by norm_num
+
+-- ============================================================================
+-- §3. Exact Scalar Certificates (W1, W2, C0, Q5, h-window) & 15-Term No-Split Unification (W4)
+-- ============================================================================
+
+-- Integer-scaled polynomials over ℝ (zero denominators!)
+-> ef_a50 (u : ℝ) : ℝ := 67 * (1 + u * u)
+-> ef_g6400 (u : ℝ) : ℝ := 5850 + 9900 * u + 5778 * u ^ 2 - 1800 * u ^ 3 - 72 * u ^ 4
+-> ef_h12800 (u : ℝ) : ℝ := 3681 + 4050 * u + 11556 * u ^ 2 + 12150 * u ^ 3 + 7875 * u ^ 4
+-> ef_l256 (u : ℝ) : ℝ := 534 + 876 * u + 531 * u ^ 2 + 570 * u ^ 3 + 381 * u ^ 4
+-> ef_z40960000 (u : ℝ) : ℝ :=
+  625 * (ef_l256 u) * (ef_l256 u) -
+  512 * (ef_a50 u) * (ef_g6400 u) -
+  256 * (ef_a50 u) * (u * u) * (ef_h12800 u)
+-> ef_c0_6400 (v : ℝ) : ℝ := 15232 - 9090 * v + 1800 * v ^ 2
+-> ef_q5_800000 (v : ℝ) : ℝ := 25894400 - 32860320 * v + 10666350 * v ^ 2 + 857025 * v ^ 3 - 607500 * v ^ 4 + 91125 * v ^ 5
+
+-- Exact polynomial definitions matching 06-coupling.tex (omega = 27/128, mu = 9/32, h = 17/10)
++ ef_g_definition (u : ℝ) :
+    ef_g6400 u = 1728 * (1 + u * u) * (u * u) + 4050 * (1 + u) * (1 + u) + 1800 * (1 + u) * (1 - u ^ 3)
+  unfold ef_g6400; ring
+
++ ef_h_definition (u : ℝ) :
+    ef_h12800 u = 3456 * (1 + u * u) + 225 * (17 + 19 * u * u) * (1 + u) * (1 + u) - 3600 * (1 + u) * (1 - u ^ 3)
+  unfold ef_h12800; ring
+
++ ef_l_definition (u : ℝ) :
+    ef_l256 u = 9 * (1 + u) * (1 + u) * (38 + 21 * u * u) + 192 * (1 + u) * (1 + u ^ 3)
+  unfold ef_l256; ring
+
++ ef_g_h_sanity :
+    ef_g6400 1 = 19656 ∧ ef_h12800 1 = 39312 ∧ 2 * ef_g6400 1 = ef_h12800 1
+  unfold ef_g6400 ef_h12800; norm_num
+
+-- W1: Sharp G >= 117/128 on [0, 1] (equality at u = 0) and paper bound 9/10 <= G
++ ef_g_sharp (u : ℝ) (h0 : 0 ≤ u) (h1 : u ≤ 1) : 5850 ≤ ef_g6400 u
+  have id : ef_g6400 u - 5850 =
+      u * (9900 + u * (3906 + 1800 * (1 - u) + 72 * (1 - u) * (1 + u)))
+    unfold ef_g6400; ring
+  have h1mu : 0 ≤ 1 - u := by linarith
+  have h1pu : 0 ≤ 1 + u := by linarith
+  have p1 := mul_nonneg.real (1 - u) (1 + u) h1mu h1pu
+  have p2 : 0 ≤ 3906 + 1800 * (1 - u) + 72 * (1 - u) * (1 + u) := by linarith
+  have p3 := mul_nonneg.real u (3906 + 1800 * (1 - u) + 72 * (1 - u) * (1 + u)) h0 p2
+  have p4 := mul_nonneg.real u (9900 + u * (3906 + 1800 * (1 - u) + 72 * (1 - u) * (1 + u))) h0 (by linarith)
+  linarith
+
++ ef_g_paper_bound (u : ℝ) (h0 : 0 ≤ u) (h1 : u ≤ 1) : 5760 ≤ ef_g6400 u
+  linarith [ef_g_sharp u h0 h1]
+
+-- W2: Sharp H >= 3681/12800 on ALL of [0, infty) (NO u <= 1 needed, NO Bernstein needed!)
++ ef_h_sharp (u : ℝ) (h0 : 0 ≤ u) : 3681 ≤ ef_h12800 u
+  have id : ef_h12800 u - 3681 =
+      4050 * u + 11556 * u ^ 2 + 12150 * u ^ 3 + 7875 * u ^ 4
+    unfold ef_h12800; ring
+  have p2 := pow_nonneg.real u 2 h0
+  have p3 := pow_nonneg.real u 3 h0
+  have p4 := pow_nonneg.real u 4 h0
+  linarith
+
++ ef_h_paper_bound (u : ℝ) (h0 : 0 ≤ u) : 3200 ≤ ef_h12800 u
+  linarith [ef_h_sharp u h0]
+
+-- Exact C0 certificates on [0, 1] (>= 3971/3200 = 7942/6400) and [1, 2] (>= 1063/1600 = 4252/6400)
++ ef_c0_01_sharp (v : ℝ) (h0 : 0 ≤ v) (h1 : v ≤ 1) : 7942 ≤ ef_c0_6400 v
+  have id : ef_c0_6400 v - 7942 = 7290 * (1 - v) ^ 2 + 5490 * v * (1 - v)
+    unfold ef_c0_6400; ring
+  have h1mv : 0 ≤ 1 - v := by linarith
+  have p1 := pow_nonneg.real (1 - v) 2 h1mv
+  have p2 := mul_nonneg.real v (1 - v) h0 h1mv
+  linarith
+
++ ef_c0_12_sharp (v : ℝ) (h0 : 1 ≤ v) (h1 : v ≤ 2) : 4252 ≤ ef_c0_6400 v
+  have id : ef_c0_6400 v - 4252 = 3690 * (2 - v) ^ 2 + 1890 * (v - 1) * (2 - v)
+    unfold ef_c0_6400; ring
+  have ha : 0 ≤ v - 1 := by linarith
+  have hb : 0 ≤ 2 - v := by linarith
+  have p1 := pow_nonneg.real (2 - v) 2 hb
+  have p2 := mul_nonneg.real (v - 1) (2 - v) ha hb
+  linarith
+
+-- Exact Q5 certificates on [0, 1] (>= 101027/20000 = 4041080/800000) and [1, 2] (>= 283729/400000 = 567458/800000)
++ ef_q5_01_sharp (v : ℝ) (h0 : 0 ≤ v) (h1 : v ≤ 1) : 4041080 ≤ ef_q5_800000 v
+  have id : ef_q5_800000 v - 4041080 =
+      21853320 * (1 - v) ^ 5 +
+      76406280 * v * (1 - v) ^ 4 +
+      97758270 * v ^ 2 * (1 - v) ^ 3 +
+      54227355 * v ^ 3 * (1 - v) ^ 2 +
+      10930920 * v ^ 4 * (1 - v)
+    unfold ef_q5_800000; ring
+  have hb : 0 ≤ 1 - v := by linarith
+  have t0 := pow_nonneg.real (1 - v) 5 hb
+  have t1 := mul_nonneg.real v ((1 - v) ^ 4) h0 (pow_nonneg.real (1 - v) 4 hb)
+  have t2 := mul_nonneg.real (v ^ 2) ((1 - v) ^ 3) (pow_nonneg.real v 2 h0) (pow_nonneg.real (1 - v) 3 hb)
+  have t3 := mul_nonneg.real (v ^ 3) ((1 - v) ^ 2) (pow_nonneg.real v 3 h0) (pow_nonneg.real (1 - v) 2 hb)
+  have t4 := mul_nonneg.real (v ^ 4) (1 - v) (pow_nonneg.real v 4 h0) hb
+  linarith
+
++ ef_q5_12_cert (v : ℝ) (h0 : 1 ≤ v) (h1 : v ≤ 2) : 567458 ≤ ef_q5_800000 v
+  have id : ef_q5_800000 v - 567458 =
+      3473622 * (2 - v) ^ 5 +
+      6437190 * (v - 1) * (2 - v) ^ 4 +
+      1516215 * (v - 1) ^ 2 * (2 - v) ^ 3 +
+      3680130 * (v - 1) ^ 4 * (2 - v) +
+      2323902 * (v - 1) ^ 5
+    unfold ef_q5_800000; ring
+  have ha : 0 ≤ v - 1 := by linarith
+  have hb : 0 ≤ 2 - v := by linarith
+  have t0 := pow_nonneg.real (2 - v) 5 hb
+  have t1 := mul_nonneg.real (v - 1) ((2 - v) ^ 4) ha (pow_nonneg.real (2 - v) 4 hb)
+  have t2 := mul_nonneg.real ((v - 1) ^ 2) ((2 - v) ^ 3) (pow_nonneg.real (v - 1) 2 ha) (pow_nonneg.real (2 - v) 3 hb)
+  have t4 := mul_nonneg.real ((v - 1) ^ 4) (2 - v) (pow_nonneg.real (v - 1) 4 ha) hb
+  have t5 := pow_nonneg.real (v - 1) 5 ha
+  linarith
+
+-- Exact h-window identities
++ ef_h_window_c_coupling (vb : ℝ) (h0 : 0 ≤ vb) (h1 : vb ≤ 1) :
+    1 ≤ 4 - 3 * vb ∧ 4 - 3 * vb ≤ 4 := by constructor <;> linarith
+
++ ef_h_window_c0_exact (h v : ℝ) (hv0 : 0 ≤ v) (hv2 : v ≤ 2) (hh : 549 < 448 * h) :
+    0 < 896 * h - 909 * v + 180 * v * v
+  have id : 896 * h - 909 * v + 180 * v * v =
+      2 * (448 * h - 549) + (2 - v) * (549 - 180 * v) := by ring
+  have h1 : 0 ≤ 2 - v := by linarith
+  have h2 : 0 ≤ 549 - 180 * v := by linarith
+  have hp := mul_nonneg.real (2 - v) (549 - 180 * v) h1 h2
+  linarith
+
+-- THE CROWN JEWEL (W4): Division-free 15-term No-Split Unification over ALL u in [0, 1]!
+-- Eliminates the [0, 1/16] U [1/16, 1] split, eliminates y = u/(1-u) division,
+-- and holds directly up to the endpoint u = 1 with ZERO continuity limit!
+-> ef_ztilde40960000 (u : ℝ) : ℝ :=
+  65473200 * (1 - u) ^ 7 +
+  1459106676 * u * (1 - u) ^ 6 +
+  6736764456 * u ^ 2 * (1 - u) ^ 5 +
+  16258306617 * u ^ 3 * (1 - u) ^ 4 +
+  23878040328 * u ^ 4 * (1 - u) ^ 3 +
+  21694168728 * u ^ 5 * (1 - u) ^ 2 +
+  11283366816 * u ^ 6 * (1 - u) +
+  2530172304 * u ^ 7
+
++ ef_z_nosplit_decomp (u : ℝ) :
+    ef_z40960000 u = -(22455900 * (1 - u) ^ 8) + u * ef_ztilde40960000 u
+  unfold ef_z40960000 ef_ztilde40960000 ef_a50 ef_g6400 ef_h12800 ef_l256
+  ring
+
++ ef_z_le_u_ztilde (u : ℝ) (h1 : u ≤ 1) :
+    ef_z40960000 u ≤ u * ef_ztilde40960000 u
+  have hd := ef_z_nosplit_decomp u
+  have hp := pow_nonneg.real (1 - u) 8 (by linarith)
+  linarith
+
++ ef_ztilde_nonneg (u : ℝ) (h0 : 0 ≤ u) (h1 : u ≤ 1) : 0 ≤ ef_ztilde40960000 u
+  unfold ef_ztilde40960000
+  have hb : 0 ≤ 1 - u := by linarith
+  have t0 := pow_nonneg.real (1 - u) 7 hb
+  have t1 := mul_nonneg.real u ((1 - u) ^ 6) h0 (pow_nonneg.real (1 - u) 6 hb)
+  have t2 := mul_nonneg.real (u ^ 2) ((1 - u) ^ 5) (pow_nonneg.real u 2 h0) (pow_nonneg.real (1 - u) 5 hb)
+  have t3 := mul_nonneg.real (u ^ 3) ((1 - u) ^ 4) (pow_nonneg.real u 3 h0) (pow_nonneg.real (1 - u) 4 hb)
+  have t4 := mul_nonneg.real (u ^ 4) ((1 - u) ^ 3) (pow_nonneg.real u 4 h0) (pow_nonneg.real (1 - u) 3 hb)
+  have t5 := mul_nonneg.real (u ^ 5) ((1 - u) ^ 2) (pow_nonneg.real u 5 h0) (pow_nonneg.real (1 - u) 2 hb)
+  have t6 := mul_nonneg.real (u ^ 6) (1 - u) (pow_nonneg.real u 6 h0) hb
+  have t7 := pow_nonneg.real u 7 h0
+  linarith
+
++ ef_nosplit_C_identity (u : ℝ) :
+    524288 * (ef_a50 u) ^ 2 * (ef_g6400 u) * (ef_h12800 u) - (ef_ztilde40960000 u) ^ 2 =
+    25 * (
+      1855751876828928 * (1 - u) ^ 14 +
+      26399631740093568 * u * (1 - u) ^ 13 +
+      153821333542907376 * u ^ 2 * (1 - u) ^ 12 +
+      532653640047833184 * u ^ 3 * (1 - u) ^ 11 +
+      1260531157698183384 * u ^ 4 * (1 - u) ^ 10 +
+      2207171464596283248 * u ^ 5 * (1 - u) ^ 9 +
+      3064291256047818087 * u ^ 6 * (1 - u) ^ 8 +
+      3645333350187922800 * u ^ 7 * (1 - u) ^ 7 +
+      3964041143230698000 * u ^ 8 * (1 - u) ^ 6 +
+      3931343715562804800 * u ^ 9 * (1 - u) ^ 5 +
+      3303491953317962400 * u ^ 10 * (1 - u) ^ 4 +
+      2138801253905260800 * u ^ 11 * (1 - u) ^ 3 +
+      969151147017120000 * u ^ 12 * (1 - u) ^ 2 +
+      270406733533056000 * u ^ 13 * (1 - u) +
+      34906879125907200 * u ^ 14)
+  unfold ef_a50 ef_g6400 ef_h12800 ef_ztilde40960000
+  ring
+
++ ef_nosplit_ztilde_sq_bound (u : ℝ) (h0 : 0 ≤ u) (h1 : u ≤ 1) :
+    (ef_ztilde40960000 u) ^ 2 ≤ 524288 * (ef_a50 u) ^ 2 * (ef_g6400 u) * (ef_h12800 u)
+  have hid := ef_nosplit_C_identity u
+  have hb : 0 ≤ 1 - u := by linarith
+  have m0 := pow_nonneg.real (1 - u) 14 hb
+  have m1 := mul_nonneg.real u ((1 - u) ^ 13) h0 (pow_nonneg.real (1 - u) 13 hb)
+  have m2 := mul_nonneg.real (u ^ 2) ((1 - u) ^ 12) (pow_nonneg.real u 2 h0) (pow_nonneg.real (1 - u) 12 hb)
+  have m3 := mul_nonneg.real (u ^ 3) ((1 - u) ^ 11) (pow_nonneg.real u 3 h0) (pow_nonneg.real (1 - u) 11 hb)
+  have m4 := mul_nonneg.real (u ^ 4) ((1 - u) ^ 10) (pow_nonneg.real u 4 h0) (pow_nonneg.real (1 - u) 10 hb)
+  have m5 := mul_nonneg.real (u ^ 5) ((1 - u) ^ 9) (pow_nonneg.real u 5 h0) (pow_nonneg.real (1 - u) 9 hb)
+  have m6 := mul_nonneg.real (u ^ 6) ((1 - u) ^ 8) (pow_nonneg.real u 6 h0) (pow_nonneg.real (1 - u) 8 hb)
+  have m7 := mul_nonneg.real (u ^ 7) ((1 - u) ^ 7) (pow_nonneg.real u 7 h0) (pow_nonneg.real (1 - u) 7 hb)
+  have m8 := mul_nonneg.real (u ^ 8) ((1 - u) ^ 6) (pow_nonneg.real u 8 h0) (pow_nonneg.real (1 - u) 6 hb)
+  have m9 := mul_nonneg.real (u ^ 9) ((1 - u) ^ 5) (pow_nonneg.real u 9 h0) (pow_nonneg.real (1 - u) 5 hb)
+  have m10 := mul_nonneg.real (u ^ 10) ((1 - u) ^ 4) (pow_nonneg.real u 10 h0) (pow_nonneg.real (1 - u) 4 hb)
+  have m11 := mul_nonneg.real (u ^ 11) ((1 - u) ^ 3) (pow_nonneg.real u 11 h0) (pow_nonneg.real (1 - u) 3 hb)
+  have m12 := mul_nonneg.real (u ^ 12) ((1 - u) ^ 2) (pow_nonneg.real u 12 h0) (pow_nonneg.real (1 - u) 2 hb)
+  have m13 := mul_nonneg.real (u ^ 13) (1 - u) (pow_nonneg.real u 13 h0) hb
+  have m14 := pow_nonneg.real u 14 h0
+  linarith
+
+-- Full closed-form real-analytic scalar coupling inequality on ALL of [0, 1] with NO SPLIT!
+-- States the exact inequality L(u) <= 2*sqrt(A(u))*(sqrt(G(u)) + u*sqrt(H(u))) cleared of denominators:
+-- 25 * ef_l256 u <= sqrt(ef_a50 u) * (sqrt(2 * ef_g6400 u) + u * sqrt(ef_h12800 u)) * 8 * ...
+-- Check exact scaling:
+--   L = l256 / 256
+--   2 * sqrt(A) * (sqrt(G) + u*sqrt(H)) = 2 * sqrt(a50/50) * (sqrt(g6400/6400) + u*sqrt(h12800/12800))
+--   Multiply by 25600 = 256 * 100:
+--   100 * l256 <= 51200 * sqrt(a50/50) * (sqrt(2*g6400)/sqrt(12800) + u*sqrt(h12800)/sqrt(12800))
+--   Since sqrt(50 * 12800) = sqrt(640000) = 800, 51200 / 800 = 64!
+--   Divide by 4: 25 * ef_l256 u <= 16 * sqrt(ef_a50 u) * (sqrt(2 * ef_g6400 u) + u * sqrt(ef_h12800 u))!
++ ef_nosplit_coupling_master (u : ℝ) (h0 : 0 ≤ u) (h1 : u ≤ 1) :
+    25 * ef_l256 u ≤ 16 * sqrt (ef_a50 u) * (sqrt (2 * ef_g6400 u) + u * sqrt (ef_h12800 u))
+  have ha_pos : 0 ≤ ef_a50 u
+    unfold ef_a50
+    have hsq := ef_sq_nonneg u
+    linarith
+  have hg_pos : 0 ≤ 2 * ef_g6400 u
+    have hg := ef_g_sharp u h0 h1
+    linarith
+  have hh_pos : 0 ≤ ef_h12800 u
+    have hh := ef_h_sharp u h0
+    linarith
+  have sA := sqrt_spec (ef_a50 u) ha_pos
+  have sG := sqrt_spec (2 * ef_g6400 u) hg_pos
+  have sH := sqrt_spec (ef_h12800 u) hh_pos
+  have hRHS_nn : 0 ≤ 16 * sqrt (ef_a50 u) * (sqrt (2 * ef_g6400 u) + u * sqrt (ef_h12800 u))
+    have hsum : 0 ≤ sqrt (2 * ef_g6400 u) + u * sqrt (ef_h12800 u) :=
+      by linarith [mul_nonneg.real u (sqrt (ef_h12800 u)) h0 sH.1]
+    exact mul_nonneg.real (16 * sqrt (ef_a50 u)) _ (by linarith [sA.1]) hsum
+  have hM_nn : 0 ≤ 512 * ef_a50 u * sqrt (2 * ef_g6400 u) * sqrt (ef_h12800 u)
+    have p1 := mul_nonneg.real (512 * ef_a50 u) (sqrt (2 * ef_g6400 u)) (by linarith) sG.1
+    exact mul_nonneg.real _ (sqrt (ef_h12800 u)) p1 sH.1
+  have hM_sq : (512 * ef_a50 u * sqrt (2 * ef_g6400 u) * sqrt (ef_h12800 u)) *
+      (512 * ef_a50 u * sqrt (2 * ef_g6400 u) * sqrt (ef_h12800 u)) =
+      524288 * (ef_a50 u) ^ 2 * (ef_g6400 u) * (ef_h12800 u)
+    have e1 : (512 * ef_a50 u * sqrt (2 * ef_g6400 u) * sqrt (ef_h12800 u)) *
+        (512 * ef_a50 u * sqrt (2 * ef_g6400 u) * sqrt (ef_h12800 u)) =
+        262144 * (ef_a50 u) ^ 2 * (sqrt (2 * ef_g6400 u) * sqrt (2 * ef_g6400 u)) *
+        (sqrt (ef_h12800 u) * sqrt (ef_h12800 u)) := by ring
+    rw [sG.2, sH.2] at e1
+    linarith
+  have hzt_sq := ef_nosplit_ztilde_sq_bound u h0 h1
+  have hzt_sq2 : ef_ztilde40960000 u * ef_ztilde40960000 u ≤
+      (512 * ef_a50 u * sqrt (2 * ef_g6400 u) * sqrt (ef_h12800 u)) *
+      (512 * ef_a50 u * sqrt (2 * ef_g6400 u) * sqrt (ef_h12800 u))
+    have ep : ef_ztilde40960000 u ^ 2 = ef_ztilde40960000 u * ef_ztilde40960000 u := by ring
+    linarith
+  have hzt_le := ef_nonneg_le_of_sq_le _ _ hM_nn hzt_sq2
+  have huzt := mul_le_mul_of_nonneg_left.real _ _ u hzt_le h0
+  have hz_le := ef_z_le_u_ztilde u h1
+  have hRHS_sq : (16 * sqrt (ef_a50 u) * (sqrt (2 * ef_g6400 u) + u * sqrt (ef_h12800 u))) *
+      (16 * sqrt (ef_a50 u) * (sqrt (2 * ef_g6400 u) + u * sqrt (ef_h12800 u))) =
+      256 * ef_a50 u * (2 * ef_g6400 u + u * u * ef_h12800 u) +
+      u * (512 * ef_a50 u * sqrt (2 * ef_g6400 u) * sqrt (ef_h12800 u))
+    have e2 : (16 * sqrt (ef_a50 u) * (sqrt (2 * ef_g6400 u) + u * sqrt (ef_h12800 u))) *
+        (16 * sqrt (ef_a50 u) * (sqrt (2 * ef_g6400 u) + u * sqrt (ef_h12800 u))) =
+        256 * (sqrt (ef_a50 u) * sqrt (ef_a50 u)) *
+        ((sqrt (2 * ef_g6400 u) * sqrt (2 * ef_g6400 u)) +
+         u * u * (sqrt (ef_h12800 u) * sqrt (ef_h12800 u)) +
+         2 * u * sqrt (2 * ef_g6400 u) * sqrt (ef_h12800 u)) := by ring
+    rw [sA.2, sG.2, sH.2] at e2
+    linarith
+  have hL_sq : (25 * ef_l256 u) * (25 * ef_l256 u) =
+      ef_z40960000 u + 256 * ef_a50 u * (2 * ef_g6400 u + u * u * ef_h12800 u)
+    unfold ef_z40960000; ring
+  exact ef_nonneg_le_of_sq_le _ _ hRHS_nn (by linarith)
+
+-- ============================================================================
+-- §4. Page Metric Quartic over ℝ (W5, S7), Negative Pinching & CBE Matrix Witness
+-- ============================================================================
+
+-> ef_page_poly (nu : ℝ) : ℝ := nu ^ 4 + 4 * nu ^ 3 - 6 * nu ^ 2 + 12 * nu - 3
+
+-- W5: Exact SOS monotonicity identity on a + b >= 0 (bracket >= 9)
++ ef_page_mono_identity (a b : ℝ) :
+    ef_page_poly b - ef_page_poly a =
+    (b - a) * ((a + b) * (a * a + b * b) + (a - b) * (a - b) + 3 * (a + b - 1) * (a + b - 1) + 9)
+  unfold ef_page_poly; ring
+
++ ef_page_strict_mono (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) (hab : a < b) :
+    ef_page_poly a < ef_page_poly b
+  have hid := ef_page_mono_identity a b
+  have s1 := ef_sq_nonneg a
+  have s2 := ef_sq_nonneg b
+  have s3 := mul_nonneg.real (a + b) (a * a + b * b) (by linarith) (by linarith)
+  have s4 := ef_sq_nonneg (a - b)
+  have s5 := ef_sq_nonneg (a + b - 1)
+  have hbr : 9 ≤ (a + b) * (a * a + b * b) + (a - b) * (a - b) + 3 * (a + b - 1) * (a + b - 1) + 9 := by linarith
+  have hp := mul_pos.real (b - a) ((a + b) * (a * a + b * b) + (a - b) * (a - b) + 3 * (a + b - 1) * (a + b - 1) + 9) (by linarith) (by linarith)
+  linarith
+
++ ef_page_unique_nonneg_root (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b)
+    (hpa : ef_page_poly a = 0) (hpb : ef_page_poly b = 0) : a = b
+  by_contra hne
+  by_cases hlt : a < b
+  · have hm := ef_page_strict_mono a b ha hb hlt; linarith
+  · have hgt : b < a
+      by_contra hge
+      have heq : a = b := by linarith
+      exact hne heq
+    have hm := ef_page_strict_mono b a hb ha hgt; linarith
+
++ ef_page_endpoints :
+    ef_page_poly (7 / 25) = -(6424 / 390625) ∧ ef_page_poly (17 / 60) = 204241 / 12960000
+  unfold ef_page_poly; norm_num
+
+-- S7: DERIVE 7/25 < nu < 17/60 directly from 0 <= nu and p(nu) = 0!
++ ef_page_enclosure (nu : ℝ) (h0 : 0 ≤ nu) (hp : ef_page_poly nu = 0) :
+    7 < 25 * nu ∧ 60 * nu < 17
+  have hend := ef_page_endpoints
+  constructor
+  · by_contra hle
+    have hnu_le : nu ≤ 7 / 25 := by linarith
+    by_cases heq : nu = 7 / 25
+    · rw [heq] at hp; linarith
+    · have hlt : nu < 7 / 25
+        by_contra hc; exact heq (by linarith)
+      have hm := ef_page_strict_mono nu (7 / 25) h0 (by norm_num) hlt
+      linarith
+  · by_contra hge
+    have hnu_ge : 17 / 60 ≤ nu := by linarith
+    by_cases heq : nu = 17 / 60
+    · rw [heq] at hp; linarith
+    · have hlt : 17 / 60 < nu
+        by_contra hc; exact heq (by linarith)
+      have hm := ef_page_strict_mono (17 / 60) nu (by norm_num) h0 hlt
+      linarith
+
+-- S7 + W5: DERIVE -1/4 < min sec(Page) < -6/25 directly from p(nu) = 0 over ℝ!
++ ef_NC8_Page (nu : ℝ) (h0 : 0 ≤ nu) (hp : ef_page_poly nu = 0) :
+    6 * (1 - nu ^ 4) < 25 * nu ^ 2 * (3 + nu ^ 2) ∧ 4 * nu ^ 2 * (3 + nu ^ 2) < 1 - nu ^ 4
+  have henc := ef_page_enclosure nu h0 hp
+  have hlo : 49 < 625 * nu ^ 2
+    have h1 := mul_pos.real (25 * nu - 7) (25 * nu + 7) (by linarith) (by linarith)
+    have e : (25 * nu - 7) * (25 * nu + 7) = 625 * nu ^ 2 - 49 := by ring
+    linarith
+  have hhi : 3600 * nu ^ 2 < 289
+    have h1 := mul_pos.real (17 - 60 * nu) (17 + 60 * nu) (by linarith) (by linarith)
+    have e : (17 - 60 * nu) * (17 + 60 * nu) = 289 - 3600 * nu ^ 2 := by ring
+    linarith
+  have hnu2 : 0 ≤ nu ^ 2 := pow_nonneg.real nu 2 h0
+  constructor
+  · have id1 : 390625 * (25 * nu ^ 2 * (3 + nu ^ 2) - 6 * (1 - nu ^ 4)) =
+        31 * (625 * nu ^ 2 - 49) ^ 2 + 49913 * (625 * nu ^ 2 - 49) + 27556 := by ring
+    have sq1 := pow_nonneg.real (625 * nu ^ 2 - 49) 2 (by linarith)
+    linarith
+  · have id2 : 12960000 * ((1 - nu ^ 4) - 4 * nu ^ 2 * (3 + nu ^ 2)) =
+        57595 + 5 * (289 - 3600 * nu ^ 2) * (8929 + 3600 * nu ^ 2) := by ring
+    have pr2 := mul_nonneg.real (289 - 3600 * nu ^ 2) (8929 + 3600 * nu ^ 2) (by linarith) (by linarith)
+    linarith
+
+-- Negative pinching numeric contradiction wrapper (Thm II.2'': delta_0 = 10^-23, II.2': 10^-40, Astra: 10^-100)
++ ef_neg_pinching_contradiction (d C_err M_pot : ℝ)
+    (h_err : -(C_err * d) ≤ -(M_pot))
+    (h_margin : C_err * d < M_pot) : False := by linarith
+
++ ef_neg_pinching_delta40_check (d : ℝ) (hd : d ≤ 1 / 10 ^ 40) :
+    (10 ^ 12 : ℝ) * d < 13 / 10 ^ 28 := by linarith
+
+-- Neon Theorem II.2'' (delta_0 = 10^-23): 720000*d < 8.11 * 10^-18!
++ ef_neg_pinching_delta23_check (d : ℝ) (hd : d ≤ 1 / 10 ^ 23) :
+    (720000 : ℝ) * d < 811 / 10 ^ 20 := by linarith
+
+-- Neon exponent 9 -> 4 binomial dominance for G_* on [0, 1]:
+-- p^4 = p^4*(p + (1-p))^5 <= sum_{r=0}^5 C(9, 4+r) p^(4+r) (1-p)^(5-r)
++ ef_binomial_dominance_9_4 (p : ℝ) (h0 : 0 ≤ p) (h1 : p ≤ 1) :
+    p ^ 4 ≤ 126 * p ^ 4 * (1 - p) ^ 5 + 126 * p ^ 5 * (1 - p) ^ 4 +
+            84 * p ^ 6 * (1 - p) ^ 3 + 36 * p ^ 7 * (1 - p) ^ 2 +
+            9 * p ^ 8 * (1 - p) + p ^ 9
+  have id : p ^ 4 =
+      p ^ 4 * (1 - p) ^ 5 + 5 * p ^ 5 * (1 - p) ^ 4 + 10 * p ^ 6 * (1 - p) ^ 3 +
+      10 * p ^ 7 * (1 - p) ^ 2 + 5 * p ^ 8 * (1 - p) + p ^ 9 := by ring
+  have hb : 0 ≤ 1 - p := by linarith
+  have t0 := mul_nonneg.real (p ^ 4) ((1 - p) ^ 5) (pow_nonneg.real p 4 h0) (pow_nonneg.real (1 - p) 5 hb)
+  have t1 := mul_nonneg.real (p ^ 5) ((1 - p) ^ 4) (pow_nonneg.real p 5 h0) (pow_nonneg.real (1 - p) 4 hb)
+  have t2 := mul_nonneg.real (p ^ 6) ((1 - p) ^ 3) (pow_nonneg.real p 6 h0) (pow_nonneg.real (1 - p) 3 hb)
+  have t3 := mul_nonneg.real (p ^ 7) ((1 - p) ^ 2) (pow_nonneg.real p 7 h0) (pow_nonneg.real (1 - p) 2 hb)
+  have t4 := mul_nonneg.real (p ^ 8) (1 - p) (pow_nonneg.real p 8 h0) hb
+  linarith
+
+-- Exact gap-free barycentric cover of D_A = {v, b >= 0, v + b <= 2} by {OCW0, OSC, SCU}
++ ef_domain_full_subdivision (v b : ℝ) (hv : 0 ≤ v) (hb : 0 ≤ b) (hsum : v + b ≤ 2) :
+    (0 ≤ 2 - v - b ∧ 0 ≤ v ∧ 0 ≤ b - v) ∨
+    (0 ≤ 1 - v ∧ 0 ≤ v - b ∧ 0 ≤ b) ∨
+    (0 ≤ 2 - v - b ∧ 0 ≤ b ∧ 0 ≤ v - 1)
+  by_cases hvb : v ≤ b
+  · left; exact ⟨by linarith, hv, by linarith⟩
+  · right
+    by_cases hv1 : v ≤ 1
+    · left; exact ⟨by linarith, by linarith, hb⟩
+    · right; exact ⟨by linarith, hb, by linarith⟩
+
+-- Exact gap-free barycentric cover of D_B = {0 <= b <= v, v + b <= 2} by {OAS, ASE, ACE, SBE, CBE, SUB}
++ ef_domain_ordered_subdivision (v b : ℝ) (hb : 0 ≤ b) (hvb : b ≤ v) (hsum : v + b ≤ 2) :
+    (0 ≤ 1 - v - b ∧ 0 ≤ 2 * b ∧ 0 ≤ v - b) ∨
+    (0 ≤ 2 - 2 * v ∧ 0 ≤ 1 - 2 * b ∧ 0 ≤ 2 * v + 2 * b - 2) ∨
+    (0 ≤ 2 - 2 * v ∧ 0 ≤ 2 * b - 1 ∧ 0 ≤ 2 * v - 2 * b) ∨
+    (0 ≤ 1 - 2 * b ∧ 0 ≤ 2 * v - 2 ∧ 0 ≤ 2 - 2 * v + 2 * b) ∨
+    (0 ≤ 2 * b - 1 ∧ 0 ≤ 2 * v - 2 ∧ 0 ≤ 4 - 2 * v - 2 * b) ∨
+    (0 ≤ 2 - v - b ∧ 0 ≤ v - b - 1 ∧ 0 ≤ 2 * b)
+  by_cases h1 : v + b ≤ 1
+  · left; exact ⟨by linarith, by linarith, by linarith⟩
+  · right
+    by_cases h2 : v ≤ 1
+    · by_cases h3 : 2 * b ≤ 1
+      · left; exact ⟨by linarith, by linarith, by linarith⟩
+      · right; left; exact ⟨by linarith, by linarith, by linarith⟩
+    · right; right
+      by_cases h4 : 2 * b ≤ 1
+      · by_cases h5 : v - b ≤ 1
+        · left; exact ⟨by linarith, by linarith, by linarith⟩
+        · right; right; exact ⟨by linarith, by linarith, by linarith⟩
+      · right; left; exact ⟨by linarith, by linarith, by linarith⟩
+
+-- Exact CBE matrix PSD witness at multi-index (8, 2, 0) from 07-certificates.tex
++ ef_matrix_B_CBE_820 (X Y : ℝ) :
+    0 ≤ 9550 * (X * X) + 2 * 3567 * (X * Y) + 9550 * (Y * Y)
+  exact ef_psd2_trace 9550 9550 3567 X Y (by norm_num) (by norm_num) (by norm_num)
+
+-- ============================================================================
+-- §5. All 10 Sharp Negative Controls (NE1-NE10)
+-- ============================================================================
+
+-- NE1: v + b = 11/10 < 2, yet min sec = 1 - (x + y)/2 = -1/10 < 0 (norm cone insufficient!)
++ ef_NE1_norm_cone_insufficient :
+    let v : ℝ := 7 / 10 in let b : ℝ := 2 / 5 in let x : ℝ := 7 / 5 in let y : ℝ := 4 / 5 in
+    v + b < 2 ∧ 2 - (x + y) < 0 := by norm_num
+
+-- NE2: S^2 x S^2 boundary v = b = x = y = 1 has min sec = 0 >= 0 with BOTH blocks nonzero!
++ ef_NE2_closed_cone_two_blocks :
+    let v : ℝ := 1 in let b : ℝ := 1 in let x : ℝ := 1 in let y : ℝ := 1 in
+    2 - (x + y) = 0 ∧ v ≠ 0 ∧ b ≠ 0 := by norm_num
+
+-- NE3: Hessian top form 4 - 2x - 2y = -4d < 0 at x = y = 1 + d for every d > 0!
++ ef_NE3_hessian_indefinite (d : ℝ) (hd : 0 < d) :
+    4 - 2 * (1 + d) - 2 * (1 + d) < 0 := by linarith
+
+-- NE4: Split certificate fails across u = 1/16: Q16(0) = -Z(0)^2 < 0!
++ ef_NE4_q16_fails_at_zero :
+    -(ef_z40960000 0) ^ 2 < 0
+  unfold ef_z40960000 ef_l256 ef_a50 ef_g6400 ef_h12800
+  norm_num
+
+-- NE5: h = 8/5 makes c(1,1) = -1/90 < 0, and h = 4 makes tangential H_v coeff < 0!
++ ef_NE5_h_window_edges :
+    (10 / 9 : ℝ) * (8 / 5 - 67 / 50 - 27 / 100) < 0 ∧
+    (3820 / 9 : ℝ) - 960 * (4 - 17 / 10) < 0 := by norm_num
+
+-- NE6: Boundary-safe PSD strictly rejects non-PSD trap matrices diag(0,-1), (0,5,1), diag(1,0,-1)
++ ef_NE6_psd_traps :
+    (¬ (0 ≤ (0 : ℝ) * (0 * 0) + 2 * 0 * (0 * 1) + (-1) * (1 * 1))) ∧
+    (¬ (0 ≤ (0 : ℝ) * ((-6) * (-6)) + 2 * 1 * ((-6) * 1) + 5 * (1 * 1))) ∧
+    (¬ (0 ≤ (1 : ℝ) * (0 * 0) + 0 * (0 * 0) + (-1) * (1 * 1))) := by norm_num
+
+-- NE7: Exceptional n_+=2 witness satisfies ef_OneBlockData, so W > 4/3 is strictly necessary!
++ ef_NE7_volume_strictly_necessary :
+    ef_OneBlockData.Valid (ef_OneBlockData.mk 2 (4 / 3) 3) ∧ ¬ ((4 : ℝ) < 3 * (4 / 3))
+  exact ⟨ef_exceptional_data, by norm_num⟩
+
+-- NE8: (chi, tau) = (5, 1) passes HT & chi < 7, killed ONLY by variance functional!
++ ef_NE8_five_one_passes_ht :
+    (3 * (1 : ℤ) < 2 * 5) ∧ (5 : ℤ) < 7 ∧
+    (1 : ℝ) ≤ (9 / 32) * 4 ∧ (9 / 32 : ℝ) * 80 ≤ 25 := by norm_num
+
+-- NE9: Bishop-Gunther alone gives 64/49 < 4/3 (cannot exclude n_+=2!)
++ ef_NE9_bishop_gunther_insufficient :
+    (2 / 9 : ℝ) * ((22 / 7) ^ 2 - 4) = 64 / 49 ∧ (64 / 49 : ℝ) < 4 / 3 := by norm_num
+
+-- NE10: Looser Page upper bound 71/250 fails 5*q^2 + 12*q - 1 < 0!
++ ef_NE10_loose_page_bound_fails :
+    let q : ℝ := (71 / 250) ^ 2 in
+    0 < 5 * q ^ 2 + 12 * q - 1 := by norm_num

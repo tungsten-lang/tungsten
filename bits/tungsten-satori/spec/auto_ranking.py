@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Check two-counter updates and three-counter exchanges independently of Satori."""
+"""Check scalar and lexicographic rankings independently of Satori."""
 
-from itertools import combinations_with_replacement, product
+from itertools import combinations_with_replacement, permutations, product
 from pathlib import Path
 import re
 import subprocess
@@ -61,10 +61,53 @@ def cases():
     yield claim(*cascade), True
 
 
+def reset_goals(steps, valid, width):
+    edges = " ∨ ".join(f"({step})" for step in steps)
+    context = f"(R : α → α → Prop) (p q r : α → ℕ) (h : ∀ x y, R x y → {edges}) : "
+    yield context + "relation.terminating R", valid
+    order = "relation.descending"
+    for _ in range(width - 1):
+        order = f"relation.lex relation.descending ({order})"
+    codomain = " × ".join(["ℕ"] * width)
+    yield context + f"∃ m : α → {codomain}, ∀ x y, R x y → {order} (m x) (m y)", valid
+
+
+def resets():
+    # Each step decreases one counter. The other two may stay level or
+    # reset arbitrarily. Try every order, independently of proof search.
+    names = "pqr"
+    for bits in product((False, True), repeat=6):
+        free = {edge for edge, flag in zip(permutations(names, 2), bits) if flag}
+        steps = [" ∧ ".join([f"{f} y < {f} x"] +
+                            [f"{g} y ≤ {g} x" for g in names if g != f and (f, g) not in free])
+                 for f in names]
+        ordered = any(all(order.index(f) < order.index(g) for f, g in free)
+                      for order in permutations(names))
+        # On a directed cycle, each step can reset the next counter
+        # to one. Starting all counters at one lets the cycle repeat.
+        cyclic = any(all((f, loop[(i + 1) % n]) in free for i, f in enumerate(loop))
+                     for n in (2, 3) for loop in permutations(names, n))
+        assert ordered != cyclic
+        # In the absence of a two-edge chain, sum all resetting counters
+        # in the first coordinate and all remaining counters in the second.
+        chain = any((f, g) in free and (g, h) in free for f, g, h in permutations(names))
+        yield from reset_goals(steps, ordered, 3 if chain else 2)
+
+    # Exchange p for q or vice versa. If a*d <= b*c, repeating the
+    # steps d and b times preserves q and does not decrease p. Otherwise
+    # choose a weight ratio strictly between b/a and d/c. The third
+    # counter can be ordered before or after that weighted measure.
+    for a, b, c, d in product((1, 2), repeat=4):
+        trade = [f"p y + {a} = p x ∧ q y = q x + {b}", f"p y = p x + {c} ∧ q y + {d} = q x"]
+        valid = a * d > b * c
+        yield from reset_goals(trade + ["p y = p x ∧ q y = q x ∧ r y < r x"], valid, 2)
+        yield from reset_goals(["r y < r x"] + ["r y = r x ∧ " + step for step in trade], valid, 2)
+
+
 def main():
     if len(sys.argv) != 2:
         raise SystemExit("usage: auto_ranking.py SATORI_BINARY")
-    examples = list(cases())
+    examples = list(cases()) + list(resets())
     source = "import ranking\n" + "".join(f"+ row{i} {claim} := by auto\n"
                                          for i, (claim, _) in enumerate(examples))
     with tempfile.TemporaryDirectory() as folder:
@@ -72,7 +115,7 @@ def main():
         path.write_text(source, encoding="utf-8")
         run = subprocess.run([sys.argv[1], "check", "--no-cache", str(path)],
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=90)
-    if run.returncode != 1:
+    if run.returncode != 1 or run.stdout.count("✗") != sum(not valid for _, valid in examples):
         raise SystemExit(run.stdout[-1200:])
     proofs = set(re.findall(r"^✓ row(\d+) :", run.stdout, re.M))
     rejected = set(re.findall(r"\(theorem row(\d+)\): [^\n]*auto failed", run.stdout))

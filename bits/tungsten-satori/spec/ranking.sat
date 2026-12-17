@@ -105,3 +105,47 @@ axiom progress : ∀ x y, fast x y → y + 1 ≤ x
         (p y ≤ p x ∧ p y + 1 ≤ p x ∧ q y ≤ q x + 17) ∨
         (p y ≤ p x ∧ q y < q x)) :
     ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
+-- Nested resets and explicit lexicographic witnesses.
++ rank_nested (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → p y < p x ∨
+      (p y ≤ p x ∧ q y < q x) ∨ (p y = p x ∧ q y ≤ q x ∧ r y < r x)) :
+    relation.terminating R := by auto
++ rank_permuted (R : α → α → Prop) (p q r : α → ℕ) (a : α)
+    (step : ∀ x y, R x y → (q y < q x ∧ r y = r x ∧ p y = p x) ∨
+      (p y < p x ∧ r y ≤ r x) ∨ r y < r x) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n+1)) := by auto
++ rank_weighted_outer (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → (p y + 3 = p x ∧ q y = q x + 4) ∨
+      (p y = p x + 2 ∧ q y + 3 = q x) ∨ (p y = p x ∧ q y = q x ∧ r y < r x)) :
+    relation.terminating R := by auto
++ rank_weighted_inner (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → r y < r x ∨ (r y = r x ∧ p y + 1 = p x ∧ q y = q x + 37) ∨
+      (r y ≤ r x ∧ p y = p x ∧ q y < q x)) :
+    relation.terminating R := by auto
++ rank_bounded_reset (R : α → α → Prop) (p q : α → ℕ) (N : ℕ)
+    (step : ∀ x y, R x y → (p x < p y ∧ p y ≤ N) ∨ (p y = p x ∧ q y < q x)) :
+    relation.terminating R := by auto
+
++ rank_pair_witness (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → p y < p x ∨ (p y = p x ∧ q y < q x)) :
+    ∃ f : α → ℕ × ℕ, ∀ x y, R x y → relation.lex relation.descending relation.descending (f x) (f y) := by auto
++ rank_triple_witness (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → p y < p x ∨
+      (p y ≤ p x ∧ q y < q x) ∨ (p y = p x ∧ q y ≤ q x ∧ r y < r x)) :
+    ∃ f : α → ℕ × ℕ × ℕ, ∀ x y, R x y →
+      relation.lex relation.descending (relation.lex relation.descending relation.descending) (f x) (f y) := by auto
++ rank_one_witness : ∃ f : ℕ → ℕ × ℕ, ∀ x y, y + 1 = x →
+    relation.lex relation.descending relation.descending (f x) (f y) := by auto
++ rank_combined_witness (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y ≤ q x) ∨
+      (p y ≤ p x ∧ q y < q x) ∨ (p y = p x ∧ q y = q x ∧ r y < r x)) :
+    ∃ f : α → ℕ × ℕ, ∀ x y, R x y → relation.lex relation.descending relation.descending (f x) (f y) := by auto
+
++ rank_linked (R : α → α → Prop) (p q : α → ℕ)
+    (h : ∀ x y, R x y → (p y = p x ∧ p y + q y < p x + q x) ∨ (p y = p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_weak_trade (R : α → α → Prop) (p q r : α → ℕ)
+    (h : ∀ x y, R x y → (p y < p x ∧ q y = q x) ∨
+      (p y + 1 = p x ∧ q y = q x + 1 ∧ r y < r x) ∨ (p y = p x + 1 ∧ q y + 1 = q x ∧ r y < r x)) :
+    relation.terminating R := by auto

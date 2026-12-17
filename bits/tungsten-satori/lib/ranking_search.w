@@ -12,7 +12,7 @@
     return false
   if neg
     return ex.ty.dom == TY_NAT_SINGLETON && binop_opcode(ex.b) == OP_AND
-  ex.ty.cod == TY_NAT_SINGLETON && dest_unop_op(ex.b, OP_ALL) != nil
+  (ex.ty.cod == TY_NAT_SINGLETON || ex.ty.cod.name == "prod") && dest_unop_op(ex.b, OP_ALL) != nil
 
 + RankingSearch
   -> new(@prover)
@@ -42,10 +42,27 @@
     @start = eq.b
     p.a.a
 
+  # Accept only the forward, right-nested lexicographic order on
+  # naturals. Record each requested suffix for the witness proof.
+  -> tuple_order(t, rank)
+    if t.tag != :app || t.a.tag != :app || !tm_eq(t.a.b, mk_app(rank, @x)) || !tm_eq(t.b, mk_app(rank, @y))
+      return nil
+    order = t.a.a
+    suffixes = [order]
+    while !is_const?(order, "relation.descending")
+      if suffixes.size >= 8 || order.tag != :app || order.a.tag != :app
+        return nil
+      if !is_const?(order.a.a, "relation.lex") || !is_const?(order.a.b, "relation.descending")
+        return nil
+      order = order.b
+      suffixes.push(order)
+    suffixes
+
   -> prove(goal, hints)
     @target = goal.concl
     @witness = dest_unop_op(@target, OP_EX)
     @start = nil
+    @orders = nil
     if @witness != nil
       ty = @witness.ty.dom
     else
@@ -65,9 +82,12 @@
       p = open_pair(tm_instantiate(@witness.b, r, 0))
       if p == nil || binop_opcode(p) != OP_IMP || tm_free_in?(r, p.a.b)
         return nil
-      if !tm_eq(p.b, @prover.mk_cmp_tm("<", ty_nat, mk_app(r, @y), mk_app(r, @x)))
-        return nil
       @edge = p.a.b
+      if @witness.ty.cod != TY_NAT_SINGLETON || !tm_eq(p.b, @prover.mk_cmp_tm("<", ty_nat, mk_app(r, @y), mk_app(r, @x)))
+        @orders = tuple_order(p.b, r)
+        if @orders == nil
+          return nil
+        @rel = mk_lams([@x, @y], @edge)
     else
       @edge = mk_apps(@rel, [@x, @y])
     facts = []
@@ -183,37 +203,6 @@
     rescue unsupported
       nil
 
-  -> single(term)
-    target = comparison("<", term)
-    proofs = []
-    @leaves.each -> (facts)
-      th = prove_bound(target, facts)
-      if th == nil
-        return nil
-      proofs.push(th)
-    finish(term, nil, proofs)
-
-  # For weak branches the second coordinate must decrease. No
-  # restriction is imposed on it when the first already decreases.
-  -> lex_pair(p, q, left, right)
-    a = comparison("<", p)
-    b = comparison("≤", p)
-    c = comparison("<", q)
-    proofs = []
-    i = 0
-    while i < @leaves.size
-      if left[i] != nil
-        proofs.push(@k.disj1(left[i], @k.bin("∧", b, c)))
-      else
-        if right[i] == nil
-          return nil
-        weak = prove_bound(b, @leaves[i])
-        if weak == nil
-          return nil
-        proofs.push(@k.disj2(a, @k.conj(weak, right[i])))
-      i += 1
-    finish(p, q, proofs)
-
   # Match constant offsets on either side of an update. Limit the
   # magnitude so their signed difference fits in the i32 table.
   -> offset(t)
@@ -232,10 +221,14 @@
     n = @single.size
     after = @single.map -> (p) tm_subst(p, {@x.vkey => @y})
     size = n * @leaves.size
-    deltas = i32[size]
+    @deltas = i32[size]
     @sources = i32[size]
-    @pure = true
-    active = (1 << n) - 1
+    # Only skip arithmetic fallback for independent counters. For
+    # example a bound on p + q and a separate bound on p can imply a
+    # bound on q even when the corresponding column is missing.
+    @plain_updates = @single.all?(-> (t) tm_eq(t, @x) || (t.tag == :app && t.a.tag == :var && tm_eq(t.b, @x)))
+    @complete = true
+    @available = i32[@leaves.size]
     base = 0
     @leaves.each -> (facts)
       seen = 0
@@ -254,63 +247,108 @@
         while i < n && !tm_eq(@single[i], b[0])
           i += 1
         if i == n || !tm_eq(after[i], a[0])
-          @pure = false
+          @plain_updates = false
           next
         seen = seen | (1 << i)
         k = base + i
         delta = b[1] - a[1] - (op == OP_LT ? 1 : 0)
         if @sources[k] != 0
-          @pure = false
-          if deltas[k] <= delta
+          @plain_updates = false
+          if @deltas[k] <= delta
             next
         @sources[k] = reverse ? -index : index
-        deltas[k] = delta
-      active = active & seen
+        @deltas[k] = delta
+      @available[base / n] = seen
+      if seen != (1 << n) - 1
+        @complete = false
       base += n
-    if active != (1 << n) - 1
-      @pure = false
-      if active == 0
-        return nil
-      # A zero column has positive cost and so gets weight zero.
-      i = 0
-      while i < size
-        if (active & (1 << (i % n))) == 0
-          deltas[i] = 0
-        i += 1
-    deltas
 
-  # For each branch let d bound the change of each coordinate. Seek
-  # nonnegative weights w with -d·w >= 1. One surplus variable per row
-  # gives the equality form used by Satori's exact rational simplex.
-  # Clearing denominators preserves strict descent. Neither the proposed
-  # weights nor the feasibility decision are trusted by the kernel.
-  -> weighted(deltas)
+  # A coordinate must be bounded on every branch still in play.
+  # Prefer a single counter. Once it drops, the other counters may
+  # reset on that branch, so the next coordinate has fewer constraints.
+  -> linear_stage(branches, partial)
     n = @single.size
-    m = @leaves.size
+    active = (1 << n) - 1
+    branches.each -> (i) active = active & @available[i]
+    if active == 0
+      return nil
+    best = 0
+    column = nil
+    j = 0
+    while j < n
+      if (active & (1 << j)) != 0
+        decreases = 0
+        branches.each -> (i)
+          change = @deltas[i * n + j]
+          if change > 0
+            decreases = -1
+            break
+          if change < 0
+            decreases += 1
+        if decreases > best
+          column = j
+          best = decreases
+      j += 1
+    one = (active & (active - 1)) == 0
+    if best == branches.size || (partial && best > 0 && (one || @orders == nil))
+      weights = Array.new(n, 0)
+      weights[column] = 1
+    else
+      if one
+        return nil
+      weights = weighted(branches, active, partial)
+      if weights == nil
+        return nil
+    certify(weights, branches, partial)
+
+  # For each active branch let d bound the change of the counters.
+  # A scalar rank needs -d·w >= 1 everywhere. A lexicographic coordinate
+  # only needs nonnegative decreases with at least one strict decrease.
+  # Maximize the sum of decreases capped at 1. Feasible weights can
+  # be added and rescaled, so every branch that can drop at this level
+  # drops together. This matters when the requested tuple has few slots.
+  -> weighted(branches, active, partial)
+    n = @single.size
+    m = branches.size
+    nv = partial ? n + 3 * m : n + m
     rows = []
-    cost = Array.new(n + m, Q_ZERO)
+    cost = Array.new(nv, Q_ZERO)
+    rhs = []
     i = 0
     while i < m
-      row = Array.new(n + m, Q_ZERO)
+      row = Array.new(nv, Q_ZERO)
       negative = false
       j = 0
       while j < n
-        delta = deltas[i * n + j]
-        if delta < 0
-          negative = true
-        row[j] = q_pair(-delta, 1)
+        if (active & (1 << j)) != 0
+          delta = @deltas[branches[i] * n + j]
+          if delta < 0
+            negative = true
+          row[j] = q_pair(-delta, 1)
         j += 1
-      if !negative
+      if !negative && !partial
         return nil
-      row[n + i] = q_pair(-1, 1)
+      row[n + i] = Q_NEG_ONE
+      if partial
+        # -d·w = surplus + gain, gain + unused = 1.
+        gain = n + m + i
+        row[gain] = Q_NEG_ONE
+        cap = Array.new(nv, Q_ZERO)
+        cap[gain] = Q_ONE
+        cap[gain + m] = Q_ONE
+        rows.push(cap)
+        rhs.push(Q_ONE)
+        cost[gain] = Q_NEG_ONE
       rows.push(row)
+      rhs.push(partial ? Q_ZERO : Q_ONE)
       i += 1
-    i = 0
-    while i < n
-      cost[i] = Q_ONE
-      i += 1
-    result = simplex_min(rows, Array.new(m, Q_ONE), cost, n + m)
-    if result == nil
+    if !partial
+      i = 0
+      while i < n
+        cost[i] = Q_ONE
+        i += 1
+    result = simplex_min(rows, rhs, cost, nv)
+    if result == nil || (partial && result[1][0] == 0)
       return nil
     weights = result[0]
     den = 1
@@ -325,12 +363,11 @@
       w = weights[i]
       integers.push(zmul(w[0], den / w[1]))
       i += 1
-    certify(integers)
+    integers
 
-  # The simplex variables give the Farkas multipliers as well as
-  # the ranking function. Replay them directly against the input
-  # theorems, reversing the sign only for a reversed equation.
-  -> certify(weights)
+  # Replay the chosen weights as Farkas multipliers. Neither the
+  # simplex result nor the strict/weak classification is trusted.
+  -> certify(weights, branches, partial)
     term = nil
     i = 0
     while i < weights.size
@@ -340,22 +377,15 @@
       i += 1
     if term == nil
       return nil
-    target = comparison("<", term)
-    flip = @prover.auto_loaded_rule("not_lt.nat")
-    if flip == nil
-      return single(term)
-    neg = @k.assume(@k.neg_tm(target))
-    opposite = @k.mp(@k.spec(target.b, @k.spec(target.a.b, flip)), neg)
-    proofs = []
-    offset = 0
-    @leaves.each -> (facts)
-      given = facts.find(-> (th) tm_eq(th.concl, target))
-      if given != nil
-        offset += weights.size
-        proofs.push(given)
-        next
+    strict = comparison("<", term)
+    weak = partial ? comparison("≤", term) : nil
+    proofs = Array.new(@leaves.size)
+    branches.each -> (b)
+      offset = b * weights.size
+      facts = @leaves[b]
       used = []
       coeffs = []
+      change = 0
       i = 0
       while i < weights.size
         if weights[i] > 0
@@ -364,58 +394,89 @@
             return nil
           used.push(facts[(src < 0 ? -src : src) - 1])
           coeffs.push(q_pair(src < 0 ? zsub(0, weights[i]) : weights[i], 1))
+          if partial
+            change = zadd(change, zmul(weights[i], @deltas[offset + i]))
         i += 1
-      offset += weights.size
-      coeffs.push(Q_ONE)
-      begin
-        rows = @prover.integer_strengthen(used, ty_nat)
-        bot = @k.farkas(rows + [opposite], coeffs)
-        proofs.push(@prover.classical_by_contra(target, bot))
-      rescue unsupported
-        return single(term)
-    finish(term, nil, proofs)
+      target = partial && change == 0 ? weak : strict
+      th = replay(target, used, coeffs)
+      if th == nil
+        th = prove_bound(target, facts)
+      if th == nil
+        return nil
+      proofs[b] = th
+    [term, proofs]
+
+  -> replay(target, used, coeffs)
+    given = used.find(-> (th) tm_eq(th.concl, target))
+    if given != nil
+      return given
+    flip = @prover.auto_loaded_rule(binop_opcode(target) == OP_LT ? "not_lt.nat" : "not_le.nat")
+    if flip == nil
+      return nil
+    neg = @k.assume(@k.neg_tm(target))
+    opposite = @k.mp(@k.spec(target.b, @k.spec(target.a.b, flip)), neg)
+    coeffs.push(Q_ONE)
+    begin
+      rows = @prover.integer_strengthen(used, ty_nat)
+      bot = @k.farkas(rows + [opposite], coeffs)
+      @prover.classical_by_contra(target, bot)
+    rescue unsupported
+      nil
 
   -> scale(p, factor)
     factor == 1 ? p : binary("*", mk_nat(factor), p)
 
+  # A gap such as N - p x needs the arithmetic checker to account for
+  # truncated subtraction. Keep the search bounded even if no rank exists.
+  -> arithmetic_stage(branches, partial)
+    fallback = nil
+    (@single + @gaps).each -> (term)
+      strict = comparison("<", term)
+      proofs = Array.new(@leaves.size)
+      drops = 0
+      branches.each -> (b)
+        proofs[b] = prove_bound(strict, @leaves[b])
+        if proofs[b] != nil
+          drops += 1
+      if drops == branches.size
+        return [term, proofs]
+      if partial && drops > 0 && fallback == nil
+        weak = comparison("≤", term)
+        branches.each -> (b)
+          if proofs[b] == nil
+            proofs[b] = prove_bound(weak, @leaves[b])
+        if branches.all?(-> (b) proofs[b] != nil)
+          fallback = [term, proofs]
+    fallback
+
   -> search
-    deltas = translations
-    if deltas != nil
-      i = 0
-      while i < @single.size
-        k = i
-        while k < deltas.size && deltas[k] < 0
-          k += @single.size
-        if k >= deltas.size
-          unit = Array.new(@single.size, 0)
-          unit[i] = 1
-          return certify(unit)
-        i += 1
-      result = @single.size == 1 ? nil : weighted(deltas)
-      if result != nil || @pure
-        return result
-    strict = []
-    @single.each -> (p)
-      target = comparison("<", p)
-      proofs = @leaves.map -> (facts) prove_bound(target, facts)
-      if proofs.all?(-> (th) th != nil)
-        return finish(p, nil, proofs)
-      strict.push(proofs)
-    if @witness == nil && @leaves.size > 1
-      i = 0
-      while i < strict.size
-        j = 0
-        while j < strict.size
-          if i != j && strict[i].any?(-> (th) th != nil)
-            result = lex_pair(@single[i], @single[j], strict[i], strict[j])
-            if result != nil
-              return result
-          j += 1
-        i += 1
-    @gaps.each -> (t)
-      result = single(t)
-      if result != nil
-        return result
+    translations
+    branches = []
+    i = 0
+    while i < @leaves.size
+      branches.push(i)
+      i += 1
+    levels = []
+    while !branches.empty?()
+      # For fully bounded translations, any lexicographic tuple can
+      # be scaled to a single weighted sum on these finitely many rows.
+      # An explicit natural witness always requires one scalar term.
+      room = @witness == nil || (@orders != nil && levels.size + 1 < @orders.size)
+      partial = !(@complete && @plain_updates) && room && branches.size > 1
+      stage = linear_stage(branches, partial)
+      if stage == nil
+        if @plain_updates
+          return nil
+        stage = arithmetic_stage(branches, partial)
+      if stage == nil
+        break
+      remaining = branches.select(-> (b) binop_opcode(stage[1][b].concl) == OP_LE)
+      if remaining.size == branches.size
+        return nil
+      levels.push(stage)
+      branches = remaining
+    if branches.empty?()
+      return finish(levels)
     # Small positive weights handle transfers between counters.
     [1, 2, 3, 4].each -> (weight)
       @single.each -> (p)
@@ -424,28 +485,34 @@
             return nil
           if tm_eq(p, q)
             next
-          proof = single(binary("+", scale(p, weight), q))
-          if proof != nil
-            return proof
+          term = binary("+", scale(p, weight), q)
+          target = comparison("<", term)
+          proofs = Array.new(@leaves.size)
+          branches.each -> (b)
+            proofs[b] = prove_bound(target, @leaves[b])
+            if proofs[b] == nil
+              break
+          if branches.all?(-> (b) proofs[b] != nil)
+            levels.push([term, proofs])
+            return finish(levels)
     nil
 
-  -> rule(name)
+  # Match all argument types before specializing. In particular, a
+  # prescribed tuple can have a different tail type at every level.
+  -> rule(name, args)
     th = @prover.auto_loaded_rule(name)
     if th == nil
       return nil
-    vars = tm_tyvars(th.concl)
-    if vars.size != 1
-      return nil
-    th = @k.inst_type(th, {vars[0] => @x.ty})
-    specialize(th, @rel)
-
-  -> specialize(th, arg)
-    if th == nil
-      return nil
-    q = dest_unop_op(th.concl, OP_ALL)
-    if q == nil || q.tag != :lam || !ty_eq(q.ty, type_of(arg))
-      return nil
-    @k.spec(arg, th)
+    types = {}
+    body = th.concl
+    args.each -> (arg)
+      q = dest_unop_op(body, OP_ALL)
+      if q == nil || q.tag != :lam || !ty_match(q.ty, type_of(arg), types)
+        return nil
+      body = q.b
+    th = @k.inst_type(th, types)
+    args.each -> (arg) th = @k.spec(arg, th)
+    th
 
   -> apply_step(th, proof)
     if th == nil || binop_opcode(th.concl) != OP_IMP
@@ -455,18 +522,63 @@
       return nil
     @k.mp(th, @prover.fit_concl(proof, guard))
 
-  -> finish(p, q, proofs)
-    bound = combine(@tree, proofs)
-    step = @k.gen(@x, @k.gen(@y, @k.disch(@edge, bound)))
-    f = mk_lam(@x, p)
-    if @witness != nil
-      wanted = tm_instantiate(@witness.b, f, 0)
-      return @k.exists_intro(@target, f, @prover.fit_concl(step, wanted))
-    name = q == nil ? "relation.terminating_of_rank" : "relation.terminating_of_lex_rank"
-    th = specialize(rule(name), f)
-    if q != nil
-      th = specialize(th, mk_lam(@x, q))
-    th = apply_step(th, step)
-    if th != nil && @start != nil
-      th = apply_step(specialize(rule("relation.no_path"), @start), th)
-    th != nil && tm_eq(th.concl, @target) ? th : nil
+  # Fold the tuple from right to left. The inner relation is itself
+  # the proved descent test. Only the outermost step needs to split
+  # the original transition and discharge its branch hypotheses.
+  -> finish(levels)
+    # A shorter proof also fits a longer requested tuple. The spare
+    # suffix is unconstrained because an earlier coordinate always drops.
+    if @orders != nil
+      while levels.size < @orders.size
+        levels.push([mk_nat(0), Array.new(@leaves.size)])
+    tail = nil
+    suffix = nil
+    body = nil
+    proofs = nil
+    while !levels.empty?()
+      stage = levels.pop
+      f = mk_lam(@x, stage[0])
+      strict = comparison("<", stage[0])
+      current = stage[1]
+      if tail == nil
+        body = strict
+      else
+        rest = @k.bin("∧", comparison("≤", stage[0]), body)
+        body = @k.bin("∨", strict, rest)
+        i = 0
+        while i < current.size
+          th = current[i]
+          if th != nil
+            if binop_opcode(th.concl) == OP_LT
+              current[i] = @k.disj1(th, rest)
+            else
+              current[i] = @k.disj2(strict, @k.conj(th, proofs[i]))
+          i += 1
+      proofs = current
+      if levels.empty?()
+        rel = @rel
+        bound = combine(@tree, proofs)
+        step = @k.gen(@x, @k.gen(@y, @k.disch(@edge, bound)))
+        if @witness != nil && @orders == nil
+          wanted = tm_instantiate(@witness.b, f, 0)
+          return @k.exists_intro(@target, f, @prover.fit_concl(step, wanted))
+      else
+        rel = mk_lam(@x, mk_lam(@y, body))
+        step = @k.gen(@x, @k.gen(@y, @k.disch(body, @k.assume(body))))
+      if tail == nil
+        name = @orders == nil ? "relation.terminating_of_rank" : "relation.rank_into_descending"
+        rule_th = rule(name, [rel, f])
+      elsif @orders == nil
+        rule_th = apply_step(rule("relation.terminating_of_lex_step", [rel, f, suffix]), tail)
+      else
+        order = @orders[levels.size + 1]
+        rule_th = apply_step(rule("relation.rank_into_lex", [rel, f, suffix, order]), tail)
+      suffix = rel
+      tail = apply_step(rule_th, step)
+      if tail == nil
+        return nil
+    if @orders != nil
+      return @prover.fit_concl(tail, @target)
+    if @start != nil
+      tail = apply_step(rule("relation.no_path", [@rel, @start]), tail)
+    tail != nil && tm_eq(tail.concl, @target) ? tail : nil

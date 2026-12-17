@@ -38,3 +38,21 @@ import ranking
     (h : ∀ x y, R x y →
         (p y + 1 = p x ∧ q y = q x + 2) ∨ (q y < q x)) :
     ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
+-- Cycles, reversed comparisons and insufficient ranking dimensions.
++ rank_alternating (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → p y < p x ∨ q y < q x) :
+    relation.terminating R := by auto
++ rank_no_scalar (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → p y < p x ∨ (p y = p x ∧ q y < q x)) :
+    ∃ f : α → ℕ, ∀ x y, R x y → f y < f x := by auto
++ rank_too_short (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → p y < p x ∨
+      (p y ≤ p x ∧ q y < q x) ∨ (p y = p x ∧ q y ≤ q x ∧ r y < r x)) :
+    ∃ f : α → ℕ × ℕ, ∀ x y, R x y → relation.lex relation.descending relation.descending (f x) (f y) := by auto
++ rank_backwards_pair : ∃ f : ℕ → ℕ × ℕ, ∀ x y, y + 1 = x →
+    relation.lex relation.descending relation.descending (f y) (f x) := by auto
++ rank_weak_cycle (R : α → α → Prop) (p q r : α → ℕ)
+    (h : ∀ x y, R x y → (p y < p x ∧ q y = q x) ∨
+      (p y + 1 = p x ∧ q y = q x + 1 ∧ r y ≤ r x) ∨ (p y = p x + 1 ∧ q y + 1 = q x ∧ r y ≤ r x)) :
+    relation.terminating R := by auto

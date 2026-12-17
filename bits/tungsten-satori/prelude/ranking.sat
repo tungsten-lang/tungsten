@@ -116,21 +116,52 @@ import dependent_choice
   unfold relation.terminating
   exact relation.terminates_of_rank R rank step
 
+-- Build a ranking function into a specified target. Each lexicographic
+-- extension prepends a natural measure to the existing function.
++ relation.rank_into_descending (R : α → α → Prop) (p : α → ℕ)
+    (step : ∀ x y, R x y → p y < p x) :
+    ∃ f : α → ℕ, ∀ x y, R x y → relation.descending (f x) (f y)
+  unfold relation.descending
+  exact ⟨p, step⟩
+
++ relation.rank_into_lex (R : α → α → Prop) (p : α → ℕ) (S : α → α → Prop) (T : β → β → Prop)
+    (tail : ∃ f : α → β, ∀ x y, S x y → T (f x) (f y))
+    (step : ∀ x y, R x y → p y < p x ∨ (p y ≤ p x ∧ S x y)) :
+    ∃ rank : α → ℕ × β, ∀ x y, R x y → relation.lex relation.descending T (rank x) (rank y)
+  obtain ⟨f, down⟩ := tail
+  use fun x => (p x, f x)
+  intro x y h
+  unfold relation.lex relation.descending
+  obtain strict | weak := step x y h
+  · left
+    exact strict
+  · by_cases lt : p y < p x
+    · left
+      exact lt
+    · right
+      have same : p x = p y := by omega [weak.1]
+      exact ⟨same, down x y weak.2⟩
+
+-- A strict drop resets the remaining state arbitrarily. All other
+-- transitions must be covered by the terminating relation S.
++ relation.terminating_of_lex_step (R : α → α → Prop) (p : α → ℕ) (S : α → α → Prop)
+    (wf : relation.terminating S)
+    (step : ∀ x y, R x y → p y < p x ∨ (p y ≤ p x ∧ S x y)) : relation.terminating R
+  have identity : ∃ f : α → α, ∀ x y, S x y → S (f x) (f y)
+    use fun x => x
+    intro x y h
+    exact h
+  obtain ⟨rank, down⟩ := relation.rank_into_lex R p S S identity step
+  have lex_wf := relation.lex_terminates relation.descending S relation.descending_terminates wf
+  exact relation.of_ranking R (relation.lex relation.descending S) rank lex_wf down
+
 + relation.terminating_of_lex_rank (R : α → α → Prop) (p q : α → ℕ)
     (step : ∀ x y, R x y → p y < p x ∨ (p y ≤ p x ∧ q y < q x)) : relation.terminating R
-  apply relation.of_ranking R (relation.lex relation.descending relation.descending) (fun x => (p x, q x))
-  · exact relation.lex_terminates relation.descending relation.descending relation.descending_terminates relation.descending_terminates
-  · intro x y h
-    unfold relation.lex relation.descending
-    obtain strict | weak := step x y h
-    · left
-      exact strict
-    · by_cases lt : p y < p x
-      · left
-        exact lt
-      · right
-        have same : p x = p y := by omega [weak.1]
-        exact ⟨same, weak.2⟩
+  apply relation.terminating_of_lex_step R p (fun x y => q y < q x)
+  · apply relation.terminating_of_rank (fun x y => q y < q x) q
+    intro x y h
+    exact h
+  · exact step
 
 + relation.no_path (R : α → α → Prop) (h : relation.terminating R) (a : α) :
     ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))

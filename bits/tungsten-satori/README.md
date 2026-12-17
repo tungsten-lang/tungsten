@@ -359,11 +359,28 @@ import ranking
 For updates bounded by constant offsets, `auto` uses exact rational
 arithmetic to find nonnegative weights, clears the denominators, then
 proves each branch in the kernel. It considers up to six measures and
-eight branches. It can also try the distance to an upper bound. For
-`relation.terminating R` and the absence of infinite paths, a lexicographic
-pair can handle an arbitrary reset of the second counter when the first
-decreases. An unsuccessful search leaves termination undecided. See the
-[independent counter checks](spec/auto_ranking.py).
+eight branches. It can also try the distance to an upper bound.
+
+When a step can reset other counters arbitrarily, `auto` can build a
+lexicographic ranking. It finds a measure that never increases, removes
+the branches where that measure strictly decreases, and repeats on the
+remaining branches. For example, either `p` or `q` can pay for a reset
+of `r`. The pair `(p x + q x, r x)` orders all three steps.
+
+```satori
+import ranking
++ rank_combined_witness (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y ≤ q x) ∨
+      (p y ≤ p x ∧ q y < q x) ∨ (p y = p x ∧ q y = q x ∧ r y < r x)) :
+    ∃ f : α → ℕ × ℕ, ∀ x y, R x y →
+      relation.lex relation.descending relation.descending (f x) (f y) := by auto
+```
+
+For `relation.terminating R` or the absence of infinite paths, the search
+chooses the number of coordinates. For an explicit witness, it respects
+the requested type. Use right-nested `relation.lex` with `relation.descending`
+for tuples of up to eight naturals. An unsuccessful search leaves
+termination undecided. See the [independent counter checks](spec/auto_ranking.py).
 
 A state above all natural numbers can first jump to any natural number
 and then descend. Every path ends, yet no single natural number bounds

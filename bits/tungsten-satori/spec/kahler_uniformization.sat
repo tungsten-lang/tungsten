@@ -1,0 +1,171 @@
+-- spec/kahler_uniformization.sat · Concrete numerical checks, 8 sharp negative controls, & zero-axiom audit
+import kahler_uniformization
+
+-- =============================================================================
+-- Concrete numerical certificates
+-- =============================================================================
+-- (T3) Exact n=2 surge slope 17/12 for phi_0 = int exp(-y-y^2) dy (2b=-1, 6c=-1): 12*R1 = 17*(2*R0)
++ spec_surge_17_12 :
+    (2 : ℚ) * (2 + 1) * (3 * (2 + 1) * ((0 - 1) * (0 - 1)) - 2 * (2 + 2) * (0 - 1))
+      = 17 * (0 - 2 * (2 + 1) * (0 - 1)) := by norm_num
+
+-- Direct instantiation of ku_kahler_surge_normalization at n=2, b=-3, c=-2 (R0=18, R1'=24, Rt=210)
++ spec_kahler_surge_inst :
+    (2 : ℚ) * 210 = 2 * 2 * 24 + 18 * 18
+  have hR0 : (18 : ℚ) = 0 - 2 * (2 + 1) * (0 - 3) := by norm_num
+  have hR1p : (24 : ℚ) = 0 - (2 + 1) * (2 + 2) * (0 - 2) := by norm_num
+  have hRt : (210 : ℚ) = 2 * (2 + 1) * ((2 + 1) * (0 - 3) * (0 - 3) - (2 + 2) * (0 - 2)) := by norm_num
+  exact ku_kahler_surge_normalization 2 (0 - 3) (0 - 2) 18 24 210 hR0 hR1p hRt
+
+-- =============================================================================
+-- Eight sharp negative controls (each certifies hypotheses hold AND wrong claim fails)
+-- =============================================================================
+-- (NC1) Concavity + origin normalization without positivity on [0,inf): x - x^2 < 0 at x = 2
++ ku_neg_missing_profile_positivity :
+    ((0 : ℚ) - 0 * 0 = 0)
+    ∧ (1 - 2 * (0 : ℚ) = 1)
+    ∧ ((0 : ℚ) - 2 < 0)
+    ∧ ((2 : ℚ) - 2 * 2 < 0)
+  constructor
+  · norm_num
+  constructor
+  · norm_num
+  constructor
+  · norm_num
+  · norm_num
+
+-- (NC2) Complex cross sign: p=1, q=i, u=1, v=-i gives |pv+qu|^2 = 0, flipped sign gives 4 > 0
++ ku_neg_complex_cross_sign :
+    ku_csq (ku_cre 1 0 0 (0 - 1) + ku_cre 0 1 1 0) (ku_cim 1 0 0 (0 - 1) + ku_cim 0 1 1 0) = 0
+    ∧ ku_csq 1 0 * ku_csq 0 (0 - 1) + ku_csq 0 1 * ku_csq 1 0 -
+      2 * ku_cbar_re (ku_cre 1 0 0 (0 - 1)) (ku_cim 1 0 0 (0 - 1)) (ku_cre 0 1 1 0) (ku_cim 0 1 1 0) = 4
+    ∧ (0 : ℚ) < 4
+  unfold ku_csq
+  unfold ku_cre
+  unfold ku_cim
+  unfold ku_cbar_re
+  norm_num
+
+-- (NC3) Harnack evolution coefficient 2 instead of 3 fails cancellation at l=1, k=0, d=1 (residual 1 > 0)
++ ku_neg_harnack_coefficient_two :
+    ((1 : ℚ) * 1 = 1)
+    ∧ (2 * (1 : ℚ) * (0 - 1 * 1 - 0 * 1) + 2 * 1 * 1 * 1 + 0 * 1 * 1 - 0 * 0 * 1
+       + 1 * ((1 * 1 + 0 * 1) * (1 * 1 + 0 * 1)) = 1)
+    ∧ ((0 : ℚ) < 1)
+  constructor
+  · norm_num
+  constructor
+  · norm_num
+  · norm_num
+
+-- (NC4) Symplectic swapped contraction vs Frobenius norm at B12 = 1, B21 = 0: 0 vs 1
++ ku_neg_symplectic_frobenius :
+    (2 * ku_cbar_re 1 0 0 0 = 0)
+    ∧ (ku_csq 1 0 + ku_csq 0 0 = 1)
+    ∧ ((0 : ℚ) < 1)
+  unfold ku_cbar_re
+  unfold ku_csq
+  norm_num
+
+-- (NC5) Plucker single-column factor vanishes without replication: alpha = 1, v = 1 => 0
++ ku_neg_plucker_without_replication :
+    ((0 : ℚ) ≤ 1) ∧ ((1 : ℚ) ≤ 1) ∧ ((0 : ℚ) < 1) ∧ ((1 : ℚ) * (1 - 1) * 1 = 0)
+  constructor
+  · norm_num
+  constructor
+  · norm_num
+  constructor
+  · norm_num
+  · norm_num
+
+-- (NC6) Alignment wrong sign (+l instead of -l) at a=b=l=1: hypothesis 1*1=1 holds, wrong entry is 2 > 0
++ ku_neg_alignment_wrong_sign :
+    ((1 : ℚ) * 1 = 1)
+    ∧ ((1 : ℚ) * 1 + 1 * 1 = 2)
+    ∧ ((0 : ℚ) < (1 : ℚ) * 1 + 1 * 1)
+  constructor
+  · norm_num
+  constructor
+  · norm_num
+  · norm_num
+
+-- (NC7 / Fable T9) Inverse vs inverse-transpose on M = [[1, i], [-i, 2]] > 0, xi = (1, i): xi*M*xi = 1 < 5 = xi*M^T*xi
++ ku_neg_transpose :
+    ((1 : ℚ) * 2 - ku_csq 0 1 = 1)
+    ∧ ((0 : ℚ) < (1 : ℚ) * 2 - ku_csq 0 1)
+    ∧ (1 * ku_csq 1 0 + 2 * ku_cbar_re (ku_cre 0 1 0 1) (ku_cim 0 1 0 1) 1 0 + 2 * ku_csq 0 1 = 1)
+    ∧ (1 * ku_csq 1 0 + 2 * ku_cbar_re (ku_cre 0 (0 - 1) 0 1) (ku_cim 0 (0 - 1) 0 1) 1 0 + 2 * ku_csq 0 1 = 5)
+    ∧ ((1 : ℚ) < 5)
+  unfold ku_csq
+  unfold ku_cre
+  unfold ku_cim
+  unfold ku_cbar_re
+  norm_num
+
+-- (NC8) Riemannian 2*|Ric|^2 vs Kahler |Ric|^2 at n=2 surge profile (R0=3, R1'=2, 2*Rt=17): 34 vs 52
++ ku_neg_surge_factor_two :
+    ((2 : ℚ) * 2 * 4 + 2 * (3 * 3) = 34)
+    ∧ ((2 : ℚ) * 2 * 4 + 4 * (3 * 3) = 52)
+    ∧ ((34 : ℚ) < 52)
+  constructor
+  · norm_num
+  constructor
+  · norm_num
+  · norm_num
+
+-- =============================================================================
+-- Zero-custom-axiom audit of all 53 prelude theorems
+-- =============================================================================
+#axioms ku_sq_self
+#axioms ku_nonneg_of_eq
+#axioms ku_csq_nonneg
+#axioms ku_csq_mul
+#axioms ku_complex_cross
+#axioms ku_bis_mixed_component
+#axioms ku_bis_complex_nonneg
+#axioms ku_fs_curvature
+#axioms ku_fs_scalar_doubled
+#axioms ku_concave_b
+#axioms ku_concave_c
+#axioms ku_origin_curvature
+#axioms ku_scalar_jet
+#axioms ku_flow_wronskian
+#axioms ku_stationary_wronskian
+#axioms ku_fs_shrinks
+#axioms ku_soliton_series
+#axioms ku_cao_coeff_extract
+#axioms ku_cao_scaled_step
+#axioms ku_cao_origin_hessian
+#axioms ku_soliton_limit
+#axioms ku_transport_identity
+#axioms ku_transport_window
+#axioms ku_kahler_surge_normalization
+#axioms ku_surge_ratio
+#axioms ku_elasticity_bound
+#axioms ku_expanding_soliton_ode
+#axioms ku_expanding_soliton_invariant
+#axioms ku_chart_radius_core
+#axioms ku_product_mediant
+#axioms ku_clock_exponent_doubled
+#axioms ku_harnack_evolution_term
+#axioms ku_harnack_mixed_cancel
+#axioms ku_harnack_pure_remains
+#axioms ku_cancel_inv_neg
+#axioms ku_zero_weighted_square
+#axioms ku_mok_scalar
+#axioms ku_symplectic_pair_block
+#axioms ku_schur_scalar_square
+#axioms ku_symplectic_vertical_pair
+#axioms ku_schur_cost_order
+#axioms ku_det_tangent_core
+#axioms ku_hermitian_amgm2
+#axioms ku_plucker_column
+#axioms ku_loewner_trace2_sum
+#axioms ku_loewner_trace2
+#axioms ku_forbidden_gap
+#axioms ku_forbidden_gap_deg2
+#axioms ku_alignment_unipotent2
+#axioms ku_degree_reset
+#axioms ku_packing_cover
+#axioms ku_packing_endpoint
+#axioms ku_packing_charge

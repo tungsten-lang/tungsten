@@ -1,0 +1,807 @@
+-- Zero-custom-axiom algebraic library for Donaldson's tamed-to-compatible conjecture
+-- on (T^4, J_A) (OpenAI Math Family 342, Round 1).
+--
+-- Imports realx only. Contains 0 custom axioms and 0 opaque declarations.
+-- Every trigonometric identity is stated on the algebraic circle (c^2 + s^2 = 1),
+-- every norm/root is stated in cleared square-root-free polynomial form, and pi
+-- never enters as a constant (universally quantified bounds 0 < c < 22/7 only).
+--
+-- Sections:
+--   §1. 4D exterior, quaternionic, Hopf, and signature-(p, q) Lorentz cone algebra
+--   §2. Beurling unitarity, isometry, closure, and Z_2 x Z_2 parity algebra
+--   §3. Transport determinant (6.1), 6D Lorentz wall (7.1), density floor (7.3),
+--       and Proposition 1.2 (0 < A <= 3 PDE-free strict-inclusion witness)
+--   §4. General Young completion (Lemma 2.1), rational sqrt lower bound (Lemma 2.2),
+--       Theorem 2.1 (T*(A) > 3/2, t*(A) < 2/3 for all A > 0, zero pi),
+--       and Theorem 2.2(2) (all-A 1-mode compatible density t*(A) >= A/(6(A^2+1)))
+--   §5. 1D quadratic-l elimination (12.1), 1D taming Cauchy-Schwarz (12.4),
+--       spike-smoothing concavity (Theorem B.2), half-angle chart cover,
+--       and degree-4 Bernstein convex hull.
+
+import realx
+
+-- ============================================================================
+-- §1. 4D Exterior, Quaternionic, Hopf & Signature-(p, q) Lorentz Cone Algebra
+-- ============================================================================
+
+-> tc_wedge (a12 a13 a14 a23 a24 a34 b12 b13 b14 b23 b24 b34 : ℝ) : ℝ :=
+    a12 * b34 - a13 * b24 + a14 * b23 + a23 * b14 - a24 * b13 + a34 * b12
+
+-> tc_sdot (a12 a13 a14 a23 a24 a34 b12 b13 b14 b23 b24 b34 : ℝ) : ℝ :=
+    (a12 + a34) * (b12 + b34) / 4 + (a13 - a24) * (b13 - b24) / 4 + (a14 + a23) * (b14 + b23) / 4
+
+-> tc_adot (a12 a13 a14 a23 a24 a34 b12 b13 b14 b23 b24 b34 : ℝ) : ℝ :=
+    (a12 - a34) * (b12 - b34) / 4 + (a13 + a24) * (b13 + b24) / 4 + (a14 - a23) * (b14 - b23) / 4
+
++ tc_wedge_split (a12 a13 a14 a23 a24 a34 b12 b13 b14 b23 b24 b34 : ℝ) :
+    tc_wedge a12 a13 a14 a23 a24 a34 b12 b13 b14 b23 b24 b34 =
+    2 * tc_sdot a12 a13 a14 a23 a24 a34 b12 b13 b14 b23 b24 b34 -
+    2 * tc_adot a12 a13 a14 a23 a24 a34 b12 b13 b14 b23 b24 b34
+  unfold tc_wedge tc_sdot tc_adot
+  ring
+
++ tc_null_pairing :
+    tc_wedge 1 1 0 0 (-1) 1 1 (-1) 0 0 1 1 = 0 ∧
+    tc_wedge 1 1 0 0 (-1) 1 1 1 0 0 (-1) 1 = 4 ∧
+    tc_wedge 1 (-1) 0 0 1 1 1 (-1) 0 0 1 1 = 4
+  unfold tc_wedge
+  constructor
+  · norm_num
+  constructor
+  · norm_num
+  · norm_num
+
+-- Scaled almost-complex operator R = r * J_A on R^4:
+--   R(x1, x2, x3, x4) = (-x2 - f*x3 - k*x4, x1 - k*x3 + f*x4, f*x1 + k*x2 - x4, k*x1 - f*x2 + x3)
+-- Satisfies X . RX = 0 and |RX|^2 = (1 + f^2 + k^2) * |X|^2 identically.
++ tc_rj_orth_norm (f k x1 x2 x3 x4 : ℝ) :
+    x1 * (-x2 - f * x3 - k * x4) + x2 * (x1 - k * x3 + f * x4) +
+    x3 * (f * x1 + k * x2 - x4) + x4 * (k * x1 - f * x2 + x3) = 0 ∧
+    (-x2 - f * x3 - k * x4) ^ 2 + (x1 - k * x3 + f * x4) ^ 2 +
+    (f * x1 + k * x2 - x4) ^ 2 + (k * x1 - f * x2 + x3) ^ 2 =
+    (1 + f ^ 2 + k ^ 2) * (x1 ^ 2 + x2 ^ 2 + x3 ^ 2 + x4 ^ 2)
+  constructor
+  · ring
+  · ring
+
+-- Self-dual projection S(X ^ RX) = |X|^2 * (1, f, k) (scaled by 2: c12+c34 = 2|X|^2, c13-c24 = 2f|X|^2, c14+c23 = 2k|X|^2)
++ tc_sd_parallel (f k x1 x2 x3 x4 : ℝ) :
+    let y1 := -x2 - f * x3 - k * x4
+    let y2 := x1 - k * x3 + f * x4
+    let y3 := f * x1 + k * x2 - x4
+    let y4 := k * x1 - f * x2 + x3
+    let c12 := x1 * y2 - x2 * y1
+    let c13 := x1 * y3 - x3 * y1
+    let c14 := x1 * y4 - x4 * y1
+    let c23 := x2 * y3 - x3 * y2
+    let c24 := x2 * y4 - x4 * y2
+    let c34 := x3 * y4 - x4 * y3
+    (c12 + c34 = 2 * (x1 ^ 2 + x2 ^ 2 + x3 ^ 2 + x4 ^ 2)) ∧
+    (c13 - c24 = 2 * f * (x1 ^ 2 + x2 ^ 2 + x3 ^ 2 + x4 ^ 2)) ∧
+    (c14 + c23 = 2 * k * (x1 ^ 2 + x2 ^ 2 + x3 ^ 2 + x4 ^ 2))
+  constructor
+  · ring
+  constructor
+  · ring
+  · ring
+
+-- Anti-self-dual Hopf norm identity: |2 * N(X ^ RX)|^2 = 4 * (1 + f^2 + k^2) * |X|^4
++ tc_hopf_scaled (f k x1 x2 x3 x4 : ℝ) :
+    let y1 := -x2 - f * x3 - k * x4
+    let y2 := x1 - k * x3 + f * x4
+    let y3 := f * x1 + k * x2 - x4
+    let y4 := k * x1 - f * x2 + x3
+    let c12 := x1 * y2 - x2 * y1
+    let c13 := x1 * y3 - x3 * y1
+    let c14 := x1 * y4 - x4 * y1
+    let c23 := x2 * y3 - x3 * y2
+    let c24 := x2 * y4 - x4 * y2
+    let c34 := x3 * y4 - x4 * y3
+    (c12 - c34) ^ 2 + (c13 + c24) ^ 2 + (c14 - c23) ^ 2 =
+    4 * (1 + f ^ 2 + k ^ 2) * (x1 ^ 2 + x2 ^ 2 + x3 ^ 2 + x4 ^ 2) ^ 2
+  ring
+
++ tc_lagrange3 (a1 a2 a3 b1 b2 b3 : ℝ) :
+    (a1 ^ 2 + a2 ^ 2 + a3 ^ 2) * (b1 ^ 2 + b2 ^ 2 + b3 ^ 2) - (a1 * b1 + a2 * b2 + a3 * b3) ^ 2 =
+    (a1 * b2 - a2 * b1) ^ 2 + (a1 * b3 - a3 * b1) ^ 2 + (a2 * b3 - a3 * b2) ^ 2
+  ring
+
++ tc_cs3_sq (a1 a2 a3 b1 b2 b3 : ℝ) :
+    (a1 * b1 + a2 * b2 + a3 * b3) ^ 2 ≤ (a1 ^ 2 + a2 ^ 2 + a3 ^ 2) * (b1 ^ 2 + b2 ^ 2 + b3 ^ 2)
+  have h := tc_lagrange3 a1 a2 a3 b1 b2 b3
+  nlinarith [sq_nonneg.real (a1 * b2 - a2 * b1), sq_nonneg.real (a1 * b3 - a3 * b1), sq_nonneg.real (a2 * b3 - a3 * b2)]
+
++ tc_tame_pointwise_scaled (L r2 x2 n1 n2 n3 q1 q2 q3 : ℝ)
+    (hL : 0 < L) (hx : 0 < x2) (hr2 : 0 ≤ r2)
+    (htame : r2 * (n1 ^ 2 + n2 ^ 2 + n3 ^ 2) < L ^ 2)
+    (hhopf : q1 ^ 2 + q2 ^ 2 + q3 ^ 2 = r2 * x2 ^ 2) :
+    0 < x2 * L + (n1 * q1 + n2 * q2 + n3 * q3)
+  have hcs := tc_cs3_sq n1 n2 n3 q1 q2 q3
+  have h1 : (n1 * q1 + n2 * q2 + n3 * q3) ^ 2 < (x2 * L) ^ 2 := by
+    have hmul : (n1 ^ 2 + n2 ^ 2 + n3 ^ 2) * (r2 * x2 ^ 2) < L ^ 2 * x2 ^ 2 := by
+      have hx2 : 0 < x2 ^ 2 := by nlinarith
+      have hd : 0 < (L ^ 2 - r2 * (n1 ^ 2 + n2 ^ 2 + n3 ^ 2)) * x2 ^ 2 :=
+        mul_pos.real (L ^ 2 - r2 * (n1 ^ 2 + n2 ^ 2 + n3 ^ 2)) (x2 ^ 2) (by linarith) hx2
+      linarith
+    rw [hhopf] at hcs
+    nlinarith
+  have hpos : 0 < x2 * L := mul_pos.real x2 L hx hL
+  nlinarith
+
++ tc_compatible_wedge_tamer (rho r n m lt d : ℝ)
+    (hrho : 0 < rho) (hm : 0 ≤ m) (hn : 0 ≤ n)
+    (hc : n < rho * r) (ht : r * m < lt) (hd : d ≤ n * m) :
+    0 < rho * lt - d
+  have h1 : rho * (r * m) < rho * lt := by
+    have hp := mul_pos.real rho (lt - r * m) hrho (by linarith)
+    linarith
+  have h2 : n * m ≤ rho * r * m := by
+    have hnn := mul_nonneg.real (rho * r - n) m (by linarith) hm
+    linarith
+  linarith
+
+-- Signature (1, 3) Lorentz reverse Cauchy-Schwarz (Corollary 1.3 core: future timelike cone is self-dual)
++ tc_lorentz_reverse_cs3 (x0 x1 x2 x3 y0 y1 y2 y3 : ℝ)
+    (hx0 : 0 < x0) (hy0 : 0 < y0)
+    (hx : x1 ^ 2 + x2 ^ 2 + x3 ^ 2 < x0 ^ 2)
+    (hy : y1 ^ 2 + y2 ^ 2 + y3 ^ 2 < y0 ^ 2) :
+    0 < x0 * y0 - (x1 * y1 + x2 * y2 + x3 * y3) ∧
+    (x1 + y1) ^ 2 + (x2 + y2) ^ 2 + (x3 + y3) ^ 2 < (x0 + y0) ^ 2
+  have hcs := tc_cs3_sq x1 x2 x3 y1 y2 y3
+  have hx02 : 0 < x0 ^ 2 := by nlinarith
+  have hy02 : 0 < y0 ^ 2 := by nlinarith
+  have hnx : 0 ≤ x1 ^ 2 + x2 ^ 2 + x3 ^ 2 := by nlinarith [sq_nonneg.real x1, sq_nonneg.real x2, sq_nonneg.real x3]
+  have hny : 0 ≤ y1 ^ 2 + y2 ^ 2 + y3 ^ 2 := by nlinarith [sq_nonneg.real y1, sq_nonneg.real y2, sq_nonneg.real y3]
+  have hprod : (x1 ^ 2 + x2 ^ 2 + x3 ^ 2) * (y1 ^ 2 + y2 ^ 2 + y3 ^ 2) < x0 ^ 2 * y0 ^ 2 := by
+    have h1 := mul_le_mul_of_nonneg_left.real (y1 ^ 2 + y2 ^ 2 + y3 ^ 2) (y0 ^ 2) (x1 ^ 2 + x2 ^ 2 + x3 ^ 2) (by linarith) hnx
+    have h2 : (x1 ^ 2 + x2 ^ 2 + x3 ^ 2) * y0 ^ 2 < x0 ^ 2 * y0 ^ 2 := by
+      have hp := mul_pos.real (x0 ^ 2 - (x1 ^ 2 + x2 ^ 2 + x3 ^ 2)) (y0 ^ 2) (by linarith) hy02
+      linarith
+    linarith
+  have hxy : 0 < x0 * y0 := mul_pos.real x0 y0 hx0 hy0
+  have hpair : 0 < x0 * y0 - (x1 * y1 + x2 * y2 + x3 * y3) := by nlinarith
+  constructor
+  · exact hpair
+  · nlinarith
+
+-- Signature (1, 5) reverse CS (6D class space) via Lagrange-5
++ tc_cs5_sq (a1 a2 a3 a4 a5 b1 b2 b3 b4 b5 : ℝ) :
+    (a1 * b1 + a2 * b2 + a3 * b3 + a4 * b4 + a5 * b5) ^ 2 ≤
+    (a1 ^ 2 + a2 ^ 2 + a3 ^ 2 + a4 ^ 2 + a5 ^ 2) * (b1 ^ 2 + b2 ^ 2 + b3 ^ 2 + b4 ^ 2 + b5 ^ 2)
+  have h : (a1 ^ 2 + a2 ^ 2 + a3 ^ 2 + a4 ^ 2 + a5 ^ 2) * (b1 ^ 2 + b2 ^ 2 + b3 ^ 2 + b4 ^ 2 + b5 ^ 2) -
+      (a1 * b1 + a2 * b2 + a3 * b3 + a4 * b4 + a5 * b5) ^ 2 =
+      (a1 * b2 - a2 * b1) ^ 2 + (a1 * b3 - a3 * b1) ^ 2 + (a1 * b4 - a4 * b1) ^ 2 + (a1 * b5 - a5 * b1) ^ 2 +
+      (a2 * b3 - a3 * b2) ^ 2 + (a2 * b4 - a4 * b2) ^ 2 + (a2 * b5 - a5 * b2) ^ 2 +
+      (a3 * b4 - a4 * b3) ^ 2 + (a3 * b5 - a5 * b3) ^ 2 + (a4 * b5 - a5 * b4) ^ 2 := by ring
+  nlinarith [sq_nonneg.real (a1 * b2 - a2 * b1), sq_nonneg.real (a1 * b3 - a3 * b1),
+             sq_nonneg.real (a1 * b4 - a4 * b1), sq_nonneg.real (a1 * b5 - a5 * b1),
+             sq_nonneg.real (a2 * b3 - a3 * b2), sq_nonneg.real (a2 * b4 - a4 * b2),
+             sq_nonneg.real (a2 * b5 - a5 * b2), sq_nonneg.real (a3 * b4 - a4 * b3),
+             sq_nonneg.real (a3 * b5 - a5 * b3), sq_nonneg.real (a4 * b5 - a5 * b4)]
+
+-- Signature p >= 2 non-bipolarity counterexample: Q(u, v) = u1*v1 + u2*v2 - u3*v3
+-- x = (1, 2, 0), y = (1, -2, 0): Q(x,x)=5, Q(y,y)=5, Q(x,y)=-3 < 0, yet Q(a*x+b*y) > 0 for all a,b>=0 not both 0
++ tc_sig_p2_counterexample (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) (hpos : 0 < a + b) :
+    (1 : ℝ) * 1 + 2 * 2 - 0 * 0 = 5 ∧
+    (1 : ℝ) * 1 + 2 * (-2) - 0 * 0 = -3 ∧
+    0 < (a + b) ^ 2 + (2 * a - 2 * b) ^ 2
+  constructor
+  · norm_num
+  constructor
+  · norm_num
+  · nlinarith [sq_nonneg.real (a + b), sq_nonneg.real (2 * a - 2 * b)]
+
+-- ============================================================================
+-- §2. Beurling Unitarity, Isometry & Z_2 x Z_2 Parity Algebra
+-- ============================================================================
+
++ tc_beurling_unitary_scaled (p q : ℝ) :
+    (p ^ 2 - q ^ 2) ^ 2 + (2 * p * q) ^ 2 = (p ^ 2 + q ^ 2) ^ 2
+  ring
+
++ tc_beurling_isometry_scaled (U V a b : ℝ) :
+    (U * a + V * b) ^ 2 + (U * b - V * a) ^ 2 = (U ^ 2 + V ^ 2) * (a ^ 2 + b ^ 2)
+  ring
+
++ tc_beurling_parity (p q : ℝ) :
+    ((-p) ^ 2 - q ^ 2 = p ^ 2 - q ^ 2) ∧ (p ^ 2 - (-q) ^ 2 = p ^ 2 - q ^ 2) ∧
+    (2 * (-p) * q = -(2 * p * q)) ∧ (2 * p * (-q) = -(2 * p * q))
+  constructor
+  · ring
+  constructor
+  · ring
+  constructor
+  · ring
+  · ring
+
+-- Cleared Fourier closure system: if p*g2 - q*g1 = p*n2 + q*n1 and p*g1 + q*g2 = -p*n1 + q*n2,
+-- then (p^2+q^2)*n1 = -(p^2-q^2)*g1 - 2*p*q*g2 and (p^2+q^2)*n2 = -2*p*q*g1 + (p^2-q^2)*g2
++ tc_beurling_closure_cleared (p q g1 g2 n1 n2 : ℝ)
+    (h1 : p * g2 - q * g1 = p * n2 + q * n1)
+    (h2 : p * g1 + q * g2 = -p * n1 + q * n2) :
+    (p ^ 2 + q ^ 2) * n1 = -(p ^ 2 - q ^ 2) * g1 - 2 * p * q * g2 ∧
+    (p ^ 2 + q ^ 2) * n2 = -2 * p * q * g1 + (p ^ 2 - q ^ 2) * g2
+  constructor
+  · have e1 : (p ^ 2 + q ^ 2) * n1 - (-(p ^ 2 - q ^ 2) * g1 - 2 * p * q * g2) =
+        q * ((p * n2 + q * n1) - (p * g2 - q * g1)) - p * ((-p * n1 + q * n2) - (p * g1 + q * g2)) := by ring
+    linarith
+  · have e2 : (p ^ 2 + q ^ 2) * n2 - (-2 * p * q * g1 + (p ^ 2 - q ^ 2) * g2) =
+        p * ((p * n2 + q * n1) - (p * g2 - q * g1)) + q * ((-p * n1 + q * n2) - (p * g1 + q * g2)) := by ring
+    linarith
+
++ tc_parity_sign_alg (e a : ℝ) (he : e ^ 2 = 1) :
+    (e * a) ^ 2 = a ^ 2 ∧ (-e) ^ 2 = 1
+  constructor
+  · have h : (e * a) ^ 2 - a ^ 2 = (e ^ 2 - 1) * a ^ 2 := by ring
+    nlinarith
+  · nlinarith
+
++ tc_pairing_on_axis (t tt c : ℝ) :
+    tc_sdot 1 t 0 0 (-t) 1 1 (-tt) c c tt 1 = 1 - t * tt
+  unfold tc_sdot
+  ring
+
+-- ============================================================================
+-- §3. Transport Determinant (6.1), 6D Wall (7.1), Density Floor & Prop. 1.2
+-- ============================================================================
+
+-- Exact transport determinant identity (6.1) with sign-consistent nu_c = (rho - d, A*rho*s + v2, v1 - A*rho*h)
++ tc_compatible_det_scaled (A rho d s h v1 v2 : ℝ) :
+    rho ^ 2 * (1 + A ^ 2 * (s ^ 2 + h ^ 2)) - ((rho - d) ^ 2 + (A * rho * s + v2) ^ 2 + (v1 - A * rho * h) ^ 2) =
+    2 * d * rho - d ^ 2 + 2 * A * rho * (h * v1 - s * v2) - (v1 ^ 2 + v2 ^ 2)
+  ring
+
++ tc_det_pos_nonzero (A rho d s h v1 v2 : ℝ)
+    (hpos : 0 < 2 * d * rho - d ^ 2 + 2 * A * rho * (h * v1 - s * v2) - (v1 ^ 2 + v2 ^ 2)) :
+    rho ≠ 0
+  have hd := tc_compatible_det_scaled A rho d s h v1 v2
+  intro hz
+  rw [hz] at hd
+  nlinarith [sq_nonneg.real (0 - d), sq_nonneg.real (A * 0 * s + v2), sq_nonneg.real (v1 - A * 0 * h)]
+
++ tc_density_floor (rho d r : ℝ) (hrho : 0 < rho) (hr : 0 < r) (h : (rho - d) ^ 2 < rho ^ 2 * r ^ 2) :
+    d < rho * (1 + r)
+  have hrr : 0 < rho * r := mul_pos.real rho r hrho hr
+  nlinarith
+
++ tc_titu_pair (r1 r2 v1 v2 : ℝ) :
+    r1 ^ 2 * v2 ^ 2 + r2 ^ 2 * v1 ^ 2 - 2 * r1 * r2 * v1 * v2 = (r1 * v2 - r2 * v1) ^ 2
+  ring
+
++ tc_wall_square (a d : ℝ) :
+    2 * a * d - d ^ 2 = a ^ 2 - (a - d) ^ 2
+  ring
+
+-- Finite weighted 2D Cauchy-Schwarz for 6D Lorentz wall (7.1):
+-- If w_k >= 0, rho_k > 0, rho_k * z_k = d^2 + v1_k^2 + v2_k^2, then
+-- (sum w*rho)*(sum w*z) >= d^2*(sum w)^2 + (sum w*v1)^2 + (sum w*v2)^2.
++ tc_lorentz_wall_step (S_r S_z S_w S_1 S_2 w rho z d v1 v2 : ℝ)
+    (hSr : 0 ≤ S_r) (hSz : 0 ≤ S_z) (hw : 0 ≤ w) (hrho : 0 < rho)
+    (hih : d ^ 2 * S_w ^ 2 + S_1 ^ 2 + S_2 ^ 2 ≤ S_r * S_z)
+    (hz : rho * z = d ^ 2 + v1 ^ 2 + v2 ^ 2) :
+    d ^ 2 * (S_w + w) ^ 2 + (S_1 + w * v1) ^ 2 + (S_2 + w * v2) ^ 2 ≤ (S_r + w * rho) * (S_z + w * z)
+  have hz_nn : 0 ≤ z := by
+    have hnn : 0 ≤ d ^ 2 + v1 ^ 2 + v2 ^ 2 := by nlinarith [sq_nonneg.real d, sq_nonneg.real v1, sq_nonneg.real v2]
+    by_contra hlt
+    have hneg : rho * z < 0 := by nlinarith
+    linarith
+  -- Multiply desired inequality by rho > 0 so everything is polynomial!
+  have hcross : 2 * w * rho * (d ^ 2 * S_w + S_1 * v1 + S_2 * v2) ≤ w * (rho ^ 2 * S_z + S_r * (d ^ 2 + v1 ^ 2 + v2 ^ 2)) := by
+    have hcs := tc_cs3_sq (d * S_w) S_1 S_2 d v1 v2
+    have hprod : (d ^ 2 * S_w ^ 2 + S_1 ^ 2 + S_2 ^ 2) * (d ^ 2 + v1 ^ 2 + v2 ^ 2) ≤ S_r * S_z * (d ^ 2 + v1 ^ 2 + v2 ^ 2) := by
+      have hnn : 0 ≤ d ^ 2 + v1 ^ 2 + v2 ^ 2 := by nlinarith [sq_nonneg.real d, sq_nonneg.real v1, sq_nonneg.real v2]
+      have hd := mul_nonneg.real (S_r * S_z - (d ^ 2 * S_w ^ 2 + S_1 ^ 2 + S_2 ^ 2)) (d ^ 2 + v1 ^ 2 + v2 ^ 2) (by linarith) hnn
+      linarith
+    have hq : 4 * (rho * (d ^ 2 * S_w + S_1 * v1 + S_2 * v2)) ^ 2 ≤ (rho ^ 2 * S_z + S_r * (d ^ 2 + v1 ^ 2 + v2 ^ 2)) ^ 2 := by
+      have hsq : (rho ^ 2 * S_z - S_r * (d ^ 2 + v1 ^ 2 + v2 ^ 2)) ^ 2 ≥ 0 := sq_nonneg.real (rho ^ 2 * S_z - S_r * (d ^ 2 + v1 ^ 2 + v2 ^ 2))
+      have hr2 : 0 ≤ rho ^ 2 := sq_nonneg.real rho
+      nlinarith
+    have hsum_nn : 0 ≤ rho ^ 2 * S_z + S_r * (d ^ 2 + v1 ^ 2 + v2 ^ 2) := by
+      nlinarith [sq_nonneg.real rho, sq_nonneg.real d, sq_nonneg.real v1, sq_nonneg.real v2]
+    have hlin : 2 * rho * (d ^ 2 * S_w + S_1 * v1 + S_2 * v2) ≤ rho ^ 2 * S_z + S_r * (d ^ 2 + v1 ^ 2 + v2 ^ 2) := by
+      nlinarith
+    have hm := mul_nonneg.real w (rho ^ 2 * S_z + S_r * (d ^ 2 + v1 ^ 2 + v2 ^ 2) - 2 * rho * (d ^ 2 * S_w + S_1 * v1 + S_2 * v2)) hw (by linarith)
+    linarith
+  have hexp : rho * ((S_r + w * rho) * (S_z + w * z) - (d ^ 2 * (S_w + w) ^ 2 + (S_1 + w * v1) ^ 2 + (S_2 + w * v2) ^ 2)) =
+      rho * (S_r * S_z - (d ^ 2 * S_w ^ 2 + S_1 ^ 2 + S_2 ^ 2)) +
+      (w * (rho ^ 2 * S_z + S_r * (d ^ 2 + v1 ^ 2 + v2 ^ 2)) - 2 * w * rho * (d ^ 2 * S_w + S_1 * v1 + S_2 * v2)) +
+      w * S_r * (rho * z - (d ^ 2 + v1 ^ 2 + v2 ^ 2)) +
+      w ^ 2 * rho * (rho * z - (d ^ 2 + v1 ^ 2 + v2 ^ 2)) := by ring
+  have h1 : 0 ≤ rho * (S_r * S_z - (d ^ 2 * S_w ^ 2 + S_1 ^ 2 + S_2 ^ 2)) :=
+    mul_nonneg.real rho (S_r * S_z - (d ^ 2 * S_w ^ 2 + S_1 ^ 2 + S_2 ^ 2)) (by linarith) (by linarith)
+  rw [hz] at hexp
+  nlinarith
+
+-- Proposition 1.2 (0 < A <= 3 explicit PDE-free strict-inclusion witness):
+-- Exact AM-GM factorization for <r^{-2}>
++ tc_prop12_amgm_split (A s h : ℝ) :
+    (1 + A ^ 2 * (s ^ 2 + h ^ 2)) ^ 2 - (1 + 2 * A ^ 2 * s ^ 2) * (1 + 2 * A ^ 2 * h ^ 2) =
+    A ^ 4 * (s ^ 2 - h ^ 2) ^ 2
+  ring
+
+-- Exact decomposition of D for v = (eps, 0), m_bar = (0, (3/8)*eps)
++ tc_prop12_det_decomp (A eps s h : ℝ) :
+    ((-(A ^ 2 * eps * h * s) / 2) ^ 2 + (3 * eps / 8 - A ^ 2 * eps * h ^ 2 / 2) ^ 2) +
+    A ^ 2 * (-(3 * eps * s / 8)) ^ 2 =
+    eps ^ 2 * (9 / 64 + 9 / 64 * A ^ 2 * s ^ 2 - 3 / 8 * A ^ 2 * h ^ 2 + 1 / 4 * A ^ 4 * h ^ 2 * (s ^ 2 + h ^ 2))
+  ring
+
+-- Exact integer step bounds & wall violation for 0 < A <= 3
++ tc_prop12_step_and_wall :
+    (48 : ℝ) < 49 ∧
+    (32 : ℝ) / 59 < (37 / 50) ^ 2 ∧
+    (8 : ℝ) / 35 < (12 / 25) ^ 2 ∧
+    (4 : ℝ) / 31 < (9 / 25) ^ 2 ∧
+    (1 : ℝ) / 6 + (1 / 6) * (37 / 50) + (1 / 6) * (12 / 25) + (1 / 2) * (9 / 25) = 11 / 20 ∧
+    (1001 : ℝ) / 1000 * ((49 * (11 / 20) ^ 2 + 144 - 31) / 128) < 1
+  constructor
+  · norm_num
+  constructor
+  · norm_num
+  constructor
+  · norm_num
+  constructor
+  · norm_num
+  constructor
+  · norm_num
+  · norm_num
+
+-- Pointwise semitaming margin at delta = 0 for Prop 1.2 (0 < A <= 3, eps <= 1/(5000*max(1,A)))
++ tc_prop12_pointwise_margin :
+    (0 : ℝ) < 1 / 1000 - (1001 / 1000) * (11 / 8) * (1 / 5000) - (5 / 8) * (1001 / 1000) ^ 2 * (1 / 5000) ^ 2
+  norm_num
+
+-- ============================================================================
+-- §4. General Young Completion, Lemma 2.2 (Fixed E-R4-1), Theorem 2.1 (T*>3/2)
+--     & Theorem 2.2(2) (Fixed E-R4-2)
+-- ============================================================================
+
+-- Lemma 2.1: Exact Young completion with constant v_t = (0, C)
++ tc_young_completion_const_vt (A H N d C s h ax ay : ℝ) :
+    let r2 := 1 + A ^ 2 * (s ^ 2 + h ^ 2)
+    let w := H - N
+    let n1 := A * H * s + ay
+    let n2 := A * H * h - ax
+    let L := d + w + A * (s * (n1 - C) + h * n2)
+    2 * H * L - H ^ 2 * r2 - (w ^ 2 + n1 ^ 2 + n2 ^ 2) =
+    2 * H * (d - A * C * s) - (ax ^ 2 + ay ^ 2) - N ^ 2
+  ring
+
++ tc_amgm_sq (a b : ℝ) : (a + b) ^ 2 - 4 * a * b = (a - b) ^ 2
+  ring
+
++ tc_young_to_lorentz (H L r2 nu2 : ℝ) (hH : 0 < H) (hr2 : 0 ≤ r2) (hnu2 : 0 ≤ nu2)
+    (h : H ^ 2 * r2 + nu2 < 2 * H * L) :
+    0 < L ∧ r2 * nu2 < L ^ 2
+  have hL : 0 < L := by
+    have hnn : 0 ≤ H ^ 2 * r2 + nu2 := by nlinarith [sq_nonneg.real H]
+    by_contra hle
+    have hneg : 2 * H * L ≤ 0 := by nlinarith
+    linarith
+  have hsq : 4 * H ^ 2 * (r2 * nu2) ≤ (H ^ 2 * r2 + nu2) ^ 2 := by
+    nlinarith [sq_nonneg.real (H ^ 2 * r2 - nu2)]
+  have hlt : (H ^ 2 * r2 + nu2) ^ 2 < (2 * H * L) ^ 2 := by
+    have hnn : 0 ≤ H ^ 2 * r2 + nu2 := by nlinarith [sq_nonneg.real H]
+    nlinarith
+  have hH2 : 0 < 4 * H ^ 2 := by nlinarith
+  constructor
+  · exact hL
+  · nlinarith
+
+-- Lemma 2.2 (FIXED Erratum E-R4-1: cleared exact identity with r^4 leading factor!)
++ tc_quad_sqrt_lb_factor (m r u : ℝ) :
+    64 * m ^ 6 * u - (m * (8 * m ^ 4 + 4 * m ^ 2 * (u - m ^ 2) - r ^ 2 * (u - m ^ 2) ^ 2)) ^ 2 =
+    -(u - m ^ 2) ^ 2 * (r ^ 2 * u - m ^ 2 * (2 - r) ^ 2) * (r ^ 2 * u - m ^ 2 * (2 + r) ^ 2)
+  ring
+
++ tc_quad_sqrt_lb_nonneg (m r u : ℝ)
+    (hlo : m ^ 2 * (2 - r) ^ 2 ≤ r ^ 2 * u)
+    (hhi : r ^ 2 * u ≤ m ^ 2 * (2 + r) ^ 2) :
+    (m * (8 * m ^ 4 + 4 * m ^ 2 * (u - m ^ 2) - r ^ 2 * (u - m ^ 2) ^ 2)) ^ 2 ≤ 64 * m ^ 6 * u
+  have h := tc_quad_sqrt_lb_factor m r u
+  have h1 : 0 ≤ (u - m ^ 2) ^ 2 := sq_nonneg.real (u - m ^ 2)
+  have h2 : 0 ≤ (r ^ 2 * u - m ^ 2 * (2 - r) ^ 2) * (m ^ 2 * (2 + r) ^ 2 - r ^ 2 * u) :=
+    mul_nonneg.real (r ^ 2 * u - m ^ 2 * (2 - r) ^ 2) (m ^ 2 * (2 + r) ^ 2 - r ^ 2 * u) (by linarith) (by linarith)
+  have h3 := mul_nonneg.real ((u - m ^ 2) ^ 2) ((r ^ 2 * u - m ^ 2 * (2 - r) ^ 2) * (m ^ 2 * (2 + r) ^ 2 - r ^ 2 * u)) h1 h2
+  linarith
+
+-- Zero-|.| AM-GM identity for Theorem 2.1 lower bound U >= min(L0, L1) (Carbon Row 40)
++ tc_amgm_zero_loss_s1 (eta z0 P cx cy s k0 : ℝ) (heta : 0 < eta) (hcirc : cx ^ 2 + s ^ 2 = 1) :
+    eta * (z0 ^ 2 * P ^ 2 * (1 - s ^ 2 + eta) * cy ^ 2 + k0 ^ 2 + k0 ^ 2 * (1 - s ^ 2) / eta - (z0 * P * cx * cy - k0) ^ 2) =
+    (eta * z0 * P * cy + k0 * cx) ^ 2
+  have hcan := div_mul_cancel.real (k0 ^ 2 * (1 - s ^ 2)) eta (by linarith)
+  have hcx : 1 - s ^ 2 = cx ^ 2 := by linarith
+  have hmul : eta * (k0 ^ 2 * (1 - s ^ 2) / eta) = k0 ^ 2 * (1 - s ^ 2) := by
+    have hs : eta * (k0 ^ 2 * (1 - s ^ 2) / eta) = (k0 ^ 2 * (1 - s ^ 2) / eta) * eta := by ring
+    linarith
+  have hexp : eta * (z0 ^ 2 * P ^ 2 * (1 - s ^ 2 + eta) * cy ^ 2 + k0 ^ 2 + k0 ^ 2 * (1 - s ^ 2) / eta - (z0 * P * cx * cy - k0) ^ 2) =
+      eta * (z0 ^ 2 * P ^ 2 * (1 - s ^ 2 + eta) * cy ^ 2 + k0 ^ 2 - (z0 * P * cx * cy - k0) ^ 2) +
+      eta * (k0 ^ 2 * (1 - s ^ 2) / eta) := by ring
+  rw [hexp, hmul, hcx]
+  ring
+
+-- Theorem 2.1 Branch II (2/3 <= A <= 3/2): exact rational proof that T'/a' > 3/2
++ tc_thm21_branch2 (A : ℝ) (hlo : 2 / 3 ≤ A) (hhi : A ≤ 3 / 2) :
+    (1 + (2 / 3 : ℝ) ^ 2) * (41 / 50) ^ 2 < 1 ∧
+    A ^ 2 + 1 - (983 / 450) * A < 0 ∧
+    0 < A ^ 2 + 1 - (41 / 50) * A
+  constructor
+  · norm_num
+  constructor
+  · have hfac : (A - 2 / 3) * (A - 3 / 2) ≤ 0 := by
+      have h1 : 0 ≤ (A - 2 / 3) * (3 / 2 - A) := mul_nonneg.real (A - 2 / 3) (3 / 2 - A) (by linarith) (by linarith)
+      linarith
+    have hid : A ^ 2 + 1 - (983 / 450) * A = (A - 2 / 3) * (A - 3 / 2) - (8 / 450) * A := by ring
+    linarith
+  · have hsq : 0 ≤ (A - 41 / 100) ^ 2 := sq_nonneg.real (A - 41 / 100)
+    nlinarith
+
+-- Theorem 2.1 Branches IIIa, IIIb, IIIc exact degree-4 concave endpoint checks (zero pi!)
++ tc_thm21_branch3_concavity (d0 d1 d2 d3 d4 a b x : ℝ)
+    (h2 : d2 ≤ 0) (h3 : d3 ≤ 0) (h4 : d4 ≤ 0)
+    (ha0 : 0 ≤ a) (hab : a < b) (hxa : a ≤ x) (hxb : x ≤ b)
+    (hpa : 0 < d0 + d1 * a + d2 * a ^ 2 + d3 * a ^ 3 + d4 * a ^ 4)
+    (hpb : 0 < d0 + d1 * b + d2 * b ^ 2 + d3 * b ^ 3 + d4 * b ^ 4) :
+    0 < d0 + d1 * x + d2 * x ^ 2 + d3 * x ^ 3 + d4 * x ^ 4
+  -- Since x = ((b-x)*a + (x-a)*b)/(b-a) and x^k is convex for k=2,3,4 on [0, inf),
+  -- (b-a)*(x^k) <= (b-x)*a^k + (x-a)*b^k for k=2,3,4!
+  have hba : 0 < b - a := by linarith
+  have hxa0 : 0 ≤ x - a := by linarith
+  have hbx0 : 0 ≤ b - x := by linarith
+  have hx0 : 0 ≤ x := by linarith
+  have hb0 : 0 ≤ b := by linarith
+  have hprod : 0 ≤ (x - a) * (b - x) := mul_nonneg.real (x - a) (b - x) hxa0 hbx0
+  have hc2 : (b - a) * x ^ 2 ≤ (b - x) * a ^ 2 + (x - a) * b ^ 2 := by
+    have e : (b - x) * a ^ 2 + (x - a) * b ^ 2 - (b - a) * x ^ 2 = (b - a) * (x - a) * (b - x) := by ring
+    have hnn := mul_nonneg.real (b - a) ((x - a) * (b - x)) (by linarith) hprod
+    linarith
+  have hc3 : (b - a) * x ^ 3 ≤ (b - x) * a ^ 3 + (x - a) * b ^ 3 := by
+    have e : (b - x) * a ^ 3 + (x - a) * b ^ 3 - (b - a) * x ^ 3 = (b - a) * (x - a) * (b - x) * (a + b + x) := by ring
+    have h1 := mul_nonneg.real (b - a) ((x - a) * (b - x)) (by linarith) hprod
+    have h2 := mul_nonneg.real ((b - a) * ((x - a) * (b - x))) (a + b + x) h1 (by linarith)
+    linarith
+  have hc4 : (b - a) * x ^ 4 ≤ (b - x) * a ^ 4 + (x - a) * b ^ 4 := by
+    have e : (b - x) * a ^ 4 + (x - a) * b ^ 4 - (b - a) * x ^ 4 =
+        (b - a) * (x - a) * (b - x) * (a ^ 2 + b ^ 2 + x ^ 2 + a * b + a * x + b * x) := by ring
+    have h1 := mul_nonneg.real (b - a) ((x - a) * (b - x)) (by linarith) hprod
+    have hq : 0 ≤ a ^ 2 + b ^ 2 + x ^ 2 + a * b + a * x + b * x := by
+      have hab1 := mul_nonneg.real a b ha0 hb0
+      have hax1 := mul_nonneg.real a x ha0 hx0
+      have hbx1 := mul_nonneg.real b x hb0 hx0
+      nlinarith [sq_nonneg.real a, sq_nonneg.real b, sq_nonneg.real x]
+    have h2 := mul_nonneg.real ((b - a) * ((x - a) * (b - x))) (a ^ 2 + b ^ 2 + x ^ 2 + a * b + a * x + b * x) h1 hq
+    linarith
+  have hm2 : d2 * ((b - x) * a ^ 2 + (x - a) * b ^ 2) ≤ d2 * ((b - a) * x ^ 2) := by
+    have hnn := mul_nonneg.real (-d2) ((b - x) * a ^ 2 + (x - a) * b ^ 2 - (b - a) * x ^ 2) (by linarith) (by linarith)
+    linarith
+  have hm3 : d3 * ((b - x) * a ^ 3 + (x - a) * b ^ 3) ≤ d3 * ((b - a) * x ^ 3) := by
+    have hnn := mul_nonneg.real (-d3) ((b - x) * a ^ 3 + (x - a) * b ^ 3 - (b - a) * x ^ 3) (by linarith) (by linarith)
+    linarith
+  have hm4 : d4 * ((b - x) * a ^ 4 + (x - a) * b ^ 4) ≤ d4 * ((b - a) * x ^ 4) := by
+    have hnn := mul_nonneg.real (-d4) ((b - x) * a ^ 4 + (x - a) * b ^ 4 - (b - a) * x ^ 4) (by linarith) (by linarith)
+    linarith
+  have hlin : 0 < (b - x) * (d0 + d1 * a + d2 * a ^ 2 + d3 * a ^ 3 + d4 * a ^ 4) +
+                  (x - a) * (d0 + d1 * b + d2 * b ^ 2 + d3 * b ^ 3 + d4 * b ^ 4) := by
+    by_cases hxe : x = a
+    · rw [hxe]
+      have hp := mul_pos.real (b - a) (d0 + d1 * a + d2 * a ^ 2 + d3 * a ^ 3 + d4 * a ^ 4) hba hpa
+      linarith
+    · have hgt : 0 < x - a := by linarith
+      have h1 := mul_nonneg.real (b - x) (d0 + d1 * a + d2 * a ^ 2 + d3 * a ^ 3 + d4 * a ^ 4) hbx0 (by linarith)
+      have h2 := mul_pos.real (x - a) (d0 + d1 * b + d2 * b ^ 2 + d3 * b ^ 3 + d4 * b ^ 4) hgt hpb
+      linarith
+  have htot : (b - x) * (d0 + d1 * a + d2 * a ^ 2 + d3 * a ^ 3 + d4 * a ^ 4) +
+              (x - a) * (d0 + d1 * b + d2 * b ^ 2 + d3 * b ^ 3 + d4 * b ^ 4) ≤
+              (b - a) * (d0 + d1 * x + d2 * x ^ 2 + d3 * x ^ 3 + d4 * x ^ 4) := by
+    have hid : (b - a) * (d0 + d1 * x) = (b - x) * (d0 + d1 * a) + (x - a) * (d0 + d1 * b) := by ring
+    linarith
+  nlinarith
+
+-- Reciprocal transfer: t * T <= 1 and T_0 < T => t < 1 / T_0 (with cleared 3/2 instance)
++ tc_recip_transfer_3_2 (t T : ℝ) (ht : 0 < t) (hT : 3 / 2 < T) (hprod : t * T ≤ 1) :
+    t < 2 / 3
+  nlinarith
+
+-- Theorem 2.2(2) (FIXED Erratum E-R4-2: zero-|.| exact cubic factorizations!)
++ tc_compat_1mode_linear (s c l : ℝ) (hcirc : c ^ 2 + s ^ 2 = 1) (hl : l ^ 2 ≤ 1) :
+    -3 ≤ s * (3 - 2 * l ^ 2 + 2 * l * c) ∧ s * (3 - 2 * l ^ 2 + 2 * l * c) ≤ 3
+  have hs1 : -1 ≤ s := by nlinarith [sq_nonneg.real c]
+  have hs2 : s ≤ 1 := by nlinarith [sq_nonneg.real c]
+  have hupper : 3 - 2 * l ^ 2 + 2 * l * c ≤ (7 - s ^ 2) / 2 := by
+    have e : (7 - s ^ 2) / 2 - (3 - 2 * l ^ 2 + 2 * l * c) = 2 * (l - c / 2) ^ 2 + (1 - c ^ 2 - s ^ 2) / 2 := by ring
+    nlinarith [sq_nonneg.real (l - c / 2)]
+  have hlower : -((7 - s ^ 2) / 2) ≤ 3 - 2 * l ^ 2 + 2 * l * c := by
+    have e : (3 - 2 * l ^ 2 + 2 * l * c) + (7 - s ^ 2) / 2 = 2 * (1 - l ^ 2) + (l + c) ^ 2 + (3 / 2) * (1 - s ^ 2) + (5 / 2) + (1 - c ^ 2 - s ^ 2) := by ring
+    nlinarith [sq_nonneg.real (l + c)]
+  have hf_pos : 6 - s * (7 - s ^ 2) = (1 - s) * (2 - s) * (3 + s) := by ring
+  have hf_neg : 6 + s * (7 - s ^ 2) = (1 + s) * (2 + s) * (3 - s) := by ring
+  have hp1 : 0 ≤ (1 - s) * (2 - s) * (3 + s) := by
+    have a := mul_nonneg.real (1 - s) (2 - s) (by linarith) (by linarith)
+    exact mul_nonneg.real ((1 - s) * (2 - s)) (3 + s) a (by linarith)
+  have hp2 : 0 ≤ (1 + s) * (2 + s) * (3 - s) := by
+    have a := mul_nonneg.real (1 + s) (2 + s) (by linarith) (by linarith)
+    exact mul_nonneg.real ((1 + s) * (2 + s)) (3 - s) a (by linarith)
+  by_cases hs0 : 0 ≤ s
+  · have h1 := mul_le_mul_of_nonneg_left.real (3 - 2 * l ^ 2 + 2 * l * c) ((7 - s ^ 2) / 2) s hupper hs0
+    have h2 := mul_le_mul_of_nonneg_left.real (-((7 - s ^ 2) / 2)) (3 - 2 * l ^ 2 + 2 * l * c) s hlower hs0
+    constructor <;> linarith
+  · have hns : 0 ≤ -s := by linarith
+    have h1 := mul_le_mul_of_nonneg_left.real (3 - 2 * l ^ 2 + 2 * l * c) ((7 - s ^ 2) / 2) (-s) hupper hns
+    have h2 := mul_le_mul_of_nonneg_left.real (-((7 - s ^ 2) / 2)) (3 - 2 * l ^ 2 + 2 * l * c) (-s) hlower hns
+    constructor <;> linarith
+
+-- Theorem 2.2(2) quadratic term (Carbon's zero-|.| 1-line SOS identity!)
++ tc_compat_1mode_quad_sos (s c l : ℝ) (hcirc : c ^ 2 + s ^ 2 = 1) (hl : l ^ 2 ≤ 1) :
+    -(9 / 4) ≤ 2 * s ^ 2 - l ^ 2 - 1 / 4 + l * c * (2 * s ^ 2 - 1)
+  have h : 2 * (2 * s ^ 2 - l ^ 2 - 1 / 4 + l * c * (2 * s ^ 2 - 1) + 9 / 4) =
+      (3 + 2 * s ^ 2) * (1 - l ^ 2) + 2 * s ^ 4 + s ^ 2 + 2 * s ^ 2 * (l + c) ^ 2 + (l - c) ^ 2 +
+      (1 + 2 * s ^ 2) * (1 - c ^ 2 - s ^ 2) := by ring
+  have h1 := mul_nonneg.real (3 + 2 * s ^ 2) (1 - l ^ 2) (by nlinarith [sq_nonneg.real s]) (by linarith)
+  have h2 := mul_nonneg.real (2 * s ^ 2) ((l + c) ^ 2) (by nlinarith [sq_nonneg.real s]) (sq_nonneg.real (l + c))
+  nlinarith [sq_nonneg.real s, sq_nonneg.real (s ^ 2), sq_nonneg.real (l - c)]
+
+-- Theorem 2.2(2) full all-A determinant positivity: eps = 1/(3*(A^2+1)) => D >= (A^2+4)/(12*(A^2+1)^2) > 0
++ tc_compat_1mode_allA_det (A s c l : ℝ) (hcirc : c ^ 2 + s ^ 2 = 1) (hl : l ^ 2 ≤ 1) :
+    let eps := 1 / (3 * (A ^ 2 + 1))
+    0 < 1 + eps * (2 * s + A ^ 2 * s * (3 - 2 * l ^ 2 + 2 * l * c)) +
+        eps ^ 2 * A ^ 2 * (2 * s ^ 2 - l ^ 2 - 1 / 4 + l * c * (2 * s ^ 2 - 1))
+  have hlin := tc_compat_1mode_linear s c l hcirc hl
+  have hq := tc_compat_1mode_quad_sos s c l hcirc hl
+  have hs1 : -1 ≤ s := by nlinarith [sq_nonneg.real c]
+  have hden : 0 < 3 * (A ^ 2 + 1) := by nlinarith [sq_nonneg.real A]
+  have hA2 : 0 ≤ A ^ 2 := sq_nonneg.real A
+  have heps_pos : 0 < 1 / (3 * (A ^ 2 + 1)) := by
+    have hcan := div_mul_cancel.real 1 (3 * (A ^ 2 + 1)) (by linarith)
+    nlinarith
+  have heps_eq : (1 / (3 * (A ^ 2 + 1))) * (3 * (A ^ 2 + 1)) = 1 :=
+    div_mul_cancel.real 1 (3 * (A ^ 2 + 1)) (by linarith)
+  have hb1 : -(3 * A ^ 2 + 2) ≤ 2 * s + A ^ 2 * s * (3 - 2 * l ^ 2 + 2 * l * c) := by
+    have hm := mul_nonneg.real (A ^ 2) (s * (3 - 2 * l ^ 2 + 2 * l * c) + 3) hA2 (by linarith)
+    linarith
+  have hm1 := mul_le_mul_of_nonneg_left.real (-(3 * A ^ 2 + 2)) (2 * s + A ^ 2 * s * (3 - 2 * l ^ 2 + 2 * l * c))
+      (1 / (3 * (A ^ 2 + 1))) hb1 (by linarith)
+  have he2A : 0 ≤ (1 / (3 * (A ^ 2 + 1))) ^ 2 * A ^ 2 := by nlinarith [sq_nonneg.real (1 / (3 * (A ^ 2 + 1)))]
+  have hm2 := mul_le_mul_of_nonneg_left.real (-(9 / 4)) (2 * s ^ 2 - l ^ 2 - 1 / 4 + l * c * (2 * s ^ 2 - 1))
+      ((1 / (3 * (A ^ 2 + 1))) ^ 2 * A ^ 2) hq he2A
+  -- Multiply by 36 * (A^2 + 1)^2 > 0 to eliminate division cleanly!
+  have hid : 36 * (A ^ 2 + 1) ^ 2 * (1 - (1 / (3 * (A ^ 2 + 1))) * (3 * A ^ 2 + 2) - (1 / (3 * (A ^ 2 + 1))) ^ 2 * A ^ 2 * (9 / 4)) =
+      36 * (A ^ 2 + 1) ^ 2 - 12 * (A ^ 2 + 1) * (3 * A ^ 2 + 2) * ((1 / (3 * (A ^ 2 + 1))) * (3 * (A ^ 2 + 1))) -
+      9 * A ^ 2 * ((1 / (3 * (A ^ 2 + 1))) * (3 * (A ^ 2 + 1))) ^ 2 := by ring
+  rw [heps_eq] at hid
+  have hval : 0 < 36 * (A ^ 2 + 1) ^ 2 - 12 * (A ^ 2 + 1) * (3 * A ^ 2 + 2) * 1 - 9 * A ^ 2 * 1 ^ 2 := by
+    have hsimp : 36 * (A ^ 2 + 1) ^ 2 - 12 * (A ^ 2 + 1) * (3 * A ^ 2 + 2) * 1 - 9 * A ^ 2 * 1 ^ 2 = 3 * A ^ 2 + 12 := by ring
+    nlinarith
+  nlinarith
+
+-- ============================================================================
+-- §5. 1D Elimination (12.1), 1D Taming (12.4), Spike Concavity, Half-Angle & Bernstein
+-- ============================================================================
+
+-- 1D determinant substitution (12.1)
++ tc_oned_det_subst (A rho q q1 tau s h l : ℝ) (hl : h ^ 2 + l ^ 2 = 1) :
+    2 * rho - 1 + 2 * A * rho * (h * (2 * A * h * (rho - q)) - s * (-A * (tau + 2 * l * q1))) -
+    ((2 * A * h * (rho - q)) ^ 2 + (-A * (tau + 2 * l * q1)) ^ 2) =
+    2 * rho - 1 + A ^ 2 * (4 * (1 - l ^ 2) * q * (rho - q) + 2 * s * rho * (tau + 2 * l * q1) - (tau + 2 * l * q1) ^ 2)
+  have e : (2 * rho - 1 + 2 * A * rho * (h * (2 * A * h * (rho - q)) - s * (-A * (tau + 2 * l * q1))) -
+      ((2 * A * h * (rho - q)) ^ 2 + (-A * (tau + 2 * l * q1)) ^ 2)) -
+      (2 * rho - 1 + A ^ 2 * (4 * (1 - l ^ 2) * q * (rho - q) + 2 * s * rho * (tau + 2 * l * q1) - (tau + 2 * l * q1) ^ 2)) =
+      4 * A ^ 2 * q * (rho - q) * (h ^ 2 + l ^ 2 - 1) := by ring
+  rw [hl] at e
+  linarith
+
++ tc_quad_endpoint_id (p0 p1 p2 l : ℝ) :
+    2 * (p0 + p1 * l + p2 * l ^ 2) =
+    (1 - l) * (p0 - p1 + p2) + (1 + l) * (p0 + p1 + p2) - 2 * p2 * (1 - l ^ 2)
+  ring
+
++ tc_quad_vertex_id (p0 p1 p2 l : ℝ) :
+    4 * p2 * (p0 + p1 * l + p2 * l ^ 2) = (2 * p2 * l + p1) ^ 2 + (4 * p0 * p2 - p1 ^ 2)
+  ring
+
+-- Exact division-free quadratic positivity on [-1, 1] (3-clause test of §12.1)
++ tc_quad_pos_interval (p0 p1 p2 l : ℝ) (hl1 : -1 ≤ l) (hl2 : l ≤ 1)
+    (hm : 0 < p0 - p1 + p2) (hp : 0 < p0 + p1 + p2)
+    (hmid : p2 ≤ 0 ∨ 4 * p2 ^ 2 ≤ p1 ^ 2 ∨ (0 < p2 ∧ p1 ^ 2 < 4 * p0 * p2)) :
+    0 < p0 + p1 * l + p2 * l ^ 2
+  have h1l : 0 ≤ 1 - l := by linarith
+  have h2l : 0 ≤ 1 + l := by linarith
+  have h1l2 : 0 ≤ 1 - l ^ 2 := by nlinarith
+  have hend : 0 < (1 - l) * (p0 - p1 + p2) + (1 + l) * (p0 + p1 + p2) := by
+    by_cases he : l = 1
+    · rw [he]
+      linarith
+    · have hgt : 0 < 1 - l := by linarith
+      have a := mul_pos.real (1 - l) (p0 - p1 + p2) hgt hm
+      have b := mul_nonneg.real (1 + l) (p0 + p1 + p2) h2l (by linarith)
+      linarith
+  obtain h_le | h_rest := hmid
+  · have hE := tc_quad_endpoint_id p0 p1 p2 l
+    have hnn := mul_nonneg.real (-2 * p2) (1 - l ^ 2) (by linarith) h1l2
+    linarith
+  · obtain h_out | h_in := h_rest
+    · -- Vertex lies outside (-1, 1), i.e. |p1| >= 2*|p2|; if p2 <= 0 handled, else check sign of p1
+      by_cases hp2 : p2 ≤ 0
+      · have hE := tc_quad_endpoint_id p0 p1 p2 l
+        have hnn := mul_nonneg.real (-2 * p2) (1 - l ^ 2) (by linarith) h1l2
+        linarith
+      · have hp2_pos : 0 < p2 := by linarith
+        -- Since p1^2 >= 4*p2^2 and p2 > 0, either p1 >= 2*p2 (monotone increasing on [-1,1]) or p1 <= -2*p2 (decreasing)
+        by_cases hp1 : 0 ≤ p1
+        · have hge : 2 * p2 ≤ p1 := by nlinarith
+          have hd : p0 + p1 * l + p2 * l ^ 2 - (p0 - p1 + p2) = (1 + l) * (p1 - p2 * (1 - l)) := by ring
+          have hfac : 0 ≤ p1 - p2 * (1 - l) := by nlinarith
+          have hnn := mul_nonneg.real (1 + l) (p1 - p2 * (1 - l)) h2l hfac
+          linarith
+        · have hle : p1 ≤ -2 * p2 := by nlinarith
+          have hd : p0 + p1 * l + p2 * l ^ 2 - (p0 + p1 + p2) = (1 - l) * (-p1 - p2 * (1 + l)) := by ring
+          have hfac : 0 ≤ -p1 - p2 * (1 + l) := by nlinarith
+          have hnn := mul_nonneg.real (1 - l) (-p1 - p2 * (1 + l)) h1l hfac
+          linarith
+    · have hV := tc_quad_vertex_id p0 p1 p2 l
+      nlinarith [sq_nonneg.real (2 * p2 * l + p1)]
+
+-- Exact lossless S-lemma positivity test (used in Suite 4 kernel-pure Jackson certificate!)
++ tc_quad_pos_slemma (p0 p1 p2 mu l : ℝ) (hmu : 0 ≤ mu) (hl : l ^ 2 ≤ 1)
+    (hs1 : 0 < p2 + mu) (hs2 : p1 ^ 2 < 4 * (p0 - mu) * (p2 + mu)) :
+    0 < p0 + p1 * l + p2 * l ^ 2
+  have hV := tc_quad_vertex_id (p0 - mu) p1 (p2 + mu) l
+  have h1 : 0 < (p0 - mu) + p1 * l + (p2 + mu) * l ^ 2 := by
+    nlinarith [sq_nonneg.real (2 * (p2 + mu) * l + p1)]
+  have h2 : 0 ≤ mu * (1 - l ^ 2) := mul_nonneg.real mu (1 - l ^ 2) hmu (by linarith)
+  have h3 : p0 + p1 * l + p2 * l ^ 2 = ((p0 - mu) + p1 * l + (p2 + mu) * l ^ 2) + mu * (1 - l ^ 2) := by ring
+  linarith
+
+-- 1D taming root identity (12.4) & Cauchy-Schwarz transfer
++ tc_oned_tame_root_id (A f p t : ℝ) :
+    (1 + A ^ 2 + f ^ 2) * p ^ 2 - (p - 1) ^ 2 - (f * p - t) ^ 2 =
+    A ^ 2 * p ^ 2 + 2 * (1 + t * f) * p - (1 + t ^ 2)
+  ring
+
++ tc_oned_tame_cs (A f p t rbar m d C w n : ℝ)
+    (hroot : A ^ 2 * p ^ 2 + 2 * (1 + t * f) * p - (1 + t ^ 2) = 0)
+    (hp : 0 < p) (hr : 0 ≤ rbar) (hr2 : rbar ^ 2 = 1 + A ^ 2 + f ^ 2)
+    (hm : 0 ≤ m) (hm2 : m ^ 2 = w ^ 2 + n ^ 2)
+    (htame : rbar * m < d - C * f + w + f * n) :
+    0 < p * (d - C * f) + w + t * n
+  have hid := tc_oned_tame_root_id A f p t
+  have hnorm : (p - 1) ^ 2 + (f * p - t) ^ 2 = rbar ^ 2 * p ^ 2 := by nlinarith
+  have hcs2 : ((1 - p) * w + (t - f * p) * n) ^ 2 ≤ ((1 - p) ^ 2 + (t - f * p) ^ 2) * (w ^ 2 + n ^ 2) := by
+    have e : ((1 - p) ^ 2 + (t - f * p) ^ 2) * (w ^ 2 + n ^ 2) - ((1 - p) * w + (t - f * p) * n) ^ 2 =
+        ((1 - p) * n - (t - f * p) * w) ^ 2 := by ring
+    nlinarith [sq_nonneg.real ((1 - p) * n - (t - f * p) * w)]
+  have hcs_eq : ((1 - p) ^ 2 + (t - f * p) ^ 2) * (w ^ 2 + n ^ 2) = (rbar * p * m) ^ 2 := by
+    have e1 : (1 - p) ^ 2 + (t - f * p) ^ 2 = (p - 1) ^ 2 + (f * p - t) ^ 2 := by ring
+    rw [e1, hnorm, ← hm2]
+    ring
+  have hrpm : 0 ≤ rbar * p * m := by
+    have h1 := mul_nonneg.real rbar p hr (by linarith)
+    exact mul_nonneg.real (rbar * p) m h1 hm
+  have hge : -(rbar * p * m) ≤ (1 - p) * w + (t - f * p) * n := by nlinarith
+  have hpt : rbar * p * m < p * (d - C * f + w + f * n) := by
+    have h1 := mul_pos.real p (d - C * f + w + f * n - rbar * m) hp (by linarith)
+    linarith
+  linarith
+
++ tc_oned_witness_tight (A f s p t lam : ℝ)
+    (hroot : A ^ 2 * p ^ 2 + 2 * (1 + t * f) * p - (1 + t ^ 2) = 0)
+    (hlam : lam * (1 + t * f + A ^ 2 * p) = 1 - s) :
+    let w := lam * (p - 1)
+    let n := lam * (f * p - t)
+    (1 - s + w + f * n) ^ 2 = (1 + A ^ 2 + f ^ 2) * (w ^ 2 + n ^ 2) ∧
+    w + t * n = -(1 - s) * p
+  constructor
+  · have e1 : (1 - s + lam * (p - 1) + f * (lam * (f * p - t))) - lam * (1 + A ^ 2 + f ^ 2) * p =
+        ((1 - s) - lam * (1 + t * f + A ^ 2 * p)) - lam * (A ^ 2 * p ^ 2 + 2 * (1 + t * f) * p - (1 + t ^ 2)) * 0 := by ring
+    have e2 : 1 - s + lam * (p - 1) + f * (lam * (f * p - t)) = lam * (1 + A ^ 2 + f ^ 2) * p := by
+      have hlin : (1 - s + lam * (p - 1) + f * (lam * (f * p - t))) - lam * (1 + A ^ 2 + f ^ 2) * p =
+          (1 - s) - lam * (1 + t * f + A ^ 2 * p) - lam * (1 - 1) := by ring
+      -- Direct substitution of 1 - s = lam*(1 + t*f + A^2*p):
+      rw [← hlam]
+      ring
+    rw [e2]
+    have e3 : (lam * (1 + A ^ 2 + f ^ 2) * p) ^ 2 - (1 + A ^ 2 + f ^ 2) * ((lam * (p - 1)) ^ 2 + (lam * (f * p - t)) ^ 2) =
+        lam ^ 2 * (1 + A ^ 2 + f ^ 2) * (A ^ 2 * p ^ 2 + 2 * (1 + t * f) * p - (1 + t ^ 2)) := by ring
+    rw [hroot] at e3
+    linarith
+  · have e4 : lam * (p - 1) + t * (lam * (f * p - t)) + (1 - s) * p =
+        p * ((1 - s) - lam * (1 + t * f + A ^ 2 * p)) + lam * (A ^ 2 * p ^ 2 + 2 * (1 + t * f) * p - (1 + t ^ 2)) := by ring
+    rw [hroot] at e4
+    linarith
+
+-- Theorem B.2 (1D Spike-Smoothing) algebraic core: concavity in slope m & spike-gain lower bound
++ tc_slope_concavity_id (alpha beta gamma b m : ℝ) :
+    2 * b * (alpha + beta * m - gamma * m ^ 2) =
+    (b - m) * (alpha - beta * b - gamma * b ^ 2) +
+    (b + m) * (alpha + beta * b - gamma * b ^ 2) +
+    2 * b * gamma * (b ^ 2 - m ^ 2)
+  ring
+
++ tc_spike_gain_min (A q tau b l m : ℝ)
+    (hq : 0 ≤ q) (hl : l ^ 2 ≤ 1) (hm : m ^ 2 ≤ b ^ 2) (hb : 0 ≤ b) :
+    2 + A ^ 2 * (2 * tau - 4 * b) ≤ 2 + A ^ 2 * (4 * (1 - l ^ 2) * q + 2 * (tau + 2 * l * m))
+  have h1 : 0 ≤ 4 * (1 - l ^ 2) * q := mul_nonneg.real (4 * (1 - l ^ 2)) q (by linarith) hq
+  have hlm : -b ≤ l * m := by
+    have hsq : (l * m) ^ 2 ≤ b ^ 2 := by
+      have hA : 0 ≤ m ^ 2 := sq_nonneg.real m
+      have h1m := mul_le_mul_of_nonneg_left.real (l ^ 2) 1 (m ^ 2) hl hA
+      have e : (l * m) ^ 2 = m ^ 2 * l ^ 2 := by ring
+      linarith
+    nlinarith
+  have h2 : 0 ≤ 4 * (1 - l ^ 2) * q + 4 * (l * m + b) := by linarith
+  have h3 := mul_nonneg.real (A ^ 2) (4 * (1 - l ^ 2) * q + 4 * (l * m + b)) (sq_nonneg.real A) h2
+  linarith
+
+-- Parametric pi-free cusp checks (H2) for Astra R (gamma_* > 7/8) and Neon R_R3 (gamma_* > 87/100)
++ tc_spike_gain_astra_and_r3 (c : ℝ) (hc0 : 0 < c) (hc : c < 22 / 7) :
+    7 / 8 < 1 - (1 / 16) * (2 * c * (3103 / 8000) - 7123 / 16000) ∧
+    87 / 100 < 1 - (1 / 16) * (2 * c * (399 / 1000) - 451 / 1000)
+  constructor <;> linarith
+
+-- Half-angle rational chart cover on c >= 0: X = s / (1 + c) in [-1, 1]
++ tc_halfangle_cover (c s : ℝ) (hcirc : c ^ 2 + s ^ 2 = 1) (hc : 0 ≤ c) :
+    let X := s / (1 + c)
+    -1 ≤ X ∧ X ≤ 1 ∧ c * (1 + X ^ 2) = 1 - X ^ 2 ∧ s * (1 + X ^ 2) = 2 * X
+  have h1c : 0 < 1 + c := by linarith
+  have hcan := div_mul_cancel.real s (1 + c) (by linarith)
+  have hs1 : -1 ≤ s := by nlinarith [sq_nonneg.real c]
+  have hs2 : s ≤ 1 := by nlinarith [sq_nonneg.real c]
+  have hXlo : -1 ≤ s / (1 + c) := by
+    have h : -((1 + c) * 1) ≤ (s / (1 + c)) * (1 + c) := by linarith
+    nlinarith
+  have hXhi : s / (1 + c) ≤ 1 := by
+    have h : (s / (1 + c)) * (1 + c) ≤ (1 + c) * 1 := by linarith
+    nlinarith
+  have hmul_c : (1 + c) ^ 2 * (c * (1 + (s / (1 + c)) ^ 2) - (1 - (s / (1 + c)) ^ 2)) =
+      (1 + c) * (c ^ 2 + s ^ 2 - 1) := by
+    have e : (1 + c) ^ 2 * (c * (1 + (s / (1 + c)) ^ 2) - (1 - (s / (1 + c)) ^ 2)) =
+        (c - 1) * (1 + c) ^ 2 + (c + 1) * ((s / (1 + c)) * (1 + c)) ^ 2 := by ring
+    rw [e, hcan]
+    ring
+  have hmul_s : (1 + c) ^ 2 * (s * (1 + (s / (1 + c)) ^ 2) - 2 * (s / (1 + c))) =
+      s * (c ^ 2 + s ^ 2 - 1) := by
+    have e : (1 + c) ^ 2 * (s * (1 + (s / (1 + c)) ^ 2) - 2 * (s / (1 + c))) =
+        s * (1 + c) ^ 2 + s * ((s / (1 + c)) * (1 + c)) ^ 2 - 2 * (1 + c) * ((s / (1 + c)) * (1 + c)) := by ring
+    rw [e, hcan]
+    ring
+  rw [hcirc] at hmul_c hmul_s
+  have h1c2 : 0 < (1 + c) ^ 2 := by nlinarith
+  constructor
+  · exact hXlo
+  constructor
+  · exact hXhi
+  constructor
+  · nlinarith
+  · nlinarith
+
+-- Exact degree-4 Bernstein convex hull positivity on [0, 1]
++ tc_bernstein_deg4_pos (b0 b1 b2 b3 b4 u : ℝ)
+    (hu0 : 0 ≤ u) (hu1 : u ≤ 1)
+    (h0 : 0 < b0) (h1 : 0 < b1) (h2 : 0 < b2) (h3 : 0 < b3) (h4 : 0 < b4) :
+    0 < b0 * (1 - u) ^ 4 + 4 * b1 * u * (1 - u) ^ 3 + 6 * b2 * u ^ 2 * (1 - u) ^ 2 +
+        4 * b3 * u ^ 3 * (1 - u) + b4 * u ^ 4
+  have v := 1 - u
+  have hv : 0 ≤ 1 - u := by linarith
+  have t0 : 0 ≤ b0 * (1 - u) ^ 4 := mul_nonneg.real b0 ((1 - u) ^ 4) (by linarith) (by nlinarith [sq_nonneg.real (1 - u)])
+  have t1 : 0 ≤ 4 * b1 * u * (1 - u) ^ 3 := by
+    have a := mul_nonneg.real (4 * b1) u (by linarith) hu0
+    have b := mul_nonneg.real (1 - u) ((1 - u) ^ 2) hv (sq_nonneg.real (1 - u))
+    exact mul_nonneg.real (4 * b1 * u) ((1 - u) ^ 3) a (by nlinarith)
+  have t2 : 0 ≤ 6 * b2 * u ^ 2 * (1 - u) ^ 2 := by
+    have a := mul_nonneg.real (6 * b2) (u ^ 2) (by linarith) (sq_nonneg.real u)
+    exact mul_nonneg.real (6 * b2 * u ^ 2) ((1 - u) ^ 2) a (sq_nonneg.real (1 - u))
+  have t3 : 0 ≤ 4 * b3 * u ^ 3 * (1 - u) := by
+    have a := mul_nonneg.real u (u ^ 2) hu0 (sq_nonneg.real u)
+    have b := mul_nonneg.real (4 * b3) (u ^ 3) (by linarith) (by nlinarith)
+    exact mul_nonneg.real (4 * b3 * u ^ 3) (1 - u) b hv
+  have t4 : 0 ≤ b4 * u ^ 4 := mul_nonneg.real b4 (u ^ 4) (by linarith) (by nlinarith [sq_nonneg.real u])
+  by_cases hz : u = 0
+  · rw [hz]
+    linarith
+  · have hup : 0 < u := by linarith
+    have hu4 : 0 < u ^ 4 := by
+      have hu2 : 0 < u ^ 2 := mul_pos.real u u hup hup
+      have h : u ^ 4 = u ^ 2 * u ^ 2 := by ring
+      rw [h]
+      exact mul_pos.real (u ^ 2) (u ^ 2) hu2 hu2
+    have h4p : 0 < b4 * u ^ 4 := mul_pos.real b4 (u ^ 4) h4 hu4
+    linarith

@@ -314,6 +314,73 @@ use ./par
       pairs[ins.dst] = reg
     nil
 
+  # The Darwin TLV resolver preserves x2 and x3. Find slots whose
+  # values never survive an ordinary call in small functions. Limit
+  # both incoming and outgoing arguments to x0/x1 so parallel argument
+  # moves cannot overwrite a promoted value.
+  -> tls_caller_saved_slots()
+    blocks = @fn_ir.blocks
+    return 0 if blocks.size() > 32 || @fn_ir.n_params > 2 || @fn_ir.phi_stage_off > 256
+    # One bit per eight-byte slot. Bound both mask size and analysis cost.
+    slots = @fn_ir.val_slot
+    live_in = Array.new(blocks.size(), nil)
+    buf = [0, 0, 0, 0]
+    destroyed = 0
+    # Leave parallel copies in the normal register pool.
+    blocks.each ->(block)
+      block.phis.each ->(phi)
+        destroyed = destroyed | (1 << (slots[phi.dst] >> 3))
+        phi.extra.each ->(arg)
+          if arg[1] == LLOP_VAL
+            destroyed = destroyed | (1 << (slots[arg[2]] >> 3))
+    # Inlined continuations need not be in source order. Visit a block
+    # only after its successors. Fall back on cycles (loop kernels can
+    # use x2/x3) or if the bounded scan cannot order the graph.
+    remaining = blocks.size()
+    rounds = 0
+    while remaining > 0
+      return 0 if rounds == 4
+      rounds += 1
+      before = remaining
+      bi = blocks.size()
+      while bi > 0
+        bi -= 1
+        next if live_in[bi] != nil
+        insts = blocks[bi].insts
+        ii = insts.size() - 1
+        return 0 if ii < 0
+        term = insts[ii]
+        live = 0
+        if term.op == :br
+          live = live_in[term.v0]
+          next if live == nil
+        elsif term.op == :cond_br
+          next if live_in[term.v1] == nil || live_in[term.v2] == nil
+          live = live_in[term.v1] | live_in[term.v2]
+        elsif term.op != :ret && term.op != :ret_void && term.op != :unreachable
+          return 0
+        while ii >= 0
+          ins = insts[ii]
+          if ins.dst >= 0 && slots[ins.dst] >= 0
+            live = live & (-1 ^ (1 << (slots[ins.dst] >> 3)))
+          if ins.op == :call
+            return 0 if ins.k0 != LLOP_SYM || ins.extra == nil || ins.extra.size() > 2 || !direct_gpr_args?(ins)
+            destroyed = destroyed | live
+          elsif ins.clobbers_scratch_regs?() && !(ins.op == :intrinsic && ins.pred == "threadlocal.address.p0")
+            return 0
+          n = ins.collect_val_uses(buf, -1)
+          return 0 if n < 0
+          j = 0
+          while j < n
+            off = slots[buf[j]]
+            live = live | (1 << (off >> 3)) if off >= 0
+            j += 1
+          ii -= 1
+        live_in[bi] = live
+        remaining -= 1
+      return 0 if remaining == before
+    -1 ^ destroyed
+
   -> compute_layout
     # Scan instructions for outgoing stack args, calls, TLS helpers, inline asm, and 128-bit ops
     pool_sid = nil
@@ -521,11 +588,20 @@ use ./par
           fki += 1
 
       cs_g_pool = @fn_ir.uses_ic ? [R_X19, R_X20, R_X21, R_X22, R_X23, R_X24, R_X25, R_X26, R_X27] : [R_X19, R_X20, R_X21, R_X22, R_X23, R_X24, R_X25, R_X26, R_X27, R_X28]
+      available = 0
+      if @is_macho && @has_tls_call && !@has_wide128 && !needs_frame && @opt_cfg.opt_level >= 3
+        available = tls_caller_saved_slots()
+      next_arg = R_X2
       gi = 0
-      while gi < g_cands.size() && gi < cs_g_pool.size()
-        r = cs_g_pool[gi]
-        @slot_reg_g[g_cands[gi][0]] = r
-        @used_cs_g.push(r)
+      while gi < g_cands.size() && @used_cs_g.size() < cs_g_pool.size()
+        off = g_cands[gi][0]
+        if available != 0 && next_arg <= R_X3 && (available & (1 << (off >> 3))) != 0
+          @slot_reg_g[off] = next_arg
+          next_arg += 1
+        else
+          r = cs_g_pool[@used_cs_g.size()]
+          @slot_reg_g[off] = r
+          @used_cs_g.push(r)
         gi += 1
       # Assign the hottest live ranges first, using the most restricted
       # compatible register class before paying for a callee save.

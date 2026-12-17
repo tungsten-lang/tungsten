@@ -9409,10 +9409,16 @@ fn __bdiv_exact_shift(lo, hi, count) (i64 i64 i64) i64
 # Cache odd inverses modulo 2^64 for small exact solves. The low
 # word alone determines the inverse, including after normalization.
 # No odd key can match an empty, zero-filled thread-local entry.
-fn __bdiv_exact_inverse(tls, d) (i64 i64) i64
+fn __bdiv_exact_inverse(tls, dp, low) (i64 i64 i64) i64
   Tungsten.alwaysinline!
-  if tls != 0 && raw_load_u64(tls, 16384 + 2160) == d
+  # Every cached key is odd. A direct hit needs no normalization.
+  if tls != 0 && raw_load_u64(tls, 16384 + 2160) == low
     return raw_load_u64(tls, 16384 + 2168)
+  d = low
+  if (low & 1) == 0
+    d = __bdiv_exact_shift(low, raw_load_u64(dp, 8), ctz(low))
+    if tls != 0 && raw_load_u64(tls, 16384 + 2160) == d
+      return raw_load_u64(tls, 16384 + 2168)
   inv = w_rt_bn_modinv_odd(d)
   if tls != 0
     raw_store_u64(tls, 16384 + 2160, d)
@@ -9422,11 +9428,8 @@ fn __bdiv_exact_inverse(tls, d) (i64 i64) i64
 on arm64
   fn __bdiv_exact_solve8(np, dp, low) (i64 i64 i64) i64
     Tungsten.alwaysinline!
-    d = low
-    if (low & 1) == 0
-      d = __bdiv_exact_shift(low, raw_load_u64(dp, 8), ctz(low))
     tls = raw_load_u64(__bi_tls_slot(0), 0)
-    inv = __bdiv_exact_inverse(tls, d)
+    inv = __bdiv_exact_inverse(tls, dp, low)
     out = __bi_alloc_exact_from_tls(tls, 8)
     top = __bdiv_exact_eight((out + 16) ## i64, np, dp, inv ## i64)
     return __bdiv_exact_finish(out, 8, top)
@@ -9461,11 +9464,8 @@ on !arm64
       if __rt_ult64(raw_load_u64(aa, 72), raw_load_u64(bb, 40)) != 0
         low = raw_load_u64(bb, 16)
         if low != 0
-          d4 = low
-          if (low & 1) == 0
-            d4 = __bdiv_exact_shift(low, raw_load_u64(bb, 24), ctz(low))
           tls = raw_load_u64(__bi_tls_slot(0), 0)
-          inv4 = __bdiv_exact_inverse(tls, d4)
+          inv4 = __bdiv_exact_inverse(tls, bb + 16, low)
           out4 = __bi_alloc_exact_from_tls(tls, 4)
           top4 = __bdiv_exact_quad(out4 + 16, aa + 16, bb + 16, inv4)
           return __bdiv_exact_finish(out4, 4, top4)
@@ -9478,7 +9478,21 @@ on !arm64
       elsif an == 2 * bn && __rt_ult64(raw_load_u64(aa, 8 + an * 8), raw_load_u64(bb, 8 + bn * 8)) != 0
         # A smaller leading word proves the quotient fits in bn words.
         low = raw_load_u64(bb, 16)
-        if bn <= 3 && (bn == 2 ? low != 0 : (low & 1) != 0)
+        if bn == 2 && low != 0
+          # Only the four-word numerator needs an extra limb to normalize.
+          shift = ctz(low)
+          hi = raw_load_u64(bb, 24)
+          d0v = __bdiv_exact_shift(low, hi, shift)
+          inv = w_rt_bn_modinv_odd(d0v)
+          mid = raw_load_u64(aa, 24)
+          q0 = __bdiv_exact_shift(raw_load_u64(aa, 16), mid, shift) * inv
+          r1 = __bdiv_exact_shift(mid, raw_load_u64(aa, 32), shift)
+          qhi = (r1 - __bdiv_mulhi_u64(q0, d0v) - q0 * __rt_lshr64(hi, shift)) * inv
+          pair = w_rt_bigint_alloc_raw_hot_exact(2)
+          raw_store_u64(pair, 16, q0)
+          raw_store_u64(pair, 24, qhi)
+          return __bdiv_exact_finish(pair, 2, qhi)
+        elsif bn == 3 && (low & 1) != 0
           # Stop the triangular solve at its last live diagonal.
           np = aa + 16
           dp = bb + 16
@@ -9486,22 +9500,8 @@ on !arm64
           d1 = raw_load_u64(dp, 8)
           r0 = raw_load_u64(np, 0)
           r1 = raw_load_u64(np, 8)
-          if bn == 2
-            # One solve for odd and even pairs. Only the numerator
-            # needs a third word, available in the four-word dividend.
-            shift = ctz(d0v)
-            d0v = __bdiv_exact_shift(d0v, d1, shift)
-            d1 = __rt_lshr64(d1, shift)
-            r0 = __bdiv_exact_shift(r0, r1, shift)
-            r1 = __bdiv_exact_shift(r1, raw_load_u64(np, 16), shift)
           inv = w_rt_bn_modinv_odd(d0v)
           q0 = r0 * inv
-          if bn == 2
-            qhi = (r1 - __bdiv_mulhi_u64(q0, d0v) - q0 * d1) * inv
-            pair = w_rt_bigint_alloc_raw_hot_exact(2)
-            raw_store_u64(pair, 16, q0)
-            raw_store_u64(pair, 24, qhi)
-            return __bdiv_exact_finish(pair, 2, qhi)
           d2 = raw_load_u64(dp, 16)
           r2 = raw_load_u64(np, 16)
           q = w_rt_bigint_alloc_raw_hot_exact(4)

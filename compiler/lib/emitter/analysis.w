@@ -429,7 +429,7 @@ function_emit_cache_state = {
 
 -> function_emit_cache_module_key(mod, frame_pointers, host_fn_attrs, arm64_target, windows_target, preserve_debug_frames, fp_flags, emit_blockaddress_sites = false)
   out = StringBuffer(256)
-  out << "rendered-core-function-v5"
+  out << "rendered-core-function-v6"
   fields = [
     mod[:incremental_core_cache_key],
     mod[:llvm_datalayout],
@@ -572,11 +572,37 @@ function_emit_cache_state = {
     return library_bucket
   nil
 
-# The symbol identifies the function's behavior. Rendered LLVM also names
-# module-local dispatch slots. Reusing a slot occupied by a different method
-# lets the runtime's receiver-type fast path call the wrong implementation.
--> function_emit_cache_ic_layout(f)
-  layout = StringBuffer(32)
+# A caller in a recursive group can retain its content hash while a
+# callee's compact symbol changes. Compare the final bindings in order,
+# alongside the module-local dispatch slots embedded in rendered LLVM.
+# Both the module prescan and single-function emitter use this encoding.
+-> function_emit_cache_record(layout, inst, kid)
+  case kid
+  when WIRE_KIND_CALL_METHOD_I64
+    layout = StringBuffer(64) if layout == nil
+    layout << "i" << wire_get(inst, :ic_id).to_s() << ","
+    devirt = wire_get(inst, :devirt_fn)
+    ctor = wire_get(inst, :construct_fn)
+    layout << "d" << function_emit_cache_field(devirt) if devirt != nil
+    layout << "c" << function_emit_cache_field(ctor) if ctor != nil
+  when WIRE_KIND_CALL_DIRECT_I64, WIRE_KIND_CALL_DIRECT_VOID, WIRE_KIND_CALL_DIRECT_PTR, WIRE_KIND_CALL_DIRECT_I128, WIRE_KIND_CALL_DIRECT_I64_PTR1, WIRE_KIND_CALL_DIRECT_VOID_PTR1
+    layout = StringBuffer(64) if layout == nil
+    layout << "f" << function_emit_cache_field(wire_get(inst, :name))
+    cc = wire_get(inst, :call_conv)
+    layout << "a" << function_emit_cache_field(cc) if cc != nil
+  when WIRE_KIND_FN_ADDR_I64
+    layout = StringBuffer(64) if layout == nil
+    layout << "p" << function_emit_cache_field(wire_get(inst, :name))
+  when WIRE_KIND_CLOSURE_NEW, WIRE_KIND_MEMO_CALL0_I64, WIRE_KIND_MEMO_CALL1_I64, WIRE_KIND_MEMO_CALL2_I64, WIRE_KIND_CLASS_ADD_METHOD, WIRE_KIND_CLASS_ADD_STATIC_METHOD
+    layout = StringBuffer(64) if layout == nil
+    layout << "r" << function_emit_cache_field(wire_get(inst, :fn_name))
+  when WIRE_KIND_LOAD_MEMO_PTR, WIRE_KIND_STORE_MEMO_PTR
+    layout = StringBuffer(64) if layout == nil
+    layout << "g" << function_emit_cache_field(wire_get(inst, :global))
+  layout
+
+-> function_emit_cache_layout(f)
+  layout = nil
   blocks = f[:blocks]
   bi = 0
   while bi < blocks.size()
@@ -584,12 +610,11 @@ function_emit_cache_state = {
     ii = 0
     while ii < instructions.size()
       inst = instructions[ii]
-      if wire_kind(inst) == :call_method_i64
-        layout << wire_get(inst, :ic_id).to_s()
-        layout << ","
+      kid = ccall_nobox("w_wire_kind_extern", inst) ## i64
+      layout = function_emit_cache_record(layout, inst, kid)
       ii += 1
     bi += 1
-  layout.to_s()
+  layout != nil ? layout.to_s() : ""
 
 -> function_emit_cache_safe?(f)
   blocks = f[:blocks]
@@ -627,9 +652,9 @@ function_emit_cache_state = {
   if f[:embedded_ll] == nil && f[:embedded_asm] == nil && attr_groups != nil
     function_attr_group_id(attr_groups, function_attr_text(frame_pointers, host_fn_attrs, preserve_debug_frames))
 
-  layout = function_emit_cache_ic_layout(f)
+  layout = function_emit_cache_layout(f)
   entry = cache_bucket[:functions][f[:name]]
-  if entry != nil && entry[:name] == f[:name] && entry[:ic_layout] == layout
+  if entry != nil && entry[:name] == f[:name] && entry[:layout] == layout
     function_emit_cache_merge_ptr_ids(used_ptr_ids, entry[:ptr_ids])
     function_emit_cache_state[:hits] = function_emit_cache_state[:hits] + 1
     return entry[:text]
@@ -642,7 +667,7 @@ function_emit_cache_state = {
   rendered = emit_function(f, string_wvs, slab_info, local_ptr_ids, frame_pointers, host_fn_attrs, attr_groups, arm64_target, windows_target, preserve_debug_frames, emit_blockaddress_sites)
   ptr_ids = local_ptr_ids.keys()
   function_emit_cache_merge_ptr_ids(used_ptr_ids, ptr_ids)
-  cache_bucket[:functions][f[:name]] = {name: f[:name], text: rendered, ptr_ids: ptr_ids, ic_layout: layout}
+  cache_bucket[:functions][f[:name]] = {name: f[:name], text: rendered, ptr_ids: ptr_ids, layout: layout}
   cache_bucket[:dirty] = true
   function_emit_cache_state[:misses] = function_emit_cache_state[:misses] + 1
   rendered

@@ -1,7 +1,7 @@
 # Emitter artifact orchestration — module and function rendering.
 
 # Pure WIRE ops whose instructions need no runtime declarations, call-site
-# recording, or IC layout collection during emit_artifact's prescan.
+# recording, or cache dependency tracking during emit_artifact's prescan.
 -> init_emitter_prescan_skip_kinds()
   tbl = Array.new(WIRE_KIND_MAX + 1)
   skip_ids = [
@@ -76,7 +76,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     fi += 1
   # Single fused pre-scan: verify WIRE direct-call contracts, collect foreign
   # declarations + used runtime functions, collect IC/call-site metadata +
-  # per-function IC layouts for emit-cache lookup, and record `.lchs` inline
+  # per-function symbol bindings for emit-cache lookup, and record `.lchs` inline
   # method dispatches for link-feature gating.
   wire_contracts = {}
   collect_sites = mod[:enhanced_stacktraces] != false
@@ -94,7 +94,8 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   uses_g_ast_store = false
   uses_g_wire_arena = false
   nfns_pre = mod[:functions].size()
-  prescanned_ic_layouts = Array.new(nfns_pre)
+  function_emit_cache_enabled = !is_runtime_slice && env("TUNGSTEN_FUNCTION_EMIT_CACHE") != "0" && !emit_blockaddress_sites && mod[:preserve_debug_frames] != true && mod[:incremental_core_cache_key] != nil
+  prescanned_layouts = Array.new(nfns_pre)
   # Verbatim `ll <<~IR` bodies, concatenated: their `@name(` call targets are
   # invisible to the instruction scan below (see embedded_ir_calls?).
   embedded_ir_text = StringBuffer(256)
@@ -110,7 +111,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     if wfunc[:embedded_ll] != nil
       embedded_ir_text << wfunc[:embedded_ll]
     wfunc_check_contract = wfunc[:incremental_core_frozen] != true
-    ic_layout_buf = nil
+    layout_buf = nil
     bi = 0
     wblocks = wfunc[:blocks]
     nwblocks = wblocks.size()
@@ -125,6 +126,8 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
         if kid > 0 && kid <= WIRE_KIND_MAX && emitter_prescan_skip_kinds[kid] == true
           ii += 1
           next
+        if function_emit_cache_enabled
+          layout_buf = function_emit_cache_record(layout_buf, inst, kid)
         if kid == WIRE_KIND_CALL_DIRECT_I64
           if wfunc_check_contract
             wire_contract_error = check_wire_inst_call_contract(mod, wire_contracts, wfunc_orig_name, inst)
@@ -156,10 +159,6 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
           ii += 1
           next
         if kid == WIRE_KIND_CALL_METHOD_I64
-          if ic_layout_buf == nil
-            ic_layout_buf = StringBuffer(32)
-          ic_layout_buf << ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_METHOD_I64_IC_ID).to_s()
-          ic_layout_buf << ","
           if collect_sites
             record_call_site_for_inst(inst, wfunc[:name], wfunc_path, cs_sites, cs_files, cs_file_list, emit_blockaddress_sites)
           if !saw_lchs_mcall && ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_METHOD_I64_METHOD_NAME_VAL) == lchs_mcall_lit
@@ -266,7 +265,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
             ri += 1
         ii += 1
       bi += 1
-    prescanned_ic_layouts[fi] = ic_layout_buf != nil ? ic_layout_buf.to_s() : ""
+    prescanned_layouts[fi] = layout_buf != nil ? layout_buf.to_s() : ""
     # Heap capture cells are materialized at render time (entry-block slot
     # emission), not as WIRE instructions, so the scan above cannot see them.
     if wfunc[:heap_slot_names] != nil
@@ -477,7 +476,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   function_emit_bypasses_start = function_emit_cache_state[:bypasses]
   # Cached rendered bodies are valid whenever blockaddress call-site tables and
   # explicit debug-frame attributes are inactive.
-  function_emit_cache_enabled = !is_runtime_slice && env("TUNGSTEN_FUNCTION_EMIT_CACHE") != "0" && !emit_blockaddress_sites && mod[:preserve_debug_frames] != true && mod[:incremental_core_cache_key] != nil && direct_export_map.size() == 0
+  function_emit_cache_enabled = function_emit_cache_enabled && direct_export_map.size() == 0
   arm64_target = emit_target_is_arm64(mod)
   windows_target = emit_target_is_windows(mod)
 
@@ -516,10 +515,10 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
       if selected_emit_bucket != nil
         if f_cur[:embedded_ll] == nil && f_cur[:embedded_asm] == nil
           function_attr_group_id(attr_groups, base_attr_text)
-        layout = prescanned_ic_layouts[i]
+        layout = prescanned_layouts[i]
         layouts[i] = layout
         cached_entry = selected_emit_bucket[:functions][f_cur[:name]]
-        if cached_entry != nil && cached_entry[:name] == f_cur[:name] && cached_entry[:ic_layout] == layout
+        if cached_entry != nil && cached_entry[:name] == f_cur[:name] && cached_entry[:layout] == layout
           function_emit_cache_merge_ptr_ids(used_ptr_ids, cached_entry[:ptr_ids])
           function_emit_cache_state[:hits] = function_emit_cache_state[:hits] + 1
           rendered_fn_texts[i] = cached_entry[:text]
@@ -549,7 +548,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
         function_emit_cache_merge_ptr_ids(used_ptr_ids, pids)
         wb = work_buckets[wi]
         if wb != nil
-          wb[:functions][work_fns[wi][:name]] = {name: work_fns[wi][:name], text: txt, ptr_ids: pids, ic_layout: layouts[orig_i]}
+          wb[:functions][work_fns[wi][:name]] = {name: work_fns[wi][:name], text: txt, ptr_ids: pids, layout: layouts[orig_i]}
           wb[:dirty] = true
           function_emit_cache_state[:misses] = function_emit_cache_state[:misses] + 1
         else
@@ -567,7 +566,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
           txt = emit_function(wf, mod[:string_wvalues], slab_info, local_ptr_ids, frame_pointers, mod[:llvm_fn_attrs], attr_groups, arm64_target, windows_target, mod[:preserve_debug_frames] == true, emit_blockaddress_sites)
           pids = local_ptr_ids.keys()
           function_emit_cache_merge_ptr_ids(used_ptr_ids, pids)
-          wb[:functions][wf[:name]] = {name: wf[:name], text: txt, ptr_ids: pids, ic_layout: layouts[orig_i]}
+          wb[:functions][wf[:name]] = {name: wf[:name], text: txt, ptr_ids: pids, layout: layouts[orig_i]}
           wb[:dirty] = true
           function_emit_cache_state[:misses] = function_emit_cache_state[:misses] + 1
           rendered_fn_texts[orig_i] = txt

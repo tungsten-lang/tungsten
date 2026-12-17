@@ -1482,3 +1482,345 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
   omega
 + ac_nc_nq4 : ¬ (3 ^ 2 < 3 * 2 + 1) := by decide
 + ac_nc_nq5 (r : ℕ) (hr : 1 ≤ r) : 3 * r + 1 ≠ 2 * r + 1 := by omega
+
+-- ============================================================================
+-- §7. Round 2 Theorems: Alternating Barrier, Lemmas A/B'/C, Two-Slot No-Sharp,
+--     Chern/Node Engine, Concrete Dim-12 / Dim-14 / Dim-16 (U_2 & U_4) Tuples
+-- ============================================================================
+
+-- §7.1 Structural profile & valley-barrier theorems
+
++ ac_fix_ge_cyc_decomp (B C P S k l : ℤ) :
+    (k * (2 * B + 4 * C) + l * (B + 4 * S)) - (2 * k + l) * (B + 4 * P)
+      = 4 * k * (C - 2 * P) + 4 * l * (S - P) := by ring
+
++ ac_two_slot_no_sharp (x1 y1 x2 y2 b : ℕ)
+    (h : ac_nmax x1 x2 + ac_nmax (x1 + y1) (x2 + y2) + ac_nmax y1 y2 = 2 * ac_nmax (x1 + y1) (x2 + y2)) :
+    ac_nmax x1 x2 + ac_nmax (b * x1 + y1) (b * x2 + y2)
+      + ac_nmax (x1 + b * y1) (x2 + b * y2) + ac_nmax y1 y2
+      = (b + 2) * ac_nmax (x1 + y1) (x2 + y2)
+  unfold ac_nmax at h ⊢
+  by_cases hx : x1 < x2
+  · by_cases hy : y1 < y2
+    · have hsum : x1 + y1 < x2 + y2 := by omega
+      have hbx : b * x1 ≤ b * x2 := ac_nat_mul_le b x1 x2 (by omega)
+      have hby : b * y1 ≤ b * y2 := ac_nat_mul_le b y1 y2 (by omega)
+      have h1 : b * x1 + y1 < b * x2 + y2 := by omega
+      have h2 : x1 + b * y1 < x2 + b * y2 := by omega
+      simp [hx, hy, hsum, h1, h2]
+      ring
+    · have hy_le : y2 ≤ y1 := by omega
+      have hyeq : y1 = y2
+        by_cases hsum : x1 + y1 < x2 + y2
+        · simp [hx, hy, hsum] at h; omega
+        · simp [hx, hy, hsum] at h; omega
+      subst hyeq
+      have hsum : x1 + y2 < x2 + y2 := by omega
+      have hbx : b * x1 ≤ b * x2 := ac_nat_mul_le b x1 x2 (by omega)
+      have h2 : x1 + b * y2 < x2 + b * y2 := by omega
+      by_cases h1 : b * x1 + y2 < b * x2 + y2
+      · simp [hx, hy, hsum, h1, h2]
+        ring
+      · have hbx_eq : b * x1 = b * x2 := by omega
+        simp [hx, hy, hsum, h1, h2]
+        have eq1 : x2 + (b * x1 + y2) + (x2 + b * y2) + y2 = x2 + (b * x2 + y2) + (x2 + b * y2) + y2 := by rw [hbx_eq]
+        rw [eq1]
+        ring
+  · by_cases hy : y1 < y2
+    · have hx_le : x2 ≤ x1 := by omega
+      have hxeq : x1 = x2
+        by_cases hsum : x1 + y1 < x2 + y2
+        · simp [hx, hy, hsum] at h; omega
+        · simp [hx, hy, hsum] at h; omega
+      subst hxeq
+      have hsum : x2 + y1 < x2 + y2 := by omega
+      have hby : b * y1 ≤ b * y2 := ac_nat_mul_le b y1 y2 (by omega)
+      have h1 : b * x2 + y1 < b * x2 + y2 := by omega
+      by_cases h2 : x2 + b * y1 < x2 + b * y2
+      · simp [hx, hy, hsum, h1, h2]
+        ring
+      · have hby_eq : b * y1 = b * y2 := by omega
+        simp [hx, hy, hsum, h1, h2]
+        have eq2 : x2 + (b * x2 + y2) + (x2 + b * y1) + y2 = x2 + (b * x2 + y2) + (x2 + b * y2) + y2 := by rw [hby_eq]
+        rw [eq2]
+        ring
+    · have hsum : ¬ (x1 + y1 < x2 + y2) := by omega
+      have hbx : b * x2 ≤ b * x1 := ac_nat_mul_le b x2 x1 (by omega)
+      have hby : b * y2 ≤ b * y1 := ac_nat_mul_le b y2 y1 (by omega)
+      have h1 : ¬ (b * x1 + y1 < b * x2 + y2) := by omega
+      have h2 : ¬ (x1 + b * y1 < x2 + b * y2) := by omega
+      simp [hx, hy, hsum, h1, h2]
+      ring
+
+-- Fable Lemma A: absolute 3-slot ceiling rho < (k - 2) / (3k - 2) (1/5 on Y)
++ ac_lemma_a_3slot_ceiling (B k b m1 m2 m3 e12 e23 beta12 beta23 D : ℝ)
+    (hb : b = 2 * k - 2) (hk : 3 ≤ k) (hB : 0 < B)
+    (hb1 : m1 + m2 - e12 ≤ beta12) (hb2 : m2 + m3 - e23 ≤ beta23)
+    (hD_hi : D ≤ b * (m1 + m3) + 2 * (e12 + e23) + (b - 2) * m2)
+    (hD_lo : (3 * b + 2) * (beta12 + beta23) ≤ 2 * D) :
+    (3 * k - 2) * (4 * (D - k * (m1 + e12 + e23 + m3))) < (k - 2) * (2 * k * B + 4 * D)
+  have hgap : D - k * (m1 + e12 + e23 + m3) ≤ (k - 2) * (beta12 + beta23)
+    have hdiff : (b * (m1 + m3) + 2 * (e12 + e23) + (b - 2) * m2) - k * (m1 + e12 + e23 + m3)
+        = (k - 2) * ((m1 + m2 - e12) + (m2 + m3 - e23))
+      rw [hb]; ring
+    have hmul : 0 ≤ (k - 2) * ((beta12 + beta23) - ((m1 + m2 - e12) + (m2 + m3 - e23))) :=
+      mul_nonneg.real (k - 2) ((beta12 + beta23) - ((m1 + m2 - e12) + (m2 + m3 - e23))) (by linarith) (by linarith)
+    linarith
+  have hp1 : 0 ≤ (3 * k - 2) * (4 * (k - 2) * (beta12 + beta23) - 4 * (D - k * (m1 + e12 + e23 + m3))) :=
+    mul_nonneg.real (3 * k - 2) (4 * (k - 2) * (beta12 + beta23) - 4 * (D - k * (m1 + e12 + e23 + m3))) (by linarith) (by linarith)
+  have hp2 : 0 ≤ (k - 2) * (2 * D - (3 * b + 2) * (beta12 + beta23)) :=
+    mul_nonneg.real (k - 2) (2 * D - (3 * b + 2) * (beta12 + beta23)) (by linarith) (by linarith)
+  have hp3 : 0 < (k - 2) * (2 * k * B) :=
+    mul_pos.real (k - 2) (2 * k * B) (by linarith) (mul_pos.real (2 * k) B (by linarith) hB)
+  have hid : (k - 2) * (2 * k * B + 4 * D) - (3 * k - 2) * (4 * (k - 2) * (beta12 + beta23))
+      = (k - 2) * (2 * k * B) + 2 * ((k - 2) * (2 * D - (3 * b + 2) * (beta12 + beta23)))
+    rw [hb]; ring
+  linarith
+
+-- Fable Lemma B' (unimodal case): weakly unimodal 3-slot profiles stay strictly below (k - 2) / (4k - 2) (1/7 on Y)
++ ac_lemma_b_prime_unimodal (B k b m1 m2 m3 e12 e23 betap D : ℝ)
+    (hb : b = 2 * k - 2) (hk : 3 ≤ k) (hB : 0 < B)
+    (hbp_x : betap ≤ m1 + m3) (hbp_m2 : betap ≤ m2)
+    (hbp_hi : (m1 + m3) + 2 * m2 - (e12 + e23) ≤ betap)
+    (hD_hi : D ≤ b * (m1 + m3) + 2 * (e12 + e23) + (b - 2) * m2)
+    (hD_lo : (b + 2) * (m1 + m3) + b * m2 ≤ D) :
+    (4 * k - 2) * (4 * (D - k * (m1 + e12 + e23 + m3))) < (k - 2) * (2 * k * B + 4 * D)
+  have hgap : D - k * (m1 + e12 + e23 + m3) ≤ (k - 2) * betap
+    have hdiff : (b * (m1 + m3) + 2 * (e12 + e23) + (b - 2) * m2) - k * (m1 + e12 + e23 + m3)
+        = (k - 2) * ((m1 + m3) + 2 * m2 - (e12 + e23))
+      rw [hb]; ring
+    have hmul : 0 ≤ (k - 2) * (betap - ((m1 + m3) + 2 * m2 - (e12 + e23))) :=
+      mul_nonneg.real (k - 2) (betap - ((m1 + m3) + 2 * m2 - (e12 + e23))) (by linarith) (by linarith)
+    linarith
+  have hD_beta : (2 * b + 2) * betap ≤ D
+    have h1 : 0 ≤ (b + 2) * ((m1 + m3) - betap) := mul_nonneg.real (b + 2) ((m1 + m3) - betap) (by linarith) (by linarith)
+    have h2 : 0 ≤ b * (m2 - betap) := mul_nonneg.real b (m2 - betap) (by linarith) (by linarith)
+    linarith
+  have hp1 : 0 ≤ (4 * k - 2) * (4 * (k - 2) * betap - 4 * (D - k * (m1 + e12 + e23 + m3))) :=
+    mul_nonneg.real (4 * k - 2) (4 * (k - 2) * betap - 4 * (D - k * (m1 + e12 + e23 + m3))) (by linarith) (by linarith)
+  have hp2 : 0 ≤ (k - 2) * (D - (2 * b + 2) * betap) :=
+    mul_nonneg.real (k - 2) (D - (2 * b + 2) * betap) (by linarith) (by linarith)
+  have hp3 : 0 < (k - 2) * (2 * k * B) :=
+    mul_pos.real (k - 2) (2 * k * B) (by linarith) (mul_pos.real (2 * k) B (by linarith) hB)
+  have hid : (k - 2) * (2 * k * B + 4 * D) - (4 * k - 2) * (4 * (k - 2) * betap)
+      = (k - 2) * (2 * k * B) + 4 * ((k - 2) * (D - (2 * b + 2) * betap))
+    rw [hb]; ring
+  linarith
+
+-- Fable Lemma B' (one-sided case m1 = 0): also strictly below (k - 2) / (4k - 2)
++ ac_lemma_b_prime_onesided (B k b m2 m3 e12 e23 beta D : ℝ)
+    (hb : b = 2 * k - 2) (hk : 3 ≤ k) (hB : 0 < B)
+    (he12 : m2 ≤ e12) (hbeta_hi : m2 + m3 - e23 ≤ beta) (hbeta2 : 2 * beta ≤ m2 + m3)
+    (hD_hi : D ≤ b * m3 + 2 * (e12 + e23) + (b - 2) * m2)
+    (hD_lo : (b + 1) * (m2 + m3) ≤ D) :
+    (4 * k - 2) * (4 * (D - k * (e12 + e23 + m3))) < (k - 2) * (2 * k * B + 4 * D)
+  have hgap : D - k * (e12 + e23 + m3) ≤ (k - 2) * beta
+    have hdiff : (b * m3 + 2 * (e12 + e23) + (b - 2) * m2) - k * (e12 + e23 + m3)
+        = (k - 2) * ((m2 - e12) + (m2 + m3 - e23))
+      rw [hb]; ring
+    have hmul : 0 ≤ (k - 2) * (beta - ((m2 - e12) + (m2 + m3 - e23))) :=
+      mul_nonneg.real (k - 2) (beta - ((m2 - e12) + (m2 + m3 - e23))) (by linarith) (by linarith)
+    linarith
+  have hD_beta : (2 * b + 2) * beta ≤ D
+    have h1 : 0 ≤ (b + 1) * ((m2 + m3) - 2 * beta) := mul_nonneg.real (b + 1) ((m2 + m3) - 2 * beta) (by linarith) (by linarith)
+    linarith
+  have hp1 : 0 ≤ (4 * k - 2) * (4 * (k - 2) * beta - 4 * (D - k * (e12 + e23 + m3))) :=
+    mul_nonneg.real (4 * k - 2) (4 * (k - 2) * beta - 4 * (D - k * (e12 + e23 + m3))) (by linarith) (by linarith)
+  have hp2 : 0 ≤ (k - 2) * (D - (2 * b + 2) * beta) :=
+    mul_nonneg.real (k - 2) (D - (2 * b + 2) * beta) (by linarith) (by linarith)
+  have hp3 : 0 < (k - 2) * (2 * k * B) :=
+    mul_pos.real (k - 2) (2 * k * B) (by linarith) (mul_pos.real (2 * k) B (by linarith) hB)
+  have hid : (k - 2) * (2 * k * B + 4 * D) - (4 * k - 2) * (4 * (k - 2) * beta)
+      = (k - 2) * (2 * k * B) + 4 * ((k - 2) * (D - (2 * b + 2) * beta))
+    rw [hb]; ring
+  linarith
+
+-- Fable Lemma C: product-quotient fourfold valley no-go b(Z) + 4t >= 4u + 8
++ ac_lemma_c_valley_nogo (bZ b1S b2S b1Stilde u t : ℤ)
+    (hbZ : bZ = 8 + 4 * b1Stilde + 4 * b2S)
+    (hgen : b1S + u ≤ b1Stilde + t + 1)
+    (hb1 : 0 ≤ b1S) (hb2 : 1 ≤ b2S) :
+    4 * u + 8 ≤ bZ + 4 * t
+  linarith
+
+-- Exact alternating criterion on Y_k (k >= 3): beats (k-2)/(4k-2) iff B + 4t < 4u
++ ac_alt_yk_factor (B u t k : ℤ) :
+    (4 * k - 2) * (8 * (k - 2) * u) - (k - 2) * (2 * k * B + (24 * k - 16) * u + 8 * k * t)
+      = 2 * k * (k - 2) * (4 * u - B - 4 * t) := by ring
+
++ ac_alt_yk_threshold (B u t k : ℤ) (hk : 3 ≤ k) :
+    (k - 2) * (2 * k * B + (24 * k - 16) * u + 8 * k * t) < (4 * k - 2) * (8 * (k - 2) * u)
+      ↔ B + 4 * t < 4 * u
+  have hfac := ac_alt_yk_factor B u t k
+  have hkpos : 0 < 2 * k * (k - 2) := by nlinarith
+  constructor
+  · intro h
+    nlinarith
+  · intro h
+    nlinarith
+
+-- Flat-profile trap (0,2u,0)+(u,u,u) stays strictly below (k-2)/(4k-2) for every positive B
++ ac_flat_trap_lt_barrier (B u k : ℤ) (hk : 3 ≤ k) (hB : 0 < B) :
+    (4 * k - 2) * (8 * (k - 2) * u) < (k - 2) * (2 * k * B + (32 * k - 16) * u)
+  have hdiff : (k - 2) * (2 * k * B + (32 * k - 16) * u) - (4 * k - 2) * (8 * (k - 2) * u)
+      = 2 * k * (k - 2) * B := by ring
+  nlinarith
+
+-- §7.2 Chern & node-count polynomial identities and concrete fixtures
+
+-> ac_chern_ci (a d : ℤ) : ℤ :=
+  a * d * (20 - 15 * (a + d) + 6 * (a * a + a * d + d * d) - (a * a * a + a * a * d + a * d * d + d * d * d))
+
+-> ac_node_a (a d m t kap e : ℤ) : ℤ :=
+  ((15 - 6 * a + a * a) * m + (6 - a) * t + kap - e) - d * ((6 - a) * m + t) + d * d * m
+
+-> ac_node_b (a d m t kap e : ℤ) : ℤ :=
+  (a * a + a * d + d * d - 6 * a - 6 * d + 15) * m + (6 - a - d) * t + kap - e
+
++ ac_chern_ci_symm (a d : ℤ) : ac_chern_ci a d = ac_chern_ci d a
+  unfold ac_chern_ci
+  ring
+
++ ac_node_count_eq (a d m t kap e : ℤ) : ac_node_a a d m t kap e = ac_node_b a d m t kap e
+  unfold ac_node_a ac_node_b
+  ring
+
++ ac_node_count_symm (a d m t kap e : ℤ) : ac_node_b a d m t kap e = ac_node_b d a m t kap e
+  unfold ac_node_b
+  ring
+
++ ac_blowup_chern_excess (A n z x : ℤ) :
+    -(-A * n + n * n - 2 * z + 2 * x * n - 2 * x * x) - n * (A - n) = 2 * (z - x * n + x * x) := by ring
+
++ ac_r2_chern_fixtures :
+    (ac_node_b 1 2 1 (-3) 9 3 = 1 ∧ 12 - (ac_chern_ci 1 2 + 2 * ac_node_b 1 2 1 (-3) 9 3) = 6) ∧
+    (ac_node_b 1 5 1 (-3) 9 3 = 16 ∧ 12 - (ac_chern_ci 1 5 + 2 * ac_node_b 1 5 1 (-3) 9 3) = 180) ∧
+    (ac_node_b 2 4 10 0 0 12 = 58 ∧ 12 - (ac_chern_ci 2 4 + 2 * ac_node_b 2 4 10 0 0 12) = 72) ∧
+    (ac_node_b 4 4 10 0 0 12 = 138 ∧ 12 - (ac_chern_ci 4 4 + 2 * ac_node_b 4 4 10 0 0 12) = 824) ∧
+    (ac_node_b 19 19 18 0 0 0 = 15660 ∧ 12 - (ac_chern_ci 19 19 + 2 * ac_node_b 19 19 18 0 0 0) = 7725860) := by decide
+
+-- §7.3 Round 2 derived Betti definitions & concrete dim-12, dim-14, dim-16 (U_2 & U_4) fixtures
+
+-> ac_r2_B12_astra : ℕ := 48 + 3 + 4 + 3 + 4 * (9 * 4 + 3) + (8 + 3 + 12)
+-> ac_r2_B12_opt   : ℕ := 48 + 4 + 4 * (9 * 4 + 3) + (8 + 12)
+-> ac_r2_B14_astra : ℕ := 144 + 2 * (4 + 4 + 6 + 40 + 32)
+-> ac_r2_B14_opt   : ℕ := 144 + 2 * (4 + 4 + 40 + 24)
+-> ac_r2_B16_u2    : ℕ := 40 * 2 * 10 + 5 + 24 + 13 * 80
+-> ac_r2_B16_u4    : ℕ := 56 * 2 * 8 + 5 + 24 + 8 * 64
+-> ac_r2_B16_u4b   : ℕ := 56 * 2 * 7 + 5 + 24 + 10 * 56
+
+-> ac_r2_p12     : list (list ℕ) := [[1, 1], [2, 0]]
+-> ac_r2_p14     : list (list ℕ) := [[0, 2, 0], [1, 1, 1]]
+-> ac_r2_p16_u2  : list (list ℕ) := [[26, 208, 26, 0], [117, 117, 117, 0]]
+-> ac_r2_p16_u4  : list (list ℕ) := [[32, 192, 32, 0], [112, 112, 112, 0]]
+-> ac_r2_p16_u4b : list (list ℕ) := [[40, 200, 40, 0], [120, 120, 120, 0]]
+
++ ac_r2_y_consistent : 2 * 4 + 0 = 6 + 2 := by decide
+
++ ac_r2_betti_ledger :
+    ac_r2_B12_astra = 237 ∧ ac_r2_B12_opt = 228 ∧
+    ac_r2_B14_astra = 316 ∧ ac_r2_B14_opt = 288 ∧
+    ac_r2_B16_u2 = 1869 ∧ ac_r2_B16_u4 = 1437 ∧ ac_r2_B16_u4b = 1373 := by decide
+
++ ac_r2_dim12_closures :
+    (ac_Cyc ac_r2_B12_astra 6 ac_r2_p12 = 1960 ∧
+     ac_Fix ac_r2_B12_astra 6 4 0 ac_r2_p12 = 1976 ∧
+     ac_SM ac_r2_B12_astra 6 ac_r2_p12 = 1984) ∧
+    (ac_Cyc ac_r2_B12_opt 6 ac_r2_p12 = 1888 ∧
+     ac_Fix ac_r2_B12_opt 6 4 0 ac_r2_p12 = 1904 ∧
+     ac_SM ac_r2_B12_opt 6 ac_r2_p12 = 1912) := by decide
+
++ ac_r2_dim14_closures :
+    (ac_Fix ac_r2_B14_astra 6 4 0 ac_r2_p14 = 2624 ∧
+     ac_Cyc ac_r2_B14_astra 6 ac_r2_p14 = 2624 ∧
+     ac_SM ac_r2_B14_astra 6 ac_r2_p14 = 2640) ∧
+    (ac_Fix ac_r2_B14_opt 6 4 0 ac_r2_p14 = 2400 ∧
+     ac_Cyc ac_r2_B14_opt 6 ac_r2_p14 = 2400 ∧
+     ac_SM ac_r2_B14_opt 6 ac_r2_p14 = 2416) := by decide
+
++ ac_r2_dim14_one_center_flat :
+    ac_SM 0 6 [[0, 1, 0], [1, 1, 1]] = ac_Cyc 0 6 [[0, 1, 0], [1, 1, 1]] := by decide
+
+-- Concrete dim-16 U_2 (1869: 26184 < 27640, slack +24) and tightened U_4 (1437: 22248 < 23528, slack +792; 1373: 22504 < 23784, slack +536)
+-- Stated with subtraction-free ℕ equalities to eliminate any nat-truncation hazard!
++ ac_r2_dim16_u2_closure :
+    ac_Fix ac_r2_B16_u2 6 4 0 ac_r2_p16_u2 = 26184 ∧
+    ac_Cyc ac_r2_B16_u2 6 ac_r2_p16_u2 = 26184 ∧
+    ac_SM ac_r2_B16_u2 6 ac_r2_p16_u2 = 27640 ∧
+    19 * 27640 = 19 * 26184 + 27640 + 24 := by decide
+
++ ac_r2_dim16_u4_closures :
+    (ac_Fix ac_r2_B16_u4 6 4 0 ac_r2_p16_u4 = 22248 ∧
+     ac_Cyc ac_r2_B16_u4 6 ac_r2_p16_u4 = 22248 ∧
+     ac_SM ac_r2_B16_u4 6 ac_r2_p16_u4 = 23528 ∧
+     19 * 23528 = 19 * 22248 + 23528 + 792) ∧
+    (ac_Fix ac_r2_B16_u4b 6 4 0 ac_r2_p16_u4b = 22504 ∧
+     ac_Cyc ac_r2_B16_u4b 6 ac_r2_p16_u4b = 22504 ∧
+     ac_SM ac_r2_B16_u4b 6 ac_r2_p16_u4b = 23784 ∧
+     19 * 23784 = 19 * 22504 + 23784 + 536) := by decide
+
++ ac_r2_dim16_u2_boundary (r : ℤ) :
+    19 * (112 * r) - (6632 + 1616 * r) = 8 * (64 * r - 829) := by ring
+
++ ac_r2_dim16_r12_r13_flip : 64 * 12 < 829 ∧ 829 < 64 * 13 := by decide
+
++ ac_r2_am_and_z5_identities :
+    ((24 : ℤ) - 10 = 14) ∧ ((2 : ℤ) * 4 - 14 = -6) ∧ ((-6 : ℤ) + 10 * 3 = 24) ∧
+    (5 : ℕ) ^ 10 = 5 ^ 2 * 5 ^ 8 := by decide
+
+-- §7.4 Round 2 sharp negative controls (subtraction-free or explicitly ℤ-typed)
+
++ ac_r2_nc_r12 : (8 : ℤ) * (64 * 12 - 829) = -488 ∧ (8 : ℤ) * (64 * 12 - 829) < 0 := by decide
++ ac_r2_nc_dim12_not_sharp : ac_Fix ac_r2_B12_opt 6 4 0 ac_r2_p12 ≠ ac_Cyc ac_r2_B12_opt 6 ac_r2_p12 := by decide
++ ac_r2_nc_enriques_not_824 : 12 - (ac_chern_ci 2 4 + 2 * ac_node_b 2 4 10 0 0 12) ≠ 824 := by decide
++ ac_r2_nc_alt_boundary_not_strict :
+    ¬ (7 * (ac_SM 4 6 [[0, 1, 0], [1, 0, 1]] - ac_Fix 4 6 4 0 [[0, 1, 0], [1, 0, 1]]) > ac_SM 4 6 [[0, 1, 0], [1, 0, 1]]) := by decide
++ ac_r2_nc_flat_not_gt_7 (u : ℕ) : 7 * (112 * u - 96 * u) = 112 * u := by omega
++ ac_r2_nc_ragged_safe : ac_Smax [[1], [0, 5]] = 6 ∧ ac_Pmax [[1], [0, 5]] = 5 ∧ ac_Cadj [[1], [0, 5]] = 11 := by decide
+
+-- §7.5 Neon Rung 3 additions: D12'' record (B=192: 1600 < 1616 < 1624), U_n AM-GM optimality,
+--      Generalized Lemma C' odd-p core, Enriques general ceiling, Reye (2,3) & U_4 r=7->8 boundary
+
+-> ac_r2_B12_r3 : ℕ := 48 + 4 + 4 * (7 * 4 + 3) + (8 + 4 * 2)
+
++ ac_r2_dim12_r3_record :
+    ac_r2_B12_r3 = 192 ∧
+    ac_Cyc ac_r2_B12_r3 6 ac_r2_p12 = 1600 ∧
+    ac_Fix ac_r2_B12_r3 6 4 0 ac_r2_p12 = 1616 ∧
+    ac_SM ac_r2_B12_r3 6 ac_r2_p12 = 1624 := by decide
+
+-- AM-GM core for global optimality of R2_D16_U4 on the U_n x P^1 x T_K template:
+-- (x + 5 + 4/x) >= 9 for x = K - 2 >= 1  <=>  9*608*x <= 608*(x^2 + 5*x + 4)
++ ac_r2_un_amgm_bound (x : ℕ) (hx : 1 ≤ x) :
+    9 * 608 * x ≤ 608 * (x * x + 5 * x + 4)
+  by_cases h1 : x = 1
+  · subst h1; decide
+  · have h2 : 2 ≤ x := by omega
+    have hsplit : x = (x - 2) + 2 := by omega
+    rw [hsplit]
+    have hexp : 608 * (((x - 2) + 2) * ((x - 2) + 2) + 5 * ((x - 2) + 2) + 4)
+        = 9 * 608 * ((x - 2) + 2) + 608 * ((x - 2) * (x - 2)) := by ring
+    omega
+
+-- Subtraction-free ℕ algebraic core of Generalized Lemma C' (odd p >= 3, so 2*(p-1) >= 4)
++ ac_lemma_Cp_odd_core (bZ bS dB1 u t tt : ℕ)
+    (hbZ : 3 * bS + 4 * dB1 ≤ bZ)
+    (hS : 3 ≤ bS)
+    (hgen : u ≤ dB1 + tt + 1)
+    (ht : tt ≤ t) :
+    4 * u + 5 ≤ bZ + 4 * t
+  omega
+
+-- General Enriques peaked-center obstruction (K = k + 1 >= 1, subtraction-free, B >= 12*r*(K+2))
++ ac_r2_nc_enriques_peaked (B k r : ℕ) (hB : 12 * r * (k + 3) ≤ B) :
+    ¬ (8 * B + 4 * (14 * (k + 1) + 10) * r < 19 * (8 * k * r))
+  have hexp : 8 * (12 * r * (k + 3)) + 4 * (14 * (k + 1) + 10) * r = 19 * (8 * k * r) + 384 * r := by ring
+  omega
+
+-- Sharp Reye (2,3) non-ample guard (gives chi = 20, so 6 - chi = -14 < 0) & U_4 r=7->8 boundary
++ ac_r2_nc_reye_23_nonample :
+    ac_chern_ci 2 3 + 2 * ac_node_b 2 3 10 0 0 12 = 20 := by decide
+
++ ac_r2_nc_u4_r7_r8_nat :
+    1024 * 7 < 7400 ∧ 7400 < 1024 * 8 ∧
+    ((1024 : ℤ) * 7 - 7400 = -232) ∧ ((1024 : ℤ) * 8 - 7400 = 792) := by decide

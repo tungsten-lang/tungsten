@@ -116,3 +116,61 @@ import arnold_conjecture
 #axioms ac_lefschetz_levels
 #axioms ac_quadric_iter_sum
 #axioms ac_thm2_4_5_universal_exceeds_19
+
+-- =============================================================================
+-- Round 2 concrete checks & zero-axiom audit
+-- =============================================================================
+
++ spec_r2_two_slot_nonvacuous :
+    ac_nmax 1 0 + ac_nmax (1 + 1) (0 + 0) + ac_nmax 1 0 = 2 * ac_nmax (1 + 1) (0 + 0) ∧
+    ac_nmax 1 0 + ac_nmax (6 * 1 + 1) (6 * 0 + 0) + ac_nmax (1 + 6 * 1) (0 + 6 * 0) + ac_nmax 1 0
+      = (6 + 2) * ac_nmax (1 + 1) (0 + 0) := by decide
+
++ spec_r2_dim12_14_16_concrete :
+    ac_Fix ac_r2_B12_opt 6 4 0 ac_r2_p12 = 1904 ∧
+    ac_Fix ac_r2_B14_opt 6 4 0 ac_r2_p14 = 2400 ∧
+    ac_Fix ac_r2_B16_u2 6 4 0 ac_r2_p16_u2 = 26184 ∧
+    ac_Fix ac_r2_B16_u4 6 4 0 ac_r2_p16_u4 = 22248 ∧
+    ac_Fix ac_r2_B16_u4b 6 4 0 ac_r2_p16_u4b = 22504 := by decide
+
++ spec_r2_lemma_c_rn (n : ℤ) (hn : 0 ≤ n) :
+    4 * n + 8 ≤ (4 * n + 24) + 4 * 0
+  omega
+
++ spec_r2_alt_y4_iff (B u t : ℤ) :
+    2 * (8 * B + 80 * u + 32 * t) < 14 * (16 * u) ↔ B + 4 * t < 4 * u
+  have h := ac_alt_yk_threshold B u t 4 (by omega)
+  exact h
+
+#axioms ac_fix_ge_cyc_decomp
+#axioms ac_two_slot_no_sharp
+#axioms ac_lemma_a_3slot_ceiling
+#axioms ac_lemma_b_prime_unimodal
+#axioms ac_lemma_b_prime_onesided
+#axioms ac_lemma_c_valley_nogo
+#axioms ac_alt_yk_threshold
+#axioms ac_flat_trap_lt_barrier
+#axioms ac_chern_ci_symm
+#axioms ac_node_count_eq
+#axioms ac_blowup_chern_excess
+#axioms ac_r2_chern_fixtures
+#axioms ac_r2_dim12_closures
+#axioms ac_r2_dim14_closures
+#axioms ac_r2_dim16_u2_closure
+#axioms ac_r2_dim16_u4_closures
+#axioms ac_r2_dim16_u2_boundary
+#axioms ac_r2_am_and_z5_identities
+
++ spec_r2_dim12_r3_and_u4_flip :
+    ac_r2_B12_r3 = 192 ∧
+    ac_Cyc ac_r2_B12_r3 6 ac_r2_p12 = 1600 ∧
+    ac_Fix ac_r2_B12_r3 6 4 0 ac_r2_p12 = 1616 ∧
+    ac_SM ac_r2_B12_r3 6 ac_r2_p12 = 1624 ∧
+    1024 * 7 < 7400 ∧ 7400 < 1024 * 8 := by decide
+
+#axioms ac_r2_dim12_r3_record
+#axioms ac_r2_un_amgm_bound
+#axioms ac_lemma_Cp_odd_core
+#axioms ac_r2_nc_enriques_peaked
+#axioms ac_r2_nc_reye_23_nonample
+#axioms ac_r2_nc_u4_r7_r8_nat

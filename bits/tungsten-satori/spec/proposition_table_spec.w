@@ -284,6 +284,32 @@ table = PropositionTable.new(s.d)
 if table.prove(late, [k.assume(k.neg_tm(vars[126][1]))]) != nil || !table.overflow || table.assignment != nil
   raise "conflicting final hint must leave proof search available"
 
+# Denying q0 makes this chain alternate. Each alias appears before
+# the expression that determines it, in reverse dependency order.
+equations = []
+i = 24
+while i > 0
+  output = vars[i + 24][1]
+  gate = k.neg_tm(k.bin("∨", vars[i - 1][1], vars[0][1]))
+  equations.push(["alias" + i.to_s, k.eq_tm(vars[i][1], output)])
+  equations.push(["gate" + i.to_s, k.eq_tm(output, gate)])
+  i -= 1
+network = Goal.new(vars, equations, vars[0][1])
+table = PropositionTable.new(s.d)
+if table.prove(network, []) != nil || table.assignment == nil || prover.checked_assignment(network, [], table.assignment, 128) == nil
+  raise "lost a dependency through an alias"
+
+# Close the cycle with a second equation for q1. Both the cycle and
+# the original definition must be checked, whichever is visited first.
+cycle = k.eq_tm(vars[1][1], k.neg_tm(vars[24][1]))
+looped = network.add_hyp("wrap", cycle)
+table = PropositionTable.new(s.d)
+if table.prove(looped, []) != nil || table.assignment == nil || prover.checked_assignment(looped, [], table.assignment, 128) == nil
+  raise "a consistent cycle lost its witness"
+table = PropositionTable.new(s.d)
+if table.prove(network, [k.assume(k.neg_tm(cycle))]) != nil || !table.overflow || table.assignment != nil
+  raise "a contradictory second definition was ignored"
+
 graph = PropositionImplications.new(prover)
 if graph.prove(g, []) != nil || graph.assignment == nil || graph.assignment[x.vkey].op != OP_FALSE || graph.assignment[y.vkey].op != OP_TRUE
   raise "colliding vertices in implication graph"

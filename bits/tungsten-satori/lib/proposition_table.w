@@ -5,6 +5,7 @@ PROP_FALSE_COLUMNS = [0x5555555555555555, 0x3333333333333333, 0x0f0f0f0f0f0f0f0f
                       0x00ff00ff00ff00ff, 0x0000ffff0000ffff, 0x00000000ffffffff]
 PROP_WITNESS_VARS = 128
 PROP_WITNESS_FACTS = 128
+PROP_TABLE_FACTS = 16
 
 -> prop_opcode(t)
   if t.tag != :app
@@ -96,7 +97,7 @@ PROP_WITNESS_FACTS = 128
 
   -> prove(goal, hints)
     facts = goal.hyps.size + hints.size
-    if facts > 16
+    if facts > PROP_TABLE_FACTS
       # Only proof replay needs the small premise limit. The witness
       # search can work directly on the sequent within its own budget.
       @overflow = true
@@ -274,6 +275,8 @@ PROP_WITNESS_FACTS = 128
         return nil
       @ids[entry[1].vkey] = i
     @pending = []
+    @collecting = true
+    @equations = nil
     # An open table row fixes the required polarity of every column.
     # If even the outer formula overflowed, start from the full sequent.
     if rows != 0
@@ -283,15 +286,12 @@ PROP_WITNESS_FACTS = 128
       demand(goal.concl, 0, -1)
       goal.hyps.each -> (h) demand(h[1], -1, 0)
       hints.each -> (th) demand(th.concl, -1, 0)
-    # Replay the deferred choices in order, using the values forced by
-    # later facts and hints. Resume below demand's node charge. Descendant
-    # choices are handled immediately, so no second queue is needed.
-    pending = @pending
-    @pending = nil
+    # A deferred choice can request another equation before its turn.
+    # Still visit every queued constraint, including duplicate definitions.
+    @collecting = false
     i = 0
-    while i < pending.size && @live != 0
-      t = pending[i]
-      demand_binary(t, binop_opcode(t), pending[i + 1] & @live, pending[i + 2] & @live)
+    while i < @pending.size && @live != 0
+      resume(i)
       i += 3
     if @live == 0
       return nil
@@ -305,6 +305,28 @@ PROP_WITNESS_FACTS = 128
       result[entry[1].vkey] = low == 0 ? @k.truth_tm : @k.false_tm
     result
 
+  # Clear the entry before visiting its inputs. A cycle then falls
+  # back to ordinary choices, and each node is charged only in demand.
+  -> resume(i)
+    t = @pending[i]
+    if t == nil || @live == 0
+      return
+    @pending[i] = nil
+    demand_binary(t, binop_opcode(t), @pending[i + 1] & @live, @pending[i + 2] & @live)
+
+  # Store one queue offset per variable, plus one to reserve zero.
+  # Prefer a defining expression over an alias such as x ↔ y.
+  -> index_equation(t, other)
+    if t.tag != :var
+      return
+    id = @ids[t.vkey]
+    if id == nil
+      return
+    if @equations == nil
+      @equations = i64[@yes.size]
+    if @equations[id] == 0 || other.tag != :var
+      @equations[id] = @pending.size + 1
+
   # On each live row a term is either forced true, forced false or
   # still open. Return both masks through scratch fields so recursion
   # allocates no pairs. Only committed variables and constants can
@@ -313,6 +335,10 @@ PROP_WITNESS_FACTS = 128
     if t.tag == :var
       id = @ids[t.vkey]
       if id != nil
+        if @equations != nil && @equations[id] != 0
+          index = @equations[id] - 1
+          @equations[id] = 0
+          resume(index)
         @forced_true = @yes[id]
         @forced_false = @no[id]
         return
@@ -385,7 +411,10 @@ PROP_WITNESS_FACTS = 128
       return
     # A true conjunction and a false disjunction or implication force
     # both children. Save choices as flat triples to avoid a list per node.
-    if @pending != nil && (op == OP_EQ || (op == OP_AND ? no : yes) != 0)
+    if @collecting && (op == OP_EQ || (op == OP_AND ? no : yes) != 0)
+      if op == OP_EQ
+        index_equation(t.a.b, t.b)
+        index_equation(t.b, t.a.b)
       @pending.push(t)
       @pending.push(yes)
       @pending.push(no)

@@ -226,12 +226,32 @@ def main():
         cases.append((" ∨ ".join(constraints + literals), values))
     audit(binary, names, rows, cases)
 
+    # Compute 104 dependent outputs in forward order, then give Satori
+    # the equations backwards. Each of the 24 input literals is fixed
+    # by denying the conclusion. This leaves exactly one possible row.
+    columns = columns[:24]
+    equations = []
+    for i, name in enumerate(names[24:]):
+        a, b, c, d, e, f = columns[6 * (i % 4):6 * (i % 4) + 6]
+        left = combine(combine(columns[-1], iff, columns[-2]), iff, combine(a, operators[i % 4], b))
+        right = combine(combine(c, implies, d), operators[(i // 4) % 4], combine(e, disj, f))
+        expr, values = combine(left, iff, right)
+        columns.append((name, values))
+        equations.append(f"{expr} ↔ {name}" if i % 2 else f"{name} ↔ {expr}")
+    rows = list(zip(*(values for _, values in columns)))
+    cases = []
+    for row in rows:
+        literals = [f"¬{p}" if v else p for p, v in zip(names, row[:24])]
+        cases.append((" ∨ ".join(literals), tuple(candidate != row for candidate in rows)))
+    audit(binary, names, rows, cases, reversed(equations))
 
-def audit(binary, names, valuations, cases):
+
+def audit(binary, names, valuations, cases, premises=()):
+    context = "".join(f" (h{i} : {p})" for i, p in enumerate(premises))
     with tempfile.TemporaryDirectory(prefix="satori-truth-table-") as tmp:
         source = Path(tmp) / "propositions.sat"
         source.write_text("".join(
-            f"+ prop_{i} ({' '.join(names)} : Prop) : {formula} := by auto\n"
+            f"+ prop_{i} ({' '.join(names)} : Prop){context} : {formula} := by auto\n"
             for i, (formula, _) in enumerate(cases)
         ), encoding="utf-8")
         result = subprocess.run(

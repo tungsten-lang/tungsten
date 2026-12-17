@@ -485,8 +485,16 @@ and `calc` retain their existing proof blocks.
   choosing branches, then looks up to six connective levels ahead
   at each choice. For example, a final hint `¬P` forces `R` in the
   earlier premise `(P ∧ Q) ∨ R`.
+  If an input has a defining equation, the solver can visit that
+  equation first. For example, it can use `Q ↔ (P ∧ R)` to determine
+  `Q` before choosing a side of `Q ∨ S`. Each queued equation runs
+  at most once, even in a cycle. All constraints still apply when
+  several equations define the same variable.
   This search visits up to 1,536 formula nodes, with a separate budget
-  of 1,536 connective visits for lookahead. It can miss a witness.
+  of 1,536 connective visits for lookahead. For 17 to 128 premises
+  with only propositional variables, the independent assignment check
+  allows 12 additional nodes per premise, up to 3,072 nodes in total.
+  Search can still miss a witness.
   The other solvers still see the full problem if it finds none.
   Beyond the table limits, Satori can prove a Boolean equivalence by
   checking each implication separately. For a negated equivalence it
@@ -2071,11 +2079,12 @@ formulas with a shared intermediate result, 256 reordered equivalences
 with and without missing terms, and 256 instances of currying and
 distributivity with correct and altered connectives. It tries all 256
 valuations of each eight-variable formula and checks every proof outcome
-and reported counterexample. A further 64 formulas each have a unique
+and reported counterexample. A further 80 formulas each have a unique
 falsifying assignment, so the audit can check all 128 reported values
 without enumerating the entire truth table. In 32 of these cases,
 112 inputs determine the remaining 16 through Boolean expressions.
 The audit places those expressions both before and after the input literals.
+The last 16 cases supply 104 dependent equations in reverse order.
 Run `sh bits/tungsten-satori/spec/cli_spec.sh /path/to/satori` from the
 Tungsten root to run this audit and the focused CLI and automation regressions against
 a freshly built binary.

@@ -8227,7 +8227,14 @@ SATORI_GOAL_ELAB = {}
         if v == nil || !ty_eq(type_of(v), entry[1].ty)
           return nil
         values.push(entry[0] + " = " + tm_show(v))
-      if omega_witness?(goal, hints, candidate, 128)
+      # Lookahead can resolve an entire Boolean expression in a premise.
+      # Replay still checks every node. Allow twelve more per premise
+      # on wide propositional problems, with a total cap of 3,072.
+      capacity = 128
+      facts = goal.hyps.size + hints.size
+      if facts > PROP_TABLE_FACTS && facts <= PROP_WITNESS_FACTS && goal.fixes.all?(-> (e) e[1].ty == TY_BOOL_SINGLETON)
+        capacity += facts
+      if omega_witness?(goal, hints, candidate, capacity)
         return "  checked counterexample: " + values.join(", ")
     rescue _unsupported
       0

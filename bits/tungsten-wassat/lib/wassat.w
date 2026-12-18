@@ -31,6 +31,13 @@ use word_sum
 use word_columns
 use layered_triples
 use slot_matching
+use block_parity
+use domain_twins
+use strip_coloring
+use obligation_cover
+use defense_walk
+use round_robin
+use tournament
 use guarded_demand
 use cycle_frontier
 use circuit_miters
@@ -55,6 +62,7 @@ use block_csp
 use compact_domains
 use arithmetic_coloring
 use monochrome_walk
+use triple_walk
 use rnovelty
 use row_split
 use ternary_search
@@ -65,11 +73,20 @@ use project_recover
 use interval_packing
 use transition_capacity
 use ramsey_lex
+use copy_order
 use gate_closure
 use guard_closure
 use gate_miter
 use comparison_split
 use functional_circuit
+use ordered_bdd
+use gate_cases
+use mixed_trace
+use sum_trace
+use trace_cone
+use trace_prefix
+use chain_tables
+use synthesis_bound
 use table_circuit
 use product_circuit
 use assertion_split
@@ -188,6 +205,7 @@ use cover_split
     ["--assertions", "lift disjunctive cases into DRAT"],
     ["--bin-drat", "prove a partition bound in DRAT"],
     ["--branch-drat", "write a propagation tree in DRAT"],
+    ["--bva-drat", "prove a bounded variable addition reduction in DRAT"],
     ["--byte-drat", "reprove byte equivalences in DRAT"],
     ["--chain-drat", "prove a monotone formula chain in DRAT"],
     ["--comparisons", "prove guarded comparisons in DRAT"],
@@ -441,11 +459,13 @@ use cover_split
 # that produced the model may already have undone preprocessing. A heavy
 # worker solving the pre-lift formula also has no quadrant prefix to undo.
 + WassatModelOutput
+  rw :gate_projection
   rw :quad_shift
   rw :quad_rank
   rw :extended_nvars
 
   -> new(@original, @quiet, @pairs = false)
+    @gate_projection = nil
     @quad_shift = 0
     @quad_rank = nil
     @extended_nvars = 0
@@ -460,6 +480,7 @@ use cover_split
         # BVA, parity factoring and Ramsey lex constraints append auxiliaries.
         return nil unless model.size == @extended_nvars
         model = model.slice(0, nv)
+    model = wassat_gc_restore(model,@gate_projection,nv) if @gate_projection != nil
     return model unless @pairs
     # Both OR and XOR reduce to the odd variable with its partner false.
     # Complete even variables explicitly, independent of a worker's phases.
@@ -589,6 +610,8 @@ use cover_split
       closed = false
       if kind == "demand tree"
         closed = wassat_demand_refute(formula, clock_ms()+4900000, i64[16], tmp) == -1
+      elsif args[2] == "--bva-drat"
+        closed = wassat_bva_drat(formula, tmp, clock_ms()+4900000)
       elsif args[2] == "--byte-drat"
         closed = wassat_byte_drat(formula, tmp, clock_ms()+4900000)
       elsif args[2] == "--treewidth-drat"
@@ -599,7 +622,7 @@ use cover_split
         writer = WassatProjectedDRAT.new(tmp, nil, WASSAT_CYCLE_MAX_N)
         closed = WassatCyclicDRAT.new(formula, writer, clock_ms()+4900000).prove
         writer.flush if closed
-      elsif formula["nvars"] <= 1000000
+      elsif formula["nvars"] <= 1000000 || (args[2] == "--rank-drat" && formula["nvars"] <= WASSAT_TENSOR_MAX_VARS)
         part = wassat_reserve_output(dest, input, kind) unless args[2] == "--aig" || args[2] == "--roster-drat"
         width = formula["nvars"]
         # Even a small word circuit can introduce the full start table.
@@ -856,6 +879,25 @@ use cover_split
   # Validate the DRAT preprocessing limit before any early certificate
   # writer can publish a proof. The fallback uses the same parsed value.
   drat_pre_limit = proof_mode == WASSAT_PROOF_DRAT ? wassat_pre_max_clauses : 0
+  if long_search && config.units == 1 && config.max_clause_size == 3 && pair_quotient == nil && env("WASSAT_TRACE_PREFIX") != "0"
+    prefix_proved = wassat_trace_prefix(formula,clock_ms()+4700000)
+    tprof = wassat_prof("cli.trace_prefix",tprof)
+    if prefix_proved
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: trace_prefix")
+      exit(20)
+  if long_search && config.units == 2 && config.max_clause_size == 3 && config.nvars >= 1000000 && pair_quotient == nil && env("WASSAT_TRACE_CONE") != "0" && System.physical_memory_bytes >= 640*config.nvars
+    trace_work = i64[6]
+    trace_model = wassat_trace_model(formula,clock_ms()+1200000,trace_work)
+    tprof = wassat_prof("cli.trace_cone",tprof)
+    if trace_model != nil || trace_work[5] == -1
+      if trace_work[5] == -1
+        wassat_status(quiet, "s UNSATISFIABLE")
+      else
+        output.emit(trace_model)
+      wassat_status(quiet, "c lane: trace_cone")
+      wassat_status(quiet, "c trace_cone inputs=[trace_work[0]] vars=[trace_work[1]] clauses=[trace_work[3]]")
+      exit(trace_work[5] == -1 ? 20 : 10)
   if !flat32_raw && pair_quotient == nil && options["conflicts"] == 0 && config.units == 0 && config.max_clause_size == 4 && env("WASSAT_DISCREPANCY") != "0"
     edp_work = i64[7]
     edp_model = wassat_discrepancy(formula, clock_ms() + 5000, edp_work)
@@ -931,7 +973,7 @@ use cover_split
       wassat_status(quiet, "c even_cover vertices=[ec[0]] bound=[ec[1]] leaves=[ec[2]] nodes=[ec[3]]")
       wassat_status(quiet, "c conflicts: 0, decisions: 0, props: 0")
       exit(20)
-  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && pair_quotient == nil && options["conflicts"] == 0 && config.max_clause_size == 4 && config.units == 0 && env("WASSAT_TENSOR_BOUND") != "0"
+  if proof_mode == WASSAT_PROOF_NONE && pair_quotient == nil && options["conflicts"] == 0 && config.max_clause_size == 4 && config.units == 0 && env("WASSAT_TENSOR_BOUND") != "0"
     tb = i64[6]
     if wassat_tensor_refute(formula["flat_lits"],formula["flat_offs"],formula["flat_lens"],formula["nvars"],formula["flat_ncl"],tb)
       wassat_status(quiet, "s UNSATISFIABLE")
@@ -981,14 +1023,15 @@ use cover_split
       << "c mode: structural output miter"
       << "c conflicts: 0, decisions: 0"
       exit(20)
-    gm_plan = wassat_gm_schedule(formula)
+    wide_miter = (long_search || long_drat) && config.nvars > 16384 && config.max_clause_size <= 5
+    gm_plan = wassat_gm_schedule(formula,wide_miter)
     if gm_plan != nil
       gm = wassat_gm_solve(formula, gm_plan, proof_mode, drat_out, long_search)
       if gm["status"] == -1
         wassat_publish_output(drat_out, drat_final, "DRAT") if drat_out != nil
         << "s UNSATISFIABLE"
         << "c mode: native gate miter sweep"
-        << "c lane: gate_miter" if long_search
+        << "c lane: gate_miter" if long_search || wide_miter
         << "c conflicts: [gm["conflicts"]], decisions: [gm["decisions"]]"
         exit(20)
       if gm["status"] == 1 && output.emit(gm["model"], true)
@@ -1574,6 +1617,70 @@ use cover_split
       wassat_status(quiet, "c lane: guarded_demand")
       wassat_status(quiet, "c guarded_demand guards=[demand_work[0]] demands=[demand_work[1]] steps=[demand_work[2]] weight=[demand_work[3]]")
       exit(10)
+  if extended_search && long_search && config.max_clause_size >= 10 && config.max_clause_size <= 35 && config.binary > 0 && config.units == 0 && env("WASSAT_TOURNAMENT") != "0"
+    tournament_work = i64[2]
+    tournament = wassat_tournament_model(formula,config.max_clause_size,clock_ms()+120000,tournament_work)
+    if tournament != nil
+      output.emit(tournament)
+      wassat_status(quiet, "c lane: tournament")
+      wassat_status(quiet, "c tournament steps=[tournament_work[0]]")
+      exit(10)
+  if extended_search && long_search && config.max_clause_size >= 6 && config.binary*2 >= config.nclauses && env("WASSAT_ROUND_ROBIN") != "0"
+    robin = wassat_robin_model(formula,clock_ms()+300000)
+    if robin != nil
+      output.emit(robin)
+      wassat_status(quiet, "c lane: round_robin")
+      exit(10)
+  if extended_search && long_search && config.ternary_count*2 >= config.nclauses && config.max_clause_size >= 4 && env("WASSAT_CHAIN_TABLES") != "0"
+    chain_work = i64[4]
+    if wassat_chain_table_refute(formula,clock_ms()+120000,chain_work)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: chain_tables")
+      wassat_status(quiet, "c chain_tables chains=[chain_work[0]] forced=[chain_work[1]] residual=[chain_work[3]]")
+      exit(20)
+  if extended_search && long_search && config.units > 0 && config.binary*2 >= config.nclauses && config.max_clause_size >= 10 && env("WASSAT_DEFENSE_WALK") != "0"
+    defense_work = i64[1]
+    defense_model = wassat_defense_model(formula,clock_ms()+2400000,defense_work)
+    if defense_model != nil
+      output.emit(defense_model)
+      wassat_status(quiet, "c lane: defense_walk")
+      wassat_status(quiet, "c defense_walk steps=[defense_work[0]]")
+      exit(10)
+  if extended_search && long_search && config.units > 0 && config.binary*2 >= config.nclauses && env("WASSAT_OBLIGATION_COVER") != "0"
+    obligation_work = i64[1]
+    if wassat_obligation_refute(formula,clock_ms()+600000,obligation_work,clock_ms()+4750000)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: obligation_cover")
+      wassat_status(quiet, "c obligation_cover nodes=[obligation_work[0]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(20)
+  if extended_search && long_search && config.max_clause_size <= 8 && config.binary+config.nvars >= config.nclauses && env("WASSAT_STRIP_COLORING") != "0"
+    strip_work = i64[3]
+    strip = wassat_strip_model(formula,config.max_clause_size,clock_ms()+60000,strip_work)
+    if strip_work[0] > 0
+      tprof = wassat_prof("cli.strip_coloring",tprof)
+      wassat_prof_note("strip_coloring placed=[strip_work[0]] height=[strip_work[1]] period=[strip_work[2]]")
+    if strip != nil
+      output.emit(strip)
+      wassat_status(quiet, "c lane: strip_coloring")
+      wassat_status(quiet, "c strip_coloring height=[strip_work[1]] period=[strip_work[2]]")
+      exit(10)
+  if extended_search && long_search && config.max_clause_size > WASSAT_BLOCK_MAX_SIZE && config.binary*2 >= config.nclauses && env("WASSAT_DOMAIN_TWINS") != "0"
+    twin_work = i64[3]
+    if wassat_domain_twins_refute(formula,config.max_clause_size,twin_work)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: domain_twins")
+      wassat_status(quiet, "c domain_twins rows=[twin_work[0]] merged=[twin_work[1]] nodes=[twin_work[2]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(20)
+  if extended_search && long_search && config.max_clause_size >= 8 && config.binary*2 >= config.nclauses && env("WASSAT_BLOCK_PARITY") != "0"
+    block_work = i64[3]
+    if wassat_block_parity_refute(formula,clock_ms()+30000,block_work)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: block_parity")
+      wassat_status(quiet, "c block_parity groups=[block_work[0]] rows=[block_work[1]] nodes=[block_work[2]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(20)
   if extended_search && long_search && config.max_clause_size >= 8 && config.units > 0 && env("WASSAT_SLOT_MATCHING") != "0"
     slot_work = i64[4]
     deficient = wassat_slot_refute(formula,clock_ms()+600000,slot_work)
@@ -1643,7 +1750,7 @@ use cover_split
       wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
       exit(10)
   table_ms = wassat_fast_search_ms(extended_search, "WASSAT_TABLE_CIRCUIT_MS")
-  if table_ms > 0 && pair_quotient == nil && config.max_clause_size <= 5
+  if table_ms > 0 && pair_quotient == nil && (config.max_clause_size <= 5 || (config.max_clause_size <= 14 && config.units > 0 && config.binary == 0))
     table_work = i64[6]
     table_model = wassat_table_circuit(formula,clock_ms()+table_ms,table_work)
     tprof = wassat_prof("cli.table_circuit", tprof)
@@ -1653,6 +1760,92 @@ use cover_split
       wassat_status(quiet, "c table_circuit inputs=[table_work[0]] gates=[table_work[1]] ops=[table_work[2]] batches=[table_work[3]]")
       wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
       exit(10)
+  if long_search && config.units == 0 && config.binary > 0 && config.max_clause_size <= 7 && pair_quotient == nil && env("WASSAT_SUM_TRACE") != "0"
+    sum_work = i64[3]
+    closed = wassat_sum_refute(formula,clock_ms()+5000,sum_work)
+    tprof = wassat_prof("cli.sum_trace",tprof)
+    if closed
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: sum_trace")
+      wassat_status(quiet, "c sum_trace identities=[sum_work[0]] minimum=[sum_work[1]] maximum=[sum_work[2]]")
+      exit(20)
+  if long_search && config.units == 2 && config.max_clause_size == 3 && pair_quotient == nil && env("WASSAT_MIXED_TRACE") != "0"
+    mixed_work = i64[3]
+    closed = wassat_mixed_refute(formula,clock_ms()+600000,mixed_work)
+    tprof = wassat_prof("cli.mixed_trace",tprof)
+    if closed
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: mixed_trace")
+      wassat_status(quiet, "c mixed_trace classes=[mixed_work[0]] queries=[mixed_work[2]]")
+      exit(20)
+  if long_search && config.units >= 8 && config.max_clause_size == 3 && pair_quotient == nil && env("WASSAT_GUARDED_GATES") != "0"
+    guard_work = i64[3]
+    closed = wassat_guarded_gates(formula,config.units,clock_ms()+3000000,guard_work)
+    tprof = wassat_prof("cli.guarded_gates",tprof)
+    if closed
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: guarded_gates")
+      wassat_status(quiet, "c guarded_gates closed=[guard_work[1]] queries=[guard_work[2]]")
+      exit(20)
+  if long_search && proof_mode == WASSAT_PROOF_NONE && options["conflicts"] == 0 && config.units == 3 && config.max_clause_size == 3 && env("WASSAT_GATE_CASES") != "0"
+    case_work = i64[3]
+    cases_closed = wassat_gate_cases(formula,clock_ms()+4200000,case_work)
+    tprof = wassat_prof("cli.gate_cases",tprof)
+    wassat_prof_note("gate_cases closed=[case_work[1]] total=[case_work[0]] queries=[case_work[2]]") if tprof != 0
+    if cases_closed
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: gate_cases")
+      wassat_status(quiet, "c gate_cases closed=[case_work[1]] queries=[case_work[2]]")
+      exit(20)
+  if extended_search && long_search && config.units > 0 && config.max_clause_size >= 13 && env("WASSAT_LAYERED_TRIPLES") != "0"
+    split_ring = wassat_split_ring(formula,clock_ms()+600000)
+    if split_ring != nil && output.emit(split_ring["model"],true)
+      ring_meta = split_ring["meta"]
+      wassat_status(quiet, "c lane: split_ring")
+      wassat_status(quiet, "c split_ring placements=[ring_meta[1]] nodes=[ring_meta[2]]")
+      exit(10)
+  if extended_search && long_search && config.units > 0 && config.max_clause_size >= 6 && env("WASSAT_SYNTHESIS_BOUND") != "0"
+    synth_work = i64[5]
+    if wassat_synthesis_bound(formula,clock_ms()+10000,synth_work)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: synthesis_bound")
+      wassat_status(quiet, "c synthesis_bound inputs=[synth_work[3]] gates=[synth_work[4]] calls=[synth_work[0]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(20)
+  if extended_search && long_search && config.units == 2 && config.max_clause_size == 3 && env("WASSAT_ORDERED_BDD") != "0"
+    diagram_work = i64[6]
+    if wassat_ordered_bdd(formula,clock_ms()+60000,diagram_work)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: ordered_bdd")
+      wassat_status(quiet, "c ordered_bdd inputs=[diagram_work[4]] gates=[diagram_work[5]] nodes=[diagram_work[0]-1]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(20)
+  if extended_search && long_search && config.units == 1 && config.max_clause_size == 3 && env("WASSAT_WINDOW_MITER") != "0"
+    window_work = i64[3]
+    if wassat_window_miter(formula,clock_ms()+600000,window_work)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: window_miter")
+      wassat_status(quiet, "c window_miter merges=[window_work[0]] comparisons=[window_work[1]] queries=[window_work[2]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(20)
+  if extended_search && long_search && config.max_clause_size == 3 && config.units > 0 && env("WASSAT_QUOTA_BOUND") != "0"
+    quota_work = i64[3]
+    quota_weights = i64[64]
+    if wassat_quota_refute(formula,clock_ms()+5000,quota_weights,quota_work)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: quota_bound")
+      wassat_status(quiet, "c quota_bound demand=[quota_work[0]] capacity=[quota_work[1]] iterations=[quota_work[2]]")
+      wassat_status(quiet, "c weights [quota_weights.join(" ")]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(20)
+  if extended_search && long_search && config.units > 0 && config.max_clause_size <= 64 && env("WASSAT_TABLE_BOUND") != "0"
+    bound_work = i64[6]
+    if wassat_table_refute(formula,clock_ms()+4600000,bound_work)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: table_bound")
+      wassat_status(quiet, "c table_bound inputs=[bound_work[0]] gates=[bound_work[1]] ops=[bound_work[2]] batches=[bound_work[3]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(20)
   sorting_ms = wassat_fast_search_ms(extended_search, "WASSAT_SORTING_BOUND_MS", 86400000)
   if sorting_ms > 0 && pair_quotient == nil
     sw = i64[9]
@@ -1766,6 +1959,14 @@ use cover_split
       wassat_status(quiet, "c row_split refuted=[row_work[2]] cases=[row_work[0]] workers=[row_work[8]]")
       wassat_status(quiet, "c conflicts: [budget_used + row_work[3]], decisions: [row_work[4]], props: [row_work[5]]")
       exit(cases["status"] == 1 ? 10 : 20)
+  if extended_search && long_search && config.units == 0 && config.binary == 0 && config.max_clause_size <= 16 && config.ternary_count*10 >= 9*config.nclauses && env("WASSAT_TRIPLE_WALK") != "0"
+    triple_work = i64[1]
+    triple_model = wassat_triple_walk_model(formula,clock_ms()+30000,triple_work)
+    if triple_model != nil
+      output.emit(triple_model)
+      wassat_status(quiet, "c lane: triple_walk")
+      wassat_status(quiet, "c triple_walk flips=[triple_work[0]]")
+      exit(10)
   # Dense triple systems beyond the exact arithmetic search. Most clauses
   # must be triples, with only a sparse set of longer hitting constraints.
   if (
@@ -2327,6 +2528,16 @@ use cover_split
         wassat_prof_note("ramsey_lex vertices=[lex_work[2]] checked_clauses=[lex_work[3]] literal_reads=[lex_work[4]] groups=[lex_work[5]] unique=[lex_work[6]] duplicates=[lex_work[7]] rank_terms=[lex_work[8]] output_clauses=[lex_work[9]] output_literals=[lex_work[10]] auxiliaries=[lex_work[11]] transpositions=[lex_work[12]] comparisons=[lex_work[13]] copied_literals=[lex_work[14]] polls=[lex_work[15]]")
   tprof = wassat_prof("cli.ramsey_lex", tprof)
 
+  if extended_search && long_search && !flat32_raw && quad_shift == 0 && ramsey_lex == nil && pair_quotient == nil && config.units > 0 && config.max_clause_size >= 6 && env("WASSAT_COPY_ORDER") != "0"
+    copy_work = i64[2]
+    ordered = wassat_copy_order(formula,config.max_clause_size,clock_ms()+5000,copy_work)
+    if ordered != nil
+      formula = ordered
+      output.extended_nvars = formula["nvars"]
+      config = WassatConfig.from_lens(formula["nvars"],formula["flat_lens"],formula["flat_ncl"])
+      wassat_prof_note("copy_order components=[copy_work[0]] events=[copy_work[1]]") if env("WASSAT_PROFILE") == "1"
+  tprof = wassat_prof("cli.copy_order", tprof)
+
   # Bounded variable addition (bva.w). When the input's binary and ternary
   # clauses are almost all products that one fresh variable each can factor
   # (the formula shrinks eightfold or more), the factored formula is a
@@ -2401,12 +2612,25 @@ use cover_split
     gate_closure = nil
     gc_rewritten = false
     if env("WASSAT_GATE_CLOSURE_REWRITE") != "0"
-      gate_closure = wassat_gate_closure_reduce(formula, clock_ms() + WASSAT_GATE_CLOSURE_MS)
+      gate_probe = env("WASSAT_GATE_PROBE")
+      extra_gates = long_search && formula["nvars"] <= 2000000 && formula["flat_ncl"] <= 8000000
+      probe_gates = extra_gates && (gate_probe == "1" || gate_probe == "2")
+      sweep_gates = extra_gates && env("WASSAT_GATE_SWEEP") == "1"
+      closure_ms = WASSAT_GATE_CLOSURE_MS
+      closure_ms = gate_probe == "2" ? 200000 : 90000 if probe_gates
+      closure_ms += 180000 if sweep_gates
+      core_only = (
+        long_search && env("WASSAT_GATE_CORE") == "1" && wassat_sequential? &&
+        pair_quotient == nil && original["nvars"] == formula["nvars"] &&
+        env("WASSAT_GATE_CLOSURE_DUMP") != "1"
+      )
+      gate_closure = wassat_gate_closure_reduce(formula, clock_ms() + closure_ms, probe_gates, sweep_gates, core_only)
       gc_rewritten = gate_closure != nil && gate_closure["rewritten"] == true
     else
       gate_closure = wassat_gate_closure_lift(formula, clock_ms() + WASSAT_GATE_CLOSURE_MS)
     if gc_rewritten
       gc_work = gate_closure["work"]
+      output.gate_projection = gate_closure["projection"] if gate_closure.has_key?("projection")
       if env("WASSAT_GATE_CLOSURE_DUMP") == "1"
         gc_f = gate_closure["formula"]
         << "c gate-closure-cnf-begin [gc_f["nvars"]] [gc_f["flat_ncl"]]"
@@ -3526,6 +3750,7 @@ use cover_split
   result = nil
   cone_joint = nil
   companion = nil
+  search_names = nil
   if skip_final
     wassat_free_art_flat(pre, art)
     pre = nil
@@ -3544,6 +3769,11 @@ use cover_split
       scout_solver.release_arenas
       scout_solver = nil
     if proof_mode == WASSAT_PROOF_NONE
+      search_nvars = formula["nvars"]
+      if long_search && env("WASSAT_PACK_SEARCH") == "1" && art["raw"] != true && art["fsynth"] != true && art["fla_bits"] == 32 && art["fncl"] > 0
+        search_names = i32[search_nvars+1]
+        search_nvars = wassat_pack_search(art,search_nvars,search_names)
+        wassat_prof_note("packed_search vars=[search_nvars] original=[formula["nvars"]]")
       # trusted path: ingest the preprocessor's flat mirrors natively, or reuse
       # the raw scout solver directly when no raw race was constructed so huge
       # single-arm inputs do not allocate a second multi-GB solver arena.
@@ -3552,13 +3782,13 @@ use cover_split
         s.set_stop_cell(nil)
         s.set_shared_conflict_budget(nil, 0, 0)
       elsif long_staged
-        s = Wassat.from_flat_kissat(formula["nvars"], art)
+        s = Wassat.from_flat_kissat(search_nvars, art)
         s.enable_chrono
         if table_search
           s.enable_stable_only
           s.enable_recent_learning
           if !wassat_sequential? && System.cpu_count > 1 && wassat_race_memory_fits?(formula, 2, 0, 1)
-            companion = Wassat.from_flat_kissat(formula["nvars"], art)
+            companion = Wassat.from_flat_kissat(search_nvars, art)
             companion.enable_chrono
             companion.enable_stable_only
             companion.enable_shrink
@@ -3566,7 +3796,11 @@ use cover_split
             companion.enable_fixed_caps
       else
         art["single_consumer"] = true if art["raw"] == true && orig_formula == formula && probe_p == nil
-        s = Wassat.from_flat(formula["nvars"], art, 0)
+        s = Wassat.from_flat(search_nvars, art, 0)
+      if search_names != nil && !flat32_raw && wassat_sequential? && env("WASSAT_SHIFT_CLAUSES") == "1"
+        stride = wassat_shift_stride(formula["flat_lits"],formula["flat_offs"],formula["flat_lens"],formula["flat_ncl"],formula["nvars"])
+        z = s.enable_shifted_clauses(search_names,stride)
+        wassat_prof_note("shifted_clauses stride=[stride]") if env("WASSAT_PROFILE") == "1"
       wassat_free_art_flat(pre, art) unless art["raw"] == true
       pre = nil
       # This solver only runs when the bounded probe missed — a long search
@@ -3688,6 +3922,7 @@ use cover_split
   # solver or reconstruction bug and must surface as a hard error here,
   # never as a wrong `v` line a harness might trust.
   if result["status"] == 1
+    result["model"] = wassat_unpack_search(search_names,result["model"]) if search_names != nil
     result["model"] = wassat_reconstruct_model(art["stack"], result["model"], formula["nvars"]) unless result["raw_model"] == true
     tprof = wassat_prof("cli.reconstruct", tprof)
 

@@ -4,6 +4,7 @@
 # Simulation only nominates pairs. A merge needs a refutation of BOTH
 # unequal assignments using a subset of the defining equations.
 use xorshift
+use circuit_windows
 
 -> wassat_cs_abs(x) (i64) i64
   x < 0 ? 0 - x : x
@@ -288,16 +289,16 @@ use xorshift
 
 # Vary input density to distinguish sparse conjunctions. Complement the
 # whole signature if its first bit is set, so opposite functions meet.
--> wassat_cs_sim(node, args, bits, rng, v) (i64[] i64[] i64[] i64[] i64) i64
+-> wassat_cs_sim(node, args, bits, rng, v, words) (i64[] i64[] i64[] i64[] i64 i64) i64
   kind = node[3*v] ## i64
   key = 0 ## i64
   sign = 1 ## i64
   j = 0 ## i64
-  while j < 16
+  while j < words
     b = 0 ## i64
     if kind == 0
       b = wassat_xorshift32(rng)
-      k = j % 4
+      k = j < 48 ? j % 4 : 0
       while k > 0
         b &= wassat_xorshift32(rng)
         k -= 1
@@ -308,7 +309,7 @@ use xorshift
       end_at = p + node[3*v+2] ## i64
       while p < end_at
         x = args[p] ## i64
-        d = bits[16*wassat_cs_abs(x)+j]
+        d = bits[words*wassat_cs_abs(x)+j]
         d ^= 4294967295 if x < 0
         if kind == 1
           b &= d
@@ -317,7 +318,7 @@ use xorshift
         else
           b ^= d
         p += 1
-    bits[16*v+j] = b
+    bits[words*v+j] = b
     sign = -1 if j == 0 && (b & 1) != 0
     b ^= 4294967295 if sign < 0
     key = (key*1000003 + b) & 4294967295
@@ -327,6 +328,12 @@ use xorshift
 # 'node' and 'args' are private to this cofactor. Once a candidate has
 # been proved equal to an earlier node, future gates only use the latter.
 -> wassat_cs_sweep(node, args, nv, control, rep, deadline) (i64[] i64[] i64 i64 i64[] i64) i64
+  wassat_cs_sweep_run(node,args,nv,control,rep,deadline,false)
+
+# Large comparison trees also benefit from uniform simulation patterns
+# and progressively larger CDCL windows. The original bounded sweep
+# remains available for the guarded comparison and proof paths.
+-> wassat_cs_sweep_run(node, args, nv, control, rep, deadline, windows) (i64[] i64[] i64 i64 i64[] i64 bool) i64
   top = nv+1
   size = top+1
   rep[top] = top
@@ -338,7 +345,10 @@ use xorshift
   val[top] = 1
   trail = i64[size]
   state = i64[3]  # equation count, next edge slot, remaining splits
-  bits = i64[16*size]
+  words = windows ? 96 : 16 ## i64
+  bits = i64[words*size]
+  ids = i64[windows ? size : 0]
+  queue = i64[windows ? 18002 : 0]
   key = i64[size]
   link = i64[size]
   cap = 1
@@ -351,7 +361,7 @@ use xorshift
   v = 0 ## i64
   while v < nv
     v += 1
-    return -1 if (v & 255) == 0 && clock_ms() >= deadline
+    return -1 if (windows || (v & 255) == 0) && clock_ms() >= deadline
     if v == wassat_cs_abs(control)
       rep[v] = control > 0 ? top : (0 - top)
       next
@@ -361,7 +371,7 @@ use xorshift
       if rep[v] != v
         merged += 1
         next
-    sig = wassat_cs_sim(node, args, bits, rng, v) ## i64
+    sig = wassat_cs_sim(node, args, bits, rng, v, words) ## i64
     next if node[3*v] == 0
     s = sig > 0 ? 1 : -1
     k = wassat_cs_abs(sig) - 1
@@ -380,7 +390,13 @@ use xorshift
         if (
           wassat_cs_equal(node, args, live, head, edges, order, val, trail, state, v, y, 4, 64, 4) ||
           wassat_cs_equal(node, args, live, head, edges, order, val, trail, state, v, y, 8, 240, 20) ||
-          wassat_cs_equal(node, args, live, head, edges, order, val, trail, state, v, y, 20, 900, 425)
+          (!windows && wassat_cs_equal(node, args, live, head, edges, order, val, trail, state, v, y, 20, 900, 425)) ||
+          (windows && (
+            wassat_cs_equal(node,args,live,head,edges,order,val,trail,state,v,y,12,400,80) ||
+            wassat_window_query(node,args,ids,queue,v,y,160,200) ||
+            wassat_window_query(node,args,ids,queue,v,y,1150,8000) ||
+            wassat_window_query(node,args,ids,queue,v,y,9000,30000)
+          ))
         )
           rep[v] = y
           merged += 1
@@ -391,3 +407,42 @@ use xorshift
       ht[slot] = v
       key[v] = sig
   merged
+
+# A decoded miter requires at least one disagreeing output pair. Accept
+# only when every pair has the same proven representative or a separate
+# two-way refutation. No equality is inferred from simulation alone.
+-> wassat_window_miter(f, deadline, work)
+  return false if f["flat_lits_bits"] == 32 || clock_ms() >= deadline
+  return false if f["nvars"] > 1000000 || !wassat_cone_candidate(f)
+  d = wassat_cone_decode(f,deadline)
+  return false unless d["recognized"]
+  nv = d["last_gate"]
+  node = i64[3*(nv+2)]
+  args = i64[2*(nv+2)]
+  rep = i64[nv+2]
+  ga = d["ga"]
+  gb = d["gb"]
+  v = d["inputs"]+1
+  while v <= nv
+    node[3*v] = 1
+    node[3*v+1] = 2*v
+    node[3*v+2] = 2
+    args[2*v] = ga[v]
+    args[2*v+1] = gb[v]
+    v += 1
+  work[0] = wassat_cs_sweep_run(node,args,nv,0,rep,deadline,true)
+  return false if work[0] < 0
+  pairs = d["comparisons"]
+  work[1] = pairs.size
+  queue = i64[2*WASSAT_WINDOW_OUTPUT_CAP+2]
+  ids = i64[nv+2]
+  i = 0
+  while i < pairs.size
+    return false if clock_ms() >= deadline
+    a = wassat_cs_lit(rep,pairs[i][3])
+    b = wassat_cs_lit(rep,pairs[i][4])
+    if a != b
+      return false unless wassat_window_query(node,args,ids,queue,a.abs,a < 0 ? -b : b,WASSAT_WINDOW_OUTPUT_CAP,80000)
+      work[2] += 1
+    i += 1
+  true

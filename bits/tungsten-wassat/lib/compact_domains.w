@@ -167,7 +167,7 @@ use cnf
   while g < nb
     ds[g] = dom[g]; choices[g] = -1; g += 1
   found = wassat_block_csp_dfs(lits, offs, lens, owner, truth, ids, forbid,
-    i64[nb+1], i64[0], ds, choices, applied, sol, limits, nb, 0)
+    i64[nb+1], i64[0], ds, choices, applied, sol, limits, nb, 0, stride)
   started = wassat_prof("compact_domains.search", started)
   moves = 0
   if !found && limits[2] != 0

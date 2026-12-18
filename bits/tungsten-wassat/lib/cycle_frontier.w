@@ -4,6 +4,7 @@
 # The actual counter transition can vary. Leave it to propagation, and
 # check every clause before accepting a tour.
 use model_proposal
+use solver
 
 -> wassat_tour_vertices(lits, offs, lens, nc) (i64[] i64[] i64[] i64) i64
   ci = 0 ## i64
@@ -175,6 +176,234 @@ use model_proposal
     return false if v == 0 && step < n
   v == 0
 
+# A connected region with just two exits must be traversed as a
+# single path. Close the exits through a temporary vertex, then use
+# the narrow-frontier solver on the region in isolation. Local arc
+# order is unchanged, so the resulting choices map back directly.
+-> wassat_tour_region(start, arcs, owner, vertices, index, size, deadline)
+  n = size+1
+  first = i32[n+1]
+  count = 2+size*(start[vertices[0]+1]-start[vertices[0]])
+  local = i32[count]
+  source = i32[count+1]
+  reverse = i32[owner.size]
+  exit_count = 0
+  used = 0
+  pos = 2
+  i = 1
+  while i < n
+    v = vertices[i-1]
+    first[i] = pos
+    j = start[v]
+    while j < start[v+1]
+      e = arcs[j]
+      rev = 1+((e-1)^1)
+      id = reverse[e]
+      if id == 0
+        id = used+1
+        used += 2
+        return nil if used > count
+        if index[owner[rev]-1] == 0
+          return nil if exit_count >= 2
+          local[exit_count] = id+1
+          source[id+1] = 1
+          exit_count += 1
+        else
+          reverse[rev] = id+1
+      local[pos] = id
+      source[id] = i+1
+      j += 1
+      pos += 1
+    i += 1
+  first[n] = pos
+  return nil if exit_count != 2 || used != count || pos != count
+  order = i32[n]
+  rank = i32[n]
+  slot = i32[count+1]
+  chosen = i32[n]
+  return nil if wassat_tour_order(n,0,first,local,source,order,rank,slot) == 0
+  return nil unless wassat_tour_search(n,first,local,source,order,rank,slot,chosen,i64[3],deadline)
+  chosen
+
+# Equal vertex degree is only a cheap way to propose regions.
+-> wassat_tour_paths(n, start, arcs, owner, clauses, deadline)
+  marked = i8[n]
+  index = i32[n]
+  vertices = i32[n]
+  root = 0
+  while root < n && clock_ms() < deadline
+    degree = start[root+1]-start[root]
+    if marked[root] == 0 && degree >= 3
+      marked[root] = 1
+      vertices[0] = root
+      index[root] = 1
+      size = 1
+      at = 0
+      exits = 0
+      while at < size
+        v = vertices[at]
+        at += 1
+        j = start[v]
+        while j < start[v+1]
+          u = owner[1+((arcs[j]-1)^1)]-1
+          if start[u+1]-start[u] != degree
+            exits += 1
+          elsif marked[u] == 0
+            marked[u] = 1
+            vertices[size] = u
+            size += 1
+            index[u] = size
+          j += 1
+      if exits == 2 && size >= 3
+        path = wassat_tour_region(start,arcs,owner,vertices,index,size,deadline)
+        if path != nil
+          i = 0
+          while i < size
+            v = vertices[i]
+            j = start[v]
+            while j < start[v+1]
+              if (path[i+1] & (1 << (j-start[v]))) != 0
+                clauses.push([(arcs[j]+1) / 2])
+              j += 1
+            i += 1
+      i = 0
+      while i < size
+        index[vertices[i]] = 0
+        i += 1
+    root += 1
+
+# A wide frontier can still have small separating cuts. Start with the
+# undirected degree-two relaxation, one Boolean per pair of opposite
+# arcs. A proper subtour must have at least two edges crossing its cut
+# in any Hamiltonian cycle. Add these constraints incrementally.
+-> wassat_tour_relax(n, start, arcs)
+  clauses = []
+  v = 0
+  while v < n
+    lo = start[v]
+    hi = start[v+1]
+    i = lo
+    while i < hi
+      positive = []
+      j = lo
+      while j < hi
+        positive.push((arcs[j]+1) / 2) if i != j
+        k = j+1
+        while i < j && k < hi
+          clauses.push([-((arcs[i]+1) / 2),-((arcs[j]+1) / 2),-((arcs[k]+1) / 2)])
+          k += 1
+        j += 1
+      clauses.push(positive)
+      i += 1
+    v += 1
+  clauses
+
+# Mark the component of each vertex in this two-factor. Keep its
+# local arc mask for the existing orientation and replay checks.
+-> wassat_tour_components(n, start, arcs, owner, selected, chosen, parts, queue) (i64 i32[] i32[] i32[] i8[] i32[] i32[] i32[]) i64
+  v = 0 ## i64
+  while v < n
+    parts[v] = 0
+    chosen[v] = 0
+    j = start[v] ## i64
+    while j < start[v+1]
+      if selected[(arcs[j]-1) / 2] != 0
+        chosen[v] |= 1 << (j-start[v])
+      j += 1
+    return 0 if popcount(chosen[v]) != 2
+    v += 1
+  count = 0 ## i64
+  v = 0
+  while v < n
+    if parts[v] == 0
+      count += 1
+      parts[v] = count
+      queue[0] = v
+      at = 0 ## i64
+      size = 1 ## i64
+      while at < size
+        u = queue[at] ## i64
+        at += 1
+        bits = chosen[u] ## i64
+        while bits != 0
+          e = arcs[start[u]+ctz(bits)] ## i64
+          bits &= bits-1
+          other = owner[1+((e-1)^1)]-1 ## i64
+          if parts[other] == 0
+            parts[other] = count
+            queue[size] = other
+            size += 1
+    v += 1
+  count
+
+-> wassat_tour_cuts(n, start, arcs, owner, chosen, stats, deadline)
+  return false if start[n] > 32000 || clock_ms() >= deadline
+  # Bound the number of ternary at-most-two clauses before allocation.
+  triples = 0
+  n.times -> (v)
+    d = start[v+1]-start[v]
+    triples += d*(d-1)*(d-2) / 6
+  return false if triples > 200000
+  clauses = wassat_tour_relax(n,start,arcs)
+  wassat_tour_paths(n,start,arcs,owner,clauses,deadline)
+  solver = Wassat.new(start[n] / 2,clauses,0,0)
+  solver.disable_walk
+  parts = i32[n]
+  queue = i32[n]
+  selected = i8[start[n] / 2]
+  added = 0
+  while stats[2] < 12000 && added < 300000 && clock_ms() < deadline
+    stats[2] += 1
+    result = solver.solve_assuming_budget([],50000)
+    return false unless result["status"] == 1
+    model = result["model"]
+    e = 0
+    while e < selected.size
+      selected[e] = model[e] > 0 ? 1 : 0
+      e += 1
+    count = wassat_tour_components(n,start,arcs,owner,selected,chosen,parts,queue)
+    return false if count == 0
+    return true if count == 1
+    cuts = []
+    loops = []
+    count.times ->
+      cuts.push([])
+      loops.push([])
+    v = 0
+    while v < n
+      j = start[v]
+      while j < start[v+1]
+        e = arcs[j]
+        other = owner[1+((e-1)^1)]-1
+        if parts[v] != parts[other]
+          cuts[parts[v]-1].push((e+1) / 2)
+        elsif v < other && selected[(e-1) / 2] != 0
+          loops[parts[v]-1].push(-((e+1) / 2))
+        j += 1
+      v += 1
+    # A short subtour can also be forbidden by one small clause.
+    loops.each -> (cycle)
+      if cycle.size <= 128
+        solver.install_pruning_clause(cycle,false,true)
+        added += 1
+    i = 0
+    while i < count
+      cut = cuts[i]
+      return false if cut.size < 2 || cut.size > 2048
+      if cut.size > 24
+        # Use only the weaker, nonempty cut for a large boundary.
+        solver.install_pruning_clause(cut,false,true)
+        added += 1
+      else
+        cut.each -> (skip)
+          row = []
+          cut.each -> (x) row.push(x) if x != skip
+          solver.install_pruning_clause(row,false,true)
+          added += 1
+      i += 1
+      break if count == 2
+  false
+
 -> wassat_tour_model(formula, deadline, stats)
   nv = formula["nvars"]
   nc = formula["flat_ncl"]
@@ -197,8 +426,10 @@ use model_proposal
   while root < n && root < 16 && stats[1] == 0
     stats[1] = wassat_tour_order(n,root,start,arcs,owner,order,rank,slot)
     root += 1
-  return nil if stats[1] == 0
-  return nil unless wassat_tour_search(n,start,arcs,owner,order,rank,slot,chosen,stats,deadline)
+  if stats[1] == 0
+    return nil unless wassat_tour_cuts(n,start,arcs,owner,chosen,stats,deadline)
+  else
+    return nil unless wassat_tour_search(n,start,arcs,owner,order,rank,slot,chosen,stats,deadline)
   direction = 0
   while direction < 2 && clock_ms() < deadline
     values = i8[nv+1]

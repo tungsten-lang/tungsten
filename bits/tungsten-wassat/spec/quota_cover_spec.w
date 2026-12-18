@@ -27,6 +27,7 @@ use ../lib/wassat
   rows = []
   # Choose two of four items, covering each of two features once.
   masks = [1, 2, 3, 0]
+  masks = [1, 1, 2, 2] if mode == "disjoint"
   masks = [0, 0, 0, 0] if mode == "impossible"
   x = 1
   while x <= 4
@@ -40,7 +41,7 @@ use ../lib/wassat
   top = [12]
   quota_test_counter(rows, [-1, -2, -3, -4], 2, top)
   quota_test_counter(rows, [1, 2, 3, 4], 2, top)
-  quota_test_counter(rows, [-5, -7, -9, -11], 3, top)
+  quota_test_counter(rows, [-5, -7, -9, -11], mode == "disjoint" ? 2 : 3, top)
   quota_test_counter(rows, [-6, -8, -10, -12], 3, top)
   # The weaker duplicate must not create a second independently weighted row.
   quota_test_counter(rows, [-5, -7, -9, -11], 3, top) if mode == "duplicate"
@@ -145,5 +146,31 @@ describe "Checked quota selection" ->
     r["res"][1] = 1 - r["res"][1]
     m = i64[24]
     expect(wassat_quota_replay(f["flat_lits"], f["flat_offs"], f["flat_lens"], r["res"], f["nvars"], f["flat_ncl"], m, i64[4])).to eq(0)
+
+describe "Weighted upper bound for exact-size coverage" ->
+  it "checks a strict gap after decoding the counters" ->
+    weights = i64[64]
+    work = i64[3]
+    expect(wassat_quota_refute(quota_test_fixture("disjoint"),clock_ms()+5000,weights,work)).to eq(true)
+    expect(work[0]).to eq(300)
+    expect(work[1]).to eq(200)
+
+  it "does not infer a contradiction from ties or malformed counters" ->
+    ["", "reverse", "duplicate", "corrupt", "extra"].each -> (kind)
+      expect(wassat_quota_refute(quota_test_fixture(kind),clock_ms()+5000,i64[64],i64[3])).to eq(false)
+    expect(wassat_quota_refute(quota_test_fixture("disjoint"),clock_ms()-1,i64[64],i64[3])).to eq(false)
+
+  it "raises weights on unmet rows until the best selection falls short" ->
+    masks = i64[3]
+    masks[0] = 3
+    masks[1] = 3
+    masks[2] = 4
+    need = i64[3]
+    need[0] = 2
+    need[1] = 1
+    need[2] = 1
+    work = i64[3]
+    expect(wassat_quota_bound(masks,need,3,3,2,i64[64],work,clock_ms()+5000)).to eq(true)
+    expect(work[2]).to eq(2)
 
 spec_summary

@@ -33,6 +33,7 @@
 # Fast mode only: the appended clauses carry no proof steps.
 
 use solver
+use preprocess
 
 # The wall limit is a backstop: extraction runs on tick allowances, and a
 # limit close to the usual cost (0.4 s for half a million gates) made the
@@ -117,6 +118,30 @@ WASSAT_GC_WORK_SIZE = 25
       j -= 1
     ar[off + j + 1] = x
     i += 1
+  0
+
+# Transpose the unsorted binary adjacency in literal order. The codes for
+# x and !x are consecutive. If both appear in y's list, the two clauses
+# (y | x) and (y | !x) force y, even when either clause is repeated.
+-> wassat_gc_sort_binary(bst, bun, bad, fill, nl, rep, queue, st, tcon) (i64[] i64[] i64[] i64[] i64 i64[] i64[] i64[] i64) i64
+  c = 0 ## i64
+  while c < nl
+    fill[c] = 0
+    c += 1
+  c = 0
+  while c < nl
+    p = bst[c] ## i64
+    pe = bst[c + 1] ## i64
+    while p < pe
+      y = bun[p] ## i64
+      used = fill[y] ## i64
+      index = bst[y] + used ## i64
+      if used > 0 && bad[index - 1] == (c ^ 1)
+        z = wassat_gc_merge(rep, queue, st, tcon, y, tcon << 1)
+      bad[index] = c
+      fill[y] = used + 1
+      p += 1
+    c += 1
   0
 
 # Is (a | b) an input binary clause? bst/bad: sorted adjacency per literal.
@@ -727,20 +752,7 @@ WASSAT_GC_WORK_SIZE = 25
           return 1
       z = ccall("w_value_free_w", bad)
       bad = i64[2 * nbin + 2]
-      c = 0
-      while c < nl
-        fill[c] = 0
-        c += 1
-      c = 0
-      while c < nl
-        p = bst[c] ## i64
-        pe = bst[c + 1] ## i64
-        while p < pe
-          y = bun[p] ## i64
-          bad[bst[y] + fill[y]] = c
-          fill[y] += 1
-          p += 1
-        c += 1
+      z = wassat_gc_sort_binary(bst, bun, bad, fill, nl, rep, queue, st, tcon)
       z = ccall("w_value_free_w", fill)
       z = ccall("w_value_free_w", bun)
       run_and = 1 if nbin * 8 >= ncl
@@ -1803,20 +1815,7 @@ WASSAT_GC_WORK_SIZE = 25
                 fill[cb] += 1
             ci += 1
           bad = i64[2 * nbin + 2]
-          c = 0
-          while c < nl
-            fill[c] = 0
-            c += 1
-          c = 0
-          while c < nl
-            p = bst[c] ## i64
-            pe = bst[c + 1] ## i64
-            while p < pe
-              y = bun[p] ## i64
-              bad[bst[y] + fill[y]] = c
-              fill[y] += 1
-              p += 1
-            c += 1
+          z = wassat_gc_sort_binary(bst, bun, bad, fill, nl, rep, queue, st, tcon)
           z = ccall("w_value_free_w", fill)
           z = ccall("w_value_free_w", bun)
           ci = 0
@@ -1838,6 +1837,64 @@ WASSAT_GC_WORK_SIZE = 25
         z = ccall("w_value_free_w", bst)
   1
 
+# Probe the rewritten core before adding back the representative equations.
+# The core is a consequence of the input, so units and equivalences proved
+# on it also hold on the original variables. Queue each merge for the same
+# gate propagation used after ordinary binary equivalence detection.
+-> wassat_gc_probe(nv, lits, offs, lens, meta, rep, queue, st, deadline)
+  nc = meta[0]
+  core = { "nvars": nv, "nclauses": nc, "clauses": [], "boxed": false,
+    "flat_lits": lits, "flat_offs": offs, "flat_lens": lens,
+    "flat_ncl": nc, "flat_nlits": meta[1] }
+  solver = Wassat.from_flat(nv,wassat_raw_artifact(core,nv),0)
+  links = i32[nv+1]
+  ok = solver.probe_root_links(links,deadline,env("WASSAT_GATE_PROBE") == "2")
+  z = solver.release_arenas
+  start = st[0]
+  if ok
+    v = 1
+    while v <= nv && st[1] == 0
+      x = links[v]
+      if x != 0
+        code = x > 0 ? x << 1 : ((0-x) << 1) | 1
+        z = wassat_gc_merge(rep,queue,st,nv+1,v << 1,code)
+      v += 1
+  else
+    st[1] = 1
+  z = ccall("w_value_free_w",links)
+  st[0] - start
+
+use gate_sweep
+
+# Keep the equations for reconstructing a model outside the search
+# database only if every remaining literal is already a representative.
+# A pass can stop on its budget with pending substitutions.
+-> wassat_gc_canonical(lits, n, rep) (i64[] i64 i64[]) bool
+  i = 0
+  while i < n
+    v = lits[i].abs
+    return false if rep[v] != 2*v
+    i += 1
+  true
+
+# count_rep compresses every path, so rep[v] points straight to a
+# representative or the true constant, with negation in the low bit.
+-> wassat_gc_restore(model, rep, nv)
+  signs = i8[nv+2]
+  i = 0
+  while i < model.size
+    x = model[i]
+    signs[x.abs] = x < 0 ? 1 : 0 if x.abs <= nv
+    i += 1
+  restored = i64[nv]
+  v = 1
+  while v <= nv
+    r = rep[v]
+    restored[v-1] = signs[r >> 1] == (r & 1) ? v : 0-v
+    v += 1
+  z = ccall("w_value_free_w",signs)
+  restored
+
 # Closure, then rewriting, repeated while the rewriting still uncovers units
 # for the next closure to work with. Returns nil when the first closure
 # declines or merges nothing. When that closure ends in a clash, or merges
@@ -1846,9 +1903,10 @@ WASSAT_GC_WORK_SIZE = 25
 # the appending lift's: "rewritten" is false. Otherwise
 #   { "rewritten": true, "formula", "work" (the first round's st), "rounds",
 #     "units", "clauses_in", "clauses_out", "refuted", "history" }.
-# The result has the same models as the input. "refuted" is true when a
-# clause became empty; the formula then holds the two units (1) and (-1).
--> wassat_gate_closure_reduce(formula, deadline = 0)
+# By default the result has the same models as the input. With core_only
+# the caller must apply any returned projection to the finished model.
+# "refuted" means a clause became empty, so the formula holds (1) and (-1).
+-> wassat_gate_closure_reduce(formula, deadline = 0, probe = false, sweep = false, core_only = false)
   return nil unless formula.has_key?("flat_ncl")
   nv = formula["nvars"]
   nc = formula["flat_ncl"]
@@ -1882,6 +1940,13 @@ WASSAT_GC_WORK_SIZE = 25
   ran = wassat_gc_close_state(fla, fcs, fcl, nc, nv, rep, st, counts, 1, ga, gmeta, deadline)
   z = ccall("w_value_free_w", counts)
 
+  if sweep && ran == 1 && ga[9] != nil && st[5] == 0 && (deadline == 0 || clock_ms() < deadline)
+    swept = wassat_gc_sweep(nv,rep,st,ga,gmeta,deadline)
+    if swept > 0 && st[1] == 0
+      gmeta[3] = wassat_gc_drain(gmeta[3],rep,ga[0],ga[1],ga[2],ga[3],ga[4],
+        ga[5],gmeta[2],ga[9],st,nv+1,ga[6],ga[7],ga[8],deadline)
+    wassat_prof_note("gate_sweep merges=[swept] conflict=[st[1]]") if env("WASSAT_PROFILE") == "1"
+
   if ran != 1 || (st[0] == 0 && st[1] == 0)
     wassat_gc_free_state(ga, gmeta)
     z = ccall("w_value_free_w", rep)
@@ -1901,7 +1966,15 @@ WASSAT_GC_WORK_SIZE = 25
   off = i64[nc + 8]
   len = i64[nc + 8]
   kept = wassat_gc_rewrite_core(fla, fcs, fcl, nc, nv, rep, out, off, len, mark, stamp_box, new_units, rw_meta, st, deadline)
-  if kept >= 0 && kept * 10 > nc * 9
+  probed = 0
+  if probe && kept > 0 && rw_meta[0] > 0 && ga[9] != nil && st[5] == 0 && (deadline == 0 || clock_ms() < deadline)
+    probed = wassat_gc_probe(nv,out,off,len,rw_meta,rep,ga[9],st,deadline)
+    wassat_prof_note("gate_probe merges=[probed] conflict=[st[1]]") if env("WASSAT_PROFILE") == "1"
+    kept = -1 if st[1] != 0
+  # The ordinary cost includes the clauses for model reconstruction.
+  # The projected search only carries the representative clauses.
+  search_size = core_only ? rw_meta[0] : kept
+  if kept >= 0 && search_size * 10 > nc * 9 && probed == 0
     z = ccall("w_value_free_w", len)
     z = ccall("w_value_free_w", off)
     z = ccall("w_value_free_w", out)
@@ -1939,11 +2012,12 @@ WASSAT_GC_WORK_SIZE = 25
     q_arr = ga[9] ## i64[]
     z = wassat_gc_push_units(q_arr, st, new_units, rw_meta[4])
 
-  going = !refuted && rounds < WASSAT_GATE_CLOSURE_ROUNDS && st[5] == 0 && known > 0 && st[22] > 0 && first[18] > 0
+  going = !refuted && rounds < WASSAT_GATE_CLOSURE_ROUNDS && st[5] == 0 && known > 0 && (st[22] > 0 || probed > 0) && first[18] > 0
   while going
     going = false
     z = wassat_gc_close_incremental(core_fla, core_fcs, core_fcl, core_nc, nv, rep, st, ga, gmeta, deadline)
-    if st[1] == 0 && st[0] != 0
+    if st[1] == 0 && (st[0] != 0 || probed > 0)
+      probed = 0
       out2 = i64[core_nlits + 8]
       off2 = i64[core_nc + 8]
       len2 = i64[core_nc + 8]
@@ -2001,6 +2075,15 @@ WASSAT_GC_WORK_SIZE = 25
   z = wassat_gc_count_rep(rep, nv, rmeta)
   units_out = rmeta[0]
   eqs_out = rmeta[1]
+  if core_only && core_nc > 0 && wassat_gc_canonical(core_fla,core_nlits,rep)
+    z = ccall("w_value_free_w",rmeta)
+    z = ccall("w_value_free_w",st)
+    core = { "nvars": nv, "nclauses": core_nc, "clauses": [], "boxed": false,
+      "flat_lits": core_fla, "flat_offs": core_fcs, "flat_lens": core_fcl,
+      "flat_ncl": core_nc, "flat_nlits": core_nlits }
+    return { "rewritten": true, "formula": core, "work": first, "rounds": rounds,
+      "units": units_out, "history": hist, "projection": rep,
+      "clauses_in": formula["flat_ncl"], "clauses_out": core_nc, "refuted": false }
   final_c = core_nc + units_out + 2 * eqs_out
   final_l = core_nlits + units_out + 4 * eqs_out
   fout = i64[final_l + 1]

@@ -77,6 +77,89 @@ use ../lib/wassat
   found
 
 describe "Wassat gate congruence closure" ->
+  it "proves a complemented reassociation by checking both discrepancies" ->
+    f = gc_formula(8, [gc_and(4,1,2), gc_and(5,4,3), gc_and(6,2,3), gc_and(-7,1,6)])
+    r = wassat_gate_closure_reduce(f,0,false,true)
+    expect(gc_has_binary?(r["formula"],0,5,7)).to eq(true)
+    expect(gc_has_binary?(r["formula"],0,-5,-7)).to eq(true)
+    expect(gc_same_models?(f,r["formula"],8)).to eq(true)
+
+  it "refutes a constant cone and propagates its value through a dependent gate" ->
+    f = gc_formula(8, [gc_and(4,1,2), gc_and(5,1,-2), gc_and(6,4,5), gc_and(7,3,-6)])
+    r = wassat_gate_closure_reduce(f,0,false,true)
+    expect(r["units"]).to eq(1)
+    expect(gc_has_binary?(r["formula"],0,-7,3)).to eq(true)
+    expect(gc_same_models?(f,r["formula"],8)).to eq(true)
+
+  it "proves reassociated XOR equations including the sign of each output" ->
+    f = gc_formula(8, [gc_xor(-4,1,2), gc_xor(5,4,3), gc_xor(6,2,3), gc_xor(7,1,6)])
+    r = wassat_gate_closure_reduce(f,0,false,true)
+    expect(gc_has_binary?(r["formula"],0,5,7)).to eq(true)
+    expect(gc_has_binary?(r["formula"],0,-5,-7)).to eq(true)
+    expect(gc_same_models?(f,r["formula"],8)).to eq(true)
+
+  it "rejects a candidate when only one discrepancy is impossible" ->
+    # 3 = 1 AND 2 implies 1. A colliding simulation word for 3 and 1
+    # must fail the second query, with no assumed literals left over.
+    driver = i32[4]
+    driver[3] = 1
+    buf = i32[5]
+    buf[1] = 6; buf[2] = 2; buf[3] = 2; buf[4] = 4
+    val = i8[8]
+    state = i64[2]
+    proved = wassat_sweep_prove(6,2,driver,buf,i32[4],1,i32[1],val,i32[4],state)
+    expect(proved).to eq(false)
+    expect(state[0]).to eq(0)
+    expect([val[2],val[3],val[4],val[5],val[6],val[7]]).to eq([0,0,0,0,0,0])
+
+  it "restores signed aliases and fixed values after solving the representative clauses" ->
+    f = gc_formula(9, [gc_and(4,1,2), gc_and(5,4,3), gc_and(6,2,3), gc_and(-7,1,6), ["-8 0","9 0"]])
+    r = wassat_gate_closure_reduce(f,0,false,true,true)
+    core = r["formula"]
+    expect(r.has_key?("projection")).to eq(true)
+    expect(core["flat_ncl"] < f["flat_ncl"]).to eq(true)
+    out = WassatModelOutput.new(f,false)
+    out.gate_projection = r["projection"]
+    mask = 0
+    count = 0
+    while mask < 512
+      if gc_holds?(core,0,core["flat_ncl"],mask)
+        model = []
+        v = 9
+        while v > 0
+          model.push(((mask >> (v-1)) & 1) == 1 ? v : 0-v)
+          v -= 1
+        expect(wassat_model_satisfies?(f,out.project(model))).to eq(true)
+        count += 1
+      mask += 1
+    expect(count).to eq(64)
+
+  it "feeds a lifted value back through the gates between rewrites" ->
+    # Either sign of 1 implies 3. Neither 1 nor 2 is fixed. The two
+    # copies of the AND gate must both equal 4 after rewriting.
+    f = gc_formula(8, [gc_and(5,3,4), gc_and(6,4,3),
+      ["-1 2 0", "-2 3 0", "1 3 0", "7 8 0"]])
+    r = wassat_gate_closure_reduce(f,0,true)
+    expect(r["rewritten"]).to eq(true)
+    expect(r["units"]).to eq(1)
+    expect(gc_has_binary?(r["formula"],0,-5,4)).to eq(true)
+    expect(gc_same_models?(f,r["formula"],8)).to eq(true)
+
+  it "retains both directions when probes establish an inverted link" ->
+    f = gc_formula(8, [gc_and(7,5,6), gc_and(8,6,5),
+      ["-1 2 0", "-1 3 0", "-2 -3 -4 0", "1 4 0"]])
+    r = wassat_gate_closure_reduce(f,0,true)
+    expect(gc_has_binary?(r["formula"],0,-4,-1)).to eq(true)
+    expect(gc_has_binary?(r["formula"],0,4,1)).to eq(true)
+    expect(gc_same_models?(f,r["formula"],8)).to eq(true)
+
+  it "refutes a core when both signs of a probe fail" ->
+    f = gc_formula(8, [gc_and(7,5,6), gc_and(8,6,5),
+      ["-1 2 0", "-1 3 0", "-2 -3 0", "1 4 0", "1 5 0", "-4 -5 0"]])
+    r = wassat_gate_closure_reduce(f,0,true)
+    expect(r["refuted"]).to eq(true)
+    expect(gc_same_models?(f,r["formula"],8)).to eq(true)
+
   it "deduplicates permutations without clustering distinct equal-sum clauses" ->
     lines = []
     i = 1
@@ -167,6 +250,26 @@ describe "Wassat gate closure rewriting" ->
     expect(r["clauses_in"]).to eq(12)
     expect(r["clauses_out"]).to eq(10)
     expect(r["units"]).to eq(0)
+    expect(gc_same_models?(f, r["formula"], 8)).to eq(true)
+
+  it "resolves complementary binary neighbors through repeated and reversed clauses" ->
+    f = gc_formula(8, [gc_and(6, 1, 3), gc_and(7, -1, 4), ["-1 2 0", "2 -1 0", "-2 -1 0", "-3 5 0", "3 -5 0"]])
+    r = wassat_gate_closure_reduce(f)
+    expect(r != nil).to eq(true)
+    # Both values of 2 force -1, so 6 is false. The copies alone force nothing.
+    expect(r["units"]).to eq(2)
+    expect(gc_same_models?(f, r["formula"], 8)).to eq(true)
+
+  it "finds a forced literal when ternaries shrink to a complementary pair" ->
+    # Duplicate rows make the first rewrite small enough to keep.
+    pair = ["-1 3 4 0", "-1 -3 4 0"]
+    f = gc_formula(8, [gc_and(7, 4, 5), gc_and(8, -4, 6), ["1 0", "-1 2 0"], pair, pair])
+    r = wassat_gate_closure_reduce(f)
+    expect(r != nil).to eq(true)
+    expect(r["rounds"]).to eq(2)
+    # The first rewrite forces 2. On the next pass the new binaries
+    # resolve to 4, which forces -8 through the second AND.
+    expect(r["units"]).to eq(4)
     expect(gc_same_models?(f, r["formula"], 8)).to eq(true)
 
   it "follows a unit that the rewriting uncovers" ->

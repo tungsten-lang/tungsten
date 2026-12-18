@@ -1,5 +1,8 @@
 # Grouped Tseitin gates with an asserted XOR/XNOR comparator. Signatures
 # nominate pairs; only UNSAT assumption queries can license new clauses.
+use xorshift
+use circuit_cones
+
 -> wassat_gm_decode_rows(lits, offs, lens, ci, last, v, args, arity, table) (i64[] i64[] i64[] i64 i64 i64 i64[] i64[] i64[]) bool
   n = 0
   i = ci
@@ -69,10 +72,171 @@
   z = ccall("w_value_free_w", d)
   0
 
--> wassat_gm_schedule(f)
+# Select 64 truth-table entries at once. Bit j of a is the low bit
+# of the index for lane j. Unused high inputs read the zero word.
+-> wassat_gm_mux(sel, low, high) (i64 i64 i64) i64
+  low ^ (sel & (high ^ low))
+
+-> wassat_gm_two(t, a, b) (i64 i64 i64) i64
+  lo = wassat_gm_mux(a,0-(t & 1),0-((t >> 1) & 1))
+  hi = wassat_gm_mux(a,0-((t >> 2) & 1),0-((t >> 3) & 1))
+  wassat_gm_mux(b,lo,hi)
+
+-> wassat_gm_four(t, a, b, c, d) (i64 i64 i64 i64 i64) i64
+  lo = wassat_gm_mux(c,wassat_gm_two(t,a,b),wassat_gm_two(t >> 4,a,b))
+  hi = wassat_gm_mux(c,wassat_gm_two(t >> 8,a,b),wassat_gm_two(t >> 12,a,b))
+  wassat_gm_mux(d,lo,hi)
+
+# Simulate one word of patterns in topological order. In support
+# mode the same traversal unions sets of primary inputs instead.
+-> wassat_gm_word(queue, count, arity, args, table, word, support) (i64[] i64 i64[] i64[] i64[] i64[] bool) i64
+  i = 0 ## i64
+  while i < count
+    v = queue[i] ## i64
+    n = arity[v] ## i64
+    value = 0 ## i64
+    if support
+      j = 0 ## i64
+      while j < n
+        value |= word[args[4*v+j]]
+        j += 1
+    else
+      value = wassat_gm_four(table[v],word[args[4*v]],word[args[4*v+1]],word[args[4*v+2]],word[args[4*v+3]])
+    word[v] = value
+    i += 1
+  0
+
+# Uniform random words rarely distinguish gates deep in a conditional
+# computation. Toggle each pin at the all-zero input. Among the pins that
+# change the first output, randomize high-fanout pins first and gradually
+# enable the others. The remaining inputs vary throughout the sweep.
+-> wassat_gm_patterns(nv, a, flags, queue, count, arity, args, table, fixed, sig, width, digest)
+  pins = []
+  v = 1
+  while v <= nv
+    pins.push(v) if arity[v] == 0 && flags[v] != 0 && fixed[v] == 0
+    v += 1
+  return false if pins.size == 0 || pins.size > 512
+  word = i64[nv+1]
+  fan = i64[nv+1]
+  i = 0
+  while i < count
+    v = queue[i]
+    if (flags[v] & 1) != 0
+      j = 0
+      while j < arity[v]
+        fan[args[4*v+j]] += 1
+        j += 1
+    i += 1
+  ranked = []
+  start = 0
+  while start < pins.size
+    i = 0
+    while i < pins.size
+      word[pins[i]] = i >= start && i < start+48 ? 1 << (i-start) : 0
+      i += 1
+    wassat_gm_word(queue,count,arity,args,table,word,true)
+    i = 0
+    while i < count
+      v = queue[i]
+      bits = word[v] ## i64
+      while bits != 0
+        bits &= bits-1
+        width[v] += 1
+      i += 1
+    v = 1
+    while v <= nv
+      word[v] = -1 if fixed[v] > 0 && arity[v] == 0
+      v += 1
+    wassat_gm_word(queue,count,arity,args,table,word,false)
+    baseline = (word[a] >> 48) & 1
+    i = start
+    while i < start+48 && i < pins.size
+      v = pins[i]
+      if ((word[a] >> (i-start)) & 1) != baseline
+        ranked.push((nv-fan[v])*(nv+1)+v)
+      i += 1
+    start += 48
+  enabled = i64[nv+1]
+  rank = 0
+  ranked.sort.each -> (key)
+    rank += 1
+    enabled[key%(nv+1)] = rank
+  rng = i64[1]
+  rng[0] = 846
+  # Normalize a signal and its complement to the same fingerprint.
+  # Include the uniform probes, even if every one of them agreed.
+  batch = -16
+  split = 4*(rank+1)
+  samples = count > 65536 ? 64 : 24
+  while batch < split + 5*samples
+    if batch >= 0
+      pins.each -> (pin)
+        if batch >= split
+          # Long carries are rare on unbiased inputs. Alternate sparse
+          # and dense words, halving the minority density in each group.
+          bits = -1
+          left = 1 + (batch-split) / samples
+          while left > 0
+            bits &= (wassat_xorshift32(rng) << 32) | wassat_xorshift32(rng)
+            left -= 1
+          word[pin] = (batch & 1) == 0 ? bits : bits ^ -1
+        elsif 4*enabled[pin] <= batch
+          word[pin] = (wassat_xorshift32(rng) << 32) | wassat_xorshift32(rng)
+        else
+          word[pin] = 0
+      wassat_gm_word(queue,count,arity,args,table,word,false)
+    i = 0
+    while i < count
+      v = queue[i]
+      sample = batch < 0 ? sig[16*v+16+batch] : word[v] ## i64
+      sample ^= -1 if (sig[16*v] & 1) != 0
+      digest[v] = (digest[v]*1000003+sample) & 576460752303423487
+      i += 1
+    batch += 1
+  wassat_gm_free4(word,fan,enabled,rng)
+  true
+
+# Match the shallowest signal on each side. Establish equalities on
+# smaller supports before asking about the gates that depend on them.
+-> wassat_gm_ranked(nv, a, flags, queue, count, arity, args, table, fixed, sig, order)
+  width = i64[nv+1]
+  digest = i64[nv+1]
+  if !wassat_gm_patterns(nv,a,flags,queue,count,arity,args,table,fixed,sig,width,digest)
+    z = ccall("w_value_free_w", width)
+    z = ccall("w_value_free_w", digest)
+    return nil
+  stride = nv+1
+  right = {}
+  used = {}
+  targets = []
+  sorted = order.sort
+  sorted.each -> (key)
+    v = key % stride
+    hash = digest[v]
+    if hash != 0 && flags[v] == 2 && !right.has_key?(hash)
+      right[hash] = v
+  sorted.each -> (key)
+    v = key % stride
+    hash = digest[v]
+    if flags[v] == 1 && right.has_key?(hash) && !used.has_key?(hash)
+      targets.push(width[v]*stride*stride+key)
+      used[hash] = true
+  pairs = []
+  targets.sort.each -> (key)
+    v = key % stride
+    y = right[digest[v]]
+    pairs.push(v)
+    pairs.push(((sig[16*v] ^ sig[16*y]) & 1) == 0 ? y : 0-y)
+  z = ccall("w_value_free_w", width)
+  z = ccall("w_value_free_w", digest)
+  pairs.size > 2 ? pairs : nil
+
+-> wassat_gm_schedule(f, wide = false)
   nc = f["flat_ncl"]
   nv = f["nvars"]
-  return nil if nc < 5 || nv > 65536 || nc > 262144
+  return nil if nc < 5 || nv > 262144 || nc > 1200000
+  return nil if !wide && (nv > 65536 || nc > 262144)
   lens = f["flat_lens"] ## i64[]
   offs = f["flat_offs"] ## i64[]
   lits = f["flat_lits"] ## i64[]
@@ -97,7 +261,7 @@
       assertion = lit if v == root
       ci += 1
     else
-      if arity[v] != 0 || gates >= 16384
+      if arity[v] != 0 || (!wide && gates >= 16384)
         wassat_gm_free4(arity, args, table, fixed)
         return nil
       last = ci + 1
@@ -175,20 +339,10 @@
       j += 1
     depth[v] = level + 1
     order.push(depth[v]*(nv+1)+v) if v != root
-    row = 0
-    while row < (1 << arity[v])
-      if (table[v] & (1 << row)) != 0
-        k = 0
-        while k < 16
-          term = -1
-          j = 0
-          while j < arity[v]
-            word = sig[16*args[4*v+j]+k]
-            term &= (row & (1 << j)) == 0 ? (word ^ -1) : word
-            j += 1
-          sig[16*v+k] |= term
-          k += 1
-      row += 1
+    k = 0
+    while k < 16
+      sig[16*v+k] = wassat_gm_four(table[v],sig[16*args[4*v]+k],sig[16*args[4*v+1]+k],sig[16*args[4*v+2]+k],sig[16*args[4*v+3]+k])
+      k += 1
     edge = heads[v]
     while edge != 0
       u = sinks[edge]
@@ -199,20 +353,30 @@
       edge = links[edge]
     i += 1
   wassat_gm_free4(heads, links, sinks, pending)
+  # A cycle, or a sampled input satisfying the asserted comparator, makes
+  # an equivalence sweep unproductive. Leave it to the ordinary solver.
+  consistent = count == gates
+  j = 0
+  while j < 16 && consistent
+    consistent = sig[16*root+j] == (assertion > 0 ? 0 : -1)
+    j += 1
+  unless consistent
+    wassat_gm_free4(arity,args,table,fixed)
+    wassat_gm_free4(flags,queue,depth,sig)
+    return nil
+  if wide
+    pairs = wassat_gm_ranked(nv,a,flags,queue,count,arity,args,table,fixed,sig,order)
+    wassat_gm_free4(flags,queue,depth,sig)
+    if pairs == nil
+      wassat_gm_free4(arity,args,table,fixed)
+      return nil
+    z = ccall("w_value_free_w", arity)
+    z = ccall("w_value_free_w", table)
+    z = ccall("w_value_free_w", fixed)
+    return { "pairs": pairs, "assertion": assertion, "ranked": true, "inputs": args }
   wassat_gm_free4(arity, args, table, fixed)
   z = ccall("w_value_free_w", queue)
   z = ccall("w_value_free_w", depth)
-  if count != gates
-    z = ccall("w_value_free_w", flags)
-    z = ccall("w_value_free_w", sig)
-    return nil
-  j = 0
-  while j < 16
-    if sig[16*root+j] != (assertion > 0 ? 0 : -1)
-      z = ccall("w_value_free_w", flags)
-      z = ccall("w_value_free_w", sig)
-      return nil
-    j += 1
   reps = {}
   pairs = []
   cross = false
@@ -238,6 +402,142 @@
   z = ccall("w_value_free_w", sig)
   return nil unless cross
   { "pairs": pairs, "assertion": assertion }
+
+# Limit the initial decision priorities to a small neighborhood of the
+# current comparison. Stop at previously proved equalities. The solver
+# still sees the entire circuit and may branch beyond this boundary.
+-> wassat_gm_priority(inputs, seen, matched, stamp, x, y)
+  vars = [x,y.abs]
+  seen[x] = stamp
+  seen[y.abs] = stamp
+  i = 0
+  while i < vars.size && vars.size < 96
+    v = vars[i]
+    i += 1
+    if matched[v] == 0
+      j = 0
+      while j < 4
+        u = inputs[4*v+j]
+        break if u == 0
+        if seen[u] != stamp
+          vars.push(u)
+          seen[u] = stamp
+        j += 1
+  vars
+
+-> wassat_gm_map(nodes, ids, lit)
+  v = lit.abs
+  if ids[v] == 0
+    nodes.push(v)
+    ids[v] = nodes.size
+  lit > 0 ? ids[v] : 0-ids[v]
+
+# A fixed number of gates may stop halfway through a carry chain.
+# Traverse unmatched logic freely, charging one level for crossing an
+# established equality. Queue a gate again if a cheaper path reaches it.
+# Reserve consecutive ids for the first occurrence of each pair and
+# append their partners afterwards. Both original definitions stay live.
+-> wassat_gm_frontier(owner, inputs, nodes, ids, matched, depth)
+  queue = wassat_query_box(owner)
+  nodes.each -> (v)
+    depth[v] = 3
+    queue.push(v)
+  i = 0
+  while i < queue.size
+    v = queue[i]
+    i += 1
+    left = depth[v]
+    peer = matched[v].abs
+    left -= 1 if peer != 0
+    if left > 0
+      u = v
+      while u != 0
+        j = 0
+        while j < 4
+          w = inputs[4*u+j]
+          break if w == 0
+          p = matched[w].abs
+          w = p if p != 0 && p < w
+          if depth[w] < left
+            depth[w] = left
+            queue.push(w)
+            z = wassat_gm_map(nodes,ids,w)
+          j += 1
+        u = u == v ? peer : 0
+    return false if nodes.size > 90000
+  count = nodes.size
+  i = 0
+  while i < count
+    v = nodes[i]
+    p = matched[v].abs
+    if p != 0
+      z = wassat_gm_map(nodes,ids,p)
+      depth[p] = depth[v]
+    i += 1
+  true
+
+# Extract a bounded neighborhood of the two signals, including the
+# definitions on BOTH sides of previously established equivalences.
+# Only copy original rows and the two proved implications for a pair.
+# At the frontier, unexpanded inputs are free. Thus local SAT or a
+# budget miss says nothing, while a local refutation is valid globally.
+-> wassat_gm_local(f, first, ids, matched, x, y, limit, mode, work, inputs = nil)
+  owner = wassat_query_storage()
+  nodes = wassat_query_box(owner)
+  rows = wassat_query_box(owner)
+  lens = f["flat_lens"] ## i64[]
+  offs = f["flat_offs"] ## i64[]
+  lits = f["flat_lits"] ## i64[]
+  nc = f["flat_ncl"]
+  a = wassat_gm_map(nodes,ids,x)
+  b = wassat_gm_map(nodes,ids,y)
+  depth = nil
+  if inputs != nil
+    depth = wassat_query_i64(owner,ids.size)
+    if !wassat_gm_frontier(owner,inputs,nodes,ids,matched,depth)
+      nodes.each -> (v)
+        ids[v] = 0
+      z = wassat_query_destroy(owner)
+      return nil
+    limit = nodes.size
+  i = 0
+  while i < nodes.size && i < limit
+    v = nodes[i]
+    i += 1
+    u = matched[v]
+    if u != 0
+      peer = wassat_gm_map(nodes,ids,u)
+      if peer.abs > i
+        wassat_cone_owned_clause(rows,[0-i,peer],owner)
+        wassat_cone_owned_clause(rows,[i,0-peer],owner)
+    ci = first[v]-1
+    ci = -1 if depth != nil && u != 0 && depth[v] <= 1
+    while ci >= 0 && ci < nc && lits[offs[ci]].abs == v
+      row = []
+      j = 0
+      while j < lens[ci]
+        row.push(wassat_gm_map(nodes,ids,lits[offs[ci]+j]))
+        j += 1
+      wassat_cone_owned_clause(rows,row,owner)
+      ci += 1
+  nodes.each -> (v)
+    ids[v] = 0
+  query = Wassat.new(nodes.size,rows,WASSAT_PROOF_DRAT,0,false,owner)
+  wassat_query_keep(owner,query,0)
+  query.disable_walk
+  query.disable_inprocess
+  cap = inputs == nil ? 12000 : 32000
+  r = query.solve_assuming_budget([a,0-b],cap)
+  if r["status"] == -1 && x > 0
+    r = query.solve_assuming_budget([0-a,b],cap)
+  work[0] += 1
+  work[1] += r["conflicts"]
+  proof = nil
+  if r["status"] == -1
+    work[2] += 1
+    proof = mode == WASSAT_PROOF_DRAT ? wassat_cone_lift_drat(r["drat"],nodes) : []
+  z = wassat_query_destroy(owner)
+  proof
 
 -> wassat_gm_solve(f, plan, mode, path, long_search = false)
   started = clock_ms()
@@ -270,35 +570,87 @@
   z = ccall("w_value_free_w", art["gone"])
   solver.stream_proofs(nil, path) if path != nil
   pairs = plan["pairs"]
+  ranked = plan["ranked"] == true
+  if ranked
+    solver.disable_walk
+    solver.disable_inprocess
+  focus = ranked && plan["inputs"] != nil
+  seen = i64[focus ? nv+1 : 0]
+  matched = i64[focus ? nv+1 : 0]
+  localize = focus && nv > 65536 && mode != WASSAT_PROOF_WRAT
+  first = i64[localize ? nv+1 : 0]
+  ids = i64[localize ? nv+1 : 0]
+  work = i64[3]
+  if localize
+    ci = nc
+    while ci > 0
+      ci -= 1
+      v = lits[offs[ci]].abs
+      first[v] = ci+1 if v != assertion.abs
+  solver.enable_focused_only if focus
   # A short parallel scout can discard most of a productive sweep before
   # the comparator is restored. For a long solve, give the equivalence
   # queries time to finish even when the portfolio has other workers.
   fast_coop = mode == WASSAT_PROOF_NONE && !wassat_sequential? && !long_search
   deadline = started + (fast_coop ? 1500 : 45000)
   deadline = started + 180000 if long_search
+  # Keep a large sweep moving while the incremental queries are productive.
+  # Reserve time for the final solve after restoring the comparator.
+  deadline = started + 4200000 if ranked
   final_cap = fast_coop ? 10000 : 200000
   i = 0
   proved = 0
+  profile = env("WASSAT_PROFILE") == "1"
   while i < pairs.size && clock_ms() < deadline
     x = pairs[i]; y = pairs[i+1]
+    if focus
+      vars = wassat_gm_priority(plan["inputs"],seen,matched,i+1,x,y)
     sign = 1
+    local_proof = false
     while sign >= -1 && clock_ms() < deadline
       u = sign*x; v = sign*y
-      r = solver.solve_assuming_budget([u,0-v],15000)
-      break unless r["status"] == -1
+      unless local_proof
+        cap = ranked && i+2 == pairs.size ? 400000 : 15000
+        solver.promote_control_vars(vars) if focus
+        r = solver.solve_assuming_budget([u,0-v],localize ? 96 : cap)
+        if localize && r["status"] == 0
+          lines = wassat_gm_local(f,first,ids,matched,u,v,2048,mode,work)
+          if lines == nil && clock_ms() < deadline
+            lines = wassat_gm_local(f,first,ids,matched,u,v,12288,mode,work)
+          if lines == nil && clock_ms() < deadline
+            lines = wassat_gm_local(f,first,ids,matched,u,v,0,mode,work,plan["inputs"])
+          if lines != nil
+            local_proof = true
+            if path == nil
+              lines.each -> (line)
+                solver.log_drat_line(line)
+            elsif !lines.empty?
+              solver.log_drat_line(lines.join("\n"))
+          elsif clock_ms() < deadline
+            r = solver.solve_assuming_budget([u,0-v],cap)
+        break unless local_proof || r["status"] == -1
       fact = [0-u,v]
       solver.reset_query
       solver.log_clause(fact) if mode != WASSAT_PROOF_NONE
       solver.add_input_clause(fact)
       proved += 1
       sign -= 2
+    if focus && sign < -1
+      matched[x] = y
+      matched[y.abs] = y > 0 ? x : 0-x
     i += 2
-  wassat_prof_note("gate_miter directions=[proved] candidates=[pairs.size / 2] sweep_ms=[clock_ms() - started]") if env("WASSAT_PROFILE") == "1"
+    if profile && ranked && i % 4096 == 0
+      wassat_prof_note("gate_miter checked=[i / 2] directions=[proved] sweep_ms=[clock_ms() - started]")
+  wassat_prof_note("gate_miter directions=[proved] candidates=[pairs.size / 2] sweep_ms=[clock_ms() - started]") if profile
+  wassat_prof_note("gate_miter local=[work[0]] solved=[work[2]] conflicts=[work[1]]") if profile && localize
+  wassat_gm_free4(seen,matched,first,ids)
   # The comparator assertion is an original unit. Restore it only after
   # the sweep so the two directions were established independently of it.
   solver.reset_query
   solver.add_input_clause([assertion])
   r = solver.solve_budget(final_cap)
+  r["conflicts"] += work[1]
+  z = ccall("w_value_free_w", work)
   if path != nil
     if r["status"] == -1
       solver.flush_proof_sinks

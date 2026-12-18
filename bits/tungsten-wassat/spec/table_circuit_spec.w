@@ -1,5 +1,5 @@
 use spec
-use ../lib/wassat
+use ../lib/table_circuit
 
 -> table_check(text)
   f = wassat_parse_cnf_native(text)
@@ -49,3 +49,66 @@ describe "Truth table circuit proposals" ->
     expect(table_check(table_all_high(33))["found"]).to eq(false)
     f = wassat_parse_cnf_native(table_all_high(4))
     expect(wassat_table_circuit(f,clock_ms()-1,i64[6]) == nil).to eq(true)
+
+# A three-bit incrementer. The fourth primary input is unused.
+-> table_words(duplicate, missing)
+  rows = []
+  8.times -> (x)
+    8.times -> (y)
+      if y != (x+1)%8
+        bits = 8*x+y
+        lits = []
+        6.times -> (j)
+          v = j < 3 ? j+1 : j+2
+          lits.push((bits & (1 << (5-j))) == 0 ? v : -v)
+        rows.push(lits.join(" "))
+  rows[1] = rows[0] if duplicate
+  rows.pop if missing
+  rows.push("-5")
+  rows.push("-6")
+  rows.push("-7")
+  "p cnf 7 [rows.size]\n"+rows.join(" 0\n")+" 0\n"
+
+describe "Multi-output truth tables" ->
+  it "evaluates the omitted rows and counts only inputs feeding assertions" ->
+    r = table_check(table_words(false,false))
+    expect(r["found"]).to eq(true)
+    expect(r["work"][0]).to eq(3)
+    expect(r["work"][1]).to eq(1)
+    expect(r["model"][2]).to eq(3)
+    expect(r["model"][3]).to eq(-4)
+    expect(r["model"][4]).to eq(-5)
+
+  it "declines duplicate exclusions and incomplete blocks" ->
+    expect(table_check(table_words(true,false))["found"]).to eq(false)
+    expect(table_check(table_words(false,true))["found"]).to eq(false)
+
+# The last variable is fixed by a unit. Its opposite literal guards
+# the disjunction that the circuit must satisfy.
+-> ordered_check(text)
+  wassat_table_refute(wassat_parse_cnf_native(text),clock_ms()+10000,i64[6])
+
+describe "Exhaustive circuit disjunctions" ->
+  it "checks every primary input, including the last batch" ->
+    # Either copy of the same AND can be asserted alone. Requiring
+    # different values for them is inconsistent.
+    f = table_all_high(8)
+    expect(ordered_check(f)).to eq(false)
+    gates = "-3 1 0\n-3 2 0\n3 -1 -2 0\n-4 2 0\n4 -2 -1 0\n-4 1 0\n"
+    xor = "-5 3 4 0\n-5 -3 -4 0\n5 3 -4 0\n5 -3 4 0\n"
+    expect(ordered_check("p cnf 6 12\n"+gates+xor+"6 5 0\n-6 0\n")).to eq(true)
+    expect(ordered_check("p cnf 6 12\n"+gates+xor+"6 -5 0\n-6 0\n")).to eq(false)
+
+  it "uses the favorable free value only for one-sided occurrences" ->
+    expect(ordered_check("p cnf 3 4\n1 0\n2 -1 0\n3 -2 0\n-3 0\n")).to eq(true)
+    expect(ordered_check("p cnf 3 4\n-1 0\n2 -1 0\n3 -2 0\n-3 0\n")).to eq(false)
+    expect(ordered_check("p cnf 3 4\n-1 0\n2 -1 0\n3 2 0\n-3 0\n")).to eq(false)
+    expect(ordered_check("p cnf 4 5\n-1 0\n2 -1 0\n3 -2 0\n4 2 -3 0\n-4 0\n")).to eq(false)
+
+  it "declines a missing output unit, forward dependency or expired clock" ->
+    expect(ordered_check("p cnf 3 2\n2 1 0\n3 -2 0\n")).to eq(false)
+    expect(ordered_check("p cnf 3 4\n-1 2 0\n2 -1 0\n3 2 0\n-3 0\n")).to eq(false)
+    f = wassat_parse_cnf_native("p cnf 3 4\n1 0\n2 -1 0\n3 -2 0\n-3 0\n")
+    expect(wassat_table_refute(f,clock_ms()-1,i64[6])).to eq(false)
+
+spec_summary

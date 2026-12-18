@@ -1,0 +1,4 @@
+instanceid,mode,threads,result,wall_s,evidence_sha256
+0ae917c2e0c1d39cbe411c29b2f5ff08,portfolio,1,timeout,5000.003502,
+0ae917c2e0c1d39cbe411c29b2f5ff08,portfolio,4,timeout,5000.004655,
+0ae917c2e0c1d39cbe411c29b2f5ff08,run-parallel.sh,auto,timeout,5000.010492,

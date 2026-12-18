@@ -36,6 +36,7 @@ use policy
 use atomic_stop
 use sls
 use query_storage
+use shifted_clauses
 
 UNASSIGNED = 0
 
@@ -436,6 +437,11 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
     @share_exports = 0
     @share_imports = 0
     @share_dropped = 0
+    @shift_queue = nil
+    @shift_step = nil
+    @shift_used = 0
+    @shift_trials = 0
+    @shift_added = 0
     @share_filtered = 0        # rejected by the batched import filter
     # Export gate: learned clauses with LBD at or below this go on the ring.
     # 2 is the "glue only" default the raw-kernel race uses.
@@ -461,6 +467,8 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
     wassat_query_keep(query_owner, @rhist, @rhist.size * 8) if query_owner != nil
     @reuse_reduce_count = env("WASSAT_REDUCE_COUNT") != "0"
     @recycle_growing = env("WASSAT_RECYCLE_CLAUSES") != "0"
+    @recycle_suffix = env("WASSAT_RECYCLE_SUFFIX") == "1"
+    @suffix_map = i64[0]
     # Mid-search inprocessing schedule. WASSAT_INPROCESS pins a fixed
     # interval (0 = off); otherwise policy's shape-gated automatic schedule
     # decides the first round, and later rounds space out geometrically.
@@ -499,6 +507,11 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
     @inp_ht = nil
     @probe_cursor = 1
     @probe_gen = 0
+    @branch_heads = nil
+    @branch_next = nil
+    @branch_marks = nil
+    @branch_same = nil
+    @branch_gen = 0
     @inp_nlift = 0
     @inp_neq = 0
     @vivify_cursor = 0
@@ -3660,6 +3673,122 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
     @need_clean = false
     0
 
+  # The second sweep can also branch on residual binary clauses. Index
+  # occurrences of short clauses by the literal that would falsify the
+  # occurrence. Pointers name clauses because propagation moves watches.
+  # Probes can append binary links, but never compact this fresh database.
+  -> prepare_branch_probes
+    @branch_heads = i32[2*@nvars+2]
+    @branch_next = i32[6*@ncl+6]
+    @branch_marks = i64[@nvars+1]
+    @branch_same = i32[@nvars+1]
+    ci = 0
+    while ci < @ncl
+      n = @cmeta[2*ci+1]
+      if n >= 3 && n <= 6 && @alive[ci] != 0
+        j = 0
+        while j < n
+          l = @arena[@cmeta[2*ci]+j]
+          k = 2*l.abs + (l > 0 ? 1 : 0)
+          e = 6*ci+j+6
+          @branch_next[e] = @branch_heads[k]
+          @branch_heads[k] = e
+          j += 1
+      ci += 1
+    0
+
+  -> release_branch_probes
+    z = ccall("w_value_free_w",@branch_heads)
+    z = ccall("w_value_free_w",@branch_next)
+    z = ccall("w_value_free_w",@branch_marks)
+    z = ccall("w_value_free_w",@branch_same)
+    @branch_heads = nil
+    @branch_next = nil
+    @branch_marks = nil
+    @branch_same = nil
+    0
+
+  # The parent is a level-one assumption. A failed child or a value
+  # shared by both children is only implied under that assumption. Put
+  # it on the parent trail, never on the root trail. The outer comparison
+  # of both parent polarities decides what survives.
+  -> probe_child(lit)
+    t = @tsize
+    @branch_gen += 1
+    @trail_lim[1] = t
+    @dlevel = 2
+    self.enqueue(lit,-1)
+    if self.propagate >= 0
+      self.backjump(1)
+      self.enqueue(0-lit,-1)
+      return self.propagate
+    j = t+1
+    while j < @tsize
+      x = @trail[j]
+      @branch_marks[x.abs] = x > 0 ? @branch_gen : 0-@branch_gen
+      j += 1
+    self.backjump(1)
+    @trail_lim[1] = @tsize
+    @dlevel = 2
+    self.enqueue(0-lit,-1)
+    if self.propagate >= 0
+      self.backjump(1)
+      self.enqueue(lit,-1)
+      return self.propagate
+    same = 0
+    j = t+1
+    while j < @tsize
+      x = @trail[j]
+      if @branch_marks[x.abs] == (x > 0 ? @branch_gen : 0-@branch_gen)
+        @branch_same[same] = x
+        same += 1
+      j += 1
+    self.backjump(1)
+    j = 0
+    while j < same
+      self.enqueue(@branch_same[j],-1)
+      j += 1
+    return self.propagate if same > 0
+    -1
+
+  # Up to twelve probes per parent polarity, restricted to clauses
+  # touched by its initial propagation. No recursive lookahead.
+  -> probe_children(mark)
+    budget = 12
+    t = @tsize-1
+    while t >= mark && budget > 0
+      x = @trail[t]
+      e = @branch_heads[2*x.abs + (x < 0 ? 1 : 0)]
+      while e != 0 && budget > 0
+        ci = e / 6 - 1
+        a = 0
+        b = 0
+        j = @cmeta[2*ci]
+        last = j + @cmeta[2*ci+1]
+        while j < last
+          z = @arena[j]
+          val = self.value(z)
+          if val > 0 || (val == 0 && b != 0)
+            a = 0
+            break
+          if val == 0
+            if a == 0
+              a = z
+            else
+              b = z
+          j += 1
+        if a != 0 && b != 0
+          budget -= 1
+          rc = self.probe_child(0-a)
+          return rc if rc >= 0
+          if budget > 0 && self.value(b) == 0
+            budget -= 1
+            rc = self.probe_child(0-b)
+            return rc if rc >= 0
+        e = @branch_next[e]
+      t -= 1
+    -1
+
   # Decide `lit` at level 1 and propagate. A conflict makes -lit a root unit
   # (failed literal) and returns 1. Otherwise the implied literals are either
   # stamped into @inp_mark with generation `gen` (+gen true, -gen false), when
@@ -3674,6 +3803,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
     @dlevel = 1
     self.enqueue(lit, -1)
     confl = self.propagate
+    confl = self.probe_children(mark) if @branch_heads != nil && confl < 0
     if wassat_stop_requested?(@stop_cell)
       self.backjump(0)
       return 2
@@ -3710,11 +3840,12 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
     0
 
   # Failed-literal probing with lifting and equivalence detection, at the
-  # root, over a rotating cursor and a propagation budget. Only variables
-  # with binary implications are probed: without them a probe propagates
-  # nothing a decision would not. Equivalences are stated as two binaries,
+  # root, over a rotating cursor and a propagation budget. Ordinary probes
+  # start from binary implications. The nested pass can also exploit longer
+  # clauses shortened by the parent or a new root unit. Equivalences are
+  # stated as two binaries,
   # which the substitution pass then collapses. Saved phases are restored.
-  -> probe_round(prop_budget)
+  -> probe_round(prop_budget, links = nil, deadline = 0)
     return 0 if wassat_stop_requested?(@stop_cell)
     return 0 unless @ok && @dlevel == 0 && @nassump == 0 && (@proof_mode == WASSAT_PROOF_NONE || @proof_mode == WASSAT_PROOF_DRAT)
     return 0 if @inp_mark == nil || @inp_phase == nil || @inp_lits == nil
@@ -3725,19 +3856,21 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
       return 0
     wassat_copy_vivify_phases(@phase, @inp_phase, @nvars)
     props0 = @pstate[4]
-    allow_eq = @allow_subst && (@inprocess_passes & 8) != 0 && @inp_s_reprs != nil && @config.use_substitution(true)
-    eq_room = 4096
+    allow_eq = links != nil || (@allow_subst && (@inprocess_passes & 8) != 0 && @inp_s_reprs != nil && @config.use_substitution(true))
+    eq_room = links != nil ? @nvars : 4096
     v = @probe_cursor
     v = 1 if v < 1 || v > @nvars
     scanned = 0
     while scanned < @nvars && @ok && @pstate[4] - props0 < prop_budget
       break if wassat_stop_requested?(@stop_cell)
+      break if deadline > 0 && (scanned & 255) == 0 && clock_ms() >= deadline
       if @assign[v] == 0
         # +v propagates through the binaries holding -v, and -v through those
         # holding +v.
         pos_n = @bldir[(((v << 1) + 1) << 1) + 1]
         neg_n = @bldir[((v << 1) << 1) + 1]
-        if pos_n > 0 || neg_n > 0
+        short = @branch_heads != nil && (@branch_heads[2*v] != 0 || @branch_heads[2*v+1] != 0)
+        if pos_n > 0 || neg_n > 0 || short
           @probe_gen += 1
           @inp_nlift = 0
           @inp_neq = 0
@@ -3775,6 +3908,14 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
                 x = @inp_lits[@nvars + 2 - j]
                 xv = x < 0 ? 0 - x : x
                 fits = !@fixed_caps || (@aused + 8 <= @acap && @ncl + 3 < @ccap)
+                # A gate sweep exports at most one signed link to a lower
+                # numbered variable per head. Keep the same two clauses in
+                # this solver so subsequent probes benefit immediately.
+                if links != nil && fits && @assign[xv] == 0
+                  hi = xv > v ? xv : v
+                  lo = xv > v ? v : xv
+                  fits = links[hi] == 0
+                  links[hi] = x < 0 ? 0 - lo : lo if fits
                 if fits && @assign[xv] == 0
                   @obuf[0] = 0 - v
                   @obuf[1] = x
@@ -3795,6 +3936,30 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
     @probe_cursor = v
     wassat_copy_vivify_phases(@inp_phase, @phase, @nvars)
     0
+
+  # On a fresh, disposable fast solver collect consequences of probing
+  # both polarities. A signed (nvars + 1) denotes a constant. A deadline
+  # only shortens the sweep, never interrupts the comparison of two trails.
+  -> probe_root_links(links, deadline, nested = false)
+    raise "root probes require an unshared fast solver" if @proof_mode != WASSAT_PROOF_NONE || @query_owner != nil || @fixed_caps || @dlevel != 0 || @nassump != 0
+    @inp_phase = i8[@nvars + 1] if @inp_phase == nil
+    @inp_mark = i64[@nvars + 1] if @inp_mark == nil
+    @inp_lits = i64[@nvars + 2] if @inp_lits == nil
+    before = @tsize
+    self.probe_round(100000000, links, deadline)
+    if nested && @ok && (deadline == 0 || clock_ms() < deadline)
+      self.prepare_branch_probes
+      self.probe_round(1800000000, links, deadline)
+      wassat_prof_note("gate_probe children=[@branch_gen] propagations=[@pstate[4]]") if env("WASSAT_PROFILE") == "1"
+      self.release_branch_probes
+    elsif @ok && @tsize > before
+      self.probe_round(100000000, links, deadline)
+    i = 0
+    while i < @tsize
+      x = @trail[i]
+      links[x.abs] = x > 0 ? @nvars + 1 : 0 - (@nvars + 1)
+      i += 1
+    @ok
 
   # One round of compounding mid-search inprocessing, at the root, in the
   # order each pass feeds the next: clean -> probe (new units, equivalence
@@ -3898,13 +4063,26 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
       # Growing solvers otherwise burn one metadata slot per conflict.
       # Reclaim an index table only when tombstones occupy at least half
       # of a substantial table; retain small and mostly-live databases.
-      growing_recycled = false
       cleaned_due = self.root_clean_due? && @dlevel == 0
       # Large inputs can spend more time repacking the input watches than
       # reducing learned clauses. A roomy layout can already use over 80%
       # of the pool immediately after a repack. In the sparse case keep
       # using those lists until less than 5% is available for relocation.
       suffix = @ncl - @learned_start
+      # A large permanent prefix can hide millions of holes in the learned
+      # table. Recycle just that suffix on a trail-preserving reduction.
+      # K-reduce stamped all non-root reasons at conflicts+1. Stay within
+      # the signed timestamp range and leave proof and query IDs alone.
+      map_start = 0
+      index_map = @gid
+      if @recycle_suffix && @recycle_growing && !@fixed_caps && @kreduce && @conflicts < 2147483647 && @proof_mode == WASSAT_PROOF_NONE && @query_owner == nil
+        if start_ci > 0 && suffix >= 65536 && selected * 2 <= suffix && @pending_conflict < 0
+          # Some flat loaders intentionally suppress the full-size ID map.
+          # Only the suffix moves. Grow its scratch geometrically.
+          @suffix_map = i64[suffix + suffix / 2] if @suffix_map.size < suffix
+          index_map = @suffix_map
+          map_start = start_ci
+          remap = true
       sparse = @nvars >= 16384 && suffix * 4 <= @nvars && !@need_clean
       room = sparse ? @wp_state[0] * 20 < @wp_state[1] * 19 : @wp_state[0] * 5 < @wp_state[1] * 4
       can_flush_watches = !@irred_dirty && @learned_start > 0 && suffix >= 0 && !cleaned_due && room && (!remap || @bl_state[0] * 5 < @bl_state[1] * 4)
@@ -3924,8 +4102,8 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
       self.log_drat_deletions if @proof_mode == WASSAT_PROOF_DRAT
       if !@irred_dirty && @learned_start > 0
         wassat_reduce_compact_from(@cmeta, @alive, @arena, @clbd, @cused,
-                                   @gid, @reason, @rhist, @ncl, @nvars, remap ? 1 : 0,
-                                   @learned_start, @learned_arena_start)
+                                   index_map, @reason, @rhist, @ncl, @nvars, remap ? 1 : 0,
+                                   @learned_start, @learned_arena_start, map_start)
       else
         wassat_reduce_compact(@cmeta, @alive, @arena, @clbd, @cused,
                                @gid, @reason, @rhist, @ncl, @nvars, remap ? 1 : 0)
@@ -3936,21 +4114,25 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
           @gid = i64[@ccap]
           wassat_query_keep(@query_owner, @gid, @gid.size * 8) if @query_owner != nil
         if @gid.size >= @ncl
+          index_map = @gid
           wassat_reduce_compact(@cmeta, @alive, @arena, @clbd, @cused,
                                  @gid, @reason, @rhist, @ncl, @nvars, 1)
-          @vivify_cursor = wassat_recycle_cursor(@gid, @ncl, @rhist[65], @vivify_cursor)
-          @subsume_cursor = wassat_recycle_cursor(@gid, @ncl, @rhist[65], @subsume_cursor)
           @asize = @rhist[64]
           @aused = @asize - @rhist[65]
-          @rhist[75] += 1
-          @rhist[76] += @ncl - @rhist[65]
           remap = true
-          growing_recycled = true
           can_flush_watches = false
+      if remap && !@fixed_caps
+        # The suffix map has no entries for the untouched input clauses.
+        if @vivify_cursor >= map_start
+          @vivify_cursor = wassat_recycle_cursor(index_map, @ncl - map_start, @rhist[65], @vivify_cursor - map_start)
+        if @subsume_cursor >= map_start
+          @subsume_cursor = wassat_recycle_cursor(index_map, @ncl - map_start, @rhist[65], @subsume_cursor - map_start)
+        @rhist[75] += 1
+        @rhist[76] += @ncl - @rhist[65]
       if can_flush_watches && remap
-        wassat_bl_flush_learned(@bldir, @bl_pool, @gid, 2 * @nvars + 4, @learned_start)
+        wassat_bl_flush_learned(@bldir, @bl_pool, index_map, 2 * @nvars + 4, @learned_start, map_start)
       @ncl = @rhist[65] if remap
-      self.refresh_irred_prefix if remap || @irred_dirty
+      self.refresh_irred_prefix if (remap && map_start == 0) || @irred_dirty
 
       # Binary entries carry clause indices. Long entries carry arena offsets.
       # If root cleaning takes ownership of the repack, make it mandatory
@@ -4255,7 +4437,39 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
       wassat_query_keep(@query_owner, @vivify_phase, @vivify_phase.size * 1) if @query_owner != nil
     0
 
-  -> rup_import_clause(n, permanent = false, imported_lbd = 2)
+  # At a root restart try the two neighboring copies of short learned
+  # clauses. Running the usual RUP check on each candidate is essential:
+  # even identical interior frames may have different boundary conditions.
+  -> enable_shifted_clauses(names,stride)
+    return 0 if stride <= 0 || @shift_queue != nil || @fixed_caps || @query_owner != nil || @proof_mode != WASSAT_PROOF_NONE
+    self.prepare_drat_rup_import
+    @shift_step = wassat_shift_map(names,@nvars,stride)
+    @shift_queue = i32[8192]
+    1
+
+  -> check_shifted_clauses
+    return 0 if @shift_used == 0 || @dlevel != 0 || @nassump != 0 || @nsubst != 0
+    # One phase snapshot covers the entire batch, including rejected
+    # candidates. Every check backjumps to the root before returning.
+    wassat_copy_vivify_phases(@phase,@vivify_phase,@nvars)
+    p = 0
+    status = 0
+    while p < @shift_used && status >= 0
+      n = @shift_queue[p]
+      p += 1
+      dir = 0
+      while dir < 2 && status >= 0
+        if wassat_shift_translate(@shift_queue,p,n,@shift_step,dir,@mbuf)
+          @shift_trials += 1
+          status = self.rup_import_clause(n,false,n,true)
+          @shift_added += 1 if status > 0
+        dir += 1
+      p += n
+    @shift_used = 0
+    wassat_copy_vivify_phases(@vivify_phase,@phase,@nvars)
+    status
+
+  -> rup_import_clause(n, permanent = false, imported_lbd = 2, batch = false)
     return 0 if n < 1 || n > 6 || wassat_stop_requested?(@stop_cell)
     if @dlevel > 0
       return 0 if @mode_stable
@@ -4284,7 +4498,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
       return 0
     return 0 if @vivify_phase == nil
     saved = @vivify_phase
-    wassat_copy_vivify_phases(@phase, saved, @nvars)
+    wassat_copy_vivify_phases(@phase, saved, @nvars) unless batch
     kept = 0
     proved = false
     i = 0
@@ -4307,7 +4521,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
         proved = true if confl >= 0
       i += 1
     self.backjump(0)
-    wassat_copy_vivify_phases(saved, @phase, @nvars)
+    wassat_copy_vivify_phases(saved, @phase, @nvars) unless batch
     unless proved
       @share_filtered += 1
       return 0
@@ -4664,6 +4878,14 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
             @nculprits = cw
           lbd = self.compute_lbd_buf(n)
           self.log_learned_direct(n, confl)
+          if @shift_queue != nil && n <= 6 && @shift_trials < 2000000 && @shift_used+n+1 <= @shift_queue.size
+            @shift_queue[@shift_used] = n
+            @shift_used += 1
+            sj = 0
+            while sj < n
+              @shift_queue[@shift_used] = @lbuf[sj]
+              @shift_used += 1
+              sj += 1
           # low-LBD learned clauses and binaries/units are the sharing currency
           if @ring != nil && @share_publish && n <= @ring_maxlen && (n <= 2 || lbd <= @share_lbd)
             self.share_export(n, lbd)
@@ -5008,6 +5230,9 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
           rt = self.reuse_trail_target if @reuse_trail && @conflicts < @rephase_at
           rt = @nassump if @nassump > 0 && rt < @nassump
           self.backjump(rt)
+          if rt == 0 && @shift_used > 0 && self.check_shifted_clauses < 0
+            @formula_unsat = true
+            return -1
           if rt == 0 && @nassump == 0 && @proof_mode == WASSAT_PROOF_DRAT && @ring != nil && (ccall("__w_arr_load_acq", @ring, 0) > @read_ticket || (@unit_ring != nil && ccall("__w_arr_load_acq", @unit_ring, 0) > @unit_read))
             @import_pending = 0
             @unit_pending = 0
@@ -5280,6 +5505,9 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
     if @gid.size > 1
       z = ccall("w_value_free_w", @gid)
       @gid = i64[0]
+    if @suffix_map.size > 0
+      z = ccall("w_value_free_w", @suffix_map)
+      @suffix_map = i64[0]
     if @wpool.size > 1
       z = ccall("w_value_free_w", @wpool)
       @wpool = i64[1]
@@ -5409,6 +5637,12 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
     if @vivify_phase != nil
       z = ccall("w_value_free_w", @vivify_phase)
       @vivify_phase = nil
+    if @shift_queue != nil
+      z = ccall("w_value_free_w", @shift_queue)
+      z = ccall("w_value_free_w", @shift_step)
+      @shift_queue = nil
+      @shift_step = nil
+      @shift_used = 0
     if @inp_phase != nil
       z = ccall("w_value_free_w", @inp_phase)
       @inp_phase = nil
@@ -6403,6 +6637,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
   -> profile_counters(label)
     return 0 unless env("WASSAT_PROFILE") == "1"
     wassat_prof_note("[label].search conflicts=[@conflicts] decisions=[@decisions_made] propagated=[@pstate[4]] restarts=[@restart_count] reductions=[@reductions] learned_live=[@nlearned]")
+    wassat_prof_note("[label].shifted tried=[@shift_trials] added=[@shift_added]") if @shift_queue != nil
     wassat_prof_note("[label].reduce_schedule above_limit=[@rhist[70]] floor_adjustments=[@rhist[71]] added_headroom=[@rhist[72]] next_limit=[@reduce_limit]")
     phase_bytes = 3 * (@nvars + 1)
     phase_bytes += @nvars + 1 if @vivify_phase != nil
@@ -9329,8 +9564,8 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
     i += 1
   count
 
-# Remap learned binary clause indices in place after fixed-cap compaction.
--> wassat_bl_flush_learned(bd, blp, gid, nlits, start_ci) (i32[] i64[] i64[] i64 i64) i64
+# Remap learned binary clause indices in place after index recycling.
+-> wassat_bl_flush_learned(bd, blp, gid, nlits, start_ci, map_start) (i32[] i64[] i64[] i64 i64 i64) i64
   word_mask = 4294967295 ## i64
   li = 0 ## i64
   while li < nlits
@@ -9351,7 +9586,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
             blp[dst] = pay if dst != j
             dst += 1
           else
-            nci = gid[ci] ## i64
+            nci = gid[ci - map_start] ## i64
             if nci >= 0
               blp[dst] = (nci << 32) | (pay & word_mask)
               dst += 1
@@ -9362,8 +9597,9 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
 
 # O(nlearned) compaction when clauses 0...start_ci are alive, irredundant, and
 # already tightly packed in 0...start_wp. Handles both index-preserving
-# (remap == 0) and fixed-capacity index-recycling (remap == 1) reductions.
--> wassat_reduce_compact_from(cm, alive, ar, lbd, used, gid, rsn, state, ncl, nv, remap, start_ci, start_wp) (i32[] i8[] i32[] i32[] i32[] i64[] i32[] i64[] i64 i64 i64 i64 i64) i64
+# (remap == 0) and index-recycling (remap == 1) reductions.
+# Keys are relative to map_start, values are absolute clause indices.
+-> wassat_reduce_compact_from(cm, alive, ar, lbd, used, gid, rsn, state, ncl, nv, remap, start_ci, start_wp, map_start) (i32[] i8[] i32[] i32[] i32[] i64[] i32[] i64[] i64 i64 i64 i64 i64 i64) i64
   return wassat_reduce_compact(cm, alive, ar, lbd, used, gid, rsn, state, ncl, nv, remap) if start_ci <= 0 || start_ci > ncl
   if remap == 1
     copied = 0 ## i64
@@ -9376,7 +9612,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
         st = cm[2 * ci] ## i64
         n = cm[2 * ci + 1] ## i64
         nci = nn
-        gid[ci] = nn
+        gid[ci - map_start] = nn
         nn += 1
         if st != wp + 2
           copied += n + 2
@@ -9392,14 +9628,16 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
           alive[nci] = 1
           lbd[nci] = lbd[ci]
           used[nci] = used[ci]
-          wassat_hdr_put(ar, wp, nci, n)
+          # Growing solvers retain the saved search position in the length
+          # word, just as on the index-preserving compaction path.
+          wassat_hdr_put(ar, wp, nci, n) if map_start == 0
         elsif st != wp + 2
           cm[2 * ci] = wp + 2
         wp += n + 2
       else
         cm[2 * ci] = -1
         cm[2 * ci + 1] = 0
-        gid[ci] = -1
+        gid[ci - map_start] = -1
       ci += 1
     ci = nn
     while ci < ncl
@@ -9414,7 +9652,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
     while v <= nv
       r = rsn[v]
       if r >= start_ci
-        rsn[v] = gid[r]
+        rsn[v] = gid[r - map_start]
         mapped += 1
       elsif r >= 0
         mapped += 1

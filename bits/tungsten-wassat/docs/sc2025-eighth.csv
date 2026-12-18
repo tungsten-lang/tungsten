@@ -1,0 +1,4 @@
+instanceid,mode,settings,result,wall_s,evidence_sha256
+0ae917c2e0c1d39cbe411c29b2f5ff08,fast,serial7-wide,timeout,5000.009059,
+0ae917c2e0c1d39cbe411c29b2f5ff08,fast,long-serial-cdcl,timeout,5000.006095,
+0ae917c2e0c1d39cbe411c29b2f5ff08,drat,run-main.sh,timeout,5000.007802,

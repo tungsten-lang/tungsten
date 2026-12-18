@@ -36,6 +36,63 @@ FLAT_DUPLICATE_UNSAT = "p cnf 1 7\n1 0\n1 0\n1 0\n1 0\n1 0\n1 0\n-1 0\n"
   f = flat_units_formula(text)
   wassat_raw_artifact(f, f["nvars"])
 
+describe "Gate resolution" ->
+  it "skips unrelated binary clauses while scanning an intact gate" ->
+    f = flat_units_formula("p cnf 6 6\n-5 6 0\n4 1 -2 0\n-4 2 1 0\n4 -3 -1 0\n-4 -1 3 0\n5 -6 0\n")
+    p = WassatPreprocess.new(6,[],WASSAT_PROOF_NONE,f)
+    p.init_budget
+    p.intake_flat(f)
+    expect(p.resolve_gate_rows).to eq(1)
+
+  it "infers both polarities from equal mux arms and rejects duplicate resolvents" ->
+    ls = i32[12]
+    [4,1,-2,-4,2,1,4,-3,-1,-4,-1,3].each_with_index -> (x,i) ls[i] = x
+    off = i32[4]
+    4.times -> (i) off[i] = 3*i
+    rows = i32[96]
+    expect(wassat_resolve_triples(ls,off,0,4,rows)).to eq(6)
+    expect([rows[12],rows[13],rows[14]]).to eq([4,-3,-2])
+    expect([rows[15],rows[16],rows[17]]).to eq([-4,3,2])
+
+  it "ignores opposite heads and tautological tails" ->
+    ls = i32[9]
+    [4,1,-2,-4,-1,-3,4,-1,2].each_with_index -> (x,i) ls[i] = x
+    off = i32[3]
+    3.times -> (i) off[i] = 3*i
+    expect(wassat_resolve_triples(ls,off,0,3,i32[96])).to eq(3)
+
+describe "Packed search variables" ->
+  it "packs only live clauses and restores original names and polarities" ->
+    ls = i32[6]
+    [-8,5,2,1,-5,3].each_with_index -> (v,i) ls[i] = v
+    off = i32[3]
+    off[1] = 2
+    off[2] = 4
+    sizes = i32[3]
+    3.times -> (j) sizes[j] = 2
+    alive = i8[3]
+    alive[0] = 1
+    alive[2] = 1
+    gone = i8[9]
+    gone[1] = 1
+    art = { "fla": ls, "fcs": off, "fcl": sizes, "falive": alive, "fncl": 3, "gone": gone }
+    names = i32[9]
+    expect(wassat_pack_search(art,8,names)).to eq(3)
+    expect(art["gone"].size).to eq(0)
+    [-1,2,2,1,-2,3].each_with_index -> (v,i) expect(ls[i]).to eq(v)
+    model = wassat_unpack_search(names,[-1,2,3])
+    f = flat_units_formula("p cnf 8 2\n-8 5 0\n-5 3 0\n")
+    expect(wassat_model_satisfies?(f,model)).to eq(true)
+    expect(model[7]).to eq(-8)
+
+  it "retains a live empty clause even with no surviving names" ->
+    names = i32[5]
+    alive = i8[1]
+    alive[0] = 1
+    expect(wassat_pack_variables(i32[0],i32[1],i32[1],alive,1,i32[5],names)).to eq(0)
+    expect(alive[0]).to eq(1)
+    expect(wassat_unpack_search(names,[]).size).to eq(4)
+
 describe "Dense model proposals" ->
   it "keeps duplicate and late units across both polarities" ->
     f = flat_units_formula("p cnf 3 4\n-1 0\n2 -3 0\n-1 0\n3 0\n")

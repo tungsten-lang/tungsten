@@ -16,6 +16,13 @@ use ../lib/wassat
   wassat_parse_cnf_native("p cnf 8 [rows.size]\n" + rows.join(" 0\n") + " 0\n")
 
 describe "native gate-miter sweep" ->
+  it "evaluates every four-input combination and both halves of the word" ->
+    tables = [0, 1, 6, 9, 27030, 32768, 42429, 65535]
+    tables.each -> (t)
+      word = wassat_gm_four(t,43690,52428,61680,65280)
+      expect(word & 65535).to eq(t)
+      expect(word >> 16).to eq((t & 1) == 1 ? -1 : 0)
+
   it "proposes an internal pair across the comparator cones" ->
     f = gm_fixture(1)
     plan = wassat_gm_schedule(f)
@@ -28,5 +35,56 @@ describe "native gate-miter sweep" ->
 
   it "declines an agreement query, incomplete gate and shared-only cone" ->
     expect(wassat_gm_schedule(gm_fixture(-1))).to eq(nil)
+    expect(wassat_gm_schedule(gm_fixture(-1), true)).to eq(nil)
     expect(wassat_gm_schedule(gm_fixture(1, false))).to eq(nil)
     expect(wassat_gm_schedule(gm_fixture(1, true, true))).to eq(nil)
+
+  it "checks the shared two-pin function before its three-pin consumers" ->
+    f = gm_fixture(1)
+    plan = wassat_gm_schedule(f, true)
+    expect(plan["ranked"]).to eq(true)
+    expect(plan["pairs"]).to eq([4,5,2,3])
+    r = wassat_gm_solve(f, plan, WASSAT_PROOF_DRAT, nil, true)
+    expect(r["status"]).to eq(-1)
+
+  it "leaves a model intact when a speculative match has the wrong polarity" ->
+    f = gm_fixture(-1)
+    plan = { "assertion": -1, "ranked": true, "pairs": [4,-5,2,-3] }
+    r = wassat_gm_solve(f, plan, WASSAT_PROOF_NONE, nil, true)
+    expect(r["status"]).to eq(1)
+    expect(wassat_model_satisfies?(f, r["model"])).to eq(true)
+
+  it "only closes a cut at free inputs after their equivalence is established" ->
+    f = gm_fixture(1)
+    first = i64[9]
+    first[2] = 5
+    first[3] = 8
+    ids = i64[9]
+    matched = i64[9]
+    work = i64[3]
+    expect(wassat_gm_local(f,first,ids,matched,2,3,5,WASSAT_PROOF_DRAT,work)).to eq(nil)
+    matched[4] = 5
+    matched[5] = 4
+    proof = wassat_gm_local(f,first,ids,matched,2,3,5,WASSAT_PROOF_DRAT,work)
+    expect(proof.empty?).to eq(false)
+    expect(wassat_gm_local(f,first,ids,matched,2,-3,5,WASSAT_PROOF_NONE,work)).to eq(nil)
+    expect(work[2]).to eq(1)
+    expect(ids[4]).to eq(0)
+
+  it "expands both definitions across a matched frontier and clears local ids" ->
+    f = gm_fixture(1)
+    inputs = wassat_gm_schedule(f,true)["inputs"]
+    first = i64[9]
+    first[2] = 5
+    first[3] = 8
+    first[4] = 11
+    first[5] = 14
+    ids = i64[9]
+    matched = i64[9]
+    matched[4] = 5
+    matched[5] = 4
+    work = i64[3]
+    proof = wassat_gm_local(f,first,ids,matched,2,3,0,WASSAT_PROOF_DRAT,work,inputs)
+    expect(proof == nil).to eq(false)
+    expect(wassat_gm_local(f,first,ids,matched,2,-3,0,WASSAT_PROOF_NONE,work,inputs)).to eq(nil)
+    9.times -> (i) expect(ids[i]).to eq(0)

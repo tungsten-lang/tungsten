@@ -752,8 +752,20 @@ use separate proof generators.
 
 The SC2025 reports distinguish checked models and proofs from decisions
 supported by published results. See the [initial measurements](docs/sc2025-coverage.md),
-[longer follow-up](docs/sc2025-long.md), [third pass](docs/sc2025-third.md)
-and [fourth pass](docs/sc2025-fourth.md).
+[longer follow-up](docs/sc2025-long.md), [third pass](docs/sc2025-third.md),
+[fourth pass](docs/sc2025-fourth.md), [fifth pass](docs/sc2025-fifth.md)
+and [sixth pass](docs/sc2025-sixth.md).
+The fifth pass also [checked the four earlier UNSAT reports](docs/sc2025-fifth.md#four-earlier-unsat-results-checked).
+The [sequential results](docs/sc2025-seventh.md) cover 399 inputs
+across builds and retries, including one with the optional affine
+comparison driver. Run `python3 benchmarks/sc2025_coverage.py` from this
+directory to check the ledgers and list the remaining inputs. Use
+`--csv` for one row per formula.
+
+For dense clause products, `wassat certify input.cnf --bva-drat proof.drat`
+records the fresh variables introduced by bounded variable addition and
+appends the reduced search's proof. The resulting DRAT refers to the
+original input.
 
 For acyclic circuits, `WASSAT_TABLE_CIRCUIT_MS` gives fast mode a time
 budget in milliseconds to reconstruct gates from clauses with the output

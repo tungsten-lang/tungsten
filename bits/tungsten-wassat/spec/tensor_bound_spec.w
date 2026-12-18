@@ -50,6 +50,37 @@ describe "Binary tensor flattening bounds" ->
   it "does not rule out a sum of three basis products" ->
     expect(tensor_bound_trial(tensor_bound_fixture(false),i64[6])).to eq(false)
 
+  it "reads compact offsets and checks the last clause length" ->
+    rows = tensor_bound_fixture(true)
+    lits = i32[4*rows.size]; offs = i32[rows.size+1]
+    i = 0; k = 0
+    rows.each -> (row)
+      row.each -> (x)
+        lits[k] = x
+        k += 1
+      i += 1
+      offs[i] = k
+    meta = i64[6]
+    expect(wassat_tensor_refute(lits,offs,i32[0],72,i,meta)).to eq(true)
+    expect(meta[4]).to eq(4)
+    offs[i] -= 1
+    expect(wassat_tensor_refute(lits,offs,i32[0],72,i,i64[6])).to eq(false)
+    expect(wassat_tensor_refute(lits,i32[i],i32[0],72,i,i64[6])).to eq(false)
+
+  it "allows a wide row axis without shifting past the column word" ->
+    bits = i8[244]; labels = i32[732]; dims = i64[3]
+    factors = i32[2196]
+    244.times -> (i)
+      bits[i] = 1 if i / 4 == i%4
+      3.times -> (k)
+        factors[9*i+k] = i / 4+1
+        factors[9*i+3+k] = 62
+        factors[9*i+6+k] = i%4+63
+    expect(wassat_tensor_axes(factors,3,244,labels,dims)).to eq(true)
+    expect(dims[0]).to eq(61)
+    expect(wassat_tensor_flat_rank(bits,labels,dims,0)).to eq(0)
+    expect(wassat_tensor_flat_rank(bits,labels,dims,2)).to eq(4)
+
   it "requires both product implications and all four XOR rows" ->
     rows = tensor_bound_fixture(true)
     rows[2] = rows[1]

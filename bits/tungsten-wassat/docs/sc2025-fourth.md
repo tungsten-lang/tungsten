@@ -7,6 +7,7 @@ A separate checker verified each new SAT model against every original
 clause. The 10 new UNSAT decisions agree with published verdicts.
 They have no fresh proofs.
 The [ledger](sc2025-fourth.csv) lists all 84 IDs.
+The [fifth pass](sc2025-fifth.md) follows the 72 that remained open.
 
 The slowest selected run took 498.48 seconds on `bp4_CB_LP_FPBLE.normalised`.
 Each selected run used a single CPU thread and stayed within the

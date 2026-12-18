@@ -3,9 +3,9 @@ use spec
 use ../lib/solver
 
 + GrowingRecycleFixture < Wassat
-  ro :ncl, :ccap, :rhist, :vivify_cursor, :subsume_cursor
+  ro :ncl, :ccap, :rhist, :vivify_cursor, :subsume_cursor, :reason, :dlevel
 
-  -> scatter(count, enabled, sentinel = false)
+  -> scatter(count, enabled, sentinel = false, prefix = 0)
     @recycle_growing = enabled
     oldcm = @cmeta; oldal = @alive; oldlb = @clbd; oldcu = @cused
     oldn = @ncl
@@ -15,6 +15,7 @@ use ../lib/solver
     ci = 0
     while ci < oldn
       dst = ci == oldn-1 ? count-1 : ci * (count / oldn)
+      dst = ci if ci < prefix
       @cmeta[2*dst] = oldcm[2*ci]; @cmeta[2*dst+1] = oldcm[2*ci+1]
       @alive[dst] = oldal[ci]; @clbd[dst] = oldlb[ci]; @cused[dst] = oldcu[ci]
       wassat_hdr_put(@arena, oldcm[2*ci]-2, dst, oldcm[2*ci+1])
@@ -33,6 +34,37 @@ use ../lib/solver
     self.rebuild_binaries
     self.rebuild_watches
 
+  -> sparse_suffix(enabled)
+    self.enable_kissat_search
+    @recycle_suffix = enabled
+    @learned_window = 1000
+    @learned_keep_size = 3
+    @conflicts = 2000
+    @clbd[2] = 2
+    @clbd[3] = 4
+    self.refresh_irred_prefix
+    self.scatter(65538, true, false, 2)
+    @gid = i64[0]
+    @subsume_cursor = 3
+    self.start_trail
+
+  -> start_trail
+    @trail_lim[0] = @tsize
+    @dlevel = 1
+    self.enqueue(1, -1)
+    self.propagate
+
+  -> sparse_long_clause
+    self.enable_kissat_search
+    @recycle_suffix = true
+    @clbd[1] = 2
+    self.refresh_irred_prefix
+    self.scatter(65537, true, true, 1)
+    @arena[@cmeta[2 * 65536] - 1] = 2147483648 | (7 << 15) | 9
+
+  -> position_word(ci)
+    @arena[@cmeta[2 * ci] - 1] & 4294967295
+
   -> append_duplicates(n)
     c = [3, 4]
     i = 0
@@ -47,6 +79,42 @@ use ../lib/solver
   s
 
 describe "Growing clause table recycling" ->
+  it "remaps learned reasons above root and keeps their watches after a backjump" ->
+    clauses = [[5, 6], [-1, 2], [-2, 3], [-1, -2, -3, 4]]
+    s = GrowingRecycleFixture.new(6, clauses, WASSAT_PROOF_NONE, 0)
+    expect(s.sparse_suffix(true)).to eq(-1)
+    expect(s.reason[4]).to eq(65537)
+    s.reduce_db
+    expect(s.dlevel).to eq(1)
+    expect(s.ncl).to eq(4)
+    expect(s.rhist[76]).to eq(65534)
+    expect(s.vivify_cursor).to eq(1)
+    expect(s.subsume_cursor).to eq(2)
+    expect(s.reason[2]).to eq(1)
+    expect(s.reason[3]).to eq(2)
+    expect(s.reason[4]).to eq(3)
+    s.backjump(0)
+    expect(s.start_trail).to eq(-1)
+    expect(s.reason[3]).to eq(2)
+    expect(s.reason[4]).to eq(3)
+    s.backjump(0)
+    expect(s.solve_assuming([1, -4])["status"]).to eq(-1)
+    expect(s.solve_assuming([1, 4])["status"]).to eq(1)
+
+  it "retains indices on a non-root trail when suffix recycling is disabled" ->
+    s = GrowingRecycleFixture.new(6, [[5, 6], [-1, 2], [-2, 3], [-1, -2, -3, 4]], WASSAT_PROOF_NONE, 0)
+    expect(s.sparse_suffix(false)).to eq(-1)
+    s.reduce_db
+    expect(s.ncl).to eq(65538)
+    expect(s.reason[4]).to eq(65537)
+
+  it "preserves the saved long-clause scan position without a full ID map" ->
+    s = GrowingRecycleFixture.new(9, [[1, 2], [1, 2, 3, 4, 5, 6, 7, 8, 9]], WASSAT_PROOF_NONE, 0)
+    s.sparse_long_clause
+    s.reduce_db
+    expect(s.ncl).to eq(2)
+    expect(s.position_word(1)).to eq(2147483648 | (7 << 15) | 9)
+
   it "reclaims dead slots and preserves root reasons and future queries" ->
     s = growing_recycle_fixture(65536, true)
     s.reduce_db

@@ -232,7 +232,7 @@ use layered_ring
     cell += 1
   true
 
--> wassat_layer_build(n, axes, codes, l, r, up, down, col, sizes, rows, ring) (i64 i32[] i32[] i32[] i32[] i32[] i32[] i32[] i32[] i32[] bool) bool
+-> wassat_layer_build(n, axes, codes, l, r, up, down, col, sizes, rows, ring, high = -1, vertical = -1) (i64 i32[] i32[] i32[] i32[] i32[] i32[] i32[] i32[] i32[] bool i64 i64) bool
   width = (n+1) / 2*n ## i64
   headers = sizes.size-1 ## i64
   j = 0 ## i64
@@ -268,6 +268,7 @@ use layered_ring
       # A pair already used lower down repeats the same triple.
       a = top / n ## i64
       b = top%n ## i64
+      next if high >= 0 && (value != vertical || a > high+1 || b > (a > high ? a : high)+1)
       d = 0 ## i64
       while 2*d < n-1
         x = axes[d*n+i] ## i64
@@ -337,7 +338,7 @@ use layered_ring
 
 # m holds the deadline, visited nodes, current node limit, stop flag
 # for this placement, number of attempts and the selected apex pair.
--> wassat_layer_design(n, axes, grid, m, ring) (i64 i32[] i32[] i64[] bool) bool
+-> wassat_layer_design(n, axes, grid, m, ring, split = false, vertical = -1) (i64 i32[] i32[] i64[] bool bool i64) bool
   headers = n*n+n*(n+1)*(n+2) / 6 ## i64
   # One node per header, plus n incident options for every cell and
   # n options for every cell occurrence over all layers.
@@ -354,16 +355,36 @@ use layered_ring
   pairs = i32[n*n]
   rng = i64[1]
   rng[0] = 1
-  while m[4] < 20000 && clock_ms() < m[0]
+  # Off-center entries permute independently on the two five-cell
+  # axes, the two three-cell axes and the interior of the base row.
+  stride = 24*24*24*2*2 ## i64
+  used = i32[headers+1]
+  high = -1 ## i64
+  index = 0 ## i64
+  while (split || m[4] < 20000) && clock_ms() < m[0]
+    if vertical >= 0
+      return false unless wassat_ring_center_axes(n,axes,index / stride,index%stride,vertical)
+      if index%stride == 0
+        high = wassat_ring_center_prefix(n,axes,codes,used,vertical)
+        if high < 0
+          index += stride
+          next
+      index += 1
+      # These pairs are interchangeable under reflection.
+      next if axes[1] > axes[n-2] || axes[2] > axes[n-3]
+    elsif split
+      return false unless wassat_ring_split_axes(n,axes,m[4])
+    elsif ring
+      return false unless wassat_ring_axes(n,axes,m[4])
     m[4] += 1
-    return false if ring && !wassat_ring_axes(n,axes,m[4]-1)
-    if wassat_layer_axes(n,axes,pairs,rng,ring) && wassat_layer_build(n,axes,codes,l,r,up,down,col,sizes,rows,ring)
+    if wassat_layer_axes(n,axes,pairs,rng,ring) && wassat_layer_build(n,axes,codes,l,r,up,down,col,sizes,rows,ring,high,vertical)
       m[2] = m[1]+8192
       m[3] = 0
       if wassat_layer_search(l,r,up,down,col,sizes,rows,grid,n,m)
         if ring
           axes[(n*n) / 2] = m[5] / n
           axes[axes.size / 2+(n*n) / 2] = m[5]%n
+        next if split && vertical < 0 && !wassat_ring_first_use(n,axes,grid)
         wassat_layer_orient(n,axes,grid)
         return true
   false
@@ -395,13 +416,13 @@ use layered_ring
   return nil unless wassat_layer_layout(n,triples,degree,layout)
   wassat_layer_complete(formula,deadline,n,layout,pins,false)
 
--> wassat_layer_complete(formula, deadline, n, layout, pins, ring)
+-> wassat_layer_complete(formula, deadline, n, layout, pins, ring, split = false, vertical = -1)
   nv = formula["nvars"]
   axes = i32[n*(n+1)]
   grid = i32[n*n]
   m = i64[6]
   m[0] = deadline
-  return nil unless wassat_layer_design(n,axes,grid,m,ring)
+  return nil unless wassat_layer_design(n,axes,grid,m,ring,split,vertical)
   values = i8[nv+1]
   i = 0
   while i < layout.size
@@ -416,3 +437,31 @@ use layered_ring
   model = wassat_residual_model(formula,values,deadline)
   return nil if model == nil
   {"lane": "layered_triples", "model": model, "meta": [n,m[4],m[1]]}
+
+# A fixed center changes the base axes. With a free center try
+# ordered axes, propagating them before searching the interior.
+-> wassat_split_ring(formula, deadline)
+  nc = formula["flat_ncl"]; nv = formula["nvars"]
+  return nil if nc < 100 || nv < 32 || nv > 1000000 || nc > 8000000 || formula["flat_lits_bits"] == 32
+  n = 7
+  width = n*(n+1) / 2
+  layout = i32[2*width+n*n]
+  pins = i32[(layout.size+1)*(n-1)]
+  ls = formula["flat_lits"]; cs = formula["flat_offs"]; cl = formula["flat_lens"]
+  return nil unless wassat_ring_gates(ls,cs,cl,nc,n,layout,pins)
+  if layout[2*width+(n*n) / 2] == 0
+    return wassat_layer_complete(formula,deadline,n,layout,pins,true,true,0)
+  values = i8[nv+1]
+  i = 0
+  while i < 2*n
+    id = layout[i < n ? i : width+i-n]
+    if id != 0
+      k = 0
+      while k < n-1
+        values[pins[id*(n-1)+k]] = k < i%n ? 1 : -1
+        k += 1
+    i += 1
+  if wassat_residual_reduce(ls,cs,cl,i32[0],i32[0],nc,values,i32[nc],deadline) >= 0
+    ordered = wassat_layer_complete(formula,deadline,n,layout,pins,true,true)
+    return ordered if ordered != nil
+  wassat_layer_complete(formula,deadline,n,layout,pins,true,true,2)

@@ -243,6 +243,7 @@ WASSAT_PRE_AND2_MAX_CLAUSES = 2000000
     # them once per preprocessor rather than once per pivot in run_bve's hot
     # loop.  -1 means the automatic per-pass margin remains in force.
     @bve_margin_override = wassat_bve_margin_override(-1)
+    @bve_ramp = @proof_mode == WASSAT_PROOF_NONE && @bve_margin_override > 0 && env("WASSAT_BVE_RAMP") == "1"
     @bve_occ_cap = wassat_bve_occ_cap_override(WASSAT_PRE_OCC_PRODUCT_CAP)
     @bve_out_cap = wassat_bve_outcap_override(WASSAT_PRE_BVE_OUT_CAPACITY)
 
@@ -369,6 +370,8 @@ WASSAT_PRE_AND2_MAX_CLAUSES = 2000000
       while k < ncl
         @lits.push(nil)
         k += 1
+    if @force_full && @proof_mode == WASSAT_PROOF_NONE && env("WASSAT_GATE_RESOLVE") == "1"
+      self.resolve_gate_rows
     # fire input units / empty clauses exactly like intake()
     ci = 0
     while ci < @ncl && @status == 0
@@ -392,6 +395,33 @@ WASSAT_PRE_AND2_MAX_CLAUSES = 2000000
       confl = self.propagate_root
       self.refute(confl) if confl >= 0
     0
+
+  # Saturate small contiguous groups sharing a head before root propagation.
+  # A multiplexer encoded by four triples, for instance, is missing the two
+  # implications from agreeing arms. No gate recognition is needed for
+  # soundness. Every new triple is a resolvent of two existing triples.
+  -> resolve_gate_rows
+    rows = i32[96]
+    original = @ncl
+    limit = original + original / 5
+    i = 0
+    while i < original && @ncl < limit
+      break if (i & 16383) == 0 && self.cancelled
+      last = i+1
+      if @fcl[i] == 3
+        h = @fla[@fcs[i]].abs
+        while last < original && @fcl[last] == 3 && @fla[@fcs[last]].abs == h && last-i < 16
+          last += 1
+      if last-i >= 2
+        count = wassat_resolve_triples(@fla,@fcs,i,last,rows)
+        j = last-i
+        while j < count && @ncl < limit
+          self.store_from_buf(rows,3*j,3)
+          j += 1
+      i = last
+    z = ccall("w_value_free_w",rows)
+    wassat_prof_note("gate_resolve added=[@ncl-original]")
+    @ncl-original
 
   -> run_light_flat(parse, rewrite_counter = false)
     @flat_consumer = true
@@ -2373,7 +2403,7 @@ WASSAT_PRE_AND2_MAX_CLAUSES = 2000000
     cnt = @sort_cnt ## i64[]
     vars = @sort_vars ## i32[]
     total = wassat_pre_sort_bve_vars(@passign, @gone, @frozen, @bve_dirty,
-                                     @ocount, cnt, vars, @nvars)
+                                     @ocount, cnt, vars, @nvars, @bve_ramp)
     progress = false
     i = 0
     while i < total && @status == 0 && self.within_budget
@@ -2440,7 +2470,12 @@ WASSAT_PRE_AND2_MAX_CLAUSES = 2000000
       @bve_margin = wassat_pre_big_margin
     passes = 0
     progress = true
+    limit = @bve_margin_override
     while progress && @status == 0 && self.within_budget && passes < WASSAT_PRE_MAX_PASSES
+      # Let the cheap eliminations simplify the expensive ones before
+      # allowing growth. Each higher margin reopens skipped pivots in
+      # run_bve, even if the previous round made little progress.
+      @bve_margin_override = limit * passes / 3 if @bve_ramp
       before = @clauses_subsumed + @clauses_strengthened + @vars_eliminated
       tp = wassat_prof_clock
       z = self.run_subsumption
@@ -2457,7 +2492,9 @@ WASSAT_PRE_AND2_MAX_CLAUSES = 2000000
       # rounds (the pass-2 rescan cost ~270ms on bmc to find crumbs).
       progress = true if passes < 4 && @ncl <= 20000
       progress = false if passes >= 1 && @ncl_in > 20000
+      progress = passes < 3 if @bve_ramp
       passes += 1
+    @bve_margin_override = limit
     0
 
   -> run
@@ -2682,6 +2719,48 @@ WASSAT_PRE_AND2_MAX_CLAUSES = 2000000
       1024, WASSAT_PRE_BVE_OUT_CAPACITY
     )
   v
+
+# (h | a | x) and (h | b | !x) imply (h | a | b).
+# Keep the head fixed and try each choice of pivot in the two tails.
+-> wassat_resolve_triples(lits,offs,first,last,rows) (i32[] i32[] i64 i64 i32[]) i64
+  count = last-first
+  i = 0
+  while i < count
+    p = offs[first+i] ## i64
+    rows[3*i] = lits[p]
+    rows[3*i+1] = lits[p+1]
+    rows[3*i+2] = lits[p+2]
+    i += 1
+  i = 1
+  while i < count
+    h = rows[3*i] ## i64
+    j = 0
+    while j < i
+      if rows[3*j] == h
+        k = 0
+        while k < 4
+          x = rows[3*i+1+(k & 1)]
+          if x == 0-rows[3*j+1+(k >> 1)]
+            a = rows[3*i+2-(k & 1)]
+            b = rows[3*j+2-(k >> 1)]
+            if a.abs != b.abs && h.abs != a.abs && h.abs != b.abs
+              t = 0
+              while t < count
+                if rows[3*t] == h
+                  l = rows[3*t+1]
+                  r = rows[3*t+2]
+                  break if (l == a && r == b) || (l == b && r == a)
+                t += 1
+              if t == count
+                return count if 3*count+2 >= rows.size
+                rows[3*count] = h
+                rows[3*count+1] = a
+                rows[3*count+2] = b
+                count += 1
+          k += 1
+      j += 1
+    i += 1
+  count
 
 # Cap on hyper-binary clauses derived per non-failing probe. 0 disables.
 -> wassat_pre_hbr_cap
@@ -4046,6 +4125,55 @@ WASSAT_PRE_AND2_MAX_CLAUSES = 2000000
       raise "assumption names [kind] variable [v]; freeze it before preprocessing"
   0
 
+# Pack the final, privately owned flat database in order of first use.
+# The solver then allocates its watch directories and variable tables for
+# live names only. The reconstruction stack still uses the original names.
+-> wassat_pack_variables(lits,offs,lens,live,nc,ids,names) (i32[] i32[] i32[] i8[] i64 i32[] i32[]) i64
+  count = 0
+  i = 0
+  while i < nc
+    if live[i] == 1
+      at = offs[i] ## i64
+      last = at+lens[i]
+      while at < last
+        x = lits[at] ## i64
+        v = x.abs ## i64
+        k = ids[v] ## i64
+        if k == 0
+          count += 1
+          k = count
+          ids[v] = k
+          names[k] = v
+        lits[at] = x > 0 ? k : 0-k
+        at += 1
+    i += 1
+  count
+
+-> wassat_pack_search(art,nvars,names)
+  ids = i32[nvars+1]
+  size = wassat_pack_variables(art["fla"],art["fcs"],art["fcl"],art["falive"],art["fncl"],ids,names)
+  z = ccall("w_value_free_w",ids)
+  # retire_gone_vars would otherwise apply the old elimination mask to
+  # live variables with different names.
+  art["gone"] = i8[0]
+  art["gone_bits"] = 8
+  art["nvars"] = size
+  size
+
+-> wassat_unpack_search(names,model)
+  restored = i64[names.size-1]
+  j = 0
+  while j < restored.size
+    restored[j] = j+1
+    j += 1
+  j = 0
+  while j < model.size
+    x = model[j]
+    v = names[x.abs]
+    restored[v-1] = x > 0 ? v : 0-v
+    j += 1
+  restored
+
 # Reconstruct a model of the ORIGINAL formula from a model of the reduced
 # one. `model` is the solver's canonical array (index v-1 holds +-v); the
 # stack is walked backwards, with every BVE pivot first defaulted to false
@@ -4544,7 +4672,17 @@ WASSAT_PRE_AND2_MAX_CLAUSES = 2000000
     v += 1
   total
 
--> wassat_pre_sort_bve_vars(passign, gone, frozen, bve_dirty, ocount, cnt, out, nv) (i8[] i8[] i8[] i8[] i32[] i64[] i32[] i64) i64
+# The cross product bounds the number of resolvents. Subtract the two
+# occurrence counts to rank by net growth. Shift by two to put pure
+# variables first and one-sided definitions immediately after them.
+-> wassat_pre_bve_bucket(pos, neg, growth) (i64 i64 bool) i64
+  cost = pos + neg
+  if growth
+    return 0 if pos == 0 || neg == 0
+    cost = (pos-1)*(neg-1) + 1
+  cost < 16383 ? cost : 16383
+
+-> wassat_pre_sort_bve_vars(passign, gone, frozen, bve_dirty, ocount, cnt, out, nv, growth) (i8[] i8[] i8[] i8[] i32[] i64[] i32[] i64 bool) i64
   k = 0
   while k <= 16384
     cnt[k] = 0
@@ -4552,8 +4690,7 @@ WASSAT_PRE_AND2_MAX_CLAUSES = 2000000
   v = 1
   while v <= nv
     if passign[v] == 0 && gone[v] == 0 && frozen[v] == 0 && bve_dirty[v] == 1
-      c = ocount[2 * v] + ocount[2 * v + 1]
-      b = c < 16383 ? c : 16383
+      b = wassat_pre_bve_bucket(ocount[2 * v], ocount[2 * v + 1], growth)
       cnt[b + 1] = cnt[b + 1] + 1
     v += 1
   k = 0
@@ -4564,8 +4701,7 @@ WASSAT_PRE_AND2_MAX_CLAUSES = 2000000
   v = 1
   while v <= nv
     if passign[v] == 0 && gone[v] == 0 && frozen[v] == 0 && bve_dirty[v] == 1
-      c = ocount[2 * v] + ocount[2 * v + 1]
-      b = c < 16383 ? c : 16383
+      b = wassat_pre_bve_bucket(ocount[2 * v], ocount[2 * v + 1], growth)
       pos = cnt[b]
       out[pos] = v
       cnt[b] = pos + 1

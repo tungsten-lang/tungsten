@@ -42,6 +42,13 @@ describe "Long search admission" ->
     expect(wassat_long_elimination?(15000000, 50000000, 125000000)).to eq(false)
     expect(wassat_long_elimination?(10000, 35000, 88000)).to eq(false)
 
+  it "admits sparse circuits on either side of the compact clause threshold" ->
+    fits = System.physical_memory_bytes >= 34359738368
+    expect(wassat_long_elimination?(1500000, 4000000, 11000000)).to eq(fits)
+    expect(wassat_long_elimination?(3200000, 8000000, 19000000)).to eq(fits)
+    expect(wassat_long_elimination?(3200001, 8000000, 19000000)).to eq(false)
+    expect(wassat_long_elimination?(1500000, 4000000, 12000001)).to eq(false)
+
   it "returns a checkable model from two workers sharing one rendering" ->
     f = wassat_parse_cnf_native("p cnf 3 3\n1 2 0\n-1 3 0\n-2 -3 0\n")
     result = long_pair_fixture(f)

@@ -21,9 +21,10 @@
 # a match only loses reduction.
 #
 # The lane reads clauses of two or three literals over distinct variables;
-# every other clause passes through untouched. Fast mode only: the rewritten
-# formula carries no proof steps, and the caller replays a model against the
-# input clauses.
+# every other clause passes through untouched. Fast mode replays a model on
+# the input. The DRAT recipe records all extension steps in creation order.
+use projected_drat
+use preprocess
 
 # A backstop only: the tick allowance bounds the work, and a wall limit near
 # the usual cost (0.5 s) made the lane miss on a busy machine.
@@ -551,7 +552,7 @@ WASSAT_BVA_SOLVE_PROPS = 5000000
       j = 0
       while j < n
         q = cl[3 * i + j] ## i64
-        out[p] = (q & 1) == 0 ? q >> 1 : 0 - (q >> 1)
+        out[p] = wassat_bva_literal(q)
         p += 1
         j += 1
       c2 += 1
@@ -560,13 +561,34 @@ WASSAT_BVA_SOLVE_PROPS = 5000000
   meta[1] = p
   c2
 
+-> wassat_bva_literal(q) (i64) i64
+  (q & 1) == 0 ? q >> 1 : 0 - (q >> 1)
+
+# The pool is append-only. A later step can consume earlier extension
+# clauses, so replay even the rows that are dead at the end. Each new pivot
+# was appended last. Put it first in DRAT. The -x rows are vacuous RAT,
+# then every resolvent of an x row with a -x row is a product clause that
+# is already present. Keeping the old products preserves all later RUP steps.
+-> wassat_bva_extensions(writer, cl, clen, first, last)
+  i = first
+  while i < last
+    p = 3*i
+    a = wassat_bva_literal(cl[p])
+    b = wassat_bva_literal(cl[p+1])
+    if clen[i] == 2
+      writer.clause(b,a)
+    else
+      writer.clause(wassat_bva_literal(cl[p+2]),a,b)
+    i += 1
+  0
+
 # Returns nil when the lane declines the shape, else { "formula", "work" (st) }
 # where "formula" (more variables, fewer clauses) is nil when the product
 # structure found is too small to matter.
 # min_ratio: the result is kept only when it has at most 1/min_ratio of the
 # input's clauses. min_small: fewest binary and ternary clauses worth reading.
 # min_density: fewest such clauses per variable.
--> wassat_bva_lift(formula, deadline = 0, min_ratio = WASSAT_BVA_MIN_RATIO, min_small = WASSAT_BVA_MIN_SMALL, min_density = WASSAT_BVA_MIN_DENSITY)
+-> wassat_bva_lift(formula, deadline = 0, min_ratio = WASSAT_BVA_MIN_RATIO, min_small = WASSAT_BVA_MIN_SMALL, min_density = WASSAT_BVA_MIN_DENSITY, writer = nil)
   return nil unless formula.has_key?("flat_ncl")
   nv = formula["nvars"]
   nc = formula["flat_ncl"]
@@ -636,6 +658,7 @@ WASSAT_BVA_SOLVE_PROPS = 5000000
     return { "formula": nil, "work": st }
   # Count literals, then fill: untouched clauses first, then the pool.
   np = st[1]
+  wassat_bva_extensions(writer, cl, clen, nsmall, np) if writer != nil
   outl = kept_lits + wassat_bva_alive_lits(clen, alive, np)
   out = i64[outl + 1]
   off2 = i64[outc + 1]
@@ -652,3 +675,27 @@ WASSAT_BVA_SOLVE_PROPS = 5000000
     "flat_lits": out, "flat_offs": off2, "flat_lens": len2,
     "flat_ncl": c2, "flat_nlits": p }
   { "formula": lifted, "work": st }
+
+# Certification is explicitly requested, so accept a smaller reduction
+# than the automatic fast lane. The reduced search uses the very same
+# variable numbers and can append its proof directly to the RAT prefix.
+-> wassat_bva_drat(formula, path, deadline)
+  writer = WassatProjectedDRAT.new(path,nil,3)
+  reduced = wassat_bva_lift(formula,deadline,2,8,2,writer)
+  return false if reduced == nil || reduced["formula"] == nil || clock_ms() >= deadline
+  writer.flush
+  core = reduced["formula"]
+  nv = core["nvars"]
+  solver = Wassat.from_flat(nv,wassat_raw_artifact(core,nv),0,WASSAT_PROOF_DRAT)
+  solver.disable_walk
+  solver.disable_inprocess
+  solver.set_prop_stop(WASSAT_BVA_SOLVE_PROPS)
+  solver.stream_proofs(nil,path)
+  begin
+    answer = solver.solve_budget(WASSAT_BVA_SOLVE_CONFLICTS)
+    return false unless answer["status"] == -1
+    solver.flush_proof_sinks
+    true
+  ensure
+    solver.close_proof_sinks
+    solver.release_arenas

@@ -272,7 +272,10 @@ struct Checker {
         if (row.empty() || largest == original || abs(row[0]) != largest) return false;
         int pivot = row[0];
         const auto& opposite = recent[pivot > 0];
-        if (opposite.size() > 128) return false;
+        // A factored clause product can have thousands of rows on one
+        // side of a fresh pivot. Bound work per addition, and check every
+        // resolvent even when the opposite side spans the whole product.
+        if (opposite.size() > 4096) return false;
         for (const auto& prev : opposite) {
             Row resolvent(row.begin()+1, row.end());
             for (int x : prev) if (x != -pivot) resolvent.push_back(x);

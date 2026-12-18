@@ -1,0 +1,233 @@
+# Conflict-constrained covering where a selection can open more rows.
+# A witness x can require a guard y via (-x y). Each guard in turn
+# requires at least one witness via (-y x1 ... xk). Multiple guards
+# may share a witness. We can refute this relaxation by exhausting
+# the disjoint alternatives for the first witness of an open row.
+use solver
+use block_csp
+
+# Index one implication per guard. Accept an empty support (-y).
+# Other clauses may be discarded, never assumed.
+-> wassat_obligation_rows(lits, offs, lens, nc, n, words, rows, covers) (i64[] i64[] i64[] i64 i64 i64 i64[] i64[]) bool
+  seen = i8[n]
+  count = 0 ## i64
+  ci = 0 ## i64
+  while ci < nc
+    at = offs[ci] ## i64
+    end_at = at+lens[ci] ## i64
+    guard = -1 ## i64
+    j = at ## i64
+    while j < end_at
+      v = lits[j] ## i64
+      if v < -n && v >= -2*n && guard == -1
+        guard = -v-n-1
+      elsif v <= 0 || v > n
+        break
+      j += 1
+    if j == end_at && guard >= 0 && seen[guard] == 0
+      seen[guard] = 1
+      count += 1
+      j = at
+      while j < end_at
+        x = lits[j]-1 ## i64
+        if x >= 0
+          rows[guard*words+x / 64] |= 1 << (x%64)
+          covers[x*words+guard / 64] |= 1 << (guard%64)
+        j += 1
+    ci += 1
+  count == n
+
+# Each witness has a paired guard. Check their mutual exclusion before
+# using (-x y) to exclude the witness paired with y. A positive clause
+# (x y) also opens y's row at the root, with x as an extra alternative.
+# Adding that alternative everywhere only weakens the guarded row.
+-> wassat_obligation_edges(lits, offs, lens, nc, n, words, rows, covers, requires, excludes, fixed, need) (i64[] i64[] i64[] i64 i64 i64 i64[] i64[] i64[] i64[] i8[] i64[]) bool
+  paired = i8[n]
+  ci = 0 ## i64
+  while ci < nc
+    if lens[ci] == 1
+      p = lits[offs[ci]] ## i64
+      if p > 0 && p <= n
+        fixed[p-1] = 1
+      elsif p > n && p <= 2*n
+        y = p-n-1 ## i64
+        need[y / 64] |= 1 << (y%64)
+    elsif lens[ci] == 2
+      a = lits[offs[ci]] ## i64
+      b = lits[offs[ci]+1] ## i64
+      if a.abs > b.abs
+        t = a ## i64
+        a = b
+        b = t
+      x = a.abs-1 ## i64
+      y = b.abs-n-1 ## i64
+      if a < 0 && b < 0 && y < 0
+        z = b.abs-1 ## i64
+        excludes[x*words+z / 64] |= 1 << (z%64)
+        excludes[z*words+x / 64] |= 1 << (x%64)
+      elsif x < n && y >= 0 && y < n
+        if a < 0 && b < 0 && x == y
+          paired[x] = 1
+        elsif a < 0 && b > 0
+          requires[x*words+y / 64] |= 1 << (y%64)
+          excludes[x*words+y / 64] |= 1 << (y%64)
+          excludes[y*words+x / 64] |= 1 << (x%64)
+        elsif a > 0 && b > 0
+          need[y / 64] |= 1 << (y%64)
+          rows[y*words+x / 64] |= 1 << (x%64)
+          covers[x*words+y / 64] |= 1 << (y%64)
+    ci += 1
+  i = 0 ## i64
+  while i < n
+    return false if paired[i] == 0
+    i += 1
+  true
+
+# If every row is required from the outset, new requirements are
+# redundant. Break ties in favor of a witness that can cover many
+# rows and whose own row has few alternatives. Permute both axes,
+# including all root masks, by the same bijection.
+-> wassat_obligation_order(rows, covers, words, n) (i64[] i64[] i64 i64) i32[]
+  score = i32[n]
+  order = i32[n]
+  i = 0 ## i64
+  while i < n
+    d = 0 ## i64
+    j = 0 ## i64
+    while j < words
+      off = i*words+j ## i64
+      d += wassat_block_pop64(covers[off])-wassat_block_pop64(rows[off])
+      j += 1
+    score[i] = d
+    j = i
+    while j > 0 && score[order[j-1]] < d
+      order[j] = order[j-1]
+      j -= 1
+    order[j] = i
+    i += 1
+  order
+
+-> wassat_obligation_permute(from, to, order, words, count) (i64[] i64[] i32[] i64 i64) i64
+  i = 0 ## i64
+  while i < count
+    src = count == 1 ? 0 : order[i]*words ## i64
+    j = 0 ## i64
+    while j < order.size
+      k = order[j] ## i64
+      if (from[src+k / 64] & (1 << (k%64))) != 0
+        to[i*words+j / 64] |= 1 << (j%64)
+      j += 1
+    i += 1
+  0
+
+# Each depth has its own available witnesses and required/covered rows.
+# Remove a tried witness in the parent too, so siblings never reconsider
+# a set containing it. Only result 0 means all alternatives failed.
+-> wassat_obligation_dfs(rows, covers, requires, excludes, avail, need, done, words, base, deadline, work) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64 i64 i64 i64[]) i64
+  work[0] += 1
+  if (work[0] & 8191) == 0
+    return -1 if clock_ms() >= deadline
+    if (work[0] & 67108863) == 0 && env("WASSAT_PROFILE") == "1"
+      wassat_prof_note("obligation_cover nodes=[work[0]]")
+  best = 1025 ## i64
+  pick = -1 ## i64
+  k = 0 ## i64
+  while k < words
+    open_rows = need[base+k] & (-1 ^ done[base+k]) ## i64
+    while open_rows != 0
+      bit = wassat_block_ctz64(open_rows) ## i64
+      open_rows ^= 1 << bit
+      start = (64*k+bit)*words ## i64
+      j = 0 ## i64
+      d = 0 ## i64
+      while j+4 <= words
+        d += wassat_block_pop64(rows[start+j] & avail[base+j])
+        d += wassat_block_pop64(rows[start+j+1] & avail[base+j+1])
+        d += wassat_block_pop64(rows[start+j+2] & avail[base+j+2])
+        d += wassat_block_pop64(rows[start+j+3] & avail[base+j+3])
+        j += 4
+      while j < words
+        d += wassat_block_pop64(rows[start+j] & avail[base+j])
+        j += 1
+      return 0 if d == 0
+      if d < best
+        best = d
+        pick = start
+        break if d == 1
+    break if best == 1
+    k += 1
+  return 1 if pick < 0
+  child = base+words ## i64
+  k = 0
+  while k < words
+    choices = rows[pick+k] & avail[base+k] ## i64
+    while choices != 0
+      bit = wassat_block_ctz64(choices)
+      choices ^= 1 << bit
+      avail[base+k] ^= 1 << bit
+      start = (64*k+bit)*words
+      j = 0
+      while j < words
+        avail[child+j] = avail[base+j] & (-1 ^ excludes[start+j])
+        need[child+j] = need[base+j] | requires[start+j]
+        done[child+j] = done[base+j] | covers[start+j]
+        j += 1
+      r = wassat_obligation_dfs(rows,covers,requires,excludes,avail,need,done,words,child,deadline,work) ## i64
+      return r if r != 0
+    k += 1
+  0
+
+-> wassat_obligation_refute(f, deadline, work, full_deadline = 0)
+  n = f["nvars"] / 2
+  nc = f["flat_ncl"]
+  return false if n < 2 || n > 1024 || f["nvars"] != 2*n || nc > 400000 || f["flat_lits_bits"] == 32
+  return false if clock_ms() >= deadline
+  words = (n+63) / 64
+  rows = i64[n*words]
+  covers = i64[n*words]
+  requires = i64[n*words]
+  excludes = i64[n*words]
+  fixed = i8[n]
+  avail = i64[(n+1)*words]
+  need = i64[(n+1)*words]
+  done = i64[(n+1)*words]
+  lits = f["flat_lits"]
+  offs = f["flat_offs"]
+  lens = f["flat_lens"]
+  return false unless wassat_obligation_rows(lits,offs,lens,nc,n,words,rows,covers)
+  return false unless wassat_obligation_edges(lits,offs,lens,nc,n,words,rows,covers,requires,excludes,fixed,need)
+  i = 0
+  while i < n
+    avail[i / 64] |= 1 << (i%64)
+    i += 1
+  i = 0
+  while i < n
+    if fixed[i] != 0
+      return false if (avail[i / 64] & (1 << (i%64))) == 0
+      avail[i / 64] ^= 1 << (i%64)
+      j = 0
+      while j < words
+        avail[j] &= (-1 ^ excludes[i*words+j])
+        need[j] |= requires[i*words+j]
+        done[j] |= covers[i*words+j]
+        j += 1
+    i += 1
+  required = 0
+  words.times -> (j) required += wassat_block_pop64(need[j])
+  if required == n
+    order = wassat_obligation_order(rows,covers,words,n)
+    # No requirement outside this set can arise. The requirement
+    # matrix can stay as is since each word of need is already full.
+    sorted_rows = i64[n*words]
+    sorted_covers = i64[n*words]
+    sorted_excludes = i64[n*words]
+    sorted_avail = i64[(n+1)*words]
+    sorted_done = i64[(n+1)*words]
+    wassat_obligation_permute(rows,sorted_rows,order,words,n)
+    wassat_obligation_permute(covers,sorted_covers,order,words,n)
+    wassat_obligation_permute(excludes,sorted_excludes,order,words,n)
+    wassat_obligation_permute(avail,sorted_avail,order,words,1)
+    wassat_obligation_permute(done,sorted_done,order,words,1)
+    stop = full_deadline > 0 ? full_deadline : deadline
+    return wassat_obligation_dfs(sorted_rows,sorted_covers,requires,sorted_excludes,sorted_avail,need,sorted_done,words,0,stop,work) == 0
+  wassat_obligation_dfs(rows,covers,requires,excludes,avail,need,done,words,0,deadline,work) == 0

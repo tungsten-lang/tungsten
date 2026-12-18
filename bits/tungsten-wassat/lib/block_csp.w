@@ -74,7 +74,7 @@ fn wassat_block_ctz64(x) (i64) i64
 
 -> wassat_block_csp_dfs(fla, fcs, fcl, var_block, var_bit, block_vars, forbid,
                         touch_off, touch_list, dom_stack, choice_stack, applied_stack,
-                        sol, pm, nb, depth) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i8[] i64[] i64[] i64 i64) bool
+                        sol, pm, nb, depth, stride) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i8[] i64[] i64[] i64 i64 i64) bool
   pm[0] += 1
   if pm[0] > pm[1]
     pm[2] = 1
@@ -94,13 +94,13 @@ fn wassat_block_ctz64(x) (i64) i64
       if choice_stack[base + b] < 0
         d = dom_stack[base + b]
         return false if d == 0
-        if (d & (d - one)) == 0
+        if wassat_block_pop64(d) == 1
           choice_stack[base + b] = wassat_block_ctz64(d)
           assigned += 1
       if choice_stack[base + b] >= 0 && applied_stack[base + b] == 0
         applied_stack[base + b] = 1
         changed = true
-        u = block_vars[b * WASSAT_BLOCK_MAX_SIZE + choice_stack[base + b]]
+        u = block_vars[b * stride + choice_stack[base + b]]
         bj = 0
         while bj < nb
           if bj != b
@@ -145,7 +145,7 @@ fn wassat_block_ctz64(x) (i64) i64
   d = dom_stack[base + best]
   while d != 0
     bit = wassat_block_ctz64(d)
-    d = d & (d - one)
+    d ^= one << bit
     b = 0
     while b < nb
       dom_stack[next_base + b] = dom_stack[base + b]
@@ -157,7 +157,7 @@ fn wassat_block_ctz64(x) (i64) i64
     if wassat_block_csp_dfs(
       fla, fcs, fcl, var_block, var_bit, block_vars, forbid,
       touch_off, touch_list, dom_stack, choice_stack, applied_stack,
-      sol, pm, nb, depth + 1
+      sol, pm, nb, depth + 1, stride
     )
       return true
     return false if pm[2] != 0
@@ -353,7 +353,7 @@ fn wassat_block_ctz64(x) (i64) i64
   found = wassat_block_csp_dfs(
     fla, fcs, fcl, var_block, var_bit, block_vars, forbid,
     touch_off, touch_list, dom_stack, choice_stack, applied_stack,
-    sol, pm, nb, 0
+    sol, pm, nb, 0, WASSAT_BLOCK_MAX_SIZE
   )
   if found
     model = i64[nv]

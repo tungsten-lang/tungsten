@@ -311,12 +311,12 @@ use cnf_parallel
   raise "implausible variable count [hdr[0]] in header" if hdr[0] > 200000000
   0
 
-# The compact parser normally takes over at 32M literals. For sparse
-# circuit-like formulas at that scale, allow one full elimination pass
-# before a long search. It needs the wide arrays. Bound those arrays
-# by 1 GiB and leave space for the preprocessor and the scout.
+# Large, sparse gate encodings can spend much of a long search
+# propagating through auxiliary wires. Allow one non-growing elimination
+# pass, including when the clause count alone triggers compact parsing.
+# Bound the wide arrays by 1 GiB and leave space for the preprocessor.
 -> wassat_long_elimination?(nv, nc, nl)
-  return false if nl < 32000000 || nl > 3 * nc || nc < 3 * nv || nc > 4 * nv
+  return false if nc < 4000000 || nl > 3 * nc || 2 * nc < 5 * nv || nc > 4 * nv
   nl + 2 * nc < 134217728 && System.physical_memory_bytes >= 34359738368
 
 -> wassat_parse_cnf_mapped_planned(mapping, long_search = false, allow_compact = true)

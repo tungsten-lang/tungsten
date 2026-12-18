@@ -1,9 +1,6 @@
-# Model-only search for a small exact-size selection with coverage quotas,
-# hidden behind feature aliases and row-major Sinz counters. Every accepted
-# counter clause is checked, but recognition is only a proposal mechanism:
-# SAT publication additionally requires replay of EVERY input clause.
-# Unsupported layouts, missing clauses, deadlines and search misses return
-# UNKNOWN. No UNSAT conclusion is available from this worker.
+# Exact-size selection with coverage quotas behind signed feature aliases
+# and row-major Sinz counters. Replay all original clauses for a model.
+# A refutation requires a validated decoding and a strict weighted bound.
 use atomic_stop
 
 WASSAT_QUOTA_INPUTS = 512
@@ -201,6 +198,84 @@ WASSAT_QUOTA_FRONT_MS = 400
     r += 1
   m[3] = nr; m[4] = lower; m[16] = 1
   1
+
+# A nonnegative weighted sum of all coverage demands is necessary.
+# For any weights, summing the k largest item scores is an upper
+# bound for every possible choice of k items. A strict gap refutes
+# the instance. The search for weights uses the deficits of the top
+# k as a subgradient, but only the exact integer comparison decides.
+-> wassat_quota_bound(masks, need, n, rows, k, weights, work, deadline) (i64[] i64[] i64 i64 i64 i64[] i64[] i64) bool
+  scores = i64[n]
+  deficit = i64[rows]
+  r = 0 ## i64
+  while r < rows
+    weights[r] = 100
+    r += 1
+  # With at most 512 items, 62 rows and 4096 updates, all products
+  # and sums fit in a signed 64-bit word.
+  pass = 0 ## i64
+  while pass < 4096
+    return false if clock_ms() >= deadline
+    demand = 0 ## i64
+    r = 0
+    while r < rows
+      deficit[r] = need[r]
+      demand += need[r]*weights[r]
+      r += 1
+    i = 0 ## i64
+    while i < n
+      total = 0 ## i64
+      bits = masks[i] ## i64
+      while bits != 0
+        total += weights[ctz(bits)]
+        bits &= bits-1
+      scores[i] = total
+      i += 1
+    capacity = 0 ## i64
+    j = 0 ## i64
+    while j < k
+      best = 0 ## i64
+      i = 1
+      while i < n
+        best = i if scores[i] > scores[best]
+        i += 1
+      capacity += scores[best]
+      scores[best] = -1
+      bits = masks[best]
+      while bits != 0
+        deficit[ctz(bits)] -= 1
+        bits &= bits-1
+      j += 1
+    if demand > capacity
+      work[0] = demand
+      work[1] = capacity
+      work[2] = pass+1
+      return true
+    changed = false
+    r = 0
+    while r < rows
+      proposed = weights[r]+deficit[r] ## i64
+      proposed = 0 if proposed < 0
+      changed = true if proposed != weights[r]
+      weights[r] = proposed
+      r += 1
+    return false unless changed
+    pass += 1
+  false
+
+-> wassat_quota_refute(formula, deadline, weights, work)
+  nv = formula["nvars"]; nc = formula["flat_ncl"]
+  return false if nv < 4 || nv > 5000000 || nc < 4 || nc > 10000000 || formula["flat_lits_bits"] == 32
+  return false if clock_ms() >= deadline || weights.size < 64 || work.size < 3
+  m = i64[24]; m[11] = deadline
+  aliases = i32[WASSAT_QUOTA_ALIASES]
+  roots = i64[64]; bounds = i64[64]; sizes = i64[64]
+  inputs = i64[WASSAT_QUOTA_GROUPS*WASSAT_QUOTA_INPUTS]
+  masks = i64[WASSAT_QUOTA_INPUTS]; need = i64[64]
+  ok = wassat_quota_decode(formula["flat_lits"],formula["flat_offs"],formula["flat_lens"],
+    nv,nc,aliases,roots,bounds,sizes,inputs,m,i64[4])
+  return false if ok != 1 || wassat_quota_reduce(aliases,bounds,sizes,inputs,masks,need,m) != 1
+  wassat_quota_bound(masks,need,m[0],m[3],m[4],weights,work,deadline)
 
 -> wassat_quota_rand(rng, limit) (i64[] i64) i64
   rng[0] = (rng[0] * 48271) % 2147483647

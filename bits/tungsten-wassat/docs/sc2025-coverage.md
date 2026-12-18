@@ -78,6 +78,8 @@ Replay of a separate counting proof for that case hit a 240-second limit.
 The four remaining reports without corroboration are
 `3b5d7ec34701` (a Dijkstra transition), `41f507717c7c` and
 `87f093067622` (independent sets), and `46355da78571` (reg-n).
+The [fifth pass](sc2025-fifth.md#four-earlier-unsat-results-checked)
+subsequently checked all four against their original formulas.
 Of the 164 inputs with no decision, the largest groups are
 `belpyramid-puzzle` (23 of 32), argumentation (12 of 20),
 equivalence checking (11 of 12), hardware model checking (10 of 19)

@@ -44,7 +44,7 @@ use solver
     pass += 1
   -1
 
--> wassat_residual_model(formula, values, deadline)
+-> wassat_residual_model(formula, values, deadline, max_clauses = 32768)
   nv = formula["nvars"]
   nc = formula["flat_ncl"]
   lits = formula["flat_lits"]
@@ -56,7 +56,7 @@ use solver
     count = wassat_residual_reduce(i64[0],i64[0],i64[0],lits,offs,nc,values,pending,deadline)
   else
     count = wassat_residual_reduce(lits,offs,lens,i32[0],i32[0],nc,values,pending,deadline)
-  return nil if count < 0 || count > 32768
+  return nil if count < 0 || count > max_clauses
   if count > 0
     names = i32[nv+1]
     ids = [0]

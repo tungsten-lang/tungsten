@@ -6,6 +6,9 @@
   f.call(x)
 dbl = ->(x) x * 2
 << "lambda [apply(dbl, 21)] [dbl.call(4)]"
+-> apply_bare(f, x)
+  f(x)
+<< "bare [apply_bare(dbl, 21)] [dbl(4)]"
 add = ->(a, b) a + b
 << "lambda2 [add.call(1, 2)]"
 -> make_counter

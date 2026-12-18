@@ -2584,7 +2584,7 @@ fn __dom_is_encoded(v) (i64) i64
 fn __dom_is_bytes(v) (i64) i64
   if __rt_is_array?(v) == 0
     return 0
-  ap = (v ## u64) & 0x0000_7FFF_FFFF_FFF0
+  ap = (v ## u64) & 0x0000_FFFF_FFFF_FFF0
   raw_load_u8(ap ## i64, 1) == 8 ? 1 : 0
 
 fn __dom_is_integer_any(v) (i64) i64
@@ -2592,7 +2592,7 @@ fn __dom_is_integer_any(v) (i64) i64
 
 fn __dom_mark_bigint_shared(v) (i64) i64
   if __rt_is_bigint?(v) != 0
-    bp = ((v ## u64) & 0x0000_7FFF_FFFF_FFFF) ## i64
+    bp = ((v ## u64) & 0x0000_FFFF_FFFF_FFFE) ## i64
     sh = raw_load_u8(bp, 1)
     if sh != 255
       raw_store_u8(bp, 1, sh + 1)
@@ -5094,8 +5094,8 @@ fn w_rt_domain_eq(a, b) (i64 i64) i64
   if __dom_is_date(a) != 0 && __dom_is_date(b) != 0
     return ((a & 0x1FFF_FFFF_FFFF) == (b & 0x1FFF_FFFF_FFFF)) ? 2 : 1
   if __dom_is_bytes(a) != 0 && __dom_is_bytes(b) != 0
-    aa = ((a ## u64) & 0x0000_7FFF_FFFF_FFF0) ## i64
-    bb = ((b ## u64) & 0x0000_7FFF_FFFF_FFF0) ## i64
+    aa = ((a ## u64) & 0x0000_FFFF_FFFF_FFF0) ## i64
+    bb = ((b ## u64) & 0x0000_FFFF_FFFF_FFF0) ## i64
     sa = raw_load_i32(aa, 8) ## i64
     if sa != (raw_load_i32(bb, 8) ## i64)
       return 1
@@ -5320,8 +5320,8 @@ fn w_rt_domain_cmp(a, b, mode) (i64 i64 i64) i64
       return 2
     return fa3 < fb3 ? -1 : (fa3 > fb3 ? 1 : 0)
   if __rt_is_array?(a) != 0 && __rt_is_array?(b) != 0 && mode != 0
-    aa = ((a ## u64) & 0x0000_7FFF_FFFF_FFF0) ## i64
-    bb = ((b ## u64) & 0x0000_7FFF_FFFF_FFF0) ## i64
+    aa = ((a ## u64) & 0x0000_FFFF_FFFF_FFF0) ## i64
+    bb = ((b ## u64) & 0x0000_FFFF_FFFF_FFF0) ## i64
     na = raw_load_i32(aa, 8) ## i64
     nb = raw_load_i32(bb, 8) ## i64
     mn = na < nb ? na : nb
@@ -5772,7 +5772,7 @@ fn w_rt_domain_to_s(v) (i64) i64
   if __dom_is_encoded(v) != 0
     return w_encoded_to_s(v)
   if __dom_is_bytes(v) != 0
-    ap = ((v ## u64) & 0x0000_7FFF_FFFF_FFF0) ## i64
+    ap = ((v ## u64) & 0x0000_FFFF_FFFF_FFF0) ## i64
     sz = raw_load_i32(ap, 8) ## i64
     buf_b = stack_alloc(64)
     hd = __units_as_str(wvalue_bits("#<ByteArray length="))

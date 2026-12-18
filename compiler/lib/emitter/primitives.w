@@ -1178,8 +1178,8 @@
   out << "  %objarr = icmp eq i64 %hi, 65524\n"
   out << "  br i1 %objarr, label %hdr, label %slow\n"
   out << "hdr:\n"
-  # W_ARRAY_PTR_MASK: strip tag + reserved flag bits (47, 3-0).
-  out << "  %base = and i64 %arr, 140737488355312\n"
+  # W_ARRAY_PTR_MASK: strip tag + reserved flag bits (3-0).
+  out << "  %base = and i64 %arr, 281474976710640\n"
   out << "  %p = inttoptr i64 %base to ptr\n"
   out << "  %ebp = getelementptr i8, ptr %p, i64 1\n"
   out << "  %eb = load i8, ptr %ebp, align 1" + invariant_load_suffix() + "\n"
@@ -1216,8 +1216,8 @@
   out << "  %objarr = icmp eq i64 %hi, 65524\n"
   out << "  br i1 %objarr, label %hdr, label %slow\n"
   out << "hdr:\n"
-  # W_ARRAY_PTR_MASK: strip tag + reserved flag bits (47, 3-0).
-  out << "  %base = and i64 %arr, 140737488355312\n"
+  # W_ARRAY_PTR_MASK: strip tag + reserved flag bits (3-0).
+  out << "  %base = and i64 %arr, 281474976710640\n"
   out << "  %p = inttoptr i64 %base to ptr\n"
   out << "  %ebp = getelementptr i8, ptr %p, i64 1\n"
   out << "  %eb = load i8, ptr %ebp, align 1" + invariant_load_suffix() + "\n"
@@ -1256,8 +1256,8 @@
   out << "  %objarr = icmp eq i64 %hi, 65524\n"
   out << "  br i1 %objarr, label %hdr, label %slow\n"
   out << "hdr:\n"
-  # W_ARRAY_PTR_MASK: strip tag + reserved flag bits (47, 3-0).
-  out << "  %base = and i64 %arr, 140737488355312\n"
+  # W_ARRAY_PTR_MASK: strip tag + reserved flag bits (3-0).
+  out << "  %base = and i64 %arr, 281474976710640\n"
   out << "  %p = inttoptr i64 %base to ptr\n"
   out << "  %ebp = getelementptr i8, ptr %p, i64 1\n"
   out << "  %eb = load i8, ptr %ebp, align 1" + invariant_load_suffix() + "\n"
@@ -1346,7 +1346,7 @@
 # integer is answered without touching magnitude limbs:
 #   inline Int (tag 0xFFFA)  -> sign of the sign-extended i48 payload
 #   heap BigInt (tag 0xFFFB) -> header signed size COMPOSED with the
-#      tag-sign overlay (bit 47) — w_bigint_view's exact rule; a raw header
+#      tag-sign overlay (bit 0) — w_bigint_view's exact rule; a raw header
 #      read would answer wrong for negate's overlay-flipped aliases, and a
 #      zero magnitude stays non-negative whatever the overlay says because
 #      negating size 0 is still 0.
@@ -1369,12 +1369,12 @@
   out << "  %isbig = icmp eq i64 %t, 65531\n"
   out << "  br i1 %isbig, label %big, label %slow, !prof !31411\n"
   out << "big:\n"
-  out << "  %pi = and i64 %x, 140737488355327\n"
+  out << "  %pi = and i64 %x, 281474976710654\n"
   out << "  %bp = inttoptr i64 %pi to ptr\n"
   out << "  %szp = getelementptr inbounds i8, ptr %bp, i64 4\n"
   out << "  %sz = load i32, ptr %szp, align 4\n"
   out << "  %sz64 = sext i32 %sz to i64\n"
-  out << "  %ov = and i64 %x, 140737488355328\n"
+  out << "  %ov = and i64 %x, 1\n"
   out << "  %negd = icmp ne i64 %ov, 0\n"
   out << "  %nsz = sub i64 0, %sz64\n"
   out << "  %eff = select i1 %negd, i64 %nsz, i64 %sz64\n"
@@ -1846,7 +1846,7 @@
   out = StringBuffer(480)
   out << "define private i64 @__w_array_lit_store(i64 %arr, i64 %i, i64 %val) alwaysinline nounwind {\n"
   out << "entry:\n"
-  out << "  %m = and i64 %arr, 140737488355312\n"
+  out << "  %m = and i64 %arr, 281474976710640\n"
   out << "  %ap = inttoptr i64 %m to ptr\n"
   out << "  %sp = getelementptr inbounds i8, ptr %ap, i64 16\n"
   out << "  %slots = load ptr, ptr %sp\n"
@@ -1862,7 +1862,7 @@
   out = StringBuffer(520)
   out << "define private i64 @__w_array_lit_copy(i64 %arr, i64 %start_idx, ptr %src, i64 %bytes) alwaysinline nounwind {\n"
   out << "entry:\n"
-  out << "  %m = and i64 %arr, 140737488355312\n"
+  out << "  %m = and i64 %arr, 281474976710640\n"
   out << "  %ap = inttoptr i64 %m to ptr\n"
   out << "  %sp = getelementptr inbounds i8, ptr %ap, i64 16\n"
   out << "  %slots = load ptr, ptr %sp\n"
@@ -1921,7 +1921,7 @@
     out << "  %i = ashr i64 %is, 16\n"
   else
     out << "  %i = add i64 %iv, 0\n"
-  out << "  %p0 = and i64 %arr, 140737488355312\n"
+  out << "  %p0 = and i64 %arr, 281474976710640\n"
   out << "  %p = inttoptr i64 %p0 to ptr\n"
   out << "  %szp = getelementptr i8, ptr %p, i64 8\n"
   out << "  %sz32 = load i32, ptr %szp, align 4" + tbaa_header_suffix() + "\n"

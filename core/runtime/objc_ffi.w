@@ -19,7 +19,7 @@ use ./ffi_primitives
 fn __ffi_box_generic_impl(wv) (i64) i64
   Tungsten.export!("w_objc_ffi_box_generic", "i64", keep: true)
   Tungsten.alwaysinline!
-  wv & 0x0000_7FFF_FFFF_FFF0
+  wv & 0x0000_FFFF_FFFF_FFF0
 
 fn __ffi_unbox_generic_impl(wv) (i64) i64
   Tungsten.export!("w_objc_ffi_unbox_generic", "i64", keep: true)
@@ -32,13 +32,13 @@ fn __ffi_warray_addr_impl(wv) (i64) i64
   Tungsten.export!("w_objc_ffi_warray_addr", "i64", keep: true)
   Tungsten.alwaysinline!
   if (wv & 0xFFFF_0000_0000_0000) == 0xFFF4_0000_0000_0000
-    return 0xFFFA_0000_0000_0000 | (wv & 0x0000_7FFF_FFFF_FFF0)
+    return 0xFFFA_0000_0000_0000 | (wv & 0x0000_FFFF_FFFF_FFF0)
   0xFFFA_0000_0000_0000
 
 fn __ffi_box_warray_impl(wv) (i64) i64
   Tungsten.export!("w_objc_ffi_box_warray", "i64", keep: true)
   Tungsten.alwaysinline!
-  p = wv & 0x0000_7FFF_FFFF_FFF0
+  p = wv & 0x0000_FFFF_FFFF_FFF0
   if p == 0
     return 0
   0xFFF4_0000_0000_0000 | p

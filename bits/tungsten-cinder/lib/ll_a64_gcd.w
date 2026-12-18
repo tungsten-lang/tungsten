@@ -97,7 +97,7 @@ LLA64_GCD_NAME = "__cinder_lehmer_gcd"
   word = a.new_label()
   close_pair = a.new_label()
 
-  # __bi_ptr masks off the sign at bit 47. The magnitude has a u32
+  # __bi_ptr masks off the sign at bit 0. The magnitude has a u32
   # limb count at +4 followed by little-endian u64 limbs at +16.
   a.asr_xi(R_X2, R_X0, 48)
   a.asr_xi(R_X3, R_X1, 48)
@@ -105,8 +105,8 @@ LLA64_GCD_NAME = "__cinder_lehmer_gcd"
   a.b_cond(CC_NE, slow)
   a.cmn_i(R_X3, 5)
   a.b_cond(CC_NE, slow)
-  a.and_xi(R_X2, R_X0, 0x0000_7FFF_FFFF_FFFF)
-  a.and_xi(R_X3, R_X1, 0x0000_7FFF_FFFF_FFFF)
+  a.and_xi(R_X2, R_X0, 0x0000_FFFF_FFFF_FFFE)
+  a.and_xi(R_X3, R_X1, 0x0000_FFFF_FFFF_FFFE)
   a.cmp_r(R_X2, R_X3)
   a.b_cond(CC_EQ, slow)
   a.ldr_w(R_X4, R_X2, 4)

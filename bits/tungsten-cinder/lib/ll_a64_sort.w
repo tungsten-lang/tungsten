@@ -121,7 +121,7 @@ LLA64_SORT_NAME = "__cinder_sort_i32"
   a.asr_xi(R_X9, R_X0, 48)
   a.cmn_i(R_X9, 12)
   a.b_cond(CC_NE, slow)
-  a.and_x_ptr47(R_X9, R_X0)
+  a.and_x_ptr48(R_X9, R_X0)
   a.ldrb(R_X10, R_X9, 1)
   a.sub_i(R_X11, R_X10, 32)
   a.cmp_i(R_X11, 1)
@@ -166,7 +166,7 @@ LLA64_SORT_NAME = "__cinder_sort_i32"
   a.mov_r(R_X1, R_X20)
   a.bl_sym(sym + "__arr_alloc_uninit_sized_slow")
   a.mov_r(R_X24, R_X0)
-  a.and_x_ptr47(R_X9, R_X0)
+  a.and_x_ptr48(R_X9, R_X0)
   a.ldr_x(R_X23, R_X9, 16)
   a.cbz_x(R_X26, copy)
   # Odd pass counts start in the result. Even counts start in scratch.

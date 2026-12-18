@@ -32,6 +32,56 @@ RSpec.describe Tungsten::Interpreter do
     end
   end
 
+  it "keeps an empty array literal as the else value of a ternary" do
+    expect(run("false ? nil : []")).to eq([])
+  end
+
+  it "exposes the same packed character metadata as the native host" do
+    expect(run('"Aα".codes().map ->(word) word & 70368744177663')).to eq([2_197_324_034, 31_725_682_954])
+    expect(run('wvalue_bits(ccall("w_char_new", 65)) & 70368744177663')).to eq(2_197_324_034)
+    expect(run('wvalue_bits(ccall("w_char_new", 945)) & 70368744177663')).to eq(31_725_682_954)
+  end
+
+  it "round trips inline strings and reads bytes from managed longer strings" do
+    expect(run('s = "hello"; wvalue_from_bits(s$value)')).to eq("hello")
+    expect(run('raw_load_u8(ccall_nobox("w_string_data_ptr", "longer"), 5)')).to eq("r".ord)
+  end
+
+  it "prefers receiver methods to builtins with or without parentheses" do
+    expect(run(<<~W)).to eq([ 1, 7 ])
+      + Reader
+        -> read_bytes(n)
+          n + 1
+        -> argv
+          7
+        -> result
+          [read_bytes(0), argv]
+
+      Reader.new().result
+    W
+  end
+
+  it "avoids inspecting an entire object graph for a native method error" do
+    receiver = Tungsten::Runtime::WObject.new(nil)
+    receiver.set_ivar(:self, receiver)
+    error = NoMethodError.new("missing", :missing, [], receiver: receiver)
+    expect(described_class.new.send(:native_error_message, error)).to eq("undefined method 'missing' for #<Object>")
+  end
+
+  it "applies bitwise compound assignments" do
+    expect(run("n = 1; n |= 4; n &= 7; n ^= 1; n <<= 2; n >>= 1; n")).to eq(8)
+  end
+
+  it "evaluates float powers using real arithmetic" do
+    expect(run("Math.pow(~10.0, ~-1.0)")).to eq(0.1)
+    expect(run("Math.pow(~-2.0, ~0.5)")).to be_nan
+  end
+
+  it "reinterprets IEEE floats and integer bit patterns" do
+    expect(run("raw_f32_to_bits(~1.5)")).to eq(0x3FC0_0000)
+    expect(run("raw_bits_to_f64(raw_f64_to_bits(~-1.25))")).to eq(-1.25)
+  end
+
   it "resolves namespaced bit submodules" do
     interpreter = described_class.new
     interpreter.instance_variable_set(:@current_file, File.join(PROJECT_ROOT, "spec", "namespaced_bit_probe.w"))
@@ -518,6 +568,19 @@ RSpec.describe Tungsten::Interpreter do
     expect(run(code)).to eq(3)
   end
 
+  it "evaluates defaults on the method receiver and explicit arguments on the caller" do
+    code = <<~W
+      + Scale
+        -> new(@value)
+        -> read(n = @value)
+          n
+        -> probe(other)
+          [other.read(), other.read(@value), @value]
+      Scale.new(2).probe(Scale.new(7))
+    W
+    expect(run(code)).to eq([7, 2, 2])
+  end
+
   it "restores the caller environment when a default parameter raises" do
     code = <<~W
       n = 99
@@ -535,6 +598,41 @@ RSpec.describe Tungsten::Interpreter do
 
   it "handles recursion" do
     expect(run("-> fib(n)\n  if n < 2\n    n\n  else\n    fib(n - 1) + fib(n - 2)\nfib(10)")).to eq(55)
+  end
+
+  it "avoids persisting mutable function arguments and results" do
+    expect(Marshal).not_to receive(:dump)
+    expect(run(<<~W)).to eq([1, 2, 3])
+      fn first_item(xs)
+        xs[0]
+      fn pair(n)
+        [n, n]
+      xs = [1]
+      a = first_item(xs)
+      xs[0] = 2
+      y = pair(3)
+      y[0] = 9
+      [a, first_item(xs), pair(3)[0]]
+    W
+  end
+
+  it "retains the lexical receiver across calls and yields" do
+    expect(run(<<~W)).to eq([13, 14, 101])
+      + Caller
+        -> new
+          @base = 100
+        -> apply(fn)
+          [fn.call(1), yield(2), @base + 1]
+      + Factory
+        -> new
+          @base = 12
+        -> add(x)
+          @base + x
+        -> run
+          fn = ->(x) add(x)
+          Caller.new.apply(fn) ->(x) add(x)
+      Factory.new.run
+    W
   end
 
   it "captures closure environment" do

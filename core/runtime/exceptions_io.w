@@ -757,13 +757,22 @@ fn __stat_size_i64(st_buf) (i64) i64
     return raw_load_u64(st_buf, 48) ## i64
   0
 
-fn __stat_mtime_ns_i64(st_buf) (i64) i64
+# Filesystems can represent dates beyond the signed 64-bit nanosecond
+# range. Widen before scaling seconds so stat and File.mtime_ns agree.
+fn __stat_time_ns(sec, nsec) (i64 i64) i64
+  Tungsten.alwaysinline!
+  ns = (sec ## i128) * (1_000_000_000 ## i128) + (nsec ## i128)
+  w_bigint_from_i128_parts((ns ## u128) ## i64, (ns >> 64) ## i64)
+
+fn __stat_timestamp(st, offset) (i64 i64) i64
+  Tungsten.alwaysinline!
+  __stat_time_ns(raw_load_i64(st + offset, 0), raw_load_i64(st + offset, 8))
+
+fn __stat_mtime_ns(st) (i64) i64
   on macos
-    return (raw_load_u64(st_buf, 48) ## i64) * 1_000_000_000 + (raw_load_u64(st_buf, 56) ## i64)
-  on linux && x86_64
-    return (raw_load_u64(st_buf, 88) ## i64) * 1_000_000_000 + (raw_load_u64(st_buf, 96) ## i64)
-  on linux && arm64
-    return (raw_load_u64(st_buf, 88) ## i64) * 1_000_000_000 + (raw_load_u64(st_buf, 96) ## i64)
+    return __stat_timestamp(st, 48)
+  on linux
+    return __stat_timestamp(st, 88)
   0
 
 fn __w_file_exists(path_val) (i64) i64
@@ -812,10 +821,10 @@ fn __w_file_mtime_ns(path_val) (i64) i64
     return 0
   st = calloc(1, 256) ## i64
   rc = ccall_nobox("__rt_stat_call", cp, st)
-  ns = __stat_mtime_ns_i64(st)
+  ns = rc == 0 ? __stat_mtime_ns(st) : 0
   free(st)
   free(cp)
-  rc == 0 ? w_int(ns) : 0
+  ns
 
 fn __w_read_file(path_val) (i64) i64
   Tungsten.export!("__w_read_file")
@@ -1617,6 +1626,19 @@ fn __w_file_stat_data(path_val, follow_val) (i64, i64) i64
   st = calloc(1, 256) ## i64
   rc = (follow_val != 0 && follow_val != 1) ? ccall_nobox("__rt_stat_call", cp, st) : ccall_nobox("__rt_lstat_call", cp, st)
   free(cp)
+  __stat_result(st, rc)
+
+# An open descriptor may outlive its path, and fdescfs can report the
+# device of /dev/fd itself. Use fstat and share the platform layouts
+# with stat/lstat. The descriptor is an unboxed POSIX fd.
+fn __w_fstat_data(fd) (i64) i64
+  Tungsten.export!("__w_fstat_data")
+  w_sandbox_gate(0, 0)
+  st = calloc(1, 256) ## i64
+  rc = ccall_nobox("__rt_fstat_call", fd, st)
+  __stat_result(st, rc)
+
+fn __stat_result(st, rc) (i64 i64) i64
   if rc != 0
     free(st)
     return 0
@@ -1633,12 +1655,12 @@ fn __w_file_stat_data(path_val, follow_val) (i64, i64) i64
     w_array_push(res, w_int(raw_load_u64(st, 96) ## i64))
     w_array_push(res, w_int(raw_load_i32(st, 112) ## i64))
     w_array_push(res, w_int(raw_load_u64(st, 104) ## i64))
-    w_array_push(res, w_int((raw_load_u64(st, 32) ## i64) * 1_000_000_000 + (raw_load_u64(st, 40) ## i64)))
-    w_array_push(res, w_int((raw_load_u64(st, 48) ## i64) * 1_000_000_000 + (raw_load_u64(st, 56) ## i64)))
-    w_array_push(res, w_int((raw_load_u64(st, 64) ## i64) * 1_000_000_000 + (raw_load_u64(st, 72) ## i64)))
+    w_array_push(res, __stat_timestamp(st, 32))
+    w_array_push(res, __stat_timestamp(st, 48))
+    w_array_push(res, __stat_timestamp(st, 64))
     bsec = raw_load_u64(st, 80) ## i64
     bnsec = raw_load_u64(st, 88) ## i64
-    w_array_push(res, bsec > 0 ? w_int(bsec * 1_000_000_000 + bnsec) : 0)
+    w_array_push(res, bsec > 0 ? __stat_time_ns(bsec, bnsec) : 0)
     w_array_push(res, __stat_type_str(mode))
   on linux && arm64
     w_array_push(res, w_u64(raw_load_u64(st, 0)))
@@ -1652,9 +1674,9 @@ fn __w_file_stat_data(path_val, follow_val) (i64, i64) i64
     w_array_push(res, w_int(raw_load_u64(st, 48) ## i64))
     w_array_push(res, w_int(raw_load_i32(st, 56) ## i64))
     w_array_push(res, w_int(raw_load_u64(st, 64) ## i64))
-    w_array_push(res, w_int((raw_load_u64(st, 72) ## i64) * 1_000_000_000 + (raw_load_u64(st, 80) ## i64)))
-    w_array_push(res, w_int((raw_load_u64(st, 88) ## i64) * 1_000_000_000 + (raw_load_u64(st, 96) ## i64)))
-    w_array_push(res, w_int((raw_load_u64(st, 104) ## i64) * 1_000_000_000 + (raw_load_u64(st, 112) ## i64)))
+    w_array_push(res, __stat_timestamp(st, 72))
+    w_array_push(res, __stat_timestamp(st, 88))
+    w_array_push(res, __stat_timestamp(st, 104))
     w_array_push(res, 0)
     w_array_push(res, __stat_type_str(mode))
   on linux && !arm64
@@ -1668,9 +1690,9 @@ fn __w_file_stat_data(path_val, follow_val) (i64, i64) i64
     w_array_push(res, w_int(raw_load_u64(st, 48) ## i64))
     w_array_push(res, w_int(raw_load_u64(st, 56) ## i64))
     w_array_push(res, w_int(raw_load_u64(st, 64) ## i64))
-    w_array_push(res, w_int((raw_load_u64(st, 72) ## i64) * 1_000_000_000 + (raw_load_u64(st, 80) ## i64)))
-    w_array_push(res, w_int((raw_load_u64(st, 88) ## i64) * 1_000_000_000 + (raw_load_u64(st, 96) ## i64)))
-    w_array_push(res, w_int((raw_load_u64(st, 104) ## i64) * 1_000_000_000 + (raw_load_u64(st, 112) ## i64)))
+    w_array_push(res, __stat_timestamp(st, 72))
+    w_array_push(res, __stat_timestamp(st, 88))
+    w_array_push(res, __stat_timestamp(st, 104))
     w_array_push(res, 0)
     w_array_push(res, __stat_type_str(raw_load_u32(st, 24) ## u64))
   free(st)

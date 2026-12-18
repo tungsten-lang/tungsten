@@ -58,9 +58,9 @@
 #     EXT_SINGLETON_CLASS — `class << expr ... end` (eigenclass body reopening)
 
 + RbNode
-  rw :kind, :a, :b, :c, :d, :line
+  rw :kind, :a, :b, :c, :d, :line, :filename, :end_line
 
-  -> new(@kind, @a = nil, @b = nil, @c = nil, @d = nil, @line = 1)
+  -> new(@kind, @a = nil, @b = nil, @c = nil, @d = nil, @line = 1, @filename = nil, @end_line = nil)
 
 # Map a Ruby AST kind to its canonical Tungsten KIND_* name (or "EXT_*" ONLY for
 # the 4 Ruby constructs genuinely absent from compiler/lib/ast_schema.w).
@@ -87,7 +87,7 @@
   when :cvar then "KIND_CVAR"
   when :gvar then "KIND_GVAR"
   when :const_ref then "KIND_CLASS_REF"
-  when :const_path then "KIND_CLASS_REF"
+  when :const_path, :encoding then "KIND_CLASS_REF"
   when :array then "KIND_ARRAY"
   when :hash then "KIND_HASH_LITERAL"
   when :range then "KIND_RANGE"

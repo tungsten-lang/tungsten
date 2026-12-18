@@ -351,7 +351,7 @@
   out << s0
   out << " = and i64 "
   out << arr
-  out << ", 140737488355312\n  "
+  out << ", 281474976710640\n  "
   out << s1
   out << " = inttoptr i64 "
   out << s0
@@ -472,7 +472,7 @@
   out << s0
   out << " = and i64 "
   out << arr
-  out << ", 140737488355312\n  "
+  out << ", 281474976710640\n  "
   out << s1
   out << " = inttoptr i64 "
   out << s0
@@ -1008,7 +1008,7 @@
     out << t
     out << ".hdr = and i64 "
     out << v
-    out << ", 140737488355312\n  "
+    out << ", 281474976710640\n  "
     out << t
     out << ".hp = inttoptr i64 "
     out << t
@@ -1115,7 +1115,7 @@
     out << t
     out << ".hdr = and i64 "
     out << ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_TA_SIZE_RAW_VALUE)
-    out << ", 140737488355312\n  "
+    out << ", 281474976710640\n  "
     out << t
     out << ".hp = inttoptr i64 "
     out << t

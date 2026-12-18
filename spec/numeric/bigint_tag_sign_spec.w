@@ -1,6 +1,6 @@
 # spec: fast
 # Tag-sign negation (encoding v4, R3): `-x` and `abs` on a BigInt hand out
-# the SAME buffer with the overlay bit (bit 47 of the boxed value) flipped —
+# the SAME buffer with the overlay bit (bit 0 of the boxed value) flipped —
 # O(1), zero allocation. The effective sign is header XOR overlay.
 #
 # The semantic this pins: a tag-flipped value is a LINKED VIEW, `-x` as a

@@ -512,6 +512,9 @@ module Tungsten
           return scan_operator_or_punctuation
         end
 
+        if (digit_byte?(next_byte) || next_byte == 126) && VALUE_TOKEN_TYPES.include?(@prev_token_type)
+          return emit_fixed(:+, 1)
+        end
         if digit_byte?(next_byte)
           profile_path(:plus_number) if @profile_enabled
           return scan_number
@@ -536,6 +539,9 @@ module Tungsten
           return scan_operator_or_punctuation
         end
 
+        if (digit_byte?(next_byte) || next_byte == 126) && VALUE_TOKEN_TYPES.include?(@prev_token_type)
+          return emit_fixed(:-, 1)
+        end
         if digit_byte?(next_byte)
           profile_path(:minus_number) if @profile_enabled
           return scan_number

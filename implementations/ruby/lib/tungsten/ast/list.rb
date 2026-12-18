@@ -8,8 +8,8 @@ module Tungsten::AST
       case obj
       when nil     then new
 
-      # @todo this looks wrong
-      when List    then obj
+      # ArrayLiteral inherits List, but even [] is one expression.
+      when List    then obj.instance_of?(List) ? obj : new([obj])
       when ::Array then new(obj)
       else
         new [obj]

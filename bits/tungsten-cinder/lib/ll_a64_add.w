@@ -39,17 +39,17 @@ LLA64_ADD_NAME = "__cinder_bigint_add"
   one = a.new_label()
   finish = a.new_label()
 
-  # Tag 0xFFFB and a clear sign bit at 47. Check the aligned payload
+  # Check tag 0xFFFB, then test alignment (including the sign at bit 0)
   # before reading either signed limb count. Negative sizes fail the
   # unsigned range test, as do zero and single-limb magnitudes.
-  a.asr_xi(R_X2, R_X0, 47)
-  a.asr_xi(R_X3, R_X1, 47)
-  a.cmn_i(R_X2, 10)
+  a.asr_xi(R_X2, R_X0, 48)
+  a.asr_xi(R_X3, R_X1, 48)
+  a.cmn_i(R_X2, 5)
   a.b_cond(CC_NE, slow)
-  a.cmn_i(R_X3, 10)
+  a.cmn_i(R_X3, 5)
   a.b_cond(CC_NE, slow)
-  a.and_xi(R_X2, R_X0, 0x0000_7FFF_FFFF_FFFF)
-  a.and_xi(R_X3, R_X1, 0x0000_7FFF_FFFF_FFFF)
+  a.and_xi(R_X2, R_X0, 0x0000_FFFF_FFFF_FFFF)
+  a.and_xi(R_X3, R_X1, 0x0000_FFFF_FFFF_FFFF)
   a.cbz_x(R_X2, slow)
   a.cbz_x(R_X3, slow)
   a.orr_r(R_X4, R_X2, R_X3)
@@ -84,7 +84,7 @@ LLA64_ADD_NAME = "__cinder_bigint_add"
   a.ldp_x(R_X3, R_X15, R_SP, 32)
   a.ldp_post(R_FP, R_LR, R_SP, 48)
 
-  a.and_xi(R_X4, R_X0, 0x0000_7FFF_FFFF_FFFF)
+  a.and_xi(R_X4, R_X0, 0x0000_FFFF_FFFF_FFFF)
   a.add_i(R_X1, R_X1, 16)
   a.add_i(R_X2, R_X2, 16)
   a.add_i(R_X5, R_X4, 16)

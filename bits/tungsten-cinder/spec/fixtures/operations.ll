@@ -1501,7 +1501,7 @@ entry:
   br label %loop
 loop:
   %i = phi i64 [ 0, %entry ], [ %next, %loop ]
-  %base = and i64 %arr, 140737488355312
+  %base = and i64 %arr, 281474976710640
   %p = inttoptr i64 %base to ptr
   %szp = getelementptr i8, ptr %p, i64 4
   %sz = load i32, ptr %szp, align 4
@@ -1520,7 +1520,7 @@ entry:
   br label %loop
 loop:
   %i = phi i64 [ 0, %entry ], [ %next, %loop ]
-  %base = and i64 %arr, 140737488355312
+  %base = and i64 %arr, 281474976710640
   %p = inttoptr i64 %base to ptr
   %szp = getelementptr i8, ptr %p, i64 4
   %sz = load i32, ptr %szp, align 4

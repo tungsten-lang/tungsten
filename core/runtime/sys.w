@@ -1041,7 +1041,7 @@ fn w_bigint_release_extern(v) (i64) i64
 fn w_bigint_mark_shared_extern(v) (i64) i64
   Tungsten.export!("w_bigint_mark_shared_extern", "i64(i64)")
   Tungsten.alwaysinline!
-  bv = WBigintMetaView.at(v & 0x7FFF_FFFF_FFFF)
+  bv = WBigintMetaView.at(v & 0x0000_FFFF_FFFF_FFFE)
   if bv$shared != 255
     bv$shared = bv$shared + 1
   v
@@ -1063,7 +1063,7 @@ fn w_bigint_from_i128_parts(lo, hi) (i64 i64) i64
       if u_lo <= 0x7FFF_FFFF_FFFF
         return (0xFFFA_0000_0000_0000 | u_lo) ## i64
   bv_wv = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
-  bp = bv_wv & 0x7FFF_FFFF_FFFF
+  bp = bv_wv & 0x0000_FFFF_FFFF_FFFE
   ptr_store_u64(bp + 16, 0, u_lo)
   if u_hi != 0
     ptr_store_u64(bp + 16, 8, u_hi)
@@ -1073,10 +1073,10 @@ fn w_bigint_from_i128_parts(lo, hi) (i64 i64) i64
 fn w_bigint_to_double_extern(v) (i64) f64
   Tungsten.export!("w_bigint_to_double_extern", "double(i64)")
   Tungsten.inline!
-  bp = v & 0x7FFF_FFFF_FFFF
+  bp = v & 0x0000_FFFF_FFFF_FFFE
   bv = WBigintMetaView.at(bp)
   raw_sz = bv$size ## i64
-  sz = (v & 0x0000_8000_0000_0000) != 0 ? -raw_sz : raw_sz
+  sz = (v & 1) != 0 ? -raw_sz : raw_sz
   if sz == 0
     return ~0.0
   neg = sz < 0
@@ -1095,13 +1095,13 @@ fn w_bigint_to_double_extern(v) (i64) f64
 fn w_bigint_cmp_extern(a, b) (i64 i64) i64
   Tungsten.export!("w_bigint_cmp_extern", "i32(i64,i64)")
   Tungsten.inline!
-  ap = a & 0x7FFF_FFFF_FFFF
-  bp = b & 0x7FFF_FFFF_FFFF
+  ap = a & 0x0000_FFFF_FFFF_FFFE
+  bp = b & 0x0000_FFFF_FFFF_FFFE
   asz = WBigintMetaView.at(ap)$size ## i64
   bsz = WBigintMetaView.at(bp)$size ## i64
-  if (a & 0x0000_8000_0000_0000) != 0
+  if (a & 1) != 0
     asz = -asz
-  if (b & 0x0000_8000_0000_0000) != 0
+  if (b & 1) != 0
     bsz = -bsz
   if asz != bsz
     return asz < bsz ? -1 : 1
@@ -1123,9 +1123,9 @@ fn w_bigint_cmp_extern(a, b) (i64 i64) i64
 fn w_bigint_eq_i64_extern(bi_v, iv) (i64 i64) i64
   Tungsten.export!("w_bigint_eq_i64_extern", "i32(i64,i64)")
   Tungsten.inline!
-  bp = bi_v & 0x7FFF_FFFF_FFFF
+  bp = bi_v & 0x0000_FFFF_FFFF_FFFE
   raw_sz = WBigintMetaView.at(bp)$size ## i64
-  sz = (bi_v & 0x0000_8000_0000_0000) != 0 ? -raw_sz : raw_sz
+  sz = (bi_v & 1) != 0 ? -raw_sz : raw_sz
   if iv == 0
     return sz == 0 ? 1 : 0
   if iv > 0
@@ -1140,9 +1140,9 @@ fn w_bigint_eq_i64_extern(bi_v, iv) (i64 i64) i64
 fn w_bigint_hash_extern(v) (i64) i64
   Tungsten.export!("w_bigint_hash_extern", "i64(i64)")
   Tungsten.inline!
-  bp = v & 0x7FFF_FFFF_FFFF
+  bp = v & 0x0000_FFFF_FFFF_FFFE
   raw_sz = WBigintMetaView.at(bp)$size ## i64
-  sz = (v & 0x0000_8000_0000_0000) != 0 ? -raw_sz : raw_sz
+  sz = (v & 1) != 0 ? -raw_sz : raw_sz
   neg = sz < 0
   n = neg ? -sz : sz
   if n == 1
@@ -2697,7 +2697,7 @@ fn __rt_is_array?(v) (i64) i64
 
 fn __rt_as_array(v) (i64) i64
   Tungsten.alwaysinline!
-  v & 0x7FFF_FFFF_FFF0
+  v & 0xFFFF_FFFF_FFF0
 
 fn __arr_is_array(v) (i64) i64
   Tungsten.alwaysinline!

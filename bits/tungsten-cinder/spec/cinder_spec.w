@@ -118,6 +118,26 @@ describe "Cinder host & assemblers" ->
     expect(x.rel_kind[0]).to eq(CREL_X64_GOTPCREL)
 
 describe "Cinder cross-platform WIRE IR JIT" ->
+  it "materializes comparisons reused after an adjacent conditional branch" ->
+    [false, true].each ->(floating)
+      wf = WireFunc.new("reuse_cmp", ["x"], [:i64], [0], :i64, :wvalue_ret_i64)
+      yes = wf.new_block("yes")
+      no = wf.new_block("no")
+      cond = -1
+      if floating
+        x = wf.emit_un(:sitofp_i64_f64, 0, :f64)
+        cond = wf.emit_cmp(:fcmp_f64, :olt, x, wf.emit_const_f64(~5.0))
+      else
+        cond = wf.emit_cmp(:icmp_i64, :slt, 0, wf.emit_const_i64(5))
+      wf.emit_cond_br(cond, yes, no)
+      wf.set_block(yes)
+      wf.emit_ret(wf.emit_bin(:add_i64, cond, wf.emit_const_i64(10)))
+      wf.set_block(no)
+      wf.emit_ret(wf.emit_bin(:add_i64, cond, wf.emit_const_i64(20)))
+      fp = wire_compile_func_opt(wf, CinderOptConfig.new(0))[0]
+      expect(cinder_raw_call1(fp, 4)).to eq(11)
+      expect(cinder_raw_call1(fp, 5)).to eq(20)
+
   it "parses, optimizes, cross-encodes (ARM64 + x86_64), and JIT-executes WIRE IR" ->
     ir_txt = <<~WIRE
       function wire_sum_sq(a:f32[], n:i64) -> f64
@@ -4720,7 +4740,7 @@ describe "Cinder scalar loop optimizations" ->
 
   it "uses the runtime array pointer mask and preserves non-array fallbacks" ->
     hot = cinder_runtime_hot_lto_ir()
-    expect(hot.index("%api = and i64 %recv, 140737488355312") != nil).to eq(true)
+    expect(hot.index("%api = and i64 %recv, 281474976710640") != nil).to eq(true)
     ir = <<~LLVM
       declare i64 @w_fast_size(i64, ptr)
       declare i64 @w_fast_idx_get(i64, i64, ptr)

@@ -18,6 +18,7 @@ use core/regex/vm_linear
 #   matcher_fast  raw ASCII precheck, capture fast-paths, match_exact?, scan/gsub/split
 #   vm_linear     prefilter advance, linear1/linear2 VM loops, repetition scanners
 + Regex
+  ro :nested_repeat
   # ── instruction opcodes ──
   OP_CHAR    = 1   # a = literal lexint to match
   OP_ANY     = 2   # any codepoint except newline (unless /m)
@@ -31,7 +32,7 @@ use core/regex/vm_linear
   OP_WORDB   = 10  # a = 1 for \b, 0 for \B
   OP_FLAG    = 11  # a = flag bit (\d\w\s), b = 1 to negate
   OP_MARK    = 12  # a = guard slot — record sp at the top of a nullable-body loop
-  OP_GUARD   = 13  # a = guard slot — fail if sp == marked sp
+  OP_GUARD   = 13  # a = guard slot — exit the loop if no progress was made
   OP_REP_G   = 14  # greedy X* over a single consuming op (a = body pc, b = cont pc)
   OP_REP_L   = 15  # lazy X*? over a single consuming op
   OP_REP_NB  = 16  # non-backtracking greedy X* (possessive)
@@ -43,8 +44,9 @@ use core/regex/vm_linear
   OP_CALL       = 22  # a = target subroutine pc, b = group index
   OP_RET        = 23  # return from subroutine call
   OP_SPECIAL    = 24  # a = 1 (\R linebreak), 2 (\X extended grapheme cluster)
-  OP_ASSERT     = 25  # a = after_pc, b = (min_len << 20) | (max_enc << 4) | kind (1=?, 2=!, 3=<=, 4=<!, 5=>)
+  OP_ASSERT     = 25  # a = after_pc, b = (min_len << 20) | (max_enc << 4) | kind (1=?, 2=!, 3=<=, 4=<!, 5=>, 6=~)
   OP_ASSERT_END = 26  # a = 1 (lookbehind: check sp == @lookb_target), 0 (lookahead/atomic)
+  OP_COND       = 28  # a = capture index, b = pc of the false branch
   OP_DET_SPLIT  = 27  # deterministic branch: if subj[sp] matches ops[a], consume and jump to a + 1; else jump to b
 
   # ── compact AST node kinds (stored in @ast_k/@ast_a/@ast_b/@ast_c/@ast_next) ──
@@ -70,7 +72,8 @@ use core/regex/vm_linear
   AST_REP     = 20 # a = child id, b = min, c = (max < 0 ? -1 : max) * 2 + greedy
   AST_FLAG    = 21 # a = flag_bit, b = neg (1/0)
   AST_RANGE   = 22 # a = lo_lex, b = hi_lex
-  AST_LOOK    = 23 # a = child id, b = kind (1=(?=), 2=(?!), 3=(?<=), 4=(?<!), 5=(?>))
+  AST_COND    = 24 # a = group reference, b = true branch, c = false branch
+  AST_LOOK    = 23 # a = child id, b = kind (1=(?=), 2=(?!), 3=(?<=), 4=(?<!), 5=(?>), 6=(?~))
 
   # Char classflag bits at the LSB (must match the runtime Char layout).
   FLAG_D = 1     # \d
@@ -177,6 +180,8 @@ use core/regex/vm_linear
 
   -> new(@source, @opts = nil, @lang = nil)
     Regex.ensure_ascii_lex()
+    @nested_repeat = false
+    @deadline_us = 0
     @op = @@emit_op
     @a = @@emit_a
     @b = @@emit_b
@@ -199,6 +204,7 @@ use core/regex/vm_linear
     @ascii_only = true
     @has_backref = false
     @has_subcall = false
+    @has_level_ref = false
     # Empty subcall stack is also needed by ordinary recursive VM spills.
     @cs_top = -1
     @has_pos_anchor = false
@@ -484,6 +490,16 @@ use core/regex/vm_linear
 
   -> parse_repeat
     atom = parse_atom() ## i64
+    node = parse_quantifier(atom) ## i64
+    if @lang == :ruby
+      while node != atom
+        atom = node
+        node = parse_quantifier(atom) ## i64
+        @nested_repeat = true if node != atom
+    node
+
+  -> parse_quantifier(atom_in)
+    atom = atom_in ## i64
     if @extended
       skip_ext()
     c = peek_cp() ## i64
@@ -529,18 +545,24 @@ use core/regex/vm_linear
     save = @i ## i64
     advance_cp()                 # consume {
     lo = parse_int() ## i64
-    if lo < 0
-      @i = save
-      return -1
     hi = lo
-    if peek_cp() == 44
+    interval = peek_cp() == 44
+    if interval
       advance_cp()
       hi = parse_int() ## i64    # -1 → unbounded
-    if peek_cp() != 125
+      if @lang == :ruby && lo < 0 && hi >= 0
+        lo = 0
+    if lo < 0 || peek_cp() != 125
       @i = save
       return -1
     advance_cp()                 # consume }
-    g = lazy_int() ## i64
+    if hi >= 0 && hi < lo
+      raise "upper is smaller than lower in repeat range"
+    # In Ruby a plus after an interval (and a question mark after
+    # an exact count) quantifies the complete repetition.
+    g = 1 ## i64
+    if @lang != :ruby || (interval && peek_cp() == 63)
+      g = lazy_int() ## i64
     g1 = g == 0 ? 0 : 1
     c_enc = hi < 0 ? (0 - 2 + g1) : (hi * 2 + g1)
     rep_node = new_ast(AST_REP, atom_in, lo, c_enc)
@@ -589,10 +611,42 @@ use core/regex/vm_linear
         return new_ast(AST_ICASE, clex_cp(lo), clex_cp(hi), 0)
     new_ast(AST_LIT, clex_cp(cp), 0, 0)
 
+  # Unlike a split, a conditional can never fall through to the other
+  # arm on backtracking. Resolve names after parsing the entire pattern.
+  -> parse_condition
+    @i += 2
+    if peek_cp() == 60 || peek_cp() == 39
+      ref = group_reference(parse_bracketed_ref("condition"))
+    else
+      ref = parse_int()
+      raise "invalid conditional group reference" if ref < 0
+    if ref == 0 || peek_cp() != 41
+      raise "invalid conditional group reference"
+    advance_cp()
+    @has_backref = true
+    yes = parse_seq() ## i64
+    no = -1 ## i64
+    if peek_cp() == 124
+      advance_cp()
+      no = parse_seq() ## i64
+    if peek_cp() != 41
+      raise "invalid conditional branches"
+    advance_cp()
+    new_ast(AST_COND, ref, yes, no)
+
   -> parse_group
     saved_ic = @ignore_case
     saved_ml = @multiline
     saved_ex = @extended
+    p = @p ## i64[]
+    pos = @i ## i64
+    if pos + 1 < (@plen ## i64) && p[pos] == 63 && p[pos + 1] == 40
+      cond_node = parse_condition()
+      @ignore_case = saved_ic
+      @multiline = saved_ml
+      @extended = saved_ex
+      @nl_any = @multiline ? -1 : @nl
+      return cond_node
     state = i64[7]
     state[0] = @i ## i64
     state[1] = -1
@@ -648,6 +702,15 @@ use core/regex/vm_linear
     val = __regex_parse_hex_fixed(@p, @plen, pos_box, max_digits, exact)
     @i = pos_box[0]
     val
+
+  -> group_reference(name)
+    if name.starts_with?("-")
+      n = name.slice(1, name.size - 1)
+      if n.size > 0 && n.chars().all?(->(ch) ch >= "0" && ch <= "9")
+        index = (@ngroup ## i64) - n.to_i()
+        raise "invalid relative group reference" if index <= 0 || index >= @ngroup
+        return index
+    intern_ref_name(name)
 
   # Read a delimited name `<name>` or `'name'` for \k<...> and \g<...>.
   -> parse_bracketed_ref(kind_ch)
@@ -723,6 +786,23 @@ use core/regex/vm_linear
       return parse_unicode_property(e == 80)
     if e >= 49 && e <= 57
       idx = e - 48
+      if @lang == :ruby && peek_cp() >= 48 && peek_cp() <= 57
+        start = @i ## i64
+        while peek_cp() >= 48 && peek_cp() <= 57 && idx <= 1000
+          idx = idx * 10 + advance_cp() - 48
+        if idx < @ngroup && idx <= 1000
+          @has_backref = true
+          return new_ast(AST_BACKREF, idx, 0, 0)
+        # Only single-digit references may point forward. Otherwise the
+        # escape starts an octal byte, or quotes a literal 8 or 9.
+        @i = start
+        if e > 55
+          return make_lit_node(e)
+        oct = e - 48
+        while @i < start + 2 && peek_cp() >= 48 && peek_cp() <= 55
+          oct = oct * 8 + advance_cp() - 48
+        raise "invalid escape code" if oct > 255
+        return make_lit_node(oct)
       while !at_end?() && peek_cp() >= 48 && peek_cp() <= 57
         nxt = idx * 10 + (peek_cp() - 48)
         if nxt < @ngroup
@@ -735,11 +815,16 @@ use core/regex/vm_linear
     if e == 107
       name = parse_bracketed_ref("k")
       @has_backref = true
-      return new_ast(AST_BACKREF, intern_ref_name(name), 0, 0)
+      level = 0
+      if name.ends_with?("-0") || name.ends_with?("+0")
+        name = name.slice(0, name.size - 2)
+        level = 1
+        @has_level_ref = true
+      return new_ast(AST_BACKREF, group_reference(name), level, 0)
     if e == 103
       name = parse_bracketed_ref("g")
       @has_subcall = true
-      return new_ast(AST_SUBCALL, intern_ref_name(name), 0, 0)
+      return new_ast(AST_SUBCALL, group_reference(name), 0, 0)
     if e == 117 && peek_cp() == 123
       cps = parse_u_braced_cps() ## i64[]
       if cps.size() == 1
@@ -1003,6 +1088,15 @@ use core/regex/vm_linear
 
   # Decode subject into an i64[] of 46-bit Char payloads in pure Tungsten.
   # For ASCII strings, reuses @subj_buf via @@ascii_lex with zero heap allocations.
+  # Raw byte prefilters and the ASCII decoder expect a flat string.
+  # A rope is a String too, but its low bits are a pointer, not an inline
+  # string length. Flatten it once before selecting any search fast path.
+  -> contiguous_subject(subject)
+    bits = wvalue_bits(subject) ## i64
+    return subject if (bits >> 48) == -7 && (bits & 1) == 0
+    return nil if type(subject) != "String"
+    subject.to_s
+
   -> decode_subject(subject)
     state = i64[2]
     buf = __regex_decode_subject(subject, @subj_buf, @@ascii_lex, state)
@@ -1013,12 +1107,16 @@ use core/regex/vm_linear
     buf
 
   -> find_saved(subject)
+    subject = contiguous_subject(subject)
+    return nil if subject == nil
     find_saved_from(subject, 0, 1)
 
-  -> find_saved_from(subject, from_in, save_mode)
+  # Reverse searches try earlier candidate starts while keeping the
+  # original search position as the anchor for \G.
+  -> find_saved_from(subject, from_in, save_mode, anchor_from = nil)
     start = from_in ## i64
     smode = save_mode ## i64
-    @search_from = start
+    @search_from = anchor_from == nil ? start : anchor_from
     if @saved == nil
       @saved = make_saved()
     saved = @saved ## i64[]
@@ -1092,6 +1190,10 @@ use core/regex/vm_linear
     cls_bm = @cls_bm != nil ? (@cls_bm ## i64[]) : subj
     nl = @nl ## i64
     linear = @linear ## i64
+    deadline = @deadline_us ## i64
+    # Route timed backtracking through the interruptible VM. Fast literal
+    # searches are bounded by the subject length and checked on return.
+    linear = 0 if deadline != 0
     lead_rep_nb = @lead_rep_nb ## i64
     max_start = (@lit_anchored == 1 ? 0 : n) ## i64
     req_checked = req_char < 0 || pf_kind == 4
@@ -1130,6 +1232,8 @@ use core/regex/vm_linear
     orig_lead_e = -1 ## i64
     la_res = 0 ## i64
     while start <= max_start
+      if deadline != 0 && (clock() * ~1000000.0).to_i >= deadline
+        raise "regexp match timeout"
       lead_e = -1
       if lead_after_char >= 0
         la_res = __regex_lead_after_advance(subj, n, subj_ascii, start, smode, lead_after_char, lead_rep_nb, ops, args_a, branches, cls_bm, @classes) ## i64
@@ -1240,8 +1344,8 @@ use core/regex/vm_linear
 
   # Compatibility API: group 0 followed by numbered captures.
   -> match(subject)
-    sv_tag = wvalue_bits(subject) ## i64
-    if ((sv_tag >> 48) != -7 || (sv_tag & 1) != 0) && type(subject) != "String"
+    subject = contiguous_subject(subject)
+    if subject == nil
       @@last_saved = nil
       @@last_subj_str = nil
       return nil
@@ -1253,8 +1357,8 @@ use core/regex/vm_linear
   # Structured capture API. Numbered and named lookup share the same saved
   # slots, and every reported offset is a half-open Unicode codepoint span.
   -> match_data(subject)
-    sv_tag = wvalue_bits(subject) ## i64
-    if ((sv_tag >> 48) != -7 || (sv_tag & 1) != 0) && type(subject) != "String"
+    subject = contiguous_subject(subject)
+    if subject == nil
       @@last_saved = nil
       @@last_subj_str = nil
       return nil
@@ -1279,13 +1383,14 @@ use core/regex/vm_linear
     RegexMatch.new((@subj_ascii ## i64) == 1 ? nil : @subj, build_offsets(saved), @group_names, subject, 0, 0, 0, 0)
 
   -> match?(subject)
-    sv_tag = wvalue_bits(subject) ## i64
-    if ((sv_tag >> 48) != -7 || (sv_tag & 1) != 0) && type(subject) != "String"
+    subject = contiguous_subject(subject)
+    if subject == nil
       @@last_saved = nil
       @@last_subj_str = nil
       return false
     lit_mode = @pure_lit ## i64
     if lit_mode != 0
+      sv_tag = wvalue_bits(subject) ## i64
       return __regex_pure_lit_match_p(subject, sv_tag, lit_mode, @pf_lit_str, @pf_lit_ptr, @pf_lit_bytes)
     if (@pf_exact_match ## i64) != 0
       return match_exact?(subject)
@@ -1301,29 +1406,42 @@ use core/regex/vm_linear
     find_saved_from(subject, 0, 0) != nil
 
   -> =~(subject)
-    sv_tag = wvalue_bits(subject) ## i64
-    if ((sv_tag >> 48) != -7 || (sv_tag & 1) != 0) && type(subject) != "String"
+    subject = contiguous_subject(subject)
+    if subject == nil
       @@last_saved = nil
       @@last_subj_str = nil
       return false
     find_saved_from(subject, 0, 1) != nil
 
   -> ===(subject)
-    sv_tag = wvalue_bits(subject) ## i64
-    if ((sv_tag >> 48) != -7 || (sv_tag & 1) != 0) && type(subject) != "String"
+    subject = contiguous_subject(subject)
+    if subject == nil
       @@last_saved = nil
       @@last_subj_str = nil
       return false
     find_saved_from(subject, 0, 1) != nil
 
   # Structured match starting at a codepoint offset — String#scan's engine.
-  -> match_data_from(subject, from)
-    sv_tag = wvalue_bits(subject) ## i64
-    if ((sv_tag >> 48) != -7 || (sv_tag & 1) != 0) && type(subject) != "String"
+  # A deadline uses the same monotonic clock as clock(). A timed search
+  # may raise, but cannot leave a deadline on subsequent ordinary matches.
+  -> match_data_until(subject, from, deadline, anchor_from = nil)
+    old = @deadline_us
+    @deadline_us = (deadline * ~1000000.0).to_i
+    begin
+      raise "regexp match timeout" if clock() >= deadline
+      result = match_data_from(subject, from, anchor_from)
+      raise "regexp match timeout" if clock() >= deadline
+      return result
+    ensure
+      @deadline_us = old
+
+  -> match_data_from(subject, from, anchor_from = nil)
+    subject = contiguous_subject(subject)
+    if subject == nil
       @@last_saved = nil
       @@last_subj_str = nil
       return nil
-    saved = find_saved_from(subject, from, 1)
+    saved = find_saved_from(subject, from, 1, anchor_from)
     if saved == nil
       return nil
     nc = @ncap ## i64
@@ -1342,8 +1460,8 @@ use core/regex/vm_linear
   # Fast all-matches collector for String#scan without intermediate RegexMatch allocations.
   -> scan_all(subject)
     out = []
-    sv_tag = wvalue_bits(subject) ## i64
-    if ((sv_tag >> 48) != -7 || (sv_tag & 1) != 0) && type(subject) != "String"
+    subject = contiguous_subject(subject)
+    if subject == nil
       return out
     s_str = subject ## string
     mask = @scan_flag_mask ## i64
@@ -1384,9 +1502,9 @@ use core/regex/vm_linear
 
   # Replace first regex match in subject with replacement string.
   -> sub(subject, replacement)
-    sv_tag = wvalue_bits(subject) ## i64
-    if ((sv_tag >> 48) != -7 || (sv_tag & 1) != 0) && type(subject) != "String"
-      return subject
+    original = subject
+    subject = contiguous_subject(subject)
+    return original if subject == nil
     saved = find_saved_from(subject, 0, 2)
     if saved == nil
       return subject
@@ -1401,9 +1519,9 @@ use core/regex/vm_linear
 
   # Replace all non-overlapping regex matches in subject with replacement string.
   -> gsub(subject, replacement)
-    sv_tag = wvalue_bits(subject) ## i64
-    if ((sv_tag >> 48) != -7 || (sv_tag & 1) != 0) && type(subject) != "String"
-      return subject
+    original = subject
+    subject = contiguous_subject(subject)
+    return original if subject == nil
     s_str = subject ## string
     mask = @scan_flag_mask ## i64
     if mask != 0
@@ -1449,8 +1567,8 @@ use core/regex/vm_linear
   # Split subject around matches of this regex.
   -> split(subject)
     out = []
-    sv_tag = wvalue_bits(subject) ## i64
-    if ((sv_tag >> 48) != -7 || (sv_tag & 1) != 0) && type(subject) != "String"
+    subject = contiguous_subject(subject)
+    if subject == nil
       return out
     s_str = subject ## string
     if (@cap_fast_kind ## i64) == -1
@@ -1526,10 +1644,14 @@ use core/regex/vm_linear
 
   # Backtracking VM: returns the end position on success, or -1.
   -> run(pc_in, sp_in, saved_in)
-    vm_state = i64[2]
+    vm_state = i64[3]
+    vm_state[2] = @deadline_us ## i64
     vm_state[0] = @lookb_target ## i64
     vm_state[1] = @has_subcall ? (@cs_top ## i64) : -1
-    cs_ctx = @has_subcall ? [@cs_ret, @cs_par, @cs_grp, @cs_ost] : nil
+    levels = nil
+    if @has_subcall && @has_level_ref
+      levels = [__regex_capture_frame(@ncap)]
+    cs_ctx = @has_subcall ? [@cs_ret, @cs_par, @cs_grp, @cs_ost, levels] : nil
     r = __regex_vm_run(pc_in, sp_in, saved_in, @subj, @subj_len, @subj_ascii, @op, @a, @b, @guard, @cls_bm, @classes, @nl, @search_from, @ncap, @has_backref, @has_subcall, @memo, @memo_gen, cs_ctx, vm_state) ## i64
     @lookb_target = vm_state[0]
     if @has_subcall

@@ -199,6 +199,9 @@ use ./opt_config
 
     def_blk = Array.new(nv, -1)
     cross_blk = Array.new(nv, false)
+    # A fused compare leaves only flags. A successor using its result
+    # needs the boolean materialized in the assigned register or spill.
+    @cross_blk = cross_blk
     i = 0
     while i < wf.params.size
       def_blk[i] = 0
@@ -1171,7 +1174,7 @@ use ./opt_config
       rb = read_g(ins.b, X64_RCX)
       cc = wire_x64_icmp_cc(ins.pred)
       a.cmp_rr(ra, rb)
-      if next_ins != nil && next_ins.op == :cond_br && next_ins.a == ins.dst
+      if next_ins != nil && next_ins.op == :cond_br && next_ins.a == ins.dst && !@cross_blk[ins.dst]
         a.jcc(cc, @blk_labels[next_ins.t_true])
         a.jmp(@blk_labels[next_ins.t_false])
         return true

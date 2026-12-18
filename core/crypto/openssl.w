@@ -151,7 +151,7 @@ OSSL_CSTR = {}                       # name => NUL-terminated ByteArray (filled 
 
 fn ossl_ptr_bits(bits) (i64) i64
   ll <<~IR
-    %p = and i64 %bits, 140737488355312
+    %p = and i64 %bits, 281474976710640
     %q = inttoptr i64 %p to ptr
     %a = getelementptr i8, ptr %q, i64 16
     %s = load i64, ptr %a, align 8

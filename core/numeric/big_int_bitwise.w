@@ -35,7 +35,7 @@ fn __bigint_bw_kernel(rp, a, b, as, bs, op) (i64 i64 i64 i64 i64 i64) i64
       store i64 %aimag, ptr %aslot, align 8
       %atag = and i64 %a, -281474976710656
       %aisbig = icmp eq i64 %atag, -1407374883553280
-      %apbits = and i64 %a, 140737488355327
+      %apbits = and i64 %a, 281474976710654
       %alimbbits = add i64 %apbits, 16
       %apheap = inttoptr i64 %alimbbits to ptr
       %ap = select i1 %aisbig, ptr %apheap, ptr %aslot
@@ -49,7 +49,7 @@ fn __bigint_bw_kernel(rp, a, b, as, bs, op) (i64 i64 i64 i64 i64 i64) i64
       store i64 %bimag, ptr %bslot, align 8
       %btag = and i64 %b, -281474976710656
       %bisbig = icmp eq i64 %btag, -1407374883553280
-      %bpbits = and i64 %b, 140737488355327
+      %bpbits = and i64 %b, 281474976710654
       %blimbbits = add i64 %bpbits, 16
       %bpheap = inttoptr i64 %blimbbits to ptr
       %bp = select i1 %bisbig, ptr %bpheap, ptr %bslot
@@ -372,10 +372,10 @@ fn __bigint_bw_kernel(rp, a, b, as, bs, op) (i64 i64 i64 i64 i64 i64) i64
 # composed with the tag overlay; inline integers have zero or one limb.
 fn __bigint_bw_signed_size(value) (i64) i64
   if (value & -281474976710656) == -1407374883553280
-    ptr = value & 140737488355327 ## i64
+    ptr = value & 281474976710654 ## i64
     raw = raw_load_u32(ptr, 4) ## i64
     signed = (raw << 32) >> 32 ## i64
-    if (value & 140737488355328) != 0
+    if (value & 1) != 0
       return 0 - signed
     return signed
 
@@ -590,7 +590,7 @@ fn __bigint_bw_publish_size(result, size) (i64 i64) i64
   ll <<~IR
     ; tungsten:alwaysinline
     entry:
-      %ptr = and i64 %result, 140737488355327
+      %ptr = and i64 %result, 281474976710654
       %szbits = add nuw nsw i64 %ptr, 4
       %szptr = inttoptr i64 %szbits to ptr
       %sz32 = trunc i64 %size to i32
@@ -1010,7 +1010,7 @@ fn __bigint_and_slow_raw(a, b) (i64 i64) i64
       n = blen
     n += 1
   result = ccall_nobox("w_bigint_alloc_hot", n) ## i64
-  rp = (result & 140737488355327) + 16 ## i64
+  rp = (result & 281474976710654) + 16 ## i64
   __bigint_bw_kernel(rp, a, b, as, bs, 0)
   rneg = as < 0 && bs < 0
   signed_n = n ## i64
@@ -1021,9 +1021,9 @@ fn __bigint_and_slow_raw(a, b) (i64 i64) i64
 fn __bigint_and_raw(a, b) (i64 i64) i64
   if a == b
     return ccall_nobox("w_bigint_mark_shared_value", a)
-  if (((a ^ -1407374883553280) | (b ^ -1407374883553280)) & -140737488355328) == 0
-    aptr = a & 140737488355327 ## i64
-    bptr = b & 140737488355327 ## i64
+  if (((a ^ -1407374883553280) | (b ^ -1407374883553280)) & -281474976710655) == 0
+    aptr = a & 281474976710654 ## i64
+    bptr = b & 281474976710654 ## i64
     as_raw = raw_load_u32(aptr, 4) ## i64
     bs_raw = raw_load_u32(bptr, 4) ## i64
     as_pos = (as_raw << 32) >> 32 ## i64
@@ -1035,7 +1035,7 @@ fn __bigint_and_raw(a, b) (i64 i64) i64
         if r0 >= 0 && r0 <= 140737488355327
           return -1688849860263936 | r0
       result_eq = ccall_nobox("w_bigint_alloc_hot", as_pos) ## i64
-      rp_eq = (result_eq & 140737488355327) + 16 ## i64
+      rp_eq = (result_eq & 281474976710654) + 16 ## i64
       on arm64
         if as_pos > 8
           high = ccall_nobox("w_bigint_bitwise_wide_raw", rp_eq, ap, bp, as_pos, 0) ## i64
@@ -1077,7 +1077,7 @@ fn __bigint_or_slow_raw(a, b) (i64 i64) i64
   if as < 0 || bs < 0
     n += 1
   result = ccall_nobox("w_bigint_alloc_hot", n) ## i64
-  rp = (result & 140737488355327) + 16 ## i64
+  rp = (result & 281474976710654) + 16 ## i64
   __bigint_bw_kernel(rp, a, b, as, bs, 1)
   rneg = as < 0 || bs < 0
   if !rneg
@@ -1087,15 +1087,15 @@ fn __bigint_or_slow_raw(a, b) (i64 i64) i64
 fn __bigint_or_raw(a, b) (i64 i64) i64
   if a == b
     return ccall_nobox("w_bigint_mark_shared_value", a)
-  if (((a ^ -1407374883553280) | (b ^ -1407374883553280)) & -140737488355328) == 0
-    aptr = a & 140737488355327 ## i64
-    bptr = b & 140737488355327 ## i64
+  if (((a ^ -1407374883553280) | (b ^ -1407374883553280)) & -281474976710655) == 0
+    aptr = a & 281474976710654 ## i64
+    bptr = b & 281474976710654 ## i64
     as_raw = raw_load_u32(aptr, 4) ## i64
     bs_raw = raw_load_u32(bptr, 4) ## i64
     as_pos = (as_raw << 32) >> 32 ## i64
     if as_raw == bs_raw && as_pos > 0
       result_eq = ccall_nobox("w_bigint_alloc_hot", as_pos) ## i64
-      rp_eq = (result_eq & 140737488355327) + 16 ## i64
+      rp_eq = (result_eq & 281474976710654) + 16 ## i64
       ap = aptr + 16 ## i64
       bp = bptr + 16 ## i64
       on arm64
@@ -1133,7 +1133,7 @@ fn __bigint_xor_slow_raw(a, b) (i64 i64) i64
   if as < 0 || bs < 0
     n += 1
   result = ccall_nobox("w_bigint_alloc_hot", n) ## i64
-  rp = (result & 140737488355327) + 16 ## i64
+  rp = (result & 281474976710654) + 16 ## i64
   __bigint_bw_kernel(rp, a, b, as, bs, 2)
   rneg = (as < 0) != (bs < 0)
   signed_n = n ## i64
@@ -1144,9 +1144,9 @@ fn __bigint_xor_slow_raw(a, b) (i64 i64) i64
 fn __bigint_xor_raw(a, b) (i64 i64) i64
   if a == b
     return -1688849860263936
-  if (((a ^ -1407374883553280) | (b ^ -1407374883553280)) & -140737488355328) == 0
-    aptr = a & 140737488355327 ## i64
-    bptr = b & 140737488355327 ## i64
+  if (((a ^ -1407374883553280) | (b ^ -1407374883553280)) & -281474976710655) == 0
+    aptr = a & 281474976710654 ## i64
+    bptr = b & 281474976710654 ## i64
     as_raw = raw_load_u32(aptr, 4) ## i64
     bs_raw = raw_load_u32(bptr, 4) ## i64
     as_pos = (as_raw << 32) >> 32 ## i64
@@ -1158,7 +1158,7 @@ fn __bigint_xor_raw(a, b) (i64 i64) i64
         if r0 >= 0 && r0 <= 140737488355327
           return -1688849860263936 | r0
       result_eq = ccall_nobox("w_bigint_alloc_hot", as_pos) ## i64
-      rp_eq = (result_eq & 140737488355327) + 16 ## i64
+      rp_eq = (result_eq & 281474976710654) + 16 ## i64
       on arm64
         if as_pos > 8
           high = ccall_nobox("w_bigint_bitwise_wide_raw", rp_eq, ap, bp, as_pos, 2) ## i64
@@ -1189,13 +1189,13 @@ fn __bigint_bw_is_integer(value) (i64) i64
 fn __bigint_bw_mut_width(a, b) (i64 i64) i64
   if (a & -281474976710656) != -1407374883553280
     return 0
-  if (a & 140737488355328) != 0
+  if (a & 1) != 0
     return 0
   if (b & -281474976710656) != -1407374883553280
     return 0
 
-  ap = a & 140737488355327 ## i64
-  bp = b & 140737488355327 ## i64
+  ap = a & 281474976710654 ## i64
+  bp = b & 281474976710654 ## i64
   if ap == bp
     return 0
   if raw_load_u8(ap, 1) != 0
@@ -1207,7 +1207,7 @@ fn __bigint_bw_mut_width(a, b) (i64 i64) i64
     return 0
   braw = raw_load_u32(bp, 4) ## i64
   bs = (braw << 32) >> 32 ## i64
-  if (b & 140737488355328) != 0
+  if (b & 1) != 0
     bs = 0 - bs
   if bs != as
     return 0
@@ -1479,8 +1479,8 @@ fn __bigint_and_mut_raw(a, b) (i64 i64) i64
   n = __bigint_bw_mut_width(a, b) ## i64
   if n == 0
     return __bigint_and_raw(a, b)
-  ap = (a & 140737488355327) + 16 ## i64
-  bp = (b & 140737488355327) + 16 ## i64
+  ap = (a & 281474976710654) + 16 ## i64
+  bp = (b & 281474976710654) + 16 ## i64
   top = __bigint_bw_mut_kernel(ap, bp, n, 0) ## i64
   if n == 1
     return ccall_nobox("w_bigint_seal_raw", a, n)
@@ -1504,8 +1504,8 @@ fn __bigint_or_mut_raw(a, b) (i64 i64) i64
   n = __bigint_bw_mut_width(a, b) ## i64
   if n == 0
     return __bigint_or_raw(a, b)
-  ap = (a & 140737488355327) + 16 ## i64
-  bp = (b & 140737488355327) + 16 ## i64
+  ap = (a & 281474976710654) + 16 ## i64
+  bp = (b & 281474976710654) + 16 ## i64
   __bigint_bw_mut_kernel(ap, bp, n, 1)
   a
 
@@ -1524,8 +1524,8 @@ fn __bigint_xor_mut_raw(a, b) (i64 i64) i64
   n = __bigint_bw_mut_width(a, b) ## i64
   if n == 0
     return __bigint_xor_raw(a, b)
-  ap = (a & 140737488355327) + 16 ## i64
-  bp = (b & 140737488355327) + 16 ## i64
+  ap = (a & 281474976710654) + 16 ## i64
+  bp = (b & 281474976710654) + 16 ## i64
   top = __bigint_bw_mut_kernel(ap, bp, n, 2) ## i64
   if n == 1
     return ccall_nobox("w_bigint_seal_raw", a, n)

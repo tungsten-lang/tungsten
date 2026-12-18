@@ -160,21 +160,21 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
     ($limbs[0] & 1) != 0
 
   # Sign predicates compose the header sign with the tag-sign overlay
-  # (encoding v4): `-x` hands out the same buffer with bit 47 of the boxed
+  # (encoding v4): `-x` hands out the same buffer with bit 0 of the boxed
   # value flipped, so `$size` alone is the HEADER's sign, not the value's.
   # zero?/even?/odd? read magnitude/limb parity and need no composition.
   -> negative?
     n = $size ## i64
     if n == 0
       return false
-    flip = ($value >> 47) & 1
+    flip = $value & 1
     flip == 1 ? n > 0 : n < 0
 
   -> positive?
     n = $size ## i64
     if n == 0
       return false
-    flip = ($value >> 47) & 1
+    flip = $value & 1
     flip == 1 ? n < 0 : n > 0
 
   # In-place sign mutation, following the `!` convention (Array#sort!,
@@ -200,7 +200,7 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
 
   -> abs!
     n = $size ## i64
-    flip = ($value >> 47) & 1
+    flip = $value & 1
     if flip == 1
       if n > 0
         $size = 0 - n
@@ -241,10 +241,10 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
   # benchmarks/runtime_ports/README.md.
   -> +(other)(BigInt)
     an = $size ## i64
-    if (($value >> 47) & 1) == 1
+    if ($value & 1) == 1
       an = 0 - an
     bn = other$size ## i64
-    if ((other$value >> 47) & 1) == 1
+    if (other$value & 1) == 1
       bn = 0 - bn
 
     on macos && arm64
@@ -287,7 +287,7 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
         if an > 8 && an <= 4096
           wide_n = an ## i64
           result = ccall_rawargs("w_bigint_alloc_hot", wide_n) ## BigInt
-          mask_wide = 140737488355312 ## i64
+          mask_wide = 281474976710640 ## i64
           rp_wide = (result$value & mask_wide) + 16 ## i64
           ap_wide = ($value & mask_wide) + 16 ## i64
           word = other$limbs[0] ## u64
@@ -365,10 +365,10 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
 
   -> -(other)(BigInt)
     an = $size ## i64
-    if (($value >> 47) & 1) == 1
+    if ($value & 1) == 1
       an = 0 - an
     bn0 = other$size ## i64
-    if ((other$value >> 47) & 1) == 1
+    if (other$value & 1) == 1
       bn0 = 0 - bn0
 
     on macos && arm64
@@ -415,7 +415,7 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
         if an > 8 && an <= 4096
           wide_n = an ## i64
           result = ccall_rawargs("w_bigint_alloc_hot", wide_n) ## BigInt
-          mask_wide = 140737488355312 ## i64
+          mask_wide = 281474976710640 ## i64
           rp_wide = (result$value & mask_wide) + 16 ## i64
           ap_wide = ($value & mask_wide) + 16 ## i64
           word = other$limbs[0] ## u64
@@ -521,10 +521,10 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
 
     raw_b = other$size ## i64
     an = raw_a ## i64
-    if (($value >> 47) & 1) == 1
+    if ($value & 1) == 1
       an = 0 - raw_a
     bn = raw_b ## i64
-    if ((other$value >> 47) & 1) == 1
+    if (other$value & 1) == 1
       bn = 0 - raw_b
     am = raw_a ## i64
     if raw_a < 0
@@ -690,10 +690,10 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
   # disjoint or w_bit_and would re-enter this body.
   -> &(other)(BigInt)
     an = $size ## i64
-    if (($value >> 47) & 1) == 1
+    if ($value & 1) == 1
       an = 0 - an
     bn = other$size ## i64
-    if ((other$value >> 47) & 1) == 1
+    if (other$value & 1) == 1
       bn = 0 - bn
     if $value == other$value
       return ccall("w_bit_and", self, other)
@@ -713,7 +713,7 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
     if bn < an
       n = bn
 
-    mask = 140737488355312 ## i64
+    mask = 281474976710640 ## i64
     pa = ($value & mask) + 16 ## i64
     pb = (other$value & mask) + 16 ## i64
     result = ccall_rawargs("w_bigint_alloc_hot", n) ## BigInt
@@ -846,10 +846,10 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
   # so seal's trim scan exits immediately.
   -> |(other)(BigInt)
     an = $size ## i64
-    if (($value >> 47) & 1) == 1
+    if ($value & 1) == 1
       an = 0 - an
     bn = other$size ## i64
-    if ((other$value >> 47) & 1) == 1
+    if (other$value & 1) == 1
       bn = 0 - bn
     if $value == other$value
       return ccall("w_bit_or", self, other)
@@ -862,7 +862,7 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
     if an < 2 || bn < 2 || an > 4096 || bn > 4096
       return ccall("w_bit_or", self, other)
 
-    mask = 140737488355312 ## i64
+    mask = 281474976710640 ## i64
     pa = ($value & mask) + 16 ## i64
     pb = (other$value & mask) + 16 ## i64
 
@@ -1022,10 +1022,10 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
   # x ^ x = 0 stays on C's O(1) identity arm).
   -> ^(other)(BigInt)
     an = $size ## i64
-    if (($value >> 47) & 1) == 1
+    if ($value & 1) == 1
       an = 0 - an
     bn = other$size ## i64
-    if ((other$value >> 47) & 1) == 1
+    if (other$value & 1) == 1
       bn = 0 - bn
     if $value == other$value
       return ccall("w_bit_xor", self, other)
@@ -1041,7 +1041,7 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
     if an < 2 || bn < 2 || an > 4096 || bn > 4096
       return ccall("w_bit_xor", self, other)
 
-    mask = 140737488355312 ## i64
+    mask = 281474976710640 ## i64
     pa = ($value & mask) + 16 ## i64
     pb = (other$value & mask) + 16 ## i64
 
@@ -1087,16 +1087,16 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
       divisor = other$limbs[0] ## u64
       quotient = dividend / divisor ## u64
       int_tag = -1688849860263936 ## i64
-      asign = ((an >> 63) & 1) ^ (($value >> 47) & 1) ## i64
-      bsign = ((bn >> 63) & 1) ^ ((other$value >> 47) & 1) ## i64
+      asign = ((an >> 63) & 1) ^ ($value & 1) ## i64
+      bsign = ((bn >> 63) & 1) ^ (other$value & 1) ## i64
       # A signed zero has the same payload as zero. Apply both
       # sign sources before masking back to the inline payload.
       mask = 0 - (asign ^ bsign) ## i64
       signed_q = ((quotient ## i64) ^ mask) - mask ## i64
       return wvalue_from_bits(int_tag | (signed_q & 281474976710655))
     on macos && arm64
-      asign42 = ((an >> 63) & 1) ^ (($value >> 47) & 1) ## i64
-      bsign42 = ((bn >> 63) & 1) ^ ((other$value >> 47) & 1) ## i64
+      asign42 = ((an >> 63) & 1) ^ ($value & 1) ## i64
+      bsign42 = ((bn >> 63) & 1) ^ (other$value & 1) ## i64
       if am == 4 && bm == 2 && asign42 == 0 && bsign42 == 0
         return wvalue_from_bits(
           __bigint_div_42_raw($value ## i64, other$value ## i64)
@@ -1129,19 +1129,19 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
       if remainder == 0
         return wvalue_from_bits(int_tag)
       if remainder <= 140737488355327
-        asign = ((an >> 63) & 1) ^ (($value >> 47) & 1) ## i64
+        asign = ((an >> 63) & 1) ^ ($value & 1) ## i64
         if asign == 1
           payload = (281474976710656 - remainder) ## u64
           return wvalue_from_bits((int_tag | payload) ## i64)
         return wvalue_from_bits((int_tag | remainder) ## i64)
       result = ccall("w_u64", remainder) ## BigInt
-      asign = ((an >> 63) & 1) ^ (($value >> 47) & 1) ## i64
+      asign = ((an >> 63) & 1) ^ ($value & 1) ## i64
       if asign == 1
-        return wvalue_from_bits(result$value ^ 140737488355328)
+        return wvalue_from_bits(result$value ^ 1)
       return result
     on macos && arm64
-      asign42 = ((an >> 63) & 1) ^ (($value >> 47) & 1) ## i64
-      bsign42 = ((bn >> 63) & 1) ^ ((other$value >> 47) & 1) ## i64
+      asign42 = ((an >> 63) & 1) ^ ($value & 1) ## i64
+      bsign42 = ((bn >> 63) & 1) ^ (other$value & 1) ## i64
       if am == 4 && bm == 2 && asign42 == 0 && bsign42 == 0
         return wvalue_from_bits(
           __bigint_mod_42_raw($value ## i64, other$value ## i64)
@@ -1151,7 +1151,7 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
           __bigint_mod_63_raw($value ## i64, other$value ## i64)
         )
       if am == 8 && bm == 4 && asign42 == 0 && bsign42 == 0
-        mask84 = 140737488355327 ## i64
+        mask84 = 281474976710654 ## i64
         ap84 = ($value & mask84) + 16 ## i64
         bp84 = (other$value & mask84) + 16 ## i64
         return wvalue_from_bits(__bigint_mod_84_raw(ap84, bp84))
@@ -1173,7 +1173,7 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
     k = (k_payload - ((k_payload >> 47) << 48)) ## i64
     if k == 0
       return ccall("w_bigint_mark_shared_value", self)
-    if k > 0 && k < 64 && (($value >> 47) & 1) == 0
+    if k > 0 && k < 64 && ($value & 1) == 0
       pos_n = $size ## i64
       if pos_n == 1
         w0 = $limbs[0] ## u64
@@ -1193,7 +1193,7 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
         if carry != 0
           outn = outn + 1 ## i64
         result = ccall_rawargs("w_bigint_alloc_hot", outn) ## BigInt
-        mask = 140737488355312 ## i64
+        mask = 281474976710640 ## i64
         sp = (($value & mask) + 16) ## i64
         rp = ((result$value & mask) + 16) ## i64
         __bigint_shl_positive_funnel(
@@ -1206,7 +1206,7 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
     if k < 0
       raw_size = $size ## i64
       n = raw_size ## i64
-      flip = (($value >> 47) & 1) ## i64
+      flip = ($value & 1) ## i64
       if flip == 1
         n = 0 - n
       right_count = 0 - k ## i64
@@ -1232,7 +1232,7 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
     # sends repeat the guards here before taking them.
     raw_size = $size ## i64
     n = raw_size ## i64
-    flip = (($value >> 47) & 1) ## i64
+    flip = ($value & 1) ## i64
     if flip == 1
       n = 0 - n
     k_payload = (other$value & 0xFFFFFFFFFFFF) ## i64
@@ -1259,7 +1259,7 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
       if top == 0
         outn = outn - 1 ## i64
       result = ccall_rawargs("w_bigint_alloc_hot", outn) ## BigInt
-      mask = 140737488355312 ## i64
+      mask = 281474976710640 ## i64
       sp = (($value & mask) + 16) ## i64
       rp = ((result$value & mask) + 16) ## i64
       __bigint_shr_positive_funnel(
@@ -1443,7 +1443,7 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
   # the Mersenne Lucas-Lehmer / Proth / BPSW runtime policy.
   -> prime?
     n = $size ## i64
-    if (($value >> 47) & 1) == 1
+    if ($value & 1) == 1
       n = 0 - n
     if n == 1
       return __bigint_prime_u64($limbs[0] ## u64) != 0
@@ -1457,7 +1457,7 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
   # boundary.
   -> isqrt
     n = $size ## i64
-    if (($value >> 47) & 1) == 1
+    if ($value & 1) == 1
       n = 0 - n
     if n == 1
       root = __bigint_isqrt_u64($limbs[0] ## u64) ## u64
@@ -1492,11 +1492,11 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
     n = $size ## i64
     if n == 0
       return self
-    flip = ($value >> 47) & 1
+    flip = $value & 1
     if flip == 1 ? n < 0 : n > 0
       return self
     ccall("w_bigint_mark_shared_value", self)
-    wvalue_from_bits($value ^ 140737488355328)
+    wvalue_from_bits($value ^ 1)
 
   # Conversion to the already-integral representation is receiver identity.
   # Do not normalize: callers can observe exact heap identity.
@@ -1520,7 +1520,7 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
       limb_value = limb ## f64
       value = value * ~18446744073709551616.0 + limb_value
       i -= 1
-    flip = ($value >> 47) & 1
+    flip = $value & 1
     if flip == 1 ? signed_count > 0 : signed_count < 0
       value = ~0.0 - value
     value
@@ -1541,14 +1541,14 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
     n = $size ## i64
     if n == 0
       return false
-    flip = ($value >> 47) & 1
+    flip = $value & 1
     flip == 1 ? n < 0 : n > 0
 
   -> negative?
     n = $size ## i64
     if n == 0
       return false
-    flip = ($value >> 47) & 1
+    flip = $value & 1
     flip == 1 ? n > 0 : n < 0
 
   -> even?
@@ -1685,7 +1685,7 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
 
   -> bit_length
     n = $size ## i64
-    if (($value >> 47) & 1) == 1
+    if ($value & 1) == 1
       n = 0 - n
     if n > 0
       bits = (n - 1) * 64 + (64 - ccall_nobox("__w_bit_ctlz_u64", $limbs[n - 1] ## u64)) ## i64

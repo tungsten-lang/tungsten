@@ -15,7 +15,7 @@ w_double_bias  = (1 << 48) ## i64
 # 0xFFF8000000000000 = -(8 * 2^48) = -2251799813685248   instant (48-bit signed Unix ms)
 # 0xFFF9000000000000 = -(7 * 2^48) = -1970324836974592   string/symbol
 # 0xFFFA000000000000 = -(6 * 2^48) = -1688849860263936   int
-# 0xFFFB000000000000 = -(5 * 2^48) = -1407374883553280   bigint (bit 47 of payload reserved for tag-sign)
+# 0xFFFB000000000000 = -(5 * 2^48) = -1407374883553280   bigint (bit 0 of payload reserved for tag-sign)
 # 0xFFFC000000000000 = -(4 * 2^48) = -1125899906842624   char/lexical
 # 0xFFFD000000000000 = -(3 * 2^48) = -844424930131968    numeric (decimal/currency/quantity)
 # 0xFFFE000000000000 = -(2 * 2^48) = -562949953421312    packed

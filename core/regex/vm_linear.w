@@ -182,6 +182,10 @@
   subj_ascii = subj_ascii_in ## i64
   start = start_in ## i64
   max_start = max_start_in ## i64
+  # Every prefilter here needs a character. The outer VM also tries n
+  # for zero-width matches, but Unicode subjects have no sentinel there.
+  if max_start >= n
+    max_start = n - 1
   pf_kind = pf_kind_in ## i64
   pf_char = pf_char_in ## i64
   pf_flag = pf_flag_in ## i64
@@ -223,11 +227,13 @@
     else
       while start <= max_start
         ch = (subj[start] >> 25) & 2097151
-        if ch < 128 && ((pf_char >> (ch & 31)) & 1) != 0 && ((pfs89[ch >> 5] >> (ch & 31)) & 1) != 0
+        # A negated ASCII class can match any non-ASCII codepoint.
+        # Only the full class predicate can decide those candidates.
+        if ch >= 128 || (((pf_char >> (ch & 31)) & 1) != 0 && ((pfs89[ch >> 5] >> (ch & 31)) & 1) != 0)
           break
         start = start + 1
   elsif pf_kind == 9
-    lim9_m = (max_start < n - 1 ? max_start : (n - 1)) ## i64
+    lim9_m = (max_start < n - 2 ? max_start : (n - 2)) ## i64
     if subj_ascii == 1 && start <= lim9_m
       ch = (subj[start] >> 25) & 31
       while start + 3 <= lim9_m
@@ -985,6 +991,32 @@
         break
   lead_e
 
+# A level-qualified reference sees the capture in the current call only.
+# Keep global captures for ordinary references and the final match data.
+-> __regex_capture_frame(ncap_in)
+  n = (ncap_in ## i64) * 2
+  frame = i64[n]
+  i = 0 ## i64
+  while i < n
+    frame[i] = -1
+    i += 1
+  frame
+
+# An empty capture can enable a backreference on the next iteration.
+# At a fixed position, allow another pass only while the number of
+# completed empty captures grows. This also bounds nullable recursion.
+-> __regex_loop_mark(sp_in, saved_in, ncap_in)
+  sp = sp_in ## i64
+  saved = saved_in ## i64[]
+  ncap = ncap_in ## i64
+  mark = sp * (ncap + 1)
+  g = 1 ## i64
+  while g < ncap
+    if saved[g * 2] == sp && saved[g * 2 + 1] == sp
+      mark += 1
+    g += 1
+  mark
+
 -> __regex_vm_run(pc_in, sp_in, saved_in, subj_in, n_in, subj_ascii_in, ops_in, args_a_in, branches_in, guard_in, cls_bm_in, classes_in, nl_in, search_from_in, ncap_in, has_backref, has_subcall, memo_in, memo_gen_in, cs_ctx_in, vm_state_in)
   subj = subj_in ## i64[]
   n = n_in ## i64
@@ -993,6 +1025,7 @@
   branches = branches_in ## i64[]
   saved = saved_in ## i64[]
   vm_state = vm_state_in ## i64[]
+  levels = has_subcall ? cs_ctx_in[4] : nil
   nl = nl_in ## i64
   pc = pc_in ## i64
   sp = sp_in ## i64
@@ -1033,7 +1066,16 @@
   nop = 0 ## i64
   old = 0 ## i64
   g = 0 ## i64
+  # Nested assertions and recursive calls share this deadline. Avoid
+  # reading the clock on every instruction or on ordinary untimed matches.
+  deadline = vm_state[2] ## i64
+  remaining = 0 ## i64
   while true
+    if deadline != 0
+      if remaining == 0
+        raise "regexp match timeout" if (clock() * ~1000000.0).to_i >= deadline
+        remaining = 1024
+      remaining -= 1
     op = ops[pc] ## i64
     if op == 1
       if sp < n && subj[sp] == args_a[pc]
@@ -1135,7 +1177,32 @@
         return sp
       pc = -1
     elsif op == 25
-      if (ncap_in ## i64) == 1
+      if (branches[pc] & 15) == 6
+        # The absent operator consumes a maximal prefix ending before a
+        # forbidden match completes. Its body does not export captures.
+        pos = sp
+        limit = n
+        cont = args_a[pc] ## i64
+        outer = vm_state[1] ## i64
+        tmp = __regex_capture_frame(ncap_in) ## i64[]
+        while pos <= limit
+          si = 0 ## i64
+          while si < saved.size()
+            tmp[si] = saved[si]
+            si += 1
+          e = __regex_vm_run(pc + 1, pos, tmp, subj, n, subj_ascii_in, ops, args_a, branches, guard_in, cls_bm_in, classes_in, nl, search_from_in, ncap_in, has_backref, has_subcall, memo_in, memo_gen_in, cs_ctx_in, vm_state) ## i64
+          vm_state[1] = outer
+          if e >= 0 && e <= limit
+            limit = e - 1
+          pos += 1
+        while limit >= sp
+          r = __regex_vm_run(cont, limit, saved, subj, n, subj_ascii_in, ops, args_a, branches, guard_in, cls_bm_in, classes_in, nl, search_from_in, ncap_in, has_backref, has_subcall, memo_in, memo_gen_in, cs_ctx_in, vm_state) ## i64
+          if r >= 0
+            return r
+          vm_state[1] = outer
+          limit -= 1
+        pc = -1
+      elsif (ncap_in ## i64) == 1
         want = branches[pc] ## i64
         top = want & 15
         if top == 1
@@ -1228,6 +1295,18 @@
         return sp
       if nop == 1 && (sp >= n || subj[sp] != args_a[pc + 1])
         pc = -1
+      elsif levels != nil && slot >= 2
+        frame = levels[vm_state[1] + 1] ## i64[]
+        previous = frame[slot] ## i64
+        old = saved[slot] ## i64
+        saved[slot] = sp
+        frame[slot] = sp
+        r = __regex_vm_run(pc + 1, sp, saved, subj, n, subj_ascii_in, ops, args_a, branches, guard_in, cls_bm_in, classes_in, nl, search_from_in, ncap_in, has_backref, has_subcall, memo_in, memo_gen_in, cs_ctx_in, vm_state) ## i64
+        if r >= 0
+          return r
+        frame[slot] = previous
+        saved[slot] = old
+        pc = -1
       else
         old = saved[slot] ## i64
         if u_cnt < 4
@@ -1259,12 +1338,15 @@
       if !has_backref && !has_subcall
         memo = memo_in ## i64[]
         midx = g * (n + 1) + sp
-        if memo[midx] == (memo_gen_in ## i64)
+        old = guard[g] ## i64
+        mark = __regex_loop_mark(sp, saved, ncap_in) ## i64
+        # A lazy loop can return to this position with new captures.
+        # Give that state its continuation before pruning visited paths.
+        if memo[midx] == (memo_gen_in ## i64) && !(old >= sp * ((ncap_in ## i64) + 1) && old < mark)
           pc = -1
         else
           memo[midx] = memo_gen_in ## i64
-          old = guard[g] ## i64
-          guard[g] = sp
+          guard[g] = mark
           r = __regex_vm_run(pc + 1, sp, saved, subj, n, subj_ascii_in, ops, args_a, branches, guard_in, cls_bm_in, classes_in, nl, search_from_in, ncap_in, has_backref, has_subcall, memo_in, memo_gen_in, cs_ctx_in, vm_state) ## i64
           if r >= 0
             return r
@@ -1272,7 +1354,7 @@
           pc = -1
       else
         old = guard[g] ## i64
-        guard[g] = sp
+        guard[g] = __regex_loop_mark(sp, saved, ncap_in) ## i64
         r = __regex_vm_run(pc + 1, sp, saved, subj, n, subj_ascii_in, ops, args_a, branches, guard_in, cls_bm_in, classes_in, nl, search_from_in, ncap_in, has_backref, has_subcall, memo_in, memo_gen_in, cs_ctx_in, vm_state) ## i64
         if r >= 0
           return r
@@ -1281,10 +1363,19 @@
     elsif op == 13
       guard = guard_in ## i64[]
       g = args_a[pc] ## i64
-      if sp == guard[g]
-        pc = -1
+      progress = __regex_loop_mark(sp, saved, ncap_in) ## i64
+      # Skip the loop's backward jump on a successful empty iteration.
+      # Failing here would undo its captures and try a later alternative.
+      if progress <= guard[g]
+        pc = pc + 2
       else
         pc = pc + 1
+    elsif op == 28
+      slot = args_a[pc] * 2
+      if saved[slot] >= 0 && saved[slot + 1] >= saved[slot]
+        pc = pc + 1
+      else
+        pc = branches[pc] ## i64
     elsif op == 8
       if sp == 0 || subj[sp - 1] == nl
         pc = pc + 1
@@ -1322,7 +1413,10 @@
     elsif op == 21
       g = args_a[pc] ## i64
       want = branches[pc] ## i64
-      e = __regex_match_backref(g, want, sp, saved, subj, n) ## i64
+      source_slots = saved
+      if want >= 2 && levels != nil
+        source_slots = levels[vm_state[1] + 1] ## i64[]
+      e = __regex_match_backref(g, want & 1, sp, source_slots, subj, n) ## i64
       if e >= 0
         sp = e
         pc = pc + 1
@@ -1336,6 +1430,8 @@
       cs_par = cs_ctx[1] ## i64[]
       cs_grp = cs_ctx[2] ## i64[]
       cs_ost = cs_ctx[3] ## i64[]
+      if levels != nil
+        levels.push(__regex_capture_frame(ncap_in))
       cs_ret.push(pc + 1)
       cs_par.push(vm_state[1])
       cs_grp.push(g)

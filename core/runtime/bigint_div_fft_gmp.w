@@ -1545,17 +1545,17 @@ fn __bdiv_mod_fold8_step(r_in, bp_top, p, bpow, d, dinv) (i64 i64 i64 i64 i64 i6
 
 fn __bdiv_as_bigint(v) (i64) i64
   Tungsten.alwaysinline!
-  v & 140737488355327
+  v & 0x0000_FFFF_FFFF_FFFE
 
 fn __bdiv_box_bigint(b) (i64) i64
   Tungsten.alwaysinline!
-  -1407374883553280 | (b & 140737488355327)
+  -1407374883553280 | (b & 0x0000_FFFF_FFFF_FFFE)
 
 fn __bdiv_view_size(v) (i64) i64
   Tungsten.alwaysinline!
-  b = v & 140737488355327
+  b = v & 0x0000_FFFF_FFFF_FFFE
   s = raw_load_i32(b, 4)
-  (v & 140737488355328) != 0 ? (0 - s) : s
+  (v & 1) != 0 ? (0 - s) : s
 
 -> __bdiv_mark_shared(b) (i64) i64
   sh = raw_load_u8(b, 1)
@@ -7134,11 +7134,11 @@ fn __bgmp_both_ints?(a, b) (i64 i64) i64
 
 fn __bgmp_is_pos_bigint?(a) (i64) i64
   Tungsten.alwaysinline!
-  ((a ^ -1407374883553280) & -140737488355328) == 0 ? 1 : 0
+  ((a ^ -1407374883553280) & -281474976710655) == 0 ? 1 : 0
 
 fn __bgmp_both_pos_bigints?(a, b) (i64 i64) i64
   Tungsten.alwaysinline!
-  (((a ^ -1407374883553280) | (b ^ -1407374883553280)) & -140737488355328) == 0 ? 1 : 0
+  (((a ^ -1407374883553280) | (b ^ -1407374883553280)) & -281474976710655) == 0 ? 1 : 0
 
 fn __bgmp_both_any_bigints?(a, b) (i64 i64) i64
   Tungsten.alwaysinline!

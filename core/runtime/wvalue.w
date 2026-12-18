@@ -158,7 +158,7 @@ fn __wv_is_array?(v) (i64) bool
 
 fn __wv_arr_ptr(v) (i64) i64
   Tungsten.alwaysinline!
-  v & 0x0000_7FFF_FFFF_FFF0
+  v & 0x0000_FFFF_FFFF_FFF0
 
 fn __wv_is_socket?(v) (i64) bool
   Tungsten.alwaysinline!
@@ -192,11 +192,11 @@ fn __wv_is_symbol?(v) (i64) bool
 
 fn __wv_is_bigint?(v) (i64) bool
   Tungsten.alwaysinline!
-  (((v ## u64) >> 48) == 0xFFFB) && (((v ## u64) & 0x7FFF_FFFF_FFF8) != 0)
+  (((v ## u64) >> 48) == 0xFFFB) && (((v ## u64) & 0xFFFF_FFFF_FFF8) != 0)
 
 fn __wv_bigint_ptr(v) (i64) i64
   Tungsten.alwaysinline!
-  v & 0x0000_7FFF_FFFF_FFFF
+  v & 0x0000_FFFF_FFFF_FFFE
 
 fn __wv_node_kind(v) (i64) i64
   Tungsten.alwaysinline!
@@ -448,10 +448,10 @@ fn __to_i64_slow(v) (i64) i64
   Tungsten.cold!
   Tungsten.noinline!
   if __wv_is_bigint?(v)
-    bp = (v & 0x7FFF_FFFF_FFF8)
+    bp = (v & 0xFFFF_FFFF_FFF8)
     bm = WBigIntMetaView.at(bp)
     sz = bm$size ## i64
-    if (v & 0x8000_0000_0000) != 0
+    if (v & 1) != 0
       sz = -sz
     if sz == 0
       return 0
@@ -478,10 +478,10 @@ fn w_to_u64(v) (i64) u64
   if __wv_is_int?(v)
     return (((v << 16) >> 16) ## u64)
   if __wv_is_bigint?(v)
-    bp = (v & 0x7FFF_FFFF_FFF8)
+    bp = (v & 0xFFFF_FFFF_FFF8)
     bm = WBigIntMetaView.at(bp)
     sz = bm$size ## i64
-    if (v & 0x8000_0000_0000) != 0
+    if (v & 1) != 0
       sz = -sz
     if sz == 0
       return 0 ## u64

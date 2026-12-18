@@ -138,12 +138,16 @@ typedef struct {
     uint8_t *base;          /* mmap'd base address (or direct OS-mmap'd __TEXT,__const static slab) */
     uint32_t next_slot;     /* bump pointer — next free index (starts at 1) */
     uint32_t page_hwm;     /* highest mprotect'd byte offset from base */
-    pthread_mutex_t lock;   /* thread safety for concurrent interning */
+    union {                 /* same layout as WStringSlabView on every host */
+        pthread_mutex_t lock;
+        uint8_t lock_storage[64];
+    };
     int frozen;             /* 1 = no new slab entries; existing entries remain discoverable */
     uint32_t static_slots;  /* number of static read-only slots when backed by __TEXT,__const */
     uint8_t is_static_ro;   /* 1 = base points directly into read-only executable mapping */
     uint8_t intern_built;   /* 1 = g_intern + g_slab_filter populated for static_slots */
 } WStringSlab;
+_Static_assert(sizeof(WStringSlab) == 96, "g_string_slab must match the emitted global");
 
 typedef struct {
     uint64_t *hashes;       /* 64-bit wyhash per slot (0 = empty) */
@@ -474,9 +478,9 @@ typedef struct {
     WValue *slots;        /* base allocation pointer */
 } WArray;
 
-/* v5: arrays ride the top-level W_TAG_ARRAY (see wvalue.h). Bits 46-4
- * carry the 16-byte-aligned pointer; bit 47 and the low nibble are
- * reserved flag bits, masked off here. These are the ONLY legal
+/* v5: arrays ride the top-level W_TAG_ARRAY (see wvalue.h). Bits 47-4
+ * carry the 16-byte-aligned pointer. The low nibble is reserved
+ * for flags and masked off here. These are the ONLY legal
  * box/unbox paths for a WArray value. */
 static inline WArray *w_as_array(WValue v) {
     return (WArray *)(uintptr_t)(v & W_ARRAY_PTR_MASK);
@@ -484,7 +488,7 @@ static inline WArray *w_as_array(WValue v) {
 static inline WValue w_box_array(WArray *arr) {
 #ifndef NDEBUG
     assert(((uintptr_t)arr & 0xF) == 0 && "w_box_array: pointer must be 16-byte aligned");
-    assert(((uintptr_t)arr >> 47) == 0 && "w_box_array: pointer must fit 47 bits");
+    assert(((uintptr_t)arr >> 48) == 0 && "w_box_array: pointer must fit 48 bits");
 #endif
     return W_TAG_ARRAY | (uint64_t)(uintptr_t)arr;
 }

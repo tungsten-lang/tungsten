@@ -222,7 +222,7 @@ fn w_f64_to_f8_e5m2(d_bits) (i64) i64
 
 fn __box_arr_ptr(ap) (i64) i64
   Tungsten.alwaysinline!
-  (0xFFF4_0000_0000_0000 | ((ap ## u64) & 0x0000_7FFF_FFFF_FFF0)) ## i64
+  (0xFFF4_0000_0000_0000 | ((ap ## u64) & 0x0000_FFFF_FFFF_FFF0)) ## i64
 
 fn __ebits_valid?(bits) (i64) bool
   Tungsten.alwaysinline!
@@ -433,7 +433,7 @@ fn __slots_store_wv(slots, abs_idx, ebits, val) (i64, i64, i64, i64) i64
     __slots_store_raw(slots, abs_idx, 1, (val != 0 && val != 1) ? 1 : 0)
     return val
   if ebits == 64 && __wv_is_bigint?(val)
-    bp = val & 0x7FFF_FFFF_FFFF
+    bp = val & 0x0000_FFFF_FFFF_FFFE
     ptr_store_u64(slots, abs_idx << 3, ptr_load_u64(bp + 16, 0))
     return val
   iv = __wv_is_int?(val) ? __wv_as_int(val) : w_to_i64(val)
@@ -1592,7 +1592,7 @@ fn w_index_raw_u64(recv, idx_v) (i64, i64) i64
         if __wv_is_int?(wv)
           return __wv_as_int(wv)
         if __wv_is_bigint?(wv)
-          return ptr_load_u64((wv & 0x7FFF_FFFF_FFFF) + 16, 0) ## i64
+          return ptr_load_u64((wv & 0x0000_FFFF_FFFF_FFFE) + 16, 0) ## i64
         return w_to_u64(wv) ## i64
       if eb == 64 || eb == 66
         return ptr_load_u64(am$slots ## i64, ((am$start ## i64) + i) << 3) ## i64
@@ -1600,7 +1600,7 @@ fn w_index_raw_u64(recv, idx_v) (i64, i64) i64
         return __slots_load_raw_i64(am$slots ## i64, (am$start ## i64) + i, eb)
   v = w_fast_idx_get(recv, idx_v, 0)
   if __wv_is_bigint?(v)
-    return ptr_load_u64((v & 0x7FFF_FFFF_FFFF) + 16, 0) ## i64
+    return ptr_load_u64((v & 0x0000_FFFF_FFFF_FFFE) + 16, 0) ## i64
   w_to_i64(v)
 
 fn w_index_set_raw_i64(recv, idx_v, raw) (i64, i64, i64) i64

@@ -68,7 +68,7 @@
     # node so they hoist out of loops like every other array access.
     t = wire_get(inst, :temp)
     o = StringBuffer(420)
-    o << t + ".ar = and i64 " + wire_get(inst, :arr) + ", 140737488355312\n  "
+    o << t + ".ar = and i64 " + wire_get(inst, :arr) + ", 281474976710640\n  "
     o << t + ".bp = inttoptr i64 " + t + ".ar to ptr\n  "
     o << t + ".dg = getelementptr i8, ptr " + t + ".bp, i64 16\n  "
     o << t + ".dp = load ptr, ptr " + t + ".dg, align 8" + tbaa_header_suffix() + "\n  "
@@ -82,7 +82,7 @@
   when :typed_array_store_u64
     t = wire_get(inst, :temp)
     o = StringBuffer(440)
-    o << t + ".ar = and i64 " + wire_get(inst, :arr) + ", 140737488355312\n  "
+    o << t + ".ar = and i64 " + wire_get(inst, :arr) + ", 281474976710640\n  "
     o << t + ".bp = inttoptr i64 " + t + ".ar to ptr\n  "
     o << t + ".dg = getelementptr i8, ptr " + t + ".bp, i64 16\n  "
     o << t + ".dp = load ptr, ptr " + t + ".dg, align 8" + tbaa_header_suffix() + "\n  "
@@ -99,7 +99,7 @@
     # adjustment is skipped: the address is the payload byte at byte_off.
     t = wire_get(inst, :temp)
     o = StringBuffer(360)
-    o << t + ".ar = and i64 " + wire_get(inst, :arr) + ", 140737488355312\n  "
+    o << t + ".ar = and i64 " + wire_get(inst, :arr) + ", 281474976710640\n  "
     o << t + ".bp = inttoptr i64 " + t + ".ar to ptr\n  "
     o << t + ".dg = getelementptr i8, ptr " + t + ".bp, i64 16\n  "
     o << t + ".dp = load ptr, ptr " + t + ".dg, align 8" + tbaa_header_suffix() + "\n  "
@@ -187,7 +187,7 @@
   when :arr_data_ptr
     # raw data-base pointer (as i64) of a u64[]: header tag-mask, +16, load ptr.
     t = wire_get(inst, :temp)
-    t + ".ar = and i64 " + wire_get(inst, :arr) + ", 140737488355312\n  " + t + ".bp = inttoptr i64 " + t + ".ar to ptr\n  " + t + ".gp = getelementptr i8, ptr " + t + ".bp, i64 16\n  " + t + ".pp = load ptr, ptr " + t + ".gp\n  " + t + " = ptrtoint ptr " + t + ".pp to i64"
+    t + ".ar = and i64 " + wire_get(inst, :arr) + ", 281474976710640\n  " + t + ".bp = inttoptr i64 " + t + ".ar to ptr\n  " + t + ".gp = getelementptr i8, ptr " + t + ".bp, i64 16\n  " + t + ".pp = load ptr, ptr " + t + ".gp\n  " + t + " = ptrtoint ptr " + t + ".pp to i64"
   when :asm_add_n
     # Flag-threaded adc loop: out[i]=a[i]+b[i] over n limbs, carry kept
     # in the flag across iterations (sub/cbnz don't clobber C). Returns final carry.
@@ -866,7 +866,7 @@
     t = wire_get(inst, :temp)
     v = wire_get(inst, :value)
     parts = StringBuffer(420)
-    parts << t + ".hdr = and i64 " + v + ", 140737488355312\n  "
+    parts << t + ".hdr = and i64 " + v + ", 281474976710640\n  "
     parts << t + ".hp = inttoptr i64 " + t + ".hdr to ptr\n  "
     parts << t + ".slp = getelementptr i8, ptr " + t + ".hp, i64 16\n  "
     parts << t + ".slots = load ptr, ptr " + t + ".slp, align 8" + tbaa_header_suffix() + "\n  "
@@ -879,7 +879,7 @@
     t = wire_get(inst, :temp)
     v = wire_get(inst, :value)
     parts = StringBuffer(240)
-    parts << t + ".hdr = and i64 " + v + ", 140737488355312\n  "
+    parts << t + ".hdr = and i64 " + v + ", 281474976710640\n  "
     parts << t + ".hp = inttoptr i64 " + t + ".hdr to ptr\n  "
     parts << t + ".szp = getelementptr i8, ptr " + t + ".hp, i64 8\n  "
     parts << t + ".sz32 = load i32, ptr " + t + ".szp, align 4" + tbaa_header_suffix() + "\n  "
@@ -906,7 +906,7 @@
     parts << t + ".bl = and i64 " + v + ", 65535\n  "
     parts << "br label %" + lbl + ".done\n"
     parts << lbl + ".arr:\n  "
-    parts << t + ".hdr = and i64 " + v + ", 140737488355312\n  "
+    parts << t + ".hdr = and i64 " + v + ", 281474976710640\n  "
     parts << t + ".hp = inttoptr i64 " + t + ".hdr to ptr\n  "
     parts << t + ".szp = getelementptr i8, ptr " + t + ".hp, i64 8\n  "
     parts << t + ".sz32 = load i32, ptr " + t + ".szp, align 4" + tbaa_header_suffix() + "\n  "
@@ -934,7 +934,7 @@
     parts << lbl + ".no:\n  "
     parts << "br label %" + lbl + ".out\n"
     parts << lbl + ".hdr:\n  "
-    parts << t + ".base = and i64 " + v + ", 140737488355312\n  "
+    parts << t + ".base = and i64 " + v + ", 281474976710640\n  "
     parts << t + ".p = inttoptr i64 " + t + ".base to ptr\n  "
     parts << t + ".ebp = getelementptr i8, ptr " + t + ".p, i64 1\n  "
     parts << t + ".eb = load i8, ptr " + t + ".ebp, align 1" + invariant_load_suffix() + "\n  "
@@ -948,7 +948,7 @@
     t = wire_get(inst, :temp)
     v = wire_get(inst, :value)
     parts = StringBuffer(240)
-    parts << t + ".hdr = and i64 " + v + ", 140737488355312\n  "
+    parts << t + ".hdr = and i64 " + v + ", 281474976710640\n  "
     parts << t + ".hp = inttoptr i64 " + t + ".hdr to ptr\n  "
     parts << t + ".cpp = getelementptr i8, ptr " + t + ".hp, i64 12\n  "
     parts << t + ".cp32 = load i32, ptr " + t + ".cpp, align 4" + tbaa_header_suffix() + "\n  "
@@ -981,7 +981,7 @@
     t = wire_get(inst, :temp)
     v = wire_get(inst, :value)
     parts = StringBuffer(400)
-    parts << t + ".hdr = and i64 " + v + ", 140737488355312\n  "
+    parts << t + ".hdr = and i64 " + v + ", 281474976710640\n  "
     parts << t + ".hp = inttoptr i64 " + t + ".hdr to ptr\n  "
     parts << t + ".slp = getelementptr i8, ptr " + t + ".hp, i64 16\n  "
     parts << t + ".slots = load ptr, ptr " + t + ".slp, align 8" + tbaa_header_suffix() + "\n  "
@@ -996,7 +996,7 @@
     t = wire_get(inst, :temp)
     v = wire_get(inst, :value)
     parts = StringBuffer(420)
-    parts << t + ".hdr = and i64 " + v + ", 140737488355312\n  "
+    parts << t + ".hdr = and i64 " + v + ", 281474976710640\n  "
     parts << t + ".hp = inttoptr i64 " + t + ".hdr to ptr\n  "
     parts << t + ".slp = getelementptr i8, ptr " + t + ".hp, i64 16\n  "
     parts << t + ".slots = load ptr, ptr " + t + ".slp, align 8" + tbaa_header_suffix() + "\n  "
@@ -1012,7 +1012,7 @@
     v = wire_get(inst, :value)
     ty = wire_get(inst, :type)
     parts = StringBuffer(420)
-    parts << t + ".hdr = and i64 " + v + ", 140737488355312\n  "
+    parts << t + ".hdr = and i64 " + v + ", 281474976710640\n  "
     parts << t + ".hp = inttoptr i64 " + t + ".hdr to ptr\n  "
     parts << t + ".slp = getelementptr i8, ptr " + t + ".hp, i64 16\n  "
     parts << t + ".slots = load ptr, ptr " + t + ".slp, align 8" + tbaa_header_suffix() + "\n  "
@@ -1098,7 +1098,7 @@
     byte = t + ".byte"
     ext = t + ".ext"
     out = StringBuffer(256)
-    out << ap + " = and i64 " + arr + ", 140737488355312\n  "
+    out << ap + " = and i64 " + arr + ", 281474976710640\n  "
     out << ap_p + " = inttoptr i64 " + ap + " to ptr\n  "
     out << dg + " = getelementptr i8, ptr " + ap_p + ", i64 8\n  "
     out << dp + " = load ptr, ptr " + dg + "\n  "
@@ -1122,7 +1122,7 @@
     sub = t + ".sub"
     byte_val = t + ".bv"
     out = StringBuffer(256)
-    out << ap + " = and i64 " + arr + ", 140737488355312\n  "
+    out << ap + " = and i64 " + arr + ", 281474976710640\n  "
     out << ap_p + " = inttoptr i64 " + ap + " to ptr\n  "
     out << dg + " = getelementptr i8, ptr " + ap_p + ", i64 8\n  "
     out << dp + " = load ptr, ptr " + dg + "\n  "
@@ -1158,7 +1158,7 @@
     masked = t + ".masked"
     is_set = t + ".is_set"
     out = StringBuffer(384)
-    out << ap + " = and i64 " + arr + ", 140737488355312\n  "
+    out << ap + " = and i64 " + arr + ", 281474976710640\n  "
     out << ap_p + " = inttoptr i64 " + ap + " to ptr\n  "
     out << dg + " = getelementptr i8, ptr " + ap_p + ", i64 16\n  "
     out << dp + " = load ptr, ptr " + dg + ", align 8" + tbaa_header_suffix() + "\n  "
@@ -1215,7 +1215,7 @@
     with_bit = t + ".wbit"
     new_byte = t + ".nb"
     out = StringBuffer(416)
-    out << ap + " = and i64 " + arr + ", 140737488355312\n  "
+    out << ap + " = and i64 " + arr + ", 281474976710640\n  "
     out << ap_p + " = inttoptr i64 " + ap + " to ptr\n  "
     out << dg + " = getelementptr i8, ptr " + ap_p + ", i64 16\n  "
     out << dp + " = load ptr, ptr " + dg + ", align 8" + tbaa_header_suffix() + "\n  "

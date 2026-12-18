@@ -451,7 +451,7 @@ module Tungsten
       # plus an indented body) whose dedent already crossed the statement
       # boundary; the next token then legitimately starts the next
       # statement on a later row.
-      check_for :SP, :NL, :EOF, :"=>", :")" unless @token.row > start_row
+      check_for :SP, :NL, :DEDENT, :EOF, :"=>", :")" unless @token.row > start_row
 
       exp
     end
@@ -1133,6 +1133,12 @@ module Tungsten
     def parse_atomic_method_suffix(atomic)
       # @todo lots of body
       while true
+        # A multiline block consumes the dedent and the preceding newline.
+        # Leave an array on the following line for the statement parser.
+        if atomic.is_a?(Call) && atomic.block && atomic.location_row && @token.row > atomic.location_row
+          break if @token.type?(:"[") || @token.type?(:"[]")
+        end
+
         case @token.type
         # + receiver.id(...args)
         #           .sum        ^-- HERE
@@ -2042,15 +2048,9 @@ module Tungsten
     def parse_when_clause_body
       if @token.keyword?(:then)
         next_token_skip_space
-        # `when X then return/break/next ...` is a statement position; the
-        # newline body form (parse_body, below) already allows control flow,
-        # so the inline `then` form must too. Only route the control keywords
-        # through parse_assignment (which skips the check_void guard) — every
-        # other body keeps parse_assignment_no_control unchanged.
-        if @token.keyword?(:return) || @token.keyword?(:break) || @token.keyword?(:next)
-          return parse_assignment
-        end
-        return parse_assignment_no_control
+        # Like the indented body, this is a statement position, including
+        # control flow and its same-line modifiers.
+        return parse_expression
       elsif @token.type?(:NL) || @token.type?(:";")
         skip_statement_end
         with_indent { parse_body }
@@ -3458,7 +3458,8 @@ module Tungsten
       else
         # Inline expression: ->(x) x * 2, ->(x) return false unless x
         # Also handles hash literals: ->(x) {"key": x}
-        body = parse_assignment_no_control
+        row = @token.row
+        body = parse_expression_suffix(parse_assignment_no_control, row)
       end
 
       Block.new(args, body)

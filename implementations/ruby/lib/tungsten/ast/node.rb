@@ -19,7 +19,7 @@ module Tungsten::AST
   end
 
   class Node
-    attr_accessor :parent, :closure_env, :closure_block, :memo_cache, :cache_path
+    attr_accessor :parent, :closure_env, :closure_self, :closure_block, :memo_cache, :cache_path
     attr_reader   :doc
 
     def self.inherited(klass)
@@ -352,6 +352,7 @@ module Tungsten::AST
       :@simple_while_plan => true,
       :@literal_case_lookup => true,
       :@closure_env => true,
+      :@closure_self => true,
       :@closure_block => true,
       :@memo_cache => true,
       :@cache_path => true

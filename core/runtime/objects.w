@@ -2798,7 +2798,7 @@ fn w_native_data_elem(recv, field, idx) (i64, i64, i64) i64
   limbs_lit = stack_alloc(8)
   raw_store_u64(limbs_lit, 0x0073626D696C) # "limbs\0"
   if f != 0 && strcmp(f, limbs_lit) == 0 && __wv_is_bigint?(recv)
-    bp = recv & 0x7FFF_FFFF_FFFF
+    bp = recv & 0x0000_FFFF_FFFF_FFFE
     cap = WBigintMetaView.at(bp)$cap ## u64
     i = w_to_i64(idx)
     if i < 0 || (i ## u64) >= cap
@@ -2812,7 +2812,7 @@ fn w_native_data_elem_set(recv, field, idx, val) (i64, i64, i64, i64) i64
   limbs_lit = stack_alloc(8)
   raw_store_u64(limbs_lit, 0x0073626D696C) # "limbs\0"
   if f != 0 && strcmp(f, limbs_lit) == 0 && __wv_is_bigint?(recv)
-    bp = recv & 0x7FFF_FFFF_FFFF
+    bp = recv & 0x0000_FFFF_FFFF_FFFE
     cap = WBigintMetaView.at(bp)$cap ## u64
     i = w_to_i64(idx)
     if i < 0 || (i ## u64) >= cap
@@ -2848,7 +2848,7 @@ fn w_native_data_field(recv, name_v) (i64, i64) i64
     if __cstr_eq_lit(nm, 0x0073746F6C73, 0)        # "slots"
       return w_int(am$slots ## i64)
   elsif __wv_is_bigint?(recv)
-    bp = recv & 0x7FFF_FFFF_FFFF
+    bp = recv & 0x0000_FFFF_FFFF_FFFE
     bv = WBigintMetaView.at(bp)
     if __cstr_eq_lit(nm, 0x00657A6973, 0)          # "size"
       return w_int(bv$size ## i64)
@@ -2914,7 +2914,7 @@ fn w_native_data_field_set(recv, name_v, value) (i64, i64, i64) i64
     n = w_to_i64(value)
     if n < -2147483648 || n > 2147483647
       w_raise_cstr_msg("BigInt size is outside i32")
-    WBigintMetaView.at(recv & 0x7FFF_FFFF_FFFF)$size = n ## i32
+    WBigintMetaView.at(recv & 0x0000_FFFF_FFFF_FFFE)$size = n ## i32
     return value
   if __wv_is_array?(recv)
     am = WArrayMetaView.at(__wv_arr_ptr(recv))

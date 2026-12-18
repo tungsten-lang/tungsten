@@ -11,7 +11,7 @@ fn __bigint_times_general_raw(a, b, an, bn) (i64 i64 i64 i64) i64
   bm = bn ## i64
   if bn < 0
     bm = 0 - bn
-  mask = 140737488355312 ## i64
+  mask = 281474976710640 ## i64
   pa = (a & mask) + 16 ## i64
   pb = (b & mask) + 16 ## i64
   total = am + bm ## i64
@@ -33,7 +33,7 @@ on macos && arm64
 
   fn __bigint_add1_2_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot", 2) ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
@@ -46,7 +46,7 @@ on macos && arm64
   # Four and eight still need the growing finisher on overflow.
   fn __bigint_add1_4_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot4_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
@@ -59,7 +59,7 @@ on macos && arm64
 
   fn __bigint_add1_5_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
@@ -71,7 +71,7 @@ on macos && arm64
 
   fn __bigint_add1_6_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
@@ -83,7 +83,7 @@ on macos && arm64
 
   fn __bigint_add1_7_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
@@ -95,7 +95,7 @@ on macos && arm64
 
   fn __bigint_add1_8_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
@@ -125,7 +125,7 @@ fn __bigint_sub1_1_magnitude(ap, bp) (i64 i64) i64
   IR
 
 fn __bigint_sub1_1_raw(a, b) (i64 i64) i64
-  mask = 140737488355327 ## i64
+  mask = 281474976710654 ## i64
   ap = (a & mask) + 16 ## i64
   bp = (b & mask) + 16 ## i64
   av = raw_load_u64(ap, 0) ## u64
@@ -156,7 +156,7 @@ on macos && arm64
   # hot capacity-4 allocation, fixed kernel, and unconditional +3/+4 header.
   fn __bigint_sqr2_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot4_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     size = __bigint_sqr2_exact(rp ## i64, ap ## i64) ## i64
@@ -167,7 +167,7 @@ on macos && arm64
   # hot capacity-8 allocation, fixed kernel, and unconditional +5/+6 header.
   fn __bigint_sqr3_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     size = __bigint_sqr3_exact(rp ## i64, ap ## i64) ## i64
@@ -178,7 +178,7 @@ on macos && arm64
   # hot capacity-8 allocation, fixed kernel, and unconditional +7/+8 header.
   fn __bigint_sqr4_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     size = __bigint_sqr4_exact(rp ## i64, ap ## i64) ## i64
@@ -190,7 +190,7 @@ on macos && arm64
   # follow-up inlines that schedule only after the exact noinline checkpoint.
   fn __bigint_sqr5_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot16_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     size = __bigint_sqr5_exact(rp ## i64, ap ## i64) ## i64
@@ -201,7 +201,7 @@ on macos && arm64
   # capacity-16 allocation, fixed noinline leaf schedule, and +11/+12 header.
   fn __bigint_sqr6_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot16_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     size = __bigint_sqr6_exact(rp ## i64, ap ## i64) ## i64
@@ -212,7 +212,7 @@ on macos && arm64
   # capacity-16 allocation, fixed noinline leaf schedule, and +13/+14 header.
   fn __bigint_sqr7_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot16_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     size = __bigint_sqr7_exact(rp ## i64, ap ## i64) ## i64
@@ -223,7 +223,7 @@ on macos && arm64
   # capacity-16 allocation, inlined fixed leaf schedule, and +15/+16 header.
   fn __bigint_sqr8_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot16_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     size = __bigint_sqr8_exact(rp ## i64, ap ## i64) ## i64
@@ -233,7 +233,7 @@ on macos && arm64
 # capacity-32 allocation, bn_sqr16_split kernel call, and +31/+32 publication.
 fn __bigint_sqr16_raw(a, b) (i64 i64) i64
   result = ccall_nobox("w_bigint_alloc_hot32_raw") ## i64
-  mask = 140737488355327 ## i64
+  mask = 281474976710654 ## i64
   rp = (result & mask) + 16 ## i64
   ap = (a & mask) + 16 ## i64
   ccall_nobox("w_bigint_sqr16_kernel_raw", rp, ap)
@@ -245,7 +245,7 @@ fn __bigint_sqr16_raw(a, b) (i64 i64) i64
 on macos && arm64
   fn __bigint_mul2_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot4_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
@@ -256,7 +256,7 @@ on macos && arm64
   # has already matched C's raw-positive-header shape and excluded identity.
   fn __bigint_mul3_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
@@ -268,7 +268,7 @@ on macos && arm64
   # addmul remainder from native Tungsten.
   fn __bigint_mul4_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
@@ -283,7 +283,7 @@ on macos && arm64
 # retain the fixed mul_1 and addmul_1 sequence at each width.
 fn __bigint_mul5_raw(a, b) (i64 i64) i64
   result = ccall_nobox("w_bigint_alloc_hot16_raw") ## i64
-  mask = 140737488355327 ## i64
+  mask = 281474976710654 ## i64
   rp = (result & mask) + 16 ## i64
   ap = (a & mask) + 16 ## i64
   bp = (b & mask) + 16 ## i64
@@ -299,7 +299,7 @@ fn __bigint_mul5_raw(a, b) (i64 i64) i64
 
 fn __bigint_mul6_raw(a, b) (i64 i64) i64
   result = ccall_nobox("w_bigint_alloc_hot16_raw") ## i64
-  mask = 140737488355327 ## i64
+  mask = 281474976710654 ## i64
   rp = (result & mask) + 16 ## i64
   ap = (a & mask) + 16 ## i64
   bp = (b & mask) + 16 ## i64
@@ -316,7 +316,7 @@ fn __bigint_mul6_raw(a, b) (i64 i64) i64
 
 fn __bigint_mul7_raw(a, b) (i64 i64) i64
   result = ccall_nobox("w_bigint_alloc_hot16_raw") ## i64
-  mask = 140737488355327 ## i64
+  mask = 281474976710654 ## i64
   rp = (result & mask) + 16 ## i64
   ap = (a & mask) + 16 ## i64
   bp = (b & mask) + 16 ## i64
@@ -334,7 +334,7 @@ fn __bigint_mul7_raw(a, b) (i64 i64) i64
 
 fn __bigint_mul8_raw(a, b) (i64 i64) i64
   result = ccall_nobox("w_bigint_alloc_hot16_raw") ## i64
-  mask = 140737488355327 ## i64
+  mask = 281474976710654 ## i64
   rp = (result & mask) + 16 ## i64
   ap = (a & mask) + 16 ## i64
   bp = (b & mask) + 16 ## i64
@@ -356,7 +356,7 @@ fn __bigint_mul8_raw(a, b) (i64 i64) i64
 # allocation, fixed-kernel call, and +23/+24 publication.
 fn __bigint_mul12_raw(a, b) (i64 i64) i64
   result = ccall_nobox("w_bigint_alloc_hot32_raw") ## i64
-  mask = 140737488355327 ## i64
+  mask = 281474976710654 ## i64
   rp = (result & mask) + 16 ## i64
   ap = (a & mask) + 16 ## i64
   bp = (b & mask) + 16 ## i64
@@ -368,7 +368,7 @@ fn __bigint_mul12_raw(a, b) (i64 i64) i64
 # allocation, fixed-kernel call, and +29/+30 publication.
 fn __bigint_mul15_raw(a, b) (i64 i64) i64
   result = ccall_nobox("w_bigint_alloc_hot32_raw") ## i64
-  mask = 140737488355327 ## i64
+  mask = 281474976710654 ## i64
   rp = (result & mask) + 16 ## i64
   ap = (a & mask) + 16 ## i64
   bp = (b & mask) + 16 ## i64
@@ -380,7 +380,7 @@ fn __bigint_mul15_raw(a, b) (i64 i64) i64
 # allocation, fixed-kernel call, and +31/+32 publication.
 fn __bigint_mul16_raw(a, b) (i64 i64) i64
   result = ccall_nobox("w_bigint_alloc_hot32_raw") ## i64
-  mask = 140737488355327 ## i64
+  mask = 281474976710654 ## i64
   rp = (result & mask) + 16 ## i64
   ap = (a & mask) + 16 ## i64
   bp = (b & mask) + 16 ## i64
@@ -392,7 +392,7 @@ fn __bigint_mul16_raw(a, b) (i64 i64) i64
 # allocation, fixed-kernel call, and +33/+34 publication.
 fn __bigint_mul17_raw(a, b) (i64 i64) i64
   result = ccall_nobox("w_bigint_alloc_hot64_raw") ## i64
-  mask = 140737488355327 ## i64
+  mask = 281474976710654 ## i64
   rp = (result & mask) + 16 ## i64
   ap = (a & mask) + 16 ## i64
   bp = (b & mask) + 16 ## i64
@@ -404,7 +404,7 @@ fn __bigint_mul17_raw(a, b) (i64 i64) i64
 # capacity-64 allocation, fixed-kernel call, and +41/+42 publication.
 fn __bigint_mul21_raw(a, b) (i64 i64) i64
   result = ccall_nobox("w_bigint_alloc_hot64_raw") ## i64
-  mask = 140737488355327 ## i64
+  mask = 281474976710654 ## i64
   rp = (result & mask) + 16 ## i64
   ap = (a & mask) + 16 ## i64
   bp = (b & mask) + 16 ## i64
@@ -416,7 +416,7 @@ fn __bigint_mul21_raw(a, b) (i64 i64) i64
 # only the same capacity-64 allocation, kernel call, and +47/+48 publication.
 fn __bigint_mul24_raw(a, b) (i64 i64) i64
   result = ccall_nobox("w_bigint_alloc_hot64_raw") ## i64
-  mask = 140737488355327 ## i64
+  mask = 281474976710654 ## i64
   rp = (result & mask) + 16 ## i64
   ap = (a & mask) + 16 ## i64
   bp = (b & mask) + 16 ## i64
@@ -429,7 +429,7 @@ fn __bigint_mul24_raw(a, b) (i64 i64) i64
 on macos && arm64
   fn __bigint_mul1_2_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot4_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     abase = a & mask
     bbase = b & mask
     asize = raw_load_u32(abase, 4) ## i64
@@ -449,7 +449,7 @@ on macos && arm64
   # allocation, serial C carry schedule, top write, and size publication.
   fn __bigint_mul1_3_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot4_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     abase = a & mask
     bbase = b & mask
     asize = raw_load_u32(abase, 4) ## i64
@@ -469,7 +469,7 @@ on macos && arm64
   # literal carry schedule, top write, and header publication.
   fn __bigint_mul1_4_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     abase = a & mask
     bbase = b & mask
     asize = raw_load_u32(abase, 4) ## i64
@@ -488,7 +488,7 @@ on macos && arm64
   # order, capacity-eight allocation, serial carry recurrence, and size 5/6.
   fn __bigint_mul1_5_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     abase = a & mask
     bbase = b & mask
     asize = raw_load_u32(abase, 4) ## i64
@@ -506,7 +506,7 @@ on macos && arm64
   # Exact positive six-limb-by-one-limb scalar-word arm.
   fn __bigint_mul1_6_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     abase = a & mask
     bbase = b & mask
     asize = raw_load_u32(abase, 4) ## i64
@@ -524,7 +524,7 @@ on macos && arm64
   # Exact positive seven-limb-by-one-limb scalar-word arm.
   fn __bigint_mul1_7_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     abase = a & mask
     bbase = b & mask
     asize = raw_load_u32(abase, 4) ## i64
@@ -542,7 +542,7 @@ on macos && arm64
   # Exact positive eight-limb-by-one-limb fixed scalar-word arm.
   fn __bigint_mul1_8_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot16_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     abase = a & mask
     bbase = b & mask
     asize = raw_load_u32(abase, 4) ## i64
@@ -561,7 +561,7 @@ on macos && arm64
 # C's cap-32 allocation, unchanged bn_mul_1_f16 kernel, carry store, and
 # exact +16/+17 publication while moving the outer leaf into Tungsten.
 fn __bigint_mul1_16_raw(a, b) (i64 i64) i64
-  mask = 140737488355327 ## i64
+  mask = 281474976710654 ## i64
   abase = a & mask
   bbase = b & mask
   asize = raw_load_u32(abase, 4) ## i64
@@ -581,7 +581,7 @@ fn __bigint_mul1_16_raw(a, b) (i64 i64) i64
 # C's cap-32 allocation, unchanged bn_mul_1_f24 kernel, carry store, and
 # exact +24/+25 publication while moving only the outer leaf to Tungsten.
 fn __bigint_mul1_24_raw(a, b) (i64 i64) i64
-  mask = 140737488355327 ## i64
+  mask = 281474976710654 ## i64
   abase = a & mask
   bbase = b & mask
   asize = raw_load_u32(abase, 4) ## i64
@@ -601,7 +601,7 @@ fn __bigint_mul1_24_raw(a, b) (i64 i64) i64
 # C's cap-64 allocation, unchanged bn_mul_1_f32 kernel, carry store, and
 # exact +32/+33 publication while moving only the outer leaf to Tungsten.
 fn __bigint_mul1_32_raw(a, b) (i64 i64) i64
-  mask = 140737488355327 ## i64
+  mask = 281474976710654 ## i64
   abase = a & mask
   bbase = b & mask
   asize = raw_load_u32(abase, 4) ## i64
@@ -621,7 +621,7 @@ fn __bigint_mul1_32_raw(a, b) (i64 i64) i64
 # cap-64 allocation, unchanged bn_mul_1_f40 kernel, carry store, and exact
 # +40/+41 publication while moving only the outer leaf to Tungsten.
 fn __bigint_mul1_40_raw(a, b) (i64 i64) i64
-  mask = 140737488355327 ## i64
+  mask = 281474976710654 ## i64
   abase = a & mask
   bbase = b & mask
   asize = raw_load_u32(abase, 4) ## i64
@@ -641,7 +641,7 @@ fn __bigint_mul1_40_raw(a, b) (i64 i64) i64
 # cap-64 allocation, unchanged bn_mul_1_f48 kernel, carry store, and exact
 # +48/+49 publication while moving only the outer leaf to Tungsten.
 fn __bigint_mul1_48_raw(a, b) (i64 i64) i64
-  mask = 140737488355327 ## i64
+  mask = 281474976710654 ## i64
   abase = a & mask
   bbase = b & mask
   asize = raw_load_u32(abase, 4) ## i64
@@ -661,7 +661,7 @@ fn __bigint_mul1_48_raw(a, b) (i64 i64) i64
 # cap-128 allocation, unchanged bn_mul_1_f64 kernel, carry store, and exact
 # +64/+65 publication while moving only the outer leaf to Tungsten.
 fn __bigint_mul1_64_raw(a, b) (i64 i64) i64
-  mask = 140737488355327 ## i64
+  mask = 281474976710654 ## i64
   abase = a & mask
   bbase = b & mask
   asize = raw_load_u32(abase, 4) ## i64
@@ -683,7 +683,7 @@ fn __bigint_mul1_64_raw(a, b) (i64 i64) i64
 on macos && arm64
   fn __bigint_sub1_2_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_sub1_2_alloc_hot_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
@@ -696,7 +696,7 @@ on macos && arm64
   # directly without the two-limb arm's demotion check.
   fn __bigint_sub1_3_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot4_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
@@ -709,7 +709,7 @@ on macos && arm64
   # Exact positive four-limb minus positive one-limb C arm.
   fn __bigint_sub1_4_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot4_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
@@ -722,7 +722,7 @@ on macos && arm64
   # Exact positive five-limb minus positive one-limb C arm.
   fn __bigint_sub1_5_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
@@ -735,7 +735,7 @@ on macos && arm64
   # Exact positive six-limb minus positive one-limb C arm.
   fn __bigint_sub1_6_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
@@ -748,7 +748,7 @@ on macos && arm64
   # Exact positive seven-limb minus positive one-limb C arm.
   fn __bigint_sub1_7_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
@@ -761,7 +761,7 @@ on macos && arm64
   # Exact positive eight-limb minus positive one-limb C arm.
   fn __bigint_sub1_8_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64

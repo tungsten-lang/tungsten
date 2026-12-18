@@ -87,11 +87,11 @@
       return out
 
     if tag == 0xFFFB
-      pl = (bits & 0x7FFFFFFFFFFF) ## i64
-      sbit = ((bits >> 47) & 1) != 0 ? "1" : "0"
+      pl = (bits & 0xFFFFFFFFFFFE) ## i64
+      sbit = (bits & 1) != 0 ? "1" : "0"
       out = Value.fld("tag", "bits 63..48", "0xFFFB", "bigint")
-      out = out + Value.fld("pointer", "bits 46..0", "0x" + Value.hex_n(pl, 12), "WBigint*")
-      out = out + Value.fld("sign bit", "bit 47", sbit, "reserved for tag-sign")
+      out = out + Value.fld("pointer", "bits 47..1", "0x" + Value.hex_n(pl, 12), "WBigint*")
+      out = out + Value.fld("sign bit", "bit 0", sbit, "reserved for tag-sign")
       return out
 
     if tag == 0xFFFA

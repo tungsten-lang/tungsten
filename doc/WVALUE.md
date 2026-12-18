@@ -21,15 +21,15 @@ Reference implementation: `runtime/wvalue.h` (standalone C header, MIT licensed)
 0xFFF2_xxxx_xxxx_xxxx                       simd2d  (Vec2f, Point2D, Vec2i — half2/short2 w/ subtags)
 0xFFF3_xxxx_xxxx_xxxx                       simd3d  (Vec3f — half3 48-bit layout)
 0xFFF4_xxxx_xxxx_xxxx                       array (WArray*, 16-byte aligned;
-                                            bit 47 + low nibble reserved flags)
+                                            low nibble reserved for flags)
 0xFFF5                                      free tag slot (v4)
 0xFFF6_xxxx_xxxx_xxxx                       sockaddr (32-bit IPv4 + 16-bit Port endpoint)
 0xFFF7                                      free tag slot (v4)
 0xFFF8_xxxx_xxxx_xxxx                       instant (Unix ms since epoch)
 0xFFF9_xxxx_xxxx_xxxx                       string / symbol (SSO-5)
 0xFFFA_xxxx_xxxx_xxxx                       int     (i48)
-0xFFFB_xxxx_xxxx_xxxx                       bigint (WBigint*, 47-bit pointer;
-                                            bit 47 reserved for tag-sign)
+0xFFFB_xxxx_xxxx_xxxx                       bigint (aligned WBigint*;
+                                            bit 0 carries the sign overlay)
 0xFFFC_xxxx_xxxx_xxxx                       lexical (token, lexchar, slice, char)
 0xFFFD_xxxx_xxxx_xxxx                       numeric (decimal, currency, quantity)
 0xFFFE_xxxx_xxxx_xxxx                       packed  (color, complex, rational, node, date, ipv4, body, location/range)
@@ -56,27 +56,23 @@ E=free F=domain
 ## Array (0xFFF4)
 
 ```
-63              48 47 46                                        4 3    0
-+----------------+--+------------------------------------------+------+
-|   0xFFF4       |F |     WArray* bits 46-4 (16-byte aligned)  |flags |
-+----------------+--+------------------------------------------+------+
+63              48 47                                          4 3    0
++----------------+---------------------------------------------+------+
+|   0xFFF4       |     WArray* bits 47-4 (16-byte aligned)     |flags |
++----------------+---------------------------------------------+------+
 ```
 
 v5: Array left object space for its own top-level tag — `w_is_array` is
 one tag compare, and the emitter's inline fast paths (get/set/guard)
 drop the five-instruction object-space + subtag test for a single
-`lshr 48; icmp eq 0xFFF4`. Bit 47 (`F`) and the low nibble are RESERVED
-value-level flag bits (candidates: arena-vs-heap, small-vs-full —
-boxing-time facts identical on every reference; per-object state like
-frozen stays in the header flags byte). Pointer extraction:
-`v & 0x0000_7FFF_FFFF_FFF0` (W_ARRAY_PTR_MASK). The dispatch key stays
+`lshr 48; icmp eq 0xFFF4`. The low nibble is reserved for value-level
+flags. Per-object state like frozen stays in the header flags byte.
+Extract the pointer with `v & 0x0000_FFFF_FFFF_FFF0` (W_ARRAY_PTR_MASK).
+Linux on AArch64 can allocate memory with bit 47 set. The dispatch key stays
 the historical `0x0A` (w_dispatch_key maps the tag back), so inline
 caches, g_type_class, and the compiler's type_dispatch_key are unchanged
 — the BigInt v4 playbook. SmallArray (subtag 9), BigArray (generic
 type 18), and packed Body (0xFFE6 facade) are unaffected.
-
-Pointer extraction: `v & ~0xF`
-Sub-tag extraction: `v & 0xF`
 
 ---
 
@@ -145,14 +141,14 @@ Frees subtype 100 in Packed types (0xFFFE).
 ## BigInt (0xFFFB)
 
 ```
-63              48 47 46                                            0
-+----------------+--+-----------------------------------------------+
-|   0xFFFB       |S |      47-bit WBigint* (16-byte aligned)        |
-+----------------+--+-----------------------------------------------+
+63              48 47                                             1  0
++----------------+------------------------------------------------+--+
+|   0xFFFB       |        WBigint* bits 47-1 (aligned)            |S |
++----------------+------------------------------------------------+--+
 ```
 
 BigInt rides its own top-level tag (0xFFFB) adjacent to Int (0xFFFA), allowing
-a single 15-bit mask to test `w_is_integer_any` branchlessly. Bit 47
+a single 15-bit mask to test `w_is_integer_any` branchlessly. Bit 0
 (`S`) is the ACTIVE tag-sign overlay: the value's effective sign is the
 header sign XOR `S`, so `-x` and `abs` hand out the SAME buffer with `S`
 flipped — O(1), zero allocation, at every width. Every sign read from a
@@ -161,7 +157,7 @@ magnitude reads are overlay-independent. The buffer's `shared` byte counts
 outstanding tag aliases so the recycler frees it exactly when the last
 reference dies. A tag-flipped value is a linked view: `y = -x` then
 `x.neg!` moves both consistently (the documented bang-sharing caveat).
-Pointer extraction: `v & 0x0000_7FFF_FFFF_FFFF`. The dispatch key stays
+Extract the pointer with `v & 0x0000_FFFF_FFFF_FFFE`. The dispatch key stays
 the historical `0x02`, so inline caches and the type-class tables are
 unchanged by the encoding move.
 

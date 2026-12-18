@@ -528,8 +528,8 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
       eor_r(rd, rn, scratch)
     nil
 
-  -> and_x_ptr47(rd, rn)
-    emit(0x927CA800 | (rn << 5) | rd)
+  -> and_x_ptr48(rd, rn)
+    emit(0x927CAC00 | (rn << 5) | rd)
 
   -> lsl_w(rd, rn, rm)
     emit(0x1AC02000 | (rm << 16) | (rn << 5) | rd)

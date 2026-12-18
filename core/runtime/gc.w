@@ -583,7 +583,7 @@ fn __gc_extract_cand(w) (i64) i64
   if hi == 0
     return u >= 16 ? ((u & 0xFFFF_FFFF_FFF0) ## i64) : 0
   if hi == 0xFFF4
-    return (u & 0x7FFF_FFFF_FFF0) ## i64
+    return (u & 0xFFFF_FFFF_FFF0) ## i64
   if hi == 0xFFF9 && ((u >> 1) & 7) == 7
     return (u & 0xFFFF_FFFF_FFF0) ## i64
   0
@@ -1437,7 +1437,7 @@ fn __gc_adopt_word_locked(st_addr, w, exact_slot) (i64, i64, i64) i64
   min_sz = 0 ## i64
   is_tagged = 0 ## i64
   if hi == 0xFFF4
-    cand = w & 0x0000_7FFF_FFFF_FFF0
+    cand = w & 0x0000_FFFF_FFFF_FFF0
     kind = 2
     min_sz = 24
     is_tagged = 1

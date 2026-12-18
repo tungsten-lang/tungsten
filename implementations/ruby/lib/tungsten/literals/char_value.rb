@@ -70,6 +70,28 @@ module Tungsten
       validate_codepoint!(@codepoint)
     end
 
+    # Mirror __uni_pack_char_from_meta in core/runtime/unicode_lex.w. Both
+    # hosts read the same packed character information, including regex flags.
+    def self.packed_bits(cp)
+      unless @unicode_tables
+        tables = File.binread(File.expand_path("../../../../../data/unicode_tables.bin", __dir__))
+        @blocks, _, @index = tables.unpack("V3", offset: 16)
+        @unicode_tables = tables.freeze
+      end
+
+      block = @unicode_tables.unpack1("v", offset: @index + (cp >> 8) * 2)
+      meta = @unicode_tables.unpack1("V", offset: @blocks + (block * 256 + (cp & 255)) * 4)
+      category = (meta >> 19) & 31
+      flags = 0
+      flags |= 1 if category == 5
+      flags |= 2 if category <= 5 || cp == 95
+      flags |= 4 if category.between?(8, 10)
+      tag = 0xFFFC_C000_0000_0000 - (1 << 64)
+      tag | (cp << 25) | (((meta >> 3) & 1) << 24) | ((meta & 1) << 23) |
+        (((meta >> 4) & 15) << 19) | (((meta >> 8) & 511) << 10) |
+        (((meta >> 17) & 3) << 8) | (category << 3) | flags
+    end
+
     def self.valid_codepoint?(codepoint)
       codepoint.is_a?(Integer) && codepoint.between?(0, 0x10FFFF) && !surrogate?(codepoint)
     end

@@ -295,6 +295,62 @@ def path_rankings():
                f"(h : ∀ {' '.join(states)}, {premise} → {bound}) : {goal}"), strict
 
 
+def mode_graphs():
+    # The active counter can be different at every location. Each edge
+    # gives an upper bound on the change of that counter alone.
+    for a, b in product((-38, -1, 0, 1, 37), repeat=2):
+        edges = [(0, 1, a), (1, 0, b)]
+        yield 2, True, edges
+        yield 2, False, edges
+    for n, gap, total in product(range(3, 9), (0, 19, 130001), (-1, 0, 1)):
+        edges = [(i, i + 1, gap) for i in range(n - 1)]
+        edges.append((n - 1, 0, total - (n - 1) * gap))
+        yield n, False, edges
+    # Two competing return paths and a self-edge.
+    for a, b, c in product((-1, 0, 1), repeat=3):
+        yield 3, False, [(0, 1, 2), (1, 2, 3), (2, 0, a - 5), (1, 0, b - 2), (2, 2, c)]
+
+
+def mode_cases():
+    for n, flag, edges in mode_graphs():
+        names = "pqrstuvw"[:n]
+        labels = ["true", "false"] if flag else [str(3 * i + 1) for i in range(n)]
+        costs = {(i, j): delta for i, j, delta in edges}
+        # Each simple cycle has to spend at least one unit. If it
+        # doesn't, start high enough to complete it and repeat.
+        valid = True
+        for size in range(1, n + 1):
+            for order in permutations(range(n), size):
+                if order[0] != min(order):
+                    continue
+                path = [(order[i - 1], order[i]) for i in range(size)]
+                if all(e in costs for e in path) and sum(costs[e] for e in path) >= 0:
+                    valid = False
+                    break
+            if not valid:
+                break
+        branches = []
+        for i, j, delta in edges:
+            old = ("P x" if i == 0 else "¬P x") if flag else f"pc x = {labels[i]}"
+            new = ("P y" if j == 0 else "¬P y") if flag else f"{labels[j]} = pc y"
+            branches.append(f"({old} ∧ {new} ∧ {offset_bound(names[i], names[j], delta)})")
+        mode = "(P : α → Prop)" if flag else "(pc : α → ℕ)"
+        claim = (f"(R : α → α → Prop) {mode} ({' '.join(names)} : α → ℕ) "
+                 f"(h : ∀ x y, R x y → {' ∨ '.join(branches)}) : "
+                 "∃ m : α → ℕ, ∀ x y, R x y → m y < m x")
+        bounds = {(labels[i], labels[j]): delta for i, j, delta in edges}
+        yield claim, valid, bounds
+
+
+def check_cycle(message, bounds):
+    points = re.findall(r"\((true|false|\d+), (\d+)\)", message)
+    if "counterexample: cycle" not in message or len(points) < 2 or points[0] != points[-1]:
+        raise SystemExit(f"expected a closed cycle, got {message}")
+    for (i, x), (j, y) in zip(points, points[1:]):
+        if (i, j) not in bounds or int(y) > int(x) + bounds[i, j]:
+            raise SystemExit(f"invalid transition in {message} for {bounds}")
+
+
 def main():
     if len(sys.argv) != 2:
         raise SystemExit("usage: auto_ranking.py SATORI_BINARY")
@@ -305,6 +361,11 @@ def main():
     examples.extend(nested_rankings())
     examples.extend(switching_pairs())
     examples.extend(path_rankings())
+    expected_cycles = {}
+    for claim, valid, bounds in mode_cases():
+        if not valid:
+            expected_cycles[len(examples)] = bounds
+        examples.append((claim, valid))
     source = "import ranking\n" + "".join(f"+ row{i} {claim} := by auto\n"
                                          for i, (claim, _) in enumerate(examples))
     with tempfile.TemporaryDirectory() as folder:
@@ -319,6 +380,11 @@ def main():
     for i, (claim, valid) in enumerate(examples):
         if (str(i) in proofs) != valid or (str(i) in rejected) == valid:
             raise SystemExit(f"wrong result for row{i} {claim} (valid={valid})")
+    messages = {int(i): line for i, line in re.findall(
+        r"\(theorem row(\d+)\): [^\n]*auto failed\n([^\n]*)", run.stdout)}
+    for i, bounds in expected_cycles.items():
+        check_cycle(messages.get(i, ""), bounds)
+    print(f"{len(expected_cycles)} reported mode cycles verified")
     print(f"{len(proofs)} rankings proved, {len(rejected)} repeatable transitions rejected")
 
 

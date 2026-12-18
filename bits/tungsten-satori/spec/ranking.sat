@@ -492,3 +492,70 @@ axiom pace : ∀ x y z, paced x y → paced y z → z < x
       exfalso
       omega
   · exact relation.no_natural_rank
++ rank_switch (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y →
+       (P x ∧ ¬P y ∧ q y ≤ p x + 37) ∨
+       (¬P x ∧ P y ∧ p y + 38 ≤ q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_switch_product (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y →
+       (P x ∧ ¬P y ∧ q y < 3 * p x) ∨
+       (¬P x ∧ P y ∧ 3 * p y ≤ q x)) :
+    relation.terminating R := by auto
++ rank_switch_reset (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y →
+       (P x ∧ P y ∧ p y < p x) ∨
+       (P x ∧ ¬P y) ∨
+       (¬P x ∧ ¬P y ∧ q y < q x)) :
+    ∃ m : α → ℕ × ℕ, ∀ x y, R x y → relation.lex relation.descending relation.descending (m x) (m y) := by auto
++ rank_switch_three (R : α → α → Prop) (pc p q r : α → ℕ)
+    (step : ∀ x y, R x y →
+       (pc x = 1 ∧ pc y = 4 ∧ q y ≤ p x + 2) ∨
+       (pc x = 4 ∧ pc y = 8 ∧ r y ≤ q x + 3) ∨
+       (pc x = 8 ∧ pc y = 1 ∧ p y + 6 ≤ r x)) :
+    relation.terminating R := by auto
++ rank_switch_once (R : α → α → Prop) (P : α → Prop)
+    (step : ∀ x y, R x y → P x ∧ ¬P y) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
+-- The two branches share a Boolean selector, but the weights
+-- and offsets are free to differ on its two sides.
++ rank_switch_sum (R : α → α → Prop) (P : α → Prop) (a b c d : α → ℕ)
+    (step : ∀ x y, R x y →
+      (P x ∧ ¬P y ∧ c y + 2 * d y ≤ 3 * a x + b x + 4) ∨
+      (¬P x ∧ P y ∧ 3 * a y + b y + 5 ≤ c x + 2 * d x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_switch_path (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ) (a : α)
+    (step : ∀ x y, R x y →
+      (¬P x ∧ P y ∧ 2 * p y < q x) ∨ (P x ∧ ¬P y ∧ q y = 2 * p x)) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ rank_switch_stride (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (step : ∀ x y z, R x y ∧ R y z →
+      (P x ∧ ¬P z ∧ q z ≤ p x) ∨ (¬P x ∧ P z ∧ p z < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_switch_extra (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y →
+      (P x ∧ ¬P y ∧ q y ≤ p x) ∨ (¬P x ∧ P y ∧ p y ≤ q x))
+    (down : ∀ x y, R x y → p y < q x) :
+    relation.terminating R := by auto
++ rank_switch_numeric (R : α → α → Prop) (pc p q : α → ℕ)
+    (step : ∀ x y, R x y →
+      (pc x = 2 ∧ 7 = pc y ∧ q y < 3 * p x) ∨
+      (pc x = 7 ∧ pc y = 2 ∧ 3 * p y ≤ q x)) :
+    relation.terminating R := by auto
++ rank_switch_guard (R : α → α → Prop) (P Q : α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y →
+      (Q x ∧ P x ∧ ¬P y ∧ q y < p x) ∨
+      (¬P x ∧ P y ∧ p y ≤ q x)) :
+    relation.terminating R := by auto
++ rank_switch_intermediate (R : α → α → Prop) (P : α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y →
+      (P x ∧ ¬P y ∧ q y ≤ p x ∧ q y < r y ∧ r y ≤ p x) ∨
+      (¬P x ∧ P y ∧ p y ≤ q x)) :
+    relation.terminating R := by auto
+
++ rank_handoff (R S T : α → α → Prop) (P : α → Prop)
+    (wf : relation.terminating S) (done : relation.terminating T)
+    (step : ∀ x y, R x y →
+      (P x ∧ P y ∧ S x y) ∨ (P x ∧ ¬P y) ∨ (¬P x ∧ ¬P y ∧ T x y)) :
+    relation.terminating R := by auto

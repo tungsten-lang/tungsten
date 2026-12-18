@@ -203,3 +203,43 @@ import ranking
     (local : ∀ x, k x ≤ b x)
     (step : ∀ x y, relation.steps R (k x) x y → p y < p x) :
     ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
++ rank_switch_tie (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y →
+       (P x ∧ ¬P y ∧ q y ≤ p x + 37) ∨
+       (¬P x ∧ P y ∧ p y + 37 ≤ q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_switch_three_tie (R : α → α → Prop) (pc p q r : α → ℕ)
+    (step : ∀ x y, R x y →
+       (pc x = 1 ∧ pc y = 4 ∧ q y ≤ p x + 2) ∨
+       (pc x = 4 ∧ pc y = 8 ∧ r y ≤ q x + 3) ∨
+       (pc x = 8 ∧ pc y = 1 ∧ p y + 5 ≤ r x)) :
+    relation.terminating R := by auto
++ rank_switch_product_tie (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y →
+      (P x ∧ ¬P y ∧ q y ≤ 3 * p x) ∨ (¬P x ∧ P y ∧ 3 * p y ≤ q x)) :
+    relation.terminating R := by auto
++ rank_switch_target_missing (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y →
+      (P x ∧ q y < p x) ∨ (¬P x ∧ P y ∧ p y ≤ q x)) :
+    relation.terminating R := by auto
++ rank_switch_wrong_flag (R : α → α → Prop) (P Q : α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y →
+      (P x ∧ ¬Q y ∧ q y < p x) ∨ (¬P x ∧ Q y ∧ p y < q x)) :
+    relation.terminating R := by auto
++ rank_switch_guarded_tie (R : α → α → Prop) (P Q : α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y →
+      (P x ∧ ¬P y ∧ Q y ∧ q y ≤ p x) ∨ (¬P x ∧ P y ∧ p y ≤ q x)) :
+    relation.terminating R := by auto
++ rank_switch_bad_reset (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y →
+      (P x ∧ P y ∧ p y < p x) ∨ (P x ∧ ¬P y) ∨ (¬P x ∧ ¬P y ∧ q y ≤ q x)) :
+    relation.terminating R := by auto
++ rank_handoff_back (R S T : α → α → Prop) (P : α → Prop)
+    (wf : relation.terminating S) (done : relation.terminating T)
+    (step : ∀ x y, R x y →
+      (P x ∧ P y ∧ S x y) ∨ (P x ∧ ¬P y) ∨ (¬P x ∧ P y) ∨ (¬P x ∧ ¬P y ∧ T x y)) :
+    relation.terminating R := by auto
++ rank_nonzero_loop (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → p y + 2 ≤ q x ∧ q y + 3 ≤ r x) :
+    relation.terminating R := by auto

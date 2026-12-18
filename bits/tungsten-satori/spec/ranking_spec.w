@@ -47,6 +47,9 @@ arith = ["relation.terminates_of_rank", "relation.no_descent", "relation.descend
          "rank_three_hint_order", "rank_stride_split", "rank_variable_stride", "rank_variable_path",
          "rank_three_extra_law", "relation.rank_of_bounded_jumps", "rank_bounded_stride",
          "rank_bounded_stride_sum", "below_top", "jumps_without_rank",
+         "rank_switch", "rank_switch_product", "rank_switch_reset", "rank_switch_three",
+         "rank_switch_once", "rank_switch_sum", "rank_switch_path", "rank_switch_stride",
+         "rank_switch_extra", "rank_switch_numeric", "rank_switch_guard", "rank_switch_intermediate",
          "le_min_iff.nat", "max_le_iff.nat", "lt_min_iff.nat", "max_lt_iff.nat",
          "min_lt_iff.nat", "min_le_iff.nat", "lt_max_iff.nat", "le_max_iff.nat"]
 ["prelude/omega_bounds", "prelude/dependent_choice", "prelude/ranking", "spec/ranking"].each -> (source)
@@ -93,6 +96,12 @@ bad.each -> (cmd)
     raise "missing counterexample for " + cmd.name
   if cmd.name == "rank_variable_unbounded" && msg.include?("self-loop")
     raise "unbounded runs do not imply a loop"
-if controls.size != 60
+  if cmd.name == "rank_switch_tie" && !msg.include?("cycle (P, counters)")
+    raise "missing two-mode counterexample"
+  if cmd.name == "rank_switch_guarded_tie" && msg.include?("counterexample: cycle")
+    raise "proposed a cycle without checking the extra guard"
+  if cmd.name == "rank_nonzero_loop" && (!msg.include?("self-loop") || !msg.include?("r = 5"))
+    raise "missing nonzero self-loop"
+if controls.size != 69
   raise "missing negative controls for ranking functions"
 << "Dependent choice, infinite paths and ranking functions passed"

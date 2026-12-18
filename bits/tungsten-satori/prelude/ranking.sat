@@ -357,3 +357,36 @@ import omega_bounds
     (down : ∀ x y, relation.steps R k x y → p y < p x) :
     ∃ m : α → ℕ, ∀ x y, R x y → m y < m x
   exact relation.rank_of_bounded_jumps R (fun x => k) k p (by intro x; omega) down
+
+-- A one-way handoff allows each phase to use its own terminating
+-- relation. The handoff itself can reset the second phase freely.
+@[auto] + relation.terminating_of_phases (R S T : α → α → Prop) (P : α → Prop)
+    (first : relation.terminating S) (second : relation.terminating T)
+    (step : ∀ x y, R x y →
+      (P x ∧ P y ∧ S x y) ∨ (P x ∧ ¬P y) ∨ (¬P x ∧ ¬P y ∧ T x y)) :
+    relation.terminating R
+  unfold relation.terminating at first second
+  unfold relation.terminating
+  intro a
+  apply (relation.termination_iff R a).mp
+  unfold set.lfp
+  intro Q closed
+  unfold subset relation.all_next at closed
+  have late : ∀ x, ¬P x → Q x
+    intro x
+    apply relation.induction T x (second x) (fun u => ¬P u → Q u)
+    intro u ih hu
+    apply closed u
+    intro v edge
+    obtain left | move | right := step u v edge
+    · exact False.elim (hu left.1)
+    · exact False.elim (hu move.1)
+    · exact ih v right.2.2 right.2.1
+  apply relation.induction S a (first a) Q
+  intro u ih
+  apply closed u
+  intro v edge
+  obtain left | move | right := step u v edge
+  · exact ih v left.2.2
+  · exact late v move.2
+  · exact late v right.2.1

@@ -14,6 +14,15 @@
     return ex.ty.dom == TY_NAT_SINGLETON && binop_opcode(ex.b) == OP_AND
   (ex.ty.cod == TY_NAT_SINGLETON || ex.ty.cod.name == "prod") && dest_unop_op(ex.b, OP_ALL) != nil
 
+# Each live branch has a pair of [mode index, guard proof] endpoints.
++ RankingModes
+  ro :selector, :labels, :pairs, :tests
+
+  -> new(@k, @selector, @labels, @pairs)
+    numeric = type_of(@selector) == TY_NAT_SINGLETON
+    @tests = arr_sub(@labels, 0, @labels.size - 1).map -> (v)
+      numeric ? @k.eq_tm(@selector, mk_nat(v)) : @selector
+
 + RankingSearch
   -> new(@prover)
     @k = @prover.k
@@ -64,6 +73,7 @@
     @start = nil
     @orders = nil
     @length = nil
+    @law = nil
     @cap = nil
     @choices = []
     if @witness != nil
@@ -116,7 +126,8 @@
     if !facts.all?(-> (th) @prover.auto_small_term?(th.concl, nodes))
       return nil
     if @isolated && facts.size == 2
-      check_loop(facts[1].concl)
+      @law = facts[1].concl
+      check_loop(@law)
     proof = try_facts(facts, context)
     if proof != nil || longer.empty?()
       return proof
@@ -263,35 +274,47 @@
   -> internal_state?(t)
     @length != nil && @choices.any?(-> (c) tm_free_in?(c[0], t))
 
-  # For a single law on a free relation, take R to be the universal
-  # relation and each free counter to be the constant zero function.
-  # The body must hold for every assignment to the path states. Never
-  # treat an unsupported comparison or a missing bound as evidence.
-  -> zero_value(t)
+  # With no model, test constant-zero counters on the universal relation.
+  # Otherwise read the variable assignments at the two endpoints.
+  # Unknown comparisons cannot establish a counterexample.
+  -> loop_value(t, model)
     part = offset(t)
     v = part[0]
     if v.tag == :app && v.a.tag == :var && ty_eq(type_of(v.b), @x.ty)
-      return part[1]
+      if model == nil
+        return part[1]
+      if !tm_eq(v.b, @x) && !tm_eq(v.b, @y)
+        return nil
+      point = tm_eq(v.b, @x) ? model[0] : model[1]
+      value = point[v.a.vkey]
+      return zadd(value == nil ? point[:counter] : value, part[1])
     if v.tag == :lit && v.val <= 1000000
       return v.val + part[1]
     nil
 
-  -> zero_model?(t)
+  -> loop_model?(t, model)
+    if model != nil
+      neg = dest_unop_op(t, OP_NOT)
+      atom = neg == nil ? t : neg
+      if atom.tag == :app && atom.a.tag == :var
+        if tm_eq(atom.b, @x) || tm_eq(atom.b, @y)
+          point = tm_eq(atom.b, @x) ? model[0] : model[1]
+          return point[atom.a.vkey] == (neg == nil ? 0 : 1)
     op = binop_opcode(t)
     if op == OP_OR
-      return zero_model?(t.a.b) || zero_model?(t.b)
+      return loop_model?(t.a.b, model) || loop_model?(t.b, model)
     if op == OP_AND
-      return zero_model?(t.a.b) && zero_model?(t.b)
+      return loop_model?(t.a.b, model) && loop_model?(t.b, model)
     if (op != OP_LE && op != OP_LT && op != OP_EQ) || type_of(t.b) != TY_NAT_SINGLETON
       return false
-    a = zero_value(t.a.b)
-    b = zero_value(t.b)
+    a = loop_value(t.a.b, model)
+    b = loop_value(t.b, model)
     if a == nil || b == nil
       return false
     op == OP_EQ ? a == b : (op == OP_LT ? a < b : a <= b)
 
   -> check_loop(t)
-    if zero_model?(t)
+    if loop_model?(t, nil)
       @prover.fail("auto failed\n  counterexample: the universal relation admits a self-loop with all counters constantly zero")
 
   # A known terminating relation on the endpoints needs no arithmetic.
@@ -338,8 +361,9 @@
     @single = []
     @gaps = []
     @leaves = []
-    @tree = split(facts, [])
-    if @tree == nil || @single.empty?()
+    @guards = []
+    @tree = split(facts, [], [])
+    if @tree == nil || (@single.empty?() && @guards[0].empty?())
       return nil
     # A batch size may be a parameter with its own bound. Only
     # consider comparisons connected to the updates in this branch.
@@ -382,7 +406,7 @@
 
   # Keep the proof of each split so replay discharges the very same
   # branch assumptions. Unrelated propositions need no arithmetic work.
-  -> split(todo, facts)
+  -> split(todo, facts, guards)
     if @leaves.size >= 8
       return nil
     while !todo.empty?()
@@ -393,10 +417,10 @@
         todo.push(@k.conj2(th))
         todo.push(@k.conj1(th))
       elsif op == OP_OR
-        a = split(todo + [@k.assume(t.a.b)], facts.dup)
+        a = split(todo + [@k.assume(t.a.b)], facts.dup, guards.dup)
         if a == nil
           return nil
-        b = split(todo + [@k.assume(t.b)], facts)
+        b = split(todo + [@k.assume(t.b)], facts, guards)
         return b == nil ? nil : [th, a, b]
       elsif (op == OP_LE || op == OP_LT || op == OP_EQ) && type_of(t.b) == TY_NAT_SINGLETON
         if facts.size >= 12
@@ -409,12 +433,21 @@
             todo.push(endpoints)
             next
         facts.push(th)
+        if op == OP_EQ && (t.b.tag == :lit || t.a.b.tag == :lit)
+          if t.b.tag == :lit
+            record_guard(guards, t.a.b, t.b.val, th)
+          else
+            record_guard(guards, t.b, t.a.b.val, th)
         collect(t.a.b)
         collect(t.b)
         if op != OP_EQ
           gap(t.a.b, t.b)
+      else
+        neg = dest_unop_op(t, OP_NOT)
+        record_guard(guards, neg == nil ? t : neg, neg == nil ? 0 : 1, th)
     i = @leaves.size
     @leaves.push(facts)
+    @guards.push(guards)
     [nil, i]
 
   -> combine(tree, proofs)
@@ -507,8 +540,8 @@
     @cross = []
     @complete = true
     @available = i32[@leaves.size]
-    base = 0
-    @leaves.each -> (facts)
+    @leaves.each_with_index -> (facts, branch)
+      base = branch * n
       seen = 0
       index = 0
       facts.each -> (th)
@@ -534,7 +567,7 @@
           while j < n && !tm_eq(after[j], a[0])
             j += 1
           if j < n
-            @cross.push([base / n, j, i, delta, reverse ? -index : index])
+            @cross.push([branch, j, i, delta, reverse ? -index : index])
           next
         seen = seen | (1 << i)
         k = base + i
@@ -544,10 +577,9 @@
             next
         @sources[k] = reverse ? -index : index
         @deltas[k] = delta
-      @available[base / n] = seen
+      @available[branch] = seen
       if seen != (1 << n) - 1
         @complete = false
-      base += n
 
   # A coordinate must be bounded on every branch still in play.
   # Prefer a single counter. Once it drops, the other counters may
@@ -662,14 +694,263 @@
       i += 1
     [integers, weights, q_pair(den, 1)]
 
+  # Save only state-local tests. Keep their proofs with their branch:
+  # the value of a flag in one alternative says nothing about another.
+  -> record_guard(guards, t, label, th)
+    if guards.size >= 16 || t.tag != :app || t == @edge || internal_state?(t)
+      return
+    pre = tm_free_in?(@x, t)
+    post = tm_free_in?(@y, t)
+    if pre != post && @prover.auto_small_term?(t, [32])
+      key = post ? tm_subst(t, {@y.vkey => @x}) : t
+      guards.push([key, post, label, th])
+
+  # A selector must determine both endpoints of every live branch.
+  # For a flag, label 0 means true. For a natural, each observed
+  # literal gets a case and the final case is the default.
+  -> mode_table(branches, key)
+    numeric = type_of(key) == TY_NAT_SINGLETON
+    labels = numeric ? [] : [0, 1]
+    pairs = Array.new(@leaves.size)
+    seen = 0
+    branches.each -> (b)
+      pair = []
+      [false, true].each -> (post)
+        g = @guards[b].find(-> (item) item[1] == post && tm_eq(item[0], key))
+        if g == nil
+          return nil
+        i = 0
+        while i < labels.size && labels[i] != g[2]
+          i += 1
+        if i == labels.size
+          if i >= 8
+            return nil
+          labels.push(g[2])
+        seen = seen | (1 << i)
+        pair.push([i, g[3]])
+      pairs[b] = pair
+    if (seen & (seen - 1)) == 0
+      return nil
+    RankingModes.new(@k, key, labels, pairs)
+
+  -> mode_stage(branches, partial)
+    tried = []
+    @guards[branches[0]].each -> (g)
+      if !g[1] && !tried.any?(-> (t) tm_eq(t, g[0]))
+        tried.push(g[0])
+        modes = mode_table(branches, g[0])
+        if modes != nil
+          stage = mode_offsets(branches, modes)
+          if stage == nil
+            stage = affine_stage(branches, partial, modes)
+          if stage != nil
+            return stage
+    nil
+
+  # Common case: a single active counter in each mode, and one
+  # bound new ≤ old + d per transition. Scale by the number of
+  # modes. Every negative simple cycle then pays for a strict
+  # decrease on all of its edges.
+  -> mode_offsets(branches, modes)
+    count = modes.labels.size
+    active = Array.new(count)
+    edges = []
+    branches.each -> (b)
+      pair = modes.pairs[b]
+      src = pair[0][0]
+      dst = pair[1][0]
+      best = nil
+      @leaves[b].each -> (th)
+        t = th.concl
+        lhs = offset(t.a.b)
+        rhs = offset(t.b)
+        if !mode_counter?(rhs[0], @x, @y) || !mode_counter?(lhs[0], @y, @x)
+          next
+        post = tm_subst(lhs[0], {@y.vkey => @x})
+        if (active[src] != nil && !tm_eq(active[src], rhs[0])) || (active[dst] != nil && !tm_eq(active[dst], post))
+          next
+        if src == dst && !tm_eq(rhs[0], post)
+          next
+        delta = rhs[1] - lhs[1] - (binop_opcode(t) == OP_LT ? 1 : 0)
+        if best == nil || delta < best[2]
+          best = [src, dst, delta, th, rhs[0], post]
+      if best == nil
+        return nil
+      active[src] = best[4]
+      active[dst] = best[5]
+      edges.push(best)
+    shifts = i32[count]
+    next_edge = Array.new(count)
+    round = 0
+    while round < count
+      changed = nil
+      edges.each -> (edge)
+        need = shifts[edge[1]] + count * edge[2] + 1
+        if need > shifts[edge[0]]
+          shifts[edge[0]] = need
+          next_edge[edge[0]] = edge
+          changed = edge[0]
+      if changed == nil
+        break
+      round += 1
+    if round == count
+      if @law != nil && @length == nil
+        check_mode_cycle(modes, next_edge, changed)
+      return nil
+    pieces = []
+    i = 0
+    while i < count
+      value = scale(active[i], count)
+      pieces.push(shifts[i] > 0 ? binary("+", value, mk_nat(shifts[i])) : value)
+      i += 1
+    term = conditional_term(modes.tests, pieces)
+    proofs = Array.new(@leaves.size)
+    branches.each_with_index -> (b, j)
+      proofs[b] = replay_mode(term, modes, b, true, [edges[j][3]], [q_pair(count, 1)])
+      if proofs[b] == nil
+        return nil
+    [term, proofs]
+
+  # Each location needs only its own counter. Do not charge inactive
+  # locations against the six columns of the general affine search.
+  -> mode_counter?(t, state, other)
+    tm_free_in?(state, t) && !tm_free_in?(other, t) && !internal_state?(t) && @prover.auto_small_term?(t, [32])
+
+  # Follow the improving edges into a cycle. Give each state a
+  # separate point and all its counters the same height. A candidate
+  # diagnostic must satisfy the original law, including every guard.
+  -> check_mode_cycle(modes, next_edge, start)
+    key = modes.selector
+    if key.a.tag != :var || !tm_eq(key.b, @x) || (@x.ty.tag != :v && @x.ty != TY_NAT_SINGLETON)
+      return
+    seen = {}
+    walk = []
+    v = start
+    while !seen.has_key?(v)
+      e = next_edge[v]
+      if e == nil
+        return
+      seen[v] = walk.size
+      walk.push(e)
+      v = e[1]
+    cycle = arr_sub(walk, seen[v], walk.size - seen[v])
+    height = 0
+    low = 0
+    points = []
+    cycle.each -> (e)
+      points.push([modes.labels[e[0]], height])
+      height += e[2]
+      if height < low
+        low = height
+    if height < 0
+      return
+    points.each -> (point) point[1] -= low
+    model = points.map -> (p)
+      {key.a.vkey => p[0], :counter => p[1]}
+    model.push(model[0])
+    i = 0
+    while i < cycle.size
+      if !loop_model?(@law, [model[i], model[i + 1]])
+        return
+      i += 1
+    points.push(points[0])
+    path = points.map -> (point)
+      label = type_of(key) == TY_NAT_SINGLETON ? point[0].to_s : (point[0] == 0 ? "true" : "false")
+      "(" + label + ", " + point[1].to_s + ")"
+    @prover.fail("auto failed\n  counterexample: cycle (" + key.a.name + ", counters) = " + path.join(" → "))
+
+  # Give each mode its own weights and intercept. Only the source
+  # and destination contribute to this branch's polynomial identity.
+  -> mode_columns(matrix, nv, pair, ctx)
+    width = @single.size + 1
+    src = pair[0][0] * width
+    dst = pair[1][0] * width
+    zero = mk_nat(0)
+    j = 0
+    @single.each -> (p)
+      post = tm_subst(p, {@x.vkey => @y})
+      old = difference(p, src == dst ? post : zero, ctx)
+      if old == nil
+        return false
+      put_column(matrix, nv, src + j, old, false)
+      if src != dst
+        put_column(matrix, nv, dst + j, difference(post, zero, ctx), true)
+      j += 1
+    if src != dst
+      matrix[0][src + j] = Q_ONE
+      matrix[0][dst + j] = Q_NEG_ONE
+    true
+
+  -> mode_term(tests, weights)
+    width = @single.size + 1
+    pieces = []
+    i = 0
+    while i <= tests.size
+      base = i * width
+      value = weighted_term(weights, base)
+      shift = weights[base + @single.size]
+      if value == nil
+        value = mk_nat(shift)
+      elsif shift > 0
+        value = binary("+", value, mk_nat(shift))
+      pieces.push(value)
+      i += 1
+    conditional_term(tests, pieces)
+
+  -> conditional_term(tests, pieces)
+    ite = @k.mk_const("ite", ty_funs([ty_bool, ty_nat, ty_nat], ty_nat))
+    i = tests.size
+    term = pieces[i]
+    while i > 0
+      i -= 1
+      term = mk_apps(ite, [tests[i], pieces[i], term])
+    term
+
+  # Prove the exact selected expression at one endpoint. A known
+  # numeric label rules out earlier cases by literal evaluation.
+  -> select_mode(term, endpoint, count)
+    selected = endpoint[0]
+    given = endpoint[1]
+    if binop_opcode(given.concl) == OP_EQ && given.concl.a.b.tag == :lit
+      given = @k.sym(given)
+    eq = nil
+    i = 0
+    while i < count && i <= selected
+      test = term.a.a.b
+      yes = i == selected
+      guard = given
+      if !yes && binop_opcode(given.concl) == OP_EQ
+        clash = @k.trans(@k.sym(given), @k.assume(test))
+        absurd = @k.eq_mp(@k.compute(clash.concl), clash)
+        guard = @k.not_intro(test, absurd)
+      choice = rule(yes ? "if_pos" : "if_neg", [test, term.a.b, term.b])
+      step = apply_step(choice, guard)
+      if step == nil
+        return nil
+      eq = eq == nil ? step : @k.trans(eq, step)
+      term = step.concl.b
+      i += 1
+    eq
+
+  -> replay_mode(term, modes, b, strict, used, coeffs)
+    target = comparison(strict ? "<" : "≤", term)
+    pair = modes.pairs[b]
+    lhs = select_mode(target.a.b, pair[1], modes.tests.size)
+    rhs = select_mode(target.b, pair[0], modes.tests.size)
+    if lhs == nil || rhs == nil
+      return nil
+    rewrite = @k.mk_comb(@d.ap_term(target.a.a, lhs), rhs)
+    proof = replay(rewrite.concl.b, used, coeffs)
+    proof == nil ? nil : @k.eq_mp(@k.sym(rewrite), proof)
+
   # With variable transfers there need not be a constant bound on
   # any one counter's change. Solve for the measure and the branch
   # certificates together. For each branch, match coefficients in
   #   rank(x) - rank(y) - Σ multiplier[k] * fact[k] = drop.
   # An inequality needs a nonnegative multiplier. An equation gets
   # two columns whose difference can have either sign.
-  -> affine_stage(branches, partial)
-    n = @single.size + @gaps.size
+  -> affine_stage(branches, partial, modes = nil)
+    n = modes == nil ? @single.size + @gaps.size : (modes.labels.size) * (1 + @single.size)
     if n < 2
       return nil
     m = branches.size
@@ -677,7 +958,11 @@
     nv = first
     inputs = []
     branches.each -> (b)
-      facts = @prover.integer_strengthen(@leaves[b], ty_nat)
+      facts = @leaves[b]
+      if modes != nil
+        pair = modes.pairs[b]
+        facts = facts.select(-> (th) th != pair[0][1] && th != pair[1][1])
+      facts = @prover.integer_strengthen(facts, ty_nat)
       facts = facts + @prover.nat_nonneg(facts)
       facts.each -> (th)
         nv += binop_opcode(th.concl) == OP_EQ ? 2 : 1
@@ -685,32 +970,24 @@
     if nv > 96
       return nil
     ctx = RingCtx.new("nat")
-    changes = []
-    @single.each -> (term)
-      after = tm_subst(term, {@x.vkey => @y})
-      poly = difference(term, after, ctx)
-      if poly == nil
-        return nil
-      changes.push(poly)
-    # A guard lo ≤ hi contributes hi - lo to the formal linear
-    # combination. No truncated subtraction is expanded in the kernel.
-    @gaps.each -> (gap)
-      before = difference(gap.a.b, gap.b, ctx)
-      if before == nil
-        return nil
-      post = tm_subst(gap, {@x.vkey => @y})
-      after = difference(post.a.b, post.b, ctx)
-      changes.push(poly_add_scaled!(before, after, Q_NEG_ONE))
+    changes = modes == nil ? affine_changes(ctx) : nil
+    if modes == nil && changes == nil
+      return nil
     rows = []
     drops = []
-    scalable = @gaps.empty?()
+    scalable = modes == nil && @gaps.empty?()
     col = first
     inputs.each -> (facts)
       matrix = {0 => Array.new(nv, Q_ZERO)}
-      j = 0
-      changes.each -> (poly)
-        put_column(matrix, nv, j, poly, false)
-        j += 1
+      if modes != nil
+        pair = modes.pairs[branches[drops.size]]
+        if !mode_columns(matrix, nv, pair, ctx)
+          return nil
+      else
+        j = 0
+        changes.each -> (poly)
+          put_column(matrix, nv, j, poly, false)
+          j += 1
       facts.each -> (th)
         t = th.concl
         poly = difference(t.b, t.a.b, ctx)
@@ -739,7 +1016,26 @@
       if scalable && independent_atoms?(ctx)
         @retry_arithmetic = false
       return nil
-    replay_affine(branches, partial, inputs, solution, first)
+    replay_affine(branches, partial, inputs, solution, first, modes)
+
+  -> affine_changes(ctx)
+    changes = []
+    @single.each -> (term)
+      after = tm_subst(term, {@x.vkey => @y})
+      poly = difference(term, after, ctx)
+      if poly == nil
+        return nil
+      changes.push(poly)
+    # A guard lo ≤ hi contributes hi - lo to the formal linear
+    # combination. No truncated subtraction is expanded in the kernel.
+    @gaps.each -> (gap)
+      before = difference(gap.a.b, gap.b, ctx)
+      if before == nil
+        return nil
+      post = tm_subst(gap, {@x.vkey => @y})
+      after = difference(post.a.b, post.b, ctx)
+      changes.push(poly_add_scaled!(before, after, Q_NEG_ONE))
+    changes
 
   -> independent_atoms?(ctx)
     ctx.atoms.each -> (hash, bucket)
@@ -751,10 +1047,7 @@
           return false
     true
 
-  -> replay_affine(branches, partial, inputs, solution, first)
-    n = @single.size + @gaps.size
-    m = branches.size
-    weights = solution[0]
+  -> affine_terms(weights)
     hi = weighted_term(weights)
     lo = nil
     j = 0
@@ -767,6 +1060,18 @@
     if hi == nil
       return nil
     term = lo == nil ? hi : binary("-", binary("+", hi, mk_nat(1)), lo)
+    [term, hi, lo]
+
+  -> replay_affine(branches, partial, inputs, solution, first, modes)
+    n = solution[0].size
+    m = branches.size
+    if modes == nil
+      terms = affine_terms(solution[0])
+      if terms == nil
+        return nil
+      term = terms[0]
+    else
+      term = mode_term(modes.tests, solution[0])
     values = solution[1]
     proofs = Array.new(@leaves.size)
     col = first
@@ -784,10 +1089,12 @@
         if q[0] != 0
           used.push(th)
           coeffs.push(q_mul(q, solution[2]))
-      if lo == nil
+      if modes != nil
+        proof = replay_mode(term, modes, branches[i], strict, used, coeffs)
+      elsif terms[2] == nil
         proof = replay(comparison(strict ? "<" : "≤", term), used, coeffs)
       else
-        proof = replay_gap(hi, lo, strict, used, coeffs, @leaves[branches[i]])
+        proof = replay_gap(terms[1], terms[2], strict, used, coeffs, @leaves[branches[i]])
       if proof == nil
         return nil
       proofs[branches[i]] = proof
@@ -844,12 +1151,12 @@
     piece = scale(counter, weight)
     term == nil ? piece : binary("+", term, piece)
 
-  -> weighted_term(weights)
+  -> weighted_term(weights, base = 0)
     term = nil
     i = 0
     while i < @single.size
-      if weights[i] > 0
-        term = add_piece(term, @single[i], weights[i])
+      if weights[base + i] > 0
+        term = add_piece(term, @single[i], weights[base + i])
       i += 1
     term
 
@@ -971,6 +1278,38 @@
             costs[b * m + c] = via
     false
 
+  # On a self-loop, new[i] ≤ old[j] + d requires value[j] ≥ value[i] - d.
+  # Find nonnegative values by relaxation, then check the entire law
+  # at that point. Failure here just leaves the normal search in place.
+  -> check_constant_loop(graph)
+    if @law == nil || @length != nil || @single.any?(-> (p) p.tag != :app)
+      return
+    n = @single.size
+    values = i32[n]
+    graph.each -> (b, row)
+      i = 0
+      while i < n
+        values[i] = 0
+        i += 1
+      round = 0
+      while round < n
+        changed = false
+        row.each_with_index -> (edges, j)
+          edges.each -> (e)
+            need = values[j] - e[1]
+            if values[e[0]] < need
+              values[e[0]] = need
+              changed = true
+        if !changed
+          break
+        round += 1
+      if round < n
+        point = {:counter => 0}
+        @single.each_with_index -> (p, j) point[p.a.vkey] = values[j]
+        if loop_model?(@law, [point, point])
+          assignments = @single.map(-> (p) p.a.name + " = " + point[p.a.vkey].to_s)
+          @prover.fail("auto failed\n  counterexample: self-loop with " + assignments.join(", "))
+
   -> extremum_stage(branches, partial)
     graphs = {}
     links = nil
@@ -996,6 +1335,7 @@
       elsif drop == -1
         connected = closed_sets(branches, links[2], links[2], drop) != nil
         if links[3] && (!connected || repeatable_cycle?(branches, graphs[true]) || repeatable_cycle?(branches, graphs[false]))
+          check_constant_loop(graphs[true])
           @retry_arithmetic = false
           return nil
         if connected
@@ -1409,6 +1749,8 @@
       partial = !(@complete && @plain_updates) && room && branches.size > 1
       stage = linear_stage(branches, partial)
       @retry_arithmetic = true
+      if stage == nil && !@guards[branches[0]].empty?()
+        stage = mode_stage(branches, room && branches.size > 1)
       if stage == nil && !@cross.empty?()
         stage = extremum_stage(branches, partial)
       if stage == nil

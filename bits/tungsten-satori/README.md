@@ -434,6 +434,32 @@ first branch `2 * p y` also falls below `2 * p x`. On the second it
 falls below the old minimum. The search also tries the dual construction,
 a minimum of shifted maxima.
 
+If a flag determines which counter is active, the other counter can
+reset freely. Give the flag at both endpoints of each branch.
+
+```satori
+import ranking
++ rank_switch (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y →
+       (P x ∧ ¬P y ∧ q y ≤ p x + 37) ∨
+       (¬P x ∧ P y ∧ p y + 38 ≤ q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+```
+
+One rank is `if P x then 2 * p x + 75 else 2 * q x`. On the first
+branch the new value is at most `2 * p x + 74`. On the return it is
+strictly below `2 * q x`. Replacing 38 with 37 permits a cycle between
+the true mode with both counters zero and the false mode with both
+counters 37. Before reporting such a cycle, `auto` checks each edge
+against the original transition law.
+
+Natural labels such as `pc x = 2 ∧ pc y = 7` work too. For simple
+transfers the solver assigns an offset to each of up to eight modes.
+It can also solve for different linear weights in each mode. For a
+one-way handoff between two terminating relations, the prelude rule
+`relation.terminating_of_phases` lets the handoff reset the second
+phase without requiring a numeric rank for either phase.
+
 When a step can reset other counters arbitrarily, `auto` can build a
 lexicographic ranking. It finds a measure that never increases, removes
 the branches where that measure strictly decreases, and repeats on the
@@ -481,6 +507,9 @@ after `k x` edges, supply a uniform bound such as `∀ x, k x ≤ N`.
 The [jumps_without_rank example](spec/ranking.sat) proves why this
 extra hypothesis matters. For a single transition law, `auto` can
 report a self-loop when the law holds with all counters constantly zero.
+For bounds between counters it also tries nonzero assignments. For
+example, `p y + 2 ≤ q x ∧ q y + 3 ≤ r x` permits the same state at
+both endpoints with `p = 0`, `q = 2` and `r = 5`.
 
 A state above all natural numbers can first jump to any natural number
 and then descend. Every path ends, yet no single natural number bounds

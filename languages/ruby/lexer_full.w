@@ -10,10 +10,17 @@
 #   bit  1       reserved (has_extra flag: 1 if value lives in @extras)
 #   bit  0       f_line_start (1 if first non-whitespace token on its line)
 #
-# Hot path scans `lc = @src.lchs("ruby", bits: 64)` (`i64[]` of 64-bit LexChar WValues)
+# Hot path scans `lc = @src.lchs("ruby", bits: 64)` (`w64[]` of tagged LexChar WValues)
 # with bitflag dispatch (`v & 0xD7`: 0x10 ws, 0x80 nl, 0x40 ident-start, 0x20 ident-cont,
 # 0x01 digit, 0x08 hex, 0x02 quote, 0x04 op/punct) and packs tokens straight into `i64[]`
 # with ZERO per-token heap object allocation.
+
+# Octal, hex and meta escapes denote bytes even in a UTF-8 source.
+-> rb_byte_string(b)
+  return b.chr if b > 0 && b < 128
+  buf = u8[1]
+  buf[0] = b & 255
+  ccall("w_string_from_byte_array", buf)
 
 # ---- Integer token IDs (stored in bits 45..38 of W_LEXICAL_TOKEN) ----
 RB_TOK_TAG      = 0xFFFC << 48
@@ -157,7 +164,7 @@ RB_ID_TO_SYM = [
   :label, :op, :assign, :lparen, :rparen, :lbrack, :rbrack, :lbrace, :rbrace, :comma,
   :dot, :dot2, :dot3, :colon, :colon2, :qmark, :arrow, :stabby, :safe_dot, :xstr,
   :heredoc, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-  :kw_encoding, :kw_line, :kw_file, :kw_BEGIN, :kw_END, :kw_alias, :kw_and, :kw_begin, :kw_break, :kw_case,
+  :kw_encoding, :kw_line, :kw_file, :kw_begin_up, :kw_end_up, :kw_alias, :kw_and, :kw_begin, :kw_break, :kw_case,
   :kw_class, :kw_def, :kw_defined, :kw_do, :kw_else, :kw_elsif, :kw_end, :kw_ensure, :kw_false, :kw_for,
   :kw_if, :kw_in, :kw_module, :kw_next, :kw_nil, :kw_not, :kw_or, :kw_redo, :kw_rescue, :kw_retry,
   :kw_return, :kw_self, :kw_super, :kw_then, :kw_true, :kw_undef, :kw_unless, :kw_until, :kw_when, :kw_while,
@@ -170,21 +177,19 @@ RB_SYM_TO_ID = {
   label: 20, op: 21, assign: 22, lparen: 23, rparen: 24, lbrack: 25, rbrack: 26, lbrace: 27, rbrace: 28, comma: 29,
   dot: 30, dot2: 31, dot3: 32, colon: 33, colon2: 34, qmark: 35, arrow: 36, stabby: 37, safe_dot: 38, xstr: 39,
   heredoc: 40,
-  kw_encoding: 50, kw_line: 51, kw_file: 52, :kw_BEGIN => 53, :kw_END => 54, kw_alias: 55, kw_and: 56, kw_begin: 57, kw_break: 58, kw_case: 59,
+  kw_encoding: 50, kw_line: 51, kw_file: 52, :kw_begin_up => 53, :kw_end_up => 54, kw_alias: 55, kw_and: 56, kw_begin: 57, kw_break: 58, kw_case: 59,
   kw_class: 60, kw_def: 61, kw_defined: 62, kw_do: 63, kw_else: 64, kw_elsif: 65, kw_end: 66, kw_ensure: 67, kw_false: 68, kw_for: 69,
   kw_if: 70, kw_in: 71, kw_module: 72, kw_next: 73, kw_nil: 74, kw_not: 75, kw_or: 76, kw_redo: 77, kw_rescue: 78, kw_retry: 79,
   kw_return: 80, kw_self: 81, kw_super: 82, kw_then: 83, kw_true: 84, kw_undef: 85, kw_unless: 86, kw_until: 87, kw_when: 88, kw_while: 89,
   kw_yield: 90
 }
 
-## i64: pos
-## i64[]: lc
-fn rb_lc_at(lc, pos)
-  lc[pos]
+fn rb_lc_at(lc, pos) (w64[] i64) i64
+  wvalue_bits(lc[pos])
 
 ## i64: idx, tid, len, off, flags
 ## i64[]: arr
-fn rb_packed_emit(arr, idx, tid, len, off, flags)
+-> rb_packed_emit(arr, idx, tid, len, off, flags)
   clen = len > 4095 ? 4095 : (len < 0 ? 0 : len)
   coff = off > 16777215 ? 16777215 : (off < 0 ? 0 : off)
   arr[idx] = (0xFFFC << 48) | ((tid & 0xFF) << 38) | (clen << 26) | (coff << 2) | (flags & 3)
@@ -228,7 +233,8 @@ fn rb_lc_cp(lc_val)
     i = 1
   elsif s.byte_at(0) == 43
     i = 1
-  acc = 0
+  # Ruby literals can grow beyond the host's machine integer range.
+  acc = 0 ## int
   while i < s.size
     b = s.byte_at(i)
     d = -1
@@ -238,21 +244,29 @@ fn rb_lc_cp(lc_val)
       d = b - 55
     elsif b >= 97 && b <= 122
       d = b - 87
+    elsif b == 95 && i > 0 && s.byte_at(i - 1) != 95 && s.byte_at(i - 1) != 43 && s.byte_at(i - 1) != 45
+      i += 1
+      next
     break if d < 0 || d >= base
     acc = acc * base + d
     i += 1
   neg ? -acc : acc
 
-+ RbTok
-  ro :type, :val, :line, :extra
+-> rb_uppercase_initial?(name, encoding)
+  return false if encoding != nil && encoding.upcase() != "UTF-8" && encoding.upcase() != "UTF8"
+  first = rb_read_scalar(name, 0, RB_ENC_UTF8)[0]
+  first != nil && Codepoint.new(first).uppercase?()
 
-  -> new(@type, @val, @line, @extra = nil)
++ RbTok
+  ro :type, :val, :line, :extra, :literal_encoding
+
+  -> new(@type, @val, @line, @extra = nil, @literal_encoding = nil)
 
 # Packed 64-bit W_LEXICAL_TOKEN stream produced by RbLexer using LexChar (`lchs("ruby", bits: 64)`).
 + RbTokenStream
-  ro :src, :packed, :lines, :extra_idx, :extras, :count, :frozen_strings
+  ro :src, :packed, :lines, :extra_idx, :extras, :count, :frozen_strings, :source_encoding, :late_frozen
 
-  -> new(@src, @packed, @lines, @extra_idx, @extras, @count, @frozen_strings = false)
+  -> new(@src, @packed, @lines, @extra_idx, @extras, @count, @frozen_strings = false, @source_encoding = nil, @late_frozen = nil)
 
   -> size
     @count
@@ -302,7 +316,8 @@ fn rb_lc_cp(lc_val)
   # Materialize an RbTok view on demand (e.g., for diagnostics or legacy callers).
   -> tok_at(i)
     k = i < @count ? i : @count - 1
-    RbTok.new(sym_at(k), val_at(k), @lines[k], extra_at(k))
+    enc = @extra_idx[k] < 0 ? nil : @extras[@extra_idx[k]][2]
+    RbTok.new(sym_at(k), val_at(k), @lines[k], extra_at(k), enc)
 
   -> [](i)
     tok_at(i)
@@ -322,48 +337,38 @@ RB_EXPR_BEG_TBL = [
 ]
 
 # Fast native LexChar scan helper for identifiers (ASCII/Unicode via 0x20 flag in ruby.lex64).
-## i64: pos, count
-## i64[]: lc
-fn rb_scan_ident_end(lc, pos, count)
+fn rb_scan_ident_end(lc, pos, count) (w64[] i64 i64) i64
   p = pos + 1
-  while p < count && (lc[p] & 0x20) != 0
+  while p < count && (rb_lc_at(lc, p) & 0x20) != 0
     p += 1
   p
 
-## i64: pos, count
-## i64[]: lc
-fn rb_scan_ws_end(lc, pos, count)
+fn rb_scan_ws_end(lc, pos, count) (w64[] i64 i64) i64
   p = pos + 1
-  while p < count && (lc[p] & 0x10) != 0
+  while p < count && (rb_lc_at(lc, p) & 0x10) != 0
     p += 1
   p
 
-## i64: pos, count
-## i64[]: lc
-fn rb_scan_comment_end(lc, pos, count)
+fn rb_scan_comment_end(lc, pos, count) (w64[] i64 i64) i64
   p = pos + 1
-  while p < count && (lc[p] & 0x80) == 0
+  while p < count && (rb_lc_at(lc, p) & 0x80) == 0
     p += 1
   p
 
-## i64: pos, count
-## i64[]: lc
-fn rb_scan_digits_end(lc, pos, count)
+fn rb_scan_digits_end(lc, pos, count) (w64[] i64 i64) i64
   p = pos
   while p < count
-    v = lc[p]
+    v = rb_lc_at(lc, p)
     if (v & 0x01) != 0 || ((v >> 18) & 0x1FFFFF) == 95
       p += 1
     else
       break
   p
 
-## i64: pos, count
-## i64[]: lc
-fn rb_scan_hex_end(lc, pos, count)
+fn rb_scan_hex_end(lc, pos, count) (w64[] i64 i64) i64
   p = pos
   while p < count
-    v = lc[p]
+    v = rb_lc_at(lc, p)
     if (v & 0x08) != 0 || ((v >> 18) & 0x1FFFFF) == 95
       p += 1
     else
@@ -375,21 +380,25 @@ RB_LCHS_PROBE = [-1]
 -> rb_lchs_available?
   if RB_LCHS_PROBE[0] < 0
     t = "a 1\"".lchs("ruby", bits: 64)
-    ok = t != nil && t.size == 4 && (t[0] & 0xD7) == 0x40 && (t[1] & 0xD7) == 0x10 && (t[2] & 0xD7) == 0x01 && (t[3] & 0xD7) == 0x02
+    ok = t != nil && t.size == 4 &&
+         (rb_lc_at(t, 0) & 0xD7) == 0x40 && (rb_lc_at(t, 1) & 0xD7) == 0x10 &&
+         (rb_lc_at(t, 2) & 0xD7) == 0x01 && (rb_lc_at(t, 3) & 0xD7) == 0x02
     RB_LCHS_PROBE[0] = ok ? 1 : 0
   RB_LCHS_PROBE[0] == 1
 
 + RbLexer
   ro :frozen_strings, :end_data
 
-  -> new(@src, shared_heredocs = nil)
+  -> new(@src, shared_heredocs = nil, first_line = 1, @default_encoding = nil, @frozen_strings = :chilled)
+    if @src.size >= 3 && @src.byte_at(0) == 239 && @src.byte_at(1) == 187 && @src.byte_at(2) == 191
+      @src = @src.slice(3, @src.size - 3)
+      @default_encoding = "UTF-8"
     @n = @src.size
     @ascii = @src.ascii?() && rb_lchs_available?()
     @lc = @ascii ? @src.lchs("ruby", bits: 64) : nil
     @lc_n = @lc != nil ? @lc.size : 0
     @i = 0
-    @line = 1
-    @frozen_strings = false
+    @line = first_line
     @end_data = nil
     @prev_id = RB_T_NL
     @prev_space = false
@@ -430,10 +439,10 @@ RB_LCHS_PROBE = [-1]
     @prev_id = tid
     nil
 
-  -> emit_val(tid, off, len, ln, val, extra = nil)
+  -> emit_val(tid, off, len, ln, val, extra = nil, enc = nil)
     grow_toks() if @tc >= @cap
     ei = @extras.size
-    @extras.push([val, extra])
+    @extras.push([val, extra, enc])
     sp = @prev_space ? 1 : 0
     rb_packed_emit(@packed, @tc, tid, len, off, 2 | sp)
     @lines[@tc] = ln
@@ -506,7 +515,7 @@ RB_LCHS_PROBE = [-1]
           inner = @src.slice(@i, 1)
           adv()
         b0 = inner.size > 0 ? (inner.byte_at(0) | 0x80) : 0x80
-        return b0.chr
+        return rb_byte_string(b0)
       return "M"
     when 67 # \C-x
       if !eof? && peek() == 45
@@ -519,7 +528,7 @@ RB_LCHS_PROBE = [-1]
           inner = @src.slice(@i, 1)
           adv()
         b0 = inner.size > 0 ? (inner.byte_at(0) & 0x1F) : 0
-        return b0.chr
+        return rb_byte_string(b0)
       return "C"
     when 99 # \cx
       if !eof?
@@ -531,7 +540,7 @@ RB_LCHS_PROBE = [-1]
           inner = @src.slice(@i, 1)
           adv()
         b0 = inner.size > 0 ? (inner.byte_at(0) & 0x1F) : 0
-        return b0.chr
+        return rb_byte_string(b0)
       return "c"
     when 120 # \xHH
       hex = ""
@@ -540,7 +549,7 @@ RB_LCHS_PROBE = [-1]
         hex = hex + @src.slice(@i, 1)
         adv()
         k += 1
-      return hex.size > 0 ? rb_parse_int(hex, 16).chr : "x"
+      return hex.size > 0 ? rb_byte_string(rb_parse_int(hex, 16)) : "x"
     when 117 # \uHHHH or \u{...}
       if !eof? && peek() == 123
         adv()
@@ -554,7 +563,7 @@ RB_LCHS_PROBE = [-1]
             adv()
           if @i > hs
             cp = rb_parse_int(@src.slice(hs, @i - hs), 16)
-            out = out + Codepoint.new(cp).to_s
+            out = out + (cp == 0 ? rb_byte_string(0) : Codepoint.new(cp).to_s)
           else
             break
         adv() if !eof? && peek() == 125
@@ -566,7 +575,9 @@ RB_LCHS_PROBE = [-1]
           hex = hex + @src.slice(@i, 1)
           adv()
           k += 1
-        return hex.size > 0 ? Codepoint.new(rb_parse_int(hex, 16)).to_s : "u"
+        return "u" if hex.size == 0
+        cp = rb_parse_int(hex, 16)
+        return cp == 0 ? rb_byte_string(0) : Codepoint.new(cp).to_s
     else
       if b >= 48 && b <= 55
         oct = @src.slice(@i - 1, 1)
@@ -575,10 +586,11 @@ RB_LCHS_PROBE = [-1]
           oct = oct + @src.slice(@i, 1)
           adv()
           k += 1
-        return rb_parse_int(oct, 8).chr
+        return rb_byte_string(rb_parse_int(oct, 8))
       @src.slice(@i - 1, 1)
 
   -> scan_dstr(close_b, open_b = -1)
+    enc = nil
     parts = []
     buf = StringBuffer()
     has_interp = false
@@ -598,7 +610,10 @@ RB_LCHS_PROBE = [-1]
         adv()
       elsif b == 92
         adv()
-        buf << read_escape_char()
+        unicode = peek() == 117
+        escaped = read_escape_char()
+        enc = "UTF-8" if unicode && !escaped.ascii?()
+        buf << escaped
       elsif b == 35 && peek(1) == 123
         has_interp = true
         if buf.size > 0
@@ -606,6 +621,7 @@ RB_LCHS_PROBE = [-1]
           buf = StringBuffer()
         @i += 2
         expr_start = @i
+        expr_line = @line
         brace_d = 1
         while !eof? && brace_d > 0
           cb = peek()
@@ -618,11 +634,20 @@ RB_LCHS_PROBE = [-1]
               expr_src = @src.slice(expr_start, @i - expr_start)
               adv()
               if expr_src.index("<<") != nil
-                sub_lex = RbLexer.new(expr_src, @heredocs)
+                sub_lex = RbLexer.new(expr_src, @heredocs, expr_line)
                 parts.push([:toks, sub_lex.tokenize()])
               else
-                parts.push([:expr, expr_src])
+                parts.push([:expr, expr_src, expr_line])
               break
+            adv()
+          elsif cb == 36 && (peek(1) == 92 || peek(1) == 34 || peek(1) == 39)
+            # Punctuation globals consume their backslash or quote. In
+            # particular the brace after the output separator ends #{...}.
+            adv()
+            adv()
+          elsif cb == 92 && @i + 1 < @n
+            # Escaped quotes or braces inside a nested literal are data.
+            adv()
             adv()
           elsif cb == 35
             # Comment inside #{...} until newline
@@ -639,9 +664,13 @@ RB_LCHS_PROBE = [-1]
           elsif cb == 37 && @i + 2 < @n
             # Handle %q{...} / %Q(...) / %w[...] inside #{...} so braces stay balanced
             nb = peek(1)
-            db = (nb == 113 || nb == 81 || nb == 119 || nb == 87 || nb == 105 || nb == 73 || nb == 114 || nb == 115 || nb == 120) ? peek(2) : -1
-            if db > 0 && !is_ident?(db)
-              adv(); adv(); adv()
+            typed = nb == 113 || nb == 81 || nb == 119 || nb == 87 || nb == 105 || nb == 73 || nb == 114 || nb == 115 || nb == 120
+            paired = nb == 40 || nb == 91 || nb == 123 || nb == 60
+            db = typed ? peek(2) : (paired ? nb : -1)
+            if db > 0 && (db == 95 || !is_ident?(db))
+              adv()
+              adv()
+              adv() if typed
               cd = matching_delim(db)
               od = cd != db ? db : -1
               dd = 0
@@ -658,7 +687,7 @@ RB_LCHS_PROBE = [-1]
               adv()
           else
             adv()
-      elsif b == 35 && (peek(1) == 64 || peek(1) == 36)
+      elsif b == 35 && ((peek(1) == 64 && is_alpha?(peek(peek(2) == 64 ? 3 : 2))) || (peek(1) == 36 && is_ident?(peek(2))))
         has_interp = true
         if buf.size > 0
           parts.push([:str, buf.to_s])
@@ -674,11 +703,11 @@ RB_LCHS_PROBE = [-1]
         buf << @src.slice(@i, 1)
         adv()
     if !has_interp
-      return [RB_T_STRING, buf.to_s]
+      return [RB_T_STRING, buf.to_s, enc]
     parts.push([:str, buf.to_s]) if buf.size > 0
-    [RB_T_DSTR, parts]
+    [RB_T_DSTR, parts, enc]
 
-  -> scan_sstr(close_b, open_b = -1)
+  -> scan_sstr(close_b, open_b = -1, word_list = false)
     buf = StringBuffer()
     depth = 0
     while !eof?
@@ -696,7 +725,10 @@ RB_LCHS_PROBE = [-1]
         adv()
       elsif b == 92 && !eof?
         nxt = peek(1)
-        if nxt == close_b || nxt == 92
+        if nxt == close_b || nxt == open_b || nxt == 92
+          # Split word literals before removing escaped backslashes,
+          # otherwise a backslash can swallow the next word separator.
+          buf << "\\" if word_list && nxt == 92
           adv()
           buf << @src.slice(@i, 1)
           adv()
@@ -707,6 +739,17 @@ RB_LCHS_PROBE = [-1]
         buf << @src.slice(@i, 1)
         adv()
     buf.to_s
+
+  -> unescape_word(text)
+    out = StringBuffer()
+    i = 0
+    while i < text.size
+      if text.byte_at(i) == 92 && i + 1 < text.size
+        b = text.byte_at(i + 1)
+        i += 1 if b == 92 || b == 32 || (b >= 9 && b <= 13)
+      out << text.slice(i, 1)
+      i += 1
+    out.to_s
 
   -> matching_delim(b)
     return 41 if b == 40
@@ -721,24 +764,32 @@ RB_LCHS_PROBE = [-1]
     has_interp = false
     depth = 0
     in_class = false
+    closed = false
     while !eof?
       b = peek()
       if b == close_b && depth == 0 && !in_class
         adv()
+        closed = true
         break
       if b == 92 && !eof?
-        buf << @src.slice(@i, 1)
+        if peek(1) != close_b || '.$^|?*+()[]{}>\\'.include?(@src.slice(@i + 1, 1))
+          buf << @src.slice(@i, 1)
         adv()
         if !eof?
+          code = peek()
           buf << @src.slice(@i, 1)
           adv()
-      elsif !in_class && b == 35 && peek(1) == 123
+          if code == 99 && !eof? && peek() != close_b
+            buf << @src.slice(@i, 1)
+            adv()
+      elsif b == 35 && peek(1) == 123
         has_interp = true
         if buf.size > 0
           parts.push([:str, buf.to_s])
           buf = StringBuffer()
         @i += 2
         es = @i
+        expr_line = @line
         bd = 1
         while !eof? && bd > 0
           cb = peek()
@@ -748,9 +799,12 @@ RB_LCHS_PROBE = [-1]
           elsif cb == 125
             bd -= 1
             if bd == 0
-              parts.push([:expr, @src.slice(es, @i - es)])
+              parts.push([:expr, @src.slice(es, @i - es), expr_line])
               adv()
               break
+            adv()
+          elsif cb == 36 && (peek(1) == 92 || peek(1) == 34 || peek(1) == 39)
+            adv()
             adv()
           elsif cb == 34 || cb == 39
             q = adv()
@@ -773,10 +827,19 @@ RB_LCHS_PROBE = [-1]
           depth -= 1
         buf << @src.slice(@i, 1)
         adv()
+    raise "Ruby SyntaxError line " + @line.to_s + ": unterminated regexp" if !closed
     flags = ""
+    encoding = ""
     while !eof? && is_alpha?(peek())
-      flags = flags + @src.slice(@i, 1)
+      flag = @src.slice(@i, 1)
+      if "nesu".include?(flag)
+        encoding = flag
+      elsif "imxo".include?(flag)
+        flags += flag
+      else
+        raise "Ruby SyntaxError line " + @line.to_s + ": unknown regexp option " + flag
       adv()
+    flags += encoding
     if has_interp
       parts.push([:str, buf.to_s]) if buf.size > 0
       return [true, parts, flags]
@@ -790,6 +853,7 @@ RB_LCHS_PROBE = [-1]
       interp = hd[2]
       tok = hd[3]
       is_xstr = hd.size > 4 && hd[4] == true
+      body_line = @line
       lines = []
       while !eof?
         ls = @i
@@ -816,7 +880,7 @@ RB_LCHS_PROBE = [-1]
           lines = stripped
       body = lines.join("\n") + (lines.size > 0 ? "\n" : "")
       if interp
-        sub = RbLexer.new(body, @heredocs)
+        sub = RbLexer.new(body, @heredocs, body_line)
         res = sub.scan_dstr(-1)
         if is_xstr
           tok[0] = :xstr
@@ -833,8 +897,24 @@ RB_LCHS_PROBE = [-1]
   -> tokenize
     head_end = @src.index("\n")
     first_ln = head_end == nil ? @src : @src.slice(0, head_end)
-    if first_ln.index("frozen_string_literal:") != nil && first_ln.index("true") != nil
-      @frozen_strings = true
+    if head_end != nil && first_ln.starts_with?("#!")
+      rest = @src.slice(head_end + 1, @src.size - head_end - 1)
+      stop = rest.index("\n")
+      first_ln = stop == nil ? rest : rest.slice(0, stop)
+    late_frozen = []
+    source_encoding = @default_encoding
+    if first_ln.strip.starts_with?("#")
+      loc = first_ln.downcase.index("coding")
+      if loc != nil
+        suffix = first_ln.slice(loc + 6, first_ln.size - loc - 6).strip
+        if suffix.starts_with?(":") || suffix.starts_with?("=")
+          suffix = suffix.slice(1, suffix.size - 1).strip
+          i = 0
+          while i < suffix.size
+            ch = suffix.byte_at(i)
+            break if !is_ident?(ch) && ch != 45 && ch != 46
+            i += 1
+          source_encoding = suffix.slice(0, i) if i > 0
 
     lc = @lc
     lcn = @lc_n
@@ -874,6 +954,9 @@ RB_LCHS_PROBE = [-1]
           else
             break
       break if @i >= @n
+      break if @src.byte_at(@i) == 0
+      if @i == 0 && @n > 1 && (@src.byte_at(0) == 255 || @src.byte_at(0) == 254) && @src.byte_at(0) + @src.byte_at(1) == 509
+        raise "Ruby SyntaxError line " + @line.to_s + ": invalid multibyte char (UTF-8)"
       ln = @line
       st = @i
 
@@ -960,7 +1043,7 @@ RB_LCHS_PROBE = [-1]
         kw_id = RB_KW_IDS[nm]
         if kw_id != nil && @prev_id != RB_T_DOT && @prev_id != RB_T_SAFE_DOT && @prev_id != RB_T_COLON2
           emit(kw_id, st, len, ln)
-        elsif b >= 65 && b <= 90
+        elsif (b >= 65 && b <= 90) || (b >= 128 && rb_uppercase_initial?(nm, source_encoding))
           emit(RB_T_CONST, st, len, ln)
         else
           emit(RB_T_IDENT, st, len, ln)
@@ -971,6 +1054,7 @@ RB_LCHS_PROBE = [-1]
         is_f = false
         base = 10
         has_us = false
+        implicit_octal = false
         if b == 48 && @i + 1 < @n
           b2 = @src.byte_at(@i + 1)
           if b2 == 120 || b2 == 88
@@ -989,6 +1073,12 @@ RB_LCHS_PROBE = [-1]
             base = 8
             @i += 2
             while @i < @n && ((@src.byte_at(@i) >= 48 && @src.byte_at(@i) <= 55) || @src.byte_at(@i) == 95)
+              @i += 1
+          elsif is_digit?(b2) || b2 == 95
+            implicit_octal = true
+            base = 8
+            while @i < @n && (is_digit?(@src.byte_at(@i)) || @src.byte_at(@i) == 95)
+              raise "Invalid octal digit" if @src.byte_at(@i) == 56 || @src.byte_at(@i) == 57
               @i += 1
           elsif b2 == 100 || b2 == 68 # 0d decimal prefix
             base = 10
@@ -1047,14 +1137,13 @@ RB_LCHS_PROBE = [-1]
             emit_val(RB_T_INT, st, @i - st, ln, rb_parse_int(raw.gsub("_", ""), 10))
         else
           raw = @src.slice(st, num_end - st).gsub("_", "")
-          clean_raw = has_us ? raw.slice(2, raw.size - 2) : raw
+          clean_raw = implicit_octal || (base == 10 && !has_us) ? raw : raw.slice(2, raw.size - 2)
           if is_c
             emit_val(RB_T_COMPLEX, st, @i - st, ln, clean_raw, [is_f, is_r, base])
           elsif is_r
             emit_val(RB_T_RATIONAL, st, @i - st, ln, clean_raw, [is_f, base])
           else
-            clean = (base == 10 && !has_us) ? raw : raw.slice(2, raw.size - 2)
-            emit_val(RB_T_INT, st, @i - st, ln, rb_parse_int(clean, base))
+            emit_val(RB_T_INT, st, @i - st, ln, rb_parse_int(clean_raw, base))
         next
 
       # 4. Quoted strings (`"` or `'`; do NOT swallow backtick `` ` `` which also has LexChar 0x02!)
@@ -1062,7 +1151,7 @@ RB_LCHS_PROBE = [-1]
         if b == 34
           @i += 1
           r = scan_dstr(34)
-          emit_val(r[0], st, @i - st, ln, r[1], @frozen_strings)
+          emit_val(r[0], st, @i - st, ln, r[1], @frozen_strings, r[2])
         else
           @i += 1
           s = scan_sstr(39)
@@ -1076,6 +1165,22 @@ RB_LCHS_PROBE = [-1]
         else
           while @i < @n && @src.byte_at(@i) != 10
             @i += 1
+        # Only the encoding directive is restricted to the first line
+        # (or second after a shebang). Other leading comments also count.
+        if @i - st >= 22
+          comment = @src.slice(st + 1, @i - st - 1).strip
+          normalized = comment.downcase().gsub("-", "_")
+          magic = normalized.index("frozen_string_literal:")
+          if magic != nil && (magic == 0 || comment.starts_with?("-*-"))
+            mode = normalized.slice(magic + 22, normalized.size - magic - 22).strip
+            leading = 0
+            while leading < @tc && rb_packed_id(@packed, leading) == RB_T_NL
+              leading += 1
+            if leading != @tc
+              late_frozen.push(ln)
+            else
+              @frozen_strings = true if mode.starts_with?("true")
+              @frozen_strings = false if mode.starts_with?("false")
         next
 
       # 6. Semicolon
@@ -1102,7 +1207,7 @@ RB_LCHS_PROBE = [-1]
         adv_n = 0
         if nxt == 119 || nxt == 87 || nxt == 105 || nxt == 73 || nxt == 113 || nxt == 81 || nxt == 114 || nxt == 115 || nxt == 120
           delim_b = peek(2)
-          if delim_b > 0 && !is_ident?(delim_b)
+          if delim_b > 0 && (delim_b == 95 || !is_ident?(delim_b))
             kind = @src.slice(@i + 1, 1)
             adv_n = 3
         elsif nxt > 0 && !(nxt >= 65 && nxt <= 90) && !(nxt >= 97 && nxt <= 122) && !(nxt >= 48 && nxt <= 57) && nxt != 32 && nxt != 9 && nxt != 10 && nxt != 13 && (nxt != 61 || RB_EXPR_BEG_TBL[@prev_id] != 0)
@@ -1118,16 +1223,18 @@ RB_LCHS_PROBE = [-1]
             emit_val(kind == "s" ? RB_T_SYMBOL : RB_T_STRING, st, @i - st, ln, s, @frozen_strings)
           elsif kind == "Q"
             r = scan_dstr(close_b, open_b)
-            emit_val(r[0], st, @i - st, ln, r[1], @frozen_strings)
+            emit_val(r[0], st, @i - st, ln, r[1], @frozen_strings, r[2])
           elsif kind == "x"
             r = scan_dstr(close_b, open_b)
             emit_val(RB_T_XSTR, st, @i - st, ln, [r[0] == RB_T_DSTR ? :dstr : :string, r[1]])
           elsif kind == "r"
+            if delim_b == 32 || (delim_b >= 9 && delim_b <= 13)
+              raise "Ruby SyntaxError line " + ln.to_s + ": invalid regexp delimiter"
             rx = scan_regex(close_b, open_b)
             emit_val(rx[0] ? RB_T_DREGEX : RB_T_REGEX, st, @i - st, ln, rx[1], rx[2])
           elsif kind == "w" || kind == "W" || kind == "i" || kind == "I"
             is_interp = kind == "W" || kind == "I"
-            s = scan_sstr(close_b, open_b)
+            s = scan_sstr(close_b, open_b, true)
             words = []
             wi = 0
             while wi < s.size
@@ -1159,7 +1266,7 @@ RB_LCHS_PROBE = [-1]
                 dr = sub.scan_dstr(-1)
                 words.push(dr[0] == RB_T_DSTR ? [:dstr, dr[1]] : dr[1])
               else
-                words.push(w)
+                words.push(unescape_word(w))
             emit_val((kind == "i" || kind == "I") ? RB_T_SYM_ARRAY : RB_T_WORD_ARRAY, st, @i - st, ln, words)
           next
 
@@ -1380,4 +1487,4 @@ RB_LCHS_PROBE = [-1]
       else emit(RB_T_OP, st, 1, ln)
 
     emit(RB_T_EOF, @n, 0, @line)
-    RbTokenStream.new(@src, @packed, @lines, @extra_idx, @extras, @tc, @frozen_strings)
+    RbTokenStream.new(@src, @packed, @lines, @extra_idx, @extras, @tc, @frozen_strings, source_encoding, late_frozen)

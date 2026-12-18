@@ -164,3 +164,10 @@ jobs:
           RUN_API_SPECS: ${{ matrix.api_specs }}
           NAGA_BIN: ${{ matrix.wgsl_validator }}
         run: bundle exec rake
+
+      - name: Check Tungsten's Ruby engine against CRuby
+        run: |
+          bin/tungsten languages/ruby/test_ruby.w
+          bin/tungsten run --interpret languages/ruby/test_ruby.w
+          ruby languages/ruby/conformance.rb differential
+          ruby languages/ruby/conformance.rb extensions

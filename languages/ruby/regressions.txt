@@ -1,0 +1,471 @@
+1 + 2
+1 << 3
+"" << 65
+[1,2] | [2,3]
+[1,2] & [2,3]
+def inner; 99; end; def outer(x); inner; x; end; outer(7)
+def inner(y); y+1; end; def outer(x); self.inner(99); x; end; outer(7)
+def f(flag); x=42 if flag; x; end; [f(true), f(false)]
+[true,false].map { |flag| x=42 if flag; x }
+class C; X=42; def x; X; end; end; C.new.x
+def f; while true; break 42; end; end; f
+x = 1; x + (x = 2)
+x = 1; x += (x = 2)
+x = 0; true && (x = 1); x
+x = 0; false || (x = 1); x
+x = 0; false && (x = 1); x
+def f(x); true && (x = 1); x; end; f(0)
+class C; def +(other); 42; end; end; C.new + 1
+class C; def ==(other); true; end; end; def f(x); x == 0; end; f(C.new)
+class C; def length; 42; end; end; def f(x); x.length; end; f(C.new)
+class C; def f(x); g(x); end; def g(x); 1; end; end; a=C.new; b=C.new; def b.g(x); 2; end; [a.f(1),b.f(1)]
+def f; 1; end; x=f; f=2; [x,f]
+def foo; [1, 2].each { break 7 }; end; foo
+{}[1]
+{1 => :a, 1.0 => :b}.size
+k="abc"; h={k => 3}; k << "d"; h["abc"]
+"é".size
+"é".bytesize
+"é".length
+"𝄞".size
+"é".chars
+"é".ord
+"a".gsub(//, "-")
+"12_345".to_i
+"12345678901234567890123456".to_i
+def a; /(b)/ =~ "b"; end; /(a)/ =~ "a"; a; $1
+class C; include Enumerable; def each; yield 1; raise "bad"; end; end; C.new.first
+begin; 1/0; rescue; 99; end
+begin; 1/0; rescue ZeroDivisionError; 99; end
+begin; "foo".freeze << "bar"; rescue; 99; end
+def f; begin; 1/0; rescue StandardError; 99; end; end; f
+[true, false].map { |x| x && 1 }
+def f; "é".size; end; f
+def f; x=1; x=x && x+1; x; end; f
+def f; nil; end; def g; f; 1; end; g
+def f(x); return x if x < 1; f(x - 1) + 1; end; f(3)
+def f; x = 0; while x < 2; x += 1; next x += 10; end; x; end; f
+def f; [1].each { return 10 }; end; f
+def id(x); x; end; def f; id(1); 2; end; f
+0 ** 0
+2 ** 100
+(-2) ** 7
+(2 ** -3).to_s
+0x2a + 0b11 # comment
+case 1..2; when Range; a = 1; b = 2; a...b; end
+def f(requirement); case requirement; when String; 1; when Range; a = requirement.begin; b = requirement.end; p = requirement.exclude_end? ? a...b : a..b; else; 3; end; end; f("v")
+def f(requirement); case requirement; when String; 1; when Range; a = requirement.begin; b = requirement.end; p = requirement.exclude_end? ? a...b : a..b; else; 3; end; end; f(2...5)
+a=2; b=3; true ? a...b : a..b
+k="abc"; h={k=>42}; k << "d"; [h["abc"],h.keys.first.frozen?]
+h={1=>10,2=>20,3=>30}; b=h.dup; h.delete(2); [h[3],b[2],h.keys]
+class Key; def hash; 42; end; def eql?(other); true; end; end; h={Key.new => 1}; h[Key.new]
+class Key; def hash; 42; end; def eql?(other); false; end; end; a=Key.new; b=Key.new; h={a => 1,b => 2}; [h.size,h[a],h[b]]
+"é".gsub(//,"-")
+"é".b.size
+def f; "a".match(/(a)/); end; "b".match(/(b)/); f; $1
+def f; yield; end; f { "b".match(/(b)/) }; $1
+def f; 0; end; [1].map { f }; f=3
+class C; def f(x); g(x); end; def g(x); 1; end; end; a=C.new; b=C.new; def b.g(x); 2; end; [b.f(1),a.f(1)]
+a = [1]; h = {a => :saved}; a << 2; h.rehash; h[[1, 2]]
+k = "a"; h = {}.compare_by_identity; h[k] = 1; k << "b"; [h[k], h["ab"]]
+h = {config_ext: 42}; h[:config_ext]
+def f; 1; end; before = [0].map { f }; f = 2; [before, f]
+class C; include Enumerable; def each; yield 3; raise "past end"; end; end; [C.new.take(1), C.new.any?, C.new.find { true }]
+begin; [1].each { raise "stop" }; rescue; 42; end
+class C; def self.test?(a); a; end; end; C::test? 42
+[-1.to_s, -1**2, -2.abs**2, (-2)**2]
+a = {}; b = {}; a[:a] = a; b[:a] = b; [a == b, a.eql?(b), a.equal?(b)]
+a = []; b = []; a << a; b << b; [a.eql?(b), a == b]
+[true.to_s.equal?(true.to_s), false.to_s.frozen?, nil.to_s.equal?(nil.to_s)]
+[1, 1.0, 2] & [1.0]
+a = Hash[:foo, 1]; b = Hash.new(42); a.merge!(b: 2); [a[:foo],a[:b],b[:c]]
+{a: 1, b: 2}.map { |k,v| [k,v] }
+"hi".gsub("", "-")
+def foo(a); a + 1; end; [1,2].map(&method(:foo))
+[0, -1, 0x1234, 0x12345678].pack("Ccs>N").unpack("Ccs>N")
+["\0\xff\200".bytes, "é".unpack("C*"), "abc".unpack("C3", offset: 1)]
+[0, 127, 128, 0x10ffff].pack("U*").unpack("U*")
+[0, 128, 2**70].pack("w*").unpack("w*")
+[1.25, -42.5].pack("gE").unpack("gE")
+["abcd"].pack("H*").unpack("H*")
+["abc"].pack("m0").unpack1("m0")
+["abc"].pack("u").unpack1("u")
+["\t\x00abc"].pack("M").unpack("M")
+a = "seed"; [65].pack("@2C", buffer: a); a
+["hello"].pack("P").dup.unpack("P3")
+s = []; "ab".unpack("C3") { |c| s << c }; s
+[0177, 0_377, 0o177, 0b10, 0d10, 0xff]
+[0.chr.inspect, 127.chr.inspect, 255.chr.inspect, "\0".inspect]
+["\x80".valid_encoding?, "\xf0\x9f\x98\x80".valid_encoding?, "\xed\xa0\x80".valid_encoding?]
+[0x41.chr.encoding.name, 0x80.chr.encoding.name, 0x10400.chr("CESU-8").bytes]
+["λ".encode("UTF-16LE").bytes, "λ".encode("UTF-32BE").bytes]
+a = "hello"; a.concat(a,a); a
+a = " ".force_encoding("US-ASCII"); (a + [223].pack("C")).encoding.name
+a = "a"; b = "abc".b; a.replace(b); [a, a.encoding.name]
+class S < String; def size; 42; end; end; def f(s); s.size; end; [f(S.new("ok")), f("ok")]
+class S < String; attr_reader :n; def initialize(v); super(v); @n = v.size; end; end; s = S.new("hi"); [s.n, s, s.dup.class.name]
+a = [1].map { x = 7 }; x = 3; [a, x]
+a = [1, 2, 3]; e = a.to_enum(:each); a << 4; e.with_index(2).to_a
+e = Enumerator.new(3) { |y| 3.times { |i| y << i * 2 } }; [e.size, e.first(2), e.to_a]
+[1, 2].zip(1.upto(2**60), [:a])
+class A < Array; end; a = A.new(3) { |i| i }; [a.class.name, a]
+[(1 << 100) >> 80, -1 >> (2**67), 23 << -(2**67), 333[-4..-5], 333[4...4]]
+[2**Rational(2, 1), 2**Rational(-2, 1), 2.pow(64, 5843009213693954)]
+[Rational(0.25), 0.1.to_r, (-0.5).to_r, 0.gcd(0)]
+[(-4)**0.5 == Complex(0, 2), (-4)**2.0]
+[1.step(10, 4).to_a, (10...1).step(-3).to_a, 5.step(by: 2).first(3)]
+e = 2.step(12, 3); [e.next, e.peek, e.size, e.last(2), e == (2..12).step(3)]
+[(1.0...55.6).step(18.2).size, (0..1).step(0.2).last]
+("a".."aaaa").step("a").to_a
+t = Time.utc(2000, 1, 1, 20, 15, Rational(99, 10)); [t.to_i, t.usec, t.wday, (t + 1).sec]
+t = Time.at(-0.125).utc; [t.year, t.month, t.day, t.sec, t.nsec, t.to_i]
+[Integer("0d10"), Integer("077"), Integer("0xff"), Integer("123", 4), Integer("1__0", exception: false)]
+[Integer(2e100), Integer(-2.9), 3.quo(2), Integer("1\x00", exception: false)]
+[Float("-0x1.8p2"), Float("1e1000"), Float("1.2e_", exception: false), "12_345.5e-1xx".to_f]
+["0x20".oct, "0x20".hex, "0b11".to_i(0), "0d23".to_i, "0_4__2".to_i]
+["a".encode("UTF-16").bytes, "a".encode("UTF-32").encode("UTF-8")]
+def wrap(x); yield x; end; ["x","y"].map { |s| wrap s do |v| v.upcase end }
+def a(x); block_given? ? yield(x) : x; end; def b; block_given? ? yield : 2; end; a b do |x| x + 5 end
+class Copy; attr_reader :n; def initialize; @n=1; end; def initialize_copy(old); @n=old.n+1; end; end; x=Copy.new; [x.dup.n,x.n,x.equal?(x.dup)]
+[sprintf("%+06d %08x %#o", 3, -16, 9), "%<x>05d" % {x: 12}, "%.2f" % 1.125]
+["%-6.2s" % "λab", "%#08x" % -10, "%a" % 1.25, "%g" % 1234567.0]
+def m(x); "hello %s" % x; end; [m(195.chr).encoding.name, m("abc")]
+require "stringio"; s = +"abc"; io = StringIO.new(s, "a+"); io.printf("%04d", 5); [s, io.pos, io.string.equal?(s)]
+require "stringio"; io = StringIO.new; io.pos = 3; io.write("abc"); [io.string.bytes, io.pos]
+File.open("scratch.txt", "w+") { |f| f.printf("%04x", 33); f.rewind; [f.read, f.closed?] }
+calls = []; e = (1..).lazy.map { |i| calls << i; i * 2 }.select { |i| i > 3 }.take(2); [e.peek, e.next, e.next, calls]
+[1, 2, 3, 4].lazy.flat_map { |i| [i, i] }.uniq.drop(1).take(2).force
+a = []; e = Enumerator.new { |y| a << y.yield(1, 2); y << 3 }; first = e.peek_values; e.feed(:x); [first, e.next, e.next, a]
+class Feeder; def each; x = yield 1; yield x; :done; end; end; e = Feeder.new.to_enum; e.next; e.feed(42); [e.next, (begin; e.next; rescue StopIteration => err; err.result; end)]
+e = [1, 2].each; e.feed(nil); e.next; e.next; e.feed(9); e.rewind; e.next
+s = +"hello world"; a = []; s.each_byte { |c| a << c; s.slice!(-1) }; [s, a]
+s = +"éx"; [s.getbyte(-2), s.byteslice(1).bytes, s.slice!(0), s.setbyte(0, 353), s]
+s = +"a猫b"; [s.slice!(1..1), s[2, 2], s[3..], s]
+s = +"ありがとう"; s[/が/] = "ga"; [s, s.slice!(/(.)(.)(.)/, -2), s]
+s = "hello"; [s[/(?<g>h)(?<g>.)/, :g], s[/(.)/, -2], s[/(.)/, -1]]
+s = "éa🙂b"; [s.gsub(/./) { |c| c + c }, s.scan(/./), s.match(/b/, 2).pre_match]
+a = 1; e = Enumerator.new { |y| a += y.yield(a); y << a; a = 9 }; x = e.next; e.feed(6); [x, e.next, a]
+class Pairs; include Enumerable; def each; yield 1, 2; yield 3, 4; end; end; x = Pairs.new; [x.to_h, x.map { |a,b| a+b }, x.first(2), x.reverse_each.to_a]
+class Early; include Enumerable; def each; yield 1; yield 2; raise; end; end; [Early.new.find_index(2), Early.new.take_while { |x| break :done if x == 2; true }]
+a = [1, 2]; a.inject(0) { |acc, i| a << 3 if i == 2; acc + i }
+a = [3, 1, 3, 2]; [a.tally({1=>1}), a.group_by(&:even?), a.minmax_by { |i| -i }, a.max(2), a.partition(&:odd?)]
+[[0.1] * 10, [1.0e20, 1.0, -1.0e20]].map(&:sum)
+s = ["abc", "def"]; "z" =~ /z/; [s.grep(/b/), $&, s.grep(/b/) { $& }, Regexp.last_match]
+[ [1,2].chain([3,4]).to_a, Enumerator.product(1.., [:x, :y]).take(3), Enumerator.produce(1) { |prev| prev * 2 }.take(4) ]
+e = Enumerator.product(1.., [2,3]).each; a = [e.next,e.peek,e.next,e.next]; e.rewind; a << e.next
+e = Enumerator.produce(1) { |x| x * 3 }; [e.peek,e.next,e.next,e.next]
+[[1,2],[3,4]].map { [_1] }
+[[1,2],[3,4]].map { _1 + _2 }
+require "set"; s = [1, 2, 2, 3].to_set; [s.size, (s & [2, 3, 4]).to_a.sort, s.divide { |x| x.odd? }.map { |g| g.to_a.sort }.sort]
+class AliasExample; def x; 1; end; alias y x; end; a = AliasExample.new; [a.method(:x) == a.method(:y), a.method(:y).unbind == AliasExample.instance_method(:x)]
+def neg(x); -x; end; [-0.0, neg(0.0), neg(-0.0)].pack("G*").bytes
+[(1..).bsearch { |x| x >= 1234567 }, (..2).bsearch { |x| x >= -1234 }, [2, 4, 8, 16].bsearch_index { |x| 8 <=> x }]
+[(0.0..1.0).bsearch { |x| x > 0.5 }, 1.0.prev_float, -1.0.next_float]
+r = Random.new(42); [r.rand, r.rand(20), r.rand(2**94), r.rand(0..1.0), r.bytes(5).bytes, Random.new(2**252).bytes(2).bytes]
+srand(-17); [Random.rand, rand(10), rand(12.0...52.0), rand(15..19), srand(42)]
+r = Random.new(33); s = r.dup; [s == r, s.bytes(5).bytes, s == r, r.bytes(5).bytes, s == r]
+r = (1...2**64); [r.first(2), r.last(3), r.minmax, (..5).reverse_each.take(3), (3..).count, (..0).overlap?(-1...1)]
+[("a".."c").cover?("bc"), ("a".."c").include?("bc"), (:A..:D).reverse_each.to_a, ("Σ".."Ω").to_a]
+class V; include Comparable; attr_reader :n; def initialize(x); @n=x; end; def <=>(v); @n <=> v.n; end; def succ; V.new(n*2); end; end; r=V.new(1)..V.new(10); [r.map(&:n),r.include?(V.new(4)),r.include?(V.new(3)),r.cover?(V.new(3))]
+module M; class E < StandardError; end; end; begin; raise M::E, "problem"; rescue M::E => e; e.message; end
+a = [1,2,3]; b = a.shift(2); c = a.insert(-1,4,5).slice!(0..1); [a,b,c]
+a=[1,2,3,4]; a[1,2]=nil; a[5..6]=[8,9]; [a, a.values_at(0,2..4,-1), a.fetch_values(0,100) { |i| -i }]
+a=(0..5).to_a; [a[(..3).step(2)], a[(4..0).step(-2)], a.fill(:x, -3, 2), a.rotate(-1)]
+a=[1,2,3]; b=[]; a.delete_if { |x| b << a.size; x.odd? }; [a,b]
+a=[1,2,3]; b=a.sort! { break :quit }; c=a.sort_by! { break :done }; [a,b,c]
+a=[:a, :b, :c]; [a.repeated_combination(2).to_a, a.permutation(2).to_a, a.repeated_permutation(3).size, a.product([1,2])]
+a=(0..30).to_a; r=Random.new(17); [a.sample(5,random:r),a.sample(15,random:r),a.shuffle(random:r)]
+a=["aa", ["bb", 10], nil]; [a.join("-"), [].join.encoding.name, a.flatten, a.flatten!, a.flatten!]
+class NoString; undef to_s; end; begin; [NoString.new].join; rescue NoMethodError; :missing; end
+[ [1,2,3].difference([1],[3]), [1,2,3].union([2,4]), [2,1,2].intersection([1,2]), [1,2].intersect?([3,2]) ]
+a=[1,2,3]; a.map! { |x| a << 4 if x == 3; x*2 }; a
+[Math.frexp(0.0), Math.frexp(0.5), Math.ldexp(0.5, 5), Math.log2(2**1024), Math.hypot(3,4)]
+begin; Math.sqrt(-1); rescue Math::DomainError => e; [e.class.name, e.is_a?(StandardError)]; end
+k="TUNGSTEN_RUBY_TEST_ENV_A"; ENV[k]="value"; v=ENV.fetch(k); [v.frozen?, ENV.delete(k), ENV.key?(k), ENV.fetch(k, 17)]
+[(-0.0).abs, (-0.0)%42, (1.0e15).to_s, 1e-5.inspect, Float::INFINITY <=> Float::MAX.to_i * 2, 9007199254740992.0 == 9007199254740993]
+[5.55.round(1, half: :down), 5.55.round(1, half: :even), 2.5e200.round(-200), 767573.187585.round(5,half: :even), 42.0.round(308)]
+[0.3.rationalize(0.05), (-0.3).rationalize(0.001), 3382729202.92822.rationalize, 0.59.divmod(7.761021455128987e-11).first]
+class N; def coerce(x); [x,42]; end; end; [1.0 < N.new, 42.0 <=> N.new, 4 % N.new, 8.div(N.new)]
+[1.div(0.2), 1.divmod(0.2), (-17).divmod(5), (-17).remainder(5), 1.fdiv(10**323), (10**342).fdiv(9*10**342)]
+[Integer.sqrt(10**400), Integer.try_convert(1.4), 6.gcdlcm(9), 19.ceildiv(3), (-150).round(-2, half: :down)]
+class Integer; alias_method :old_plus, :+; def +(n); self - n; end; end; def add(x); x + 2; end; a=[1+2, add(1), 1.old_plus(2)]; Integer.alias_method :+, :old_plus; [a, add(1)]
+class Key; private :hash; end; k=Key.new; h={k => 9}; [k.respond_to?(:hash), h[k], h.delete(k), h.empty?]
+class TestCase < BasicObject; def method_missing(n,*a); [n,a]; end; end; TestCase.new === 1
+[3.0.fdiv(Complex(1,1)), 0.0 % 4, (-4.0) % 2, (-0.0).divmod(3)]
+[:foo.name.equal?(:foo.name), "foo".to_sym.equal?(:foo), :"hello world".inspect, :test.to_proc.arity, :test.to_proc.parameters]
+["ÄÖÜ".downcase, "ßet".capitalize, "straße".upcase, "İ".downcase(:turkic), "King".downcase, :café.size]
+["Ab".casecmp("ab"), "ß".casecmp?("SS"), :ABC.start_with?(/A/), :abc[1..-1], "abc".delete_suffix("bc")]
+class Visibility; protected def guarded; 1; end; end; begin; [Visibility.new].map(&:guarded); rescue NoMethodError => e; [e.name, Visibility.protected_method_defined?(:guarded)]; end
+module Outer; C=:outer; class Base; C=:base; end; class Inner < Base; def self.x; [C, Module.nesting.map(&:name)]; end; end; end; [Outer::Inner.x, Outer.const_get("Inner::C"), Outer::Inner.const_defined?(:C,false)]
+class Hook; @added=[]; def self.const_added(n); @added << n; end; def self.added; @added; end; C=5; private_constant :C; end; [Hook.added, Hook.const_get(:C), defined?(Hook::C)]
+m=Module.new; m.autoload(:Text, "text_file"); a=m.autoload?(:Text); m.const_set(:Text, 5); [a,m.autoload?(:Text), m.const_get("Text"), m.send(:remove_const,:Text)]
+class Location; def m; caller_locations(1,1)[0].lineno; end; end; [Location.new.m, Location.instance_method(:m).source_location.last, Location.name.equal?(Location.name)]
+c=Class.new; eval("self::C=1", c.class_eval { binding }, "input.rb", 90); c.const_source_location(:C)
+a=[]; a.instance_variable_set(:@n,2); [a.dup.instance_variable_get(:@n), a.reject { false }.instance_variable_get(:@n)]
+class Vars; @@count=1; class << self; @@other=2; def total; @@count+@@other; end; end; end; class Child < Vars; @@count=3; end; [Vars.total,Child.class_variables(false)]
+m=Module.new { class_variable_set(:@@a,1) }; c=m.dup; [c.remove_class_variable(:@@a),m.class_variable_defined?(:@@a),c.class_variable_defined?(:@@a)]
+a=Module.new { def x; [:a]+super; end }; b=Module.new { def x; [:b]; end }; k=Class.new { include b; prepend a }; [k.new.x,k.included_modules.take(2)==[a,b]]
+mod=Module.new { def self.included(k); k.const_set(:Y,7); end }; c=Class.new { include mod }; o=Object.new.extend(mod); [c::Y,mod===o,o.is_a?(mod)]
+class V; attr_reader :a; private :a; alias b a; end; [V.private_method_defined?(:b),V.new.respond_to?(:b),V.new.respond_to?(:a,true)]
+class V; def f((x,y), *args, a:, b: 1, **kw, &blk); end; end; V.instance_method(:f).parameters
+k=Class.new { define_method(:add,&:+); define_method(:f) { break 9 } }; [k.new.add(3,4),k.new.f]
+def yield_one; yield 7; end; method(:yield_one).to_proc.call { |x| x*2 }
+r=Module.new { refine Integer do; def f; self+3; end; end }; k=Class.new { using r; def g; 1.f; end }; [k.new.g,1.respond_to?(:f)]
+r=Module.new { refine String do; def length; super + 1; end; end }; k=Class.new { using r; def g; "ab".length; end }; [k.new.g,"ab".length]
+["é".dump, "\0\t".dump, "😀".dump, "ZZ9".succ, "a9Z".next]
+require "zlib"; s="hello\0world"; [Zlib.crc32(s),Zlib.adler32(s),Zlib.inflate(Zlib.deflate(s)),Zlib.gunzip(Zlib.gzip(s))]
+["hello".tr_s("el","*"), "abca".delete("a-c","^b"), "café".count("^a-c"), "xxaaXX".squeeze("a-z")]
+["Ab1!".tr("a-zA-Z0-9", "A-Za-z*"), "a-b".delete("\\-"), "a-a".tr("^a","é"), "hello".tr!("zx","ab")]
+[/\s+/.match("\n\t")[0], /\S/.match?("\r"), /\w+/.match?("é"), /\d/.match?("٢"), /[\d\s]+/.match("4 2")[0]]
+a=[1]; class << a; alias old_flatten flatten; def flatten; [:override]; end; end; [a.old_flatten, a.flatten]
+m=Module.new; m.set_temporary_name("test"); m.const_set(:N,Module.new); n=m::N.name; Object.const_set(:NewMod,m); [n,m::N.name,m.name]
+[Rational(-7,3).floor, Rational(-7,3).ceil, Rational(-7,3).truncate, -Rational(1,2)]
+require "date"; [Date.new.jd,Date.new(1582,10,4).succ.to_s,Date.new(1752,9,2,Date::ENGLAND).succ.to_s,Date.valid_date?(1900,2,29)]
+require "date"; d=Date.commercial(2004,1,1); [d.to_s,d.cwyear,d.cweek,d.cwday,d.ajd,d.yday,Date.ordinal(2000,60).to_s]
+require "date"; d=DateTime.new(2001,2,3,4,5,Rational(6123,1000),"+05:30"); [d.to_s,d.strftime("%c %z %Q"),d.new_offset(0).to_s,d.sec_fraction]
+require "date"; [Date.parse("november 5th 2005").to_s,Date.strptime("04/06/00","%D").to_s,DateTime.iso8601("2012-11-08T15:43:59-05:00").to_s]
+require "time"; [Time.iso8601("1985-04-12T23:20:50.52Z").to_r,Time.httpdate("Sun, 06 Nov 1994 08:49:37 GMT").to_i]
+["a,b,,".split(","),"a,b,,".split(",", -1),"a-b-c".split(/(-)/, 2),"  ab cd ".split(" ",2)]
+["abc\r\n".chop, "日".chop,"a\n\n".chomp(""),"  hello\x00".strip]
+[File.join("usr//","/bin",["x","y"]),File.split("/a/b/"),File.dirname("/a/b/c",2),File.extname("a.")]
+[File.fnmatch("lib/**/{foo,bar}.*","lib/a/bar.rb",File::FNM_PATHNAME|File::FNM_EXTGLOB),File.fnmatch("[!a-z]?","3b"),File.fnmatch("*",".x")]
+p="file-test"; File.binwrite(p,"abc"); File.open(p,"r+") {|io| File.unlink(p); io.truncate(2); [io.stat.size,io.read,File.exist?(p)]}
+def keywords(**x); x; end; obj=Object.new; def obj.to_hash; {k: 1}; end; [keywords(**obj),{**obj}]
+begin; begin; raise ArgumentError,"original"; rescue; raise "new"; end; rescue => e; [e.message,e.cause.class,e.cause.message]; end
+begin; raise ArgumentError,"bad",["one","two"]; rescue => e; [e.class,e.backtrace,e.cause]; end
+q=Queue.new([1,2]); q.close; [q.pop,q.pop,q.pop,q.closed?]
+q=SizedQueue.new(1); a=Thread.new {q << 42; q << 43}; x=[q.pop,q.pop]; a.join; [x,a.alive?,a.value.equal?(q)]
+m=Mutex.new; [m.synchronize{[m.locked?,m.owned?]},m.locked?]
+Thread.current[:x]=1; t=Thread.new {Thread.current[:x]=2}; [t.value,t[:x],Thread.current[:x]]
+f=Fiber.new {|x| y=Fiber.yield(x+2); y*3}; [f.resume(5), f.resume(7), f.alive?]
+a=[]; f=Fiber.new{begin; Fiber.yield :ready; ensure; a << :done; end}; x=f.resume; f.kill; [x,a,f.alive?]
+@count=0; [1 == @count += 1, @count]
+IO.pipe {|r,w| w.write("abc"); w.close; c=r.getc; r.ungetc(c); [r.readpartial(2),r.read, r.eof?]}
+IO.pipe {|r,w| a=r.read_nonblock(5,exception:false); w.write "xyz"; w.close; [a,r.read_nonblock(5),r.read_nonblock(1,exception:false)]}
+IO.pipe {|r,w| a=[]; a<<a; w.puts(a); w.close; r.gets}
+IO.pipe {|r,w| w.write "one\ntwo\n"; w.close; [r.gets(chomp:true), r.readlines,r.lineno]}
+a=[]; f=Fiber.new { Fiber.new { a << 1; f.kill; a << 2 }.resume; a << 3 }; f.resume; a
+require "tempfile"; Tempfile.create { |f| [:read, :binread].map { |name| begin; IO.send(name, f.path, 0, -1); rescue => e; e.class; end } }
+IO.pipe { |r,w| w.write("x"); [IO.select([r],[w],[],0).map(&:size), r.read(1), r.wait_readable(0)] }
+require "tempfile"; Tempfile.create { |f| f.write("abcdef"); f.flush; f.rewind; n=f.pwrite("XY", 1); [n,f.pread(3,0),f.pos,f.read] }
+require "tempfile"; Tempfile.create { |f| f.close_on_exec = false; g=f.dup; a=[g.fileno != f.fileno,g.autoclose?,g.close_on_exec?]; g.close; a+[f.closed?] }
+IO.pipe { |r,w| other=w.dup; w.close; other.write "hi"; other.close; r.read }
+b=IO::Buffer.new(4); b.set_string("test"); s=b.slice(0,2); c=b.transfer; a=[c.get_string,b.null?,s.valid?]; c.free; a
+b=IO::Buffer.new(8); b.set_value(:U32,2,258); a=[b.get_value(:U32,2),b.get_string(2,4).bytes]; b.free; a
+require "tempfile"; Tempfile.create { |f| f.write("abcdef"); f.flush; b=IO::Buffer.map(f); b.set_string("X",2); b.free; f.rewind; f.read }
+a, _, _ = [1,2,3]; [a,_]
+a,(a,b),*c = [1,[2,3],4,5]; [a,b,c]
+def inner; [1].each { |v| yield v }; :inner; end; def outer(&b); inner(&b); :outer; end; outer { break 42 }
+def capture(&b); b; end; b = capture { break 42 }; begin; b.call; rescue LocalJumpError => e; e.class; end
+class First; def foo; yield; :first; end; end; class Second < First; def foo; super { break 42 }; end; end; Second.new.foo
+i=0; begin; i += 1; end while i < 0; i
+for i, in [[1,2]]; end; i
+def get_splat; *a = yield; a; end; get_splat { next }
+log = []; m = Module.new; (log << 1; m)::A, (log << 2; m)::B = (log << 3; 1), (log << 4; 2); log
+require "ipaddr"; a=IPAddr.new("2001:db8:1234::beef/48"); [a.to_s, a.include?("2001:db8:1234:1::"), a.hton.bytes]
+require "socket"; a = Addrinfo.udp("127.0.0.1",1234); [a.ip_address,a.ip_port,a.ipv4_loopback?,a.socktype]
+require "socket"; a,b=UNIXSocket.pair; a.write "abc"; s=b.recv(3); a.close; b.close; s
+%w[ab\ cd xy\\ z \[a\] \n]
+"\xFF\xFF\xFF\xFF\x3f".b.reverse.bytes
+"abc".freeze.reverse
+a = Struct.new(:x, :y).new(1,2); a.instance_variable_set(:@x, 3); [a.x, a.instance_variable_get(:@x), a.to_h, a.members]
+pt = Data.define(:x, :y); a=pt.new(1,2); [a.to_h, a.with(x: 7).to_h,a.frozen?]
+a=[]; a << a; b=Marshal.load(Marshal.dump(a)); b.equal?(b.first)
+Marshal.dump([:hello, :hello, "abc", 1.2, 12000.0, -124, 2**63]).bytes
+a=Marshal.load(Marshal.dump([1,:ok,"foo",4611686018427387903])); [a,a[2].encoding.name]
+rng=Random.new(42);rng.rand; other=Marshal.load(Marshal.dump(rng)); [other == rng,other.rand(1000),rng.rand(1000)]
+t=Time.utc(2012,1,1,10,33,Rational(123456789,1000000000)); s=Marshal.load(Marshal.dump(t)); [s.utc?,s.to_i,s.nsec]
+require "socket"; x = Marshal.load(Marshal.dump(Addrinfo.tcp("127.0.0.1",80))); [x.ip_address,x.ip_port]
+require "socket";require "tempfile";Tempfile.create { |f| f.write("abc");f.rewind; a,b=UNIXSocket.pair; a.sendmsg("s",0,nil,Socket::AncillaryData.unix_rights(f)); data,peer,flags,control=b.recvmsg(scm_rights:true); io=control.unix_rights.first; result=[data,io.read,io.fileno != f.fileno,io.close_on_exec?]; io.close; a.close; b.close; result }
+require "pathname"; pth=Pathname("/a/b/c"); [pth.relative_path_from("/a/d").to_s,(pth/"../e").to_path,pth.parent.to_path]
+require "tmpdir"; Dir.mktmpdir { |dir| Dir.mkdir(File.join(dir,"sub")); File.write(File.join(dir,"sub","t"), ""); [Dir.glob("**/",base:dir),Dir["**/*",base:dir],Dir.glob("**/.*",base:dir)] }
+require "tmpdir"; Dir.mktmpdir { |dir| old=Dir.pwd; value=Dir.open(dir){|d| d.chdir { Dir.pwd == File.realpath(dir) } }; [value,old == Dir.pwd] }
+s = "hé"; [s.gsub(/(?<a>.)/, '<\k<a>>'), s.gsub("", "+"), s.sub!("é","t"), $~.string, $~.string.frozen?, s.sub!("é","y")]
+m=/(?<a>é)(.)(?<y>.)/.match("zéab"); [m.offset(:a),m.byteoffset(:a),m.byteoffset(:y),m.captures,m.deconstruct_keys([:y]),m[1..]]
+r=/(?<a>b)|(?<a>c)/; [r.named_captures,r.match("c")[:a],r.match("b")[:a],r.match("c").values_at(:a, 0, -1)]
+a=Regexp.new("foo", "xi"); [a.to_s,a.inspect, a==/foo/ixn, {a=>42}[/foo/ixn],Regexp.union(/cat/i,".").source]
+a="\u00A9".encode("ISO-8859-1"); r=Regexp.union(a,"a"); [r.source.bytes,r.encoding.name]
+s="aab"; [s.gsub(/a/){ |c| /xx/.match("xx"); c.upcase }, $~.begin(0), s.gsub(/./,{"a"=>1}), "Text\n".gsub(/^/," ")]
+t=Time.at(Rational(-1,3)).getlocal("+05:30"); [t.to_r, t.subsec, t.utc_offset, t.strftime("%F %T.%6N %:z")]
+t=Time.utc(2000,2,29,23,59,Rational(59999,1000)); [t.round(2).to_a, t.floor(2).to_r, t.ceil(2).to_i]
+t=Time.at(Rational(1,7)).getlocal("-03:30"); u=Marshal.load(Marshal.dump(t)); [u.to_r,u.utc_offset,u.utc?]
+a=Struct.new(:x,:y).new(2,3); b,c=*a; [*a, b, c]
+r=Rational("-2_3.45e-2/5"); [r,r%Rational(3,7),r.round(3,half: :even),r.floor(-1),r.rationalize(0.01)]
+a=10**50; [Rational(a+1,a)<=>1, Rational(a-1,a)<=>1, Rational(5,2).round(half: :down)]
+z=Complex(5,9); [z/2, (z/z), z**3, z.conj,z.abs2,z.rect,z.frozen?]
+["3/4-2i".to_c,"-2.4e-2+2jtext".to_c,Complex("3i!",exception: false),Rational("1__2",exception: false)]
+[Complex(1,-0.0),Complex(Rational(1,2),-2r),Complex(1,Float::INFINITY),Complex(2,Float::NAN)]
+class RatioTest < Numeric; def to_r; Rational(3,4); end; def <(n); false; end; end; x=RatioTest.new; [x.quo(2),x.arg,x.numerator,x.dup.equal?(x)]
+s="aébéc"; [s.index("é",2),s.byteindex("é",3),s.rindex(/é/),s.byterindex(/é/),$~.byteoffset(0)]
+s="helloYOU."; [s.index(/\GYOU/,5),s.rindex(/YOU\G/,8),s.byterindex(/YOU\G/,9)]
+s=+"東京!"; s.bytesplice(3,3,"大海",3,3); [s,s.valid_encoding?,s.insert(-2,"?")]
+s="ab.c.d"; a=s.scan("."); [a,s.scan(/(.)\./),$1,s.scan(/z/),$~]
+a="e\u0301"; [a.grapheme_clusters,a.unicode_normalize,a.unicode_normalized?(:nfd),a.byteindex("\u0301")]
+a="a\n\n\nb\n\n\n\n"; [a.lines(""),a.lines(chomp:true),"09".upto("12").to_a]
+str="x\n\"é🐈"; [str.dump.undump,str.dump.undump.encoding.name,str.sum(8),"a\0".dump.undump]
+s="abc"; [(-s).equal?(s.dup.dedup), (+"abc".freeze).frozen?, "x".freeze.equal?("x".freeze)]
+c=Encoding::Converter.new("UTF-8","UTF-16LE"); [c.convert("\xe2").bytes,c.convert("\x82\xac").bytes,c.finish.bytes]
+c=Encoding::Converter.new("UTF-8","ISO-8859-1"); s=+"\xf1abcd"; d=+""; r=c.primitive_convert(s,d); [r,s,c.primitive_errinfo[3].bytes,c.primitive_errinfo[4],c.primitive_convert(s,d),d]
+["é & <x>".encode("ASCII",xml: :attr),"a\xe3\x80b".scrub{|bad| bad.unpack1("H*")}]
+class Names; def a; [__callee__,__method__]; end; alias b a; end; Names.new.b
+class Owner; def self.new(*args); super; end; def initialize(value); @v = value; end; attr_reader :v; end; class Child < Owner; end; Child.new(3).v
+module Wrapped; def initialize; super; @v=7; end; end; class Item; include Wrapped; attr_reader :v; end; Item.new.v
+class Pair; protected def set(a,b); @x,@y=a,b; end; def pair; set(3,4); [@x,@y]; end; end; Pair.new.pair
+class Writer; def LOG(s); s.upcase; end; def call; LOG "hi"; end; end; Writer.new.call
+class Falsey; def !; true; end; def =~(o); self; end; end; [!Falsey.new,Falsey.new !~ :token]
+x=4; result = nil; defined? x and result = x; result
+e=RuntimeError.new("boom"); e.detailed_message(highlight:false)
+[Complex(1).methods.include?(:negative?), "x".methods.include?(:downcase), String.instance_method(:bytesize).arity]
+require "stringio"; io=StringIO.new(+"hello\nworld\n"); [io.each_line(chomp:true).to_a,io.pos,io.lineno]
+require "stringio"; io=StringIO.new(+"abc"); copy=io.dup; copy.read(2); copy.close; [io.read,io.pos,io.closed?]
+require "stringio"; io=StringIO.new(+"aé"); s=+"buf"; [io.read_nonblock(1,s).equal?(s),s,io.getc,io.read_nonblock(1,exception:false)]
+require "stringio"; v=StringIO.open(+"é:abc"){|s| [s.getc,s.pos,s.pread(2,3),s.pos]}; v
+seen=[]; begin; Thread.handle_interrupt(RuntimeError=>:never){t=Thread.current; Thread.new{t.raise "msg"}.join; seen << Thread.pending_interrupt?}; rescue RuntimeError=>e; seen << e.message; end; seen
+eval("a = 'a'\nString.new('test' +\n a +\n 'foo')")
+class Numbers; include Enumerable; def each; yield 2; yield 3; end; alias pair to_a; end; Numbers.new.pair
+require "strscan"; s=StringScanner.new("é:42"); [s.getch,s.pos,s.charpos,s.check(":"),s.skip(/:/),s.scan_integer,s.unscan.rest]
+class Sequence; def each; return enum_for(:each) unless block_given?; yield 1; yield 2; end; end; e=Sequence.new.each; [e.next,e.next]
+require "digest"; Digest::SHA256.hexdigest("a" + "bc")
+require "zlib"; d=Zlib::Deflate.new; bytes=d.deflate("abc",Zlib::SYNC_FLUSH) + d.deflate("def",Zlib::FINISH); d.close; Zlib::Inflate.inflate(bytes)
+require "zlib"; require "stringio"; io=StringIO.new("".b); Zlib::GzipWriter.wrap(io){|w| w.mtime=42; w.orig_name="text"; w.comment="hi"; w << "aé"}; r=Zlib::GzipReader.new(StringIO.new(io.string)); [r.mtime.to_i,r.orig_name,r.comment,r.each_char.next,r.pos,r.read]
+[Rational(3,4).coerce(2),Rational(1,3).coerce(Complex(2,3)),Rational(4,5).coerce(Complex(0.5))]
+class Scalar; def ==(n); n == 1; end; end; [[1] == [Scalar.new], [1].eql?([Scalar.new]), {a: 1} == {a: Scalar.new}]
+e=SignalException.new(:TERM); [e.signo,e.signm,Signal.signame(Signal.list.fetch("CLD")),Interrupt.new.signo]
+s=+""; def s.write(value); self << value.to_s; end; previous=$stdout; begin; $stdout=s; print :ok, 2; ensure; $stdout=previous; end; s
+a=123; 1.times {eval("a=456",binding)}; a
+b=binding; b.eval("a=1"); c=b.dup; c.eval("a=2; z=3"); b.eval("q=4"); [b.eval("a"),b.local_variable_defined?(:z),c.local_variable_defined?(:q)]
+/(a)(b)?(z)?/ =~ "ab"; $+
+"パロ".b.gsub(/./n) { |c| c.getbyte(0).to_s + "/" }
+begin; catch(+"x") { throw(+"x", :wrong) }; rescue UncaughtThrowError; 7; end
+def f(a,b:); [a,b,yield]; end; def g(...); eval("f(...)"); end; g(1,b:2){3}
+klass=Class.new { define_method(:f) { |&b| [block_given?,b.call] } }; klass.new.f { 3 }
+class C; include Comparable; def <=>(x); x==7 ? 0 : 1; end; end; [[C.new]] == [[7]]
+begin; IO.allocate.read(1); rescue IOError => e; e.message; end
+begin; Dir.glob(["a", "b\x00c"]); rescue ArgumentError; true; end
+s=SystemExit.new(12,"bye"); [s.status,s.success?,s.message]
+/[\010\141]/.match?("\b") && /[\010\141]/.match?("a")
+IO.pipe { |r,w| [r.fileno != w.fileno, r.sync, w.sync] }
+IO.pipe { |r,w| t=Thread.new { w.write("x") }; result=r.read(1); t.join; result }
+def update; @n = 3; [@n += (@n = 7), @n *= 2, @n /= 4, @n %= 3, @n -= 5]; end; update
+def wide; @n = 1; @n += 18446744073709551618; k = 1; k -= 18446744073709551618; [@n.to_s, k.to_s, (9 < 18446744073709551618 ? 1 : 0)]; end; wide
+class Acc; def initialize; @n = 1; end; def update; @n += 1; end; end; begin; Acc.new.freeze.update; rescue FrozenError; :frozen; end
+s = +"a"; s << "b"; d = s.dup; h = {s => 3}; s << s; [s, d, h["ab"], s.bytesize]
+s = +"a"; s << 0 << 255; x = s.bytes; s.replace("x"); s.concat(s, s); [x, s]
+s = +"a"; s << "b"; begin; s.concat("c", Object.new); rescue TypeError; end; s
+def read_key(h); h[:x]; end; h={x: 1}; a=read_key(h); def h.[](k); 2; end; [a, read_key(h), read_key({x: 3})]
+def write_key(h); h[:x] = 7; h[:x]; end; h={}; a=write_key(h); class Hash; def []=(k,v); store(k, v+1); end; end; [a, write_key(h)]
+def add(s); s << "x"; end; s = +""; add(s); class String; def <<(x); replace("override"); end; end; add(s)
+def change; Integer.class_eval { def +(n); self - n; end }; end; def compute(x); a=x+1; change; [a,x+1]; end; compute(3)
+def read_value(x); x.size; end; a=read_value("foo"); class String; def size; 17; end; end; [a,read_value("foo")]
+class C; def zero; 11; end; def many(a,b,c,d); [d,b,a,c]; end; def test(x); [x.zero,zero,x.many(1,2,3,4),many(4,3,2,1)]; end; end; c=C.new; c.test(c); c.test(c)
+class A; def f(x); x+1; end; end; class B < A; def f(x); x*2; end; end; def test(x); x.f(3); end; a=A.new; b=B.new; first=[test(a),test(a),test(b)]; def b.f(x); x+7; end; [first,test(b),test(a)]
+class A; def f; 1; end; end; def test(x); x.f; end; a=A.new; first=test(a); class A; def f; 2; end; end; second=test(a); class A; private :f; end; begin; test(a); rescue NoMethodError => e; [first,second,e.name]; end
+class A; def f; 1; end; end; def test(x); x.f; end; a=A.new; first=test(a); module M; def f; 2; end; end; A.prepend(M); [first,test(a),test(A.new)]
+class A; def f; 1; end; end; def test(x); x.f; end; a=A.new; first=test(a); class A; undef_method :f; end; begin; test(a); rescue NoMethodError => e; [first,e.name]; end
+class A; def f; 1; end; def g(other); other.f; end; end; a=A.new; x=a.g(a); class A; protected :f; end; [x,a.g(a)]
+class C; def f; caller_locations(1,2).map(&:label); end; def g; f; end; def h; g; end; end; C.new.h
+class C; def f; caller_locations(1,2).map(&:label); end; def g(o); o.f; end; def h; self.g(self); end; end; C.new.h
+class C; def change(x); @x=x; end; def run(o); o.change(1); end; end; c=C.new; c.run(c); c.freeze; begin; c.run(c); rescue FrozenError=>e; [e.receiver==c,e.backtrace_locations.first(2).map(&:base_label)]; end
+class C; def self.f; 1; end; def f; 2; end; end; class D < C; end; def test(o); o.f; end; [test(D.new),test(D),test(D.new)]
+class A; def f(a,b,c); [a,b,c]; end; end; def run(o); a=1; o.f(a,a=2,a=3); end; run(A.new)
+class C; def f(n); n+1; end; end; def run(o,t); i=0; while i<3; t.enable if i==1; o.f(i); t.disable if i==1; i+=1; end; end; log=[]; t=TracePoint.new(:call){|e| log<<e.method_id if e.method_id==:f}; run(C.new,t); log
+class C; def value(x); x; end; end; def run(o,n); o.value(n); end; a=C.new; x=run(a,1); class C; def value(x,y); x+y; end; end; begin; run(a,2); rescue ArgumentError; [x,:arity]; end
+class A; def foo; 2; end; end; module R; refine A do; def foo; 4; end; end; end; a=A.new; x=a.foo; using R; [x,a.foo]
+class C; def f(x); x+1; end; private :f; def run; self.f(3); end; end; C.new.run
+class C; def f(a,b,c); [a,b,c]; end; end; c=C.new; [[nil],[1,2],[]].map{|x| c.f(x, x.size, nil)}
+class C; def f(n); n+1; end; def run(t); i=0; while i<3; t.enable if i==1; f(i); t.disable if i==1; i+=1; end; end; end; log=[]; t=TracePoint.new(:call){|e| log<<e.method_id if e.method_id==:f}; C.new.run(t); log
+class C; def fail_here; raise "bad"; end; def run(o); o.fail_here; end; end; c=C.new; begin; c.run(c); rescue => e; e.backtrace_locations.first(2).map(&:label); end
+def local(n, set); x=n+3 if set; [n,x]; end; def scan(n); [local(n,true),local(n,false),local(n,true),n]; end; scan(4)
+def update(x); x+=1; end; def run(x); [update(x),x,update(update(x)),x]; end; run(4)
+def pair(a,b); [a,b]; end; def sample(x); pair(pair(x,x+1),pair(x+2,x+3)); end; sample(2)
+class A; def inner; raise "boom"; end; def middle; inner; end; def outer; middle; end; end; def probe; caller_locations(1,1).first.base_label; end; def after; probe; end; begin; A.new.outer; rescue => e; [e.backtrace_locations.first(3).map(&:label),after]; end
+class C; def at(n); if n == 0; caller_locations(1,3); else; at(n-1); end; end; end; c=C.new; a=c.at(4); c.at(7); a.map{|loc| [loc.label,loc.base_label,loc.lineno]}
+class C; def at(n); if n==0; [caller(1,3),caller_locations(1,3)]; else; at(n-1); end; end; end; lines,locs=C.new.at(5); [lines.size,lines==locs.map(&:to_s)]
+def escape(x); throw :go,x; end; def chain(n); return escape(42) if n==0; chain(n-1); end; def fresh; caller_locations(1,2).map(&:base_label); end; def entry; fresh; end; [catch(:go){ chain(5) },entry.first]
+class C; def dive(n); return raise("deep") if n==0; dive(n-1); end; def catch_it(n); dive(n); rescue => e; e.backtrace_locations.first(3).map(&:base_label); end; def top; [catch_it(5),catch_it(2)]; end; end; C.new.top
+class A; def recur(n); return caller_locations(1,2) if n==0; recur(n-1); end; alias probe recur; end; A.new.probe(2).map(&:label)
+def inner; caller_locations(1,3).map(&:base_label); end; def mid; inner; end; def outer; [1].map { |x| mid }.first; end; outer
+def dive(n); return caller_locations(1,2) if n == 0; dive(n-1); end; def outer; first=dive(3); second=dive(2); [first.map(&:label),second.map(&:label),first.first.equal?(second.first)]; end; outer
+def inner; raise "x"; end; def outer; inner; end; def relay; [1].map { |x| outer }; end; begin; relay; rescue => e; e.backtrace_locations.first(2).map(&:base_label); end
+class C; def bounce; Fiber.yield(caller_locations(1,1).first.label); caller_locations(1,1).first.label; end; def outer; bounce; end; end; f=Fiber.new{ C.new.outer }; [f.resume,f.resume]
+def adjust(x); x+5; end; [1,2,3,4].map{|x| y=adjust(x) if x%2==0; [x,y]}
+def called(n); [n,n+1].map{|x|x*2}; end; [2,3].map{|x| called(x)}
+def leave(x); throw :done,x if x==2; x; end; [catch(:done){ [1,2,3].map{|x|leave(x)} }, [4,5].map{|x|x+1}]
+def iter(n); n+2; end; a=[0,1,2]; [a.map!{|x| y=iter(x) if x<2; y},a.map{|x|x},[].filter_map{|x|x+2}]
+def read(x); [x[0],x.size,x.length]; end; [read([7]),read({0=>1,1=>2}),read("abc")]
+class Hash; def size; 17; end; def [](k); 99; end; end; def read(x); [x[0],x.size]; end; [read([7]),read({}),read([8])]
+def use(x); x[0]=3; [x[0],x.size]; end; a=[1]; b=use(a); def a.[](i); 10; end; def a.[]=(i,v); @x=v; end; def a.size; @x+1; end; [b,use(a),use([9])]
+class A < Array; def []=(i,v); $v=v; end; end; def put(x); x[0]=42; end; [put([0]),put(A.new.freeze),$v]
+def swap(x); x[-1]=5; x[4]=6; [x[-6],x[5],x[-1],x]; end; swap([0,1])
+def read(a,i); a[i]; end; begin; read([0],2**80); rescue RangeError; true; end
+def add(x); x << "ab"; end; a=[]; s=add(+"x"); add(a); add(a); a[0]<<"1"; [s,a]
+def add(x); x << "ab"; end; s=+""; add(s); def s.<<(x); x+"!"; end; [add(s),s]
+def parse(s); s.to_i; end; s=+"-12"; v=parse(s); def s.to_i; 8; end; [v,parse(s),parse("0d12"),parse("42_9"),parse("18446744073709551617")]
+def remember(h,k,v); old=h[k]; h[k]=v; [old,h[k]]; end; h=Hash.new(-1); a=2**80+3; [remember(h,3,2),remember(h,a,4),remember(h,-a,6),remember(h,3,8),h.size]
+def put(x); x[0]=2; end; a=[1]; put(a); begin; put(a.freeze); rescue FrozenError; a; end
+def add(s); s << "λ"; end; s=add(+"abcd".b); [s.bytes,s.encoding.name]
+def add(s); s << "λ"; end; begin; add("\xff".b); rescue Encoding::CompatibilityError; true; end
+def add(s); s << "x"; end; begin; add("a".freeze); rescue FrozenError; true; end
+def read(s); s.to_i; end; begin; read("12".encode("UTF-16LE")); rescue Encoding::CompatibilityError; true; end
+def read(a); a[0]; end; a=[9]; x=read(a); class Array; def [](i); 44; end; end; [x,read(a)]
+def read(h,k); h[k]; end; h=Hash.new{|m,k| m[k]=k+1}; [read(h,2),read(h,2),read(h,3),h.size]
+def use(a,i); a[i]=3; a[i]; end; i=Object.new; def i.to_int; -1; end; use([1,2],i)
+class Hash; def []=(k,v); @value=v*2; end; def answer; @value; end; end; def put(a); a[0]=21; end; put([0]); h={}; put(h); h.answer
+def add(s); s << "x"; end; a=+""; add(a); def a.<<(s); s; end; b=add(a); b<<"!"; [a,b,add(a)]
+def put(a); a[0]=7; end; a=[1].freeze; b=a.dup; put(b); [a.clone.frozen?,b.frozen?,a,b]
+e=Enumerator.new{|y| y<<"a"; y<<"b"}; [e.next,e.next]
+def f(n); return if n<0; return n if n<2; x=n+1; return x if n==2; return f(n-1)+1; end; [f(-1),f(1),f(2),f(4)]
+def f(n); i=0; while i<n; i+=1; end; j=0; begin; j+=1; end while j<n; [i,j]; end; [f(0),f(3)]
+def f(n); i=n; s=0; until i<=0; i-=1; next if i==2; s+=i; end; s; end; [f(0),f(5)]
+def f(n); i=0; x=while i<=n; i+=1; break i if i==3; end; [x,i]; end; [f(1),f(4)]
+def f(n); i=0; j=0; while (i+=1)<=n; next if i<2; j+=i; end; [i,j]; end; f(3)
+def f(x); a=x+(x=7); b=x<(x=9); x+=(x=3); [a,b,x]; end; f(2)
+def f(a,b); i=0; old=a; a[i]=(a=b; i=1; 9); [old,a,i]; end; f([1,2],[3,4])
+def f(a); b=a[(a=[4];0)]; [a,b]; end; f([3])
+def f(a,b); x=a.push((a=b; 3)); [a,x]; end; f([1],[2])
+class Stop; def initialize; @n=0; end; def <(v); @n+=1; @n<=v ? 0 : nil; end; end; def f(s); n=0; while s<3; n+=1; end; n; end; f(Stop.new)
+def f(n); i=0; s=0; while i<n; i+=1; j=0; begin; j+=1; next if j==1; s+=j; end until j==3; end; s; end; f(3)
+def f(i); while i<18446744073709551618; i+=1; end; i; end; f(18446744073709551616)
+def f(n); x=n; x=false || x; x=true && x; y=x; y=y+y; [x,y]; end; f(5)
+def f(n); a=if n<(n=3); 1; else; 2; end; [a,n]; end; [f(1),f(4)]
+def f(x); if x; 3; end; end; [f(0),f(nil),f(false)]
+def f(n); i=0; while (i+=1)<n; end; i; end; f(4)
+class C; def each(n); i=0; while i<n; yield i; i+=1; end; end; end; e=C.new.to_enum(:each,3); [e.next,e.next,e.next]
+class A; def add(x); x+1; end; end; def f(a,x); x=a.add(x); [x,a.add(x)]; end; f(A.new,4)
+def read(s); s.to_i; end; [read(""),read(" -42x"),read("+12345"),read(" \t-123_456_789"),read("9"*50)]
+["0d12_3".to_i,"-0xff".to_i(0),"zZ".to_i(36),"010".to_i,"010".to_i(0),"0b11".oct,"1f".hex]
+def f(s); [s.to_i,Integer(s,10,exception:false)]; end; [f("1__2"),f("42_"),f(" +0d15 \n"),f("123\x00junk"),f(" -")]
+n="0xFFFF_FFFF_ffff_ffff_ffff"; [Integer(n),n.to_i(0),("-"+n).hex]
+def f(s); s.to_i; end; [f("123\u03bb"),f("123456\u03bb"),f("12\xff".b)]
+def f(s); s.to_i; end; n=10**120+23; [f(n.to_s)==n, Integer("-"+n.to_s)==-n]
+["\v\f-12ms".to_i,"  +_92".to_i,"  -0D001_0ab".to_i, "4_0".to_i(8)]
+[Integer(" -010 "), Integer("0B1_0"),Integer("0o0_77"),Integer("0X77"),Integer("09",exception:false)]
+def f(x,y,z); [x*y+z, z+x*y, x*3+7, x*y+2, x*3+z]; end; f(-3,5,2)
+def f(x,y,z); [x*y+z, x*1000000000+1]; end; x=2**46; f(x,x,1-2**92)==[1,2**46*1000000000+1]
+def f(i,n); while i<n; i+=1; end; i; end; x=2**47; [f(x-1,x),f(x-2,x-1),f(x-1,x+2)]
+def f(n); i=0; while i<=n; if i==3; i+=2; next; end; i+=3; end; i; end; [f(-1),f(3),f(8)]
+def f(i); begin; i+=2; end while i<i; i; end; f(1)
+class C; def *(n); Integer.class_eval { def +(n); self - n; end }; 15; end; end; def f(x); x*3+2; end; f(C.new)
+def f(x,y,z); x*y+z; end; [f(2,3,0.5),f(0.5,3,2),f("ab",2,"!")]
+def f(x,y); [x & 255,x | 8,x ^ 3,x & y,x | y,x ^ y]; end; f(-5,3)
+def f(x,y); [x&1,x|2,x^3,x&y,x|y,x^y]; end; a=f(5,3); class Integer; def &(n); 9; end; def |(n); 8; end; def ^(n); 7; end; end; [a,f(5,3)]
+def f(x); x*=9; y=x; x%=7; [y,x]; end; f(-5)
+def f(i); while i<4; i+=3; end; while i<=7; i+=1; end; i; end; [f(-2),f(10)]
+class C; def +(v); Integer.class_eval { def <(n); false; end }; 2; end; def <(n); true; end; end; def f(i); while i<4; i+=1; end; i; end; f(C.new)
+def f(x,y); x*=y; x+=x; x; end; f(3,4)
+def f(x,n); while x<n; x+=1; end; x; end; [f(1,3.25),f(1.5,3)]
+def f(x,n); begin; x=x*2+1; end while x<n; x; end; [f(1,6),f(1,20)]
+def f(x,y); x*y+1; end; a=f(2,3); class Integer; def *(n); self-n; end; end; [a,f(2,3)]
+class X; def +(x); x*4; end; end; def f(n,a); a+n*n; end; f(3,X.new)
+def f(x); [x-1,x+1,x%7]; end; n=2**90; [f(-n)==[-n-1,-n+1,6], f(-2**47)[0]==-2**47-1]
+class Gen; def each(n); i=0; while i<n; yield i*3+1; i+=1; end; end; end; e=Gen.new.to_enum(:each,3); [e.next,e.next,e.next]
+def f(x); [x&1,x|2,x^3]; end; [f(true),f(false),f(nil)]
+class X; def *(n); self; end; def %(n); 21; end; end; def f(x); x*=2; x%=3; x; end; f(X.new)
+def f(x,y); a=(x*=y)+x; b=x*y+(x=3); [a,b,x]; end; f(3,4)
+def f(x); x%=0; end; begin; f(-9); rescue ZeroDivisionError; 19; end
+def f(x,y); [x+1,y-1,x+x,y-x,x*2+1]; end; f(9223372036854775807,-9223372036854775808)
+def f(x,y); begin; [x+1,y-1,x*y]; ensure; nil; end; end; f(9223372036854775807,-9223372036854775808)
+class Bound; def coerce(v); [v,4]; end; end; def f(x,n); while x<n; x+=2; end; x; end; f(1,Bound.new)
+module R; refine Integer do; def &(n); 101; end; def |(n); 202; end; def ^(n); 303; end; end; end; using R; [5&2,5|2,5^2]
+def f(x,y); [x&y,x|y,x^y]; end; module M; def &(x); 77; end; end; a=f(3,5); Integer.prepend(M); [a,f(3,5)]
+def f(x,n); while x<n; x+=2; end; x; end; class Integer; def <(v); false; end; end; f(1,5)

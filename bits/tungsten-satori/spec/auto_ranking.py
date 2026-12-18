@@ -406,23 +406,33 @@ def component_cases():
         yield claim, strict, bounds
 
 
+def alternating_case(groups, shifts, high, changes, updates, numeric):
+    if numeric:
+        selector = "(pc : α → ℕ)"
+        labels = ("2", "9")
+        guards = ("pc x = 2 ∧ pc y = 9", "pc x = 9 ∧ pc y = 2")
+    else:
+        selector = "(P : α → Prop)"
+        labels = ("true", "false")
+        guards = ("P x ∧ ¬P y", "¬P x ∧ P y")
+    laws = [f"({guard} ∧ {update})" for guard, update in zip(guards, updates)]
+    claim = (f"(R : α → α → Prop) {selector} ({' '.join(shifts)} : α → ℕ) "
+             f"(h : ∀ x y, R x y → {' ∨ '.join(laws)}) : "
+             "∃ m : α → ℕ, ∀ x y, R x y → m y < m x")
+    # If the total is nonnegative, give all shifted counters a large
+    # value H in the first phase and H + changes[0] in the second.
+    return claim, sum(changes) < 0, (groups, shifts, labels, changes, high)
+
+
 def active_cases():
     # Each branch of a maximum chooses one old counter to bound all
     # new ones. For a minimum it chooses one new value below all old
     # ones. Add different offsets to keep the active values distinct.
     changes = (-38, -1, 0, 1, 37)
     for n, high, a, b in product(range(2, 5), (True, False), changes, changes):
-        groups = ("pqrs"[:n], "uvwz"[:n])
-        shifts = {name: 7 * i for i, name in enumerate("".join(groups))}
-        if n == 3:
-            selector = "(pc : α → ℕ)"
-            labels = ("2", "9")
-            guards = ("pc x = 2 ∧ pc y = 9", "pc x = 9 ∧ pc y = 2")
-        else:
-            selector = "(P : α → Prop)"
-            labels = ("true", "false")
-            guards = ("P x ∧ ¬P y", "¬P x ∧ P y")
-        laws = []
+        groups = (tuple("pqrs"[:n]), tuple("uvwz"[:n]))
+        shifts = {name: 7 * i for i, name in enumerate(groups[0] + groups[1])}
+        updates = []
         for i, delta in enumerate((a, b)):
             old, new = groups[i], groups[1 - i]
             options = []
@@ -432,13 +442,42 @@ def active_cases():
                     u, v = (old[k], new[j]) if high else (old[j], new[k])
                     facts.append(offset_bound(u, v, delta + shifts[u] - shifts[v]))
                 options.append("(" + " ∧ ".join(facts) + ")")
-            laws.append(f"({guards[i]} ∧ ({' ∨ '.join(options)}))")
-        claim = (f"(R : α → α → Prop) {selector} ({' '.join(shifts)} : α → ℕ) "
-                 f"(h : ∀ x y, R x y → {' ∨ '.join(laws)}) : "
-                 "∃ m : α → ℕ, ∀ x y, R x y → m y < m x")
-        # When a+b >= 0, give all shifted counters a sufficiently
-        # large value H in the first phase and H+a in the second.
-        yield claim, a + b < 0, (groups, shifts, labels, (a, b), high)
+            updates.append("(" + " ∨ ".join(options) + ")")
+        yield alternating_case(groups, shifts, high, (a, b), updates, n == 3)
+
+
+def mixed_bound(target, source, delta, shifts, high):
+    # Each member of the old group needs some new member below it.
+    # Reverse the roles for a minimum of maxima.
+    bounds = []
+    for x in source:
+        terms = []
+        for y in target:
+            u, v = (x, y) if high else (y, x)
+            terms.append(offset_bound(u, v, delta + shifts[u] - shifts[v]))
+        bounds.append("(" + " ∨ ".join(terms) + ")")
+    return "(" + " ∧ ".join(bounds) + ")"
+
+
+def mixed_cases():
+    # Each inner group has its own shift. The last family expands
+    # to 16 branches, the limit for a single strict mode rank.
+    families = [(("p", "q"), ("rs",)), (("p", "qr"), ("s",)),
+                (("p", "q", "r"), ("st",)), (("p", "qr"), ("s", "t")),
+                (("p", "q"), ("r", "stu"))]
+    changes = (-38, -1, 0, 1, 37)
+    for groups, high, a, b in product(families, (True, False), changes, changes):
+        shifts = {v: 11 * j for j, part in enumerate(groups[0] + groups[1]) for v in part}
+        updates = []
+        for i, delta in enumerate((a, b)):
+            old, new = groups[i], groups[1 - i]
+            required, choices = (new, old) if high else (old, new)
+            parts = []
+            for target in required:
+                options = [mixed_bound(target, source, delta, shifts, high) for source in choices]
+                parts.append("(" + " ∨ ".join(options) + ")")
+            updates.append(" ∧ ".join(parts))
+        yield alternating_case(groups, shifts, high, (a, b), updates, len(shifts) >= 5)
 
 
 def check_active_cycle(message, spec):
@@ -461,7 +500,8 @@ def check_active_cycle(message, spec):
             raise SystemExit(f"invalid natural assignment in {message}")
         state = dict(zip(names, map(int, digits)))
         mode = labels.index(label)
-        height = (max if high else min)(state[v] + shifts[v] for v in groups[mode])
+        outer, inner = (max, min) if high else (min, max)
+        height = outer(inner(state[v] + shifts[v] for v in part) for part in groups[mode])
         values.append((mode, height))
     for (i, x), (j, y) in zip(values, values[1:]):
         if i == j or y > x + changes[i]:
@@ -493,7 +533,7 @@ def main():
             expected_cycles[len(examples)] = bounds
         examples.append((claim, valid))
     active_cycles = {}
-    for claim, valid, spec in active_cases():
+    for claim, valid, spec in chain(active_cases(), mixed_cases()):
         if not valid:
             active_cycles[len(examples)] = spec
         examples.append((claim, valid))

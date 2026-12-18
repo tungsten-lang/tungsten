@@ -475,24 +475,50 @@ import omega_bounds
   obtain ⟨i, hi⟩ := start a
   exact all i a hi
 
--- In the other direction, each new value must fall below an old
--- one. A bound on the old values then decreases, even if the value
--- supporting the new maximum changes at every step.
+-- At every state there is at least one active group. A common bound
+-- need only cover one value from each group, even if a group itself
+-- is unbounded. For each new group pick an old one such that every
+-- old value has a smaller successor in the new group.
++ relation.terminating_of_groups (R : α → α → Prop) (A : α → β → Prop) (V : α → β → ℕ → Prop)
+    (active : ∀ x, ∃ i, A x i)
+    (bounded : ∀ x, ∃ n, ∀ i, A x i → ∃ v, V x i v ∧ v ≤ n)
+    (step : ∀ x y, R x y → ∀ j, A y j → ∃ i, A x i ∧ ∀ u, V x i u → ∃ v, V y j v ∧ v < u) :
+    relation.terminating R
+  apply relation.terminating_of_simulation R relation.descending (fun x n => ∀ i, A x i → ∃ v, V x i v ∧ v ≤ n) relation.descending_terminates bounded
+  intro x y edge n bound
+  have below : ∀ j, A y j → ∃ v, V y j v ∧ v < n
+    intro j hj
+    obtain ⟨i, hi, move⟩ := step x y edge j hj
+    obtain ⟨u, hu, cap⟩ := bound i hi
+    obtain ⟨v, hv, lt⟩ := move u hu
+    exact ⟨v, hv, by omega⟩
+  use n - 1
+  constructor
+  · intro j hj
+    obtain ⟨v, hv, lt⟩ := below j hj
+    exact ⟨v, hv, by omega⟩
+  · unfold relation.descending
+    obtain ⟨j, hj⟩ := active y
+    obtain ⟨v, hv, lt⟩ := below j hj
+    omega
+
+-- With one value per group the bound covers all active values.
 + relation.terminating_of_bounded_values (R : α → α → Prop) (A : α → ℕ → Prop)
     (active : ∀ x, ∃ i, A x i)
     (bounded : ∀ x, ∃ n, ∀ i, A x i → i ≤ n)
     (step : ∀ x y, R x y → ∀ j, A y j → ∃ i, A x i ∧ j < i) :
     relation.terminating R
-  apply relation.terminating_of_simulation R relation.descending (fun x n => ∀ i, A x i → i ≤ n) relation.descending_terminates bounded
-  intro x y edge n bound
-  obtain ⟨j, hj⟩ := active y
-  obtain ⟨i, hi, less⟩ := step x y edge j hj
-  have cap := bound i hi
-  use n - 1
-  constructor
-  · intro k hk
-    obtain ⟨m, hm, lt⟩ := step x y edge k hk
-    have limit := bound m hm
-    omega
-  · unfold relation.descending
-    omega
+  apply relation.terminating_of_groups R A (fun x i v => v = i) active
+  · intro x
+    obtain ⟨n, cap⟩ := bounded x
+    use n
+    intro i hi
+    exact ⟨i, rfl, cap i hi⟩
+  · intro x y edge j hj
+    obtain ⟨i, hi, lt⟩ := step x y edge j hj
+    use i
+    constructor
+    · exact hi
+    · intro u hu
+      rw [hu]
+      exact ⟨j, rfl, lt⟩

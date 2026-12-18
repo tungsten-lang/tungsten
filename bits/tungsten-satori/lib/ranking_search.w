@@ -178,6 +178,7 @@
     if populated
       names.push("relation.terminating_of_simulation")
       names.push("relation.terminating_of_bounded_values")
+      names.push("relation.terminating_of_groups")
     if family
       names.push("relation.terminating_of_indexed_phases")
       names.push("relation.terminating_of_components")
@@ -340,6 +341,13 @@
   -> loop_value(t, model)
     part = offset(t)
     v = part[0]
+    if extremum?(v)
+      a = loop_value(v.a.b, model)
+      b = loop_value(v.b, model)
+      if a == nil || b == nil
+        return nil
+      left = is_const?(v.a.a, "max") ? a >= b : a <= b
+      return zadd(left ? a : b, part[1])
     if conditional?(v)
       flag = loop_flag(v.a.a.b, model)
       if flag == nil
@@ -536,9 +544,10 @@
     [nil, OmegaReduction.new(@k, cases.left).reduce_fact(th)]
 
   # Keep the proof of each split so replay discharges the very same
-  # branch assumptions. Seven forks allow at most eight leaves.
+  # branch assumptions. The extended budget needs a mode selector
+  # in every branch, so stop early when the first leaf lacks guards.
   -> fork(disj, todo, facts, guards, known)
-    if @forks >= 7
+    if @forks >= 15 || (@forks >= 7 && !@guards.empty?() && @guards[0].empty?())
       return nil
     @forks += 1
     a = split(todo + [@k.assume(disj.concl.a.b)], facts.dup, guards.dup, known)
@@ -923,7 +932,7 @@
               check_reset_cycles(branches, modes)
             if options != nil
               stage = mode_extrema(branches, modes, options, partial)
-          if stage == nil
+          if stage == nil && branches.size <= 8
             stage = affine_stage(branches, partial, modes)
           if stage != nil
             return stage
@@ -1116,53 +1125,36 @@
     points.each -> (point) point[1] -= low
     report_mode_cycle(modes, points, [])
 
-  # A reset can leave different counters at different heights. Try
-  # simple cycles in the at-most-eight-edge graph, once per rotation
-  # by starting at the lowest mode index on the cycle.
-  -> check_reset_cycles(branches, modes)
-    outgoing = modes.labels.map(-> (label) [])
-    branches.each -> (b)
-      outgoing[modes.pairs[b][0][0]].push(b)
-    i = 0
-    while i < outgoing.size
-      reset_walk(modes, outgoing, i, i, 1 << i, [])
-      i += 1
-
-  -> reset_walk(modes, outgoing, start, v, seen, path)
-    outgoing[v].each -> (b)
-      dst = modes.pairs[b][1][0]
-      if dst == start
-        reset_model(modes, path + [b])
-      elsif dst > start && (seen & (1 << dst)) == 0
-        reset_walk(modes, outgoing, start, dst, seen | (1 << dst), path + [b])
-
-  # One variable for each (counter, position). The last successor
-  # refers to position zero, so a solution closes the entire walk.
-  -> reset_vertex(t, selector, vars, i, size)
+  # Number counters once for the whole graph, including those that
+  # only occur on an alternative edge. Their zero defaults must also
+  # appear in the reported assignment. The low bit marks a successor.
+  -> reset_vertex(t, selector, vars)
     if t.tag != :app || t.a.tag != :var || tm_eq(t.a, selector)
       return nil
-    if tm_eq(t.b, @y)
-      i = (i + 1) % size
-    elsif !tm_eq(t.b, @x)
+    post = tm_eq(t.b, @y)
+    if !post && !tm_eq(t.b, @x)
       return nil
     j = 0
     while j < vars.size && !tm_eq(vars[j], t.a)
       j += 1
     if j == vars.size
       vars.push(t.a)
-    j * size + i
+    2 * j + (post ? 1 : 0)
 
-  -> reset_model(modes, cycle)
+  # Extract bounds once. Start each simple cycle at its lowest mode
+  # index to avoid revisiting the same cycle under rotation.
+  -> check_reset_cycles(branches, modes)
     vars = []
-    bounds = []
-    n = cycle.size
-    cycle.each_with_index -> (b, i)
+    outgoing = modes.labels.map(-> (label) [])
+    branches.each -> (b)
+      pair = modes.pairs[b]
+      bounds = []
       @leaves[b].each -> (th)
         t = th.concl
         lhs = offset(t.a.b)
         rhs = offset(t.b)
-        u = reset_vertex(lhs[0], modes.selector.a, vars, i, n)
-        v = reset_vertex(rhs[0], modes.selector.a, vars, i, n)
+        u = reset_vertex(lhs[0], modes.selector.a, vars)
+        v = reset_vertex(rhs[0], modes.selector.a, vars)
         if vars.size > 24
           return
         if u == nil || v == nil
@@ -1172,12 +1164,37 @@
         bounds.push([u, v, delta])
         if op == OP_EQ
           bounds.push([v, u, -delta])
+      outgoing[pair[0][0]].push([pair[0][0], pair[1][0], bounds])
+    i = 0
+    while i < outgoing.size
+      reset_walk(modes, vars, outgoing, i, i, 1 << i, [])
+      i += 1
+
+  -> reset_walk(modes, vars, outgoing, start, v, seen, path)
+    outgoing[v].each -> (edge)
+      dst = edge[1]
+      if dst == start
+        reset_model(modes, vars, path + [edge])
+      elsif dst > start && (seen & (1 << dst)) == 0
+        reset_walk(modes, vars, outgoing, start, dst, seen | (1 << dst), path + [edge])
+
+  # One variable for each (counter, position). The last successor
+  # refers to position zero, so a solution closes the entire walk.
+  -> reset_position(v, i, n)
+    (v >> 1) * n + (i + (v & 1)) % n
+
+  -> reset_model(modes, vars, cycle)
+    n = cycle.size
+    bounds = []
+    cycle.each_with_index -> (edge, i)
+      edge[2].each -> (e)
+        bounds.push([reset_position(e[0], i, n), reset_position(e[1], i, n), e[2]])
     values = loop_heights(vars.size * n, bounds)
     if values == nil
       return
     points = []
-    cycle.each_with_index -> (b, i)
-      point = [modes.labels[modes.pairs[b][0][0]]]
+    cycle.each_with_index -> (edge, i)
+      point = [modes.labels[edge[0]]]
       vars.each_with_index -> (v, j) point.push(values[j * n + i])
       if vars.empty?()
         point.push(0)
@@ -1623,6 +1640,20 @@
           stage = replay_extremum(graphs[high], shifts, high, modes, groups, terms)
           if stage != nil
             return stage
+    # Each mode can need a different nesting of min and max. Start
+    # with its full set, and follow bounds only across incident edges.
+    roots = groups.map -> (group)
+      mask = 0
+      group.each -> (i) mask = mask | (1 << i)
+      mask
+    [true, false].each -> (high)
+      graph = graphs[!high]
+      grouped = group_graph(graph, roots, modes, high)
+      if grouped != nil
+        required.each -> (drop)
+          stage = shifted_groups(graph, grouped, drop, high, modes, terms)
+          if stage != nil
+            return stage
     nil
 
   # An edge records new[j] ≤ old[i] + delta. For a maximum every
@@ -1740,7 +1771,7 @@
         links = counter_links(graphs[true])
       sets = closed_sets(branches, links[0], links[1], drop)
       if sets != nil
-        stage = replay_groups(graphs[false], sets, 1, i64[1 << @single.size], true)
+        stage = replay_groups(graphs[false], sets, 1, i64[sets.size], true)
         if stage != nil
           return stage
       elsif drop == -1
@@ -1870,6 +1901,32 @@
     target = @prover.mk_cmp_tm(strict ? "<" : "≤", ty_nat, lhs, rhs)
     replay(target, [given] + path, coeffs)
 
+  # Fold only the pieces active in each mode. Keep the proof path
+  # from each piece to its own mode's extremum for edge replay.
+  -> outer_extrema(groups, parts, high, modes)
+    ranks = []
+    sides = []
+    paths = Array.new(parts.size)
+    groups.each -> (group)
+      if group.empty?()
+        return nil
+      folded = extremum_paths(group, parts, high)
+      if folded == nil
+        return nil
+      ranks.push(folded[0])
+      sides.push(high ? folded[0] : tm_subst(folded[0], {@x.vkey => @y}))
+      group.each -> (i) paths[i] = folded[1][i]
+    term = modes == nil ? ranks[0] : conditional_term(modes.tests, ranks)
+    [term, sides, paths]
+
+  -> guarded_bound(term, modes, b, strict, joined)
+    if modes == nil
+      return joined
+    rewrite = mode_conversion(term, modes, b, strict)
+    if rewrite == nil || !tm_eq(rewrite.concl.b, joined.concl)
+      return nil
+    @k.eq_mp(@k.sym(rewrite), joined)
+
   -> replay_extremum(graph, shifts, high, modes = nil, groups = nil, terms = nil)
     n = shifts.size
     if modes == nil
@@ -1895,19 +1952,12 @@
       groups = [live]
     else
       groups = groups.map(-> (group) group.select(-> (i) shifts[i] >= 0))
-    ranks = []
-    sides = []
-    paths = Array.new(n)
-    groups.each -> (group)
-      if group.empty?()
-        return nil
-      folded = extremum_paths(group, parts, high)
-      if folded == nil
-        return nil
-      ranks.push(folded[0])
-      sides.push(high ? folded[0] : tm_subst(folded[0], {@x.vkey => @y}))
-      group.each -> (i) paths[i] = folded[1][i]
-    term = modes == nil ? ranks[0] : conditional_term(modes.tests, ranks)
+    outer = outer_extrema(groups, parts, high, modes)
+    if outer == nil
+      return nil
+    term = outer[0]
+    sides = outer[1]
+    paths = outer[2]
     proofs = Array.new(@leaves.size)
     graph.each -> (b, row)
       pair = modes == nil ? nil : modes.pairs[b]
@@ -1930,12 +1980,9 @@
         joined = join_bounds(joined, th, high, strict)
         if joined == nil
           return nil
-      if modes != nil
-        rewrite = mode_conversion(term, modes, b, strict)
-        if rewrite == nil || !tm_eq(rewrite.concl.b, joined.concl)
-          return nil
-        joined = @k.eq_mp(@k.sym(rewrite), joined)
-      proofs[b] = joined
+      proofs[b] = guarded_bound(term, modes, b, strict, joined)
+      if proofs[b] == nil
+        return nil
     [term, proofs]
 
   # For each new counter store the bit masks of old counters that
@@ -2004,24 +2051,30 @@
   -> group_edges(row, s)
     row.map -> (edges)
       best = nil
-      edges.each -> (e)
-        if (s & (1 << e[0])) != 0 && (best == nil || e[1] < best[1])
-          best = e
+      if edges != nil
+        edges.each -> (e)
+          if (s & (1 << e[0])) != 0 && (best == nil || e[1] < best[1])
+            best = e
       best
 
   # For a fixed offset d, take all old counters with a bound at
   # least that tight. Their minimum is the strongest right side.
-  # This gives at most six choices per branch and set. Explore just
-  # the sets reachable by following such bounds backwards.
-  -> group_graph(graph)
-    full = (1 << @single.size) - 1
-    sets = [full]
-    index = {full => 0}
+  # The mode masks are disjoint. Each reachable subset belongs to
+  # just one mode, so a branch imposes no constraint on other modes.
+  -> group_graph(graph, roots = nil, modes = nil, high = true)
+    if roots == nil
+      roots = [(1 << @single.size) - 1]
+    sets = roots.dup
+    index = {}
+    roots.each_with_index -> (mask, i) index[mask] = i
     grouped = {}
     graph.each -> (b, row) grouped[b] = []
     j = 0
     while j < sets.size
       graph.each -> (b, row)
+        if modes != nil && (sets[j] & roots[modes.pairs[b][high ? 1 : 0][0]]) == 0
+          grouped[b].push(nil)
+          next
         cuts = {}
         i = 0
         group_edges(row, sets[j]).each -> (e)
@@ -2033,14 +2086,18 @@
         cuts.keys.sort.each -> (delta)
           mask = mask | cuts[delta]
           if !index.has_key?(mask)
+            # Match the search budget of the six-counter case even
+            # with 24 vertices spread across several modes.
+            if sets.size >= 63
+              return nil
             index[mask] = sets.size
             sets.push(mask)
           choices.push([index[mask], delta])
         grouped[b].push(choices)
       j += 1
-    [sets, grouped]
+    [sets, grouped, roots]
 
-  -> shifted_groups(graph, grouped, drop, high)
+  -> shifted_groups(graph, grouped, drop, high, modes = nil, terms = nil)
     sets = grouped[0]
     factor = sets.size
     shifts = potentials(grouped[1], drop, factor)
@@ -2052,24 +2109,28 @@
       if shifts[i] > top
         top = shifts[i]
       i += 1
-    offsets = i64[1 << @single.size]
+    offsets = i64[factor]
     active = []
     i = 0
     while i < factor
       if shifts[i] >= 0
-        active.push(sets[i])
-        offsets[sets[i]] = high ? top - shifts[i] : shifts[i]
+        active.push(i)
+        offsets[i] = high ? top - shifts[i] : shifts[i]
       i += 1
     # The smaller set dominates only if its offset also improves
     # the outer maximum (or dually, the outer minimum).
     keep = active.select -> (s)
-      !active.any?(-> (t) s != t && (s & t) == t && (high ? offsets[t] >= offsets[s] : offsets[t] <= offsets[s]))
-    replay_groups(graph, keep, factor, offsets, high)
+      !active.any? -> (t)
+        s != t && (sets[s] & sets[t]) == sets[t] && (high ? offsets[t] >= offsets[s] : offsets[t] <= offsets[s])
+    masks = keep.map(-> (i) sets[i])
+    # Indices in keep are ascending, so compact the offsets in place.
+    keep.each_with_index -> (i, j) offsets[j] = offsets[i]
+    replay_groups(graph, masks, factor, offsets, high, modes, terms, grouped[2])
 
-  -> supporting_sets(sets, members, edges, factor, offsets, high, strict)
+  -> supporting_sets(sets, candidates, members, edges, factor, offsets, high, strict)
     parents = []
     sets.each -> (s)
-      parent = sets.find -> (t)
+      parent = candidates.find -> (t)
         change = high ? offsets[t] - offsets[s] : offsets[s] - offsets[t]
         allowance = change - (strict ? 1 : 0)
         members[t].all? -> (i)
@@ -2083,42 +2144,59 @@
   # Bound each new minimum by every member of one old set, then
   # lift to the old maximum. The dual bounds each old maximum from
   # below by a new maximum and lifts to the new minimum.
-  -> replay_groups(graph, sets, factor, offsets, high)
-    size = 1 << @single.size
+  -> replay_groups(graph, masks, factor, offsets, high, modes = nil, terms = nil, roots = nil)
+    if terms == nil
+      terms = @single
+      roots = [(1 << terms.size) - 1]
+    # Use dense indices for the reachable masks. A table indexed
+    # by every possible subset would require up to 2^24 entries.
+    size = masks.size
+    groups = roots.map -> (root)
+      ids = []
+      masks.each_with_index -> (mask, i)
+        if (root & mask) != 0
+          ids.push(i)
+      ids
+    if groups.any?(-> (group) group.empty?())
+      return nil
     members = Array.new(size)
     inner = Array.new(size)
     paths = Array.new(size)
     parts = Array.new(size)
-    scaled = @single.map(-> (counter) scale(counter, factor))
-    sets.each -> (s)
+    scaled = terms.map(-> (counter) scale(counter, factor))
+    masks.each_with_index -> (mask, s)
       ids = []
       i = 0
-      while i < @single.size
-        if (s & (1 << i)) != 0
+      while i < terms.size
+        if (mask & (1 << i)) != 0
           ids.push(i)
         i += 1
       parts[s] = scaled
       if offsets[s] > 0
         shift = mk_nat(offsets[s])
-        parts[s] = scaled.map(-> (p) binary("+", p, shift))
+        parts[s] = scaled.dup
+        ids.each -> (id) parts[s][id] = binary("+", scaled[id], shift)
       folded = extremum_paths(ids, parts[s], !high)
       if folded == nil
         return nil
       members[s] = ids
       inner[s] = folded[0]
       paths[s] = folded[1]
-    outer = extremum_paths(sets, inner, high)
+    outer = outer_extrema(groups, inner, high, modes)
     if outer == nil
       return nil
-    side = high ? outer[0] : tm_subst(outer[0], {@x.vkey => @y})
     proofs = Array.new(@leaves.size)
     edges = Array.new(size)
     graph.each -> (b, row)
-      sets.each -> (s) edges[s] = group_edges(row, s)
-      parents = supporting_sets(sets, members, edges, factor, offsets, high, true)
+      pair = modes == nil ? nil : modes.pairs[b]
+      sets = groups[pair == nil ? 0 : pair[high ? 1 : 0][0]]
+      other = pair == nil ? 0 : pair[high ? 0 : 1][0]
+      side = outer[1][other]
+      sets.each -> (s) edges[s] = group_edges(row, masks[s])
+      parents = supporting_sets(sets, groups[other], members, edges, factor, offsets, high, true)
       strict = parents != nil
       if !strict
-        parents = supporting_sets(sets, members, edges, factor, offsets, high, false)
+        parents = supporting_sets(sets, groups[other], members, edges, factor, offsets, high, false)
         if parents == nil
           return nil
       joined = nil
@@ -2136,13 +2214,15 @@
           group = join_bounds(group, bound, !high, strict)
           if group == nil
             return nil
-        path = outer[1][t]
+        path = outer[2][t]
         target = @prover.mk_cmp_tm(strict ? "<" : "≤", ty_nat, high ? piece : side, high ? side : piece)
         lifted = replay(target, [group] + path, Array.new(1 + path.size, Q_ONE))
         joined = join_bounds(joined, lifted, high, strict)
         if joined == nil
           return nil
-      proofs[b] = joined
+      proofs[b] = guarded_bound(outer[0], modes, b, strict, joined)
+      if proofs[b] == nil
+        return nil
     [outer[0], proofs]
 
   # A gap such as N - p x needs the arithmetic checker to account for
@@ -2169,12 +2249,18 @@
     fallback
 
   -> search
-    translations
     branches = []
     i = 0
     while i < @leaves.size
       branches.push(i)
       i += 1
+    # Conjunctions of alternatives can expand into many branches.
+    # Above eight, try only a single strict mode rank. Do not grow
+    # the affine programs or enumerate lexicographic subsets.
+    if @leaves.size > 8
+      stage = mode_stage(branches, false)
+      return stage == nil ? nil : finish([stage])
+    translations
     levels = []
     while !branches.empty?()
       # For fully bounded translations, any lexicographic tuple can

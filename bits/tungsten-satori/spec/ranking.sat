@@ -729,3 +729,44 @@ axiom pace : ∀ x y z, paced x y → paced y z → z < x
       (P x ∧ ¬P z ∧ q z < p x ∧ r z ≤ p x) ∨
       (¬P x ∧ P z ∧ p z ≤ q x) ∨ (¬P x ∧ P z ∧ p z < r x)) :
     ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
+-- The outer and inner extrema can change when the mode changes.
++ rank_mode_max_min (R : α → α → Prop) (P : α → Prop) (p q r s : α → ℕ)
+    (h : ∀ x y, R x y →
+      (P x ∧ ¬P y ∧ (r y ≤ p x + 7 ∨ r y ≤ q x + 7 ∨ s y ≤ p x + 7 ∨ s y ≤ q x + 7)) ∨
+      (¬P x ∧ P y ∧ p y + 8 ≤ r x ∧ p y + 8 ≤ s x ∧ q y + 8 ≤ r x ∧ q y + 8 ≤ s x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_mixed_nested (R : α → α → Prop) (P : α → Prop) (p q r s : α → ℕ)
+    (h : ∀ x y, R x y → if P x then
+      ¬P y ∧ (s y ≤ p x + 37 ∨ (s y ≤ q x ∧ s y ≤ r x))
+      else P y ∧ p y + 38 ≤ s x ∧ (q y < s x ∨ r y < s x)) :
+    relation.terminating R := by auto
++ rank_mixed_dual (R : α → α → Prop) (pc p q r s : α → ℕ) (a : α)
+    (h : ∀ x y, R x y →
+      (pc x = 11 ∧ pc y = 7 ∧ s y ≤ p x ∧ (s y ≤ q x + 37 ∨ s y ≤ r x + 37)) ∨
+      (pc x = 7 ∧ pc y = 11 ∧ (p y < s x ∨ (q y + 38 ≤ s x ∧ r y + 38 ≤ s x)))) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ rank_mixed_median (R : α → α → Prop) (P : α → Prop) (p q r s : α → ℕ)
+    (h : ∀ x y, R x y →
+      (P x ∧ ¬P y ∧ ((s y ≤ p x ∧ s y ≤ q x) ∨ (s y ≤ p x ∧ s y ≤ r x) ∨ (s y ≤ q x ∧ s y ≤ r x))) ∨
+      (¬P x ∧ P y ∧ ((p y < s x ∧ q y < s x) ∨ (p y < s x ∧ r y < s x) ∨ (q y < s x ∧ r y < s x)))) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_mixed_lex (R : α → α → Prop) (P : α → Prop) (p q r s t : α → ℕ)
+    (h : ∀ x y, R x y →
+      (P x ∧ ¬P y ∧ (r y ≤ p x ∨ r y ≤ q x ∨ s y ≤ p x ∨ s y ≤ q x)) ∨
+      (¬P x ∧ P y ∧ p y < r x ∧ p y < s x ∧ q y < r x ∧ q y < s x) ∨
+      (P x ∧ P y ∧ p y ≤ p x ∧ q y ≤ q x ∧ t y < t x)) :
+    ∃ m : α → ℕ × ℕ, ∀ x y, R x y →
+      relation.lex relation.descending relation.descending (m x) (m y) := by auto
++ rank_mixed_three (R : α → α → Prop) (pc p q r s t : α → ℕ)
+    (h : ∀ x y, R x y →
+      (pc x = 3 ∧ 1 = pc y ∧ (r y ≤ p x ∨ r y ≤ q x ∨ s y ≤ p x ∨ s y ≤ q x)) ∨
+      (pc x = 1 ∧ pc y = 5 ∧ t y ≤ r x ∧ t y ≤ s x) ∨
+      (pc x = 5 ∧ pc y = 3 ∧ p y < t x ∧ q y < t x)) :
+    relation.terminating R := by auto
+
++ rank_groups (R : α → α → Prop) (A : α → β → Prop) (V : α → β → ℕ → Prop)
+    (active : ∀ x, ∃ i, A x i)
+    (bounded : ∀ x, ∃ n, ∀ i, A x i → ∃ v, V x i v ∧ v ≤ n)
+    (step : ∀ x y, R x y → ∀ j, A y j → ∃ i, A x i ∧ ∀ u, V x i u → ∃ v, V y j v ∧ v < u) :
+    relation.terminating R := by auto

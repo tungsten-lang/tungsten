@@ -468,7 +468,9 @@ The same proof works with a single conditional update
 `if P x then ¬P y ∧ q y ≤ p x else P y ∧ p y < q x`. A flag equation
 such as `P y ↔ ¬P x` lets `auto` resolve tests at both endpoints,
 including tests inside counter expressions. Repeated tests share a
-decision within a branch. Search considers at most eight branches.
+decision within a branch. General search considers up to eight
+branches. With a mode selector at both endpoints, a single strict
+rank can cover up to 16 branches.
 
 Natural labels such as `pc x = 2 ∧ pc y = 7` work too. For simple
 transfers the solver assigns an offset to each of up to eight modes.
@@ -495,12 +497,36 @@ distinct pairs of modes and counters. If a loop can repeat, the
 diagnostic can show individual counter values at each step. Satori
 checks the full transition law before reporting the loop.
 
+The choice of maximum or minimum can itself change. In
+[`rank_mode_max_min`](spec/ranking.sat), the smaller of the new counters
+`r` and `s` can exceed the old maximum of `p` and `q` by up to 7.
+On the return step, both new counters must fall at least 8 below
+both old ones. One rank is
+
+```satori
+if P x then 2 * max (p x) (q x) + 15 else 2 * min (r x) (s x)
+```
+
+After doubling, the active value rises by at most 14 on the first
+step and falls by at least 16 on the second. The offset of 15 makes
+the rank drop on each step.
+The search also handles a median in one mode and a single counter
+in another. It follows bounds between groups in adjacent modes
+and considers at most 63 distinct groups per search direction.
+
 The prelude also supports an abstract set of possible values `A x`.
 With `relation.terminating_of_simulation`, every state needs a
 starting value, and each old value must lead to a new one along a
 terminating relation. For `relation.terminating_of_bounded_values`,
 the values are naturals. Each set must be nonempty and bounded
 above, and each new value must lie below some old value.
+
+`relation.terminating_of_groups` allows each active group to have
+many possible natural values. Each state needs at least one active
+group and a common bound covering one value from each active group.
+For every new group, choose an old group whose every value has a
+smaller successor in the new group. The bound can then decrease
+even when the groups themselves are infinite.
 
 Suppose a loop alternates between labels 0 and 1, then hands off to
 a second loop on labels 2 and 3. If there is no way back, the handoff

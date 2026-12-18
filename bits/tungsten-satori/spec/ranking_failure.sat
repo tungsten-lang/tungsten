@@ -346,3 +346,29 @@ import ranking
     (cap : ∀ x, ∃ n, ∀ i, A x i → i ≤ n)
     (h : ∀ x y, R x y → ∀ j, A y j → ∃ i, A x i ∧ j < i) :
     relation.terminating R := by auto
+
+-- The outer and inner extrema can change when the mode changes.
++ rank_mixed_tie (R : α → α → Prop) (P : α → Prop) (p q r s : α → ℕ)
+    (h : ∀ x y, R x y →
+      (P x ∧ ¬P y ∧ (r y ≤ p x + 7 ∨ r y ≤ q x + 7 ∨ s y ≤ p x + 7 ∨ s y ≤ q x + 7)) ∨
+      (¬P x ∧ P y ∧ p y + 8 ≤ r x ∧ p y + 8 ≤ s x ∧ q y + 8 ≤ r x ∧ q y + 7 ≤ s x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_mixed_missing (R : α → α → Prop) (P : α → Prop) (p q r s : α → ℕ)
+    (h : ∀ x y, R x y →
+      (P x ∧ ¬P y ∧ ((s y ≤ p x ∧ s y ≤ q x) ∨ (s y ≤ p x ∧ s y ≤ r x) ∨ (s y ≤ q x ∧ s y ≤ r x))) ∨
+      (¬P x ∧ P y ∧ ((p y < s x ∧ q y < s x) ∨ r y < s x))) :
+    relation.terminating R := by auto
++ rank_groups_empty (R : α → α → Prop) (A : α → β → Prop) (V : α → β → ℕ → Prop)
+    (bounded : ∀ x, ∃ n, ∀ i, A x i → ∃ v, V x i v ∧ v ≤ n)
+    (step : ∀ x y, R x y → ∀ j, A y j → ∃ i, A x i ∧ ∀ u, V x i u → ∃ v, V y j v ∧ v < u) :
+    relation.terminating R := by auto
++ rank_groups_unbounded (R : α → α → Prop) (A : α → β → Prop) (V : α → β → ℕ → Prop)
+    (active : ∀ x, ∃ i, A x i)
+    (bounded : ∀ x i, A x i → ∃ v, V x i v)
+    (step : ∀ x y, R x y → ∀ j, A y j → ∃ i, A x i ∧ ∀ u, V x i u → ∃ v, V y j v ∧ v < u) :
+    relation.terminating R := by auto
++ rank_mixed_extrema_tie (R : α → α → Prop) (P : α → Prop) (p q r s : α → ℕ)
+    (h : ∀ x y, R x y →
+      (P x ∧ ¬P y ∧ min (r y) (s y) ≤ max (p x) (q x)) ∨
+      (¬P x ∧ P y ∧ max (p y) (q y) ≤ min (r x) (s x))) :
+    relation.terminating R := by auto

@@ -184,6 +184,56 @@ def switching_counters():
                    "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"), valid
 
 
+def overlapping_groups():
+    # Every old pair intersects every group of new counters. For
+    # three counters the maximum of the pair minima is the median.
+    for n in range(3, 6):
+        pairs = [(i, (i + 1) % n) for i in range(n)]
+        for order in permutations(range(n)):
+            groups = [tuple(j for j in range(n) if j != omit) for omit in order]
+            yield n, pairs, groups
+    # Eight branches, each picking one counter from each of three pairs.
+    pairs = [(2 * (i % 3), 2 * (i % 3) + 1) for i in range(8)]
+    groups = [(a, b + 2, c + 4) for a, b, c in product(range(2), repeat=3)]
+    yield 6, pairs, groups
+
+
+def nested_rankings():
+    for k, (n, pairs, groups) in enumerate(overlapping_groups()):
+        names = "pqrstu"[:n]
+        # A complete branch puts its group below its old pair minimum.
+        # Every new pair minimum is therefore below that same value.
+        assert all(set(pair) & set(group) for pair in pairs for group in groups)
+        steps = [list(product(pair, group)) for pair, group in zip(pairs, groups)]
+        for valid in (True, False):
+            if not valid:
+                # Remove one comparison. Find three successive branches
+                # with no chain of bounds across all three. Repeating the
+                # word is possible by assigning each counter the length
+                # of its longest outgoing chain (at most four).
+                b = k % len(steps)
+                cuts = []
+                for a, c in product(range(len(steps)), repeat=2):
+                    links = [(i, j) for i, j in steps[b] if i in groups[a] and j in pairs[c]]
+                    if len(links) == 1:
+                        cuts.append((a, links[0], c))
+                a, edge, c = cuts[k % len(cuts)]
+                steps[b].remove(edge)
+                loop = (steps[a], steps[b], steps[c])
+                values = [[0] * n for _ in loop]
+                for _ in range(4):
+                    for t, step in enumerate(loop):
+                        for i, j in step:
+                            values[t][i] = max(values[t][i], 1 + values[(t + 1) % 3][j])
+                assert all(values[t][i] > values[(t + 1) % 3][j]
+                           for t, step in enumerate(loop) for i, j in step)
+            branches = ["(" + " ∧ ".join(f"{names[j]} y < {names[i]} x" for i, j in step) + ")"
+                        for step in steps]
+            yield (f"(R : α → α → Prop) ({' '.join(names)} : α → ℕ) "
+                   f"(h : ∀ x y, R x y → {' ∨ '.join(branches)}) : "
+                   "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"), valid
+
+
 def main():
     if len(sys.argv) != 2:
         raise SystemExit("usage: auto_ranking.py SATORI_BINARY")
@@ -191,6 +241,7 @@ def main():
     examples.extend(variable_exchanges())
     examples.extend(bounded_exchanges())
     examples.extend(switching_counters())
+    examples.extend(nested_rankings())
     source = "import ranking\n" + "".join(f"+ row{i} {claim} := by auto\n"
                                          for i, (claim, _) in enumerate(examples))
     with tempfile.TemporaryDirectory() as folder:

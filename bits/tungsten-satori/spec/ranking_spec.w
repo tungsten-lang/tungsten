@@ -33,13 +33,21 @@ arith = ["relation.terminates_of_rank", "relation.no_descent", "relation.descend
          "rank_nested_transfer", "rank_batch_hint", "rank_via_gap",
          "rank_peak", "rank_floor", "rank_shifted_peak", "rank_shifted_floor",
          "rank_skip_scratch", "rank_tight_cross", "rank_projected_max",
-         "rank_peak_reset", "rank_floor_reset", "rank_peak_suffix"]
-["prelude/dependent_choice", "prelude/ranking", "spec/ranking"].each -> (source)
+         "rank_peak_reset", "rank_floor_reset", "rank_peak_suffix",
+         "rank_median", "rank_mixed", "rank_dual", "rank_compact", "rank_nested_max", "rank_nested_min",
+         "rank_endpoint_max", "rank_endpoint_min", "rank_median_reset", "rank_mixed_suffix",
+         "rank_endpoint_swap", "rank_endpoint_floor", "rank_mixed_offsets",
+         "rank_alternatives", "rank_alternatives_reset",
+         "le_min_iff.nat", "max_le_iff.nat", "lt_min_iff.nat", "max_lt_iff.nat",
+         "min_lt_iff.nat", "min_le_iff.nat", "lt_max_iff.nat", "le_max_iff.nat"]
+["prelude/omega_bounds", "prelude/dependent_choice", "prelude/ranking", "spec/ranking"].each -> (source)
   proof_source_blocks(root + source + ".sat").each -> (block)
     line = block[1][0]
     if !line.starts_with?("+ ") && !line.starts_with?("@\[")
       next
     name = block[0]
+    if source == "prelude/omega_bounds" && !arith.include?(name)
+      next
     th = s.theorems[name]
     if th == nil || !th.hyps.empty?() || !th.concl.cl
       raise "missing or open termination proof " + name
@@ -70,6 +78,6 @@ bad.each -> (cmd)
     msg = e.to_s
   if s.theorems[cmd.name] != nil || !msg.include?("auto failed")
     raise "wrong result for " + cmd.name + " " + msg
-if controls.size != 35
+if controls.size != 40
   raise "missing negative controls for ranking functions"
 << "Dependent choice, infinite paths and ranking functions passed"

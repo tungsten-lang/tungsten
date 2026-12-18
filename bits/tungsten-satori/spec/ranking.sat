@@ -258,3 +258,84 @@ axiom other_positive : 0 < other_amount
     (step : ∀ x y, R x y → r y < r x ∨
       (r y ≤ r x ∧ ((p y < p x ∧ q y < p x) ∨ (p y < q x ∧ q y < q x)))) :
     ∃ m : α → ℕ × ℕ, ∀ x y, R x y → relation.lex relation.descending relation.descending (m x) (m y) := by auto
+
+-- Two of three counters fall below both their old values. The third
+-- may reset. The maximum of the three pairwise minima is the median.
++ rank_median (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y →
+      (p y < p x ∧ p y < q x ∧ q y < p x ∧ q y < q x) ∨
+      (p y < p x ∧ p y < r x ∧ r y < p x ∧ r y < r x) ∨
+      (q y < q x ∧ q y < r x ∧ r y < q x ∧ r y < r x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_mixed (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y < p x) ∨
+      (p y < q x ∧ p y < r x ∧ r y < p x)) :
+    relation.terminating R := by auto
++ rank_dual (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ p y < q x) ∨
+      (q y < p x ∧ r y < p x ∧ p y < r x)) :
+    relation.terminating R := by auto
+
++ rank_compact (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y →
+      max (p y) (q y) < min (p x) (q x) ∨
+      max (p y) (r y) < min (p x) (r x) ∨
+      max (q y) (r y) < min (q x) (r x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_nested_max (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → max (max (p y) (q y)) (r y) < p x ∨
+      max (p y) (max (q y) (r y)) < q x ∨ max (q y) (max (r y) (p y)) < r x) :
+    relation.terminating R := by auto
++ rank_nested_min (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → p y < min (min (p x) (q x)) (r x) ∨
+      q y < min (p x) (min (q x) (r x)) ∨ r y < min (q x) (min (r x) (p x))) :
+    relation.terminating R := by auto
+
++ rank_endpoint_max (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → p y < max (p x) (q x) ∧ q y < max (p x) (q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_endpoint_min (R : α → α → Prop) (p q : α → ℕ) (a : α)
+    (step : ∀ x y, R x y → min (p y) (q y) < p x ∧ min (p y) (q y) < q x) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ rank_median_reset (R : α → α → Prop) (p q r s : α → ℕ)
+    (step : ∀ x y, R x y →
+      max (p y) (q y) < min (p x) (q x) ∨
+      max (p y) (r y) < min (p x) (r x) ∨
+      max (q y) (r y) < min (q x) (r x) ∨
+      (max (q y) (r y) ≤ min (p x) (r x) ∧ s y < s x)) :
+    ∃ m : α → ℕ × ℕ, ∀ x y, R x y → relation.lex relation.descending relation.descending (m x) (m y) := by auto
++ rank_mixed_suffix (R : α → α → Prop) (p q r s : α → ℕ)
+    (step : ∀ x y, R x y → s y < s x ∨ (s y = s x ∧
+      ((p y < p x ∧ q y < p x) ∨ (p y < q x ∧ p y < r x ∧ r y < p x)))) :
+    relation.terminating R := by auto
++ rank_endpoint_swap (R : α → α → Prop) (p q s : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y < p x) ∨ (p y < q x ∧ q y < q x) ∨
+      (p y ≤ max (p x) (q x) ∧ q y ≤ max (p x) (q x) ∧ s y < s x)) :
+    relation.terminating R := by auto
++ rank_endpoint_floor (R : α → α → Prop) (p q s : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ p y < q x) ∨ (q y < p x ∧ q y < q x) ∨
+      (min (p y) (q y) ≤ p x ∧ min (p y) (q y) ≤ q x ∧ s y < s x)) :
+    relation.terminating R := by auto
++ rank_mixed_offsets (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → (p y + 2 ≤ p x ∧ p x = q y + 1) ∨
+      (q x = p y + 1 ∧ p y + 3 = r x ∧ r y < p x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
+-- Expanding the first comparison would exceed the branch budget. The
+-- exact hypotheses in both examples suffice without arithmetic.
++ rank_keep_max (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → max (p y) (max (q y) (r y)) < max (p x) (max (q x) (r x))) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_exact_peak (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → max (p y) (q y) < max (p x) (q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
++ rank_alternatives (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y →
+      p y < max (p x) (q x) ∧ p y < max (p x) (r x) ∧ min (q y) (r y) < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_alternatives_reset (R : α → α → Prop) (p q r s : α → ℕ)
+    (step : ∀ x y, R x y →
+      (p y < p x ∧ q y < p x) ∨ (p y < q x ∧ p y < r x ∧ r y < p x) ∨
+      (p y ≤ max (p x) (q x) ∧ p y ≤ r x ∧ min (q y) (r y) ≤ p x ∧ s y < s x)) :
+    relation.terminating R := by auto

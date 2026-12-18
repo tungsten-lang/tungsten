@@ -104,6 +104,16 @@
         @prover.auto_add_fact(facts, @k.mp(@k.spec(@y, @k.spec(@x, th)), @k.assume(@edge)))
     if !facts.all?(-> (th) @prover.auto_small_term?(th.concl, nodes))
       return nil
+    # A literal min/max may itself be the exact ranking hypothesis.
+    # Preserve its proof before introducing arithmetic or case splits.
+    @expandable = false
+    proof = attempt(facts.dup, context, false)
+    if proof == nil && @expandable
+      return attempt(facts, context, true)
+    proof
+
+  -> attempt(facts, context, expand)
+    @expand = expand
     @single = []
     @gaps = []
     @leaves = []
@@ -124,6 +134,30 @@
               @prover.auto_add_fact(leaf, th)
     @budget = 32
     search
+
+  -> extremum?(t)
+    t.tag == :app && t.a.tag == :app && (is_const?(t.a.a, "max") || is_const?(t.a.a, "min"))
+
+  # Split conjunctions before disjunctions. Only the latter need to
+  # duplicate the other facts in the branch.
+  -> endpoint_conditions(th, strict)
+    t = th.concl
+    lhs = t.a.b
+    rhs = t.b
+    cmp = strict ? "lt" : "le"
+    if dest_binop(lhs, "max") != nil
+      eq = rule("max_" + cmp + "_iff.nat", [lhs.a.b, lhs.b, rhs])
+    elsif dest_binop(rhs, "min") != nil
+      eq = rule(cmp + "_min_iff.nat", [rhs.a.b, rhs.b, lhs])
+    elsif dest_binop(lhs, "min") != nil
+      eq = rule("min_" + cmp + "_iff.nat", [lhs.a.b, lhs.b, rhs])
+    elsif dest_binop(rhs, "max") != nil
+      eq = rule(cmp + "_max_iff.nat", [rhs.a.b, rhs.b, lhs])
+    else
+      return nil
+    if eq == nil || binop_opcode(eq.concl) != OP_EQ || !tm_eq(eq.concl.a.b, t)
+      return nil
+    @d.iff_mp(eq, th)
 
   # Keep the proof of each split so replay discharges the very same
   # branch assumptions. Unrelated propositions need no arithmetic work.
@@ -146,6 +180,13 @@
       elsif (op == OP_LE || op == OP_LT || op == OP_EQ) && type_of(t.b) == TY_NAT_SINGLETON
         if facts.size >= 12
           return nil
+        if !@expand && op != OP_EQ && (extremum?(t.a.b) || extremum?(t.b))
+          @expandable = true
+        elsif @expand && op != OP_EQ
+          endpoints = endpoint_conditions(th, op == OP_LT)
+          if endpoints != nil
+            todo.push(endpoints)
+            next
         facts.push(th)
         collect(t.a.b)
         collect(t.b)
@@ -685,6 +726,7 @@
 
   -> extremum_stage(branches, partial)
     graphs = {}
+    links = nil
     required = partial ? [-1] + branches : [-1]
     required.each -> (drop)
       [true, false].each -> (high)
@@ -699,6 +741,21 @@
         elsif drop == -1 && forced_bounds?(graph)
           @retry_arithmetic = false
           return nil
+      if drop == -1
+        links = counter_links(graphs[true])
+      sets = closed_sets(branches, links[0], links[1], drop)
+      if sets != nil
+        stage = replay_minima(graphs[false], sets, links[0], links[1])
+        if stage != nil
+          return stage
+      elsif drop == -1 && links[2] != nil && closed_sets(branches, links[2], links[2], drop) == nil
+        # Some sequence has no path from any input to any output,
+        # even allowing increases. Repeating it bounds the length of
+        # every chain of constraints by twice the sequence length.
+        # Independent counters with only upper bounds can realize
+        # this pattern indefinitely. No arithmetic retry can help.
+        @retry_arithmetic = false
+        return nil
     nil
 
   -> support(edges, shifts)
@@ -751,8 +808,45 @@
       i += 1
     nil
 
-  # Fold the rank and record a path of endpoint bounds from each
-  # selected counter to the whole maximum (dually for a minimum).
+  # A maximum needs upper bounds in the old state. A minimum needs
+  # lower bounds in the new state. Keep the paths for all branches.
+  -> extremum_paths(ids, parts, high)
+    op = high ? "max" : "min"
+    prefix = high ? "le_max_" : "min_le_"
+    paths = Array.new(parts.size)
+    term = nil
+    ids.each -> (i)
+      paths[i] = []
+      if term == nil
+        term = parts[i]
+        next
+      term = binary(op, term, parts[i])
+      bound = high ? term : tm_subst(term, {@x.vkey => @y})
+      args = [bound.a.b, bound.b]
+      left = rule(prefix + "left.nat", args)
+      right = rule(prefix + "right.nat", args)
+      if left == nil || right == nil
+        return nil
+      ids.each -> (j)
+        if paths[j] != nil
+          paths[j].push(i == j ? right : left)
+    [term, paths]
+
+  -> join_bounds(joined, th, high, strict)
+    if joined == nil || th == nil
+      return th
+    name = high ? (strict ? "max_lt.nat" : "max_le.nat") : (strict ? "lt_min.nat" : "le_min.nat")
+    acc = high ? joined.concl.a.b : joined.concl.b
+    piece = high ? th.concl.a.b : th.concl.b
+    side = high ? th.concl.b : th.concl.a.b
+    apply_step(apply_step(rule(name, [acc, piece, side]), joined), th)
+
+  -> edge_bound(b, src, path, factor, strict, lhs, rhs)
+    given = @leaves[b][(src < 0 ? -src : src) - 1]
+    coeffs = [q_pair(src < 0 ? -factor : factor, 1)] + Array.new(path.size, Q_ONE)
+    target = @prover.mk_cmp_tm(strict ? "<" : "≤", ty_nat, lhs, rhs)
+    replay(target, [given] + path, coeffs)
+
   -> replay_extremum(graph, shifts, high)
     n = @single.size
     top = 0
@@ -765,31 +859,17 @@
           top = shifts[i]
       i += 1
     factor = top == 0 ? 1 : n
-    op = high ? "max" : "min"
-    prefix = high ? "le_max_" : "min_le_"
-    paths = Array.new(n)
-    pieces = []
-    term = nil
+    parts = Array.new(n)
     ids.each -> (i)
       part = scale(@single[i], factor)
       shift = high ? top - shifts[i] : shifts[i]
-      if shift > 0
-        part = binary("+", part, mk_nat(shift))
-      pieces.push(high ? tm_subst(part, {@x.vkey => @y}) : part)
-      paths[i] = []
-      if term == nil
-        term = part
-        next
-      term = binary(op, term, part)
-      bound = high ? term : tm_subst(term, {@x.vkey => @y})
-      args = [bound.a.b, bound.b]
-      left = rule(prefix + "left.nat", args)
-      right = rule(prefix + "right.nat", args)
-      if left == nil || right == nil
-        return nil
-      ids.each -> (j)
-        if paths[j] != nil
-          paths[j].push(i == j ? right : left)
+      parts[i] = shift > 0 ? binary("+", part, mk_nat(shift)) : part
+    folded = extremum_paths(ids, parts, high)
+    if folded == nil
+      return nil
+    term = folded[0]
+    paths = folded[1]
+    pieces = ids.map(-> (i) high ? tm_subst(parts[i], {@x.vkey => @y}) : parts[i])
     side = high ? term : tm_subst(term, {@x.vkey => @y})
     proofs = Array.new(@leaves.size)
     graph.each -> (b, row)
@@ -801,29 +881,142 @@
         if shifts[ids[j]] <= shifts[e[0]] + e[1]
           strict = false
         j += 1
-      name = high ? (strict ? "max_lt.nat" : "max_le.nat") : (strict ? "lt_min.nat" : "le_min.nat")
       joined = nil
       j = 0
       edges.each -> (e)
-        src = e[2]
-        given = @leaves[b][(src < 0 ? -src : src) - 1]
-        path = paths[e[0]]
-        coeffs = [q_pair(src < 0 ? -factor : factor, 1)] + Array.new(path.size, Q_ONE)
         piece = pieces[j]
         j += 1
-        target = @prover.mk_cmp_tm(strict ? "<" : "≤", ty_nat, high ? piece : side, high ? side : piece)
-        th = replay(target, [given] + path, coeffs)
-        if th == nil
-          return nil
+        th = edge_bound(b, e[2], paths[e[0]], factor, strict, high ? piece : side, high ? side : piece)
+        joined = join_bounds(joined, th, high, strict)
         if joined == nil
-          joined = th
-        else
-          acc = high ? joined.concl.a.b : joined.concl.b
-          joined = apply_step(apply_step(rule(name, [acc, piece, side]), joined), th)
-          if joined == nil
-            return nil
+          return nil
       proofs[b] = joined
     [term, proofs]
+
+  # For each new counter store the bit masks of old counters that
+  # bound it strictly, weakly, or with any offset. The last table
+  # can rule out retries only when it accounts for every constraint.
+  -> counter_links(graph)
+    n = @single.size
+    size = n * @leaves.size
+    strict = i32[size]
+    weak = i32[size]
+    all = i32[size]
+    complete = @independent
+    graph.each -> (b, row)
+      count = 0
+      k = b * n
+      row.each -> (edges)
+        edges.each -> (e)
+          count += 1
+          bit = 1 << e[0]
+          all[k] = all[k] | bit
+          if e[1] <= 0
+            weak[k] = weak[k] | bit
+          if e[1] < 0
+            strict[k] = strict[k] | bit
+        k += 1
+      if count != @leaves[b].size || @leaves[b].any?(-> (th) binop_opcode(th.concl) == OP_EQ)
+        complete = false
+    [strict, weak, complete ? all : nil]
+
+  # If an old counter bounds any member of S, it bounds min(S).
+  -> predecessors(mask, links, b)
+    k = b * @single.size
+    result = 0
+    while mask != 0
+      if (mask & 1) != 0
+        result = result | links[k]
+      mask = mask >> 1
+      k += 1
+    result
+
+  # Seek max_S min(S). Start with all counters and close the family
+  # under predecessors on every branch. An empty predecessor has no
+  # bound. Supersets have smaller minima and can be discarded because
+  # taking predecessors preserves inclusion. At most 63 nonempty sets.
+  -> closed_sets(branches, strict, weak, drop)
+    size = 1 << @single.size
+    seen = i32[size]
+    seen[size - 1] = 1
+    sets = [size - 1]
+    i = 0
+    while i < sets.size
+      branches.each -> (b)
+        mask = predecessors(sets[i], drop == -1 || b == drop ? strict : weak, b)
+        if mask == 0
+          return nil
+        if seen[mask] == 0
+          sets.push(mask)
+          seen[mask] = 1
+      i += 1
+    sets.select -> (s)
+      !sets.any?(-> (t) s != t && (s & t) == t)
+
+  -> supporting_sets(sets, links, b)
+    parents = []
+    sets.each -> (s)
+      mask = predecessors(s, links, b)
+      parent = sets.find(-> (t) (t & mask) == t)
+      if parent == nil
+        return nil
+      parents.push(parent)
+    parents
+
+  # Bound each new minimum by every member of one old set. Then
+  # combine those bounds under min and lift to the old maximum.
+  -> replay_minima(graph, sets, strict_links, weak_links)
+    size = 1 << @single.size
+    members = Array.new(size)
+    minima = Array.new(size)
+    paths = Array.new(size)
+    sets.each -> (s)
+      ids = []
+      i = 0
+      while i < @single.size
+        if (s & (1 << i)) != 0
+          ids.push(i)
+        i += 1
+      folded = extremum_paths(ids, @single, false)
+      if folded == nil
+        return nil
+      members[s] = ids
+      minima[s] = folded[0]
+      paths[s] = folded[1]
+    outer = extremum_paths(sets, minima, true)
+    if outer == nil
+      return nil
+    proofs = Array.new(@leaves.size)
+    graph.each -> (b, row)
+      parents = supporting_sets(sets, strict_links, b)
+      strict = parents != nil
+      if !strict
+        parents = supporting_sets(sets, weak_links, b)
+        if parents == nil
+          return nil
+      joined = nil
+      j = 0
+      sets.each -> (s)
+        t = parents[j]
+        j += 1
+        post = tm_subst(minima[s], {@x.vkey => @y})
+        lower = nil
+        members[t].each -> (i)
+          edge = row[i].find(-> (e) (s & (1 << e[0])) != 0 && (strict ? e[1] < 0 : e[1] <= 0))
+          if edge == nil
+            return nil
+          bound = edge_bound(b, edge[2], paths[s][edge[0]], 1, strict, post, @single[i])
+          lower = join_bounds(lower, bound, false, strict)
+          if lower == nil
+            return nil
+        path = outer[1][t]
+        target = @prover.mk_cmp_tm(strict ? "<" : "≤", ty_nat, post, outer[0])
+        upper = replay(target, [lower] + path, Array.new(1 + path.size, Q_ONE))
+        joined = join_bounds(joined, upper, true, strict)
+        if joined == nil
+          return nil
+      proofs[b] = joined
+    [outer[0], proofs]
 
   # A gap such as N - p x needs the arithmetic checker to account for
   # truncated subtraction. Keep the search bounded even if no rank exists.

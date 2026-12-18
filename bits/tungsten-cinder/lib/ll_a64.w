@@ -249,10 +249,11 @@ use ./par
     k == LLOP_SYM && @mod_info.sym_kind[v] == LLSYM_TLS && !(v == @fn_ir.ic_sym_id && @fn_ir.uses_ic)
 
   -> check_sym_tls_call(k, v)
-    if is_sym_tls_call?(k, v)
+    found = is_sym_tls_call?(k, v)
+    if found
       @has_any_call = true
       @has_tls_call = true
-    nil
+    found
 
   # All operands of scalar arithmetic here already have registers.
   # Immediate loads, conversions and other lowerings can overwrite
@@ -326,13 +327,16 @@ use ./par
     live_in = Array.new(blocks.size(), nil)
     buf = [0, 0, 0, 0]
     destroyed = 0
-    # Leave parallel copies in the normal register pool.
+    # PHI inputs are read at the end of their own predecessors.
+    # Both successors are possible, so union those reads per block.
+    edge_uses = Array.new(blocks.size(), 0)
     blocks.each ->(block)
       block.phis.each ->(phi)
-        destroyed = destroyed | (1 << (slots[phi.dst] >> 3))
         phi.extra.each ->(arg)
           if arg[1] == LLOP_VAL
-            destroyed = destroyed | (1 << (slots[arg[2]] >> 3))
+            off = slots[arg[2]]
+            if off >= 0
+              edge_uses[arg[0]] = edge_uses[arg[0]] | (1 << (off >> 3))
     # Inlined continuations need not be in source order. Visit a block
     # only after its successors. Fall back on cycles (loop kernels can
     # use x2/x3) or if the bounded scan cannot order the graph.
@@ -359,6 +363,7 @@ use ./par
           live = live_in[term.v1] | live_in[term.v2]
         elsif term.op != :ret && term.op != :ret_void && term.op != :unreachable
           return 0
+        live = live | edge_uses[bi]
         while ii >= 0
           ins = insts[ii]
           if ins.dst >= 0 && slots[ins.dst] >= 0
@@ -376,6 +381,13 @@ use ./par
             live = live | (1 << (off >> 3)) if off >= 0
             j += 1
           ii -= 1
+        # Kill all results of the parallel copy before adding any edge
+        # inputs in the predecessors. A slot can be both read and written.
+        pi = 0
+        while pi < blocks[bi].phis.size()
+          off = slots[blocks[bi].phis[pi].dst]
+          live = live & (-1 ^ (1 << (off >> 3))) if off >= 0
+          pi += 1
         live_in[bi] = live
         remaining -= 1
       return 0 if remaining == before
@@ -392,6 +404,7 @@ use ./par
     max_stack_args = 0
     max_phis = 0
     wide_phi = false
+    tls_phi = false
     needs_frame = false
     vi = 0
     while vi < @fn_ir.n_vals
@@ -410,7 +423,7 @@ use ./par
         pk_t = 0
         while pk_t < prs_t.size()
           back_edge = true if pool_sid != nil && prs_t[pk_t][0] >= bi
-          check_sym_tls_call(prs_t[pk_t][1], prs_t[pk_t][2])
+          tls_phi = true if check_sym_tls_call(prs_t[pk_t][1], prs_t[pk_t][2])
           pk_t += 1
         pi_t += 1
       ii = 0
@@ -703,6 +716,17 @@ use ./par
     # simultaneous stack staging. Keep the shared layout for those cases.
     @save_off = @local_base + (wide_phi || @has_tls_call ? @fn_ir.frame_slots_bytes : @fn_ir.phi_stage_off)
 
+    # A resolver call still requires a frame record, but scalar PHIs
+    # with register homes need no spill or edge staging space.
+    scalar_tls = @has_tls_call && !tls_phi && !wide_phi && !@has_wide128 && !needs_frame
+    if scalar_tls && @fn_ir.alloca_bytes == 0 && !@fn_ir.is_preserve_most && @opt_cfg.opt_level >= 3
+      vi = 0
+      while vi < @fn_ir.n_vals
+        off = @fn_ir.val_slot[vi]
+        break if off >= 0 && @slot_reg_g[off] == nil && @slot_reg_f[off] == nil
+        vi += 1
+      @save_off = @local_base if vi == @fn_ir.n_vals
+
     if @fn_ir.is_preserve_most
       @save_bytes = 208    # x1..x15 (120->128) + x19..x28 (80) = 208 bytes (16-byte aligned)
     elsif @has_inline_asm
@@ -976,6 +1000,23 @@ use ./par
       @a.str_d(ds, R_SP, @local_base + raw_sl, R_X17)
     nil
 
+  # Jump directly to the join if every incoming value is already
+  # in the slot assigned to its PHI result.
+  -> identity_edge?(pred, phis)
+    slots = @fn_ir.val_slot
+    pi = 0
+    while pi < phis.size()
+      ph = phis[pi]
+      return false if ph.ty != LLTY_I64 && ph.ty != LLTY_PTR
+      j = 0
+      while j < ph.extra.size() && ph.extra[j][0] != pred
+        j += 1
+      return false if j == ph.extra.size()
+      arg = ph.extra[j]
+      return false if arg[1] != LLOP_VAL || slots[ph.dst] < 0 || slots[ph.dst] != slots[arg[2]]
+      pi += 1
+    true
+
   # Return branch target label for jumping from `pred_bid` -> `succ_bid` (creating a PHI copy thunk if `succ` has PHIs!)
   -> branch_target_label(pred_bid, succ_bid)
     succ = @fn_ir.blocks[succ_bid]
@@ -999,6 +1040,8 @@ use ./par
           target = @blk_labels[succ.id]
           start = @a.labels[target]
           return target if start >= 0 && @a.buf.len - start <= 32 * 4
+      return @blk_labels[succ_bid]
+    if @do_peephole && identity_edge?(pred_bid, succ.phis)
       return @blk_labels[succ_bid]
     key = pred_bid.to_s() + ":" + succ_bid.to_s()
     existing = @edge_labels[key]

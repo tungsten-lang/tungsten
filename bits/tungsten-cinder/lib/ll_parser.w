@@ -4090,6 +4090,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   hot_only = large && coalesce_latches && back_edges.size() > 0 && nb <= 1600 && nv <= 32000
   do_coal = !fn_ir.has_returns_twice && (!large || hot_only)
   use_blks = do_coal ? Array.new(nv, nil) : nil
+  prefer = nil
   ic_sid = fn_ir.ic_sym_id
   ic_live = false
   max_phis_in_blk = 0
@@ -4122,6 +4123,13 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
             if ub == nil
               ub = []; use_blks[u] = ub
             ub.push(pr[0])
+            # A conditional edge needs a separate copy block if any
+            # PHI changes homes. Try its existing slot before first fit.
+            if coalesce_latches && !large && u < pd && val_tys[u] == ph.ty
+              pred = blocks[pr[0]].insts
+              if pred.size() > 0 && pred[pred.size() - 1].op == :cond_br
+                prefer = Array.new(nv, -1) if prefer == nil
+                prefer[pd] = u
         elsif pr[1] == LLOP_SYM && pr[2] == ic_sid
           ic_live = true
         k += 1
@@ -4177,6 +4185,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   # Live-block sets are bitsets, 32 blocks per word.
   coal_g_slots = []   # [slot_off, live_blks_bits]
   coal_f_slots = []   # [slot_off, live_blks_bits]
+  candidate = prefer == nil ? nil : Array.new(nv, -1)
   # A slot's live set only grows. Values defined in the same block
   # can skip every leading slot already live in that block, even
   # when their other uses differ. Keep the two register banks apart.
@@ -4245,12 +4254,19 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
             clist = is_fp_v ? coal_f_slots : coal_g_slots
             busy = is_fp_v ? busy_f : busy_g
             first = busy[db]
+            hint = prefer != nil && prefer[vi] >= 0 ? candidate[prefer[vi]] : -1
+            cursor = first
             ci = first
-            while ci < clist.size()
+            while cursor < clist.size()
+              if hint > cursor
+                ci = hint
+                hint = -1
+              else
+                ci = cursor
+                cursor += 1
               cs_bits = clist[ci][1]
               if (cs_bits[def_word] & lbits[def_word]) != 0
                 first += 1 if ci == first && (cs_bits[def_word] & def_bit) != 0
-                ci += 1
                 next
               conflict = false
               wk = first_word
@@ -4266,13 +4282,14 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
                   cs_bits[wk] = cs_bits[wk] | lbits[wk]
                   wk += 1
                 break
-              ci += 1
             if reused < 0
               reused = cur_off
               cur_off += 8
               slot_is_fp[reused] = is_fp_v
               slot_uses[reused] = 0
+              ci = clist.size()
               clist.push([reused, lbits])
+            candidate[vi] = ci if candidate != nil
             busy[db] = first == ci ? first + 1 : first
         if reused >= 0
           slots[vi] = reused

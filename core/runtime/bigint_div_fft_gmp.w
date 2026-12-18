@@ -3727,10 +3727,9 @@ on arm64
   # divisor shift both operands in registers before the triangular
   # solve. Only the dividend has a fifth word to shift in.
   #
-  # The caller rejects a zero low word. A primary hit on x8 (four)
-  # therefore proves the divisor is already odd. Keep x12 and x1
-  # across the even shift and retry with the normalized key. The
-  # eight-word kernel normalizes x12 before probing either entry.
+  # Both kernels normalize before probing the inverse cache. In
+  # the four-word kernel, preserve x12 and x1 through the shift.
+  # A secondary hit falls through directly to the first multiply.
   # Keep both key/inverse pairs at +32 and +48 stable on alternating
   # hits. On a miss, demote the first pair and refine (3*d) XOR 2
   # from five correct bits to 64 with four Newton steps.
@@ -3750,27 +3749,14 @@ on arm64
       ldp x12, x1, [x3, #32]
       ldp x4, x5, [x2, #16]
       ldp x6, x7, [x2, #32]
+      tbz x8, #0, 2f
     1:
       cmp x12, x8
       b.eq 4f
-      tbz x8, #0, 2f
       mov x2, x1
       ldp x13, x1, [x3, #48]
       cmp x13, x8
-      b.eq 4f
-      stp x12, x2, [x3, #48]
-      add x1, x8, x8, lsl #1
-      eor x1, x1, #2
-      mov x14, #1
-      msub x13, x8, x1, x14
-      madd x1, x1, x13, x1
-      mul x13, x13, x13
-      madd x1, x1, x13, x1
-      mul x13, x13, x13
-      madd x1, x1, x13, x1
-      mul x13, x13, x13
-      madd x1, x1, x13, x1
-      stp x8, x1, [x3, #32]
+      b.ne 7f
     4:
       mul x4, x4, x1
       umulh x12, x4, x8
@@ -3831,6 +3817,21 @@ on arm64
       orr x10, x10, x15
       lsr x11, x11, x16
       b 1b
+    7:
+      stp x12, x2, [x3, #48]
+      add x1, x8, x8, lsl #1
+      eor x1, x1, #2
+      mov x14, #1
+      msub x13, x8, x1, x14
+      madd x1, x1, x13, x1
+      mul x13, x13, x13
+      madd x1, x1, x13, x1
+      mul x13, x13, x13
+      madd x1, x1, x13, x1
+      mul x13, x13, x13
+      madd x1, x1, x13, x1
+      stp x8, x1, [x3, #32]
+      b 4b
     ASM
 
   # Eight-word quotient of a sixteen-word dividend. Keep the residual
@@ -9509,10 +9510,10 @@ fn __bdiv_exact_inverse(tls, d) (i64 i64) i64
 
 fn __bdiv_exact_solve2(aa, bb, low) (i64 i64 i64) i64
   Tungsten.alwaysinline!
-  # Allocate first to keep both quotient words out of the miss path.
-  pair = w_rt_bigint_alloc_raw_hot_exact(2)
-  # Only the four-word numerator needs an extra limb to normalize.
+  # Start normalization before the pool lookup. Both quotient words
+  # are still computed after the allocation miss path rejoins.
   shift = ctz(low)
+  pair = w_rt_bigint_alloc_raw_hot_exact(2)
   hi = raw_load_u64(bb, 24)
   d0v = __bdiv_exact_shift(low, hi, shift)
   inv = w_rt_bn_modinv_odd(d0v)
@@ -9549,6 +9550,8 @@ fn __bdiv_exact_solve3(aa, bb, low) (i64 i64 i64) i64
   inv = w_rt_bn_modinv_odd(d0v)
   q0 = r0 * inv
   raw_store_u64(q, 16, q0)
+  # Subtract the high column while the middle product is in flight.
+  r2 -= q0 * d2
   bw = __bdiv_mulhi_u64(q0, d0v)
   p1 = ((q0 ## u64) ## u128) * ((d1 ## u64) ## u128) + ((bw ## u64) ## u128) ## u128
   # Subtract in one double-width operation so the borrow from
@@ -9558,7 +9561,7 @@ fn __bdiv_exact_solve3(aa, bb, low) (i64 i64 i64) i64
   r1 = (r ## u64) ## i64
   r2 = ((r >> 64) ## u64) ## i64
   qm = r1 * inv
-  qh = (r2 - q0 * d2 - __bdiv_mulhi_u64(qm, d0v) - qm * d1) * inv
+  qh = (r2 - qm * d1 - __bdiv_mulhi_u64(qm, d0v)) * inv
   raw_store_u64(q, 24, qm)
   raw_store_u64(q, 32, qh)
   return __bdiv_exact_finish(q, 3, qh)

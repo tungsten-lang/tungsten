@@ -213,4 +213,48 @@ if cinder_host_arch() == "arm64"
   if fp == 0 || cinder_raw_call2(fp, addr >> 1, addr) != 19 || cinder_raw_call2(fp, 1, addr) != 7
     raise "wrong doubled-operand branch"
 
+# Reversing input order makes first-fit copy both values on the
+# conditional edge. Prefer homes that make the edge a direct jump.
+SWAP_IR = <<~LLVM
+define i64 @difference(i64 %a, i64 %b) {
+entry:
+  %cmp = icmp ult i64 %a, %b
+  br i1 %cmp, label %join, label %flip
+flip:
+  br label %join
+join:
+  %x = phi i64 [ %b, %entry ], [ %a, %flip ]
+  %y = phi i64 [ %a, %entry ], [ %b, %flip ]
+  %delta = sub i64 %x, %y
+  ret i64 %delta
+}
+LLVM
+
+-> check_join_slots(ir, direct)
+  info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+  src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+  func = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+  ll_assign_stack_slots(func, true)
+  cc = LLA64FuncCompiler.new(func, info, true, CinderOptConfig.new(3))
+  cc.blk_labels = [cc.a.new_label(), cc.a.new_label(), cc.a.new_label()]
+  branch = func.blocks[0].insts.last()
+  target = branch.v1
+  if (cc.branch_target_label(0, target) == cc.blk_labels[target]) != direct
+    raise "wrong direct PHI edge"
+  if direct && cc.branch_target_label(branch.v2, target) == cc.blk_labels[target]
+    raise "skipped an input swap"
+
+check_join_slots(SWAP_IR, true)
+overlap = SWAP_IR.gsub("ret i64 %delta", "%sum = add i64 %delta, %b\n  ret i64 %sum")
+check_join_slots(overlap, false)
+if cinder_host_arch() == "arm64"
+  [SWAP_IR, overlap].each ->(source)
+    object = cinder_compile_ll_a64(source, true, CinderOptConfig.new(3))
+    entry = cinder_jit_emit_buf(object.text)
+    if entry == 0
+      raise "failed to load conditional join"
+    extra = source == overlap
+    if cinder_raw_call2(entry, 3, 10) != (extra ? 17 : 7) || cinder_raw_call2(entry, 10, 3) != (extra ? 10 : 7)
+      raise "wrong result across conditional join"
+
 << "Cinder ARM64 return edge checks passed"

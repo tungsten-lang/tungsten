@@ -117,4 +117,25 @@ live = <<~LLVM
 LLVM
 check_tls_local_limit(live, false)
 check_tls_local_limit(live, true)
+
+# Only the direct edge reads %v. The other edge can clobber it in
+# sink, but a PHI that also reads %v after sink needs a saved register.
+joined = slot_ir.gsub("%out = add i64 %a, 2", "%pick = phi i64 \[ %v, %entry ], \[ 9, %use ]\n  %out = add i64 %a, %pick")
+check_tls_slots(joined, true)
+check_tls_slots(joined.gsub("9, %use", "%v, %use"), false)
+
+# Use the address twice to give it a register home. A resolver needs
+# the frame record but no local area when every value is promoted.
+-> check_tls_frame(ir, promoted)
+  info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+  src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+  func = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+  ll_assign_stack_slots(func, true)
+  fc = LLA64FuncCompiler.new(func, info, true, CinderOptConfig.new(3))
+  fc.compute_layout()
+  if fc.omit_frame || (fc.save_off == 0) != promoted
+    raise "wrong TLS spill area"
+
+check_tls_frame(live, false)
+check_tls_frame(live.gsub("ret i64 %s", "store i64 %s, ptr %p\n  ret i64 %s"), true)
 << "Cinder TLS and local register checks passed"

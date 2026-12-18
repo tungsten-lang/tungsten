@@ -135,3 +135,29 @@ import ranking
     (step : ∀ x y, R x y → (p y < p x ∧ q y < p x) ∨
       (p y ≤ q x ∧ p y ≤ r x ∧ r y ≤ p x)) :
     relation.terminating R := by auto
+
+-- Every lost unit can be recovered around these cycles.
++ rank_indirect_tie (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y + 37 ≤ p x) ∨
+      (p y ≤ q x + 37 ∧ p y ≤ r x + 37 ∧ r y + 37 ≤ p x)) :
+    relation.terminating R := by auto
++ rank_indirect_dual_tie (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ p y + 37 ≤ q x) ∨
+      (q y ≤ p x + 37 ∧ r y ≤ p x + 37 ∧ p y + 37 ≤ r x)) :
+    relation.terminating R := by auto
++ rank_indirect_idle (R : α → α → Prop) (p q r s : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y + 38 ≤ p x) ∨
+      (p y ≤ q x + 37 ∧ p y ≤ r x + 37 ∧ r y + 38 ≤ p x) ∨
+      (p y ≤ p x ∧ q y ≤ q x ∧ r y ≤ r x ∧ s y ≤ s x)) :
+    relation.terminating R := by auto
+
++ rank_two_weak (R : α → α → Prop) (p : α → ℕ)
+    (step : ∀ x y z, R x y → R y z → p z ≤ p x) : relation.terminating R := by auto
++ rank_two_reversed (R : α → α → Prop) (p : α → ℕ)
+    (step : ∀ x y z, R y x ∧ R z y → p z < p x) : relation.terminating R := by auto
++ rank_two_other (R T : α → α → Prop) (p : α → ℕ)
+    (step : ∀ x y z, R x y → T y z → p z < p x) : relation.terminating R := by auto
++ rank_two_disconnected (R : α → α → Prop) (p : α → ℕ)
+    (step : ∀ x y z, R x y → R z z → p z < p x) : relation.terminating R := by auto
++ rank_two_wrong_order (R : α → α → Prop) (p : α → ℕ)
+    (step : ∀ x y z, R x y → R y z → p x < p z) : relation.terminating R := by auto

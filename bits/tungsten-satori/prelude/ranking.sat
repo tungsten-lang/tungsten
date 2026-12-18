@@ -186,3 +186,21 @@ import omega_bounds
   intro x y h
   obtain ⟨inside, progress⟩ := step x y h
   exact relation.gap_decreases (hi x) (lo x) (hi y) (lo y) inside progress
+
+-- If every pair of consecutive steps makes one step in a terminating
+-- relation, an infinite path would yield another by taking every
+-- other state. No progress assumption on a single step is needed.
++ relation.terminating_of_two_steps (R S : α → α → Prop)
+    (wf : relation.terminating S)
+    (progress : ∀ x y z, R x y ∧ R y z → S x z) : relation.terminating R
+  unfold relation.terminating at wf
+  unfold relation.terminating
+  intro a h
+  obtain ⟨f, start, steps⟩ := h
+  apply wf (f 0)
+  refine ⟨fun n => f (function.iterate (fun i : ℕ => i + 1 + 1) n 0), ?_, ?_⟩
+  · rfl
+  · intro n
+    rw [function.iterate_succ]
+    set j := function.iterate (fun i : ℕ => i + 1 + 1) n 0
+    exact progress (f j) (f (j + 1)) (f (j + 1 + 1)) ⟨steps j, steps (j + 1)⟩

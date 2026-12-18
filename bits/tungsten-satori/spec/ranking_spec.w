@@ -38,6 +38,9 @@ arith = ["relation.terminates_of_rank", "relation.no_descent", "relation.descend
          "rank_endpoint_max", "rank_endpoint_min", "rank_median_reset", "rank_mixed_suffix",
          "rank_endpoint_swap", "rank_endpoint_floor", "rank_mixed_offsets",
          "rank_alternatives", "rank_alternatives_reset",
+         "rank_delayed", "rank_indirect", "rank_indirect_dual", "rank_indirect_exact",
+         "rank_indirect_reset", "rank_indirect_dual_reset", "rank_indirect_suffix", "rank_two_step",
+         "rank_two_path", "rank_two_indirect", "rank_two_middle", "rank_two_combined", "rank_two_hint",
          "le_min_iff.nat", "max_le_iff.nat", "lt_min_iff.nat", "max_lt_iff.nat",
          "min_lt_iff.nat", "min_le_iff.nat", "lt_max_iff.nat", "le_max_iff.nat"]
 ["prelude/omega_bounds", "prelude/dependent_choice", "prelude/ranking", "spec/ranking"].each -> (source)
@@ -56,6 +59,8 @@ arith = ["relation.terminates_of_rank", "relation.no_descent", "relation.descend
       tags.push("axiom:progress")
     if name == "rank_batch_hint"
       tags.push("axiom:positive_batch")
+    if name == "rank_two_hint"
+      tags.push("axiom:pace")
     if th.tags.size != tags.size || !tags.all?(-> (tag) th.tags.include?(tag))
       raise "unexpected dependencies for " + name + " " + th.tags.join(", ")
     th.dependencies.each -> (tag)
@@ -78,6 +83,6 @@ bad.each -> (cmd)
     msg = e.to_s
   if s.theorems[cmd.name] != nil || !msg.include?("auto failed")
     raise "wrong result for " + cmd.name + " " + msg
-if controls.size != 40
+if controls.size != 48
   raise "missing negative controls for ranking functions"
 << "Dependent choice, infinite paths and ranking functions passed"

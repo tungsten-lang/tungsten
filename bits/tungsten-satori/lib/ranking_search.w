@@ -63,6 +63,7 @@
     @witness = dest_unop_op(@target, OP_EX)
     @start = nil
     @orders = nil
+    @middle = nil
     if @witness != nil
       ty = @witness.ty.dom
     else
@@ -98,12 +99,42 @@
     facts.push(step)
     # A local transition law must apply to this same ordered pair.
     context = (goal.hyps.map -> (h) @k.assume(h[1])) + hints
+    triples = []
     context.each -> (th)
       p = open_pair(th.concl)
       if p != nil && binop_opcode(p) == OP_IMP && tm_eq(p.a.b, @edge)
         @prover.auto_add_fact(facts, @k.mp(@k.spec(@y, @k.spec(@x, th)), @k.assume(@edge)))
+      elsif p != nil && @witness == nil
+        last = dest_unop_op(p, OP_ALL)
+        if last != nil && last.tag == :lam && ty_eq(last.ty, ty)
+          triples.push(th)
     if !facts.all?(-> (th) @prover.auto_small_term?(th.concl, nodes))
       return nil
+    proof = try_facts(facts, context)
+    if proof != nil || triples.empty?()
+      return proof
+    # Only termination and no-path goals may skip a state. A requested
+    # ranking witness has to satisfy the user's one-step inequality.
+    @middle = @prover.auto_fresh(goal, hints, [@x, @y], ty)
+    first = mk_apps(@rel, [@x, @middle])
+    second = mk_apps(@rel, [@middle, @y])
+    @edge = @k.bin("∧", first, second)
+    pair = @k.assume(@edge)
+    facts = []
+    triples.each -> (th)
+      step = @k.spec(@y, @k.spec(@middle, @k.spec(@x, th)))
+      p = step.concl
+      if binop_opcode(p) != OP_IMP
+        next
+      if tm_eq(p.a.b, @edge)
+        @prover.auto_add_fact(facts, @k.mp(step, pair))
+      elsif tm_eq(p.a.b, first) && binop_opcode(p.b) == OP_IMP && tm_eq(p.b.a.b, second)
+        @prover.auto_add_fact(facts, @k.mp(@k.mp(step, @k.conj1(pair)), @k.conj2(pair)))
+    if facts.empty?() || !facts.all?(-> (th) @prover.auto_small_term?(th.concl, nodes))
+      return nil
+    try_facts(facts, context)
+
+  -> try_facts(facts, context)
     # A literal min/max may itself be the exact ranking hypothesis.
     # Preserve its proof before introducing arithmetic or case splits.
     @expandable = false
@@ -228,12 +259,14 @@
         return
     a = tm_free_in?(@x, t)
     b = tm_free_in?(@y, t)
-    if a != b && @prover.auto_small_term?(t, [32])
+    if a != b && (@middle == nil || !tm_free_in?(@middle, t)) && @prover.auto_small_term?(t, [32])
       remember(@single, b ? tm_subst(t, {@y.vkey => @x}) : t)
 
   # If a counter grows towards a bound, its remaining distance can
   # decrease. Truncated subtraction is justified by omega at replay.
   -> gap(a, b)
+    if @middle != nil && (tm_free_in?(@middle, a) || tm_free_in?(@middle, b))
+      return
     if @gaps.size >= 6 || (!tm_free_in?(@x, a) && !tm_free_in?(@y, a))
       return
     if (tm_free_in?(@x, a) && tm_free_in?(@y, b)) || (tm_free_in?(@y, a) && tm_free_in?(@x, b))
@@ -698,7 +731,7 @@
       while i < n
         k = b * n + i
         if @sources[k] != 0
-          row[i].push([i, n * @deltas[k], @sources[k]])
+          row[i].push([i, @deltas[k], @sources[k]])
         i += 1
       graph[b] = row
     @cross.each -> (edge)
@@ -706,64 +739,110 @@
       if row != nil
         u = high ? edge[1] : edge[2]
         v = high ? edge[2] : edge[1]
-        row[u].push([v, n * edge[3], edge[4]])
+        row[u].push([v, edge[3], edge[4]])
     graph
 
-  # When one input bounds all outputs on each branch (or dually
-  # all inputs bound one output), every edge is forced. Failure of
-  # strict relaxation then implies a cycle of total delta ≥ 0. The
-  # cycle can repeat starting sufficiently high. Only skip retries
-  # for independent counters with no extra guards or equalities.
-  -> forced_bounds?(graph)
-    if !@independent
-      return false
+  # On branch b give all its input counters the same large value
+  # and set the rest to zero. The tightest bound on any input of
+  # the next branch c is the allowed change from b to c. A cycle
+  # of nonnegative total change can repeat starting high enough to
+  # satisfy all bounds on the zero outputs. Transposing the edges
+  # works too: reverse the periodic run and complement its values.
+  # Only use this test on independent counters with pure upper bounds.
+  -> repeatable_cycle?(branches, graph)
+    m = @leaves.size
+    inputs = i32[m]
+    costs = i32[m * m]
     graph.each -> (b, row)
-      if @leaves[b].size != row.size || !row.all?(-> (es) es.size == 1 && es[0][0] == row[0][0][0])
-        return false
-      if @leaves[b].any?(-> (th) binop_opcode(th.concl) == OP_EQ)
-        return false
-    true
+      row.each -> (edges)
+        edges.each -> (e) inputs[b] = inputs[b] | (1 << e[0])
+    graph.each -> (b, row)
+      branches.each -> (c)
+        best = nil
+        i = 0
+        while i < row.size
+          if (inputs[c] & (1 << i)) != 0
+            row[i].each -> (e)
+              if best == nil || e[1] < best
+                best = e[1]
+          i += 1
+        if best == nil || (b == c && best >= 0)
+          return true
+        costs[b * m + c] = best
+    # Longest paths through the first k branches. The diagonal
+    # records actual cycles, never the empty path.
+    branches.each -> (k)
+      branches.each -> (b)
+        branches.each -> (c)
+          via = costs[b * m + k] + costs[k * m + c]
+          if via > costs[b * m + c]
+            if b == c && via >= 0
+              return true
+            costs[b * m + c] = via
+    false
 
   -> extremum_stage(branches, partial)
     graphs = {}
     links = nil
+    grouped = nil
     required = partial ? [-1] + branches : [-1]
     required.each -> (drop)
       [true, false].each -> (high)
         if drop == -1
           graphs[high] = extremum_graph(branches, high)
         graph = graphs[high]
-        shifts = potentials(graph, drop)
+        shifts = potentials(graph, drop, @single.size)
         if shifts != nil
           stage = replay_extremum(graph, shifts, high)
           if stage != nil
             return stage
-        elsif drop == -1 && forced_bounds?(graph)
-          @retry_arithmetic = false
-          return nil
       if drop == -1
         links = counter_links(graphs[true])
       sets = closed_sets(branches, links[0], links[1], drop)
       if sets != nil
-        stage = replay_minima(graphs[false], sets, links[0], links[1])
+        stage = replay_groups(graphs[false], sets, 1, i64[1 << @single.size], true)
         if stage != nil
           return stage
-      elsif drop == -1 && links[2] != nil && closed_sets(branches, links[2], links[2], drop) == nil
-        # Some sequence has no path from any input to any output,
-        # even allowing increases. Repeating it bounds the length of
-        # every chain of constraints by twice the sequence length.
-        # Independent counters with only upper bounds can realize
-        # this pattern indefinitely. No arithmetic retry can help.
-        @retry_arithmetic = false
-        return nil
+      elsif drop == -1
+        connected = closed_sets(branches, links[2], links[2], drop) != nil
+        if links[3] && (!connected || repeatable_cycle?(branches, graphs[true]) || repeatable_cycle?(branches, graphs[false]))
+          @retry_arithmetic = false
+          return nil
+        if connected
+          grouped = {}
+      if grouped != nil
+        [true, false].each -> (high)
+          if drop == -1
+            grouped[high] = group_graph(graphs[!high])
+          stage = shifted_groups(graphs[!high], grouped[high], drop, high)
+          if stage != nil
+            return stage
     nil
 
   -> support(edges, shifts)
+    n = shifts.size
     best = nil
     edges.each -> (e)
-      if shifts[e[0]] >= 0 && (best == nil || shifts[e[0]] + e[1] < shifts[best[0]] + best[1])
+      if shifts[e[0]] >= 0 && (best == nil || shifts[e[0]] + n * e[1] < shifts[best[0]] + n * best[1])
         best = e
     best
+
+  # A prescribed tuple has limited room for the remaining branches.
+  # Once one branch can drop, keep it strict and try to cover each
+  # other branch as well before building a proof. At most eight rows.
+  -> potentials(graph, drop, n)
+    if drop == -1
+      return relax_shifts(graph, -1, n)
+    mask = 1 << drop
+    shifts = relax_shifts(graph, mask, n)
+    if shifts != nil && graph.size > 2
+      graph.each -> (b, row)
+        if b != drop
+          trial = relax_shifts(graph, mask | (1 << b), n)
+          if trial != nil
+            mask = mask | (1 << b)
+            shifts = trial
+    shifts
 
   # Try n * counter + shift for a minimum, n * counter - shift
   # (translated back into ℕ) for a maximum. Scaling by n lets a
@@ -771,10 +850,11 @@
   # shift[u] ≥ min_v (shift[v] + n * delta + strict) on every branch.
   # After n rounds discard unstable vertices and everything depending
   # on them. This bounded search only proposes candidates for replay.
-  -> potentials(graph, drop)
-    n = @single.size
-    shifts = i32[n]
-    following = i32[n]
+  -> relax_shifts(graph, mask, n)
+    # The graph of minima has up to 63 vertices. With million-unit
+    # offsets the intermediate n² * delta can exceed signed 32 bits.
+    shifts = i64[n]
+    following = i64[n]
     round = 0
     changed = true
     while changed
@@ -788,7 +868,7 @@
             if e == nil
               need = -1
               break
-            bound = shifts[e[0]] + e[1] + (drop == -1 || drop == b ? 1 : 0)
+            bound = shifts[e[0]] + n * e[1] + ((mask & (1 << b)) != 0 ? 1 : 0)
             if bound > need
               need = bound
         if need != shifts[i]
@@ -878,7 +958,7 @@
       j = 0
       while j < ids.size
         e = edges[j]
-        if shifts[ids[j]] <= shifts[e[0]] + e[1]
+        if shifts[ids[j]] <= shifts[e[0]] + n * e[1]
           strict = false
         j += 1
       joined = nil
@@ -918,7 +998,7 @@
         k += 1
       if count != @leaves[b].size || @leaves[b].any?(-> (th) binop_opcode(th.concl) == OP_EQ)
         complete = false
-    [strict, weak, complete ? all : nil]
+    [strict, weak, all, complete]
 
   # If an old counter bounds any member of S, it bounds min(S).
   -> predecessors(mask, links, b)
@@ -953,23 +1033,98 @@
     sets.select -> (s)
       !sets.any?(-> (t) s != t && (s & t) == t)
 
-  -> supporting_sets(sets, links, b)
+  # Tightest bound min(new[S]) ≤ old[i] + d for each old i.
+  # Transposing the graph gives new[i] ≤ max(old[S]) + d instead.
+  # Keep the actual source of each bound for proof replay.
+  -> group_edges(row, s)
+    row.map -> (edges)
+      best = nil
+      edges.each -> (e)
+        if (s & (1 << e[0])) != 0 && (best == nil || e[1] < best[1])
+          best = e
+      best
+
+  # For a fixed offset d, take all old counters with a bound at
+  # least that tight. Their minimum is the strongest right side.
+  # This gives at most six choices per branch and set. Explore just
+  # the sets reachable by following such bounds backwards.
+  -> group_graph(graph)
+    full = (1 << @single.size) - 1
+    sets = [full]
+    index = {full => 0}
+    grouped = {}
+    graph.each -> (b, row) grouped[b] = []
+    j = 0
+    while j < sets.size
+      graph.each -> (b, row)
+        cuts = {}
+        i = 0
+        group_edges(row, sets[j]).each -> (e)
+          if e != nil
+            cuts[e[1]] = (cuts[e[1]] || 0) | (1 << i)
+          i += 1
+        mask = 0
+        choices = []
+        cuts.keys.sort.each -> (delta)
+          mask = mask | cuts[delta]
+          if !index.has_key?(mask)
+            index[mask] = sets.size
+            sets.push(mask)
+          choices.push([index[mask], delta])
+        grouped[b].push(choices)
+      j += 1
+    [sets, grouped]
+
+  -> shifted_groups(graph, grouped, drop, high)
+    sets = grouped[0]
+    factor = sets.size
+    shifts = potentials(grouped[1], drop, factor)
+    if shifts == nil
+      return nil
+    top = 0
+    i = 0
+    while i < factor
+      if shifts[i] > top
+        top = shifts[i]
+      i += 1
+    offsets = i64[1 << @single.size]
+    active = []
+    i = 0
+    while i < factor
+      if shifts[i] >= 0
+        active.push(sets[i])
+        offsets[sets[i]] = high ? top - shifts[i] : shifts[i]
+      i += 1
+    # The smaller set dominates only if its offset also improves
+    # the outer maximum (or dually, the outer minimum).
+    keep = active.select -> (s)
+      !active.any?(-> (t) s != t && (s & t) == t && (high ? offsets[t] >= offsets[s] : offsets[t] <= offsets[s]))
+    replay_groups(graph, keep, factor, offsets, high)
+
+  -> supporting_sets(sets, members, edges, factor, offsets, high, strict)
     parents = []
     sets.each -> (s)
-      mask = predecessors(s, links, b)
-      parent = sets.find(-> (t) (t & mask) == t)
+      parent = sets.find -> (t)
+        change = high ? offsets[t] - offsets[s] : offsets[s] - offsets[t]
+        allowance = change - (strict ? 1 : 0)
+        members[t].all? -> (i)
+          e = edges[s][i]
+          e != nil && factor * e[1] <= allowance
       if parent == nil
         return nil
       parents.push(parent)
     parents
 
-  # Bound each new minimum by every member of one old set. Then
-  # combine those bounds under min and lift to the old maximum.
-  -> replay_minima(graph, sets, strict_links, weak_links)
+  # Bound each new minimum by every member of one old set, then
+  # lift to the old maximum. The dual bounds each old maximum from
+  # below by a new maximum and lifts to the new minimum.
+  -> replay_groups(graph, sets, factor, offsets, high)
     size = 1 << @single.size
     members = Array.new(size)
-    minima = Array.new(size)
+    inner = Array.new(size)
     paths = Array.new(size)
+    parts = Array.new(size)
+    scaled = @single.map(-> (counter) scale(counter, factor))
     sets.each -> (s)
       ids = []
       i = 0
@@ -977,21 +1132,28 @@
         if (s & (1 << i)) != 0
           ids.push(i)
         i += 1
-      folded = extremum_paths(ids, @single, false)
+      parts[s] = scaled
+      if offsets[s] > 0
+        shift = mk_nat(offsets[s])
+        parts[s] = scaled.map(-> (p) binary("+", p, shift))
+      folded = extremum_paths(ids, parts[s], !high)
       if folded == nil
         return nil
       members[s] = ids
-      minima[s] = folded[0]
+      inner[s] = folded[0]
       paths[s] = folded[1]
-    outer = extremum_paths(sets, minima, true)
+    outer = extremum_paths(sets, inner, high)
     if outer == nil
       return nil
+    side = high ? outer[0] : tm_subst(outer[0], {@x.vkey => @y})
     proofs = Array.new(@leaves.size)
+    edges = Array.new(size)
     graph.each -> (b, row)
-      parents = supporting_sets(sets, strict_links, b)
+      sets.each -> (s) edges[s] = group_edges(row, s)
+      parents = supporting_sets(sets, members, edges, factor, offsets, high, true)
       strict = parents != nil
       if !strict
-        parents = supporting_sets(sets, weak_links, b)
+        parents = supporting_sets(sets, members, edges, factor, offsets, high, false)
         if parents == nil
           return nil
       joined = nil
@@ -999,20 +1161,20 @@
       sets.each -> (s)
         t = parents[j]
         j += 1
-        post = tm_subst(minima[s], {@x.vkey => @y})
-        lower = nil
+        piece = high ? tm_subst(inner[s], {@x.vkey => @y}) : inner[s]
+        group = nil
         members[t].each -> (i)
-          edge = row[i].find(-> (e) (s & (1 << e[0])) != 0 && (strict ? e[1] < 0 : e[1] <= 0))
-          if edge == nil
-            return nil
-          bound = edge_bound(b, edge[2], paths[s][edge[0]], 1, strict, post, @single[i])
-          lower = join_bounds(lower, bound, false, strict)
-          if lower == nil
+          edge = edges[s][i]
+          endpoint = high ? parts[t][i] : tm_subst(parts[t][i], {@x.vkey => @y})
+          bound = edge_bound(b, edge[2], paths[s][edge[0]], factor, strict,
+            high ? piece : endpoint, high ? endpoint : piece)
+          group = join_bounds(group, bound, !high, strict)
+          if group == nil
             return nil
         path = outer[1][t]
-        target = @prover.mk_cmp_tm(strict ? "<" : "≤", ty_nat, post, outer[0])
-        upper = replay(target, [lower] + path, Array.new(1 + path.size, Q_ONE))
-        joined = join_bounds(joined, upper, true, strict)
+        target = @prover.mk_cmp_tm(strict ? "<" : "≤", ty_nat, high ? piece : side, high ? side : piece)
+        lifted = replay(target, [group] + path, Array.new(1 + path.size, Q_ONE))
+        joined = join_bounds(joined, lifted, high, strict)
         if joined == nil
           return nil
       proofs[b] = joined
@@ -1134,6 +1296,7 @@
     suffix = nil
     body = nil
     proofs = nil
+    progress = nil
     while !levels.empty?()
       stage = levels.pop
       f = mk_lam(@x, stage[0])
@@ -1155,8 +1318,11 @@
           i += 1
       proofs = current
       if levels.empty?()
-        rel = @rel
         bound = combine(@tree, proofs)
+        if @middle != nil
+          progress = @k.gen(@x, @k.gen(@middle, @k.gen(@y, @k.disch(@edge, bound))))
+      if levels.empty?() && @middle == nil
+        rel = @rel
         step = @k.gen(@x, @k.gen(@y, @k.disch(@edge, bound)))
         if @witness != nil && @orders == nil
           wanted = tm_instantiate(@witness.b, f, 0)
@@ -1178,6 +1344,11 @@
         return nil
     if @orders != nil
       return @prover.fit_concl(tail, @target)
+    if progress != nil
+      lift = rule("relation.terminating_of_two_steps", [@rel, suffix])
+      tail = apply_step(apply_step(lift, tail), progress)
+      if tail == nil
+        return nil
     if @start != nil
       tail = apply_step(rule("relation.no_path", [@rel, @start]), tail)
     tail != nil && tm_eq(tail.concl, @target) ? tail : nil

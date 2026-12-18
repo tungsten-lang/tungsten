@@ -3844,10 +3844,14 @@ on arm64
   # In the two longest rows, issue the low product with x13 alongside
   # the first high product. Keep it in x22 while the high borrow chain
   # runs so the next quotient word can start as soon as that chain ends.
+  # Keep the caller's four saved registers independent. On Apple
+  # silicon a paired spill can delay both reloads for one late input.
   fn __bdiv_exact_eight(q, a, b, tls) (i64 i64 i64 i64) i64
     asm <<~ASM
-      stp x19, x20, [sp, #-32]!
-      stp x21, x22, [sp, #16]
+      str x19, [sp, #-32]!
+      str x20, [sp, #8]
+      str x21, [sp, #16]
+      str x22, [sp, #24]
       ldp x4, x5, [x1, #16]
       ldp x12, x13, [x2, #16]
       ldp x6, x7, [x1, #32]
@@ -3990,8 +3994,10 @@ on arm64
       mul x11, x11, x21
       stp x10, x11, [x0, #64]
       mov x0, x11
-      ldp x21, x22, [sp, #16]
-      ldp x19, x20, [sp], #32
+      ldr x22, [sp, #24]
+      ldr x21, [sp, #16]
+      ldr x20, [sp, #8]
+      ldr x19, [sp], #32
       ret
     2:
       rbit x2, x12
@@ -9530,24 +9536,29 @@ fn __bdiv_exact_solve3(aa, bb, low) (i64 i64 i64) i64
   r0 = raw_load_u64(aa, 16)
   r1 = raw_load_u64(aa, 24)
   r2 = raw_load_u64(aa, 32)
-  shift = ctz(low)
-  if shift != 0
-    d0v = __bdiv_exact_shift(low, d1, shift)
-    d1 = __bdiv_exact_shift(d1, d2, shift)
+  if (low & 1) == 0
+    shift = ctz(low)
+    # Both shift counts are in 1..63.
+    left = 64 - shift
+    d0v = __rt_lshr64(low, shift) | (d1 << left)
+    d1 = __rt_lshr64(d1, shift) | (d2 << left)
     d2 = __rt_lshr64(d2, shift)
-    r0 = __bdiv_exact_shift(r0, r1, shift)
-    r1 = __bdiv_exact_shift(r1, r2, shift)
-    r2 = __bdiv_exact_shift(r2, raw_load_u64(aa, 40), shift)
+    r0 = __rt_lshr64(r0, shift) | (r1 << left)
+    r1 = __rt_lshr64(r1, shift) | (r2 << left)
+    r2 = __rt_lshr64(r2, shift) | (raw_load_u64(aa, 40) << left)
   inv = w_rt_bn_modinv_odd(d0v)
   q0 = r0 * inv
   raw_store_u64(q, 16, q0)
   bw = __bdiv_mulhi_u64(q0, d0v)
   p1 = ((q0 ## u64) ## u128) * ((d1 ## u64) ## u128) + ((bw ## u64) ## u128) ## u128
-  lo1 = (p1 ## u64) ## i64
-  bw = (((p1 >> 64) ## u64) ## i64) + __rt_ult64(r1, lo1)
-  r1 -= lo1
+  # Subtract in one double-width operation so the borrow from
+  # the middle word propagates into the high word modulo 2^128.
+  r = (((r2 ## u64) ## u128) << 64) | ((r1 ## u64) ## u128) ## u128
+  r -= p1
+  r1 = (r ## u64) ## i64
+  r2 = ((r >> 64) ## u64) ## i64
   qm = r1 * inv
-  qh = (r2 - bw - q0 * d2 - __bdiv_mulhi_u64(qm, d0v) - qm * d1) * inv
+  qh = (r2 - q0 * d2 - __bdiv_mulhi_u64(qm, d0v) - qm * d1) * inv
   raw_store_u64(q, 24, qm)
   raw_store_u64(q, 32, qh)
   return __bdiv_exact_finish(q, 3, qh)

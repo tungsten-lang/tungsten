@@ -334,13 +334,14 @@ fn __bi_alloc_exact_from_tls(tls, exact_cap) (i64 i64) i64
     if word != 0
       raw_store_u64(tls, 8, 0)
       return word
-  else
-    hw = raw_load_u64(tls, 16)
-    if __rt_lshr64(hw, 48) == exact_cap && exact_cap != 0
-      raw_store_u64(tls, 16, 0)
-      return hw & 0x0000_FFFF_FFFF_FFFF
-  if exact_cap == 1
     return __bi_take_spare_word(tls)
+  # A matching capacity clears the entire tag, leaving the raw
+  # address ready to use. Never truncate an oversized capacity.
+  if exact_cap > 1 && exact_cap <= 32768
+    addr = raw_load_u64(tls, 16) ^ (exact_cap << 48)
+    if __rt_lshr64(addr, 48) == 0
+      raw_store_u64(tls, 16, 0)
+      return addr
   w_rt_bigint_alloc_raw(exact_cap)
 
 fn w_rt_bigint_alloc_raw_hot_sub1_exact_one() i64

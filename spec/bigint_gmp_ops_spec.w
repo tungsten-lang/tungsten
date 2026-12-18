@@ -135,6 +135,18 @@ while shift < 64
   check("three-word rotation [shift]", (d * q).divexact(d), q)
   shift += 1
 
+# Alternate odd divisors with dense middle words. The low product
+# can borrow into the third word even when the incoming carry is zero.
+radix3 = 1 << 192
+odd_a = radix3 - (1 << 128) - 1
+odd_b = radix3 - (1 << 65) + 1
+[1, (1 << 63) + 1, (1 << 64) - 1].each ->(low_word)
+  q = (3 << 190) + (1 << 128) + (5 << 64) + low_word
+  first = (odd_a * q).divexact(odd_a)
+  second = (odd_b * (q + 1)).divexact(odd_b)
+  check("three-word odd first [low_word]", first, q)
+  check("three-word odd second [low_word]", second, q + 1)
+
 # Check the carry from each column of the odd four-word solve.
 four = 1 << 256
 [1, 63, 64, 127, 128, 191, 192, 255].each ->(bit)

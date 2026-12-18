@@ -226,4 +226,9 @@ if check_word_reuse() != 1
 if check_reuse(4096, 128) != 1 || check_reuse(96, 64) != 1 || check_reuse(128, 2) != 1
   << "FAIL BigInt allocation class reuse"
   exit 1
+# A capacity larger than the 16-bit tag must not alias a parked
+# four-limb block even when its low 16 bits are identical.
+if check_reuse(4, 65540) != 1
+  << "FAIL oversized BigInt exact capacity"
+  exit 1
 << "PASS BigInt allocation class reuse"

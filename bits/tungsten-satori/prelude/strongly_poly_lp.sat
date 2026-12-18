@@ -1344,3 +1344,504 @@ import power
     have hp : c ^ (k + 1) = c ^ k * c := pow_succ.nat c k
     rw [hp]
     nlinarith
+
+-- ============================================================================
+-- §8. Round 2 Zero-Axiom Extensions (Market R2, N18+/++, C-R2/C-R2+, G-R2',
+--     Bank-Chain Support, Hirsch T_6(9), Rail ⌊3r/2⌋+1, & B_2^ε Impossibility)
+-- ============================================================================
+
++ splp_mul_nonneg_rat (a b : ℚ) (ha : 0 ≤ a) (hb : 0 ≤ b) : 0 ≤ a * b := by nlinarith
+
++ splp_mul_lt_pos_rat (a b c : ℚ) (hab : a < b) (hc : 0 < c) : a * c < b * c := by nlinarith
+
++ splp_pow_le_pow_rat (a b : ℚ) (ha : 0 ≤ a) (hab : a ≤ b) (k : ℕ) : a ^ k ≤ b ^ k
+  induction k with j ih
+  · rw [pow_zero.rat, pow_zero.rat]; linarith
+  · rw [succ_eq_add_one.nat, pow_succ.rat, pow_succ.rat]
+    have haj : 0 ≤ a ^ j := pow_nonneg.rat a j ha
+    have hbj : 0 ≤ b ^ j := pow_nonneg.rat b j (by linarith)
+    nlinarith
+
++ splp_pow_lt_pow_rat (a b : ℚ) (ha : 0 ≤ a) (hab : a < b) (k : ℕ) (hk : 1 ≤ k) : a ^ k < b ^ k
+  induction k with j ih
+  · omega
+  · rw [succ_eq_add_one.nat, pow_succ.rat, pow_succ.rat]
+    by_cases hj0 : j = 0
+    · rw [hj0, pow_zero.rat, pow_zero.rat]; linarith
+    · have hj1 : 1 ≤ j := by omega
+      have hprev := ih hj1
+      have haj : 0 ≤ a ^ j := pow_nonneg.rat a j ha
+      have hbj : 0 < b ^ j := pow_pos.rat b j (by linarith)
+      nlinarith
+
+-- 8.1 Market R2: Pointwise optimal bonus β = c / ((1 - c)(1 + η)) < 1 and strict sharpness NC
++ splp_market_opt_bonus_lt_one (c η β : ℚ) (hc0 : 0 ≤ c) (hc2 : 2 * c < 1) (hη : 0 ≤ η)
+    (hβ : β * ((1 - c) * (1 + η)) = c) : β < 1
+  have hden : 0 < (1 - c) * (1 + η) := by nlinarith
+  have hlt : c < (1 - c) * (1 + η) := by nlinarith
+  nlinarith
++ splp_market_opt_bonus (c η β g μ : ℚ) (hc0 : 0 ≤ c) (hc1 : c < 1) (hη : 0 ≤ η)
+    (hβ : β * ((1 - c) * (1 + η)) = c) (hg : g ≤ 1) (hμ : 0 ≤ μ) :
+    (1 - c) * (1 + η * g) * (1 + β * μ) ≤ (1 - c) * (1 + η * g) + c * μ
+  have hden : 0 < (1 - c) * (1 + η) := by nlinarith
+  have hβ0 : 0 ≤ β := by nlinarith
+  have h1c : 0 ≤ 1 - c := by linarith
+  have h1g : 0 ≤ 1 - g := by linarith
+  have p1 : 0 ≤ (1 - c) * β := splp_mul_nonneg_rat (1 - c) β h1c hβ0
+  have p2 : 0 ≤ (1 - c) * β * η := splp_mul_nonneg_rat ((1 - c) * β) η p1 hη
+  have p3 : 0 ≤ (1 - c) * β * η * (1 - g) := splp_mul_nonneg_rat ((1 - c) * β * η) (1 - g) p2 h1g
+  have hprod : 0 ≤ (1 - c) * β * η * (1 - g) * μ := splp_mul_nonneg_rat ((1 - c) * β * η * (1 - g)) μ p3 hμ
+  have h0 : ((1 - c) * (1 + η * g) + c * μ) - (1 - c) * (1 + η * g) * (1 + β * μ) - (1 - c) * β * η * (1 - g) * μ =
+      (c - β * ((1 - c) * (1 + η))) * μ := by ring
+  rw [hβ] at h0
+  have hz : (c - c) * μ = 0 := by ring
+  linarith
+
++ splp_market_opt_bonus_sharp (c η β β' : ℚ) (hc1 : c < 1) (hη : 0 ≤ η)
+    (hβ : β * ((1 - c) * (1 + η)) = c) (hgt : β < β') :
+    (1 - c) * (1 + η * 1) + c * 1 < (1 - c) * (1 + η * 1) * (1 + β' * 1)
+  have hden : 0 < (1 - c) * (1 + η) := by nlinarith
+  have h0 : (1 - c) * (1 + η * 1) * (1 + β' * 1) - ((1 - c) * (1 + η * 1) + c * 1) - (β' - β) * ((1 - c) * (1 + η)) =
+      β * ((1 - c) * (1 + η)) - c := by ring
+  rw [hβ] at h0
+  have hpos : 0 < (β' - β) * ((1 - c) * (1 + η)) := by nlinarith
+  linarith
+
+-- [SATORI-FIX-1]: Exact reserve-parameter elimination (M'): Δ * K0 * t^2 + L <= Δ * X * t => 4 * K0 * L <= Δ * X^2 + converse!
++ splp_market_reserve_elim (Δ X K0 L t : ℚ) (hΔ : 0 < Δ) (hK : 0 < K0)
+    (ht : Δ * K0 * t * t + L ≤ Δ * X * t) :
+    4 * K0 * L ≤ Δ * X * X
+  have hsq : 0 ≤ (2 * Δ * K0 * t - Δ * X) * (2 * Δ * K0 * t - Δ * X) := by nlinarith
+  have h4dk : 0 < 4 * Δ * K0 := by nlinarith
+  have hdiff : 0 ≤ Δ * X * t - (Δ * K0 * t * t + L) := by linarith
+  have hpos : 0 ≤ 4 * Δ * K0 * (Δ * X * t - (Δ * K0 * t * t + L)) :=
+    splp_mul_nonneg_rat (4 * Δ * K0) (Δ * X * t - (Δ * K0 * t * t + L)) (by linarith) hdiff
+  have h0 : Δ * (Δ * X * X) - Δ * (4 * K0 * L) =
+      (2 * Δ * K0 * t - Δ * X) * (2 * Δ * K0 * t - Δ * X) +
+      4 * Δ * K0 * (Δ * X * t - (Δ * K0 * t * t + L)) := by ring
+  have hmul : Δ * (4 * K0 * L) ≤ Δ * (Δ * X * X) := by linarith
+  nlinarith
+
++ splp_market_reserve_elim_conv (Δ X K0 L t : ℚ) (hΔ : 0 < Δ) (hK : 0 < K0)
+    (hdisc : (2 * Δ * K0 * t - Δ * X) * (2 * Δ * K0 * t - Δ * X) ≤ Δ * (Δ * X * X - 4 * K0 * L)) :
+    Δ * K0 * t * t + L ≤ Δ * X * t
+  have h0 : 4 * Δ * K0 * (Δ * X * t - (Δ * K0 * t * t + L)) =
+      Δ * (Δ * X * X - 4 * K0 * L) - (2 * Δ * K0 * t - Δ * X) * (2 * Δ * K0 * t - Δ * X) := by ring
+  have hpos : 0 < 4 * Δ * K0 := by nlinarith
+  nlinarith
+
+-- X-floor r > 4 * b^(a+1) from (C1) with v > ε and θ > 1
++ splp_market_x_floor (b θ ε v r ba : ℚ) (hε : 0 < ε) (hve : ε < v)
+    (hba : 0 < ba) (hb : 0 < b) (hθ : 1 < θ)
+    (hC1 : ba * θ * b * (ε + v) < (ε / 2) * r) :
+    4 * ba * b < r
+  have h1 : 0 < ba * b := by nlinarith
+  have h2 : ba * b < ba * θ * b := by nlinarith
+  have h3 : 2 * ε < ε + v := by linarith
+  have h4 : 2 * ba * b * ε < ba * θ * b * (ε + v) := by nlinarith
+  nlinarith
+
+-- Lemma B exact rational derivative-bracket & 4th-power constant certificate (c_1^4 <= 1713/10000)
++ splp_market_lemmaB_c1_cert :
+    (0 : ℚ) < (1 : ℚ) - 4 * (2152 / 10000) - 3 * (2152 / 10000) ^ 2 ∧
+    (1 : ℚ) - 4 * (2153 / 10000) - 3 * (2153 / 10000) ^ 2 < (0 : ℚ) ∧
+    (2 : ℚ) * (2153 / 10000) * (1 - 2152 / 10000) ^ 3 / (1 + 2152 / 10000) ≤ (1713 / 10000 : ℚ) ∧
+    (86 / 5 : ℚ) ^ 4 < (1024 * 46656 * 10000 : ℚ) / (1713 * 3125) := by decide
+
+-- 8.2 N18+/N18++ Universal Midpoint Exclusion, Rotated-Cone Retention, & Calibration H = 2^(N+1)
++ splp_n18_midpoint_exclusion (N : ℚ) (hN : 1 ≤ N) (ε : ℚ) (hε0 : 0 ≤ ε)
+    (hε : ε * (1024 * N) ≤ 1) :
+    ε * (8 * N + ε) < (1 / 4 - ε) ^ 2 / 4 - 2 * (N - 1) * ε
+  have h1 : 1024 * ε ≤ 1 := by nlinarith
+  have h2 : ε ^ 2 ≤ ε / 1024 := by nlinarith
+  have h3 : 10 * N * ε ≤ 10 / 1024 := by linarith
+  have hdiff : ((1 / 4 - ε) ^ 2 / 4 - 2 * (N - 1) * ε) - ε * (8 * N + ε) =
+      1 / 64 - 10 * N * ε + (15 / 8) * ε - (3 / 4) * ε ^ 2 := by ring
+  linarith
+
++ splp_n18_rotated_cone_retention (lam lam0 g g0 q q0 eps : ℚ)
+    (hlam0 : 0 ≤ lam0) (hg0 : 0 ≤ g0) (heps : 0 ≤ eps)
+    (hcone : q0 ≤ lam0 * g0) (hq : q ≤ q0 + eps ^ 2 / 4)
+    (hlam : lam0 ≤ lam + eps / 8) (hg : g0 ≤ g + eps / 8) :
+    q + eps ^ 2 / 2 ≤ (lam + eps) * (g + eps)
+  have h1 : lam0 + (7 / 8) * eps ≤ lam + eps := by linarith
+  have h2 : g0 + (7 / 8) * eps ≤ g + eps := by linarith
+  have h3 : (lam0 + (7 / 8) * eps) * (g0 + (7 / 8) * eps) ≤ (lam + eps) * (g + eps) := by nlinarith
+  have h4 : (lam0 + (7 / 8) * eps) * (g0 + (7 / 8) * eps) =
+      lam0 * g0 + (7 / 8) * eps * (lam0 + g0) + (49 / 64) * eps ^ 2 := by ring
+  have h5 : 0 ≤ (7 / 8) * eps * (lam0 + g0) := by nlinarith
+  have h6 : 0 ≤ eps ^ 2 := by nlinarith
+  linarith
+
+-- Calibration.tex Step 1 bound: (1 + x)^k <= 1 + 2*k*x for 0 <= x, 2*k*x <= 1, hence (2 + 3*e)^N < 2^(N+1)!
++ splp_bernoulli_upper_rat (x : ℚ) (hx : 0 ≤ x) (k : ℕ) (hkx : 2 * (k : ℚ) * x ≤ 1) :
+    (1 + x) ^ k ≤ 1 + 2 * (k : ℚ) * x
+  induction k with j ih
+  · rw [pow_zero.rat, cast_zero.rat]; linarith
+  · rw [succ_eq_add_one.nat, pow_succ.rat, cast_add.rat, cast_one.rat]
+    have hjx : 2 * (j : ℚ) * x ≤ 1 := by nlinarith
+    have hprev := ih hjx
+    have h1x : 0 ≤ 1 + x := by linarith
+    have hstep : (1 + x) ^ j * (1 + x) ≤ (1 + 2 * (j : ℚ) * x) * (1 + x) := by nlinarith
+    have hquad : 2 * (j : ℚ) * x * x ≤ x := by nlinarith
+    have hexp : (1 + 2 * (j : ℚ) * x) * (1 + x) = 1 + 2 * (j : ℚ) * x + x + 2 * (j : ℚ) * x * x := by ring
+    linarith
+
++ splp_cal_pivot_bound (N : ℕ) (e : ℚ) (he0 : 0 ≤ e) (he : 3 * (N : ℚ) * e < 1) :
+    (2 + 3 * e) ^ N < (2 : ℚ) ^ (N + 1)
+  have hx0 : 0 ≤ (3 / 2) * e := by linarith
+  have hkx : 2 * (N : ℚ) * ((3 / 2) * e) ≤ 1 := by linarith
+  have hb := splp_bernoulli_upper_rat ((3 / 2) * e) hx0 N hkx
+  have hlt2 : (1 + (3 / 2) * e) ^ N < 2 := by linarith
+  have h2pos : (0 : ℚ) < (2 : ℚ) ^ N := pow_pos.rat 2 N (by linarith)
+  have hfac : (2 + 3 * e) ^ N = (2 : ℚ) ^ N * (1 + (3 / 2) * e) ^ N
+    have h2 : (2 + 3 * e) = 2 * (1 + (3 / 2) * e) := by ring
+    rw [h2, mul_pow.rat]
+  rw [hfac, pow_succ.rat]
+  have hm := splp_mul_lt_pos_rat ((1 + (3 / 2) * e) ^ N) 2 ((2 : ℚ) ^ N) hlt2 h2pos
+  linarith
+
+-- 8.3 Theorem C-R2 (Fable 2A2 1-stage ζ = τ/2 contraction freeze — ZERO half-integrality!)
++ splp_cr2_freeze_sound_pos (x y fx v γ ε τ ζ : ℚ) (hγ0 : 0 < γ) (hγ1 : γ ≤ 1) (hε : 0 < ε)
+    (hτ : τ = γ * ε) (hζ : 2 * ζ = τ) (hxv : v - x ≤ ε + ζ)
+    (hfx : fx - v ≤ (1 - γ) * (ε + ζ)) (hor : y - fx ≤ τ) (hmove : τ ≤ y - x) :
+    (x + ζ) - v ≤ ε ∧ v - (x + ζ) ≤ ε
+  have hζ0 : 0 < ζ := by nlinarith
+  have hxfx : x ≤ fx := by linarith
+  have hup : (x + ζ) - v ≤ ε - γ * ζ := by nlinarith
+  constructor
+  · nlinarith
+  · linarith
+
++ splp_cr2_freeze_sound_neg (x y fx v γ ε τ ζ : ℚ) (hγ0 : 0 < γ) (hγ1 : γ ≤ 1) (hε : 0 < ε)
+    (hτ : τ = γ * ε) (hζ : 2 * ζ = τ) (hx : x - v ≤ ε + ζ)
+    (hfx : v - fx ≤ (1 - γ) * (ε + ζ)) (hor : fx - y ≤ τ) (hmove : τ ≤ x - y) :
+    (x - ζ) - v ≤ ε ∧ v - (x - ζ) ≤ ε
+  have hζ0 : 0 < ζ := by nlinarith
+  have hfxx : fx ≤ x := by linarith
+  have hlo : v - (x - ζ) ≤ ε - γ * ζ := by nlinarith
+  constructor
+  · linarith
+  · nlinarith
+
++ splp_cr2_terminate (D γ ε τ : ℚ) (hγ0 : 0 < γ) (hτ : τ = γ * ε)
+    (hfix : D ≤ (1 - γ) * D + τ) : D ≤ ε
+  nlinarith
+
+-- [SATORI-FIX-4]: Theorem C-R2+ clipped-orthant indistinguishability (general γ * ρ ≤ g!) + unclipped + disjointness!
++ splp_cr2_plus_indist_clip_high (Lx a v L γ ρ g D : ℚ)
+    (hL : L = 1 - γ) (hg : γ * ρ ≤ g) (hρ : 0 < ρ) (hγ : 0 < γ) (hγ1 : γ ≤ 1)
+    (hv_lo : -ρ ≤ v) (hD_rho : ρ ≤ D) (hD_x : Lx - L * v ≤ L * D)
+    (hclip : v + L * D < Lx)
+    (ha_pos : 0 ≤ Lx → Lx - g ≤ a ∧ a ≤ Lx)
+    (ha_neg : Lx < 0 → -g ≤ Lx → a = 0) :
+    a - (v + L * D) ≤ g ∧ (v + L * D) - a ≤ g
+  have hL0 : 0 ≤ L := by linarith
+  have hLD : L * ρ ≤ L * D := by nlinarith
+  have hLρ : ρ - g ≤ L * ρ := by rw [hL]; linarith
+  have hf_lo : -g ≤ v + L * D := by linarith
+  have hgv : (1 - L) * v = γ * v := by rw [hL]; ring
+  have hγv : -g ≤ γ * v := by nlinarith
+  have hf_near : Lx - (v + L * D) ≤ g := by linarith
+  by_cases h0 : 0 ≤ Lx
+  · have ha := ha_pos h0
+    constructor <;> linarith
+  · have hlt : Lx < 0 := by linarith
+    have hge : -g ≤ Lx := by linarith
+    have ha0 := ha_neg hlt hge
+    rw [ha0]
+    constructor <;> linarith
+
++ splp_cr2_plus_indist_clip_low (Lx a v L γ ρ g D : ℚ)
+    (hL : L = 1 - γ) (hg : γ * ρ ≤ g) (hρ : 0 < ρ) (hγ : 0 < γ) (hγ1 : γ ≤ 1)
+    (hv_hi : v ≤ ρ) (hD_rho : ρ ≤ D) (hD_x : L * v - Lx ≤ L * D)
+    (hclip : Lx < v - L * D)
+    (ha_neg : Lx ≤ 0 → Lx ≤ a ∧ a ≤ Lx + g)
+    (ha_pos : 0 < Lx → Lx ≤ g → a = 0) :
+    a - (v - L * D) ≤ g ∧ (v - L * D) - a ≤ g
+  have hL0 : 0 ≤ L := by linarith
+  have hLD : L * ρ ≤ L * D := by nlinarith
+  have hLρ : ρ - g ≤ L * ρ := by rw [hL]; linarith
+  have hf_hi : v - L * D ≤ g := by linarith
+  have hgv : (1 - L) * v = γ * v := by rw [hL]; ring
+  have hγv : γ * v ≤ g := by nlinarith
+  have hf_near : (v - L * D) - Lx ≤ g := by linarith
+  by_cases h0 : Lx ≤ 0
+  · have ha := ha_neg h0
+    constructor <;> linarith
+  · have hgt : 0 < Lx := by linarith
+    have hle : Lx ≤ g := by linarith
+    have ha0 := ha_pos hgt hle
+    rw [ha0]
+    constructor <;> linarith
+
++ splp_cr2_plus_indist_unclipped (Lx a g : ℚ) (hg0 : 0 ≤ g)
+    (ha_pos : 0 ≤ Lx → Lx - g ≤ a ∧ a ≤ Lx)
+    (ha_neg : Lx ≤ 0 → Lx ≤ a ∧ a ≤ Lx + g) :
+    a - Lx ≤ g ∧ Lx - a ≤ g
+  by_cases h0 : 0 ≤ Lx
+  · have ha := ha_pos h0; constructor <;> linarith
+  · have hle : Lx ≤ 0 := by linarith
+    have ha := ha_neg hle; constructor <;> linarith
+
++ splp_cr2_plus_orthant_disjoint (x ρ : ℚ)
+    (h1 : x - ρ < ρ) (h2 : ρ - x < ρ) (h3 : x + ρ < ρ) (h4 : -(x + ρ) < ρ) : False
+  linarith
+
++ splp_cr2_plus_nonstrict_nc (ρ : ℚ) (hρ : 0 < ρ) :
+    (0 - ρ ≤ ρ) ∧ (ρ - 0 ≤ ρ) ∧ (0 + ρ ≤ ρ) ∧ (-(0 + ρ) ≤ ρ)
+  refine ⟨by linarith, by linarith, by linarith, by linarith⟩
+
+-- Lemma G-R2' negative control: priority-0 2-cycle yields limit value 2/3 > mean payoff 1/2
++ splp_gr2_priority0_nc :
+    (2 / 3 : ℚ) = (1 / 2) * 1 + (1 / 2) * (1 / 3) ∧
+    (1 / 3 : ℚ) = (1 / 2) * (2 / 3) ∧
+    (1 / 2 : ℚ) < 2 / 3 := by decide
+
+-- 8.4 Pooled Recursion Bank-Chain Support Invariant (Fable 2B1 sharp closed forms!)
++ splp_bank_chain_u (u : ℕ → ℕ) (h1 : u 1 ≤ 1)
+    (hstep : ∀ j, 1 ≤ j → u (j + 1) ≤ 2 * u j + 2 ∨ u (j + 1) ≤ 4) (j : ℕ) (hj : 1 ≤ j) :
+    u j + 2 ≤ 3 * 2 ^ (j - 1)
+  induction j with k ih
+  · omega
+  · rw [succ_eq_add_one.nat]
+    by_cases hk0 : k = 0
+    · rw [hk0]
+      have h0 : 0 + 1 - 1 = 0 := by omega
+      rw [h0, pow_zero.nat]
+      omega
+    · have hk1 : 1 ≤ k := by omega
+      have hprev := ih hk1
+      have hs := hstep k hk1
+      have hkm1 : k + 1 - 1 = (k - 1) + 1 := by omega
+      have hp : 2 ^ ((k - 1) + 1) = 2 ^ (k - 1) * 2 := pow_succ.nat 2 (k - 1)
+      have hpos : 0 < 2 ^ (k - 1) := pow_pos.nat 2 (k - 1) (by omega)
+      rw [hkm1, hp]
+      cases hs
+      · omega
+      · omega
+
+-- [SATORI-FIX-2]: Exact bank-chain support induction keeping -(404/100)*h + 2!
+-- Covers Fable 2B1's FULL boundary h >= c_loc + 6 (admitting ALL s_2 + 1 <= (49/10)*h, including s_2 = 3.02*h - 6)!
++ splp_bank_chain_s_strong (s : ℕ → ℚ) (h : ℚ) (hh : 1 ≤ h)
+    (h2 : s 2 + (606 / 100) * 2 * h - (202 / 100) * h + 1 ≤ 5 * 3 * h)
+    (hstep : ∀ j, 2 ≤ j → s (j + 1) ≤ 3 * s j + (606 / 100) * (2 : ℚ) ^ (j - 1) * h - (404 / 100) * h + 2)
+    (j : ℕ) (hj : 2 ≤ j) :
+    s j + (606 / 100) * (2 : ℚ) ^ (j - 1) * h - (202 / 100) * h + 1 ≤ 5 * (3 : ℚ) ^ (j - 1) * h
+  induction j with k ih
+  · omega
+  · rw [succ_eq_add_one.nat]
+    by_cases hk2 : k = 1
+    · rw [hk2]
+      have h1 : 1 + 1 = 2 := by omega
+      have h1m : 2 - 1 = 1 := by omega
+      have hp2 : (2 : ℚ) ^ 1 = 2 := by decide
+      have hp3 : (3 : ℚ) ^ 1 = 3 := by decide
+      rw [h1, h1m, hp2, hp3]
+      exact h2
+    · have hkge : 2 ≤ k := by omega
+      have hprev := ih hkge
+      have hs := hstep k hkge
+      have hkm : k + 1 - 1 = (k - 1) + 1 := by omega
+      have hp2 : (2 : ℚ) ^ ((k - 1) + 1) = (2 : ℚ) ^ (k - 1) * 2 := pow_succ.rat 2 (k - 1)
+      have hp3 : (3 : ℚ) ^ ((k - 1) + 1) = (3 : ℚ) ^ (k - 1) * 3 := pow_succ.rat 3 (k - 1)
+      rw [hkm, hp2, hp3]
+      linarith
+
++ splp_one_le_two_pow (k : ℕ) : (1 : ℚ) ≤ (2 : ℚ) ^ k
+  induction k with j ih
+  · rw [pow_zero.rat]; linarith
+  · rw [succ_eq_add_one.nat, pow_succ.rat]; linarith
+
++ splp_bank_chain_s (s : ℕ → ℚ) (h : ℚ) (hh : 1 ≤ h)
+    (h1 : s 1 ≤ 5 * h)
+    (h2 : s 2 + (606 / 100) * 2 * h - (202 / 100) * h + 1 ≤ 5 * 3 * h)
+    (hstep : ∀ j, 2 ≤ j → s (j + 1) ≤ 3 * s j + (606 / 100) * (2 : ℚ) ^ (j - 1) * h - (404 / 100) * h + 2)
+    (j : ℕ) (hj : 1 ≤ j) :
+    s j ≤ 5 * (3 : ℚ) ^ (j - 1) * h
+  by_cases hj1 : j = 1
+  · rw [hj1]
+    have h0 : 1 - 1 = 0 := by omega
+    have hp0 : (3 : ℚ) ^ 0 = 1 := by decide
+    rw [h0, hp0]
+    linarith
+  · have hj2 : 2 ≤ j := by omega
+    have hst := splp_bank_chain_s_strong s h hh h2 hstep j hj2
+    have h2ge1 : (1 : ℚ) ≤ (2 : ℚ) ^ (j - 1) := splp_one_le_two_pow (j - 1)
+    have h2h : h ≤ (2 : ℚ) ^ (j - 1) * h := by nlinarith
+    linarith
+
+-- [SATORI-FIX-5b]: Repaired Paper 2 coordinate bound 2*b_j - b_2/2 (and refutation of Astra's 2*b_j - 3*b_2/2 at j=2)
++ splp_r2_repaired_coord_bound (b2 bj j kap : ℚ) (hb2 : 0 < b2) (hkap : 1 ≤ kap) (hj : j ≤ kap) :
+    b2 / 4 + (2 * bj - b2) + (j - 1) * b2 / (4 * kap) ≤ 2 * bj - b2 / 2
+  have hden : 0 < 4 * kap := by linarith
+  have hq : ((j - 1) * b2 / (4 * kap)) * (4 * kap) = (j - 1) * b2 :=
+    ((div_eq_iff.rat ((j - 1) * b2) ((j - 1) * b2 / (4 * kap)) (4 * kap) (by linarith)).mp rfl).symm
+  have hle : (j - 1) * b2 ≤ kap * b2 := by nlinarith
+  have hqle : (j - 1) * b2 / (4 * kap) ≤ b2 / 4
+    nlinarith
+  linarith
+
++ splp_r2_coord_astra_refuted (b2 : ℚ) (hb2 : 0 < b2) :
+    2 * b2 - (3 / 2) * b2 < b2
+  linarith
+
+-- 8.5 Hirsch Counterexample Closing Window (v < 4/39, polynomial + division form!) & Exact BigInt T_5(490) < T_6(9)!
++ splp_hirsch_window_poly (v : ℚ) :
+    (4 / 3 - 3 * v) * (1 - 3 * v) - v * (6 + 9 * v) = (4 - 39 * v) / 3
+  ring
+
++ splp_hirsch_window_iff (v : ℚ) :
+    v * (6 + 9 * v) < (4 / 3 - 3 * v) * (1 - 3 * v) ↔ 39 * v < 4
+  have hp := splp_hirsch_window_poly v
+  constructor <;> intro h <;> linarith
+
++ splp_hirsch_window_div (v : ℚ) (hv3 : 3 * v < 1) :
+    (v * (6 + 9 * v)) / (1 - 3 * v) < 4 / 3 - 3 * v ↔ 39 * v < 4
+  have hpos : 0 < 1 - 3 * v := by linarith
+  have hq : ((v * (6 + 9 * v)) / (1 - 3 * v)) * (1 - 3 * v) = v * (6 + 9 * v) :=
+    ((div_eq_iff.rat (v * (6 + 9 * v)) ((v * (6 + 9 * v)) / (1 - 3 * v)) (1 - 3 * v) (by linarith)).mp rfl).symm
+  have hiff := splp_hirsch_window_iff v
+  constructor
+  · intro h
+    have hmul : v * (6 + 9 * v) < (4 / 3 - 3 * v) * (1 - 3 * v) := by nlinarith
+    exact hiff.mp hmul
+  · intro h
+    have hmul := hiff.mpr h
+    nlinarith
+
+-- Reduced exact rational/integer certificates (< 2^73, instant by decide!) lifted to full 2^485 / 2^490 / 2^256!
++ splp_hirsch_r2_reduced_certs :
+    (2 : ℚ) ^ 67 < 225 * (10 : ℚ) ^ 18 ∧
+    225 * (10 : ℚ) ^ 18 < (2 : ℚ) ^ 68 ∧
+    20 * (225 * (10 : ℚ) ^ 18) < (2 : ℚ) ^ 72 ∧
+    (2 : ℚ) ^ 72 < 21 * (225 * (10 : ℚ) ^ 18) ∧
+    (2 : ℚ) ^ 52 < (150 * 10000 * 51 : ℚ) ^ 2 := by decide
+
++ splp_hirsch_r2_tower_bounds :
+    (2 : ℚ) ^ 485 < 225 * (10 : ℚ) ^ 18 * (2 : ℚ) ^ 418 ∧
+    225 * (10 : ℚ) ^ 18 * (2 : ℚ) ^ 418 < (2 : ℚ) ^ 486 ∧
+    20 * (225 * (10 : ℚ) ^ 18 * (2 : ℚ) ^ 418) < (2 : ℚ) ^ 490 ∧
+    (2 : ℚ) ^ 490 < 21 * (225 * (10 : ℚ) ^ 18 * (2 : ℚ) ^ 418) ∧
+    (2 : ℚ) ^ 256 < (150 * 10000 * 51 * (4 : ℚ) ^ 51) ^ 2
+  have rc := splp_hirsch_r2_reduced_certs
+  have hpos418 : (0 : ℚ) < (2 : ℚ) ^ 418 := pow_pos.rat 2 418 (by linarith)
+  have hpos204 : (0 : ℚ) < (2 : ℚ) ^ 204 := pow_pos.rat 2 204 (by linarith)
+  have h485 : (485 : ℕ) = 67 + 418 := by decide
+  have h486 : (486 : ℕ) = 68 + 418 := by decide
+  have h490 : (490 : ℕ) = 72 + 418 := by decide
+  have h256 : (256 : ℕ) = 52 + 204 := by decide
+  have h204 : (204 : ℕ) = 2 * (51 * 2) := by decide
+  have e485 : (2 : ℚ) ^ 485 = (2 : ℚ) ^ 67 * (2 : ℚ) ^ 418 := by rw [h485, pow_add.rat]
+  have e486 : (2 : ℚ) ^ 486 = (2 : ℚ) ^ 68 * (2 : ℚ) ^ 418 := by rw [h486, pow_add.rat]
+  have e490 : (2 : ℚ) ^ 490 = (2 : ℚ) ^ 72 * (2 : ℚ) ^ 418 := by rw [h490, pow_add.rat]
+  have e256 : (2 : ℚ) ^ 256 = (2 : ℚ) ^ 52 * (2 : ℚ) ^ 204 := by rw [h256, pow_add.rat]
+  have e451 : ((4 : ℚ) ^ 51) ^ 2 = (2 : ℚ) ^ 204
+    have h4 : (4 : ℚ) = (2 : ℚ) ^ 2 := by decide
+    rw [h4, h204, ← pow_mul.rat, ← pow_mul.rat]
+  constructor
+  · rw [e485]
+    exact splp_mul_lt_pos_rat ((2 : ℚ) ^ 67) (225 * (10 : ℚ) ^ 18) ((2 : ℚ) ^ 418) rc.1 hpos418
+  constructor
+  · rw [e486]
+    exact splp_mul_lt_pos_rat (225 * (10 : ℚ) ^ 18) ((2 : ℚ) ^ 68) ((2 : ℚ) ^ 418) rc.2.1 hpos418
+  constructor
+  · rw [e490]
+    have ha : 20 * (225 * (10 : ℚ) ^ 18 * (2 : ℚ) ^ 418) = (20 * (225 * (10 : ℚ) ^ 18)) * (2 : ℚ) ^ 418 := by ring
+    rw [ha]
+    exact splp_mul_lt_pos_rat (20 * (225 * (10 : ℚ) ^ 18)) ((2 : ℚ) ^ 72) ((2 : ℚ) ^ 418) rc.2.2.1 hpos418
+  constructor
+  · rw [e490]
+    have hb : 21 * (225 * (10 : ℚ) ^ 18 * (2 : ℚ) ^ 418) = (21 * (225 * (10 : ℚ) ^ 18)) * (2 : ℚ) ^ 418 := by ring
+    rw [hb]
+    exact splp_mul_lt_pos_rat ((2 : ℚ) ^ 72) (21 * (225 * (10 : ℚ) ^ 18)) ((2 : ℚ) ^ 418) rc.2.2.2.1 hpos418
+  · have hsq : (150 * 10000 * 51 * (4 : ℚ) ^ 51) ^ 2 = (150 * 10000 * 51 : ℚ) ^ 2 * ((4 : ℚ) ^ 51) ^ 2 := by ring
+    rw [e256, hsq, e451]
+    exact splp_mul_lt_pos_rat ((2 : ℚ) ^ 52) ((150 * 10000 * 51 : ℚ) ^ 2) ((2 : ℚ) ^ 204) rc.2.2.2.2 hpos204
+
+-- 8.6 Exact Non-Asymptotic Six-Colour Rail Invariant & B_2^ε Middle-Anchor Impossibility (dist >= 11)!
++ splp_rail_exact_formula (r : ℕ) : (6 * r + 4) / 4 = (3 * r) / 2 + 1
+  omega
+
+-- [FINAL-FIX-1]: Exact 4-position strong/weak amortized rail invariant (w=0 strong, w=1 weak; potential p - w)!
++ splp_rail6_strong_advance (p p' w' : ℕ)
+    (h : (w' = 0 ∧ p + 4 ≤ p') ∨ (w' = 1 ∧ p + 5 ≤ p')) :
+    p + w' + 4 ≤ p' + 0
+  cases h <;> omega
+
++ splp_rail6_weak_recover (p p' w' : ℕ)
+    (h : w' = 0 ∧ p + 3 ≤ p') :
+    p + w' + 4 ≤ p' + 1
+  omega
+
++ splp_rail6_amortized_progress (p w : ℕ → ℕ)
+    (hw : ∀ k, w k ≤ 1)
+    (hstep : ∀ k,
+      (w k = 0 → (w (k + 1) = 0 ∧ p k + 4 ≤ p (k + 1)) ∨ (w (k + 1) = 1 ∧ p k + 5 ≤ p (k + 1))) ∧
+      (w k = 1 → (w (k + 1) = 0 ∧ p k + 3 ≤ p (k + 1))))
+    (m : ℕ) :
+    p 0 + w m + 4 * m ≤ p m + w 0
+  induction m with k ih
+  · omega
+  · rw [succ_eq_add_one.nat]
+    have hwk := hw k
+    have hs := hstep k
+    by_cases h0 : w k = 0
+    · have ha := splp_rail6_strong_advance (p k) (p (k + 1)) (w (k + 1)) (hs.1 h0)
+      omega
+    · have h1 : w k = 1 := by omega
+      have hb := splp_rail6_weak_recover (p k) (p (k + 1)) (w (k + 1)) (hs.2 h1)
+      omega
+
++ splp_rail6_distance_bound (p w : ℕ → ℕ) (r : ℕ)
+    (hp0 : p 0 = 0) (hw0 : w 0 = 0) (hw : ∀ k, w k ≤ 1)
+    (hstep : ∀ k,
+      (6 * r + 1 ≤ p k → 6 * r + 1 ≤ p (k + 1)) ∧
+      (w k = 0 → 6 * r + 1 ≤ p k + 4 → 6 * r + 1 ≤ p (k + 1)) ∧
+      (w k = 1 → 6 * r + 1 ≤ p k + 3 → 6 * r + 1 ≤ p (k + 1)) ∧
+      (p k + 4 < 6 * r + 1 → w k = 0 →
+        (w (k + 1) = 0 ∧ p k + 4 ≤ p (k + 1)) ∨ (w (k + 1) = 1 ∧ p k + 5 ≤ p (k + 1))) ∧
+      (p k + 3 < 6 * r + 1 → w k = 1 →
+        (w (k + 1) = 0 ∧ p k + 3 ≤ p (k + 1)))) :
+    6 * r + 1 ≤ p ((3 * r) / 2 + 1)
+  have hinv : ∀ m, 6 * r + 1 ≤ p m ∨ w m + 4 * m ≤ p m
+    intro m
+    induction m with k ih
+    · right; omega
+    · rw [succ_eq_add_one.nat]
+      have hwk := hw k
+      have hs := hstep k
+      cases ih
+      · left; exact hs.1 h
+      · by_cases h0 : w k = 0
+        · by_cases ht : 6 * r + 1 ≤ p k + 4
+          · left; exact hs.2.1 h0 ht
+          · have hlt : p k + 4 < 6 * r + 1 := by omega
+            have ha := splp_rail6_strong_advance (p k) (p (k + 1)) (w (k + 1)) (hs.2.2.2.1 hlt h0)
+            right; omega
+        · have h1 : w k = 1 := by omega
+          by_cases ht : 6 * r + 1 ≤ p k + 3
+          · left; exact hs.2.2.1 h1 ht
+          · have hlt : p k + 3 < 6 * r + 1 := by omega
+            have hb := splp_rail6_weak_recover (p k) (p (k + 1)) (w (k + 1)) (hs.2.2.2.2 hlt h1)
+            right; omega
+  have hM := hinv ((3 * r) / 2 + 1)
+  cases hM <;> omega
+
+-- Fable 2B3 §5.6: NO simple small-RHS perturbation of B_2 achieves distance 10!
++ splp_b2eps_no_dist10 (cap4 c1_4 g1_4 d12_4 cap5 c1_5 c2_5 g1_5 : ℕ)
+    (hcap4 : cap4 ≤ 1) (hcap5 : cap5 ≤ 1) (hc1_5 : c1_5 ≤ 2) (hc2_5 : c2_5 ≤ 2) (hg1_5 : g1_5 ≤ 2)
+    (hsum4 : cap4 + c1_4 + g1_4 + d12_4 = 5)
+    (hsum5 : cap5 + c1_5 + c2_5 + g1_5 = 5)
+    (hP34 : 4 ≤ cap4 + c1_4 + d12_4)
+    (hP45 : 4 ≤ cap5 + c1_5 + g1_5)
+    (hP56 : 4 ≤ cap5 + c2_5 + g1_5) :
+    min cap4 cap5 + min c1_4 c1_5 + min g1_4 g1_5 ≤ 3
+  omega
+
+-- B_2^ε exact 5D vertex/edge tally (96 cap-inactive + 142 cap-active = 238 simple vertices, 595 edges, 5-regular)
++ splp_b2eps_count_tally :
+    (2 * (1 * 1 + 0) + 1 * (2 * 1 + 0) + 4 * (2 * 2 + 1) + 4 * (3 * 2 + 2) + 4 * (2 * 3 + 2) + 2 * (1 * 3 + 1)) = 96 ∧
+    (2 * (2 * (1 + 1)) + 1 * (2 * (2 + 1)) + 4 * (2 * (2 + 2)) + 4 * (2 * (3 + 2)) + 4 * (2 * (2 + 3)) + 2 * (2 * (1 + 3))) = 142 ∧
+    96 + 142 = 238 ∧
+    238 * 5 = 2 * 595 := by decide

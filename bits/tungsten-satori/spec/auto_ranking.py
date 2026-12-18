@@ -157,6 +157,18 @@ def switching_matrices():
         yield matrix
 
 
+def decreasing_cycles(matrix):
+    n = len(matrix)
+    return all(sum(matrix[c[i - 1]][c[i]] for i in range(k)) < 0
+               for k in range(1, n + 1) for c in permutations(range(n), k))
+
+
+def offset_bound(before, after, delta):
+    lhs = f"{after} y" + (f" + {-delta}" if delta < 0 else "")
+    rhs = f"{before} x" + (f" + {delta}" if delta > 0 else "")
+    return f"{lhs} ≤ {rhs}"
+
+
 def switching_counters():
     # Branch i bounds every output from input i, or dually every
     # input bounds output i. A nonnegative cycle in the matrix can
@@ -166,18 +178,14 @@ def switching_counters():
     for matrix in switching_matrices():
         n = len(matrix)
         names = "pqrstu"[:n]
-        valid = all(sum(matrix[c[i - 1]][c[i]] for i in range(k)) < 0
-                    for k in range(1, n + 1) for c in permutations(range(n), k))
+        valid = decreasing_cycles(matrix)
         for high in (True, False):
             branches = []
             for i in range(n):
                 bounds = []
                 for j in range(n):
                     a, b = (i, j) if high else (j, i)
-                    delta = matrix[a][b]
-                    lhs = f"{names[b]} y" + (f" + {-delta}" if delta < 0 else "")
-                    rhs = f"{names[a]} x" + (f" + {delta}" if delta > 0 else "")
-                    bounds.append(f"{lhs} ≤ {rhs}")
+                    bounds.append(offset_bound(names[a], names[b], matrix[a][b]))
                 branches.append("(" + " ∧ ".join(bounds) + ")")
             yield (f"(R : α → α → Prop) ({' '.join(names)} : α → ℕ) "
                    f"(h : ∀ x y, R x y → {' ∨ '.join(branches)}) : "
@@ -234,6 +242,33 @@ def nested_rankings():
                    "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"), valid
 
 
+def switching_pairs():
+    # Replace each counter by a pair. Only one member of each output
+    # pair is bounded, by both members of the chosen input pair. Thus
+    # the minima follow the matrix. For the transpose, use maxima.
+    # On a nonnegative cycle setting the two members equal realizes
+    # the same repeatable loop as in switching_counters.
+    for matrix in switching_matrices():
+        n = len(matrix)
+        if n > 3:
+            continue
+        names = "pqrstu"[:2 * n]
+        valid = decreasing_cycles(matrix)
+        for high in (True, False):
+            branches = []
+            for i in range(n):
+                bounds = []
+                for j, side in product(range(n), range(2)):
+                    a, b = names[2 * i + side], names[2 * j + i % 2]
+                    if not high:
+                        a, b = b, a
+                    bounds.append(offset_bound(a, b, matrix[i][j]))
+                branches.append("(" + " ∧ ".join(bounds) + ")")
+            yield (f"(R : α → α → Prop) ({' '.join(names)} : α → ℕ) "
+                   f"(h : ∀ x y, R x y → {' ∨ '.join(branches)}) : "
+                   "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"), valid
+
+
 def main():
     if len(sys.argv) != 2:
         raise SystemExit("usage: auto_ranking.py SATORI_BINARY")
@@ -242,6 +277,7 @@ def main():
     examples.extend(bounded_exchanges())
     examples.extend(switching_counters())
     examples.extend(nested_rankings())
+    examples.extend(switching_pairs())
     source = "import ranking\n" + "".join(f"+ row{i} {claim} := by auto\n"
                                          for i, (claim, _) in enumerate(examples))
     with tempfile.TemporaryDirectory() as folder:

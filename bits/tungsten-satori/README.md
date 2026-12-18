@@ -417,6 +417,23 @@ To discover such ranks, `auto` starts with all counters and follows
 their bounds backwards through each branch. It checks at most 63
 nonempty subsets of six counters and discards redundant supersets.
 
+These groups can also have different offsets. In this example either
+`q` or `r` can reset, while `p` can increase by as much as 37.
+
+```satori
+import ranking
++ rank_indirect (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y + 38 ≤ p x) ∨
+      (p y ≤ q x + 37 ∧ p y ≤ r x + 37 ∧ r y + 38 ≤ p x)) :
+    relation.terminating R := by auto
+```
+
+One rank is `max (2 * p x) (min (2 * q x + 75) (2 * r x + 75))`.
+On both branches the new minimum is at most `2 * p x - 1`. On the
+first branch `2 * p y` also falls below `2 * p x`. On the second it
+falls below the old minimum. The search also tries the dual construction,
+a minimum of shifted maxima.
+
 When a step can reset other counters arbitrarily, `auto` can build a
 lexicographic ranking. It finds a measure that never increases, removes
 the branches where that measure strictly decreases, and repeats on the
@@ -437,6 +454,13 @@ chooses the number of coordinates. For an explicit witness, it respects
 the requested type. Use right-nested `relation.lex` with `relation.descending`
 for tuples of up to eight naturals. An unsuccessful search leaves
 termination undecided. See the [independent counter checks](spec/auto_ranking.py).
+
+Sometimes progress is guaranteed only after two consecutive steps.
+For termination and no-path goals, `auto` can use a hypothesis such as
+`∀ x y z, R x y → R y z → p z < p x`, or one with the two edges joined
+by `∧`. It applies `relation.terminating_of_two_steps` to rule out an
+infinite path by taking every other state. A requested one-step witness
+still has to decrease on every edge.
 
 A state above all natural numbers can first jump to any natural number
 and then descend. Every path ends, yet no single natural number bounds

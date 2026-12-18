@@ -339,3 +339,59 @@ axiom other_positive : 0 < other_amount
       (p y < p x ∧ q y < p x) ∨ (p y < q x ∧ p y < r x ∧ r y < p x) ∨
       (p y ≤ max (p x) (q x) ∧ p y ≤ r x ∧ min (q y) (r y) ≤ p x ∧ s y < s x)) :
     relation.terminating R := by auto
+
+-- Different groups pay for successive steps. An unused counter may reset.
++ rank_delayed (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y < p x) ∨
+      (p y ≤ q x ∧ p y ≤ r x ∧ r y < p x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_indirect (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y + 38 ≤ p x) ∨
+      (p y ≤ q x + 37 ∧ p y ≤ r x + 37 ∧ r y + 38 ≤ p x)) :
+    relation.terminating R := by auto
++ rank_indirect_dual (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ p y + 38 ≤ q x) ∨
+      (q y ≤ p x + 37 ∧ r y ≤ p x + 37 ∧ p y + 38 ≤ r x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_indirect_exact (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ p x = q y + 38) ∨
+      (q x + 37 = p y ∧ p y ≤ r x + 37 ∧ p x = r y + 38)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_indirect_reset (R : α → α → Prop) (p q r s : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y + 38 ≤ p x) ∨
+      (p y ≤ q x + 37 ∧ p y ≤ r x + 37 ∧ r y + 38 ≤ p x) ∨
+      (p y ≤ p x ∧ q y ≤ q x ∧ r y ≤ r x ∧ s y < s x)) :
+    ∃ m : α → ℕ × ℕ, ∀ x y, R x y → relation.lex relation.descending relation.descending (m x) (m y) := by auto
++ rank_indirect_dual_reset (R : α → α → Prop) (p q r s : α → ℕ)
+    (step : ∀ x y, R x y → (p y ≤ p x ∧ q y ≤ q x ∧ r y ≤ r x ∧ s y < s x) ∨
+      (p y < p x ∧ p y + 38 ≤ q x) ∨
+      (q y ≤ p x + 37 ∧ r y ≤ p x + 37 ∧ p y + 38 ≤ r x)) :
+    ∃ m : α → ℕ × ℕ, ∀ x y, R x y → relation.lex relation.descending relation.descending (m x) (m y) := by auto
++ rank_indirect_suffix (R : α → α → Prop) (p q r s : α → ℕ)
+    (step : ∀ x y, R x y → s y < s x ∨ (s y ≤ s x ∧
+      ((p y < p x ∧ p y + 38 ≤ q x) ∨ (q y ≤ p x + 37 ∧ r y ≤ p x + 37 ∧ p y + 38 ≤ r x)))) :
+    relation.terminating R := by auto
+
+-- The two edges have to form one path. The intermediate state can
+-- occur in a bound, but must disappear from the resulting relation.
++ rank_two_step (R : α → α → Prop) (p : α → ℕ)
+    (step : ∀ x y z, R x y → R y z → p z < p x) :
+    relation.terminating R := by auto
++ rank_two_path (R : α → α → Prop) (a : α) (p q : α → ℕ)
+    (step : ∀ x y z, R x y ∧ R y z → p z < p x ∨ (p z ≤ p x ∧ q z < q x)) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ rank_two_indirect (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y z, R x y → R y z → (p z < p x ∧ q z + 38 ≤ p x) ∨
+      (p z ≤ q x + 37 ∧ p z ≤ r x + 37 ∧ r z + 38 ≤ p x)) :
+    relation.terminating R := by auto
++ rank_two_middle (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y z, R x y ∧ R y z → p z ≤ q y ∧ q y < p x) :
+    relation.terminating R := by auto
++ rank_two_combined (R : α → α → Prop) (p q : α → ℕ)
+    (left : ∀ x y z, R x y → R y z → p z ≤ q y)
+    (right : ∀ x y z, R x y ∧ R y z → q y < p x) :
+    relation.terminating R := by auto
+
+opaque paced : ℕ → ℕ → Prop
+axiom pace : ∀ x y z, paced x y → paced y z → z < x
++ rank_two_hint : relation.terminating paced := by auto [relation.no_descent, pace]

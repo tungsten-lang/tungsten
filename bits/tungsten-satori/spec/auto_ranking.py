@@ -406,6 +406,68 @@ def component_cases():
         yield claim, strict, bounds
 
 
+def active_cases():
+    # Each branch of a maximum chooses one old counter to bound all
+    # new ones. For a minimum it chooses one new value below all old
+    # ones. Add different offsets to keep the active values distinct.
+    changes = (-38, -1, 0, 1, 37)
+    for n, high, a, b in product(range(2, 5), (True, False), changes, changes):
+        groups = ("pqrs"[:n], "uvwz"[:n])
+        shifts = {name: 7 * i for i, name in enumerate("".join(groups))}
+        if n == 3:
+            selector = "(pc : α → ℕ)"
+            labels = ("2", "9")
+            guards = ("pc x = 2 ∧ pc y = 9", "pc x = 9 ∧ pc y = 2")
+        else:
+            selector = "(P : α → Prop)"
+            labels = ("true", "false")
+            guards = ("P x ∧ ¬P y", "¬P x ∧ P y")
+        laws = []
+        for i, delta in enumerate((a, b)):
+            old, new = groups[i], groups[1 - i]
+            options = []
+            for k in range(n):
+                facts = []
+                for j in range(n):
+                    u, v = (old[k], new[j]) if high else (old[j], new[k])
+                    facts.append(offset_bound(u, v, delta + shifts[u] - shifts[v]))
+                options.append("(" + " ∧ ".join(facts) + ")")
+            laws.append(f"({guards[i]} ∧ ({' ∨ '.join(options)}))")
+        claim = (f"(R : α → α → Prop) {selector} ({' '.join(shifts)} : α → ℕ) "
+                 f"(h : ∀ x y, R x y → {' ∨ '.join(laws)}) : "
+                 "∃ m : α → ℕ, ∀ x y, R x y → m y < m x")
+        # When a+b >= 0, give all shifted counters a sufficiently
+        # large value H in the first phase and H+a in the second.
+        yield claim, a + b < 0, (groups, shifts, labels, (a, b), high)
+
+
+def check_active_cycle(message, spec):
+    groups, shifts, labels, changes, high = spec
+    match = re.fullmatch(r"\s*counterexample: cycle \(([^)]+)\) = (.+)", message)
+    if not match:
+        raise SystemExit(f"missing individual counter values in {message}")
+    selector, *names = match[1].split(", ")
+    if selector != ("P" if labels[0] == "true" else "pc") or sorted(names) != sorted(shifts):
+        raise SystemExit(f"wrong counter list in {message}")
+    points = re.findall(r"\(([^)]+)\)", match[2])
+    if len(points) < 2 or points[0] != points[-1]:
+        raise SystemExit(f"expected a closed cycle in {message}")
+    # Evaluate the extrema directly, independently of the chosen
+    # disjuncts and the difference constraints used for discovery.
+    values = []
+    for point in points:
+        label, *digits = point.split(", ")
+        if len(digits) != len(names) or not all(d.isdecimal() for d in digits):
+            raise SystemExit(f"invalid natural assignment in {message}")
+        state = dict(zip(names, map(int, digits)))
+        mode = labels.index(label)
+        height = (max if high else min)(state[v] + shifts[v] for v in groups[mode])
+        values.append((mode, height))
+    for (i, x), (j, y) in zip(values, values[1:]):
+        if i == j or y > x + changes[i]:
+            raise SystemExit(f"invalid active-counter transition in {message}")
+
+
 def check_cycle(message, bounds):
     points = re.findall(r"\((true|false|\d+), (\d+)\)", message)
     if "counterexample: cycle" not in message or len(points) < 2 or points[0] != points[-1]:
@@ -430,6 +492,11 @@ def main():
         if not valid:
             expected_cycles[len(examples)] = bounds
         examples.append((claim, valid))
+    active_cycles = {}
+    for claim, valid, spec in active_cases():
+        if not valid:
+            active_cycles[len(examples)] = spec
+        examples.append((claim, valid))
     source = "import ranking\n" + "".join(f"+ row{i} {claim} := by auto\n"
                                          for i, (claim, _) in enumerate(examples))
     with tempfile.TemporaryDirectory() as folder:
@@ -448,7 +515,9 @@ def main():
         r"\(theorem row(\d+)\): [^\n]*auto failed\n([^\n]*)", run.stdout)}
     for i, bounds in expected_cycles.items():
         check_cycle(messages.get(i, ""), bounds)
-    print(f"{len(expected_cycles)} reported mode cycles verified")
+    for i, spec in active_cycles.items():
+        check_active_cycle(messages.get(i, ""), spec)
+    print(f"{len(expected_cycles) + len(active_cycles)} reported mode cycles verified")
     print(f"{len(proofs)} rankings proved, {len(rejected)} repeatable transitions rejected")
 
 

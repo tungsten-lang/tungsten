@@ -26,6 +26,10 @@
 + chosen_witness (P : α → Prop) (x y : α) (hx : P x) (hy : P y) : ∃ z, P z := by apply exists_from_witness P y <;> assumption
 + shared_witness (P Q : α → Prop) (x : α) (hp : P x) (hq : Q x) : ∃ y, P y ∧ Q y := ⟨x, hp, hq⟩
 + inferred_shared (P Q : α → Prop) (x : α) (hp : P x) (hq : Q x) : ∃ y, P y ∧ Q y := by apply shared_witness <;> assumption
++ disambiguate_shared (P Q : α → Prop) (x y : α) (hx : P x) (hy : P y) (h : Q y) :
+    ∃ z, P z ∧ Q z := by apply shared_witness <;> assumption
++ disambiguate_reversed (P Q : α → Prop) (x y : α) (hx : Q x) (hy : Q y) (h : P x) :
+    ∃ z, P z ∧ Q z := by apply shared_witness <;> assumption
 
 + witnesses (P : α → Prop) (Q : β → Prop) (x : α) (y : β) (hx : P x) (hy : Q y) :
     ∃ z w, P z ∧ Q w := ⟨x,y,hx,hy⟩

@@ -12,6 +12,10 @@ import application_types
 + ambiguous_witness (P : α → Prop) (x y : α) (hx : P x) (hy : P y) : ∃ z, P z := by apply exists_from_witness <;> assumption
 + missing_property (P Q : α → Prop) (x : α) (hx : P x) : ∃ y, P y ∧ Q y := by apply shared_witness <;> assumption
 + mismatched_witnesses (P Q : α → Prop) (x y : α) (hx : P x) (hy : Q y) : ∃ z, P z ∧ Q z := by apply shared_witness <;> assumption
++ disjoint_witnesses (P Q : α → Prop) (x y z : α) (hx : P x) (hy : P y) (hz : Q z) :
+    ∃ w, P w ∧ Q w := by apply shared_witness <;> assumption
++ ambiguous_shared (P Q : α → Prop) (x y : α) (hx : P x) (hy : P y) (sx : Q x) (sy : Q y) :
+    ∃ w, P w ∧ Q w := by apply shared_witness <;> assumption
 
 + ambiguous_pair (P : α → Prop) (Q : β → Prop) (x z : α) (y : β) (hx : P x) (hz : P z) (hy : Q y) :
     ∃ a b, P a ∧ Q b := by apply witnesses <;> assumption

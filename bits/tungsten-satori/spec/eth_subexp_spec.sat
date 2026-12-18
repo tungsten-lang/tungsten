@@ -1,9 +1,12 @@
--- Spec for prelude/eth_subexp.sat (OpenAI Math Family 378, Round 1).
+-- Spec for prelude/eth_subexp.sat (OpenAI Math Family 378, Rounds 1–2).
 -- Verifies zero custom axioms, zero opaque declarations, and clean exports across
 -- main-engine algebra, Neon leaf-rooted discrepancy & Max-Cut bipartitization,
 -- Appendix D 2-adic Cauchy foundations, degree-<=5 Hermite recovery, repaired
 -- concrete certificates (without removed `digits`), conditional ETH transfer +
--- integer-power runtime predicate non-vacuity, and sharp negative controls.
+-- integer-power runtime predicate non-vacuity, Round 2 Breakthroughs C & D,
+-- OWMP rounding & 2-coloring bipartiteness, half-cube obstructions (incl. d=4
+-- parity obstruction), Hermite eq. (4) & L_i >= 1, Item 10 modular vanishing,
+-- weighted Beck-Fiala (28), and sharp negative controls.
 
 import eth_subexp
 
@@ -119,6 +122,100 @@ import eth_subexp
    eth_nc_diag_support_nonzero,
    eth_nc_B5_exact_gap⟩
 
+-- 9. Round 2 Structural Theorems: High-Cutoff Popcount, Breakthrough C Signed-Bit Slopes
+--    (unconstrained b : ℕ + parametric sharpness + level-2 slope), OWMP + packet rounding,
+--    Oriented Wire Conservation & 2-Coloring Bipartiteness, Breakthrough D H(r) (lower bound,
+--    Item 14 elimination-tree 2/3 optimality, doubling defect, 2^k+1 sharpness), Half-Cube
+--    F_3/F_5/F_7 + d=4 parity obstruction, Hermite eq. (4) & L_i >= 1, Item 10 vanishing,
+--    Universal Floor-Sawtooth, Cauchy Elimination Core, & Weighted BF (28)
++ spec_r2_popcount_and_cauchy_slopes (b_hi b m : ℕ) (hb : 16384 ≤ b_hi) :
+    1024 * (eth_popcount b_hi + 1) + 5120 ≤ b_hi + 1 ∧
+    5 * (b + 1) + 4 * eth_popcount b ≤ 2 * (3 + 4 * b) ∧
+    (4 * 2 ^ m - 1) * (b + 1) + 2 ^ (m + 1) * eth_popcount b ≤ 2 ^ m * (2 * m + 4 + 4 * b) ∧
+    (4 * 2 ^ (m + 2) - 3) * (b + 1) + 2 ^ (m + 3) * eth_popcount b ≤ 2 ^ (m + 2) * (2 * m + 5 + 4 * b) ∧
+    (4 * 2 ^ m - 1) * ((2 ^ (m + 1) - 1) + 1) + 2 ^ (m + 1) * eth_popcount (2 ^ (m + 1) - 1) =
+      2 ^ m * (2 * m + 4 + 4 * (2 ^ (m + 1) - 1)) ∧
+    (4 * 2 ^ (m + 2) - 3) * ((2 ^ (m + 2) - 1) + 1) + 2 ^ (m + 3) * eth_popcount (2 ^ (m + 2) - 1) =
+      2 ^ (m + 2) * (2 * m + 5 + 4 * (2 ^ (m + 2) - 1)) :=
+  ⟨eth_newton_popcount_high b_hi hb,
+   eth_r2_cauchy_slope_m2 b,
+   eth_r2_cauchy_slope_odd m b,
+   eth_r2_cauchy_slope_even m b,
+   eth_r2_cauchy_slope_odd_sharp m,
+   eth_r2_cauchy_slope_even_sharp m⟩
+
++ spec_r2_owmp_and_oriented_wires (r a M e side K cap R : ℕ) (s src dst lab packet : ℕ → ℕ)
+    (hcap : 1 ≤ cap)
+    (hs : ∀ i < M, lab (src i) < r) (hd : ∀ i < M, lab (dst i) < r) :
+    eth_owmp_slots r a = r ^ (2 * a) ∧
+    eth_owmp_orbits r a = eth_n_plus r ^ a ∧
+    2 ^ a * eth_owmp_orbits r a = (r * (r + 1)) ^ a ∧
+    ((∑ i < K, s i) ≤ cap * (∑ i < K, (s i + cap - 1) / cap) ∧
+     cap * (∑ i < K, (s i + cap - 1) / cap) ≤ (∑ i < K, s i) + K * (cap - 1)) ∧
+    R * (r * r) ≤ R * (r * (r + 1)) ∧
+    (∑ g < r, eth_r2_child_M src dst lab M g) = 2 * M ∧
+    (eth_r2_side (eth_r2_wire_left src dst e side) = 0 ∧
+     eth_r2_side (eth_r2_wire_right packet e) = 1) ∧
+    eth_r2_wire_left src dst e side ≠ eth_r2_wire_right packet e :=
+  ⟨eth_owmp_slots_exact r a,
+   eth_owmp_orbits_exact r a,
+   eth_owmp_padding_exact r a,
+   eth_r2_owmp_round_sum K cap s hcap,
+   eth_r2_owmp_sym_pair_bound R r,
+   eth_r2_child_wire_total src dst lab M r hs hd,
+   eth_r2_wire_two_coloring src dst packet e side,
+   eth_r2_wire_bipartite src dst packet e side⟩
+
++ spec_r2_breakthrough_d_H (k r q M1 M2 : ℕ)
+    (hr : 2 ≤ r) (hq : 1 ≤ q) (h1a : M1 ≤ r) (h1b : r ≤ 2 * M1) (h2 : 2 * M2 < r) :
+    3 * eth_r2_H (2 ^ k) + 2 = 2 * 4 ^ k ∧
+    3 * eth_r2_H (3 * 2 ^ k) = 2 * (3 * 2 ^ k) * (3 * 2 ^ k) ∧
+    3 * eth_r2_H (2 ^ k + 1) + 6 = 2 * (2 ^ k + 1) * (2 ^ k + 2) ∧
+    3 * eth_r2_H (2 * q) + 2 * q * q = 3 * eth_r2_H q + 2 * (2 * q) * (2 * q) ∧
+    2 * r * r ≤ 3 * eth_r2_H r + 2 ∧
+    3 * eth_r2_H r + 6 ≤ 2 * r * (r + 1) ∧
+    2 * r * r ≤ 6 * M1 * (r - M1) + 2 * M1 * M1 ∧
+    2 * r * r < 3 * (r * r - M2 * r) + 2 * M2 * M2 :=
+  ⟨eth_r2_H_pow2 k,
+   eth_r2_H_3pow2 k,
+   eth_r2_H_pow2_plus1_exact k,
+   eth_r2_H_double_defect q hq,
+   eth_r2_H_lower r (by omega),
+   eth_r2_H_upper r hr,
+   eth_r2_elim_tree_case1 r M1 h1a h1b,
+   eth_r2_elim_tree_case2 r M2 h2⟩
+
++ spec_r2_halfcube_sawtooth_and_cores (a b lam umin hh hk hR n pt : ℕ)
+    (w bv : ℕ → ℕ) (av : ℕ → ℤ)
+    (T x y z h D k m R B pa pb pc pu pv : ℤ)
+    (hb : 0 < b) (hq : umin ≤ (a * lam) / b)
+    (hhh : 1 ≤ hh) (hhk : 1 ≤ hk)
+    (hdiv : ∀ j < n, eth_div_pow2_int (w j) (av j)) (hpt : pt ≤ ∑ j < n, w j * bv j)
+    (hpab : pa % 2 = pb % 2) (hpbc : pb % 2 = pc % 2)
+    (hpuv : pu % 2 = pv % 2) (hpopp : pa % 2 ≠ pu % 2) :
+    a * lam * umin ≤ (b * umin + (b - 1)) * ((a * lam) / b) ∧
+    eth_div_pow2_int pt (∏ j < n, (av j) ^ (bv j)) ∧
+    (T + x - z) * (T + z - y) - T * (T + x - y) = (x - z) * (z - y) ∧
+    h * (6 * D - (2 * k + 6) * R - k * (m + 2)) + (h * k - 1) * (m + 1) =
+      6 * h * D - h * (2 * k + 6) * R - h * k - (m + 1) ∧
+    eth_r2_hermite_eq4_sum hk hR + (2 * hk + 6) * 2 ^ hR + hk * (hk + hR + 2) = 6 * 2 ^ (hk + hR) ∧
+    1 + hh * (2 * hk + 6) * 2 ^ hR + hh * hk + (hk + hR + 1) ≤ 6 * hh * 2 ^ (hk + hR) ∧
+    pu * pu + pu * pv + pv * pv - (pa + pb + pc) * (pu + pv) + (pa * pb + pb * pc + pc * pa) ≠ 0 ∧
+    (6 * B + (2 * B + 2) * (4 * B + 2) = 8 * B ^ 2 + 18 * B + 4 ∧
+     6 * (2 * B - 1) + (2 * B + 2) * (8 * B - 2) = 16 * B ^ 2 + 24 * B - 10 ∧
+     3 * (8 * B ^ 2 + 18 * B + 4) + (16 * B ^ 2 + 24 * B - 10) = 40 * B ^ 2 + 78 * B + 2) :=
+  ⟨eth_r2_floor_sawtooth a b lam umin hb hq,
+   eth_r2_item10_mod_vanish n pt w bv av hdiv hpt,
+   eth_r2_cauchy_elimination_core T x y z,
+   eth_r2_hermite_loss_cancellation h D k m R,
+   eth_r2_hermite_eq4_exact hk hR,
+   eth_r2_hermite_loss_pos hh hk hR hhh hhk,
+   eth_r2_d4_parity_obstruction pa pb pc pu pv hpab hpbc hpuv hpopp,
+   eth_r2_weighted_bf_id B⟩
+
+#axioms eth_r2_cauchy_slope_m2_sharp
+#axioms eth_r2_nc_H_upper_r1
+
 #axioms spec_alt_choose
 #axioms spec_parity_interpolant
 #axioms spec_eigen_and_support
@@ -130,6 +227,15 @@ import eth_subexp
 #axioms spec_repaired_baseline
 #axioms spec_conditional_transfer_and_nonvacuity
 #axioms spec_sharp_negative_controls
+#axioms spec_r2_popcount_and_cauchy_slopes
+#axioms spec_r2_owmp_and_oriented_wires
+#axioms spec_r2_breakthrough_d_H
+#axioms spec_r2_halfcube_sawtooth_and_cores
+#axioms eth_nc_popcount_high_exact
+#axioms eth_r2_nc_H_exceeds_two_thirds
+#axioms eth_r2_restricted_halfcube_nc3
+#axioms eth_r2_restricted_halfcube_nc5
+#axioms eth_r2_restricted_halfcube_nc7
 #axioms eth_false_conditional_transfer
 #axioms eth_clause_indicator
 #axioms eth_lemma_4_1_eigen

@@ -1543,7 +1543,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
       i += 1
       next
     t = ast_kind(node)
-    if t in (:fastmath_block :strictmath_block :overflow_block)
+    if t in (:on_guard :fastmath_block :strictmath_block :overflow_block)
       scan_assigns_for_params(node[:body], assigned)
       i += 1
       next
@@ -1647,7 +1647,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
       i += 1
       next
     t = ast_kind(node)
-    if t in (:fastmath_block :strictmath_block :overflow_block)
+    if t in (:on_guard :fastmath_block :strictmath_block :overflow_block)
       scan_param_machine_hints(node[:body], names, hints)
       i += 1
       next

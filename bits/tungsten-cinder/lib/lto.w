@@ -1295,7 +1295,7 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
   sb << "  %is_nil = icmp eq i64 %v, 0\n"
   sb << "  br i1 %is_nil, label %done, label %chk_hdr\n"
   sb << "chk_hdr:\n"
-  sb << "  %ptr_i = and i64 %v, 140737488355312\n"
+  sb << "  %ptr_i = and i64 %v, 281474976710640\n"
   sb << "  %b = inttoptr i64 %ptr_i to ptr\n"
   sb << "  %h64 = load i64, ptr %b, align 8\n"
   sb << "  %h16 = and i64 %h64, 65535\n"
@@ -1341,7 +1341,7 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
     fnm = "w_bigint_" + two_arg_finishers[fi] + "_finish_raw"
     sb << "define i64 @" + fnm + "(i64 %v, i64 %sz) alwaysinline {\n"
     sb << "entry:\n"
-    sb << "  %ptr_i = and i64 %v, 140737488355312\n"
+    sb << "  %ptr_i = and i64 %v, 281474976710640\n"
     sb << "  %sp_i = add i64 %ptr_i, 4\n"
     sb << "  %sp = inttoptr i64 %sp_i to ptr\n"
     sb << "  %sz32 = trunc i64 %sz to i32\n"
@@ -1363,7 +1363,7 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
     top_byte_off = 16 + (wlen - 1) * 8
     sb << "define i64 @" + fnm + "(i64 %v) alwaysinline {\n"
     sb << "entry:\n"
-    sb << "  %ptr_i = and i64 %v, 140737488355312\n"
+    sb << "  %ptr_i = and i64 %v, 281474976710640\n"
     sb << "  %tp_i = add i64 %ptr_i, " + top_byte_off.to_s() + "\n"
     sb << "  %tp = inttoptr i64 %tp_i to ptr\n"
     sb << "  %top = load i64, ptr %tp, align 8\n"
@@ -1387,7 +1387,7 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
     c_off = 16 + wn * 8
     sb << "define i64 @" + fnm + "(i64 %v, i64 %carry) alwaysinline {\n"
     sb << "entry:\n"
-    sb << "  %ptr_i = and i64 %v, 140737488355312\n"
+    sb << "  %ptr_i = and i64 %v, 281474976710640\n"
     sb << "  %cp_i = add i64 %ptr_i, " + c_off.to_s() + "\n"
     sb << "  %cp = inttoptr i64 %cp_i to ptr\n"
     sb << "  store i64 %carry, ptr %cp, align 8\n"
@@ -1464,7 +1464,7 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
       %ok = and i1 %isarr, %isint
       br i1 %ok, label %bounds, label %slow
     bounds:
-      %bits = and i64 %recv, 140737488355312
+      %bits = and i64 %recv, 281474976710640
       %arr = inttoptr i64 %bits to ptr
       %flags = load i8, ptr %arr, align 1
       %frozen = and i8 %flags, 32
@@ -1526,7 +1526,7 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
       %ok = and i1 %isarr, %isint
       br i1 %ok, label %bounds, label %slow
     bounds:
-      %bits = and i64 %recv, 140737488355312
+      %bits = and i64 %recv, 281474976710640
       %arr = inttoptr i64 %bits to ptr
       %np = getelementptr i8, ptr %arr, i64 8
       %len = load i32, ptr %np, align 4
@@ -2075,8 +2075,7 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
   sb << "  %isarr = icmp eq i64 %hi, 65524\n"
   sb << "  br i1 %isarr, label %arrp, label %chkh\n"
   sb << "arrp:\n"
-  # Array pointers exclude bit 47, unlike heap string pointers.
-  sb << "  %api = and i64 %recv, 140737488355312\n"
+  sb << "  %api = and i64 %recv, 281474976710640\n"
   sb << "  %ap = inttoptr i64 %api to ptr\n"
   sb << "  %azp = getelementptr i8, ptr %ap, i64 8\n"
   sb << "  %az32 = load i32, ptr %azp, align 4\n"

@@ -8,7 +8,7 @@
 #     --out /tmp/view-field-store --release --native --fast
 #   /tmp/view-field-store
 
-use ../../core/numeric/big_int
+use core/numeric/big_int
 use ../../compiler/lib/lowering
 use ../../compiler/lib/emitter
 
@@ -71,19 +71,22 @@ u32_ir = render_instruction(u32_inst, nil, {}, nil, "")
 i64_ir = render_instruction(i64_inst, nil, {}, nil, "")
 u64_ir = render_instruction(u64_inst, nil, {}, nil, "")
 
-# 140737488355312 = 0x00007FFF_FFFF_FFF0: strips the subtag nibble AND the
-# top-17 tag/sign bits, because BigInt receivers ride the 0xFFFB top-level
-# tag rather than object space.
-check("store masks the NaN-box tag and subtag", i32_ir.include?("%signed.ptr = and i64 %self, 140737488355312"))
+# Strip the tag and alignment nibble, retaining address bit 47.
+check("store masks the NaN-box tag and subtag", i32_ir.include?("%signed.ptr = and i64 %self, 281474976710640"))
 check("signed i32 exact gep", i32_ir.include?("getelementptr i8, ptr %signed.bp, i64 4"))
 check("signed i32 truncates", i32_ir.include?("%signed.w = trunc i64 %next to i32"))
-check("signed i32 stores unaligned", i32_ir.include?("store i32 %signed.w, ptr %signed.gep, align 1"))
+check("signed i32 uses natural alignment", i32_ir.include?("store i32 %signed.w, ptr %signed.gep, align 4"))
 check("signed i32 result sign-extends", i32_ir.include?("%signed = sext i32 %signed.w to i64"))
 check("unsigned u32 result zero-extends", u32_ir.include?("%unsigned = zext i32 %unsigned.w to i64"))
-check("signed i64 stores all bits", i64_ir.include?("store i64 %next, ptr %wide.s.gep, align 1"))
+check("signed i64 stores all bits", i64_ir.include?("store i64 %next, ptr %wide.s.gep, align 8"))
 check("signed i64 preserves raw result", i64_ir.include?("%wide.s = or i64 %next, 0"))
-check("unsigned u64 stores all bits", u64_ir.include?("store i64 %next, ptr %wide.u.gep, align 1"))
+check("unsigned u64 stores all bits", u64_ir.include?("store i64 %next, ptr %wide.u.gep, align 8"))
 check("unsigned u64 preserves raw result", u64_ir.include?("%wide.u = or i64 %next, 0"))
+packed_ir = render_instruction(wire_instruction({
+  op: :view_store_field, temp: "%packed", ptr: "%self", value: "%next",
+  offset: 5, size: 4, field_type: "i32"
+}), nil, {}, nil, "")
+check("packed i32 stores unaligned", packed_ir.include?("store i32 %packed.w, ptr %packed.gep, align 1"))
 check("view store needs no runtime symbols", runtime_fns_for_inst(i32_inst).empty?())
 check("i128 is outside one-word store width", type_size("i128") > 8)
 i128_rejected = false

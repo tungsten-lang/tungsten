@@ -1670,14 +1670,17 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
         else
           result = lower_expression(child_ctx, last)
           result_reg = ensure_i64_value(new_fn, result)
-        if new_fn[:exit_label] != nil && new_fn[:result_slot] != nil
-          emit_recycles_above_depth(new_fn, 0)
-          emit_wire_store_i64(new_fn, new_fn[:result_slot], result_reg)
-          emit_wire_br(new_fn, new_fn[:exit_label], nil, nil)
-        else
-          emit_wire_ret_i64(new_fn, nil, result_reg)
-          if new_fn[:return_type] == "double" || new_fn[:return_type] == "float"
-            wire_set(last_emitted_instruction(new_fn), :ret_llvm_type, new_fn[:return_type])
+        # All arms of a tail conditional can return. A second return after
+        # the branch would hide the live result store from dead-store analysis.
+        if !block_terminated(new_fn)
+          if new_fn[:exit_label] != nil && new_fn[:result_slot] != nil
+            emit_recycles_above_depth(new_fn, 0)
+            emit_wire_store_i64(new_fn, new_fn[:result_slot], result_reg)
+            emit_wire_br(new_fn, new_fn[:exit_label], nil, nil)
+          else
+            emit_wire_ret_i64(new_fn, nil, result_reg)
+            if new_fn[:return_type] == "double" || new_fn[:return_type] == "float"
+              wire_set(last_emitted_instruction(new_fn), :ret_llvm_type, new_fn[:return_type])
     child_ctx[:enclosing_stmts] = prev_stmts
     child_ctx[:enclosing_stmt_idx] = prev_idx
 
@@ -2958,12 +2961,15 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
       else
         result = lower_expression(child_ctx, last)
         result_reg = ensure_return_value(child_ctx, result, last)
-        if new_fn[:exit_label] != nil && new_fn[:result_slot] != nil
-          emit_recycles_above_depth(new_fn, 0)
-          emit_wire_store_i64(new_fn, new_fn[:result_slot], result_reg)
-          emit_wire_br(new_fn, new_fn[:exit_label], nil, nil)
-        else
-          emit_wire_ret_i64(new_fn, nil, result_reg)
+        # All arms of a tail conditional can return. A second return after
+        # the branch would hide the live result store from dead-store analysis.
+        if !block_terminated(new_fn)
+          if new_fn[:exit_label] != nil && new_fn[:result_slot] != nil
+            emit_recycles_above_depth(new_fn, 0)
+            emit_wire_store_i64(new_fn, new_fn[:result_slot], result_reg)
+            emit_wire_br(new_fn, new_fn[:exit_label], nil, nil)
+          else
+            emit_wire_ret_i64(new_fn, nil, result_reg)
     child_ctx[:enclosing_stmts] = prev_stmts
     child_ctx[:enclosing_stmt_idx] = prev_idx
 

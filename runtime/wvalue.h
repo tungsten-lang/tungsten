@@ -72,15 +72,15 @@
    0xFFF2_xxxx_xxxx_xxxx                       simd2d  (Vec2f, Point2D, Vec2i — half2/short2 w/ subtags)
    0xFFF3_xxxx_xxxx_xxxx                       simd3d  (Vec3f — half3)
    0xFFF4_xxxx_xxxx_xxxx                       array   (WArray*, 16-byte aligned;
-                                                bit 47 + low nibble reserved flags)
+                                                low nibble reserved flags)
    0xFFF5                                      free tag slot (v4)
    0xFFF6_xxxx_xxxx_xxxx                       sockaddr (32-bit IPv4 + 16-bit Port endpoint)
    0xFFF7                                      free tag slot (v4)
    0xFFF8_xxxx_xxxx_xxxx                       instant (48-bit signed Unix ms)
    0xFFF9_xxxx_xxxx_xxxx                       string / symbol
    0xFFFA_xxxx_xxxx_xxxx                       int     (48-bit signed, no bias)
-   0xFFFB_xxxx_xxxx_xxxx                       bigint  (WBigint*, 47-bit ptr;
-                                                bit 47 reserved for tag-sign)
+   0xFFFB_xxxx_xxxx_xxxx                       bigint  (WBigint*, aligned pointer;
+                                                bit 0 reserved for tag-sign)
    0xFFFC_xxxx_xxxx_xxxx                       char    (21-bit cp + metadata)
    0xFFFD_xxxx_xxxx_xxxx                       numeric (2-bit subtype + payload)
    0xFFFE_xxxx_xxxx_xxxx                       packed  (3-bit subtype + payload)
@@ -161,7 +161,7 @@ typedef uint64_t WValue;
 #define W_TAG_SIMD2D    0xFFF2000000000000ULL
 #define W_TAG_SIMD3D    0xFFF3000000000000ULL
 #define W_TAG_ARRAY     0xFFF4000000000000ULL
-#define W_ARRAY_PTR_MASK 0x00007FFFFFFFFFF0ULL
+#define W_ARRAY_PTR_MASK 0x0000FFFFFFFFFFF0ULL
 /* 0xFFF5 free tag slot */
 #define W_TAG_SOCKADDR  0xFFF6000000000000ULL
 /* 0xFFF7 free tag slot */
@@ -607,19 +607,18 @@ static inline void w_bigint_mark_shared(WBigint *b) {
 }
 static inline int  w_bigint_is_shared(const WBigint *b) { return b->shared != 0; }
 
-/* Tag-sign overlay (v4): bit 47 of a bigint value XORs with the header
+/* Tag-sign overlay (v4): bit 0 of a bigint value XORs with the header
  * sign. Negate hands out the SAME buffer with this bit flipped — O(1),
  * zero allocation — after marking it shared (see WBigint.shared). The
  * effective sign of a boxed bigint is therefore NEVER b->size alone:
  * every sign read from a WValue must go through w_bigint_view. Magnitude
  * (|size|, limbs, cap) is overlay-independent. */
-#define W_BIGINT_SIGN_BIT 0x0000800000000000ULL
+#define W_BIGINT_SIGN_BIT 0x1ULL
 
 static inline WBigint *w_as_bigint(WValue v) {
-    /* BigInt rides its own top-level tag (0xFFFB). Bits 0-46 carry the
-     * pointer (user-space pointers stay under 2^47 on every supported
-     * platform); bit 47 is the tag-sign overlay, masked off here. */
-    return (WBigint *)((void *)(uintptr_t)(v & 0x00007FFFFFFFFFFFULL));
+    /* Linux AArch64 uses address bit 47. Alignment leaves bit 0 free
+     * for the sign overlay even when all 48 address bits are needed. */
+    return (WBigint *)(uintptr_t)(v & 0x0000FFFFFFFFFFFEULL);
 }
 
 static inline WBigint *w_as_bigint_pos(WValue v) {

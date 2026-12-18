@@ -494,7 +494,7 @@
   sp = sp_in ## i64
   a = saved[g * 2] ## i64
   b = saved[g * 2 + 1] ## i64
-  if a < 0 || b < 0
+  if a < 0 || b < a
     return -1
   len = b - a
   n = subj_len_in ## i64
@@ -1042,6 +1042,7 @@
   group_names = group_names_in
   if i < plen && p[i] == 63
     i = i + 1
+    raise "incomplete group header" if i >= plen
     form = p[i] ## i64
     i = i + 1
     if form == 61
@@ -1050,11 +1051,16 @@
       look_kind = 2
     elsif form == 62
       look_kind = 5
+    elsif form == 126
+      look_kind = 6
     elsif form == 35
       while i < plen && p[i] != 41
+        if p[i] == 92 && i + 1 < plen
+          i = i + 1
         i = i + 1
-      if i < plen && p[i] == 41
-        i = i + 1
+      if i >= plen
+        raise "end pattern in group comment"
+      i = i + 1
       state[0] = i
       return [1, group_names]
     elsif form == 60

@@ -94,6 +94,9 @@ use ./opt_config
 
     def_blk = Array.new(nv, -1)
     cross_blk = Array.new(nv, false)
+    # A fused compare leaves only flags. A successor using its result
+    # needs the boolean materialized in the assigned register or spill.
+    @cross_blk = cross_blk
     i = 0
     while i < wf.params.size
       def_blk[i] = 0
@@ -501,11 +504,11 @@ use ./opt_config
       else
         a.str_d(vr, R_SP, sl[1])
     elsif op == :arr_data_ptr
-      # Untag WArray* (`arr & 0x00007FFFFFFFFFF0`), load `slots` (+16) AND `start` (+4) * elem_bytes!
+      # Untag WArray* (`arr & 0x0000FFFFFFFFFFF0`), load `slots` (+16) AND `start` (+4) * elem_bytes!
       ar = read_g(ins.a, R_X16)
       dr = dst_g(ins.dst, R_X16)
       sh = wire_ebits_shift(ins.ebits)
-      a.and_x_ptr47(R_X17, ar)
+      a.and_x_ptr48(R_X17, ar)
       a.ldrsw(R_X8, R_X17, 4)
       a.ldr_x(dr, R_X17, 16)
       a.add_r(dr, dr, R_X8, sh)
@@ -513,7 +516,7 @@ use ./opt_config
     elsif op == :array_size_raw
       ar = read_g(ins.a, R_X16)
       dr = dst_g(ins.dst, R_X16)
-      a.and_x_ptr47(R_X17, ar)
+      a.and_x_ptr48(R_X17, ar)
       a.ldrsw(dr, R_X17, 8)
       write_g(ins.dst, dr)
     elsif op == :typed_array_get_inline
@@ -896,7 +899,7 @@ use ./opt_config
       else
         rb = read_g(ins.b, R_X17)
         a.cmp_r(ra, rb)
-      if next_ins != nil && next_ins.op == :cond_br && next_ins.a == ins.dst
+      if next_ins != nil && next_ins.op == :cond_br && next_ins.a == ins.dst && !@cross_blk[ins.dst]
         a.b_cond(cc, @blk_labels[next_ins.t_true])
         a.b(@blk_labels[next_ins.t_false])
         return true
@@ -906,7 +909,7 @@ use ./opt_config
       ra = read_f(ins.a, R_D6); rb = read_f(ins.b, R_D7)
       cc = wire_a64_fcmp_cc(ins.pred)
       a.fcmp_d(ra, rb)
-      if next_ins != nil && next_ins.op == :cond_br && next_ins.a == ins.dst
+      if next_ins != nil && next_ins.op == :cond_br && next_ins.a == ins.dst && !@cross_blk[ins.dst]
         a.b_cond(cc, @blk_labels[next_ins.t_true])
         a.b(@blk_labels[next_ins.t_false])
         return true

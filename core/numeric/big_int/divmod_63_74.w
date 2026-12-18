@@ -1307,9 +1307,9 @@ on macos && arm64
       sub sp, sp, #96
       stp x22, x21, [sp, #64]
       stp x20, x19, [sp, #80]
-      and x2, x1, #0x7fffffffffff
+      and x2, x1, #0xfffffffffffe
       add x2, x2, #16
-      and x1, x0, #0x7fffffffffff
+      and x1, x0, #0xfffffffffffe
       add x1, x1, #16
       mov x11, x2
       ldr x9, [x11, #16]!

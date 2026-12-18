@@ -1758,7 +1758,7 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
 # Known-bits abstract evaluation of NaN-box tag expressions. The only
 # base fact is `wvalue_bits(X)` where X carries a :structural tag fact
 # (from infer_tag): a :top_tag entry fixes bits 48..63 and nothing
-# else — bit 47 (the sign overlay) stays a runtime value, so sign reads
+# else — bit 0 (the sign overlay) stays a runtime value, so sign reads
 # never fold. The guard idioms in core sources are
 # `(bits >> 48) & 0xFFFF` and `bits & TAG_MASK` against a tag constant;
 # RSHIFT, AND and integer literals are the whole expression language,
@@ -1992,7 +1992,7 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
   pair = next_temp(wfn)
   emit_wire_or_i64(wfn, lhs, rhs, pair)
   sign = next_temp(wfn)
-  emit_wire_and_i64(wfn, pair, "140737488355328", sign)
+  emit_wire_and_i64(wfn, pair, "1", sign)
   clear = next_temp(wfn)
   emit_wire_icmp_i64(wfn, sign, "eq", "0", clear)
   clear
@@ -2999,7 +2999,7 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
 
     start_block(wfn, cs_shape_label)
     cs_ptr = next_temp(wfn)
-    emit_wire_and_i64(wfn, lhs_reg, "140737488355327", cs_ptr)
+    emit_wire_and_i64(wfn, lhs_reg, "281474976710654", cs_ptr)
     cs_size = next_temp(wfn)
     emit_wire_load_u32_ptr(wfn, "4", cs_ptr, cs_size)
     if closed_sqr3_direct
@@ -3099,7 +3099,7 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
 
     start_block(wfn, cm_left_shape_label)
     cm_lptr = next_temp(wfn)
-    emit_wire_and_i64(wfn, lhs_reg, "140737488355327", cm_lptr)
+    emit_wire_and_i64(wfn, lhs_reg, "281474976710654", cm_lptr)
     cm_lsize = next_temp(wfn)
     emit_wire_load_u32_ptr(wfn, "4", cm_lptr, cm_lsize)
     cm_lone = next_temp(wfn)
@@ -3128,7 +3128,7 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
       # equal length. Check sign overlays as well as the signed sizes.
       start_block(wfn, cm_pair_label)
       cm_peer = next_temp(wfn)
-      emit_wire_and_i64(wfn, rhs_reg, "140737488355327", cm_peer)
+      emit_wire_and_i64(wfn, rhs_reg, "281474976710654", cm_peer)
       cm_peer_size = next_temp(wfn)
       emit_wire_load_u32_ptr(wfn, "4", cm_peer, cm_peer_size)
       cm_equal = next_temp(wfn)
@@ -3159,7 +3159,7 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
 
     start_block(wfn, cm_right_shape_label)
     cm_rptr = next_temp(wfn)
-    emit_wire_and_i64(wfn, rhs_reg, "140737488355327", cm_rptr)
+    emit_wire_and_i64(wfn, rhs_reg, "281474976710654", cm_rptr)
     cm_rsize = next_temp(wfn)
     emit_wire_load_u32_ptr(wfn, "4", cm_rptr, cm_rsize)
     cm_rone = next_temp(wfn)
@@ -3220,7 +3220,7 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
 
     start_block(wfn, cm_left_shape_label)
     cm_lptr = next_temp(wfn)
-    emit_wire_and_i64(wfn, lhs_reg, "140737488355327", cm_lptr)
+    emit_wire_and_i64(wfn, lhs_reg, "281474976710654", cm_lptr)
     cm_lsize = next_temp(wfn)
     emit_wire_load_u32_ptr(wfn, "4", cm_lptr, cm_lsize)
     cm_lone = next_temp(wfn)
@@ -3236,7 +3236,7 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
 
     start_block(wfn, cm_right_shape_label)
     cm_rptr = next_temp(wfn)
-    emit_wire_and_i64(wfn, rhs_reg, "140737488355327", cm_rptr)
+    emit_wire_and_i64(wfn, rhs_reg, "281474976710654", cm_rptr)
     cm_rsize = next_temp(wfn)
     emit_wire_load_u32_ptr(wfn, "4", cm_rptr, cm_rsize)
     cm_rone = next_temp(wfn)

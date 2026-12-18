@@ -49,19 +49,14 @@
     wire_get(inst, :temp) + " = call i64 @w_color(i32 " + wire_get(inst, :r).to_s() + ", i32 " + wire_get(inst, :g).to_s() + ", i32 " + wire_get(inst, :b).to_s() + ", i32 " + wire_get(inst, :a).to_s() + ")"
 
   # View access: load byte from raw object pointer.
-  # The receiver mask for EVERY view op is 140737488355312
-  # (0x00007FFF_FFFF_FFF0): it strips the low subtag nibble like the old
-  # -16 AND the top-17 tag/sign bits, because BigInt receivers now ride a
-  # top-level tag (0xFFFB, bit 47 reserved for tag-sign) rather than the
-  # object space. Object-space receivers have zero top bits, so the wider
-  # mask is a no-op for them. The array/hash/strbuf header derefs elsewhere
-  # in this file keep -16: they sit behind subtag guards a bigint cannot
-  # pass.
+  # Preserve all 48 address bits including bit 47 on Linux AArch64.
+  # Remove the top-level tag and the alignment nibble (including the
+  # BigInt sign overlay) before dereferencing a boxed view receiver.
   when :view_load_byte
     ptr_raw = wire_get(inst, :temp) + ".ptr"
     byte_ptr = wire_get(inst, :temp) + ".bp"
     byte_val = wire_get(inst, :temp) + ".b"
-    ptr_setup = wire_get(inst, :raw_ptr) == true ? (byte_ptr + " = inttoptr i64 " + wire_get(inst, :ptr) + " to ptr\n  ") : (ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  ")
+    ptr_setup = wire_get(inst, :raw_ptr) == true ? (byte_ptr + " = inttoptr i64 " + wire_get(inst, :ptr) + " to ptr\n  ") : (ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 281474976710640\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  ")
     ptr_setup + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + wire_get(inst, :index) + "\n  " + byte_val + " = load i8, ptr " + wire_get(inst, :temp) + ".gep\n  " + wire_get(inst, :temp) + ".zext = zext i8 " + byte_val + " to i64\n  " + w_int_call_with_range(wire_get(inst, :temp), wire_get(inst, :temp) + ".zext", 0, 256)
 
   # Fixed inline u8[N] field: load at the statically known field offset plus
@@ -70,7 +65,7 @@
     ptr_raw = wire_get(inst, :temp) + ".ptr"
     byte_ptr = wire_get(inst, :temp) + ".bp"
     byte_val = wire_get(inst, :temp) + ".b"
-    ptr_setup = wire_get(inst, :raw_ptr) == true ? (byte_ptr + " = inttoptr i64 " + wire_get(inst, :ptr) + " to ptr\n  ") : (ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  ")
+    ptr_setup = wire_get(inst, :raw_ptr) == true ? (byte_ptr + " = inttoptr i64 " + wire_get(inst, :ptr) + " to ptr\n  ") : (ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 281474976710640\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  ")
     ptr_setup + wire_get(inst, :temp) + ".base = getelementptr i8, ptr " + byte_ptr + ", i64 " + wire_get(inst, :offset).to_s() + "\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + wire_get(inst, :temp) + ".base, i64 " + wire_get(inst, :index) + "\n  " + byte_val + " = load i8, ptr " + wire_get(inst, :temp) + ".gep\n  " + wire_get(inst, :temp) + " = zext i8 " + byte_val + " to i64"
 
   # Widened inline array element (`u64[] limbs` and friends): strided load at
@@ -83,7 +78,7 @@
     byte_ptr = wire_get(inst, :temp) + ".bp"
     bits = (wire_get(inst, :size) * 8).to_s()
     elem_align = (wire_get(inst, :offset) % wire_get(inst, :size)) == 0 ? wire_get(inst, :size).to_s() : "1"
-    ptr_setup = wire_get(inst, :raw_ptr) == true ? (byte_ptr + " = inttoptr i64 " + wire_get(inst, :ptr) + " to ptr\n  ") : (ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  ")
+    ptr_setup = wire_get(inst, :raw_ptr) == true ? (byte_ptr + " = inttoptr i64 " + wire_get(inst, :ptr) + " to ptr\n  ") : (ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 281474976710640\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  ")
     head = ptr_setup + wire_get(inst, :temp) + ".base = getelementptr i8, ptr " + byte_ptr + ", i64 " + wire_get(inst, :offset).to_s() + "\n  " + wire_get(inst, :temp) + ".gep = getelementptr i" + bits + ", ptr " + wire_get(inst, :temp) + ".base, i64 " + wire_get(inst, :index) + "\n  "
     if wire_get(inst, :size) == 8
       head + wire_get(inst, :temp) + " = load i64, ptr " + wire_get(inst, :temp) + ".gep, align " + elem_align
@@ -99,7 +94,7 @@
     byte_ptr = wire_get(inst, :temp) + ".bp"
     bits = (wire_get(inst, :size) * 8).to_s()
     elem_align = (wire_get(inst, :offset) % wire_get(inst, :size)) == 0 ? wire_get(inst, :size).to_s() : "1"
-    ptr_setup = wire_get(inst, :raw_ptr) == true ? (byte_ptr + " = inttoptr i64 " + wire_get(inst, :ptr) + " to ptr\n  ") : (ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  ")
+    ptr_setup = wire_get(inst, :raw_ptr) == true ? (byte_ptr + " = inttoptr i64 " + wire_get(inst, :ptr) + " to ptr\n  ") : (ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 281474976710640\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  ")
     head = ptr_setup + wire_get(inst, :temp) + ".base = getelementptr i8, ptr " + byte_ptr + ", i64 " + wire_get(inst, :offset).to_s() + "\n  " + wire_get(inst, :temp) + ".gep = getelementptr i" + bits + ", ptr " + wire_get(inst, :temp) + ".base, i64 " + wire_get(inst, :index) + "\n  "
     if wire_get(inst, :size) == 8
       head + "store i64 " + wire_get(inst, :value) + ", ptr " + wire_get(inst, :temp) + ".gep, align " + elem_align + "\n  " + wire_get(inst, :temp) + " = add i64 " + wire_get(inst, :value) + ", 0"
@@ -115,7 +110,7 @@
     byte_val = wire_get(inst, :temp) + ".b"
     shifted = wire_get(inst, :temp) + ".sh"
     masked = wire_get(inst, :temp) + ".m"
-    ptr_setup = wire_get(inst, :raw_ptr) == true ? (byte_ptr + " = inttoptr i64 " + wire_get(inst, :ptr) + " to ptr\n  ") : (ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  ")
+    ptr_setup = wire_get(inst, :raw_ptr) == true ? (byte_ptr + " = inttoptr i64 " + wire_get(inst, :ptr) + " to ptr\n  ") : (ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 281474976710640\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  ")
     ptr_setup + byte_idx + " = lshr i64 " + wire_get(inst, :index) + ", 3\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + byte_idx + "\n  " + byte_val + " = load i8, ptr " + wire_get(inst, :temp) + ".gep\n  " + bit_idx + " = and i64 " + wire_get(inst, :index) + ", 7\n  " + bit_idx + ".trunc = trunc i64 " + bit_idx + " to i8\n  " + shifted + " = lshr i8 " + byte_val + ", " + bit_idx + ".trunc\n  " + masked + " = and i8 " + shifted + ", 1\n  " + wire_get(inst, :temp) + ".zext = zext i8 " + masked + " to i64\n  " + w_int_call_with_range(wire_get(inst, :temp), wire_get(inst, :temp) + ".zext", 0, 2)
 
   # View field: load a named field at known offset/size from object or raw pointer
@@ -134,7 +129,7 @@
     elsif size == 2 && (off_i % 2) == 0
       falign = "2"
     extension = ftype.starts_with?("i") ? "sext" : "zext"
-    prefix = wire_get(inst, :raw_ptr) == true ? (byte_ptr + " = inttoptr i64 " + wire_get(inst, :ptr) + " to ptr\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + offset + "\n  ") : (ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + offset + "\n  ")
+    prefix = wire_get(inst, :raw_ptr) == true ? (byte_ptr + " = inttoptr i64 " + wire_get(inst, :ptr) + " to ptr\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + offset + "\n  ") : (ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 281474976710640\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + offset + "\n  ")
     if ftype.starts_with?("*")
       # Pointer field: load ptr, then ptrtoint
       prefix + wire_get(inst, :temp) + ".p = load ptr, ptr " + wire_get(inst, :temp) + ".gep, align " + falign + "\n  " + wire_get(inst, :temp) + " = ptrtoint ptr " + wire_get(inst, :temp) + ".p to i64"
@@ -172,7 +167,7 @@
     elsif size == 2 && (off_i % 2) == 0
       falign = "2"
     extension = ftype.starts_with?("i") ? "sext" : "zext"
-    prefix = wire_get(inst, :raw_ptr) == true ? (byte_ptr + " = inttoptr i64 " + wire_get(inst, :ptr) + " to ptr\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + offset + "\n  ") : (ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 140737488355312\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + offset + "\n  ")
+    prefix = wire_get(inst, :raw_ptr) == true ? (byte_ptr + " = inttoptr i64 " + wire_get(inst, :ptr) + " to ptr\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + offset + "\n  ") : (ptr_raw + " = and i64 " + wire_get(inst, :ptr) + ", 281474976710640\n  " + byte_ptr + " = inttoptr i64 " + ptr_raw + " to ptr\n  " + wire_get(inst, :temp) + ".gep = getelementptr i8, ptr " + byte_ptr + ", i64 " + offset + "\n  ")
     if ftype.starts_with?("*")
       prefix + wire_get(inst, :temp) + ".p = inttoptr i64 " + wire_get(inst, :value) + " to ptr\n  store ptr " + wire_get(inst, :temp) + ".p, ptr " + wire_get(inst, :temp) + ".gep, align " + falign + "\n  " + wire_get(inst, :temp) + " = or i64 " + wire_get(inst, :value) + ", 0"
     elsif ftype == "f32"
@@ -193,7 +188,7 @@
     if wire_get(inst, :raw_ptr) == true
       wire_get(inst, :temp) + " = add i64 " + wire_get(inst, :value) + ", 0"
     else
-      wire_get(inst, :temp) + " = and i64 " + wire_get(inst, :value) + ", -16"
+      wire_get(inst, :temp) + " = and i64 " + wire_get(inst, :value) + ", 281474976710640"
 
   # Register custom unit: call w_register_unit(i32 id, ptr name)
   when :register_unit
@@ -934,7 +929,7 @@
     if signed == nil
       signed = true
     parts = StringBuffer(700)
-    parts << s0 + " = and i64 " + arr + ", 140737488355312\n  "   # unmask (W_ARRAY_PTR_MASK)
+    parts << s0 + " = and i64 " + arr + ", 281474976710640\n  "   # unmask (W_ARRAY_PTR_MASK)
     parts << s1 + " = inttoptr i64 " + s0 + " to ptr\n  "      # struct ptr
     parts << s2 + " = getelementptr i8, ptr " + s1 + ", i64 16\n  "  # &slots
     parts << s3 + " = load ptr, ptr " + s2 + ", align 8" + tbaa_header_suffix() + "\n  "    # slots ptr — re-read each access: realloc (push/unshift past cap, clear) moves it, so NOT invariant. TBAA=header lets LICM hoist it when no realloc is in the loop.
@@ -1022,7 +1017,7 @@
     if bits == nil
       bits = 64
     parts = StringBuffer(700)
-    parts << s0 + " = and i64 " + arr + ", 140737488355312\n  "
+    parts << s0 + " = and i64 " + arr + ", 281474976710640\n  "
     parts << s1 + " = inttoptr i64 " + s0 + " to ptr\n  "
     parts << s2 + " = getelementptr i8, ptr " + s1 + ", i64 16\n  "  # &slots (i32 demote: was 32)
     parts << s3 + " = load ptr, ptr " + s2 + ", align 8" + tbaa_header_suffix() + "\n  "    # slots ptr — re-read each access: realloc (push/unshift past cap, clear) moves it. TBAA=header lets LICM hoist it when no realloc is in the loop.
@@ -1141,7 +1136,7 @@
       else
         llvm_op = "lshr"
     parts = StringBuffer(700)
-    parts << s0 + " = and i64 " + arr + ", 140737488355312\n  "
+    parts << s0 + " = and i64 " + arr + ", 281474976710640\n  "
     parts << s1 + " = inttoptr i64 " + s0 + " to ptr\n  "
     parts << s2 + " = getelementptr i8, ptr " + s1 + ", i64 16\n  "
     parts << s3 + " = load ptr, ptr " + s2 + ", align 8" + tbaa_header_suffix() + "\n  "
@@ -1508,7 +1503,7 @@
     arr = wire_get(inst, :arr)
     idx = wire_get(inst, :idx)
     parts = StringBuffer(500)
-    parts << s0 + " = and i64 " + arr + ", 140737488355312\n  "   # unmask (W_ARRAY_PTR_MASK)
+    parts << s0 + " = and i64 " + arr + ", 281474976710640\n  "   # unmask (W_ARRAY_PTR_MASK)
     parts << s1 + " = inttoptr i64 " + s0 + " to ptr\n  "      # struct ptr
     parts << s2 + ".field = getelementptr i8, ptr " + s1 + ", i64 16\n  "  # &slots
     parts << s2 + " = load ptr, ptr " + s2 + ".field, align 8" + tbaa_header_suffix() + "\n  "   # slots ptr — TBAA=header lets LICM hoist when no realloc call is in the loop

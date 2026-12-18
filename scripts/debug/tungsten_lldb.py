@@ -31,7 +31,7 @@ def decode(bits, read=None, byteorder='little'):
             return prefix + json.dumps(data.decode('utf-8', errors='replace'), ensure_ascii=False) + ('…' if length > 160 else '')
         return prefix + '<heap string @0x%x>' % address
     if tag == 0xfff4:
-        address = bits & 0x00007ffffffffff0
+        address = bits & 0x0000fffffffffff0
         if read:
             header = read(address, 16)
             flags, ebits = header[0], struct.unpack('b', header[1:2])[0]

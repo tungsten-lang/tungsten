@@ -2,29 +2,19 @@
 # fast Schubfach/exact f64#to_s, WRope with O(1) concat + prefix-only
 # left-spine slice + iterative stack flatten, StringBuffer, and w_inspect.
 
-on macos
-  + WStringSlabView
-    - data (raw)
-      u64   base
-      u32   next_slot
-      u32   page_hwm
-      u8[64] lock
-      i32   frozen
-      u32   static_slots
-      u8    is_static_ro
-      u8    intern_built
-
-on linux
-  + WStringSlabView
-    - data (raw)
-      u64   base
-      u32   next_slot
-      u32   page_hwm
-      u8[40] lock
-      i32   frozen
-      u32   static_slots
-      u8    is_static_ro
-      u8    intern_built
+# Keep the layout of @g_string_slab identical to WStringSlab in runtime.h.
+# pthread_mutex_t varies by libc and architecture (48 bytes on glibc AArch64).
+# A 40-byte slot lets pthread_mutex_init overwrite frozen and static_slots.
++ WStringSlabView
+  - data (raw)
+    u64   base
+    u32   next_slot
+    u32   page_hwm
+    u8[64] lock
+    i32   frozen
+    u32   static_slots
+    u8    is_static_ro
+    u8    intern_built
 
 + WInternEntryView
   - data (raw)

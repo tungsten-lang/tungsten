@@ -296,7 +296,7 @@ fn __nt_tls_get(dummy) (i64) i64
 
 fn __nt_as_bigint(v) (i64) i64
   Tungsten.alwaysinline!
-  v & 140737488355327
+  v & 0x0000_FFFF_FFFF_FFFE
 
 fn __nt_box_bigint(b) (i64) i64
   Tungsten.alwaysinline!
@@ -3845,7 +3845,7 @@ fn __w_prime_aks(n_wv) (i64) i64
   if __rt_is_bigint?(n_wv) != 0
     b = __nt_as_bigint(n_wv)
     sz = raw_load_i32(b, 4)
-    if (n_wv & 0x0000_8000_0000_0000) != 0
+    if (n_wv & 1) != 0
       sz = 0 - sz
     if sz <= 0
       return 1

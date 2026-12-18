@@ -9,13 +9,13 @@ fn __bigint_compare_raw(a, b) (i64 i64) i64
       %axor = xor i64 %a, -1407374883553280
       %bxor = xor i64 %b, -1407374883553280
       %abor = or i64 %axor, %bxor
-      %abtag = and i64 %abor, -140737488355328
+      %abtag = and i64 %abor, -281474976710655
       %bothpostag = icmp eq i64 %abtag, 0
       br i1 %bothpostag, label %fast.hdr, label %slow.entry
 
     fast.hdr:
-      %fapbits = and i64 %a, 140737488355327
-      %fbpbits = and i64 %b, 140737488355327
+      %fapbits = and i64 %a, 281474976710654
+      %fbpbits = and i64 %b, 281474976710654
       %fap = inttoptr i64 %fapbits to ptr
       %fbp = inttoptr i64 %fbpbits to ptr
       %fasp = getelementptr i8, ptr %fap, i64 4
@@ -108,12 +108,12 @@ fn __bigint_compare_raw(a, b) (i64 i64) i64
       %aisbig = icmp eq i64 %atag, -1407374883553280
       br i1 %aisbig, label %a.big, label %a.int
     a.big:
-      %apbits = and i64 %a, 140737488355327
+      %apbits = and i64 %a, 281474976710654
       %ap = inttoptr i64 %apbits to ptr
       %asp = getelementptr i8, ptr %ap, i64 4
       %asz32 = load i32, ptr %asp, align 4
       %asz = sext i32 %asz32 to i64
-      %aflipbits = and i64 %a, 140737488355328
+      %aflipbits = and i64 %a, 1
       %aflip = icmp ne i64 %aflipbits, 0
       %anegsz = sub i64 0, %asz
       %aeff = select i1 %aflip, i64 %anegsz, i64 %asz
@@ -143,12 +143,12 @@ fn __bigint_compare_raw(a, b) (i64 i64) i64
       %bisbig = icmp eq i64 %btag, -1407374883553280
       br i1 %bisbig, label %b.big, label %b.int
     b.big:
-      %bpbits = and i64 %b, 140737488355327
+      %bpbits = and i64 %b, 281474976710654
       %bp = inttoptr i64 %bpbits to ptr
       %bsp = getelementptr i8, ptr %bp, i64 4
       %bsz32 = load i32, ptr %bsp, align 4
       %bsz = sext i32 %bsz32 to i64
-      %bflipbits = and i64 %b, 140737488355328
+      %bflipbits = and i64 %b, 1
       %bflip = icmp ne i64 %bflipbits, 0
       %bnegsz = sub i64 0, %bsz
       %beff = select i1 %bflip, i64 %bnegsz, i64 %bsz

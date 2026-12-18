@@ -96,7 +96,18 @@
     g = __regex_resolve_group_ref(a, ngroup_in, ref_names_in, group_names_in) ## i64
     if g <= 0
       raise "invalid backreference group"
-    __regex_emit(21, g, ignore_case ? 1 : 0, emit_ctx, emit_state)
+    __regex_emit(21, g, b * 2 + (ignore_case ? 1 : 0), emit_ctx, emit_state)
+  elsif k == 24
+    g = __regex_resolve_group_ref(a, ngroup_in, ref_names_in, group_names_in) ## i64
+    raise "invalid conditional group" if g <= 0
+    test_pc = __regex_emit(28, g, 0, emit_ctx, emit_state) ## i64
+    __regex_compile_node(b, emit_ctx, emit_state, ast_k, ast_a, ast_b, ast_c, ast_next, nl_in, ignore_case, ngroup_in, ref_names_in, group_names_in)
+    exit_pc = __regex_emit(5, 0, 0, emit_ctx, emit_state) ## i64
+    targets = emit_ctx[2] ## i64[]
+    targets[test_pc] = emit_state[0] ## i64
+    __regex_compile_node(c, emit_ctx, emit_state, ast_k, ast_a, ast_b, ast_c, ast_next, nl_in, ignore_case, ngroup_in, ref_names_in, group_names_in)
+    jumps = emit_ctx[1] ## i64[]
+    jumps[exit_pc] = emit_state[0] ## i64
   elsif k == 12
     g = __regex_resolve_group_ref(a, ngroup_in, ref_names_in, group_names_in) ## i64
     call_pc = __regex_emit(22, 0, g, emit_ctx, emit_state)
@@ -314,6 +325,8 @@
   if k == 6 || k == 7 || k == 8 || k == 13 || k == 9
     return 0
   if k == 23
+    if ast_b[node] == 6
+      return 65535
     if ast_b[node] == 5
       return __regex_ast_length_bounds(ast_a[node], ast_k, ast_a, ast_b, ast_c, ast_next)
     return 0
@@ -396,7 +409,7 @@
   k = ast_k[node] ## i64
   if k == 1 || k == 2 || k == 3 || k == 4 || k == 5 || k == 21 || k == 22 || k == 10
     return false
-  if k == 17 || k == 19
+  if k == 17 || k == 19 || k == 24
     return true
   if k == 6 || k == 7 || k == 13 || k == 8 || k == 9 || k == 11 || k == 12
     return true
@@ -637,7 +650,7 @@
   lpc = 0 ## i64
   while lpc < op_n
     lop = ops[lpc] ## i64
-    if lop == 15 || lop == 12 || lop == 22 || lop == 23 || lop == 24 || lop == 26
+    if lop == 15 || lop == 12 || lop == 22 || lop == 23 || lop == 24 || lop == 26 || lop == 28
       linear = 0
     elsif lop == 14
       n_rep_g = n_rep_g + 1
@@ -858,6 +871,9 @@
     elsif op == 20 && (args_a[pc] == 1 || args_a[pc] == 4)
       pc = pc + 1
     elsif op == 25
+      if (branches[pc] & 15) == 6
+        state[0] = 0
+        return nil
       if (branches[pc] & 15) == 5
         pc = pc + 1
       else

@@ -12,8 +12,8 @@ on macos && arm64
     ll <<~IR
       ; tungsten:alwaysinline
       entry:
-        %amasked = and i64 %a, 140737488355327
-        %bmasked = and i64 %b, 140737488355327
+        %amasked = and i64 %a, 281474976710654
+        %bmasked = and i64 %b, 281474976710654
         %ap = inttoptr i64 %amasked to ptr
         %bp = inttoptr i64 %bmasked to ptr
         %avp = getelementptr i8, ptr %ap, i64 16
@@ -36,8 +36,8 @@ on macos && arm64
     ll <<~IR
       ; tungsten:alwaysinline
       entry:
-        %amasked = and i64 %a, 140737488355327
-        %bmasked = and i64 %b, 140737488355327
+        %amasked = and i64 %a, 281474976710654
+        %bmasked = and i64 %b, 281474976710654
         %ap = inttoptr i64 %amasked to ptr
         %bp = inttoptr i64 %bmasked to ptr
         %avp = getelementptr i8, ptr %ap, i64 16
@@ -756,13 +756,12 @@ on macos && arm64
   fn __bigint_effective_size_raw(value) (i64) i64
     ll <<~IR
       entry:
-        %ptrbits = and i64 %value, 140737488355312
+        %ptrbits = and i64 %value, 281474976710640
         %ptr = inttoptr i64 %ptrbits to ptr
         %sizeptr = getelementptr i8, ptr %ptr, i64 4
         %size32 = load i32, ptr %sizeptr, align 1
         %size = sext i32 %size32 to i64
-        %shifted = lshr i64 %value, 47
-        %flipword = and i64 %shifted, 1
+        %flipword = and i64 %value, 1
         %flip = icmp ne i64 %flipword, 0
         %negative = sub i64 0, %size
         %effective = select i1 %flip, i64 %negative, i64 %size
@@ -845,9 +844,9 @@ on macos && arm64
 on macos && arm64
   fn __bigint_div_42_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot", 3) ## i64
-    rp = (result & 140737488355327) + 16 ## i64
-    ap = (a & 140737488355327) + 16 ## i64
-    bp = (b & 140737488355327) + 16 ## i64
+    rp = (result & 281474976710654) + 16 ## i64
+    ap = (a & 281474976710654) + 16 ## i64
+    bp = (b & 281474976710654) + 16 ## i64
     __bigint_div_42_exact(rp, ap, bp)
     outn = 0 ## i64
     if raw_load_u64(rp, 16) != 0
@@ -860,9 +859,9 @@ on macos && arm64
 
   fn __bigint_mod_42_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot", 2) ## i64
-    rp = (result & 140737488355327) + 16 ## i64
-    ap = (a & 140737488355327) + 16 ## i64
-    bp = (b & 140737488355327) + 16 ## i64
+    rp = (result & 281474976710654) + 16 ## i64
+    ap = (a & 281474976710654) + 16 ## i64
+    bp = (b & 281474976710654) + 16 ## i64
     __bigint_mod_42_exact(rp, ap, bp)
     outn = 0 ## i64
     if raw_load_u64(rp, 8) != 0
@@ -873,9 +872,9 @@ on macos && arm64
 
   fn __bigint_div_63_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot4_raw") ## i64
-    rp = (result & 140737488355327) + 16 ## i64
-    ap = (a & 140737488355327) + 16 ## i64
-    bp = (b & 140737488355327) + 16 ## i64
+    rp = (result & 281474976710654) + 16 ## i64
+    ap = (a & 281474976710654) + 16 ## i64
+    bp = (b & 281474976710654) + 16 ## i64
     outn = __bigint_div_63_exact(rp, ap, bp) ## i64
     if outn < 0
       ccall_nobox("w_bigint_release_unfinished_raw", result)
@@ -884,9 +883,9 @@ on macos && arm64
 
   fn __bigint_div_84_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot", 5) ## i64
-    rp = (result & 140737488355327) + 16 ## i64
-    ap = (a & 140737488355327) + 16 ## i64
-    bp = (b & 140737488355327) + 16 ## i64
+    rp = (result & 281474976710654) + 16 ## i64
+    ap = (a & 281474976710654) + 16 ## i64
+    bp = (b & 281474976710654) + 16 ## i64
     outn = __bigint_div_84_exact(rp, ap, bp) ## i64
     if outn < 0
       ccall_nobox("w_bigint_release_unfinished_raw", result)
@@ -896,7 +895,7 @@ on macos && arm64
   # The four-word pool slot has space for the carry.
   fn __bigint_add1_3_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot4_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
@@ -908,7 +907,7 @@ on macos && arm64
 
   fn __bigint_add3_equal_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot4_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
@@ -920,7 +919,7 @@ on macos && arm64
   # publishes the carry limb unconditionally, and sizes the result 4 or 5.
   fn __bigint_add4_equal_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
@@ -932,7 +931,7 @@ on macos && arm64
   # publishes the carry limb unconditionally, and sizes the result 8 or 9.
   fn __bigint_add8_equal_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot16_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
@@ -944,7 +943,7 @@ on macos && arm64
   # publishes the carry limb unconditionally, and sizes the result 16 or 17.
   fn __bigint_add16_equal_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot32_exact_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
@@ -956,7 +955,7 @@ on macos && arm64
   # carry-limb store, and a normalized size of 24 or 25.
   fn __bigint_add24_equal_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot32_exact_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
@@ -968,7 +967,7 @@ on macos && arm64
   # third-limb publication with size two or three.
   fn __bigint_add2_equal_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot4_raw") ## i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     rp = (result & mask) + 16 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
@@ -1008,7 +1007,7 @@ fn __bigint_equal_compare_raw(ap, bp, n) (i64 i64 i64) i64
 # exact top-limb publication or trim-and-demote finisher.
 on macos && arm64
   fn __bigint_sub3_equal_raw(a, b) (i64 i64) i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
     compare = __bigint_equal_compare_raw(ap, bp, 3) ## i64
@@ -1031,7 +1030,7 @@ on macos && arm64
   # smallest-fit class, the fixed kernel over larger minus smaller, then C's
   # exact top-limb publication or trim-and-demote finisher.
   fn __bigint_sub4_equal_raw(a, b) (i64 i64) i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
     compare = __bigint_equal_compare_raw(ap, bp, 4) ## i64
@@ -1054,7 +1053,7 @@ on macos && arm64
   # smallest-fit class, the fixed kernel over larger minus smaller, then C's
   # exact top-limb publication or trim-and-demote finisher.
   fn __bigint_sub8_equal_raw(a, b) (i64 i64) i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
     compare = __bigint_equal_compare_raw(ap, bp, 8) ## i64
@@ -1077,7 +1076,7 @@ on macos && arm64
   # smallest-fit class, the fixed kernel over larger minus smaller, then C's
   # exact top-limb publication or trim-and-demote finisher.
   fn __bigint_sub16_equal_raw(a, b) (i64 i64) i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
     compare = __bigint_equal_compare_raw(ap, bp, 16) ## i64
@@ -1100,7 +1099,7 @@ on macos && arm64
   # smallest-fit class, the fixed kernel over larger minus smaller, then C's
   # exact top-limb publication or trim-and-demote finisher.
   fn __bigint_sub24_equal_raw(a, b) (i64 i64) i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
     compare = __bigint_equal_compare_raw(ap, bp, 24) ## i64
@@ -1122,7 +1121,7 @@ on macos && arm64
   # opposite-sign arm): the two-limb compare, larger minus smaller, then C's
   # one-limb demotion or exact two-limb publication.
   fn __bigint_sub2_equal_raw(a, b) (i64 i64) i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
     a1 = raw_load_u64(ap, 8) ## u64
@@ -1174,7 +1173,7 @@ fn __bigint_equal_class_alloc_raw(n) (i64) i64
 # Reserve a spare carry limb, even if no carry is produced.
 fn __bigint_add_equal_generic_raw(a, b, n) (i64 i64 i64) i64
   result = __bigint_equal_class_alloc_raw(n) ## i64
-  mask = 140737488355327 ## i64
+  mask = 281474976710654 ## i64
   rp = (result & mask) + 16 ## i64
   ap = (a & mask) + 16 ## i64
   bp = (b & mask) + 16 ## i64
@@ -1188,7 +1187,7 @@ fn __bigint_add_equal_generic_raw(a, b, n) (i64 i64 i64) i64
 # smaller, then top-limb publication or the trim-and-demote finisher).
 on macos && arm64
   fn __bigint_sub_equal_generic_raw(a, b, n) (i64 i64 i64) i64
-    mask = 140737488355327 ## i64
+    mask = 281474976710654 ## i64
     ap = (a & mask) + 16 ## i64
     bp = (b & mask) + 16 ## i64
     compare = __bigint_equal_compare_raw(ap, bp, n) ## i64
@@ -1257,7 +1256,7 @@ fn __bigint_addsub_general_raw(a, b, an, bn, is_sub) (i64 i64 i64 i64 i64) i64
     if is_sub == 0
       return ccall_nobox("w_add", a, b)
     return ccall_nobox("w_sub", a, b)
-  mask = 140737488355312 ## i64
+  mask = 281474976710640 ## i64
   pa = (a & mask) + 16 ## i64
   pb = (b & mask) + 16 ## i64
   if (an > 0) == (bn > 0)

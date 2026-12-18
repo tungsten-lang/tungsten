@@ -949,6 +949,9 @@ fn w_rt_release_thread_tls() i64
     ptr_store_u64(ctls_slot, 0 ## u64)
   0
 
+# Each 48-byte unwind slot holds the exception and block-return stacks,
+# cleanup buffer and depth, context locals (managed by __sched_unwind_enter
+# and __sched_unwind_leave), and the capacity of that same cleanup buffer.
 fn w_rt_unwind_swap_in(slot_ptr, save_ptr) (i64, i64) i64
   Tungsten.export!("w_rt_unwind_swap_in", "void(ptr,ptr)")
   ct = WRtCoreTls.at(__rt_tls())
@@ -956,10 +959,12 @@ fn w_rt_unwind_swap_in(slot_ptr, save_ptr) (i64, i64) i64
   ptr_store_u64(save_ptr, 8, ct$block_return_stack)
   ptr_store_u64(save_ptr, 16, ct$cleanup_buf_ptr)
   ptr_store_u64(save_ptr, 24, ct$cleanup_top ## u64)
+  ptr_store_u64(save_ptr, 40, ct$cleanup_cap ## u64)
   ccall_nobox("__rt_exc_stack_set", ptr_load_u64(slot_ptr, 0) ## i64)
   ct$block_return_stack = ptr_load_u64(slot_ptr, 8)
   ct$cleanup_buf_ptr = ptr_load_u64(slot_ptr, 16)
   ct$cleanup_top = ptr_load_u64(slot_ptr, 24) ## i64
+  ct$cleanup_cap = ptr_load_u64(slot_ptr, 40) ## i64
   0
 
 fn w_rt_unwind_swap_out(slot_ptr, save_ptr) (i64, i64) i64
@@ -969,10 +974,12 @@ fn w_rt_unwind_swap_out(slot_ptr, save_ptr) (i64, i64) i64
   ptr_store_u64(slot_ptr, 8, ct$block_return_stack)
   ptr_store_u64(slot_ptr, 16, ct$cleanup_buf_ptr)
   ptr_store_u64(slot_ptr, 24, ct$cleanup_top ## u64)
+  ptr_store_u64(slot_ptr, 40, ct$cleanup_cap ## u64)
   ccall_nobox("__rt_exc_stack_set", ptr_load_u64(save_ptr, 0) ## i64)
   ct$block_return_stack = ptr_load_u64(save_ptr, 8)
   ct$cleanup_buf_ptr = ptr_load_u64(save_ptr, 16)
   ct$cleanup_top = ptr_load_u64(save_ptr, 24) ## i64
+  ct$cleanup_cap = ptr_load_u64(save_ptr, 40) ## i64
   0
 
 fn w_rt_install_sig_handler(sig, handler, restart) (i64, i64, i64) i64
@@ -1875,6 +1882,7 @@ fn w_goroutine_spawn(closure) (i64) i64
     u = __sched_unwind_slot(st, g)
     raw_store_u64(u, 0, 0)
     raw_store_u64(u, 8, 0)
+    # Pool reuse preserves the cleanup allocation and its capacity.
     raw_store_u64(u, 24, 0)
     raw_store_u64(u, 32, __sched_ctx_locals_ensure(0) ## u64)
   else
@@ -1890,7 +1898,7 @@ fn w_goroutine_spawn(closure) (i64) i64
     raw_store_u32(g, csz + 40, 0xFFFF_FFFF)
     raw_store_u16(g, csz + 84, 0xFFFF)
     u2 = __sched_unwind_slot(st, g)
-    memset(u2, 0, 40)
+    memset(u2, 0, 48)
     raw_store_u64(u2, 32, __sched_ctx_locals_ensure(0) ## u64)
   usable = (raw_load_u64(st, 704) ## i64) - 48
   w_rt_ctx_make(g, raw_load_u64(g, csz + 0) ## i64, usable, __sched_g_body_entry_addr(0))

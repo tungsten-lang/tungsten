@@ -43,17 +43,17 @@ fn __bi_init_storage(slot, bytes) (i64 i64) i64
 
 fn __bi_box(b) (i64) i64
   Tungsten.alwaysinline!
-  (0xFFFB_0000_0000_0000 ## i64) | (b & 0x0000_7FFF_FFFF_FFFF)
+  (0xFFFB_0000_0000_0000 ## i64) | (b & 0x0000_FFFF_FFFF_FFFE)
 
 fn __bi_ptr(v) (i64) i64
   Tungsten.alwaysinline!
-  v & 0x0000_7FFF_FFFF_FFFF
+  v & 0x0000_FFFF_FFFF_FFFE
 
 fn __bi_signed_size(v) (i64) i64
   Tungsten.alwaysinline!
-  b = v & 0x0000_7FFF_FFFF_FFFF
+  b = v & 0x0000_FFFF_FFFF_FFFE
   s = raw_load_i32(b, 4)
-  (v & 0x0000_8000_0000_0000) != 0 ? (0 - s) : s
+  (v & 1) != 0 ? (0 - s) : s
 
 fn __bi_mark_shared_ptr(b) (i64) i64
   Tungsten.alwaysinline!
@@ -624,7 +624,7 @@ fn w_rt_bigint_abs_alias(v) (i64) i64
   Tungsten.export!("w_rt_bigint_abs_alias")
   Tungsten.alwaysinline!
   __bi_mark_shared_ptr(__bi_ptr(v))
-  __bi_signed_size(v) < 0 ? (v ^ 0x0000_8000_0000_0000) : v
+  __bi_signed_size(v) < 0 ? (v ^ 1) : v
 
 fn w_rt_integer_limbs(v, stack_limb, out_len_ptr) (i64 i64 i64) i64
   Tungsten.export!("w_rt_integer_limbs")
@@ -3301,7 +3301,7 @@ fn w_bigint_negate_alias(v) (i64) i64
   Tungsten.export!("w_bigint_negate_alias")
   Tungsten.alwaysinline!
   __bi_mark_shared_ptr(__bi_ptr(v))
-  v ^ 0x0000_8000_0000_0000
+  v ^ 1
 
 fn w_bigint_abs_alias(v) (i64) i64
   Tungsten.export!("w_bigint_abs_alias")
@@ -3638,7 +3638,7 @@ fn w_bigint_lcm(r, arg) (i64 i64) i64
     return pv < 0 ? __rt_box_int(0 - pv) : prod_v
   if __bi_signed_size(prod_v) < 0
     __bi_mark_shared_ptr(__bi_ptr(prod_v))
-    return prod_v ^ 0x0000_8000_0000_0000
+    return prod_v ^ 1
   prod_v
 
 # ---- Shifts & Two's-Complement Bitwise ----
@@ -3942,7 +3942,7 @@ fn __bi_mod_pow2_impl(a, bits, consume) (i64 i64 i64) i64
   ba = __bi_ptr(a)
   as = __bi_signed_size(a)
   n = as < 0 ? (0 - as) : as
-  can_consume = (consume != 0 && (a & 0x0000_8000_0000_0000) == 0 && raw_load_u8(ba, 1) == 0 && raw_load_i32(ba, 4) != 0) ? 1 : 0
+  can_consume = (consume != 0 && (a & 1) == 0 && raw_load_u8(ba, 1) == 0 && raw_load_i32(ba, 4) != 0) ? 1 : 0
   if k == 0
     if can_consume != 0
       w_rt_bigint_release_if_live(ba)
@@ -3979,7 +3979,7 @@ fn __bi_div_pow2_impl(a, bits, consume) (i64 i64 i64) i64
   ba = __bi_ptr(a)
   as = __bi_signed_size(a)
   n = as < 0 ? (0 - as) : as
-  can_consume = (consume != 0 && (a & 0x0000_8000_0000_0000) == 0 && raw_load_u8(ba, 1) == 0 && raw_load_i32(ba, 4) != 0) ? 1 : 0
+  can_consume = (consume != 0 && (a & 1) == 0 && raw_load_u8(ba, 1) == 0 && raw_load_i32(ba, 4) != 0) ? 1 : 0
   if k == 0
     return can_consume != 0 ? a : w_bigint_mark_shared_value(a)
   if __rt_ult64(k, n * 64) == 0
@@ -3991,7 +3991,7 @@ fn __bi_div_pow2_impl(a, bits, consume) (i64 i64 i64) i64
     if can_consume != 0 && res != a
       w_rt_bigint_release_if_live(ba)
     return res
-  q = __bi_shr_nonneg(a ^ 0x0000_8000_0000_0000, k)
+  q = __bi_shr_nonneg(a ^ 1, k)
   if can_consume != 0 && q != a
     w_rt_bigint_release_if_live(ba)
   if __rt_is_int?(q) != 0
@@ -4517,7 +4517,7 @@ fn w_numeric_to_i64(v) (i64) i64
 
 fn __bi_mut_safe?(a) (i64) i64
   Tungsten.alwaysinline!
-  if __rt_is_bigint?(a) == 0 || (a & 0x0000_8000_0000_0000) != 0
+  if __rt_is_bigint?(a) == 0 || (a & 1) != 0
     return 0
   ba = __bi_ptr(a)
   (raw_load_u8(ba, 1) == 0 && raw_load_i32(ba, 4) != 0) ? 1 : 0
@@ -5149,7 +5149,7 @@ fn w_neg(v) (i64) i64
   Tungsten.export!("w_neg")
   if __rt_is_bigint?(v) != 0
     __bi_mark_shared_ptr(__bi_ptr(v))
-    return v ^ 0x0000_8000_0000_0000
+    return v ^ 1
   if __rt_is_int?(v) != 0
     return __bi_box_int_checked(0 - __rt_unbox_int(v))
   if __rt_is_double?(v) != 0

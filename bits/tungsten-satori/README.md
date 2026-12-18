@@ -472,13 +472,31 @@ decision within a branch. Search considers at most eight branches.
 
 Natural labels such as `pc x = 2 ∧ pc y = 7` work too. For simple
 transfers the solver assigns an offset to each of up to eight modes.
-It can also solve for different linear weights in each mode. For a
-one-way handoff between two terminating relations, the prelude rule
+When several bounds compete, it tries to use the same counter on
+all edges entering and leaving a mode. It can backtrack if a choice
+fails to decrease around a cycle. It can also solve for different
+linear weights in each mode.
+
+Suppose a loop alternates between labels 0 and 1, then hands off to
+a second loop on labels 2 and 3. If there is no way back, the handoff
+can reset every counter. In [`rank_modes_reset`](spec/ranking.sat),
+`auto` builds a lexicographic pair. The first coordinate encodes the
+set of reachable labels as a bit mask. It stays constant within each
+loop and drops on the handoff. The second coordinate only needs to
+decrease within each loop. An acyclic graph needs just the first
+coordinate, which the kernel can check by evaluating literal comparisons.
+
+For a one-way handoff between two terminating relations, the prelude rule
 `relation.terminating_of_phases` lets the handoff reset the second
 phase without requiring a numeric rank for either phase. With
 `relation.terminating_of_guarded_phases`, give separate laws for
 steps within the first phase and steps starting in the second.
 The latter must establish that the second phase cannot be left.
+For an indexed family of terminating relations `S i`, use
+`relation.terminating_of_indexed_phases` when the phase number
+decreases on each handoff. `relation.terminating_of_components`
+allows any terminating relation on the labels. Both rules require
+a step staying at label `i` to follow `S i`.
 
 When a step can reset other counters arbitrarily, `auto` can build a
 lexicographic ranking. It finds a measure that never increases, removes

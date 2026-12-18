@@ -285,3 +285,35 @@ import ranking
     (off : ∀ x y, R x y → ¬P x → P y ∧ p y ≤ q x)
     (extra : ∀ x y, R x y → Q x) :
     relation.terminating R := by auto
+
+-- An outer descent still leaves the local cycles to check.
++ rank_modes_reset_tie (R : α → α → Prop) (pc p q r s t u : α → ℕ)
+    (h : ∀ x y, R x y →
+      (pc x = 1 ∧ pc y = 2 ∧ q y ≤ p x + 1) ∨
+      (pc x = 2 ∧ pc y = 3 ∧ r y ≤ q x) ∨
+      (pc x = 3 ∧ pc y = 1 ∧ p y + 2 ≤ r x) ∨
+      (pc x = 2 ∧ pc y = 4) ∨
+      (pc x = 4 ∧ pc y = 5 ∧ s y ≤ t x) ∨
+      (pc x = 5 ∧ pc y = 6 ∧ u y ≤ s x) ∨
+      (pc x = 6 ∧ pc y = 4 ∧ t y ≤ u x)) :
+    relation.terminating R := by auto
++ rank_components_cross (R : α → α → Prop) (phase : α → β) (T : β → β → Prop) (S : β → α → α → Prop)
+    (done : relation.terminating T) (wf : ∀ i, relation.terminating (S i))
+    (h : ∀ x y, R x y → T (phase x) (phase y) ∨ S (phase x) x y) :
+    relation.terminating R := by auto
++ rank_indexed_tie (R : α → α → Prop) (phase : α → ℕ) (S : ℕ → α → α → Prop) (a : α)
+    (wf : ∀ i, relation.terminating (S i))
+    (h : ∀ x y, R x y → phase y ≤ phase x ∨ (phase y = phase x ∧ S (phase x) x y)) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ rank_modes_incompatible (R : α → α → Prop) (pc p q r : α → ℕ)
+    (h : ∀ x y, R x y →
+      (pc x = 0 ∧ pc y = 1 ∧ q y < p x) ∨
+      (pc x = 1 ∧ pc y = 0 ∧ p y < r x)) :
+    relation.terminating R := by auto
+
+-- The first handoff can introduce arbitrarily much work. A lexicographic
+-- pair is sufficient, but a natural-valued rank would bound every run.
++ rank_modes_scalar (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (h : ∀ x y, R x y →
+      (P x ∧ P y ∧ p y < p x) ∨ (P x ∧ ¬P y) ∨ (¬P x ∧ ¬P y ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto

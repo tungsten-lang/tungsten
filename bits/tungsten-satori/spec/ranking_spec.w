@@ -48,11 +48,13 @@ arith = ["relation.terminates_of_rank", "relation.no_descent", "relation.descend
          "rank_three_extra_law", "relation.rank_of_bounded_jumps", "rank_bounded_stride",
          "rank_bounded_stride_sum", "below_top", "jumps_without_rank",
          "rank_switch", "rank_switch_product", "rank_switch_reset", "rank_switch_three",
-         "rank_switch_once", "rank_switch_sum", "rank_switch_path", "rank_switch_stride",
+         "rank_switch_sum", "rank_switch_path", "rank_switch_stride",
          "rank_switch_extra", "rank_switch_numeric", "rank_switch_guard", "rank_switch_intermediate",
          "rank_conditional", "rank_guarded_laws", "rank_guard_before_edge", "rank_conditional_value",
          "rank_conditional_stride", "rank_nested_guard", "rank_conditional_named", "rank_conditional_post",
          "rank_guarded_min", "rank_delayed_flag", "rank_guarded_extra",
+         "relation.terminating_of_indexed_phases", "rank_modes_reset", "rank_modes_bridge",
+         "rank_modes_choice", "rank_modes_reverse", "rank_indexed_path", "rank_modes_backtrack",
          "le_min_iff.nat", "max_le_iff.nat", "lt_min_iff.nat", "max_lt_iff.nat",
          "min_lt_iff.nat", "min_le_iff.nat", "lt_max_iff.nat", "le_max_iff.nat"]
 ["prelude/omega_bounds", "prelude/dependent_choice", "prelude/ranking", "spec/ranking"].each -> (source)
@@ -103,10 +105,14 @@ bad.each -> (cmd)
     raise "unbounded runs do not imply a loop"
   if cycles.include?(cmd.name) && !msg.include?("cycle (P, counters)")
     raise "missing two-mode counterexample"
+  if cmd.name == "rank_modes_reset_tie" && !msg.include?("cycle (pc, counters)")
+    raise "missing cycle in the second component"
+  if cmd.name == "rank_modes_scalar" && msg.include?("counterexample:")
+    raise "an unbounded handoff does not give a repeatable cycle"
   if unknown.include?(cmd.name) && msg.include?("counterexample: cycle")
     raise "proposed a cycle without checking the extra guard"
   if cmd.name == "rank_nonzero_loop" && (!msg.include?("self-loop") || !msg.include?("r = 5"))
     raise "missing nonzero self-loop"
-if controls.size != 79
+if controls.size != 84
   raise "missing negative controls for ranking functions"
 << "Dependent choice, infinite paths and ranking functions passed"

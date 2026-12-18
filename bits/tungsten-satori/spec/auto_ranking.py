@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check scalar and lexicographic rankings independently of Satori."""
 
-from itertools import combinations_with_replacement, permutations, product
+from itertools import chain, combinations_with_replacement, permutations, product
 from pathlib import Path
 import re
 import subprocess
@@ -362,6 +362,50 @@ def mode_cases():
             yield claim, valid, bounds
 
 
+def component_cases():
+    # The unbounded handoff cannot occur on a closed walk. Both rings
+    # must decrease independently, even if their combined change is < 0.
+    pair = ("∃ m : α → ℕ × ℕ, ∀ x y, R x y → "
+            "relation.lex relation.descending relation.descending (m x) (m y)")
+    for n, gap, a, b in product(range(4, 8), (0, 37, 130001), (-1, 0), (-1, 0)):
+        names = "pqrstuv"[:n]
+        cut = n // 2
+        labels = [str(7 * i + 3) for i in range(n)]
+        branches = [f"(pc x = {labels[0]} ∧ pc y = {labels[cut]})"]
+        bounds = {}
+        for start, stop, total in ((0, cut, a), (cut, n, b)):
+            for i in range(start, stop):
+                j = start if i + 1 == stop else i + 1
+                d = total - (i - start) * gap if j == start else gap
+                bounds[labels[i], labels[j]] = d
+                branches.append(f"(pc x = {labels[i]} ∧ {labels[j]} = pc y ∧ "
+                                f"{offset_bound(names[i], names[j], d)})")
+        for goal in (pair, "relation.terminating R"):
+            claim = (f"(R : α → α → Prop) (pc {' '.join(names)} : α → ℕ) "
+                     f"(h : ∀ x y, R x y → {' ∨ '.join(branches)}) : {goal}")
+            yield claim, a < 0 and b < 0, bounds
+
+    # The extra counter z can stay constant on the whole ring. The
+    # other track either decreases once or admits the all-zero loop.
+    for n, reverse, strict in product(range(4, 9), (False, True), (False, True)):
+        names = "pqrstuvw"[:n]
+        branches = []
+        bounds = {}
+        for i in range(n):
+            j = (i + 1) % n
+            drop = strict and j == 0
+            old, new = f"{names[i]} x", f"{names[j]} y"
+            update = f"{new} < {old}" if drop else (f"{old} = {new}" if reverse else f"{new} ≤ {old}")
+            branches.append(f"(pc x = {i} ∧ pc y = {j} ∧ z y ≤ z x ∧ {update})")
+            # In repeatable cases all reported counters must coincide
+            # around the cycle, satisfying z and reversed equalities too.
+            bounds[str(i), str(j)] = -int(drop)
+        claim = (f"(R : α → α → Prop) (pc z {' '.join(names)} : α → ℕ) "
+                 f"(h : ∀ x y, R x y → {' ∨ '.join(branches)}) : "
+                 "∃ m : α → ℕ, ∀ x y, R x y → m y < m x")
+        yield claim, strict, bounds
+
+
 def check_cycle(message, bounds):
     points = re.findall(r"\((true|false|\d+), (\d+)\)", message)
     if "counterexample: cycle" not in message or len(points) < 2 or points[0] != points[-1]:
@@ -382,7 +426,7 @@ def main():
     examples.extend(switching_pairs())
     examples.extend(path_rankings())
     expected_cycles = {}
-    for claim, valid, bounds in mode_cases():
+    for claim, valid, bounds in chain(mode_cases(), component_cases()):
         if not valid:
             expected_cycles[len(examples)] = bounds
         examples.append((claim, valid))

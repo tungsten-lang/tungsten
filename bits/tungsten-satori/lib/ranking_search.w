@@ -111,19 +111,12 @@
     facts.push(step)
     # A local transition law must apply to this same ordered pair.
     context = (goal.hyps.map -> (h) @k.assume(h[1])) + hints
-    # Try a handoff before splitting the guards, but only when a
-    # terminating phase is in scope. Keep the four-premise rule out
-    # of general search on every unsuccessful termination goal.
+    # Try a handoff before splitting guards, only when a terminating
+    # relation or an indexed family of them is already in scope.
     if @witness == nil
-      phase = context.find -> (th)
-        dest_unop(th.concl, "relation.terminating") != nil && ty_eq(type_of(th.concl.b), type_of(@rel))
-      if phase != nil
-        handoff = @prover.auto_loaded_rule("relation.terminating_of_guarded_phases")
-        if handoff != nil
-          sub = goal.with_concl(mk_app(phase.concl.a, @rel))
-          proof = termination_goal(@prover.auto_hint_proof(sub, [handoff], hints, [4, 1], []))
-          if proof != nil
-            return proof
+      proof = phase_proof(goal, context, hints)
+      if proof != nil
+        return proof
     local_edges = @start == nil && hints.empty?() && !context.empty?() &&
       @edge.tag == :app && @edge.a.tag == :app && @edge.a.a.tag == :var &&
       tm_eq(@edge.a.b, @x) && tm_eq(@edge.b, @y)
@@ -165,6 +158,31 @@
       if tm_free_in?(@x, @rel) || tm_free_in?(@y, @rel)
         return nil
     path_search(goal, hints, context, longer, nodes)
+
+  -> phase_proof(goal, context, hints)
+    head = nil
+    family = false
+    single = false
+    context.each -> (th)
+      q = dest_unop_op(th.concl, OP_ALL)
+      t = q != nil && q.tag == :lam ? q.b : th.concl
+      if dest_unop(t, "relation.terminating") != nil && ty_eq(type_of(t.b), type_of(@rel))
+        head = t.a
+        if q == nil
+          single = true
+        else
+          family = true
+    if head == nil
+      return nil
+    names = []
+    if family
+      names.push("relation.terminating_of_indexed_phases")
+      names.push("relation.terminating_of_components")
+    if single
+      names.push("relation.terminating_of_guarded_phases")
+    rules = names.map(-> (name) @prover.auto_loaded_rule(name)).compact()
+    sub = goal.with_concl(mk_app(head, @rel))
+    termination_goal(@prover.auto_hint_proof(sub, rules, hints, [8, 1], []))
 
   # Group bounds by path length. A direct steps premise can use a
   # symbolic length. An explicit chain is bounded by the branch limit.
@@ -892,43 +910,130 @@
         if modes != nil
           stage = mode_offsets(branches, modes)
           if stage == nil
+            stage = mode_phases(branches, modes, partial)
+          if stage == nil
             stage = affine_stage(branches, partial, modes)
           if stage != nil
             return stage
     nil
 
-  # Common case: a single active counter in each mode, and one
-  # bound new ≤ old + d per transition. Scale by the number of
-  # modes. Every negative simple cycle then pays for a strict
-  # decrease on all of its edges.
+  # A mode can reach itself and all successors of its successors.
+  # Along an edge this mask can only lose bits. It strictly decreases
+  # precisely when the destination has no path back. Such handoffs
+  # can reset all counters. Only edges within a component remain.
+  -> mode_phases(branches, modes, partial)
+    n = modes.labels.size
+    reach = i32[n]
+    i = 0
+    while i < n
+      reach[i] = 1 << i
+      i += 1
+    branches.each -> (b)
+      pair = modes.pairs[b]
+      src = pair[0][0]
+      reach[src] = reach[src] | (1 << pair[1][0])
+    k = 0
+    while k < n
+      i = 0
+      while i < n
+        if (reach[i] & (1 << k)) != 0
+          reach[i] = reach[i] | reach[k]
+        i += 1
+      k += 1
+    drops = 0
+    branches.each -> (b)
+      pair = modes.pairs[b]
+      if reach[pair[0][0]] != reach[pair[1][0]]
+        drops += 1
+    if drops == 0 || (!partial && drops < branches.size)
+      return nil
+    pieces = []
+    i = 0
+    while i < n
+      pieces.push(mk_nat(reach[i]))
+      i += 1
+    term = conditional_term(modes.tests, pieces)
+    proofs = Array.new(@leaves.size)
+    branches.each -> (b)
+      pair = modes.pairs[b]
+      strict = reach[pair[0][0]] != reach[pair[1][0]]
+      proofs[b] = replay_mode(term, modes, b, strict, [], [])
+      if proofs[b] == nil
+        return nil
+    [term, proofs]
+
+  # Each mode needs a consistent counter on all incident edges.
+  # A locally tighter bound can refer to a different pair of counters.
   -> mode_offsets(branches, modes)
-    count = modes.labels.size
-    active = Array.new(count)
-    edges = []
+    options = []
     branches.each -> (b)
       pair = modes.pairs[b]
       src = pair[0][0]
       dst = pair[1][0]
-      best = nil
+      choices = []
       @leaves[b].each -> (th)
         t = th.concl
+        if binop_opcode(t) == OP_EQ && tm_free_in?(@x, t.a.b) && tm_free_in?(@y, t.b)
+          th = @k.sym(th)
+          t = th.concl
         lhs = offset(t.a.b)
         rhs = offset(t.b)
         if !mode_counter?(rhs[0], @x, @y) || !mode_counter?(lhs[0], @y, @x)
           next
         post = tm_subst(lhs[0], {@y.vkey => @x})
-        if (active[src] != nil && !tm_eq(active[src], rhs[0])) || (active[dst] != nil && !tm_eq(active[dst], post))
-          next
         if src == dst && !tm_eq(rhs[0], post)
           next
         delta = rhs[1] - lhs[1] - (binop_opcode(t) == OP_LT ? 1 : 0)
-        if best == nil || delta < best[2]
-          best = [src, dst, delta, th, rhs[0], post]
-      if best == nil
+        old = choices.find(-> (e) tm_eq(e[4], rhs[0]) && tm_eq(e[5], post))
+        if old == nil
+          choices.push([src, dst, delta, th, rhs[0], post])
+        elsif delta < old[2]
+          old[2] = delta
+          old[3] = th
+      if choices.empty?()
         return nil
-      active[src] = best[4]
-      active[dst] = best[5]
-      edges.push(best)
+      options.push(choices)
+    choose_edges(branches, modes, options, Array.new(branches.size), Array.new(modes.labels.size), [128])
+
+  # Prefer the most constrained edge. Restore both endpoint bindings
+  # on backtracking, including the case where they are the same mode.
+  -> choose_edges(branches, modes, options, edges, active, fuel)
+    if fuel[0] <= 0
+      return nil
+    fuel[0] -= 1
+    pick = nil
+    best = nil
+    options.each_with_index -> (choices, j)
+      if edges[j] != nil || (best != nil && best.size == 1)
+        next
+      viable = choices.select -> (e)
+        (active[e[0]] == nil || tm_eq(active[e[0]], e[4])) &&
+          (active[e[1]] == nil || tm_eq(active[e[1]], e[5]))
+      if viable.empty?()
+        return nil
+      if best == nil || viable.size < best.size
+        pick = j
+        best = viable
+    if pick == nil
+      return rank_edges(branches, modes, edges, active)
+    best.each -> (e)
+      before = active[e[0]]
+      after = active[e[1]]
+      active[e[0]] = e[4]
+      active[e[1]] = e[5]
+      edges[pick] = e
+      stage = choose_edges(branches, modes, options, edges, active, fuel)
+      if stage != nil
+        return stage
+      active[e[0]] = before
+      active[e[1]] = after
+      edges[pick] = nil
+    nil
+
+  # Scale by the number of modes. Every negative simple cycle then
+  # pays for a strict decrease on all of its edges.
+  -> rank_edges(branches, modes, edges, active)
+    count = modes.labels.size
     shifts = i32[count]
     next_edge = Array.new(count)
     round = 0
@@ -1090,7 +1195,16 @@
     if lhs == nil || rhs == nil
       return nil
     rewrite = @k.mk_comb(@d.ap_term(target.a.a, lhs), rhs)
-    proof = replay(rewrite.concl.b, used, coeffs)
+    bound = rewrite.concl.b
+    if bound.a.b.tag == :lit && bound.b.tag == :lit
+      # Control flow alone can settle this branch. Evaluate the
+      # selected labels directly, without an arithmetic certificate.
+      eq = @k.compute(bound)
+      if eq.concl.b.op != OP_TRUE
+        return nil
+      proof = @d.eqt_elim(eq)
+    else
+      proof = replay(bound, used, coeffs)
     proof == nil ? nil : @k.eq_mp(@k.sym(rewrite), proof)
 
   # With variable transfers there need not be a constant bound on

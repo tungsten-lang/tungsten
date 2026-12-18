@@ -410,3 +410,42 @@ import omega_bounds
   · right
     right
     exact ⟨hx, late x y edge hx⟩
+
+-- Across components, follow a terminating relation on labels.
+-- Within one component, only that label's local relation matters.
++ relation.terminating_of_components (R : α → α → Prop) (phase : α → β)
+    (T : β → β → Prop) (S : β → α → α → Prop)
+    (outer : relation.terminating T) (inner : ∀ i, relation.terminating (S i))
+    (step : ∀ x y, R x y →
+      T (phase x) (phase y) ∨ (phase y = phase x ∧ S (phase x) x y)) :
+    relation.terminating R
+  unfold relation.terminating at outer inner
+  unfold relation.terminating
+  intro a
+  apply (relation.termination_iff R a).mp
+  unfold set.lfp
+  intro P closed
+  unfold subset relation.all_next at closed
+  have all : ∀ i, ∀ x, phase x = i → P x
+    intro i
+    apply relation.induction T i (outer i) (fun j => ∀ x, phase x = j → P x)
+    intro j before x
+    apply relation.induction (S j) x (inner j x) (fun u => phase u = j → P u)
+    intro u within hu
+    apply closed u
+    intro v edge
+    have move := step u v edge
+    rw [hu] at move
+    obtain leave | stay := move
+    · exact before (phase v) leave v (by rfl)
+    · exact within v stay.2 stay.1
+  exact all (phase a) a (by rfl)
+
++ relation.terminating_of_indexed_phases (R : α → α → Prop) (phase : α → ℕ)
+    (S : ℕ → α → α → Prop) (inner : ∀ i, relation.terminating (S i))
+    (step : ∀ x y, R x y →
+      phase y < phase x ∨ (phase y = phase x ∧ S (phase x) x y)) :
+    relation.terminating R
+  apply relation.terminating_of_components R phase relation.descending S relation.descending_terminates inner
+  unfold relation.descending
+  exact step

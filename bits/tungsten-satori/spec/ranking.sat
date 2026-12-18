@@ -617,3 +617,68 @@ axiom pace : ∀ x y z, paced x y → paced y z → z < x
     (early : ∀ x y, R x y → P x → P y → S x y)
     (late : ∀ x y, R x y → ¬P x → ¬P y ∧ T x y) :
     ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
+
+-- A one-way handoff can reset all counters. Inside a component,
+-- incoming and outgoing transfers must agree on the active counter.
++ rank_modes_reset (R : α → α → Prop) (pc p q r s : α → ℕ)
+    (h : ∀ x y, R x y →
+      (pc x = 0 ∧ pc y = 1 ∧ q y ≤ p x + 7) ∨
+      (pc x = 1 ∧ pc y = 0 ∧ p y + 8 ≤ q x) ∨
+      (pc x = 1 ∧ pc y = 2) ∨
+      (pc x = 2 ∧ pc y = 3 ∧ s y ≤ r x + 10) ∨
+      (pc x = 3 ∧ pc y = 2 ∧ r y + 11 ≤ s x)) :
+    ∃ m : α → ℕ × ℕ, ∀ x y, R x y →
+      relation.lex relation.descending relation.descending (m x) (m y) := by auto
++ rank_modes_bridge (R : α → α → Prop) (pc p q r s t u : α → ℕ) (a : α)
+    (h : ∀ x y, R x y →
+      (pc x = 1 ∧ pc y = 2 ∧ q y ≤ p x + 1) ∨
+      (pc x = 2 ∧ pc y = 3 ∧ r y ≤ q x) ∨
+      (pc x = 3 ∧ pc y = 1 ∧ p y + 2 ≤ r x) ∨
+      (pc x = 2 ∧ pc y = 4) ∨
+      (pc x = 4 ∧ pc y = 5 ∧ s y ≤ t x) ∨
+      (pc x = 5 ∧ pc y = 6 ∧ u y ≤ s x) ∨
+      (pc x = 6 ∧ pc y = 4 ∧ t y < u x)) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ rank_modes_choice (R : α → α → Prop) (pc p q r s t u a b : α → ℕ)
+    (h : ∀ x y, R x y →
+      (pc x = 1 ∧ pc y = 2 ∧ b y < a x ∧ q y ≤ p x + 3) ∨
+      (pc x = 2 ∧ pc y = 3 ∧ r y ≤ q x) ∨
+      (pc x = 3 ∧ pc y = 4 ∧ s y ≤ r x) ∨
+      (pc x = 4 ∧ pc y = 5 ∧ t y ≤ s x) ∨
+      (pc x = 5 ∧ pc y = 6 ∧ u y ≤ t x) ∨
+      (pc x = 6 ∧ pc y = 1 ∧ p y + 4 ≤ u x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_modes_reverse (R : α → α → Prop) (pc p q r s t u : α → ℕ)
+    (h : ∀ x y, R x y →
+      (pc x = 1 ∧ pc y = 2 ∧ p x + 5 = q y) ∨
+      (pc x = 2 ∧ pc y = 3 ∧ q x = r y) ∨
+      (pc x = 3 ∧ pc y = 4 ∧ r x = s y) ∨
+      (pc x = 4 ∧ pc y = 5 ∧ s x = t y) ∨
+      (pc x = 5 ∧ pc y = 6 ∧ t x = u y) ∨
+      (pc x = 6 ∧ pc y = 1 ∧ u x = p y + 6)) :
+    relation.terminating R := by auto
+
++ rank_components (R : α → α → Prop) (phase : α → β) (T : β → β → Prop) (S : β → α → α → Prop)
+    (done : relation.terminating T) (wf : ∀ i, relation.terminating (S i))
+    (h : ∀ x y, R x y → T (phase x) (phase y) ∨ (phase y = phase x ∧ S (phase x) x y)) :
+    relation.terminating R := by auto
++ rank_indexed_path (R : α → α → Prop) (phase : α → ℕ) (S : ℕ → α → α → Prop) (a : α)
+    (wf : ∀ i, relation.terminating (S i))
+    (h : ∀ x y, R x y → phase y < phase x ∨ (phase y = phase x ∧ S (phase x) x y)) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
+
+-- The first complete choice of counters gives a constant rank.
++ rank_modes_backtrack (R : α → α → Prop) (pc z p q r s t u : α → ℕ)
+    (h : ∀ x y, R x y →
+      (pc x = 0 ∧ pc y = 1 ∧ z y ≤ z x ∧ p x = q y) ∨
+      (pc x = 1 ∧ pc y = 2 ∧ z y ≤ z x ∧ q x = r y) ∨
+      (pc x = 2 ∧ pc y = 3 ∧ z y ≤ z x ∧ r x = s y) ∨
+      (pc x = 3 ∧ pc y = 4 ∧ z y ≤ z x ∧ s x = t y) ∨
+      (pc x = 4 ∧ pc y = 5 ∧ z y ≤ z x ∧ t x = u y) ∨
+      (pc x = 5 ∧ pc y = 0 ∧ z y ≤ z x ∧ p y < u x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_modes_diamond (R : α → α → Prop) (pc : α → ℕ)
+    (h : ∀ x y, R x y →
+      (pc x = 5 ∧ pc y = 9) ∨ (pc x = 9 ∧ pc y = 6) ∨
+      (pc x = 5 ∧ pc y = 2) ∨ (pc x = 2 ∧ pc y = 6)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto

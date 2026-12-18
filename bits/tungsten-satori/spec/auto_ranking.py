@@ -269,6 +269,32 @@ def switching_pairs():
                    "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"), valid
 
 
+def path_rankings():
+    # Every k steps either p decreases, or q decreases with p fixed.
+    # In the scalar cases the decrease can also pass through an interior
+    # state. Replacing the strict bound by equality admits a self-loop
+    # with every counter zero, irrespective of the length or grouping.
+    for k, form, kind, strict in product(range(2, 9), range(3), range(3), (True, False)):
+        states = [f"x{i}" for i in range(k + 1)]
+        edges = [f"R {x} {y}" for x, y in zip(states, states[1:])]
+        if form == 0:
+            premise = " → ".join(edges)
+        elif form == 1:
+            premise = " ∧ ".join(edges)
+        else:
+            premise = " → ".join(f"({' ∧ '.join(edges[i:i+2])})" for i in range(0, k, 2))
+        op = "<" if strict else "="
+        if kind == 0:
+            bound = f"p x{k} {op} p x0"
+        elif kind == 1:
+            bound = f"p x{k} ≤ q x{k//2} ∧ q x{k//2} {op} p x0"
+        else:
+            bound = f"p x{k} < p x0 ∨ (p x{k} = p x0 ∧ q x{k} {op} q x0)"
+        goal = "relation.terminating R" if kind == 2 else "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"
+        yield (f"(R : α → α → Prop) (p q : α → ℕ) "
+               f"(h : ∀ {' '.join(states)}, {premise} → {bound}) : {goal}"), strict
+
+
 def main():
     if len(sys.argv) != 2:
         raise SystemExit("usage: auto_ranking.py SATORI_BINARY")
@@ -278,6 +304,7 @@ def main():
     examples.extend(switching_counters())
     examples.extend(nested_rankings())
     examples.extend(switching_pairs())
+    examples.extend(path_rankings())
     source = "import ranking\n" + "".join(f"+ row{i} {claim} := by auto\n"
                                          for i, (claim, _) in enumerate(examples))
     with tempfile.TemporaryDirectory() as folder:

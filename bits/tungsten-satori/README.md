@@ -455,12 +455,32 @@ the requested type. Use right-nested `relation.lex` with `relation.descending`
 for tuples of up to eight naturals. An unsuccessful search leaves
 termination undecided. See the [independent counter checks](spec/auto_ranking.py).
 
-Sometimes progress is guaranteed only after two consecutive steps.
-For termination and no-path goals, `auto` can use a hypothesis such as
-`∀ x y z, R x y → R y z → p z < p x`, or one with the two edges joined
-by `∧`. It applies `relation.terminating_of_two_steps` to rule out an
-infinite path by taking every other state. A requested one-step witness
-still has to decrease on every edge.
+Sometimes a counter falls only after several consecutive steps.
+`auto` recognizes chains of up to eight edges, joined by `∧` or given
+as successive premises. For instance, the following law constrains
+the endpoints of each three-edge path.
+
+```satori
+import ranking
++ rank_three_witness (R : α → α → Prop) (p : α → ℕ)
+    (progress : ∀ x y z w, (R x y ∧ R y z) → R z w → p w < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+```
+
+Here `p` can increase on individual edges. Every three steps consume
+at least one unit of `p`, so paths from `x` have length at most
+`3 * p x + 2`. The longest path from each state gives a new rank `m`
+that decreases on **every** edge. `relation.rank_of_steps` proves the
+general result for any fixed length.
+
+Use `relation.steps R k x y` for a path with exactly `k` edges.
+For termination and no-path goals, the length can even depend on the
+starting state. For example, `∀ x y, relation.steps R (k x) x y → S x y`
+suffices if `S` terminates. To construct a natural rank from a decrease
+after `k x` edges, supply a uniform bound such as `∀ x, k x ≤ N`.
+The [jumps_without_rank example](spec/ranking.sat) proves why this
+extra hypothesis matters. For a single transition law, `auto` can
+report a self-loop when the law holds with all counters constantly zero.
 
 A state above all natural numbers can first jump to any natural number
 and then descend. Every path ends, yet no single natural number bounds

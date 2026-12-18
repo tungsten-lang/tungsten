@@ -63,7 +63,9 @@
     @witness = dest_unop_op(@target, OP_EX)
     @start = nil
     @orders = nil
-    @middle = nil
+    @length = nil
+    @cap = nil
+    @choices = []
     if @witness != nil
       ty = @witness.ty.dom
     else
@@ -99,40 +101,228 @@
     facts.push(step)
     # A local transition law must apply to this same ordered pair.
     context = (goal.hyps.map -> (h) @k.assume(h[1])) + hints
-    triples = []
+    @isolated = @start == nil && hints.empty?() && context.size == 1 &&
+      @edge.tag == :app && @edge.a.tag == :app && @edge.a.a.tag == :var &&
+      tm_eq(@edge.a.b, @x) && tm_eq(@edge.b, @y)
+    longer = []
     context.each -> (th)
       p = open_pair(th.concl)
-      if p != nil && binop_opcode(p) == OP_IMP && tm_eq(p.a.b, @edge)
+      if p == nil
+        next
+      if binop_opcode(p) == OP_IMP && tm_eq(p.a.b, @edge)
         @prover.auto_add_fact(facts, @k.mp(@k.spec(@y, @k.spec(@x, th)), @k.assume(@edge)))
-      elsif p != nil && @witness == nil
-        last = dest_unop_op(p, OP_ALL)
-        if last != nil && last.tag == :lam && ty_eq(last.ty, ty)
-          triples.push(th)
+      elsif @orders == nil && (dest_unop_op(p, OP_ALL) != nil || binop_opcode(p) == OP_IMP)
+        longer.push([th, p])
     if !facts.all?(-> (th) @prover.auto_small_term?(th.concl, nodes))
       return nil
+    if @isolated && facts.size == 2
+      check_loop(facts[1].concl)
     proof = try_facts(facts, context)
-    if proof != nil || triples.empty?()
+    if proof != nil || longer.empty?()
       return proof
-    # Only termination and no-path goals may skip a state. A requested
-    # ranking witness has to satisfy the user's one-step inequality.
-    @middle = @prover.auto_fresh(goal, hints, [@x, @y], ty)
-    first = mk_apps(@rel, [@x, @middle])
-    second = mk_apps(@rel, [@middle, @y])
-    @edge = @k.bin("∧", first, second)
-    pair = @k.assume(@edge)
-    facts = []
-    triples.each -> (th)
-      step = @k.spec(@y, @k.spec(@middle, @k.spec(@x, th)))
-      p = step.concl
-      if binop_opcode(p) != OP_IMP
+    if @witness != nil
+      # The lifted witness theorem needs the same binary relation on
+      # every edge. Arbitrary one-step formulas still use the search above.
+      if @edge.tag != :app || @edge.a.tag != :app || !tm_eq(@edge.a.b, @x) || !tm_eq(@edge.b, @y)
+        return nil
+      @rel = @edge.a.a
+      if tm_free_in?(@x, @rel) || tm_free_in?(@y, @rel)
+        return nil
+    path_search(goal, hints, context, longer, nodes)
+
+  # Group bounds by path length. A direct steps premise can use a
+  # symbolic length. An explicit chain is bounded by the branch limit.
+  -> path_search(goal, hints, context, longer, nodes)
+    direct = []
+    chains = {}
+    longer.each -> (entry)
+      th = entry[0]
+      p = entry[1]
+      count = 1
+      while count <= 8
+        q = dest_unop_op(p, OP_ALL)
+        if q == nil || q.tag != :lam || !ty_eq(q.ty, @x.ty)
+          break
+        count += 1
+        p = q.b
+      if count > 8 || binop_opcode(p) != OP_IMP
         next
-      if tm_eq(p.a.b, @edge)
-        @prover.auto_add_fact(facts, @k.mp(step, pair))
-      elsif tm_eq(p.a.b, first) && binop_opcode(p.b) == OP_IMP && tm_eq(p.b.a.b, second)
-        @prover.auto_add_fact(facts, @k.mp(@k.mp(step, @k.conj1(pair)), @k.conj2(pair)))
-    if facts.empty?() || !facts.all?(-> (th) @prover.auto_small_term?(th.concl, nodes))
+      if count > 1
+        if !chains.has_key?(count)
+          chains[count] = []
+        chains[count].push(th)
+        next
+      edge = p.a.b
+      if edge.tag != :app || edge.a.tag != :app || !tm_eq(edge.a.b, @x) || !tm_eq(edge.b, @y)
+        next
+      steps = dest_binop(edge.a.a, "relation.steps")
+      if steps == nil || !tm_eq(steps[0], @rel) || tm_free_in?(@y, steps[1])
+        next
+      group = direct.find(-> (g) tm_eq(g[0], edge))
+      if group == nil
+        group = [edge, steps[1], []]
+        direct.push(group)
+      @prover.auto_add_fact(group[2], @k.mp(@k.spec(@y, @k.spec(@x, th)), @k.assume(edge)))
+    direct.each -> (group)
+      @edge = group[0]
+      @length = group[1]
+      @choices = []
+      if @witness != nil && tm_free_in?(@x, @length)
+        @cap = jump_bound(context)
+        if @cap == nil
+          next
+      if group[2].all?(-> (th) @prover.auto_small_term?(th.concl, nodes))
+        proof = path_facts(group[2], context)
+        if proof != nil
+          return proof
+    chains.each -> (count, laws)
+      if nodes[0] <= 0
+        return nil
+      states = [@x]
+      while states.size < count
+        states.push(@prover.auto_fresh(goal, hints, states + [@y], @x.ty))
+      states.push(@y)
+      edges = open_path(states)
+      if edges == nil
+        next
+      facts = []
+      laws.each -> (law)
+        step = law
+        states.each -> (v) step = @k.spec(v, step)
+        remaining = edges.dup
+        while !remaining.empty?() && binop_opcode(step.concl) == OP_IMP
+          arg = path_premise(step.concl.a.b, remaining)
+          if arg == nil
+            step = nil
+            break
+          step = @k.mp(step, arg)
+        if step != nil && remaining.empty?() && @prover.auto_small_term?(step.concl, nodes)
+          @prover.auto_add_fact(facts, step)
+      if !facts.empty?()
+        proof = path_facts(facts, context)
+        if proof != nil
+          return proof
+    nil
+
+  # Termination permits unbounded jumps. A natural witness needs a
+  # common upper bound, independent of the state quantified by the law.
+  -> jump_bound(context)
+    context.each -> (th)
+      q = dest_unop_op(th.concl, OP_ALL)
+      if q != nil && q.tag == :lam && ty_eq(q.ty, @x.ty)
+        t = tm_instantiate(q.b, @x, 0)
+        if binop_opcode(t) == OP_LE && tm_eq(t.a.b, @length) && !tm_free_in?(@x, t.b)
+          return [t.b, th]
+    nil
+
+  # Unpack one existential per intermediate state. The suffix length
+  # is a sum of ones so each steps_succ rewrite matches syntactically.
+  -> open_path(states)
+    @choices = []
+    lengths = [mk_nat(1)]
+    while lengths.size < states.size - 1
+      lengths.push(binary("+", lengths[lengths.size - 1], mk_nat(1)))
+    @length = lengths.pop
+    suffix = nil
+    edges = []
+    while !lengths.empty?()
+      i = edges.size
+      eq = rule("relation.steps_succ", [@rel, lengths.pop, states[i], @y])
+      if eq == nil
+        return nil
+      if suffix == nil
+        @edge = eq.concl.a.b
+        suffix = @k.assume(@edge)
+      ex = @d.iff_mp(eq, suffix)
+      v = states[i + 1]
+      @choices.push([v, ex])
+      pair = @k.assume(tm_instantiate(ex.concl.b.b, v, 0))
+      edges.push(@k.conj1(pair))
+      suffix = @k.conj2(pair)
+    one = rule("relation.steps_one", [@rel, states[edges.size], @y])
+    if one == nil
       return nil
+    edges.push(@d.iff_mp(one, suffix))
+    edges.reverse
+
+  # Both curried implications and parenthesized conjunctions consume
+  # the next actual edge, in order, exactly once.
+  -> path_premise(t, remaining)
+    if remaining.empty?()
+      return nil
+    if tm_eq(t, remaining[remaining.size - 1].concl)
+      return remaining.pop
+    if binop_opcode(t) != OP_AND
+      return nil
+    a = path_premise(t.a.b, remaining)
+    if a == nil
+      return nil
+    b = path_premise(t.b, remaining)
+    b == nil ? nil : @k.conj(a, b)
+
+  -> internal_state?(t)
+    @length != nil && @choices.any?(-> (c) tm_free_in?(c[0], t))
+
+  # For a single law on a free relation, take R to be the universal
+  # relation and each free counter to be the constant zero function.
+  # The body must hold for every assignment to the path states. Never
+  # treat an unsupported comparison or a missing bound as evidence.
+  -> zero_value(t)
+    part = offset(t)
+    v = part[0]
+    if v.tag == :app && v.a.tag == :var && ty_eq(type_of(v.b), @x.ty)
+      return part[1]
+    if v.tag == :lit && v.val <= 1000000
+      return v.val + part[1]
+    nil
+
+  -> zero_model?(t)
+    op = binop_opcode(t)
+    if op == OP_OR
+      return zero_model?(t.a.b) || zero_model?(t.b)
+    if op == OP_AND
+      return zero_model?(t.a.b) && zero_model?(t.b)
+    if (op != OP_LE && op != OP_LT && op != OP_EQ) || type_of(t.b) != TY_NAT_SINGLETON
+      return false
+    a = zero_value(t.a.b)
+    b = zero_value(t.b)
+    if a == nil || b == nil
+      return false
+    op == OP_EQ ? a == b : (op == OP_LT ? a < b : a <= b)
+
+  -> check_loop(t)
+    if zero_model?(t)
+      @prover.fail("auto failed\n  counterexample: the universal relation admits a self-loop with all counters constantly zero")
+
+  # A known terminating relation on the endpoints needs no arithmetic.
+  -> path_facts(facts, context)
+    if @isolated && facts.size == 1
+      check_loop(facts[0].concl)
+    if @witness == nil
+      context.each -> (wf)
+        rel = dest_unop(wf.concl, "relation.terminating")
+        if rel != nil && ty_eq(type_of(rel), type_of(@rel))
+          target = mk_apps(rel, [@x, @y])
+          match = facts.find(-> (th) tm_eq(th.concl, target))
+          if match != nil
+            return termination_goal(lift_path(rel, wf, path_progress(match)))
     try_facts(facts, context)
+
+  -> path_progress(bound)
+    @choices.reverse.each -> (c) bound = @k.choose(c[0], c[1], bound)
+    @k.gen(@x, @k.gen(@y, @k.disch(@edge, bound)))
+
+  -> lift_path(rel, wf, progress)
+    if tm_free_in?(@x, @length)
+      lift = rule("relation.terminating_of_jumps", [@rel, rel, mk_lam(@x, @length)])
+    else
+      lift = rule("relation.terminating_of_steps", [@rel, rel, @length])
+    apply_step(apply_step(lift, wf), progress)
+
+  -> termination_goal(tail)
+    if tail != nil && @start != nil
+      tail = apply_step(rule("relation.no_path", [@rel, @start]), tail)
+    tail != nil && tm_eq(tail.concl, @target) ? tail : nil
 
   -> try_facts(facts, context)
     # A literal min/max may itself be the exact ranking hypothesis.
@@ -259,13 +449,13 @@
         return
     a = tm_free_in?(@x, t)
     b = tm_free_in?(@y, t)
-    if a != b && (@middle == nil || !tm_free_in?(@middle, t)) && @prover.auto_small_term?(t, [32])
+    if a != b && !internal_state?(t) && @prover.auto_small_term?(t, [32])
       remember(@single, b ? tm_subst(t, {@y.vkey => @x}) : t)
 
   # If a counter grows towards a bound, its remaining distance can
   # decrease. Truncated subtraction is justified by omega at replay.
   -> gap(a, b)
-    if @middle != nil && (tm_free_in?(@middle, a) || tm_free_in?(@middle, b))
+    if internal_state?(a) || internal_state?(b)
       return
     if @gaps.size >= 6 || (!tm_free_in?(@x, a) && !tm_free_in?(@y, a))
       return
@@ -1319,9 +1509,17 @@
       proofs = current
       if levels.empty?()
         bound = combine(@tree, proofs)
-        if @middle != nil
-          progress = @k.gen(@x, @k.gen(@middle, @k.gen(@y, @k.disch(@edge, bound))))
-      if levels.empty?() && @middle == nil
+        if @length != nil
+          progress = path_progress(bound)
+          if @witness != nil
+            if tm_free_in?(@x, @length)
+              lift = rule("relation.rank_of_bounded_jumps", [@rel, mk_lam(@x, @length), @cap[0], f])
+              lift = apply_step(lift, @cap[1])
+            else
+              lift = rule("relation.rank_of_steps", [@rel, @length, f])
+            rank = apply_step(lift, progress)
+            return rank != nil && tm_eq(rank.concl, @target) ? rank : nil
+      if levels.empty?() && @length == nil
         rel = @rel
         step = @k.gen(@x, @k.gen(@y, @k.disch(@edge, bound)))
         if @witness != nil && @orders == nil
@@ -1345,10 +1543,5 @@
     if @orders != nil
       return @prover.fit_concl(tail, @target)
     if progress != nil
-      lift = rule("relation.terminating_of_two_steps", [@rel, suffix])
-      tail = apply_step(apply_step(lift, tail), progress)
-      if tail == nil
-        return nil
-    if @start != nil
-      tail = apply_step(rule("relation.no_path", [@rel, @start]), tail)
-    tail != nil && tm_eq(tail.concl, @target) ? tail : nil
+      tail = lift_path(suffix, tail, progress)
+    termination_goal(tail)

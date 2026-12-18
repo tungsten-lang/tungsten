@@ -204,3 +204,156 @@ import omega_bounds
     rw [function.iterate_succ]
     set j := function.iterate (fun i : ℕ => i + 1 + 1) n 0
     exact progress (f j) (f (j + 1)) (f (j + 1 + 1)) ⟨steps j, steps (j + 1)⟩
+
+-- A path with exactly n edges, starting at x and ending at y.
+-> relation.steps (R : α → α → Prop) (n : ℕ) : α → α → Prop :=
+  function.iterate (fun S x y => ∃ z, R x z ∧ S z y) n (fun x y => x = y)
+
++ relation.steps_zero (R : α → α → Prop) (x y : α) :
+    relation.steps R 0 x y ↔ x = y := by rfl
+
++ relation.steps_succ (R : α → α → Prop) (n : ℕ) (x y : α) :
+    relation.steps R (n + 1) x y ↔ ∃ z, R x z ∧ relation.steps R n z y
+  unfold relation.steps
+  rw [function.iterate_succ]
+
++ relation.steps_one (R : α → α → Prop) (x y : α) :
+    relation.steps R 1 x y ↔ R x y
+  rw [← zero_add.nat 1, relation.steps_succ]
+  constructor
+  · intro h
+    obtain ⟨z, edge, same⟩ := h
+    rw [relation.steps_zero] at same
+    rw [← same]
+    exact edge
+  · intro h
+    exact ⟨y, h, by rw [relation.steps_zero]⟩
+
++ relation.steps_add (R : α → α → Prop) (m n : ℕ) :
+    ∀ x y, relation.steps R (m + n) x y ↔ ∃ z, relation.steps R m x z ∧ relation.steps R n z y
+  induction m with x y m ih x y
+  · rw [zero_add.nat]
+    constructor
+    · intro h
+      exact ⟨x, by rw [relation.steps_zero], h⟩
+    · intro h
+      obtain ⟨z, same, tail⟩ := h
+      rw [relation.steps_zero] at same
+      rw [same]
+      exact tail
+  · have e : m + 1 + n = m + n + 1 := by omega
+    rw [succ_eq_add_one.nat, e, relation.steps_succ]
+    constructor
+    · intro h
+      obtain ⟨a, edge, rest⟩ := h
+      obtain ⟨z, before, after⟩ := (ih a y).mp rest
+      exact ⟨z, (relation.steps_succ R m x z).mpr ⟨a, edge, before⟩, after⟩
+    · intro h
+      obtain ⟨z, before, after⟩ := h
+      obtain ⟨a, edge, rest⟩ := (relation.steps_succ R m x z).mp before
+      exact ⟨a, edge, (ih a y).mpr ⟨z, rest, after⟩⟩
+
+-- The number of edges before the next decrease can depend on the
+-- current state. Following these jumps would produce an infinite S path.
++ relation.terminating_of_jumps (R S : α → α → Prop) (k : α → ℕ)
+    (wf : relation.terminating S)
+    (progress : ∀ x y, relation.steps R (k x) x y → S x y) : relation.terminating R
+  unfold relation.terminating at wf
+  unfold relation.terminating
+  intro a h
+  obtain ⟨f, start, edges⟩ := h
+  have jump : ∀ m, ∃ g : ℕ → ℕ, ∀ i, relation.steps R m (f i) (f (g i))
+    intro m
+    induction m with n ih
+    · use fun i => i
+      intro i
+      rw [relation.steps_zero]
+    · obtain ⟨g, path⟩ := ih
+      use fun i => g (i + 1)
+      intro i
+      rw [succ_eq_add_one.nat, relation.steps_succ]
+      exact ⟨f (i + 1), edges i, path (i + 1)⟩
+  obtain ⟨skip, path⟩ := choice.function
+    (fun m (g : ℕ → ℕ) => ∀ i, relation.steps R m (f i) (f (g i))) jump
+  set g := fun i => skip (k (f i)) i
+  apply wf (f 0)
+  refine ⟨fun n => f (function.iterate g n 0), ?_, ?_⟩
+  · rfl
+  · intro n
+    rw [function.iterate_succ]
+    set i := function.iterate g n 0
+    apply progress (f i) (f (g i))
+    rw [g_def]
+    exact path (k (f i)) i
+
++ relation.terminating_of_steps (R S : α → α → Prop) (k : ℕ)
+    (wf : relation.terminating S)
+    (progress : ∀ x y, relation.steps R k x y → S x y) : relation.terminating R
+  exact relation.terminating_of_jumps R S (fun x => k) wf progress
+
+-- The least impossible path length minus one is the longest path
+-- from the state. Prepending an edge strictly increases that length.
++ relation.rank_of_bounded_paths (R : α → α → Prop)
+    (bounded : ∀ x, ∃ n, ∀ y, ¬relation.steps R n x y) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x
+  set P := fun (x : α) (n : ℕ) => ∀ y, ¬relation.steps R n x y
+  have least : ∀ x, ∃ n, P x n ∧ ∀ i < n, ¬P x i
+    intro x
+    apply nat.exists_least (P x)
+    rw [P_def]
+    exact bounded x
+  obtain ⟨h, spec⟩ := choice.function (fun x n => P x n ∧ ∀ i < n, ¬P x i) least
+  have pos : ∀ x, 0 < h x
+    intro x
+    have stop := (spec x).1
+    rw [P_def] at stop
+    by_contra bad
+    have zero : h x = 0 := by omega
+    rw [zero] at stop
+    exact stop x (by rw [relation.steps_zero])
+  use fun x => h x - 1
+  intro x y edge
+  have gap : h x - 1 + 1 = h x := by omega [pos x]
+  have stop : P y (h x - 1)
+    rw [P_def]
+    intro z path
+    have at_x := (spec x).1
+    rw [P_def] at at_x
+    apply at_x z
+    rw [← gap, relation.steps_succ]
+    exact ⟨y, edge, path⟩
+  have le := nat.least_le (P y) (h y) (h x - 1) (spec y).2 stop
+  omega [pos x, pos y]
+
+-- Induct on the starting rank to bound path lengths uniformly
+-- for all states below the same threshold.
++ relation.rank_of_bounded_jumps (R : α → α → Prop) (k : α → ℕ) (N : ℕ) (p : α → ℕ)
+    (cap : ∀ x, k x ≤ N)
+    (down : ∀ x y, relation.steps R (k x) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x
+  have bound : ∀ b, ∃ n, ∀ x, p x < b → ∀ y, ¬relation.steps R n x y
+    intro b
+    induction b with b ih
+    · use 0
+      intro x bad
+      exfalso
+      omega
+    · obtain ⟨n, stop⟩ := ih
+      use N + n
+      intro x small y path
+      rw [succ_eq_add_one.nat] at small
+      have split : N + n = k x + (n + (N - k x)) := by omega [cap x]
+      rw [split, relation.steps_add] at path
+      obtain ⟨z, prefix, rest⟩ := path
+      obtain ⟨w, suffix, extra⟩ := (relation.steps_add R n (N - k x) z y).mp rest
+      have less := down x z prefix
+      exact stop z (by omega) w suffix
+  apply relation.rank_of_bounded_paths R
+  intro x
+  obtain ⟨n, stop⟩ := bound (p x + 1)
+  exact ⟨n, stop x (by omega)⟩
+
++ relation.rank_of_steps (R : α → α → Prop) (k : ℕ) (p : α → ℕ)
+    (down : ∀ x y, relation.steps R k x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x
+  exact relation.rank_of_bounded_jumps R (fun x => k) k p (by intro x; omega) down

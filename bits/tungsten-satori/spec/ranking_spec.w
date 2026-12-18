@@ -41,6 +41,12 @@ arith = ["relation.terminates_of_rank", "relation.no_descent", "relation.descend
          "rank_delayed", "rank_indirect", "rank_indirect_dual", "rank_indirect_exact",
          "rank_indirect_reset", "rank_indirect_dual_reset", "rank_indirect_suffix", "rank_two_step",
          "rank_two_path", "rank_two_indirect", "rank_two_middle", "rank_two_combined", "rank_two_hint",
+         "relation.steps_add", "relation.rank_of_bounded_paths", "relation.rank_of_steps",
+         "rank_two_witness", "rank_three_step", "rank_three_witness", "rank_stride_witness",
+         "rank_stride_lex", "rank_four_path", "rank_three_between", "rank_three_groups",
+         "rank_three_hint_order", "rank_stride_split", "rank_variable_stride", "rank_variable_path",
+         "rank_three_extra_law", "relation.rank_of_bounded_jumps", "rank_bounded_stride",
+         "rank_bounded_stride_sum", "below_top", "jumps_without_rank",
          "le_min_iff.nat", "max_le_iff.nat", "lt_min_iff.nat", "max_lt_iff.nat",
          "min_lt_iff.nat", "min_le_iff.nat", "lt_max_iff.nat", "le_max_iff.nat"]
 ["prelude/omega_bounds", "prelude/dependent_choice", "prelude/ranking", "spec/ranking"].each -> (source)
@@ -83,6 +89,10 @@ bad.each -> (cmd)
     msg = e.to_s
   if s.theorems[cmd.name] != nil || !msg.include?("auto failed")
     raise "wrong result for " + cmd.name + " " + msg
-if controls.size != 48
+  if (cmd.name == "rank_three_stationary" || cmd.name == "unbounded") && !msg.include?("self-loop")
+    raise "missing counterexample for " + cmd.name
+  if cmd.name == "rank_variable_unbounded" && msg.include?("self-loop")
+    raise "unbounded runs do not imply a loop"
+if controls.size != 60
   raise "missing negative controls for ranking functions"
 << "Dependent choice, infinite paths and ranking functions passed"

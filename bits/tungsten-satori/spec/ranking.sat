@@ -395,3 +395,100 @@ axiom other_positive : 0 < other_amount
 opaque paced : ℕ → ℕ → Prop
 axiom pace : ∀ x y z, paced x y → paced y z → z < x
 + rank_two_hint : relation.terminating paced := by auto [relation.no_descent, pace]
+
++ rank_two_witness (R : α → α → Prop) (p : α → ℕ)
+    (progress : ∀ x y z, R x y → R y z → p z < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_three_step (R : α → α → Prop) (p : α → ℕ)
+    (progress : ∀ x y z w, R x y ∧ R y z ∧ R z w → p w < p x) :
+    relation.terminating R := by auto
++ rank_three_witness (R : α → α → Prop) (p : α → ℕ)
+    (progress : ∀ x y z w, (R x y ∧ R y z) → R z w → p w < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_stride_witness (R : α → α → Prop) (k : ℕ) (p : α → ℕ)
+    (progress : ∀ x y, relation.steps R k x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_stride_lex (R : α → α → Prop) (k : ℕ) (p q : α → ℕ)
+    (progress : ∀ x y, relation.steps R k x y → p y < p x ∨ (p y ≤ p x ∧ q y < q x)) :
+    relation.terminating R := by auto
++ rank_four_path (R : α → α → Prop) (p q : α → ℕ) (a : α)
+    (progress : ∀ x y z t u, (R x y ∧ R y z) ∧ (R z t ∧ R t u) →
+      p u < p x ∨ (p u ≤ p x ∧ q u < q x)) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ rank_three_between (R : α → α → Prop) (p q : α → ℕ)
+    (first : ∀ x y z w, R x y → R y z → R z w → p w ≤ q z)
+    (second : ∀ x y z w, R x y ∧ R y z → R z w → q z ≤ q y ∧ q y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_three_groups (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y z w, R x y → R y z ∧ R z w → (p w < p x ∧ q w + 38 ≤ p x) ∨
+      (p w ≤ q x + 37 ∧ p w ≤ r x + 37 ∧ r w + 38 ≤ p x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_three_hint_order (R : α → α → Prop) (p : α → ℕ)
+    (weak : ∀ x y z, R x y → R y z → p z ≤ p x)
+    (strong : ∀ x y z w, R x y → R y z → R z w → p w < p x) :
+    relation.terminating R := by auto
++ rank_stride_split (R : α → α → Prop) (k : ℕ) (p q : α → ℕ)
+    (a : ∀ x y, relation.steps R (k + 1) x y → p y ≤ q x + 17)
+    (b : ∀ x y, relation.steps R (k + 1) x y → q y + 18 ≤ p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_variable_stride (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, relation.steps R (q x + 1) x y → p y < p x) :
+    relation.terminating R := by auto
++ rank_variable_path (R : α → α → Prop) (p q r : α → ℕ) (a : α)
+    (step : ∀ x y, relation.steps R (r x) x y → p y < p x ∨ (p y ≤ p x ∧ q y < q x)) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ rank_variable_relation (R S : α → α → Prop) (k : α → ℕ) (wf : relation.terminating S)
+    (step : ∀ x y, relation.steps R (k x) x y → S x y) :
+    relation.terminating R := by auto
++ rank_three_relation (R S : α → α → Prop) (wf : relation.terminating S)
+    (step : ∀ x y z w, R x y → R y z → R z w → S x w) :
+    relation.terminating R := by auto
++ rank_three_extra_law (R : α → α → Prop) (p q : α → ℕ)
+    (a : ∀ x y z w, R x y ∧ R y z ∧ R z w → p w ≤ q x)
+    (b : ∀ x y z w, R x y → R y z → R z w → q w < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_bounded_stride (R : α → α → Prop) (p k : α → ℕ) (N : ℕ)
+    (cap : ∀ x, k x ≤ N)
+    (step : ∀ x y, relation.steps R (k x) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_bounded_stride_sum (R : α → α → Prop) (p q k : α → ℕ) (N : ℕ)
+    (cap : ∀ x, k x + 1 ≤ N + 1)
+    (step : ∀ x y, relation.steps R (k x + 1) x y → p y ≤ q x ∧ q y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
+-- At a point below the top, each edge consumes at least one unit.
++ below_top (n : ℕ) :
+    ∀ x y, ¬snd x → relation.steps (relation.with_top relation.descending) n x y →
+      fst y + n ≤ fst x
+  induction n with x y low path n ih x y low path
+  · rw [relation.steps_zero] at path
+    rw [path, add_zero.nat]
+    omega
+  · rw [succ_eq_add_one.nat, relation.steps_succ] at path
+    obtain ⟨z, edge, tail⟩ := path
+    unfold relation.with_top relation.descending at edge
+    have rest := ih z y edge.1 tail
+    obtain top | down := edge.2
+    · exact False.elim (low top)
+    · rw [succ_eq_add_one.nat]
+      omega
+
+-- Every jump decreases a natural measure, but the initial choice
+-- permits arbitrarily long runs and so no natural one-step rank.
++ jumps_without_rank :
+    (∃ k p : ℕ × Prop → ℕ, ∀ x y, relation.steps (relation.with_top relation.descending) (k x) x y → p y < p x) ∧
+    ¬∃ m : ℕ × Prop → ℕ, ∀ x y, relation.with_top relation.descending x y → m y < m x
+  constructor
+  · use fun x => if snd x then 1 else fst x + 1
+    use fun x => if snd x then 1 else 0
+    intro x y path
+    by_cases top : snd x
+    · rw [if_pos top, relation.steps_one] at path
+      unfold relation.with_top at path
+      rw [if_neg path.1, if_pos top]
+      omega
+    · rw [if_neg top] at path
+      have rest := below_top (fst x + 1) x y top path
+      exfalso
+      omega
+  · exact relation.no_natural_rank

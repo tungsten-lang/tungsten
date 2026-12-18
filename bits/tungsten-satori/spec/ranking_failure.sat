@@ -161,3 +161,45 @@ import ranking
     (step : ∀ x y z, R x y → R z z → p z < p x) : relation.terminating R := by auto
 + rank_two_wrong_order (R : α → α → Prop) (p : α → ℕ)
     (step : ∀ x y z, R x y → R y z → p x < p z) : relation.terminating R := by auto
+
++ rank_three_reversed (R : α → α → Prop) (p : α → ℕ)
+    (h : ∀ x y z w, R x y ∧ R z y ∧ R w z → p w < p x) :
+    relation.terminating R := by auto
++ rank_three_other (R T : α → α → Prop) (p : α → ℕ)
+    (h : ∀ x y z w, R x y → T y z → R z w → p w < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_three_gap (R : α → α → Prop) (p : α → ℕ)
+    (h : ∀ x y z w, R x y → R z z → R z w → p w < p x) :
+    relation.terminating R := by auto
++ rank_three_side (R : α → α → Prop) (p : α → ℕ) (P : α → Prop)
+    (h : ∀ x y z w, R x y → R y z → R z w ∧ P x → p w < p x) :
+    relation.terminating R := by auto
++ rank_three_middle (R : α → α → Prop) (p : α → α → ℕ)
+    (h : ∀ x y z w, R x y ∧ R y z ∧ R z w → p y w < p y x) :
+    relation.terminating R := by auto
++ rank_stride_variable (R : α → α → Prop) (p : α → ℕ)
+    (h : ∀ x y, relation.steps R (p y) x y → p y < p x) :
+    relation.terminating R := by auto
++ rank_stride_other (R T : α → α → Prop) (k : ℕ) (p : α → ℕ)
+    (h : ∀ x y, relation.steps T k x y → p y < p x) :
+    relation.terminating R := by auto
++ rank_stride_mixed (R : α → α → Prop) (k l : ℕ) (p : α → ℕ)
+    (a : ∀ x y, relation.steps R k x y → p y ≤ p x + 1)
+    (b : ∀ x y, relation.steps R l x y → p y < p x ∨ p x + 2 ≤ p y) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+-- A top point can choose any natural number, then count down.
+-- Take one edge at the top and n + 1 edges from n. The second
+-- requirement is vacuous. No single natural bounds all runs from top.
++ rank_variable_unbounded (R : α → α → Prop) (p k : α → ℕ)
+    (step : ∀ x y, relation.steps R (k x) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_variable_backwards (R S : α → α → Prop) (k : α → ℕ) (wf : relation.terminating S)
+    (step : ∀ x y, relation.steps R (k x) x y → S y x) :
+    relation.terminating R := by auto
++ rank_three_stationary (R : α → α → Prop) (p q : α → ℕ)
+    (h : ∀ x y z w, R x y → R y z → R z w → p w < p x ∨ (p w = p x ∧ q w + 1 ≤ q x + 2)) :
+    relation.terminating R := by auto
++ rank_stride_local_bound (R : α → α → Prop) (p k b : α → ℕ)
+    (local : ∀ x, k x ≤ b x)
+    (step : ∀ x y, relation.steps R (k x) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto

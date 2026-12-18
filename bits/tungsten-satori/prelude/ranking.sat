@@ -390,3 +390,23 @@ import omega_bounds
   · exact ih v left.2.2
   · exact late v move.2
   · exact late v right.2.1
+
+-- A transition leaving the first phase needs no decrease. Once in
+-- the second phase, all successors must remain there.
++ relation.terminating_of_guarded_phases (R S T : α → α → Prop) (P : α → Prop)
+    (first : relation.terminating S) (second : relation.terminating T)
+    (early : ∀ x y, R x y → P x → P y → S x y)
+    (late : ∀ x y, R x y → ¬P x → ¬P y ∧ T x y) :
+    relation.terminating R
+  apply relation.terminating_of_phases R S T P first second
+  intro x y edge
+  by_cases hx : P x
+  · by_cases hy : P y
+    · left
+      exact ⟨hx, hy, early x y edge hx hy⟩
+    · right
+      left
+      exact ⟨hx, hy⟩
+  · right
+    right
+    exact ⟨hx, late x y edge hx⟩

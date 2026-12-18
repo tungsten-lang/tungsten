@@ -559,3 +559,61 @@ axiom pace : ∀ x y z, paced x y → paced y z → z < x
     (step : ∀ x y, R x y →
       (P x ∧ P y ∧ S x y) ∨ (P x ∧ ¬P y) ∨ (¬P x ∧ ¬P y ∧ T x y)) :
     relation.terminating R := by auto
+
+-- Share decisions between separate laws, the two endpoints and numeric terms.
++ rank_conditional (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (h : ∀ x y, R x y → if P x then ¬P y ∧ q y ≤ p x + 37 else P y ∧ p y + 38 ≤ q x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_guarded_laws (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (on : ∀ x y, R x y → P x → ¬P y ∧ q y ≤ p x)
+    (off : ∀ x y, R x y → ¬P x → P y ∧ p y < q x) :
+    relation.terminating R := by auto
++ rank_guard_before_edge (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ) (a : α)
+    (on : ∀ x y, P x → R x y → ¬P y ∧ q y ≤ 2 * p x)
+    (off : ∀ x y, ¬P x → R x y → P y ∧ 2 * p y < q x) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ rank_conditional_value (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (h : ∀ x y, R x y → (P y ↔ ¬P x) ∧
+      (if P x then q y else p y + 3) ≤ (if ¬P x then q x else p x + 2)) :
+    relation.terminating R := by auto
++ rank_conditional_stride (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (h : ∀ x y z, R x y ∧ R y z →
+      if ¬P x then P z ∧ p z < q x else ¬P z ∧ q z ≤ p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_nested_guard (R : α → α → Prop) (P Q : α → Prop) (p q : α → ℕ)
+    (h : ∀ x y, R x y → if P x then
+      (if Q x then P y ∧ p y < p x else ¬P y ∧ q y ≤ p x)
+      else P y ∧ p y < q x) :
+    relation.terminating R := by auto
+
+-> alternating (P : α → Prop) (p q : α → ℕ) (x y : α) : Prop :=
+  if P x then ¬P y ∧ q y ≤ p x else P y ∧ p y < q x
++ rank_conditional_named (P : α → Prop) (p q : α → ℕ) :
+    relation.terminating (alternating P p q) := by auto
++ rank_conditional_post (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (h : ∀ x y, R x y → (P x ↔ ¬P y) ∧
+      (if P y then p y + 2 else q y) ≤ (if P x then p x + 1 else q x)) :
+    relation.terminating R := by auto
++ rank_guarded_min (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (h : ∀ x y, R x y → if P x then min (p y) (q y) < p x ∧ p x ≤ q x
+      else min (p y) (q y) < q x ∧ q x ≤ p x) :
+    relation.terminating R := by auto
++ rank_guarded_handoff (R S T : α → α → Prop) (P : α → Prop)
+    (wf : relation.terminating S) (done : relation.terminating T)
+    (early : ∀ x y, R x y → P x → P y → S x y)
+    (late : ∀ x y, R x y → ¬P x → ¬P y ∧ T x y) :
+    relation.terminating R := by auto
++ rank_delayed_flag (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (h : ∀ x y, R x y →
+      (if P y then p y + 3 else q y) ≤ (if P x then p x + 2 else q x) ∧ (P y ↔ ¬P x)) :
+    relation.terminating R := by auto
++ rank_guarded_extra (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (on : ∀ x y, P x → R x y → ¬P y ∧ q y ≤ p x)
+    (off : ∀ x y, R x y → ¬P x → P y ∧ p y ≤ q x)
+    (down : ∀ x y, R x y → p y < q x) :
+    relation.terminating R := by auto
++ rank_guarded_handoff_path (R S T : α → α → Prop) (P : α → Prop) (a : α)
+    (wf : relation.terminating S) (done : relation.terminating T)
+    (early : ∀ x y, R x y → P x → P y → S x y)
+    (late : ∀ x y, R x y → ¬P x → ¬P y ∧ T x y) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto

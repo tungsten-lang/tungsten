@@ -453,12 +453,32 @@ the true mode with both counters zero and the false mode with both
 counters 37. Before reporting such a cycle, `auto` checks each edge
 against the original transition law.
 
+You can also give the two transitions separately. The guard may come
+before or after the edge.
+
+```satori
+import ranking
++ rank_guarded_laws (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (on : ∀ x y, R x y → P x → ¬P y ∧ q y ≤ p x)
+    (off : ∀ x y, R x y → ¬P x → P y ∧ p y < q x) :
+    relation.terminating R := by auto
+```
+
+The same proof works with a single conditional update
+`if P x then ¬P y ∧ q y ≤ p x else P y ∧ p y < q x`. A flag equation
+such as `P y ↔ ¬P x` lets `auto` resolve tests at both endpoints,
+including tests inside counter expressions. Repeated tests share a
+decision within a branch. Search considers at most eight branches.
+
 Natural labels such as `pc x = 2 ∧ pc y = 7` work too. For simple
 transfers the solver assigns an offset to each of up to eight modes.
 It can also solve for different linear weights in each mode. For a
 one-way handoff between two terminating relations, the prelude rule
 `relation.terminating_of_phases` lets the handoff reset the second
-phase without requiring a numeric rank for either phase.
+phase without requiring a numeric rank for either phase. With
+`relation.terminating_of_guarded_phases`, give separate laws for
+steps within the first phase and steps starting in the second.
+The latter must establish that the second phase cannot be left.
 
 When a step can reset other counters arbitrarily, `auto` can build a
 lexicographic ranking. It finds a measure that never increases, removes

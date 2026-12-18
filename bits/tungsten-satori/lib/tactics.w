@@ -1370,15 +1370,32 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       head = mt.tm[head.vkey]
     if head.tag != :const && head.tag != :var
       return [nil, false]
-    # Bounds and logical connectives are too broad to select partial witnesses.
-    if partial && ["∀", "∃", "⇒", "∧", "∨", "¬", "=", "<", "≤"].include?(head.name)
+    # A quantified rule can identify part of the substitution when its
+    # leading relation is already fixed by the goal, e.g. ∀ x y, R x y → …
+    # Match the whole rule and require agreement across all local facts.
+    if partial && head.op == OP_ALL
+      body = prem
+      while binop_opcode(body) != OP_IMP
+        q = dest_unop_op(body, OP_ALL)
+        if q == nil || q.tag != :lam
+          return [nil, false]
+        body = q.b
+      rel = spine_head(body.a.b)
+      if rel.tag != :var || !mt.tm.has_key?(rel.vkey)
+        return [nil, false]
+    elsif partial && ["∃", "⇒", "∧", "∨", "¬", "=", "<", "≤"].include?(head.name)
       return [nil, false]
     agreed = nil
     facts.each -> (fact)
       hyp_head = spine_head(fact)
       if hyp_head.tag != head.tag || hyp_head.name != head.name
         next
-      trial = partial ? match_application_folded(mt, prem, fact) : match_application(mt, prem, fact)
+      if partial && head.op == OP_ALL
+        trial = mt.clone
+        if !trial.m(prem, fact, 0)
+          next
+      else
+        trial = partial ? match_application_folded(mt, prem, fact) : match_application(mt, prem, fact)
       if trial == nil || !needed.all?(-> (v) trial.tm.has_key?(v.vkey))
         next
       if agreed != nil && !agreed.same_bindings?(trial)

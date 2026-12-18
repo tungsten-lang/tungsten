@@ -163,10 +163,14 @@ def decreasing_cycles(matrix):
                for k in range(1, n + 1) for c in permutations(range(n), k))
 
 
-def offset_bound(before, after, delta):
+def offset_sides(before, after, delta):
     lhs = f"{after} y" + (f" + {-delta}" if delta < 0 else "")
     rhs = f"{before} x" + (f" + {delta}" if delta > 0 else "")
-    return f"{lhs} ≤ {rhs}"
+    return lhs, rhs
+
+
+def offset_bound(before, after, delta):
+    return " ≤ ".join(offset_sides(before, after, delta))
 
 
 def switching_counters():
@@ -311,6 +315,19 @@ def mode_graphs():
         yield 3, False, [(0, 1, 2), (1, 2, 3), (2, 0, a - 5), (1, 0, b - 2), (2, 2, c)]
 
 
+def guarded_laws(a, b):
+    # Encode the same two-edge graph four ways. The last uses both
+    # endpoints and repeats the test with the opposite polarity.
+    on = f"¬P y ∧ {offset_bound('p', 'q', a)}"
+    off = f"P y ∧ {offset_bound('q', 'p', b)}"
+    yield f"(h : ∀ x y, R x y → if P x then {on} else {off})"
+    yield f"(h : ∀ x y, R x y → (P x → {on}) ∧ (¬P x → {off}))"
+    yield f"(on : ∀ x y, P x → R x y → {on}) (off : ∀ x y, R x y → ¬P x → {off})"
+    u, v = offset_sides("p", "q", a)
+    w, z = offset_sides("q", "p", b)
+    yield f"(h : ∀ x y, R x y → (P y ↔ ¬P x) ∧ (if P y then {w} else {u}) ≤ (if ¬P x then {z} else {v}))"
+
+
 def mode_cases():
     for n, flag, edges in mode_graphs():
         names = "pqrstuvw"[:n]
@@ -335,11 +352,14 @@ def mode_cases():
             new = ("P y" if j == 0 else "¬P y") if flag else f"{labels[j]} = pc y"
             branches.append(f"({old} ∧ {new} ∧ {offset_bound(names[i], names[j], delta)})")
         mode = "(P : α → Prop)" if flag else "(pc : α → ℕ)"
-        claim = (f"(R : α → α → Prop) {mode} ({' '.join(names)} : α → ℕ) "
-                 f"(h : ∀ x y, R x y → {' ∨ '.join(branches)}) : "
-                 "∃ m : α → ℕ, ∀ x y, R x y → m y < m x")
+        laws = [f"(h : ∀ x y, R x y → {' ∨ '.join(branches)})"]
+        if flag:
+            laws.extend(guarded_laws(costs[0, 1], costs[1, 0]))
         bounds = {(labels[i], labels[j]): delta for i, j, delta in edges}
-        yield claim, valid, bounds
+        for law in laws:
+            claim = (f"(R : α → α → Prop) {mode} ({' '.join(names)} : α → ℕ) {law} : "
+                     "∃ m : α → ℕ, ∀ x y, R x y → m y < m x")
+            yield claim, valid, bounds
 
 
 def check_cycle(message, bounds):

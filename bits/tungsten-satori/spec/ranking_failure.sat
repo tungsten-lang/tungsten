@@ -243,3 +243,45 @@ import ranking
 + rank_nonzero_loop (R : α → α → Prop) (p q r : α → ℕ)
     (step : ∀ x y, R x y → p y + 2 ≤ q x ∧ q y + 3 ≤ r x) :
     relation.terminating R := by auto
+
+-- Every guard must cover the right edges, including the return trip.
++ rank_conditional_tie (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (h : ∀ x y, R x y → if P x then ¬P y ∧ q y ≤ p x + 37 else P y ∧ p y + 37 ≤ q x) :
+    relation.terminating R := by auto
++ rank_missing_guard (R : α → α → Prop) (P : α → Prop) (p : α → ℕ)
+    (h : ∀ x y, R x y → P x → p y < p x) :
+    relation.terminating R := by auto
++ rank_reversed_guard (R : α → α → Prop) (P : α → Prop) (p : α → ℕ)
+    (on : ∀ x y, P x → R x y → p y < p x)
+    (off : ∀ x y, ¬P x → R y x → p y < p x) :
+    relation.terminating R := by auto
++ rank_conditional_value_tie (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (h : ∀ x y, R x y → (P y ↔ ¬P x) ∧
+      (if P x then q y else p y + 2) ≤ (if ¬P x then q x else p x + 2)) :
+    relation.terminating R := by auto
++ rank_unknown_flag (R : α → α → Prop) (P Q : α → Prop) (p q : α → ℕ)
+    (h : ∀ x y, R x y → if P x then ¬P y ∧ Q x ∧ q y ≤ p x else P y ∧ p y ≤ q x) :
+    relation.terminating R := by auto
++ rank_guard_unassigned (R : α → α → Prop) (P Q : α → Prop) (p q : α → ℕ)
+    (h : ∀ x y, R x y →
+      (P x → ¬P y ∧ q y ≤ p x) ∧ (¬P x → P y ∧ p y ≤ q x) ∧ (Q x → p y < q x)) :
+    relation.terminating R := by auto
++ rank_guarded_return (R S T : α → α → Prop) (P : α → Prop)
+    (wf : relation.terminating S) (done : relation.terminating T)
+    (early : ∀ x y, R x y → P x → P y → S x y)
+    (late : ∀ x y, R x y → ¬P x → ¬P y → T x y) :
+    relation.terminating R := by auto
++ rank_guarded_other_relation (R S T U : α → α → Prop) (P : α → Prop)
+    (wf : relation.terminating S) (done : relation.terminating T)
+    (early : ∀ x y, R x y → P x → P y → S x y)
+    (late : ∀ x y, U x y → ¬P x → ¬P y ∧ T x y) :
+    relation.terminating R := by auto
++ rank_split_tie (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (on : ∀ x y, P x → R x y → ¬P y ∧ q y ≤ p x)
+    (off : ∀ x y, R x y → ¬P x → P y ∧ p y ≤ q x) :
+    relation.terminating R := by auto
++ rank_split_unassigned (R : α → α → Prop) (P Q : α → Prop) (p q : α → ℕ)
+    (on : ∀ x y, P x → R x y → ¬P y ∧ q y ≤ p x)
+    (off : ∀ x y, R x y → ¬P x → P y ∧ p y ≤ q x)
+    (extra : ∀ x y, R x y → Q x) :
+    relation.terminating R := by auto

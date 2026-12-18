@@ -105,15 +105,29 @@
       @edge = mk_apps(@rel, [@x, @y])
     facts = []
     step = @k.assume(@edge)
-    conv = @prover.proof_head_conv(@edge, ["∧", "∨", "<", "≤", "="], 3)
+    conv = @prover.proof_head_conv(@edge, ["∧", "∨", "<", "≤", "=", "ite", "⇒"], 3)
     if conv != nil
       step = @k.eq_mp(conv, step)
     facts.push(step)
     # A local transition law must apply to this same ordered pair.
     context = (goal.hyps.map -> (h) @k.assume(h[1])) + hints
-    @isolated = @start == nil && hints.empty?() && context.size == 1 &&
+    # Try a handoff before splitting the guards, but only when a
+    # terminating phase is in scope. Keep the four-premise rule out
+    # of general search on every unsuccessful termination goal.
+    if @witness == nil
+      phase = context.find -> (th)
+        dest_unop(th.concl, "relation.terminating") != nil && ty_eq(type_of(th.concl.b), type_of(@rel))
+      if phase != nil
+        handoff = @prover.auto_loaded_rule("relation.terminating_of_guarded_phases")
+        if handoff != nil
+          sub = goal.with_concl(mk_app(phase.concl.a, @rel))
+          proof = termination_goal(@prover.auto_hint_proof(sub, [handoff], hints, [4, 1], []))
+          if proof != nil
+            return proof
+    local_edges = @start == nil && hints.empty?() && !context.empty?() &&
       @edge.tag == :app && @edge.a.tag == :app && @edge.a.a.tag == :var &&
       tm_eq(@edge.a.b, @x) && tm_eq(@edge.b, @y)
+    @isolated = local_edges && context.size == 1
     longer = []
     context.each -> (th)
       p = open_pair(th.concl)
@@ -121,12 +135,23 @@
         next
       if binop_opcode(p) == OP_IMP && tm_eq(p.a.b, @edge)
         @prover.auto_add_fact(facts, @k.mp(@k.spec(@y, @k.spec(@x, th)), @k.assume(@edge)))
+      elsif binop_opcode(p) == OP_IMP && binop_opcode(p.b) == OP_IMP && tm_eq(p.b.a.b, @edge)
+        # A guard can precede the edge. Keep it as an obligation.
+        law = @k.spec(@y, @k.spec(@x, th))
+        body = @k.mp(@k.mp(law, @k.assume(p.a.b)), @k.assume(@edge))
+        @prover.auto_add_fact(facts, @k.disch(p.a.b, body))
       elsif @orders == nil && (dest_unop_op(p, OP_ALL) != nil || binop_opcode(p) == OP_IMP)
         longer.push([th, p])
     if !facts.all?(-> (th) @prover.auto_small_term?(th.concl, nodes))
       return nil
-    if @isolated && facts.size == 2
+    # Check a cycle only if every hypothesis supplied a transition
+    # law. The model must satisfy all the original rules on every edge.
+    if local_edges && facts.size == context.size + 1
       @law = facts[1].concl
+      i = 2
+      while i < facts.size
+        @law = @k.bin("∧", @law, facts[i].concl)
+        i += 1
       check_loop(@law)
     proof = try_facts(facts, context)
     if proof != nil || longer.empty?()
@@ -274,12 +299,31 @@
   -> internal_state?(t)
     @length != nil && @choices.any?(-> (c) tm_free_in?(c[0], t))
 
+  # Flags use the mode table's labels. An unassigned guard must never
+  # select the false arm or make an implication vacuously true.
+  -> loop_flag(t, model)
+    if model == nil
+      return nil
+    neg = dest_unop_op(t, OP_NOT)
+    atom = neg == nil ? t : neg
+    if atom.tag != :app || atom.a.tag != :var || (!tm_eq(atom.b, @x) && !tm_eq(atom.b, @y))
+      return nil
+    point = tm_eq(atom.b, @x) ? model[0] : model[1]
+    label = point[atom.a.vkey]
+    label == nil ? nil : (neg == nil ? label : 1 - label)
+
   # With no model, test constant-zero counters on the universal relation.
   # Otherwise read the variable assignments at the two endpoints.
   # Unknown comparisons cannot establish a counterexample.
   -> loop_value(t, model)
     part = offset(t)
     v = part[0]
+    if conditional?(v)
+      flag = loop_flag(v.a.a.b, model)
+      if flag == nil
+        return nil
+      value = loop_value(flag == 0 ? v.a.b : v.b, model)
+      return value == nil ? nil : zadd(value, part[1])
     if v.tag == :app && v.a.tag == :var && ty_eq(type_of(v.b), @x.ty)
       if model == nil
         return part[1]
@@ -293,20 +337,22 @@
     nil
 
   -> loop_model?(t, model)
-    if model != nil
-      neg = dest_unop_op(t, OP_NOT)
-      atom = neg == nil ? t : neg
-      if atom.tag == :app && atom.a.tag == :var
-        if tm_eq(atom.b, @x) || tm_eq(atom.b, @y)
-          point = tm_eq(atom.b, @x) ? model[0] : model[1]
-          return point[atom.a.vkey] == (neg == nil ? 0 : 1)
+    if conditional?(t)
+      flag = loop_flag(t.a.a.b, model)
+      return flag != nil && loop_model?(flag == 0 ? t.a.b : t.b, model)
     op = binop_opcode(t)
     if op == OP_OR
       return loop_model?(t.a.b, model) || loop_model?(t.b, model)
     if op == OP_AND
       return loop_model?(t.a.b, model) && loop_model?(t.b, model)
+    if op == OP_IMP
+      flag = loop_flag(t.a.b, model)
+      return flag != nil && (flag == 1 || loop_model?(t.b, model))
+    if op == OP_EQ && type_of(t.b) == TY_BOOL_SINGLETON
+      flag = loop_flag(t.a.b, model)
+      return flag != nil && flag == loop_flag(t.b, model)
     if (op != OP_LE && op != OP_LT && op != OP_EQ) || type_of(t.b) != TY_NAT_SINGLETON
-      return false
+      return loop_flag(t, model) == 0
     a = loop_value(t.a.b, model)
     b = loop_value(t.b, model)
     if a == nil || b == nil
@@ -350,10 +396,19 @@
   -> try_facts(facts, context)
     # A literal min/max may itself be the exact ranking hypothesis.
     # Preserve its proof before introducing arithmetic or case splits.
+    @conditional = false
+    @refine = false
+    proof = try_endpoints(facts, context)
+    if proof == nil && @conditional
+      @refine = true
+      return try_endpoints(facts, context)
+    proof
+
+  -> try_endpoints(facts, context)
     @expandable = false
     proof = attempt(facts.dup, context, false)
     if proof == nil && @expandable
-      return attempt(facts, context, true)
+      return attempt(facts.dup, context, true)
     proof
 
   -> attempt(facts, context, expand)
@@ -362,7 +417,8 @@
     @gaps = []
     @leaves = []
     @guards = []
-    @tree = split(facts, [], [])
+    @forks = 0
+    @tree = split(facts, [], [], [])
     if @tree == nil || (@single.empty?() && @guards[0].empty?())
       return nil
     # A batch size may be a parameter with its own bound. Only
@@ -404,11 +460,95 @@
       return nil
     @d.iff_mp(eq, th)
 
-  # Keep the proof of each split so replay discharges the very same
-  # branch assumptions. Unrelated propositions need no arithmetic work.
-  -> split(todo, facts, guards)
-    if @leaves.size >= 8
+  -> conditional?(t)
+    t.tag == :app && t.a.tag == :app && t.a.a.tag == :app && t.a.a.a.op == OP_ITE
+
+  # Only inspect live arms. Omega's conversions handle repeated tests,
+  # including negative occurrences and conditions inside arithmetic.
+  -> conditionals(t, terms)
+    if t.tag != :app || (t.search_ops & TERM_PIECEWISE) == 0
+      return
+    if conditional?(t)
+      terms.push(t)
+    else
+      conditionals(t.a, terms)
+      conditionals(t.b, terms)
+
+  # Return a case split to retry under, or the consequence supported
+  # by this branch. A false antecedent contributes no constraint.
+  -> refine_law(th, cases)
+    t = th.concl
+    op = binop_opcode(t)
+    if op == OP_IMP || flag_update?(t)
+      # Orient a flag update so the pre-state is tested first.
+      if op == OP_EQ && tm_free_in?(@x, t.b)
+        th = @k.sym(th)
+        t = th.concl
+      test = t.a.b
+      neg = dest_unop_op(test, OP_NOT)
+      yes = cases.known(test)
+      if yes != nil
+        return [nil, op == OP_IMP ? @k.mp(th, yes) : @k.eq_mp(th, yes)]
+      no = cases.known(neg == nil ? @k.neg_tm(test) : neg)
+      if no == nil
+        return [@k.excluded_middle(neg == nil ? test : neg), nil]
+      if op == OP_IMP
+        return [nil, nil]
+      if neg != nil
+        no = @k.not_intro(test, @k.not_elim(@k.assume(test), no))
+      back = @k.eq_mp(@k.sym(th), @k.assume(t.b))
+      opposite = @k.not_intro(t.b, @k.not_elim(no, back))
+      atom = dest_unop_op(t.b, OP_NOT)
+      if atom != nil
+        nn = rule("not_not", [atom])
+        if nn != nil
+          opposite = @k.eq_mp(nn, opposite)
+      return [nil, opposite]
+    terms = []
+    conditionals(t, terms)
+    cases.collect(terms)
+    if cases.disjunction != nil
+      return [cases.disjunction, nil]
+    if cases.left.empty?()
       return nil
+    [nil, OmegaReduction.new(@k, cases.left).reduce_fact(th)]
+
+  # Keep the proof of each split so replay discharges the very same
+  # branch assumptions. Seven forks allow at most eight leaves.
+  -> fork(disj, todo, facts, guards, known)
+    if @forks >= 7
+      return nil
+    @forks += 1
+    a = split(todo + [@k.assume(disj.concl.a.b)], facts.dup, guards.dup, known)
+    if a == nil
+      return nil
+    b = split(todo + [@k.assume(disj.concl.b)], facts, guards, known)
+    b == nil ? nil : [disj, a, b]
+
+  -> flag_update?(t)
+    binop_opcode(t) == OP_EQ && type_of(t.b) == TY_BOOL_SINGLETON
+
+  # Resolve flag updates before inspecting conditional counter bounds.
+  # In either order, P y ↔ ¬P x needs just one decision for both flags.
+  -> ordered_laws(todo)
+    updates = []
+    rest = []
+    while !todo.empty?()
+      th = todo.pop
+      if binop_opcode(th.concl) == OP_AND
+        todo.push(@k.conj1(th))
+        todo.push(@k.conj2(th))
+      elsif flag_update?(th.concl)
+        updates.push(th)
+      else
+        rest.push(th)
+    rest + updates
+
+  -> split(todo, facts, guards, known)
+    if @refine
+      known = known + todo
+      cases = OmegaGuards.new(@prover.session, [], known)
+      todo = ordered_laws(todo)
     while !todo.empty?()
       th = todo.pop
       t = th.concl
@@ -416,13 +556,23 @@
       if op == OP_AND
         todo.push(@k.conj2(th))
         todo.push(@k.conj1(th))
-      elsif op == OP_OR
-        a = split(todo + [@k.assume(t.a.b)], facts.dup, guards.dup)
-        if a == nil
-          return nil
-        b = split(todo + [@k.assume(t.b)], facts, guards)
-        return b == nil ? nil : [th, a, b]
-      elsif (op == OP_LE || op == OP_LT || op == OP_EQ) && type_of(t.b) == TY_NAT_SINGLETON
+        next
+      if op == OP_OR
+        return fork(th, todo, facts, guards, known)
+      if op == OP_IMP || flag_update?(t) || (t.search_ops & TERM_PIECEWISE) != 0
+        @conditional = true
+        if @refine
+          result = refine_law(th, cases)
+          if result != nil
+            if result[0] != nil
+              todo.push(th)
+              return fork(result[0], todo, facts, guards, known)
+            if result[1] != nil
+              known.push(result[1])
+              cases.remember(result[1])
+              todo.push(result[1])
+            next
+      if (op == OP_LE || op == OP_LT || op == OP_EQ) && type_of(t.b) == TY_NAT_SINGLETON
         if facts.size >= 12
           return nil
         if !@expand && op != OP_EQ && (extremum?(t.a.b) || extremum?(t.b))

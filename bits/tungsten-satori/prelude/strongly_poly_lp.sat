@@ -1,0 +1,1346 @@
+-- Zero-custom-axiom algebraic, optimization, and combinatorial library for Family 380
+-- ("Strongly polynomial linear programming" and "Superpolynomial graph diameter of simple
+-- polytopes", OpenAI Nov 24 2026; unrefereed).
+--
+-- Imports arith and power only. Contains 0 custom axioms and 0 opaque declarations.
+--
+-- Sections:
+--   §1. General LP certificate soundness (weak duality, Farkas, optimality,
+--       side exclusivity, and general improving-ray unboundedness + countermodels)
+--   §2. Sharp general-dimension midpoint lemma (arbitrary tp, tm, U, e, h, with
+--       division-free Fable N16 product certificate & tightness/non-vacuity witnesses)
+--   §3. Exact market potential, consistent-expert growth, zero-float round count
+--       (T = 2 u_max + 1), pigeonhole median, and recursive child amplification
+--   §4. Online compression: superincreasing uniqueness (a_0 > 0), radix leading-digit
+--       sign (B >= 2), and Lindström/Cantor-Mills ternary dissociating step (Theorem B)
+--   §5. Circuit recovery (group-testing witness lemma, binary decision-tree lower bound),
+--       monotone LCP gap & QP certificate decoding, contraction b+k+1 margin (Theorem C1)
+--       with repaired controls, game 5/16 width contraction & halving window (Theorem G3)
+--   §6. Polytope diameter: orientation-free strict kink, nested open-interval subpath
+--       counting, exact subtraction-free N episode recurrence (N q_*/2 & N q_* via N3),
+--       and zero-axiom parameterized not_polynomial_hirsch_rel / dimension_forced_rel /
+--       window_witness_rel + complete division-free H0(d,n) = n * 2^d witness & controls
+
+import arith
+import power
+
+-- ============================================================================
+-- §1. General LP Certificate Soundness (Theorem 1: all 3 certificates)
+-- ============================================================================
+
+-> splp_axv (A : ℕ → ℕ → ℚ) (x : ℕ → ℚ) (n i : ℕ) : ℚ := ∑ j < n, A i j * x j
+-> splp_aty (A : ℕ → ℕ → ℚ) (y : ℕ → ℚ) (m j : ℕ) : ℚ := ∑ i < m, y i * A i j
+-> splp_feasible (m n : ℕ) (A : ℕ → ℕ → ℚ) (b x : ℕ → ℚ) : Prop := ∀ i < m, splp_axv A x n i ≤ b i
+-> splp_zero_fn (j : ℕ) : ℚ := 0
+-> splp_shift_vec (x r : ℕ → ℚ) (t : ℚ) (j : ℕ) : ℚ := x j + t * r j
+
++ splp_swap_sums (A : ℕ → ℕ → ℚ) (x y : ℕ → ℚ) (m n : ℕ) :
+    (∑ i < m, y i * splp_axv A x n i) = (∑ j < n, x j * splp_aty A y m j)
+  auto
+
++ splp_weak_duality (m n : ℕ) (A : ℕ → ℕ → ℚ) (b c x y : ℕ → ℚ)
+    (hx : splp_feasible m n A b x) (hy : ∀ i < m, 0 ≤ y i)
+    (hd : ∀ j < n, splp_aty A y m j = c j) :
+    (∑ j < n, x j * c j) ≤ ∑ i < m, y i * b i
+  unfold splp_feasible at hx
+  have e1 : (∑ j < n, x j * c j) = ∑ j < n, x j * splp_aty A y m j := by auto
+  have e2 := splp_swap_sums A x y m n
+  have e3 : (∑ i < m, y i * splp_axv A x n i) ≤ ∑ i < m, y i * b i := by auto
+  linarith
+
++ splp_farkas_sound (m n : ℕ) (A : ℕ → ℕ → ℚ) (b y : ℕ → ℚ)
+    (hy : ∀ i < m, 0 ≤ y i) (hd : ∀ j < n, splp_aty A y m j = splp_zero_fn j)
+    (hneg : (∑ i < m, y i * b i) < 0) (x : ℕ → ℚ) : ¬ splp_feasible m n A b x
+  intro hx
+  have w := splp_weak_duality m n A b splp_zero_fn x y hx hy hd
+  have z : (∑ j < n, x j * splp_zero_fn j) = 0
+    unfold splp_zero_fn
+    auto
+  linarith
+
++ splp_optimal_of_value (m n : ℕ) (A : ℕ → ℕ → ℚ) (b c y : ℕ → ℚ) (v : ℚ)
+    (hy : ∀ i < m, 0 ≤ y i) (hd : ∀ j < n, splp_aty A y m j = c j)
+    (hv : (∑ i < m, y i * b i) = v) (x : ℕ → ℚ) (hx : splp_feasible m n A b x) :
+    (∑ j < n, x j * c j) ≤ v
+  linarith [splp_weak_duality m n A b c x y hx hy hd]
+
+-- Theorem 1(2): general improving-ray soundness (absent from baseline .sat)
++ splp_axv_shift (A : ℕ → ℕ → ℚ) (x r : ℕ → ℚ) (t : ℚ) (n i : ℕ) :
+    splp_axv A (splp_shift_vec x r t) n i = splp_axv A x n i + t * splp_axv A r n i
+  unfold splp_axv
+  unfold splp_shift_vec
+  auto
+
++ splp_ray_feasible (m n : ℕ) (A : ℕ → ℕ → ℚ) (b x r : ℕ → ℚ) (t : ℚ)
+    (hx : splp_feasible m n A b x) (hr : ∀ i < m, splp_axv A r n i ≤ 0) (ht : 0 ≤ t) :
+    splp_feasible m n A b (splp_shift_vec x r t)
+  unfold splp_feasible
+  intro i hi
+  have e := splp_axv_shift A x r t n i
+  have h1 := hx i hi
+  have h2 := hr i hi
+  have h3 : t * splp_axv A r n i ≤ 0 := by nlinarith
+  linarith
+
++ splp_ray_objective (n : ℕ) (c x r : ℕ → ℚ) (t : ℚ) :
+    (∑ j < n, splp_shift_vec x r t j * c j) = (∑ j < n, x j * c j) + t * (∑ j < n, r j * c j)
+  unfold splp_shift_vec
+  auto
+
++ splp_ray_unbounded (m n : ℕ) (A : ℕ → ℕ → ℚ) (b c x r : ℕ → ℚ)
+    (hx : splp_feasible m n A b x) (hr : ∀ i < m, splp_axv A r n i ≤ 0)
+    (hc : 0 < ∑ j < n, r j * c j) (B : ℚ) :
+    ∃ x2 : ℕ → ℚ, splp_feasible m n A b x2 ∧ B < ∑ j < n, x2 j * c j
+  by_cases h : B < ∑ j < n, x j * c j
+  · use x
+    exact ⟨hx, h⟩
+  · have hge : ∑ j < n, x j * c j ≤ B := by linarith
+    have hpos : 0 < B - (∑ j < n, x j * c j) + (∑ j < n, r j * c j) := by linarith
+    let t : ℚ := (B - (∑ j < n, x j * c j)) / (∑ j < n, r j * c j) + 1
+    have hq_nn : 0 ≤ (B - (∑ j < n, x j * c j)) / (∑ j < n, r j * c j)
+      have hnum : 0 ≤ B - (∑ j < n, x j * c j) := by linarith
+      exact div_nonneg.rat (B - (∑ j < n, x j * c j)) (∑ j < n, r j * c j) hnum (by linarith)
+    have ht : 0 ≤ t := by linarith
+    have hmul : ((B - (∑ j < n, x j * c j)) / (∑ j < n, r j * c j)) * (∑ j < n, r j * c j) = B - (∑ j < n, x j * c j)
+      have hne : (∑ j < n, r j * c j) ≠ 0 := by linarith
+      have hinv := mul_inv_cancel.rat (∑ j < n, r j * c j) hne
+      rw [div_def.rat]
+      have hre : (B - (∑ j < n, x j * c j)) * (1 / (∑ j < n, r j * c j)) * (∑ j < n, r j * c j) =
+          (B - (∑ j < n, x j * c j)) * ((∑ j < n, r j * c j) * (1 / (∑ j < n, r j * c j))) := by ring
+      rw [hre, hinv]
+      ring
+    use splp_shift_vec x r t
+    constructor
+    · exact splp_ray_feasible m n A b x r t hx hr ht
+    · have ho := splp_ray_objective n c x r t
+      have htr : t * (∑ j < n, r j * c j) = (B - (∑ j < n, x j * c j)) + (∑ j < n, r j * c j)
+        rw [t_def]
+        have hstep : ((B - (∑ j < n, x j * c j)) / (∑ j < n, r j * c j) + 1) * (∑ j < n, r j * c j) =
+            ((B - (∑ j < n, x j * c j)) / (∑ j < n, r j * c j)) * (∑ j < n, r j * c j) + (∑ j < n, r j * c j) := by ring
+        rw [hstep, hmul]
+      linarith
+
+-- Sharp negative control for ray_unbounded when c·r = 0 (n=m=1, A=(1), b=(0), c=(0), x=0, r=-1, B=0)
++ splp_ray_nc_zero_obj :
+    splp_feasible 1 1 (fun _ _ => 1) (fun _ => 0) (fun _ => 0) ∧
+    (∀ i < 1, splp_axv (fun _ _ => 1) (fun _ => -1) 1 i ≤ 0) ∧
+    ¬ ∃ x2 : ℕ → ℚ, splp_feasible 1 1 (fun _ _ => 1) (fun _ => 0) x2 ∧ (0 : ℚ) < ∑ j < 1, x2 j * (0 : ℚ)
+  constructor
+  · unfold splp_feasible
+    intro i hi
+    interval_cases i
+    unfold splp_axv
+    auto
+  constructor
+  · intro i hi
+    interval_cases i
+    unfold splp_axv
+    auto
+  · intro h
+    obtain ⟨x2, _, hgt⟩ := h
+    have hz : (∑ j < 1, x2 j * (0 : ℚ)) = 0 := by auto
+    linarith
+
+-- SATORI-FIX-6(i): dropping ht : 0 <= t in splp_ray_feasible falsifies feasibility (t = -1, x = 0, r = -1 -> shift = 1 > 0)
++ splp_ray_nc_neg_t :
+    splp_feasible 1 1 (fun _ _ => 1) (fun _ => 0) (fun _ => 0) ∧
+    (∀ i < 1, splp_axv (fun _ _ => 1) (fun _ => -1) 1 i ≤ 0) ∧
+    ¬ splp_feasible 1 1 (fun _ _ => 1) (fun _ => 0) (splp_shift_vec (fun _ => 0) (fun _ => -1) (-1))
+  constructor
+  · unfold splp_feasible; intro i hi; interval_cases i; unfold splp_axv; auto
+  constructor
+  · intro i hi; interval_cases i; unfold splp_axv; auto
+  · intro h
+    have h0 := h 0 (by decide)
+    unfold splp_axv at h0
+    unfold splp_shift_vec at h0
+    have hev : (∑ j < 1, (1 : ℚ) * (0 + -1 * -1)) = 1 := by decide
+    linarith
+
+-> splp_prodf (v w : ℕ → ℚ) (i : ℕ) : ℚ := v i * w i
+
++ splp_side_exclusive (N k : ℕ) (v w : ℕ → ℚ) (hk : k < N) (h0 : (∑ i < N, splp_prodf v w i) = 0)
+    (hv : ∀ i < N, 0 ≤ v i) (hw : ∀ i < N, 0 ≤ w i) (pv : 0 < v k) (pw : 0 < w k) : False
+  have nn : ∀ i < N, 0 ≤ splp_prodf v w i
+    intro i hi
+    unfold splp_prodf
+    nlinarith [hv i hi, hw i hi]
+  have t := single_le_sum.rat (splp_prodf v w) N k nn hk
+  have p : 0 < splp_prodf v w k
+    unfold splp_prodf
+    nlinarith
+  linarith
+
+-- SATORI-FIX-13: drop-one-hypothesis satisfiable witness for splp_side_exclusive (drop pw -> v=(1,0), w=(0,1) satisfies all others!)
++ splp_side_exclusive_nonvac :
+    (0 : ℕ) < 2 ∧
+    (∑ i < 2, splp_prodf (fun j => if j = 0 then 1 else 0) (fun j => if j = 0 then 0 else 1) i) = 0 ∧
+    (∀ i < 2, (0 : ℚ) ≤ (if i = 0 then 1 else 0)) ∧
+    (∀ i < 2, (0 : ℚ) ≤ (if i = 0 then 0 else 1)) ∧
+    (0 : ℚ) < (if (0 : ℕ) = 0 then 1 else 0) := by decide
+
+-- ============================================================================
+-- §2. Sharp General-Dimension Midpoint Lemma (Theorem 3 / Lemma 3.1 + Fable N16)
+-- ============================================================================
+
+-- Fable N16: division-free product lower bound on [-2e, 2U]
++ splp_prod_lb_gen (P Q U e : ℚ) (hU : 0 ≤ U) (he : 0 ≤ e)
+    (hP1 : -(2 * e) ≤ P) (hP2 : P ≤ 2 * U) (hQ1 : -(2 * e) ≤ Q) (hQ2 : Q ≤ 2 * U) :
+    -(4 * U * e) ≤ P * Q
+  by_cases hsum : U + e = 0
+  · have hU0 : U = 0 := by linarith
+    have he0 : e = 0 := by linarith
+    have hP0 : P = 0 := by linarith
+    rw [hP0, hU0, he0]
+    linarith
+  · have hpos : 0 < U + e := by linarith
+    have h1 : 0 ≤ U * ((P + 2 * e) * (Q + 2 * e)) := by nlinarith
+    have h2 : 0 ≤ e * ((2 * U - P) * (2 * U - Q)) := by nlinarith
+    have hid : U * ((P + 2 * e) * (Q + 2 * e)) + e * ((2 * U - P) * (2 * U - Q)) =
+        (U + e) * (P * Q + 4 * U * e) := by ring
+    have hprod : 0 ≤ (U + e) * (P * Q + 4 * U * e) := by linarith
+    nlinarith
+
+-> splp_mprod4 (p q p2 q2 : ℕ → ℚ) (i : ℕ) : ℚ := (p i + p2 i) * (q i + q2 i)
+-> splp_mshift (p q p2 q2 : ℕ → ℚ) (U e : ℚ) (i : ℕ) : ℚ := splp_mprod4 p q p2 q2 i + 4 * U * e
+
+-- Sharp general-dimension midpoint lemma: 4*hp + 4*(N-1)*U*e < (tp - e)*(tm - e)
+-- Written subtraction-free as 4*hp + 4*N*U*e < (tp - e)*(tm - e) + 4*U*e
++ splp_paired_midpoint_exclusive (N k : ℕ) (U e hp tp tm : ℚ) (p q p2 q2 : ℕ → ℚ)
+    (hk : k < N) (hU : 0 ≤ U) (he : 0 ≤ e) (htp : e ≤ tp) (htm : e ≤ tm)
+    (bp : ∀ i < N, -e ≤ p i ∧ p i ≤ U) (bq : ∀ i < N, -e ≤ q i ∧ q i ≤ U)
+    (bp2 : ∀ i < N, -e ≤ p2 i ∧ p2 i ≤ U) (bq2 : ∀ i < N, -e ≤ q2 i ∧ q2 i ≤ U)
+    (hQ : (∑ i < N, splp_mprod4 p q p2 q2 i) ≤ 4 * hp)
+    (gap : 4 * hp + 4 * (N : ℚ) * U * e < (tp - e) * (tm - e) + 4 * U * e)
+    (h1 : tp ≤ p k) (h2 : tm ≤ q2 k) : False
+  have nn : ∀ i < N, 0 ≤ splp_mshift p q p2 q2 U e i
+    intro i hi
+    unfold splp_mshift
+    unfold splp_mprod4
+    have a := bp i hi
+    have b := bq i hi
+    have c := bp2 i hi
+    have d := bq2 i hi
+    have lb := splp_prod_lb_gen (p i + p2 i) (q i + q2 i) U e hU he
+      (by linarith) (by linarith) (by linarith) (by linarith)
+    linarith
+  have s1 := single_le_sum.rat (splp_mshift p q p2 q2 U e) N k nn hk
+  have s2 : (∑ i < N, splp_mshift p q p2 q2 U e i) =
+      (∑ i < N, splp_mprod4 p q p2 q2 i) + (N : ℚ) * (4 * U * e)
+    unfold splp_mshift
+    auto
+  have hpk : tp - e ≤ p k + p2 k
+    have c := bp2 k hk
+    linarith
+  have hqk : tm - e ≤ q k + q2 k
+    have b := bq k hk
+    linarith
+  have hkk : (tp - e) * (tm - e) ≤ splp_mprod4 p q p2 q2 k
+    unfold splp_mprod4
+    nlinarith
+  have s3 : splp_mshift p q p2 q2 U e k = splp_mprod4 p q p2 q2 k + 4 * U * e := by auto
+  linarith
+
+-- Non-vacuity LP witness: U=2, tp=tm=1/4, e=1/20, N=1, hp=0 satisfies gap (0 < (1/5)^2 = 1/25)
++ splp_midpoint_lp_nonvac :
+    (0 : ℚ) ≤ 2 ∧ (0 : ℚ) ≤ 1/20 ∧ (1/20 : ℚ) ≤ 1/4 ∧
+    4 * (0 : ℚ) + 4 * (1 : ℚ) * 2 * (1/20) < (1/4 - 1/20) * (1/4 - 1/20) + 4 * 2 * (1/20) := by
+  decide
+
+-- SATORI-FIX-6(ii) & 13: N = 2 multi-coordinate non-vacuity witness exercising (N-1)*U*e > 0 (drop h2 -> all other premises hold!)
++ splp_midpoint_N2_nonvac :
+    (0 : ℕ) < 2 ∧ (0 : ℚ) ≤ 1 ∧ (0 : ℚ) ≤ 1/100 ∧ (1/100 : ℚ) ≤ 1/2 ∧
+    (∀ i < 2, -(1/100 : ℚ) ≤ (if i = 0 then 1/2 else 0) ∧ (if i = 0 then 1/2 else 0) ≤ 1) ∧
+    (∑ i < 2, splp_mprod4 (fun j => if j = 0 then 1/2 else 0) (fun _ => 0) (fun _ => 0) (fun _ => 0) i) ≤ 4 * (0 : ℚ) ∧
+    4 * (0 : ℚ) + 4 * (2 : ℚ) * 1 * (1/100) < (1/2 - 1/100) * (1/2 - 1/100) + 4 * 1 * (1/100) ∧
+    (1/2 : ℚ) ≤ (if (0 : ℕ) = 0 then 1/2 else 0) := by
+  decide
+
+-- Sharp equality-case negative control: at N=1, U=2, e=0, tp=tm=1/4, hp=1/64, gap is equality and feasible!
++ splp_midpoint_sharp_nc :
+    4 * (1/64 : ℚ) + 4 * (1 : ℚ) * 2 * 0 = (1/4 - 0) * (1/4 - 0) + 4 * 2 * 0 ∧
+    splp_mprod4 (fun _ => 1/4) (fun _ => 0) (fun _ => 0) (fun _ => 1/4) 0 = 4 * (1/64 : ℚ) := by
+  decide
+
+-- ============================================================================
+-- §3. Market Potential, Growth, Zero-Float Round Count, Median, & Child Amp
+-- ============================================================================
+
+-> splp_wstep (w g : ℕ → ℚ) (a b : ℚ) (e : ℕ) : ℚ := w e * (1 + (a / b) * g e)
+
++ splp_market_step (M : ℕ) (w g : ℕ → ℚ) (a b : ℚ)
+    (ha : 0 ≤ a) (hb : 0 < b) (hgain : (∑ e < M, w e * g e) ≤ 0) :
+    (∑ e < M, splp_wstep w g a b e) ≤ ∑ e < M, w e
+  have hexp : (∑ e < M, splp_wstep w g a b e) = (∑ e < M, w e) + (a / b) * (∑ e < M, w e * g e)
+    unfold splp_wstep
+    auto
+  have hr : 0 ≤ a / b := div_nonneg.rat a b ha (by linarith)
+  have hprod : (a / b) * (∑ e < M, w e * g e) ≤ 0 := by nlinarith
+  linarith
+
++ splp_wealth_nonneg (w g a b : ℚ) (hw : 0 ≤ w) (hg : -1 ≤ g) (ha : 0 ≤ a) (hab : a ≤ b) (hb : 0 < b) :
+    0 ≤ w * (1 + (a / b) * g)
+  have h1 : a / b ≤ 1
+    have hle : a / b ≤ b / b := div_le_div_of_nonneg_right.rat a b b hab (by linarith)
+    have hbb : b / b = 1 := div_self.rat b (by linarith)
+    linarith
+  have h0 : 0 ≤ a / b := div_nonneg.rat a b ha (by linarith)
+  have hfac : 0 ≤ 1 + (a / b) * g := by nlinarith
+  nlinarith
+
+-- Zero-float round count (Fable N12): if u <= u_max and T = 2*u_max + 1, then met = T - u > u
++ splp_zero_float_majority (u umax : ℕ) (hu : u ≤ umax) :
+    u < (2 * umax + 1) - u
+  omega
+
+-- Consistent-expert growth step & SATORI-FIX-5 multi-round inductive growth!
++ splp_growth_step (w a b : ℚ) (hb : b ≠ 0) :
+    b * (w * (1 + a / b)) = (b + a) * w
+  have hinv := mul_inv_cancel.rat b hb
+  rw [div_def.rat]
+  have hre : b * (w * (1 + a * (1 / b))) = b * w + a * w * (b * (1 / b)) := by ring
+  rw [hre, hinv]
+  ring
+
++ splp_growth_multi (w : ℕ → ℚ) (a b : ℚ) (hb : 0 < b) (hba : 0 ≤ b + a) (u : ℕ)
+    (hstep : ∀ t < u, w (t + 1) ≥ w t * (1 + a / b)) :
+    b ^ u * w u ≥ (b + a) ^ u * w 0
+  induction u with k ih
+  · rw [pow_zero.rat, pow_zero.rat]
+    linarith
+  · rw [succ_eq_add_one.nat]
+    have hprev : b ^ k * w k ≥ (b + a) ^ k * w 0
+      apply ih
+      intro t ht
+      exact hstep t (by omega)
+    have hs := hstep k (by omega)
+    have hmul : b * w (k + 1) ≥ (b + a) * w k
+      have heq := splp_growth_step (w k) a b (by linarith)
+      nlinarith
+    have hbp : (0 : ℚ) ≤ b ^ k := pow_nonneg.rat b k (by linarith)
+    have hpb : b ^ (k + 1) = b ^ k * b := pow_succ.rat b k
+    have hpba : (b + a) ^ (k + 1) = (b + a) ^ k * (b + a) := pow_succ.rat (b + a) k
+    rw [hpb, hpba]
+    have h1 : b ^ k * (b * w (k + 1)) ≥ b ^ k * ((b + a) * w k) := by nlinarith
+    have h2 : (b + a) * (b ^ k * w k) ≥ (b + a) * ((b + a) ^ k * w 0) := by nlinarith
+    linarith
+
+-- Fable N13: two-set pigeonhole median on 0 .. 2*l (direct recursive count, zero sorting!)
+-> splp_count (P : ℕ → Prop) : ℕ → ℕ
+  | 0 => 0
+  | n + 1 => splp_count P n + if P n then 1 else 0
+
++ splp_pigeonhole_count (n : ℕ) (P Q : ℕ → Prop)
+    (h : n < splp_count P n + splp_count Q n) :
+    ∃ i < n, P i ∧ Q i
+  induction n with h0 m ih hm
+  · have hz1 : splp_count P 0 = 0 := rfl
+    have hz2 : splp_count Q 0 = 0 := rfl
+    rw [hz1, hz2] at h0
+    exfalso
+    omega
+  · have hp_step : splp_count P (m + 1) = splp_count P m + if P m then 1 else 0 := rfl
+    have hq_step : splp_count Q (m + 1) = splp_count Q m + if Q m then 1 else 0 := rfl
+    rw [succ_eq_add_one.nat] at hm
+    rw [hp_step, hq_step] at hm
+    by_cases hp : P m
+    · by_cases hq : Q m
+      · use m
+        rw [succ_eq_add_one.nat]
+        exact ⟨by omega, hp, hq⟩
+      · have h1 : (if P m then 1 else 0) = 1 := by simp [hp]
+        have h2 : (if Q m then 1 else 0) = 0 := by simp [hq]
+        rw [h1, h2] at hm
+        obtain ⟨i, hi, hpi, hqi⟩ := ih (by omega)
+        use i
+        rw [succ_eq_add_one.nat]
+        exact ⟨by omega, hpi, hqi⟩
+    · have h1 : (if P m then 1 else 0) = 0 := by simp [hp]
+      have h2 : (if Q m then 1 else 0) ≤ 1
+        by_cases hq : Q m
+        · simp [hq]
+        · simp [hq]
+      rw [h1] at hm
+      obtain ⟨i, hi, hpi, hqi⟩ := ih (by omega)
+      use i
+      rw [succ_eq_add_one.nat]
+      exact ⟨by omega, hpi, hqi⟩
+
++ splp_median_of_majority (l : ℕ) (y : ℕ → ℚ) (med a : ℚ)
+    (hlow : l + 1 ≤ splp_count (fun i => y i ≤ med) (2 * l + 1))
+    (hmaj : l + 1 ≤ splp_count (fun i => a ≤ y i) (2 * l + 1)) :
+    a ≤ med
+  have hsum : 2 * l + 1 < splp_count (fun i => y i ≤ med) (2 * l + 1) +
+      splp_count (fun i => a ≤ y i) (2 * l + 1) := by omega
+  obtain ⟨i, _, h1, h2⟩ := splp_pigeonhole_count (2 * l + 1) (fun i => y i ≤ med) (fun i => a ≤ y i) hsum
+  linarith
+
+-- SATORI-FIX-5: mirrored upper-bound median lemma (med <= a)
++ splp_median_of_majority_upper (l : ℕ) (y : ℕ → ℚ) (med a : ℚ)
+    (hhi : l + 1 ≤ splp_count (fun i => med ≤ y i) (2 * l + 1))
+    (hmaj : l + 1 ≤ splp_count (fun i => y i ≤ a) (2 * l + 1)) :
+    med ≤ a
+  have hsum : 2 * l + 1 < splp_count (fun i => med ≤ y i) (2 * l + 1) +
+      splp_count (fun i => y i ≤ a) (2 * l + 1) := by omega
+  obtain ⟨i, _, h1, h2⟩ := splp_pigeonhole_count (2 * l + 1) (fun i => med ≤ y i) (fun i => y i ≤ a) hsum
+  linarith
+
+-- SATORI-FIX-8: Fable 2A1 method floor r > 4 * C (sharpening r > 2 * C via v >= eps and strict sigma < eps/2)
++ splp_market_r_gt_4C (σ r C ε v : ℚ) (hσ : 0 < σ) (hC : 0 < C) (hε : 0 < ε)
+    (hv : ε ≤ v) (hσ2 : σ < ε / 2) (hC1 : C * (ε + v) ≤ σ * r) :
+    4 * C < r
+  have h1 : 2 * C * ε ≤ σ * r := by nlinarith
+  have hr_pos : 0 < r := by nlinarith
+  have h2 : σ * r < (ε / 2) * r := by nlinarith
+  have h3 : 4 * C * ε < ε * r := by linarith
+  nlinarith
+
+-- Recursive child amplification (strict and equality branches)
++ splp_child_amp_strict (a h y x t : ℚ) (hhy : t < a - h * y) (hhx : a - h * x ≤ t) :
+    h * y < h * x
+  linarith
+
++ splp_child_amp_eq (a h y x t : ℚ) (hhy : t ≤ a - h * y) (hhx : a - h * x ≤ t) :
+    h * y ≤ h * x
+  linarith
+
+-- Exact integer margin certificates for two-slot & seven-slot Theorem 2'
++ splp_two_slot_core_arith :
+    (1 : ℕ) * 256 < 2 * 135 ∧ 2 * 11 * 11 < 16 * 16 ∧ 16 < 18 := by decide
+
++ splp_seven_slot_core_arith :
+    (2 : ℕ) * 113 ^ 7 < 128 ^ 7 ∧ 7 * 15 > 49 * 2 := by decide
+
+-- ============================================================================
+-- §4. Compression: Superincreasing, Radix Separation, & Theorem B Lindström Step
+-- ============================================================================
+
+-- Fable N14 repair: a_0 > 0 and non-strict doubling a_{j+1} >= 2 a_j suffices!
++ splp_superincreasing_sum_lt (a : ℕ → ℕ) (h0 : 0 < a 0) (h2 : ∀ j, 2 * a j ≤ a (j + 1)) (n : ℕ) :
+    (∑ i < n, a i) < a n
+  induction n with k ih
+  · have hz : (∑ i < 0, a i) = 0 := by auto
+    omega
+  · have hstep : (∑ i < k + 1, a i) = (∑ i < k, a i) + a k := by auto
+    have h2k := h2 k
+    omega
+
++ splp_subset_sum_lt (a : ℕ → ℕ) (c : ℕ → ℕ) (hc : ∀ i, c i ≤ 1)
+    (h0 : 0 < a 0) (h2 : ∀ j, 2 * a j ≤ a (j + 1)) (n : ℕ) :
+    (∑ i < n, c i * a i) < a n
+  have hle : (∑ i < n, c i * a i) ≤ ∑ i < n, a i
+    have hpt : ∀ i < n, c i * a i ≤ a i
+      intro i _
+      have hi := hc i
+      nlinarith
+    auto
+  have hlt := splp_superincreasing_sum_lt a h0 h2 n
+  omega
+
+-- SATORI-FIX-5: superincreasing subset-sum uniqueness (by induction on n!)
++ splp_superincreasing_unique (a : ℕ → ℕ) (h0 : 0 < a 0) (h2 : ∀ j, 2 * a j ≤ a (j + 1)) (n : ℕ) :
+    ∀ c1 c2 : ℕ → ℕ, (∀ i < n, c1 i ≤ 1) → (∀ i < n, c2 i ≤ 1) →
+      (∑ i < n, c1 i * a i) = (∑ i < n, c2 i * a i) → (∀ i < n, c1 i = c2 i)
+  induction n with c10 c20 _ _ _ i0 hi0 m ih c1 c2 hc1 hc2 heq i hi
+  · exfalso
+    omega
+  · rw [succ_eq_add_one.nat] at hc1 hc2 heq hi
+    have hs1 : (∑ j < m + 1, c1 j * a j) = (∑ j < m, c1 j * a j) + c1 m * a m := by auto
+    have hs2 : (∑ j < m + 1, c2 j * a j) = (∑ j < m, c2 j * a j) + c2 m * a m := by auto
+    have hlt1 : (∑ j < m, c1 j * a j) < a m
+      have hc1' : ∀ j, (if j < m then c1 j else 0) ≤ 1
+        intro j
+        by_cases hj : j < m
+        · simp [hj]; exact hc1 j (by omega)
+        · simp [hj]
+      have h1 := splp_subset_sum_lt a (fun j => if j < m then c1 j else 0) hc1' h0 h2 m
+      have hcongr : (∑ j < m, (if j < m then c1 j else 0) * a j) = ∑ j < m, c1 j * a j := by auto
+      omega
+    have hlt2 : (∑ j < m, c2 j * a j) < a m
+      have hc2' : ∀ j, (if j < m then c2 j else 0) ≤ 1
+        intro j
+        by_cases hj : j < m
+        · simp [hj]; exact hc2 j (by omega)
+        · simp [hj]
+      have h2' := splp_subset_sum_lt a (fun j => if j < m then c2 j else 0) hc2' h0 h2 m
+      have hcongr : (∑ j < m, (if j < m then c2 j else 0) * a j) = ∑ j < m, c2 j * a j := by auto
+      omega
+    have hcm1 := hc1 m (by omega)
+    have hcm2 := hc2 m (by omega)
+    have htop : c1 m = c2 m
+      by_cases h10 : c1 m = 0
+      · by_cases h20 : c2 m = 0
+        · omega
+        · have h21 : c2 m = 1 := by omega
+          rw [h10] at hs1
+          rw [h21] at hs2
+          omega
+      · have h11 : c1 m = 1 := by omega
+        by_cases h20 : c2 m = 0
+        · rw [h11] at hs1
+          rw [h20] at hs2
+          omega
+        · omega
+    have htail : (∑ j < m, c1 j * a j) = ∑ j < m, c2 j * a j
+      rw [htop] at hs1
+      omega
+    by_cases him : i = m
+    · rw [him]; exact htop
+    · exact ih c1 c2 (fun j hj => hc1 j (by omega)) (fun j hj => hc2 j (by omega)) htail i (by omega)
+
+-- Fable N14 repair: B >= 2 and sharp digit bound |c_i| <= B - 1
++ splp_radix_bound (B : ℕ) (hB : 2 ≤ B) (c : ℕ → ℤ) (hc : ∀ i, -(B : ℤ) + 1 ≤ c i ∧ c i ≤ (B : ℤ) - 1) (n : ℕ) :
+    -((B : ℤ) ^ n - 1) ≤ (∑ i < n, c i * (B : ℤ) ^ i) ∧ (∑ i < n, c i * (B : ℤ) ^ i) ≤ (B : ℤ) ^ n - 1
+  induction n with k ih
+  · have hz : (∑ i < 0, c i * (B : ℤ) ^ i) = 0 := by auto
+    have hp0 : (B : ℤ) ^ 0 = 1 := pow_zero.int (B : ℤ)
+    omega
+  · have hstep : (∑ i < k + 1, c i * (B : ℤ) ^ i) = (∑ i < k, c i * (B : ℤ) ^ i) + c k * (B : ℤ) ^ k := by auto
+    have hp : (B : ℤ) ^ (k + 1) = (B : ℤ) ^ k * (B : ℤ) := pow_succ.int (B : ℤ) k
+    have hbp : (0 : ℤ) ≤ (B : ℤ) ^ k
+      have hbn : (0 : ℤ) ≤ (B : ℤ) := by omega
+      exact pow_nonneg.int (B : ℤ) k hbn
+    have hck := hc k
+    constructor
+    · nlinarith [ih.1]
+    · nlinarith [ih.2]
+
++ splp_leading_digit_pos (B : ℕ) (hB : 2 ≤ B) (c : ℕ → ℤ) (k : ℕ)
+    (hc : ∀ i, -(B : ℤ) + 1 ≤ c i ∧ c i ≤ (B : ℤ) - 1) (hlead : 1 ≤ c k) :
+    0 < (∑ i < k + 1, c i * (B : ℤ) ^ i)
+  have hstep : (∑ i < k + 1, c i * (B : ℤ) ^ i) = (∑ i < k, c i * (B : ℤ) ^ i) + c k * (B : ℤ) ^ k := by auto
+  have hrb := (splp_radix_bound B hB c hc k).1
+  have hbp : (0 : ℤ) < (B : ℤ) ^ k
+    have hbn : (0 : ℤ) < (B : ℤ) := by omega
+    exact pow_pos.int (B : ℤ) k hbn
+  nlinarith
+
+-- Fable 2A2 Theorem B Lemma B1: self-contained Lindström/Cantor-Mills ternary dissociating step!
+-- If M : m x k is dissociating over {-1,0,1}^k, then M' = [[M, M, I_m], [M, J-M, 0], [0, 1^T, 0]]
+-- is dissociating over {-1,0,1}^(2k+m)!
+-> splp_ternary (v : ℕ → ℤ) (k : ℕ) : Prop := ∀ j < k, v j = -1 ∨ v j = 0 ∨ v j = 1
+-> splp_matvec_int (M : ℕ → ℕ → ℤ) (v : ℕ → ℤ) (k i : ℕ) : ℤ := ∑ j < k, M i j * v j
+-> splp_dissoc (M : ℕ → ℕ → ℤ) (m k : ℕ) : Prop :=
+    ∀ v : ℕ → ℤ, splp_ternary v k → (∀ i < m, splp_matvec_int M v k i = 0) → (∀ j < k, v j = 0)
+
++ splp_lindstrom_step_sound (M : ℕ → ℕ → ℤ) (m k : ℕ) (hM : splp_dissoc M m k)
+    (e1 e2 d : ℕ → ℤ)
+    (he1 : splp_ternary e1 k) (he2 : splp_ternary e2 k) (hd : splp_ternary d m)
+    (hrow3 : (∑ j < k, e2 j) = 0)
+    (hblk1 : ∀ i < m, splp_matvec_int M e1 k i + splp_matvec_int M e2 k i + d i = 0)
+    (hblk2 : ∀ i < m, splp_matvec_int M e1 k i + (∑ j < k, (1 - M i j) * e2 j) = 0) :
+    (∀ j < k, e1 j = 0) ∧ (∀ j < k, e2 j = 0) ∧ (∀ i < m, d i = 0)
+  have heq : ∀ i < m, splp_matvec_int M e1 k i = splp_matvec_int M e2 k i
+    intro i hi
+    have h2 := hblk2 i hi
+    have hexp : (∑ j < k, (1 - M i j) * e2 j) = (∑ j < k, e2 j) - splp_matvec_int M e2 k i
+      unfold splp_matvec_int
+      auto
+    linarith
+  have hd0 : ∀ i < m, d i = 0
+    intro i hi
+    have h1 := hblk1 i hi
+    have hq := heq i hi
+    have hdi := hd i hi
+    by_cases hneg : d i = -1
+    · omega
+    · by_cases hz : d i = 0
+      · exact hz
+      · by_cases hpos : d i = 1
+        · omega
+        · omega
+  have hm1 : ∀ i < m, splp_matvec_int M e1 k i = 0
+    intro i hi
+    have h1 := hblk1 i hi
+    have hq := heq i hi
+    have hdz := hd0 i hi
+    omega
+  have hm2 : ∀ i < m, splp_matvec_int M e2 k i = 0
+    intro i hi
+    have hq := heq i hi
+    have hz1 := hm1 i hi
+    omega
+  exact ⟨hM e1 he1 hm1, hM e2 he2 hm2, hd0⟩
+
+-- SATORI-FIX-5: base case M_0 = [1] (1x1) & packed Lindstrom matrix M' : (2m+1) x (2k+m)!
++ splp_lindstrom_base : splp_dissoc (fun _ _ => 1) 1 1
+  unfold splp_dissoc
+  intro v _ hmv j hj
+  have h0 := hmv 0 (by decide)
+  unfold splp_matvec_int at h0
+  interval_cases j
+  have hs1 : (∑ t < 1, (1 : ℤ) * v t) = (∑ t < 0, (1 : ℤ) * v t) + 1 * v 0 := rfl
+  have hs0 : (∑ t < 0, (1 : ℤ) * v t) = 0 := rfl
+  rw [hs1, hs0] at h0
+  omega
+
+-> splp_lindstrom_mat (M : ℕ → ℕ → ℤ) (m k i j : ℕ) : ℤ :=
+  if i < m then
+    if j < k then M i j else if j < 2 * k then M i (j - k) else if j - 2 * k = i then 1 else 0
+  else if i < 2 * m then
+    if j < k then M (i - m) j else if j < 2 * k then 1 - M (i - m) (j - k) else 0
+  else
+    if j < k then 0 else if j < 2 * k then 1 else 0
+
+-- SATORI-FIX-8: Signed-graph handcuff L1 bound n1 + 2 * n0 <= 2 * N
++ splp_handcuff_l1_bound (n1 n0 V N : ℕ) (h1 : 2 ≤ n1) (he : n1 + n0 = V + 1) (hV : V ≤ N) :
+    n1 + 2 * n0 ≤ 2 * N
+  omega
+
+-- ============================================================================
+-- §5. Circuit Recovery, Monotone LCP/QP, Contractions (Thm C1), & Games (Thm G3)
+-- ============================================================================
+
+-- SATORI-FIX-1: genuine zero-set feasibility predicate, monotonicity, & binary-split witness!
+-> splp_zero_feas (V : (ℕ → ℚ) → Prop) (Z : ℕ → Prop) : Prop :=
+  ∃ v : ℕ → ℚ, V v ∧ (∀ j, Z j → v j = 0)
+
++ splp_zero_feas_mono (V : (ℕ → ℚ) → Prop) (Z1 Z2 : ℕ → Prop)
+    (hsub : ∀ j, Z1 j → Z2 j) (hf : splp_zero_feas V Z2) : splp_zero_feas V Z1
+  unfold splp_zero_feas at hf
+  unfold splp_zero_feas
+  obtain ⟨v, hv, hz⟩ := hf
+  exact ⟨v, hv, fun j hj => hz j (hsub j hj)⟩
+
++ splp_rejected_union_child (V : (ℕ → ℚ) → Prop) (Z S1 S2 : ℕ → Prop)
+    (hrej : ¬ splp_zero_feas V (fun j => Z j ∨ S1 j ∨ S2 j)) :
+    ¬ splp_zero_feas V (fun j => Z j ∨ S1 j) ∨ ¬ splp_zero_feas V (fun j => (Z j ∨ S1 j) ∨ S2 j)
+  right
+  intro hf
+  apply hrej
+  apply splp_zero_feas_mono V (fun j => Z j ∨ S1 j ∨ S2 j) (fun j => (Z j ∨ S1 j) ∨ S2 j)
+  · intro j hj
+    cases hj
+    · left; left; exact h
+    · cases h
+      · left; right; exact h
+      · right; exact h
+  · exact hf
+
+-- Binary decision-tree lower bound + SATORI-FIX-6(iv) inductive leaf-count bound
++ splp_decision_tree_lb (d N : ℕ) (h : 2 ^ N ≤ 2 ^ d) : N ≤ d
+  by_cases hlt : N ≤ d
+  · exact hlt
+  · have h1 : d + 1 ≤ N := by omega
+    have h2 : 2 ^ (d + 1) ≤ 2 ^ N := pow_le_pow_right.nat 2 (d + 1) N (by omega) h1
+    have h3 : 2 ^ (d + 1) = 2 ^ d * 2 := pow_succ.nat 2 d
+    have h4 : 0 < 2 ^ d := pow_pos.nat 2 d (by omega)
+    omega
+
++ splp_btree_leaves_le_pow (L : ℕ → ℕ) (h0 : L 0 ≤ 1) (hstep : ∀ d, L (d + 1) ≤ L d + L d) (d : ℕ) :
+    L d ≤ 2 ^ d
+  induction d with k ih
+  · rw [pow_zero.nat]; omega
+  · rw [succ_eq_add_one.nat, pow_succ.nat]
+    have hs := hstep k
+    omega
+
+-- Monotone LCP nonnegative gap + SATORI-FIX-11 KKT expansion identity
++ splp_lcp_gap_zero (a b c : ℚ) (ha : 0 ≤ a) (hb : 0 ≤ b) (hc : 0 ≤ c) (hsum : a + b + c = 0) :
+    a = 0 ∧ b = 0 ∧ c = 0
+  constructor
+  · linarith
+  constructor <;> linarith
+
++ splp_lcp_kkt_identity (n : ℕ) (M : ℕ → ℕ → ℚ) (z w u v q : ℕ → ℚ)
+    (hw : ∀ i < n, w i = splp_axv M z n i + q i)
+    (hv : ∀ i < n, v i = splp_axv M u n i + q i)
+    (hzw : (∑ i < n, z i * w i) = 0) (huv : (∑ i < n, u i * v i) = 0) :
+    (∑ i < n, z i * v i) + (∑ i < n, u i * w i) +
+      (∑ i < n, (z i - u i) * (splp_axv M z n i - splp_axv M u n i)) = 0
+  have e1 : (∑ i < n, (z i - u i) * (splp_axv M z n i - splp_axv M u n i)) =
+      (∑ i < n, (z i - u i) * (w i - v i))
+    have hpt : ∀ i < n, (z i - u i) * (splp_axv M z n i - splp_axv M u n i) = (z i - u i) * (w i - v i)
+      intro i hi
+      have hwi := hw i hi
+      have hvi := hv i hi
+      rw [hwi, hvi]
+      ring
+    auto
+  rw [e1]
+  have e2 : (∑ i < n, (z i - u i) * (w i - v i)) =
+      (∑ i < n, z i * w i) - (∑ i < n, z i * v i) - (∑ i < n, u i * w i) + (∑ i < n, u i * v i) := by auto
+  linarith
+
+-- SATORI-FIX-2: Genuine Fable 2A3 N9 matrix QP certificate decoding (feeds Farkas or ray_unbounded directly!)
++ splp_sum_nonpos (m : ℕ) (f : ℕ → ℚ) (hf : ∀ i < m, f i ≤ 0) : (∑ i < m, f i) ≤ 0
+  induction m with k ih
+  · have hz : (∑ i < 0, f i) = 0 := rfl
+    linarith
+  · rw [succ_eq_add_one.nat] at hf ⊢
+    have hstep : (∑ i < k + 1, f i) = (∑ i < k, f i) + f k := rfl
+    have hprev := ih (fun i hi => hf i (by omega))
+    have hlast := hf k (by omega)
+    linarith
+
++ splp_qp_cert_decode_psd (m n : ℕ) (A : ℕ → ℕ → ℚ) (b c d u2 Gd : ℕ → ℚ)
+    (hu2 : ∀ i < m, 0 ≤ u2 i) (hAd : ∀ i < m, splp_axv A d n i ≤ 0)
+    (hGd_eq : ∀ j < n, Gd j = splp_aty A u2 m j)
+    (hpsd : 0 ≤ ∑ j < n, d j * Gd j) :
+    (∑ j < n, d j * Gd j) = 0
+  have e1 : (∑ j < n, d j * Gd j) = ∑ j < n, d j * splp_aty A u2 m j := by auto
+  have e2 := splp_swap_sums A d u2 m n
+  have e3 : (∑ i < m, u2 i * splp_axv A d n i) ≤ 0
+    apply splp_sum_nonpos m (fun i => u2 i * splp_axv A d n i)
+    intro i hi
+    have h1 := hu2 i hi
+    have h2 := hAd i hi
+    nlinarith
+  linarith
+
++ splp_qp_cert_decode (m n : ℕ) (A : ℕ → ℕ → ℚ) (b c d u2 Gd : ℕ → ℚ)
+    (hGd_eq : ∀ j < n, Gd j = splp_aty A u2 m j)
+    (hGd0 : ∀ j < n, Gd j = 0)
+    (hneg : (∑ j < n, d j * c j) + (∑ i < m, u2 i * b i) < 0) :
+    (∀ j < n, splp_aty A u2 m j = splp_zero_fn j) ∧
+    ((∑ i < m, u2 i * b i) < 0 ∨ (∑ j < n, d j * c j) < 0)
+  constructor
+  · intro j hj
+    unfold splp_zero_fn
+    have h1 := hGd_eq j hj
+    have h2 := hGd0 j hj
+    linarith
+  · by_cases h : (∑ i < m, u2 i * b i) < 0
+    · left; exact h
+    · right; linarith
+
+-- Fable 2A3 Theorem C1: Variant H (b+k+1 bits, half-integral prices) & SATORI-FIX-3 Variant R (zero half-integrality!)
++ splp_contraction_label_margin (γ ε δ u D mv err : ℚ)
+    (hγ0 : 0 ≤ γ) (hγ1 : γ ≤ 1) (hδ : 0 < δ)
+    (hu : ε - δ ≤ u) (hD : D ≤ u + δ) (hs : γ * ε = 4 * δ)
+    (hm : u - (1 - γ) * D ≤ mv) (herr : err ≤ 2 * δ) :
+    0 < mv - err
+  have h1 : 0 ≤ (1 - γ) * (u + δ - D) := by nlinarith
+  have h2 : 0 ≤ γ * (u - (ε - δ)) := by nlinarith
+  have h3 : 3 * δ ≤ mv := by nlinarith
+  linarith
+
++ splp_contraction_label_margin_robust (γ ε δ u D mv err : ℚ)
+    (hγ0 : 0 ≤ γ) (hγ1 : γ ≤ 1) (hδ : 0 < δ)
+    (hu : ε - 2 * δ ≤ u) (hD : D ≤ u + 3 * δ / 2) (hs : γ * ε = 8 * δ)
+    (hm : u - (1 - γ) * D ≤ mv) (herr : err ≤ 9 * δ / 2) :
+    0 < mv - err
+  have h1 : 0 ≤ (1 - γ) * (u + 3 * δ / 2 - D) := by nlinarith
+  have h2 : 0 ≤ γ * (u - (ε - 2 * δ)) := by nlinarith
+  have h3 : 6 * δ ≤ mv := by nlinarith
+  linarith
+
+-- Fable 2A3 N15 repaired negative control: dropping hD falsifies mv - err > 0
++ splp_contraction_nc_drop_hD :
+    (0 : ℚ) ≤ 1/2 ∧ (1/2 : ℚ) ≤ 1 ∧ (0 : ℚ) < 1/8 ∧
+    (1 : ℚ) - 1/8 ≤ 1 ∧ (1/2 : ℚ) * 1 = 4 * (1/8) ∧
+    (1 : ℚ) - (1 - 1/2) * 10 ≤ -4 ∧ (1/4 : ℚ) ≤ 2 * (1/8) ∧ ¬ (0 < (-4 : ℚ) - 1/4) := by
+  decide
+
+-- SATORI-FIX-3: actual instantiation of ALL splp_contraction_label_margin premises except herr (err = 4*delta) -> fails!
++ splp_contraction_nc_prop_c3 :
+    (0 : ℚ) ≤ 1/2 ∧ (1/2 : ℚ) ≤ 1 ∧ (0 : ℚ) < 1/32 ∧
+    (1/4 : ℚ) - 1/32 ≤ 1/4 ∧ (1/4 : ℚ) ≤ 1/4 + 1/32 ∧ (1/2 : ℚ) * (1/4) = 4 * (1/32) ∧
+    (1/4 : ℚ) - (1 - 1/2) * (1/4) ≤ 1/8 ∧ (1/8 : ℚ) = 4 * (1/32) ∧ ¬ ((0 : ℚ) < (1/8 : ℚ) - 1/8) := by
+  decide
+
+-- SATORI-FIX-11: Fable 2A3 Lemma G2 dependence separation & clipped Bellman compensation identity
++ splp_dependence_separation (lo hi d eps : ℚ) (h1 : lo ≤ hi) (hd : 0 < d) (he : hi - lo < d) :
+    ¬ (d ≤ hi - lo)
+  linarith
+
++ splp_clip_compensate (y v u H : ℚ) (hH : 0 < H) (huv : v - y = u + (v - (y + u))) :
+    v - (y + u) = (v - y) - u
+  linarith
+
+-- Fable 2A3 N7: 5/16 width contraction from the same 5 clipped game solves
++ splp_width_five_sixteenths (W v ystar : ℚ) (hW : 0 < W)
+    (he1 : ystar - W / 16 ≤ v) (he2 : v ≤ ystar + W / 16) :
+    0 < v - (ystar - 3 * W / 32) ∧
+    v - (ystar - 3 * W / 32) ≤ 2 * (5 * W / 64) ∧
+    (ystar + 3 * W / 32) - v ≤ 2 * (5 * W / 64) ∧
+    4 * (5 * W / 64) = 5 * W / 16
+  constructor
+  · linarith
+  constructor
+  · linarith
+  constructor
+  · linarith
+  · ring
+
+-- Fable 2A3 Theorem G3: halving window step (SATORI-FIX-12: unused hlo removed!)
++ splp_halving_window (W : ℕ → ℚ) (lo hi : ℚ) (T : ℕ)
+    (hstep : ∀ t, 2 * W (t + 1) ≤ W t)
+    (hb : ∀ t ≤ T, lo ≤ W t ∧ W t ≤ hi) :
+    (2 : ℚ) ^ T * lo ≤ hi
+  have hmain : ∀ k ≤ T, (2 : ℚ) ^ k * W k ≤ W 0
+    intro k hk
+    induction k with j ih
+    · simp
+    · rw [succ_eq_add_one.nat]
+      have hj : j ≤ T := by omega
+      have hprev := ih hj
+      have hs := hstep j
+      have hp : (2 : ℚ) ^ (j + 1) = (2 : ℚ) ^ j * 2 := pow_succ.rat 2 j
+      have hpos : (0 : ℚ) ≤ (2 : ℚ) ^ j := pow_nonneg.rat 2 j (by linarith)
+      rw [hp]
+      nlinarith
+  have hT := hmain T (by omega)
+  have hbT := (hb T (by omega)).1
+  have hb0 := (hb 0 (by omega)).2
+  have hposT : (0 : ℚ) ≤ (2 : ℚ) ^ T := pow_nonneg.rat 2 T (by linarith)
+  nlinarith
+
+-- ============================================================================
+-- §6. Paper 2: Strict Kink, Disjoint Counting, Exact N Episode Recurrence,
+--     and Zero-Axiom Polynomial Hirsch Disproof + Division-Free H0 Witness
+-- ============================================================================
+
+-- Fable 2B3 orientation-free strict kink (no disequality nlinarith fragility!)
++ splp_strict_kink_le (d e ml mr : ℚ) (hs : ml < mr) (hR : mr * d ≤ e) (hL : e ≤ ml * d) : d ≤ 0
+  nlinarith
+
++ splp_strict_kink_ge (d e ml mr : ℚ) (hs : ml < mr) (hL : ml * d ≤ e) (hR : e ≤ mr * d) : 0 ≤ d
+  nlinarith
+
++ splp_strict_kink_eq_zero (d e ml mr : ℚ) (hs : ml < mr)
+    (hR : mr * d ≤ e) (hL : e ≤ ml * d) (hL' : ml * d ≤ e) (hR' : e ≤ mr * d) : d = 0
+  have h1 := splp_strict_kink_le d e ml mr hs hR hL
+  have h2 := splp_strict_kink_ge d e ml mr hs hL' hR'
+  linarith
+
+-- Fable 2B3 nested open-interval subpath counting (strict inequalities exclude shared endpoints!)
+-> splp_cnt : list ℚ → ℚ → ℚ → ℕ
+  | [], _, _ => 0
+  | x :: xs, l, r => splp_cnt xs l r + if l < x ∧ x < r then 1 else 0
+
++ splp_cnt_split (bs : list ℚ) (l m r : ℚ) (hlm : l ≤ m) (hmr : m ≤ r) :
+    splp_cnt bs l m + splp_cnt bs m r ≤ splp_cnt bs l r
+  induction bs with x xs ih
+  · have h1 : splp_cnt [] l m = 0 := rfl
+    have h2 : splp_cnt [] m r = 0 := rfl
+    have h3 : splp_cnt [] l r = 0 := rfl
+    rw [h1, h2, h3]
+    omega
+  · have e1 : splp_cnt (x :: xs) l m = splp_cnt xs l m + if l < x ∧ x < m then 1 else 0 := rfl
+    have e2 : splp_cnt (x :: xs) m r = splp_cnt xs m r + if m < x ∧ x < r then 1 else 0 := rfl
+    have e3 : splp_cnt (x :: xs) l r = splp_cnt xs l r + if l < x ∧ x < r then 1 else 0 := rfl
+    rw [e1, e2, e3]
+    by_cases h1 : l < x ∧ x < m
+    · have h2 : ¬ (m < x ∧ x < r) := by intro hh; linarith
+      have h3 : l < x ∧ x < r := ⟨h1.1, by linarith⟩
+      simp [h1, h2, h3]
+      omega
+    · by_cases h2 : m < x ∧ x < r
+      · have h3 : l < x ∧ x < r := ⟨by linarith, h2.2⟩
+        simp [h1, h2, h3]
+        omega
+      · by_cases h3 : l < x ∧ x < r
+        · simp [h1, h2, h3]
+          omega
+        · simp [h1, h2, h3]
+
+-> splp_chain (l : ℚ) : list (ℚ × ℚ) → ℚ → Prop
+  | [], r => l ≤ r
+  | p :: ps, r => l ≤ fst p ∧ fst p ≤ snd p ∧ splp_chain (snd p) ps r
+
+-> splp_sumcnt (bs : list ℚ) : list (ℚ × ℚ) → ℕ
+  | [] => 0
+  | p :: ps => splp_cnt bs (fst p) (snd p) + splp_sumcnt bs ps
+
++ splp_chain_le (I : list (ℚ × ℚ)) : ∀ a b : ℚ, splp_chain a I b → a ≤ b
+  induction I with a0 b0 h0 p ps ih a b hc
+  · unfold splp_chain at h0
+    exact h0
+  · unfold splp_chain at hc
+    have hrest := ih (snd p) b hc.2.2
+    linarith
+
++ splp_cnt_mono (bs : list ℚ) (l1 l2 r1 r2 : ℚ) (hl : l1 ≤ l2) (hr : r2 ≤ r1) :
+    splp_cnt bs l2 r2 ≤ splp_cnt bs l1 r1
+  induction bs with x xs ih
+  · have h1 : splp_cnt [] l2 r2 = 0 := rfl
+    have h2 : splp_cnt [] l1 r1 = 0 := rfl
+    rw [h1, h2]
+    omega
+  · have e1 : splp_cnt (x :: xs) l2 r2 = splp_cnt xs l2 r2 + if l2 < x ∧ x < r2 then 1 else 0 := rfl
+    have e2 : splp_cnt (x :: xs) l1 r1 = splp_cnt xs l1 r1 + if l1 < x ∧ x < r1 then 1 else 0 := rfl
+    rw [e1, e2]
+    by_cases h2 : l2 < x ∧ x < r2
+    · have h1 : l1 < x ∧ x < r1 := ⟨by linarith, by linarith⟩
+      simp [h1, h2]
+      omega
+    · by_cases h1 : l1 < x ∧ x < r1
+      · simp [h1, h2]
+        omega
+      · simp [h1, h2]
+
++ splp_cnt_superadd (bs : list ℚ) (I : list (ℚ × ℚ)) :
+    ∀ l r : ℚ, splp_chain l I r → splp_sumcnt bs I ≤ splp_cnt bs l r
+  induction I with l0 r0 h0 p ps ih l r hc
+  · unfold splp_sumcnt
+    omega
+  · unfold splp_chain at hc
+    unfold splp_sumcnt
+    have hsub := ih (snd p) r hc.2.2
+    have hmono := splp_cnt_mono bs l (fst p) (snd p) (snd p) hc.1 (by linarith)
+    have hge := splp_chain_le ps (snd p) r hc.2.2
+    have hsp := splp_cnt_split bs l (snd p) r (by linarith) hge
+    omega
+
+-- Exact subtraction-free N episode recurrence (Fable 2B3 A26/A27/N1-N3!)
+-> splp_episode (q a R : ℕ) : ℕ → ℕ
+  | 0 => R
+  | t + 1 => q * min a (splp_episode q a R t)
+
++ splp_mul_min_left (q x y : ℕ) : q * min x y = min (q * x) (q * y)
+  by_cases h : x ≤ y
+  · have h1 : min x y = x := by omega
+    have h2 : q * x ≤ q * y := by nlinarith
+    have h3 : min (q * x) (q * y) = q * x := by omega
+    rw [h1, h3]
+  · have h1 : min x y = y := by omega
+    have h2 : q * y ≤ q * x := by nlinarith
+    have h3 : min (q * x) (q * y) = q * y := by omega
+    rw [h1, h3]
+
++ splp_episode_closed (q a R t : ℕ) :
+    splp_episode q a R (t + 1) = min (q * a) (R * q ^ (t + 1))
+  induction t with k ih
+  · unfold splp_episode
+    have hq1 : q ^ 1 = q
+      have h01 : (1 : ℕ) = 0 + 1 := rfl
+      rw [h01, pow_succ.nat, pow_zero.nat]
+      ring
+    rw [hq1, splp_mul_min_left]
+    have e : q * R = R * q := by ring
+    rw [e]
+  · rw [succ_eq_add_one.nat]
+    have hstep : splp_episode q a R (k + 1 + 1) = q * min a (splp_episode q a R (k + 1)) := rfl
+    rw [hstep, ih]
+    by_cases hq0 : q = 0
+    · rw [hq0]
+      have hz1 : 0 ^ (k + 1 + 1) = 0 := by rw [pow_succ.nat]; ring
+      rw [hz1]
+      simp
+      omega
+    · have hq1 : 1 ≤ q := by omega
+      have hqa : a ≤ q * a := by nlinarith
+      have hmin : min a (min (q * a) (R * q ^ (k + 1))) = min a (R * q ^ (k + 1)) := by omega
+      rw [hmin, splp_mul_min_left]
+      have hp : q * (R * q ^ (k + 1)) = R * q ^ (k + 1 + 1)
+        have hps : q ^ (k + 1 + 1) = q ^ (k + 1) * q := pow_succ.nat q (k + 1)
+        rw [hps]
+        ring
+      rw [hp]
+
++ splp_window_cost_clock (b β : ℕ) (h : β + 1 ≤ b + 1) : β ≤ b
+  omega
+
++ splp_window_cost_res (b β : ℕ) (h : β + 1 ≤ 2 * (b + 1)) : β / 2 ≤ b
+  omega
+
++ splp_level_lower (N q β R g B : ℕ)
+    (hcost : N * splp_episode q (β / 2) R (g + 1) ≤ B)
+    (hT : q * (β / 2) ≤ R * q ^ (g + 1)) :
+    N * (q * (β / 2)) ≤ B
+  rw [splp_episode_closed] at hcost
+  have hm : min (q * (β / 2)) (R * q ^ (g + 1)) = q * (β / 2) := by omega
+  rw [hm] at hcost
+  exact hcost
+
++ splp_level_lower_lin (N q β R g B : ℕ)
+    (hcost : N * splp_episode q (β / 2) R (g + 1) ≤ B)
+    (hT : q * (β / 2) ≤ R * q ^ (g + 1)) :
+    N * q * β ≤ 2 * B + N * q
+  have hl := splp_level_lower N q β R g B hcost hT
+  have hdiv : β ≤ 2 * (β / 2) + 1 := by omega
+  nlinarith
+
++ splp_level_lower_quarter (N q β R g B : ℕ) (hβ : 2 ≤ β)
+    (hcost : N * splp_episode q (β / 2) R (g + 1) ≤ B)
+    (hT : q * (β / 2) ≤ R * q ^ (g + 1)) :
+    N * q * β ≤ 4 * B
+  have hl := splp_level_lower N q β R g B hcost hT
+  have hdiv : β ≤ 4 * (β / 2) := by omega
+  nlinarith
+
+-- Fable 2B3 N3: exact N * q per-level factor (no 1/2 loss) with doubled resource multiplier beta_r = 2 * beta_c!
++ splp_level_asym_exact (N q βc R g B : ℕ)
+    (hcost : N * splp_episode q (min βc ((2 * βc) / 2)) R (g + 1) ≤ B)
+    (hT : q * βc ≤ R * q ^ (g + 1)) :
+    N * (q * βc) ≤ B
+  have hhalf : (2 * βc) / 2 = βc := by omega
+  have hmin1 : min βc ((2 * βc) / 2) = βc := by omega
+  rw [hmin1, splp_episode_closed] at hcost
+  have hmin2 : min (q * βc) (R * q ^ (g + 1)) = q * βc := by omega
+  rw [hmin2] at hcost
+  exact hcost
+
+-- ============================================================================
+-- Zero-Axiom Parameterized Polynomial Hirsch Disproof & Division-Free H0 Witness
+-- ============================================================================
+
+-> splp_grows_superpoly (H : ℕ → ℕ → ℕ) : Prop :=
+    ∀ k : ℕ, ∃ N : ℕ, ∀ n : ℕ, N ≤ n → ∃ d : ℕ, d ^ k ≤ n ∧ n ^ k < H d n
+
+-> splp_has_larman_bound (H : ℕ → ℕ → ℕ) : Prop :=
+    ∀ d n : ℕ, H d n ≤ n * 2 ^ d
+
++ splp_not_polynomial_hirsch_rel (H : ℕ → ℕ → ℕ) (hg : splp_grows_superpoly H) :
+    ¬ ∃ c k : ℕ, ∀ d n : ℕ, H d n ≤ c * (n + 1) ^ k
+  intro h
+  obtain ⟨c, k, hb⟩ := h
+  obtain ⟨N, hN⟩ := hg (2 * k + 1)
+  obtain ⟨d, _, hd2⟩ := hN (N + c + 2) (by omega)
+  have hb2 := hb d (N + c + 2)
+  have s1 : N + c + 2 + 1 ≤ (N + c + 2) ^ 2 := by nlinarith
+  have s2 := pow_le_pow_left.nat (N + c + 2 + 1) ((N + c + 2) ^ 2) k (by omega) s1
+  have s3 := pow_mul.nat (N + c + 2) 2 k
+  have s4 := pow_succ.nat (N + c + 2) (2 * k)
+  have t1 : c * (N + c + 2 + 1) ^ k ≤ c * (N + c + 2) ^ (2 * k)
+    rw [s3]
+    nlinarith
+  have t2 : c * (N + c + 2) ^ (2 * k) ≤ (N + c + 2) ^ (2 * k) * (N + c + 2) := by nlinarith
+  linarith
+
+-- Fable 2B3 N11: replaces H-free baseline `dimension_window` with genuine H-dependent theorem!
++ splp_dimension_forced_rel (H : ℕ → ℕ → ℕ) (hl : splp_has_larman_bound H) (k d n : ℕ)
+    (h : n ^ (k + 1) < H d n) : n ^ k < 2 ^ d
+  have hL := hl d n
+  have hpow : n ^ (k + 1) = n ^ k * n := pow_succ.nat n k
+  by_cases hn0 : n = 0
+  · rw [hn0] at h hL
+    have hz : 0 ^ (k + 1) = 0 := by rw [pow_succ.nat]; ring
+    rw [hz] at h
+    omega
+  · nlinarith
+
++ splp_window_witness_rel (H : ℕ → ℕ → ℕ) (hg : splp_grows_superpoly H)
+    (hl : splp_has_larman_bound H) (k : ℕ) :
+    ∃ N : ℕ, ∀ n : ℕ, N ≤ n → ∃ d : ℕ, d ^ (k + 1) ≤ n ∧ n ^ (k + 1) < H d n ∧ n ^ k < 2 ^ d
+  obtain ⟨N, hN⟩ := hg (k + 1)
+  use N
+  intro n hn
+  obtain ⟨d, h1, h2⟩ := hN n hn
+  use d
+  exact ⟨h1, h2, splp_dimension_forced_rel H hl k d n h2⟩
+
+-- Complete division-free proof of `splp_window_arith` (Fable 2B3 Lemmas A, B, C!)
++ splp_nat_root_exists (k : ℕ) (hk : 1 ≤ k) (n : ℕ) : ∃ d : ℕ, d ^ k ≤ n ∧ n < (d + 1) ^ k
+  induction n with m ih
+  · use 0
+    have h0 : 0 ^ k = 0 := by
+      have hk' : k = (k - 1) + 1 := by omega
+      rw [hk', pow_succ.nat]
+      ring
+    have h1 : 0 < (0 + 1) ^ k := pow_pos.nat (0 + 1) k (by omega)
+    omega
+  · obtain ⟨d, h1, h2⟩ := ih
+    rw [succ_eq_add_one.nat]
+    by_cases heq : m + 1 = (d + 1) ^ k
+    · use d + 1
+      have hinc : (d + 1) ^ k < (d + 1 + 1) ^ k
+        exact pow_lt_pow_left.nat (d + 1) (d + 1 + 1) k (by omega) (by omega) (by omega)
+      omega
+    · use d
+      omega
+
+-- Lemma C (subtraction-free): (j + y + 1)^j * y <= (j + y)^(j + 1)
++ splp_pow_step_aux (j : ℕ) : ∀ y : ℕ, (j + y + 1) ^ j * y ≤ (j + y) ^ (j + 1)
+  induction j with y0 m ih y
+  · rw [pow_zero.nat, pow_succ.nat, pow_zero.nat]
+    omega
+  · rw [succ_eq_add_one.nat]
+    have hprev := ih (y + 1)
+    have heq1 : m + (y + 1) + 1 = m + 1 + y + 1 := by omega
+    have heq2 : m + (y + 1) = m + 1 + y := by omega
+    rw [heq1, heq2] at hprev
+    have hlin : (m + 1 + y + 1) * y ≤ (m + 1 + y) * (y + 1) := by nlinarith
+    have hp1 : (m + 1 + y + 1) ^ (m + 1) = (m + 1 + y + 1) ^ m * (m + 1 + y + 1) :=
+      pow_succ.nat (m + 1 + y + 1) m
+    have hp2 : (m + 1 + y) ^ (m + 1 + 1) = (m + 1 + y) ^ (m + 1) * (m + 1 + y) :=
+      pow_succ.nat (m + 1 + y) (m + 1)
+    have hnn : 0 ≤ (m + 1 + y + 1) ^ m := by omega
+    rw [hp1, hp2]
+    nlinarith
+
+-- Lemma C': for x >= 2*k, (x + 1)^k <= 2 * x^k
++ splp_pow_succ_le_double (k x : ℕ) (hx : 2 * k ≤ x) : (x + 1) ^ k ≤ 2 * x ^ k
+  by_cases hk0 : k = 0
+  · rw [hk0, pow_zero.nat, pow_zero.nat]
+    omega
+  · have hy : ∃ y : ℕ, x = k + y ∧ k ≤ y
+      use x - k
+      omega
+    obtain ⟨y, hxy, hky⟩ := hy
+    have hC := splp_pow_step_aux k y
+    rw [← hxy] at hC
+    have h2y : x ≤ 2 * y := by omega
+    have hp : x ^ (k + 1) = x ^ k * x := pow_succ.nat x k
+    rw [hp] at hC
+    have hypos : 0 < y := by omega
+    nlinarith
+
+-- Helper: k*(k+1) < 2^(k+1) for all k : N
++ splp_quad_lt_exp (k : ℕ) : k * (k + 1) < 2 ^ (k + 1)
+  induction k with m ih
+  · decide
+  · rw [succ_eq_add_one.nat]
+    have hp : 2 ^ (m + 1 + 1) = 2 ^ (m + 1) * 2 := pow_succ.nat 2 (m + 1)
+    by_cases hm : m ≤ 2
+    · interval_cases m <;> decide
+    · have h2m : 2 * m + 2 ≤ m * (m + 1) := by nlinarith
+      nlinarith
+
+-- Lemma A: 2^(k+1) <= x -> x^k < 2^x
++ splp_pow_lt_two_pow (k : ℕ) : ∀ d : ℕ, (2 ^ (k + 1) + d) ^ k < 2 ^ (2 ^ (k + 1) + d)
+  intro d
+  induction d with t ih
+  · simp
+    have hmul : 2 ^ ((k + 1) * k) = (2 ^ (k + 1)) ^ k := pow_mul.nat 2 (k + 1) k
+    rw [← hmul]
+    have hlt : (k + 1) * k < 2 ^ (k + 1)
+      have hc : (k + 1) * k = k * (k + 1) := by ring
+      rw [hc]
+      exact splp_quad_lt_exp k
+    exact pow_lt_pow_right.nat 2 ((k + 1) * k) (2 ^ (k + 1)) (by omega) hlt
+  · rw [succ_eq_add_one.nat]
+    have hge : 2 * k ≤ 2 ^ (k + 1) + t
+      have hq := splp_quad_lt_exp k
+      by_cases hk0 : k = 0
+      · omega
+      · nlinarith
+    have hstep := splp_pow_succ_le_double k (2 ^ (k + 1) + t) hge
+    have heq : 2 ^ (k + 1) + (t + 1) = (2 ^ (k + 1) + t) + 1 := by omega
+    rw [heq]
+    have hp : 2 ^ ((2 ^ (k + 1) + t) + 1) = 2 ^ (2 ^ (k + 1) + t) * 2 := pow_succ.nat 2 (2 ^ (k + 1) + t)
+    rw [hp]
+    omega
+
++ splp_pow_lt_two_pow_ge (k x : ℕ) (hx : 2 ^ (k + 1) ≤ x) : x ^ k < 2 ^ x
+  have h := splp_pow_lt_two_pow k (x - 2 ^ (k + 1))
+  have heq : 2 ^ (k + 1) + (x - 2 ^ (k + 1)) = x := by omega
+  rw [heq] at h
+  exact h
+
+-- Non-vacuity witness H0(d, n) = n * 2^d satisfies BOTH grows_superpoly AND has_larman_bound (ZERO axioms!)
++ splp_window_arith : splp_grows_superpoly (fun d n => n * 2 ^ d)
+  intro k
+  induction k with m _
+  · use 1
+    intro n hn
+    use 1
+    rw [pow_zero.nat, pow_zero.nat]
+    have h21 : 2 ^ 1 = 2 := by decide
+    rw [h21]
+    omega
+  · rw [succ_eq_add_one.nat]
+    let M : ℕ := m * (m + 1)
+    let B : ℕ := 2 ^ (M + 2)
+    use B ^ (m + 1)
+    intro n hn
+    obtain ⟨d, hd1, hd2⟩ := splp_nat_root_exists (m + 1) (by omega) n
+    use d
+    constructor
+    · exact hd1
+    · have hB_le : B ≤ d + 1
+        by_cases hlt : d + 1 < B
+        · have hpow : (d + 1) ^ (m + 1) < B ^ (m + 1) :=
+            pow_lt_pow_left.nat (d + 1) B (m + 1) (by omega) hlt (by omega)
+          omega
+        · omega
+      have hB_exp : 2 ^ (M + 1 + 1) ≤ d + 1
+        have hM2 : M + 1 + 1 = M + 2 := by omega
+        rw [hM2, ← B_def]
+        exact hB_le
+      have hA := splp_pow_lt_two_pow_ge (M + 1) (d + 1) hB_exp
+      have hdp1 : (d + 1) ^ (M + 1) = (d + 1) ^ M * (d + 1) := pow_succ.nat (d + 1) M
+      have h2d : 2 ^ (d + 1) = 2 ^ d * 2 := pow_succ.nat 2 d
+      have hd2_ge : 2 ≤ d + 1
+        have hB2 : 2 ≤ B
+          have h4 : 2 ^ 2 ≤ 2 ^ (M + 2) := pow_le_pow_right.nat 2 2 (M + 2) (by omega) (by omega)
+          have h22 : 2 ^ 2 = 4 := by decide
+          omega
+        omega
+      have hM_lt : (d + 1) ^ M < 2 ^ d := by
+        rw [hdp1, h2d] at hA
+        nlinarith
+      have hn_le : n ^ m ≤ (d + 1) ^ M
+        have h1 : n ≤ (d + 1) ^ (m + 1) := by omega
+        have h2 := pow_le_pow_left.nat n ((d + 1) ^ (m + 1)) m (by omega) h1
+        have h3 := pow_mul.nat (d + 1) (m + 1) m
+        have h4 : (m + 1) * m = M
+          rw [M_def]
+          ring
+        rw [← h3, h4] at h2
+        exact h2
+      have hnm : n ^ m < 2 ^ d := by omega
+      have hn_pos : 0 < n
+        have hB_pos : 0 < B
+          rw [B_def]
+          exact pow_pos.nat 2 (M + 2) (by omega)
+        have hBp : 0 < B ^ (m + 1) := pow_pos.nat B (m + 1) hB_pos
+        omega
+      have hnp : n ^ (m + 1) = n ^ m * n := pow_succ.nat n m
+      rw [hnp]
+      nlinarith
+
++ splp_larman_H0 : splp_has_larman_bound (fun d n => n * 2 ^ d)
+  intro d n
+  omega
+
+-- Negative controls proving independence of grows_superpoly and has_larman_bound
++ splp_control_H1_not_superpoly : ¬ splp_grows_superpoly (fun _ n => n)
+  intro hg
+  obtain ⟨N, hN⟩ := hg 1
+  obtain ⟨d, _, hlt⟩ := hN N (by omega)
+  have hp : N ^ 1 = N
+    have h01 : (1 : ℕ) = 0 + 1 := rfl
+    rw [h01, pow_succ.nat, pow_zero.nat]
+    ring
+  rw [hp] at hlt
+  omega
+
++ splp_control_H2_violates_larman : ¬ splp_has_larman_bound (fun _ n => n ^ n)
+  intro hl
+  have h := hl 1 4
+  have h4 : 4 ^ 4 = 256 := by decide
+  have h2 : 4 * 2 ^ 1 = 8 := by decide
+  omega
+
+-- ============================================================================
+-- §7. Rung 3 Zero-Axiom Extensions (SATORI-FIX-6(iii), 7, 9, 10)
+-- ============================================================================
+
+-- SATORI-FIX-6(iii): closed-interval counting fails superadditivity on adjacent subpaths sharing break x = 1!
+-> splp_cnt_closed (bs : list ℚ) (l r : ℚ) : ℕ :=
+  length (filter (fun x => l ≤ x ∧ x ≤ r) bs)
+
++ splp_cnt_closed_nc_shared_break :
+    splp_cnt_closed [1] 0 1 + splp_cnt_closed [1] 1 2 = 2 ∧
+    splp_cnt_closed [1] 0 2 = 1 ∧ ¬ (splp_cnt_closed [1] 0 1 + splp_cnt_closed [1] 1 2 ≤ splp_cnt_closed [1] 0 2) := by
+  decide
+
+-- SATORI-FIX-7: Fable 2B1a Hash Collision Lemma L1, Universal Sandwich T1 core, & 2-state Automaton!
+-> splp_hash_pk (i k : ℕ) : ℕ := ((31 * i + 17 * k + 7) ^ 3 % 1009) + 1
+-> splp_hash_key (i k : ℕ) : ℤ := (splp_hash_pk i (k - 1) : ℤ) - (splp_hash_pk i k : ℤ)
+
++ splp_hash_collision_L1_certs :
+    splp_hash_key 1 143 = splp_hash_key 5 143 ∧
+    splp_hash_key 2 143 = splp_hash_key 4 143 ∧
+    splp_hash_key 0 143 ≠ splp_hash_key 3 143 ∧
+    splp_hash_key 0 17 = splp_hash_key 14 17 ∧
+    splp_hash_key 0 474 = splp_hash_key 1 474 ∧
+    splp_hash_key 0 411 = splp_hash_key 5 411 ∧
+    splp_hash_key 1 411 = splp_hash_key 4 411 ∧
+    splp_hash_key 2 411 = splp_hash_key 3 411 := by
+  decide
+
++ splp_kmove_cluster_lb (q k s s_pos s_zero sumW : ℕ)
+    (h1 : q + s_pos ≤ sumW + s) (h2 : sumW + s_zero ≤ (s + 1) * k) (h3 : s = s_pos + s_zero) :
+    q ≤ (s + 1) * k
+  omega
+
++ splp_kmove_multi_cluster (m r steps : ℕ) (h : (m - 1) * r + 1 ≤ steps) :
+    (m - 1) * r < steps
+  omega
+
+-- 2-state Boolean automaton on q = 6 literal-hash permutations 1..12 (Fable 2B1a)
+-> splp_p6 : list (list ℕ) := [
+    [4, 1, 0, 3, 2, 5], [2, 3, 5, 1, 0, 4], [4, 0, 5, 1, 2, 3], [3, 5, 2, 0, 1, 4],
+    [0, 4, 5, 2, 1, 3], [3, 1, 2, 5, 0, 4], [4, 0, 3, 1, 2, 5], [5, 2, 4, 1, 0, 3],
+    [3, 1, 4, 0, 2, 5], [5, 0, 1, 2, 4, 3], [2, 4, 3, 0, 5, 1], [3, 2, 5, 1, 0, 4]
+  ]
+-> splp_nth_nat : list ℕ → ℕ → ℕ
+  | [], _ => 0
+  | x :: _, 0 => x
+  | _ :: xs, n + 1 => splp_nth_nat xs n
+
+-> splp_nth_list : list (list ℕ) → ℕ → list ℕ
+  | [], _ => []
+  | x :: _, 0 => x
+  | _ :: xs, n + 1 => splp_nth_list xs n
+
+-> splp_p6_at (j idx : ℕ) : ℕ :=
+  splp_nth_nat (splp_nth_list splp_p6 j) idx
+
+-> splp_mode_pos (m : ℕ) : ℕ := if m = 0 then 2 else 3
+
+-> splp_in_between6 (j1 p1 j2 p2 c : ℕ) : Prop :=
+  (∃ i < 6, p1 < i ∧ splp_p6_at j1 i = c) ∨ (∃ i < 6, i < p2 ∧ splp_p6_at j2 i = c)
+
+-> splp_mode_ok6 (j1 m1 j2 m2 : ℕ) : Prop :=
+  ¬ splp_in_between6 j1 (splp_mode_pos m1) j2 (splp_mode_pos m2) (splp_p6_at j1 (splp_mode_pos m1)) ∧
+  ¬ splp_in_between6 j1 (splp_mode_pos m1) j2 (splp_mode_pos m2) (splp_p6_at j2 (splp_mode_pos m2)) ∧
+  splp_count (fun c => splp_in_between6 j1 (splp_mode_pos m1) j2 (splp_mode_pos m2) c) 6 ≤ 3
+
++ splp_6color_automaton_r5_r12 :
+    (∃ m0 < 2, ∃ m1 < 2, ∃ m2 < 2, ∃ m3 < 2,
+      splp_mode_ok6 0 m0 1 m1 ∧ splp_mode_ok6 1 m1 2 m2 ∧ splp_mode_ok6 2 m2 3 m3) ∧
+    (¬ ∃ m2 < 2, ∃ m3 < 2, ∃ m4 < 2,
+      splp_mode_ok6 2 m2 3 m3 ∧ splp_mode_ok6 3 m3 4 m4) ∧
+    (¬ ∃ m10 < 2, ∃ m11 < 2, splp_mode_ok6 10 m10 11 m11) := by
+  decide
+
+-- SATORI-FIX-9: Fable 2B1b 3D Core K_r universal algebraic junction & anchor-slack identities for ALL r : N!
++ splp_core_Kr_junctions (r : ℚ) :
+    ((1/2 : ℚ) + (r + 3) * ((r + 1) - 1/2) - (r + 1) * (r + 2) / 2 = (r + 1) * (r + 4) / 2 + 1 - (r + 4) / 2) ∧
+    (((r + 1) * ((r + 1) - 1/2) - r * (r + 1) / 2) + (r + 3) * (1/2) - (r + 1) * (r + 2) / 2 = 1) ∧
+    ((r + 3) * (r + 1) - (r + 1) * (r + 2) / 2 = (r + 1) * (r + 4) / 2)
+  constructor
+  · ring
+  constructor
+  · ring
+  · ring
+
+-- SATORI-FIX-10: Fable 2B2 constructive locality radius telescoping & 2B3 multi-level N3 / N2 recurrences!
+-> splp_rho_seq (R Rloc : ℕ) : ℕ → ℕ
+  | 0 => R
+  | t + 1 => splp_rho_seq R Rloc t + (Rloc + 2)
+
++ splp_locality_radius_telescope (R Rloc T : ℕ) :
+    splp_rho_seq R Rloc T = R + T * (Rloc + 2)
+  induction T with k ih
+  · unfold splp_rho_seq
+    ring
+  · rw [succ_eq_add_one.nat]
+    have hstep : splp_rho_seq R Rloc (k + 1) = splp_rho_seq R Rloc k + (Rloc + 2) := rfl
+    rw [hstep, ih]
+    ring
+
+-> splp_beta_n3 (R N q : ℕ) : ℕ → ℕ
+  | 0 => R * N
+  | k + 1 => N * q * splp_beta_n3 R N q k
+
++ splp_n3_multilevel (R N q K : ℕ) :
+    splp_beta_n3 R N q K = R * N ^ (K + 1) * q ^ K
+  induction K with k ih
+  · unfold splp_beta_n3
+    have h1 : N ^ 1 = N
+      have h01 : (1 : ℕ) = 0 + 1 := rfl
+      rw [h01, pow_succ.nat, pow_zero.nat]
+      ring
+    rw [h1, pow_zero.nat]
+    ring
+  · rw [succ_eq_add_one.nat]
+    have hstep : splp_beta_n3 R N q (k + 1) = N * q * splp_beta_n3 R N q k := rfl
+    rw [hstep, ih]
+    have hN : N ^ (k + 1 + 1) = N ^ (k + 1) * N := pow_succ.nat N (k + 1)
+    have hq : q ^ (k + 1) = q ^ k * q := pow_succ.nat q k
+    rw [hN, hq]
+    ring
+
+-> splp_beta_n2 (c b0 : ℕ) : ℕ → ℕ
+  | 0 => b0
+  | k + 1 => c * (splp_beta_n2 c b0 k - 1)
+
++ splp_n2_multilevel (c b0 K : ℕ) (hc : 2 ≤ c) (hb : 2 ≤ b0) :
+    c ^ K * (b0 - 2) + 2 ≤ splp_beta_n2 c b0 K
+  induction K with k ih
+  · unfold splp_beta_n2
+    rw [pow_zero.nat]
+    omega
+  · rw [succ_eq_add_one.nat]
+    have hstep : splp_beta_n2 c b0 (k + 1) = c * (splp_beta_n2 c b0 k - 1) := rfl
+    rw [hstep]
+    have hsub : c ^ k * (b0 - 2) + 1 ≤ splp_beta_n2 c b0 k - 1 := by omega
+    have hmul : c * (c ^ k * (b0 - 2) + 1) ≤ c * (splp_beta_n2 c b0 k - 1) := by nlinarith
+    have hp : c ^ (k + 1) = c ^ k * c := pow_succ.nat c k
+    rw [hp]
+    nlinarith

@@ -46,3 +46,13 @@ import nat
   obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.nat a b <;> linarith
 + min_add_max.nat (a b : ℕ) : min a b + max a b = a + b
   obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.nat a b <;> obtain ⟨f, k⟩ | ⟨f, k⟩ := max_cases.nat a b <;> linarith
+
+-- Combine bounds on the two endpoints into a bound on the extremum.
++ le_min.nat (a b c : ℕ) (h : c ≤ a) (k : c ≤ b) : c ≤ min a b
+  obtain ⟨e, l⟩ | ⟨e, l⟩ := min_cases.nat a b <;> linarith
++ lt_min.nat (a b c : ℕ) (h : c < a) (k : c < b) : c < min a b
+  obtain ⟨e, l⟩ | ⟨e, l⟩ := min_cases.nat a b <;> linarith
++ max_le.nat (a b c : ℕ) (h : a ≤ c) (k : b ≤ c) : max a b ≤ c
+  obtain ⟨e, l⟩ | ⟨e, l⟩ := max_cases.nat a b <;> linarith
++ max_lt.nat (a b c : ℕ) (h : a < c) (k : b < c) : max a b < c
+  obtain ⟨e, l⟩ | ⟨e, l⟩ := max_cases.nat a b <;> linarith

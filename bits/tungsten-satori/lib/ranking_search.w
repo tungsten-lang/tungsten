@@ -238,7 +238,9 @@
     # Only skip arithmetic fallback for independent counters. For
     # example a bound on p + q and a separate bound on p can imply a
     # bound on q even when the corresponding column is missing.
-    @plain_updates = @single.all?(-> (t) tm_eq(t, @x) || (t.tag == :app && t.a.tag == :var && tm_eq(t.b, @x)))
+    @independent = @single.all?(-> (t) tm_eq(t, @x) || (t.tag == :app && t.a.tag == :var && tm_eq(t.b, @x)))
+    @plain_updates = @independent
+    @cross = []
     @complete = true
     @available = i32[@leaves.size]
     base = 0
@@ -258,12 +260,20 @@
         i = 0
         while i < n && !tm_eq(@single[i], b[0])
           i += 1
-        if i == n || !tm_eq(after[i], a[0])
+        if i == n
           @plain_updates = false
+          next
+        delta = b[1] - a[1] - (op == OP_LT ? 1 : 0)
+        if !tm_eq(after[i], a[0])
+          @plain_updates = false
+          j = 0
+          while j < n && !tm_eq(after[j], a[0])
+            j += 1
+          if j < n
+            @cross.push([base / n, j, i, delta, reverse ? -index : index])
           next
         seen = seen | (1 << i)
         k = base + i
-        delta = b[1] - a[1] - (op == OP_LT ? 1 : 0)
         if @sources[k] != 0
           @plain_updates = false
           if @deltas[k] <= delta
@@ -634,6 +644,187 @@
   -> scale(p, factor)
     factor == 1 ? p : binary("*", mk_nat(factor), p)
 
+  # An edge records new[j] ≤ old[i] + delta. For a maximum every
+  # new counter needs an old upper bound. For a minimum every old
+  # counter needs a new lower endpoint. The supporting counter may
+  # change on each branch, and unrelated counters may reset freely.
+  -> extremum_graph(branches, high)
+    n = @single.size
+    graph = {}
+    branches.each -> (b)
+      row = @single.map(-> (t) [])
+      i = 0
+      while i < n
+        k = b * n + i
+        if @sources[k] != 0
+          row[i].push([i, n * @deltas[k], @sources[k]])
+        i += 1
+      graph[b] = row
+    @cross.each -> (edge)
+      row = graph[edge[0]]
+      if row != nil
+        u = high ? edge[1] : edge[2]
+        v = high ? edge[2] : edge[1]
+        row[u].push([v, n * edge[3], edge[4]])
+    graph
+
+  # When one input bounds all outputs on each branch (or dually
+  # all inputs bound one output), every edge is forced. Failure of
+  # strict relaxation then implies a cycle of total delta ≥ 0. The
+  # cycle can repeat starting sufficiently high. Only skip retries
+  # for independent counters with no extra guards or equalities.
+  -> forced_bounds?(graph)
+    if !@independent
+      return false
+    graph.each -> (b, row)
+      if @leaves[b].size != row.size || !row.all?(-> (es) es.size == 1 && es[0][0] == row[0][0][0])
+        return false
+      if @leaves[b].any?(-> (th) binop_opcode(th.concl) == OP_EQ)
+        return false
+    true
+
+  -> extremum_stage(branches, partial)
+    graphs = {}
+    required = partial ? [-1] + branches : [-1]
+    required.each -> (drop)
+      [true, false].each -> (high)
+        if drop == -1
+          graphs[high] = extremum_graph(branches, high)
+        graph = graphs[high]
+        shifts = potentials(graph, drop)
+        if shifts != nil
+          stage = replay_extremum(graph, shifts, high)
+          if stage != nil
+            return stage
+        elsif drop == -1 && forced_bounds?(graph)
+          @retry_arithmetic = false
+          return nil
+    nil
+
+  -> support(edges, shifts)
+    best = nil
+    edges.each -> (e)
+      if shifts[e[0]] >= 0 && (best == nil || shifts[e[0]] + e[1] < shifts[best[0]] + best[1])
+        best = e
+    best
+
+  # Try n * counter + shift for a minimum, n * counter - shift
+  # (translated back into ℕ) for a maximum. Scaling by n lets a
+  # one-unit drop pay for all the edges of a simple cycle. Relax
+  # shift[u] ≥ min_v (shift[v] + n * delta + strict) on every branch.
+  # After n rounds discard unstable vertices and everything depending
+  # on them. This bounded search only proposes candidates for replay.
+  -> potentials(graph, drop)
+    n = @single.size
+    shifts = i32[n]
+    following = i32[n]
+    round = 0
+    changed = true
+    while changed
+      changed = false
+      i = 0
+      while i < n
+        need = shifts[i]
+        if need >= 0
+          graph.each -> (b, row)
+            e = support(row[i], shifts)
+            if e == nil
+              need = -1
+              break
+            bound = shifts[e[0]] + e[1] + (drop == -1 || drop == b ? 1 : 0)
+            if bound > need
+              need = bound
+        if need != shifts[i]
+          changed = true
+          if round >= n
+            need = -1
+        following[i] = need
+        i += 1
+      tmp = shifts
+      shifts = following
+      following = tmp
+      round += 1
+    i = 0
+    while i < n
+      if shifts[i] >= 0
+        return shifts
+      i += 1
+    nil
+
+  # Fold the rank and record a path of endpoint bounds from each
+  # selected counter to the whole maximum (dually for a minimum).
+  -> replay_extremum(graph, shifts, high)
+    n = @single.size
+    top = 0
+    ids = []
+    i = 0
+    while i < n
+      if shifts[i] >= 0
+        ids.push(i)
+        if shifts[i] > top
+          top = shifts[i]
+      i += 1
+    factor = top == 0 ? 1 : n
+    op = high ? "max" : "min"
+    prefix = high ? "le_max_" : "min_le_"
+    paths = Array.new(n)
+    pieces = []
+    term = nil
+    ids.each -> (i)
+      part = scale(@single[i], factor)
+      shift = high ? top - shifts[i] : shifts[i]
+      if shift > 0
+        part = binary("+", part, mk_nat(shift))
+      pieces.push(high ? tm_subst(part, {@x.vkey => @y}) : part)
+      paths[i] = []
+      if term == nil
+        term = part
+        next
+      term = binary(op, term, part)
+      bound = high ? term : tm_subst(term, {@x.vkey => @y})
+      args = [bound.a.b, bound.b]
+      left = rule(prefix + "left.nat", args)
+      right = rule(prefix + "right.nat", args)
+      if left == nil || right == nil
+        return nil
+      ids.each -> (j)
+        if paths[j] != nil
+          paths[j].push(i == j ? right : left)
+    side = high ? term : tm_subst(term, {@x.vkey => @y})
+    proofs = Array.new(@leaves.size)
+    graph.each -> (b, row)
+      edges = ids.map(-> (i) support(row[i], shifts))
+      strict = true
+      j = 0
+      while j < ids.size
+        e = edges[j]
+        if shifts[ids[j]] <= shifts[e[0]] + e[1]
+          strict = false
+        j += 1
+      name = high ? (strict ? "max_lt.nat" : "max_le.nat") : (strict ? "lt_min.nat" : "le_min.nat")
+      joined = nil
+      j = 0
+      edges.each -> (e)
+        src = e[2]
+        given = @leaves[b][(src < 0 ? -src : src) - 1]
+        path = paths[e[0]]
+        coeffs = [q_pair(src < 0 ? -factor : factor, 1)] + Array.new(path.size, Q_ONE)
+        piece = pieces[j]
+        j += 1
+        target = @prover.mk_cmp_tm(strict ? "<" : "≤", ty_nat, high ? piece : side, high ? side : piece)
+        th = replay(target, [given] + path, coeffs)
+        if th == nil
+          return nil
+        if joined == nil
+          joined = th
+        else
+          acc = high ? joined.concl.a.b : joined.concl.b
+          joined = apply_step(apply_step(rule(name, [acc, piece, side]), joined), th)
+          if joined == nil
+            return nil
+      proofs[b] = joined
+    [term, proofs]
+
   # A gap such as N - p x needs the arithmetic checker to account for
   # truncated subtraction. Keep the search bounded even if no rank exists.
   -> arithmetic_stage(branches, partial)
@@ -672,10 +863,12 @@
       room = @witness == nil || (@orders != nil && levels.size + 1 < @orders.size)
       partial = !(@complete && @plain_updates) && room && branches.size > 1
       stage = linear_stage(branches, partial)
+      @retry_arithmetic = true
+      if stage == nil && !@cross.empty?()
+        stage = extremum_stage(branches, partial)
       if stage == nil
-        if @plain_updates
+        if @plain_updates || !@retry_arithmetic
           return nil
-        @retry_arithmetic = true
         stage = affine_stage(branches, partial)
         if !@retry_arithmetic
           return nil

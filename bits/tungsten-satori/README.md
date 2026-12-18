@@ -379,6 +379,24 @@ the last step allowed at `p x = N`, even if the next value overshoots
 the bound. `relation.terminating_of_gap` gives this argument directly
 when both endpoints of a decreasing gap can move.
 
+When different counters control each step, `auto` can use a maximum
+or minimum. A maximum falls if every new value is below some old
+value. A minimum falls if every old value has a smaller new value.
+The search can scale and shift the counters to handle literal offsets
+of up to one million on either side of a comparison.
+
+```satori
+import ranking
++ rank_shifted_peak (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y ≤ p x + 37) ∨ (p y + 38 ≤ q x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+```
+
+Here `max (2 * p x + 75) (2 * q x)` drops by at least one. The first
+branch bounds both new terms strictly below `2 * p x + 75`. The second
+bounds them below `2 * q x`. The search checks each bound before
+combining them.
+
 When a step can reset other counters arbitrarily, `auto` can build a
 lexicographic ranking. It finds a measure that never increases, removes
 the branches where that measure strictly decreases, and repeats on the

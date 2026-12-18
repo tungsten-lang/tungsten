@@ -6,6 +6,7 @@ use ../lib/cinder
 IMPORT_RUNTIME = <<~LLVM
 @__w_rt_bigint_cache = internal thread_local global [16 x i64] zeroinitializer, align 8
 declare ptr @llvm.threadlocal.address.p0(ptr)
+declare ptr @malloc(i64)
 define internal i64 @slow(i64 %x) noinline {
   %v = add i64 %x, 7
   ret i64 %v
@@ -15,7 +16,10 @@ define internal i64 @helper(i64 %x) #2 {
   %v = load i64, ptr %p
   %r = add i64 %v, %x
   store i64 %r, ptr %p
-  %y = call i64 @slow(i64 %r)
+  %mem = call ptr @malloc(i64 32)
+  %bits = ptrtoint ptr %mem to i64
+  %arg = xor i64 %r, %bits
+  %y = call i64 @slow(i64 %arg)
   ret i64 %y
 }
 define internal i64 @generated(i64 %x) {
@@ -89,11 +93,16 @@ LLVM
   obj = cinder_compile_ll_a64(merged, true, cfg)
   if obj.sym_map["_w_rt_bigint_from_u64"] != nil || obj.sym_map[macho_mangle(CINDER_RT_ALIAS + "slow")] == nil
     raise "expected an inlined constructor calling the native slow path"
+  alloc = obj.sym_map[macho_mangle("malloc")]
+  if alloc == nil || obj.sym_bind[alloc] != MSYM_UNDEF || obj.sym_map[macho_mangle(CINDER_RT_ALIAS + "malloc")] != nil
+    raise "expected an external allocation in the imported helper"
   # x28 may cache the address across loop iterations, never across an
   # unrelated call that could switch the executing thread.
   opaque = IMPORT_CALLER.gsub("  %next = add", "  call void @unknown()\n  %next = add")
   no_pin = cinder_compile_ll_a64(cinder_lto_merge_modules([opaque, ir], true, cfg), true, cfg)
-  [obj, no_pin].each ->(example)
+  override = "define ptr @malloc(i64 %size) noinline {\n  call void @unknown()\n  ret ptr null\n}\n"
+  local_alloc = cinder_compile_ll_a64(cinder_lto_merge_modules([IMPORT_CALLER + override, ir], true, cfg), true, cfg)
+  [obj, no_pin, local_alloc].each ->(example)
     code = example.text
     i = 0
     cached = false

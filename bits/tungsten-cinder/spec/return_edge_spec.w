@@ -174,4 +174,24 @@ if cinder_host_arch() == "arm64"
   if fp == 0 || cinder_raw_call2(fp, 0x1234FFF, buf.raw_ptr()) != 19 || cinder_raw_call2(fp, 0x1235000, buf.raw_ptr()) != 7
     raise "wrong high field branch"
 
+  # The doubled width occurs on the right of the comparison. Keep a
+  # volatile load on one edge so the branch cannot become a select.
+  scale = FIELD_IR.gsub("i64 %x, ptr %p", "i64 %x, i64 %addr")
+  scale = scale.gsub("  %field = lshr i64 %x, 12", "  %field = shl i64 %x, 1")
+  scale = scale.gsub("icmp ne i64 %field, 4660", "icmp ne i64 %addr, %field")
+  scale = scale.gsub("  %word = load", "  %p = inttoptr i64 %addr to ptr\n  %word = load")
+  scaled = cinder_compile_ll_a64(scale, true, CinderOptConfig.new(3))
+  shifted = false
+  i = 0
+  while i < scaled.text.len
+    if (scaled.text.read_u32_le(i) & 0xFFE0FC1F) == 0xEB00041F
+      shifted = true
+    i += 4
+  if !shifted
+    raise "missed register CMP with a doubled operand"
+  fp = cinder_jit_emit_buf(scaled.text)
+  addr = buf.raw_ptr()
+  if fp == 0 || cinder_raw_call2(fp, addr >> 1, addr) != 19 || cinder_raw_call2(fp, 1, addr) != 7
+    raise "wrong doubled-operand branch"
+
 << "Cinder ARM64 return edge checks passed"

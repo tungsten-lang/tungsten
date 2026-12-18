@@ -265,20 +265,24 @@ fn w_rt_bigint_alloc_raw(cap_in) (i64) i64
     return b
   __bi_alloc_fresh(alloc_cap)
 
+# Keep error text construction off the allocation path. This helper
+# also serves the one-word constructor and spare stack.
+fn __bi_no_memory() i64
+  Tungsten.noinline!
+  w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("out of memory allocating bigint")))
+  0
+
 # Allocate a block only after the requested size and pool miss are known.
 fn __bi_alloc_fresh(alloc_cap) (i64) i64
   Tungsten.alwaysinline!
   sz = (16 + alloc_cap * 8 + 15) & -16
   b = raw_malloc(sz)
   if b == 0
-    w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("out of memory allocating bigint")))
-  raw_store_u8(b, 0, 1)
-  raw_store_u8(b, 1, 0)
-  raw_store_u8(b, 2, 0)
-  raw_store_u8(b, 3, __bi_bucket_byte(alloc_cap))
-  raw_store_u32(b, 4, 0)
-  raw_store_u32(b, 8, alloc_cap)
-  raw_store_u32(b, 12, 0)
+    return __bi_no_memory()
+  # Zero shared count, sign, length and padding together with the
+  # live byte, bucket and capacity on little-endian targets.
+  raw_store_u64(b, 0, 1 | (__bi_bucket_byte(alloc_cap) << 24))
+  raw_store_u64(b, 8, alloc_cap)
   b
 
 fn w_rt_bigint_alloc(cap_in) (i64) i64
@@ -307,7 +311,7 @@ fn __bi_alloc_hot_from_tls(tls, req) (i64 i64) i64
 # has been taken, try the top of bucket zero without looking up TLS
 # and computing the allocation class again.
 fn __bi_take_spare_word(tls) (i64) i64
-  Tungsten.noinline!
+  Tungsten.alwaysinline!
   count = raw_load_u8(tls, 24)
   if count != 0
     slot = tls + 64 + (count - 1) * 8

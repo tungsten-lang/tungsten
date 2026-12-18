@@ -3727,8 +3727,10 @@ on arm64
   # divisor shift both operands in registers before the triangular
   # solve. Only the dividend has a fifth word to shift in.
   #
-  # Probe the inline thread cache after normalization. An odd key in
-  # x8 (four) or x12 (eight) cannot match a zero-initialized entry.
+  # The caller rejects a zero low word. A primary hit on x8 (four)
+  # therefore proves the divisor is already odd. Keep x12 and x1
+  # across the even shift and retry with the normalized key. The
+  # eight-word kernel normalizes x12 before probing either entry.
   # Keep both key/inverse pairs at +32 and +48 stable on alternating
   # hits. On a miss, demote the first pair and refine (3*d) XOR 2
   # from five correct bits to 64 with four Newton steps.
@@ -3739,17 +3741,19 @@ on arm64
   #
   # Both kernels take raw BigInt addresses. Fold the 16-byte header
   # into the loads and stores instead of adding it in the caller.
-  fn __bdiv_exact_four(q, a, b, tls) (i64 i64 i64 i64) i64
+  # Pass the four-word divisor first so its address register can
+  # hold the inverse while x2 still addresses the fifth input word.
+  fn __bdiv_exact_four(q, b, a, tls) (i64 i64 i64 i64) i64
     asm <<~ASM
-      ldp x4, x5, [x1, #16]
-      ldp x6, x7, [x1, #32]
-      ldp x8, x9, [x2, #16]
-      ldp x10, x11, [x2, #32]
-      tbz x8, #0, 2f
-    1:
+      ldp x8, x9, [x1, #16]
+      ldp x10, x11, [x1, #32]
       ldp x12, x1, [x3, #32]
+      ldp x4, x5, [x2, #16]
+      ldp x6, x7, [x2, #32]
+    1:
       cmp x12, x8
       b.eq 4f
+      tbz x8, #0, 2f
       mov x2, x1
       ldp x13, x1, [x3, #48]
       cmp x13, x8
@@ -3800,32 +3804,32 @@ on arm64
       mov x0, x7
       ret
     2:
-      rbit x12, x8
-      clz x12, x12
-      ldr x14, [x1, #48]
-      neg x13, x12
-      lsr x4, x4, x12
+      rbit x16, x8
+      clz x16, x16
+      ldr x14, [x2, #48]
+      neg x13, x16
+      lsr x4, x4, x16
       lsl x15, x5, x13
       orr x4, x4, x15
-      lsr x5, x5, x12
+      lsr x5, x5, x16
       lsl x15, x6, x13
       orr x5, x5, x15
-      lsr x6, x6, x12
+      lsr x6, x6, x16
       lsl x15, x7, x13
       orr x6, x6, x15
-      lsr x7, x7, x12
+      lsr x7, x7, x16
       lsl x15, x14, x13
       orr x7, x7, x15
-      lsr x8, x8, x12
+      lsr x8, x8, x16
       lsl x15, x9, x13
       orr x8, x8, x15
-      lsr x9, x9, x12
+      lsr x9, x9, x16
       lsl x15, x10, x13
       orr x9, x9, x15
-      lsr x10, x10, x12
+      lsr x10, x10, x16
       lsl x15, x11, x13
       orr x10, x10, x15
-      lsr x11, x11, x12
+      lsr x11, x11, x16
       b 1b
     ASM
 
@@ -4211,7 +4215,7 @@ on arm64
 fn __bdiv_exact_quad(q, a, b, tls) (i64 i64 i64 i64) i64
   Tungsten.alwaysinline!
   on arm64
-    return __bdiv_exact_four(q, a, b, tls)
+    return __bdiv_exact_four(q, b, a, tls)
   out = q + 16
   np = a + 16
   dp = b + 16
@@ -9497,6 +9501,50 @@ fn __bdiv_exact_inverse(tls, d) (i64 i64) i64
   raw_store_u64(tls, 40, inv)
   inv
 
+fn __bdiv_exact_solve2(aa, bb, low) (i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  # Allocate first to keep both quotient words out of the miss path.
+  pair = w_rt_bigint_alloc_raw_hot_exact(2)
+  # Only the four-word numerator needs an extra limb to normalize.
+  shift = ctz(low)
+  hi = raw_load_u64(bb, 24)
+  d0v = __bdiv_exact_shift(low, hi, shift)
+  inv = w_rt_bn_modinv_odd(d0v)
+  mid = raw_load_u64(aa, 24)
+  q0 = __bdiv_exact_shift(raw_load_u64(aa, 16), mid, shift) * inv
+  r1 = __bdiv_exact_shift(mid, raw_load_u64(aa, 32), shift)
+  qhi = (r1 - __bdiv_mulhi_u64(q0, d0v) - q0 * __rt_lshr64(hi, shift)) * inv
+  raw_store_u64(pair, 16, q0)
+  raw_store_u64(pair, 24, qhi)
+  return __bdiv_exact_finish(pair, 2, qhi)
+
+fn __bdiv_exact_solve3(aa, bb, low) (i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  # Allocate before loading operands so the individual limbs
+  # do not need to survive the slow allocation path.
+  q = w_rt_bigint_alloc_raw_hot_exact(4)
+  np = aa + 16
+  dp = bb + 16
+  d0v = low
+  d1 = raw_load_u64(dp, 8)
+  r0 = raw_load_u64(np, 0)
+  r1 = raw_load_u64(np, 8)
+  inv = w_rt_bn_modinv_odd(d0v)
+  q0 = r0 * inv
+  d2 = raw_load_u64(dp, 16)
+  r2 = raw_load_u64(np, 16)
+  raw_store_u64(q, 16, q0)
+  bw = __bdiv_mulhi_u64(q0, d0v)
+  p1 = ((q0 ## u64) ## u128) * ((d1 ## u64) ## u128) + ((bw ## u64) ## u128) ## u128
+  lo1 = (p1 ## u64) ## i64
+  bw = (((p1 >> 64) ## u64) ## i64) + __rt_ult64(r1, lo1)
+  r1 -= lo1
+  qm = r1 * inv
+  qh = (r2 - bw - q0 * d2 - __bdiv_mulhi_u64(qm, d0v) - qm * d1) * inv
+  raw_store_u64(q, 24, qm)
+  raw_store_u64(q, 32, qh)
+  return __bdiv_exact_finish(q, 3, qh)
+
 on arm64
   fn __bdiv_exact_solve8(a, b, low) (i64 i64 i64) i64
     Tungsten.alwaysinline!
@@ -9522,30 +9570,42 @@ on !arm64
     bb = __bdiv_as_bigint(b)
     an = raw_load_i32(aa, 4)
     bn = raw_load_i32(bb, 4)
-    # These sizes already establish positive signs and a long enough
-    # numerator. Check the quotient bound before the general dispatch.
-    if an == 2 && bn == 1
-      d = raw_load_u64(bb, 16)
-      hi = raw_load_u64(aa, 24)
-      if __rt_ult64(hi, d) != 0
-        lo = raw_load_u64(aa, 16)
-        tz = ctz(d)
-        r = __bdiv_exact_shift(lo, hi, tz)
-        q0 = r * w_rt_bn_modinv_odd(__rt_lshr64(d, tz))
-        return w_rt_bigint_from_u64(q0)
-    if an == 8 && bn == 4
-      if __rt_ult64(raw_load_u64(aa, 72), raw_load_u64(bb, 40)) != 0
-        low = raw_load_u64(bb, 16)
-        if low != 0
-          tls = __bi_tls_slot(0)
-          out4 = __bi_alloc_exact_from_tls(tls, 4)
-          top4 = __bdiv_exact_quad(out4, aa, bb, tls)
-          return __bdiv_exact_finish(out4, 4, top4)
-    if an == 16 && bn == 8
-      if __rt_ult64(raw_load_u64(aa, 136), raw_load_u64(bb, 72)) != 0
-        low = raw_load_u64(bb, 16)
-        if low != 0
-          return __bdiv_exact_solve8(aa ## i64, bb ## i64, low ## i64)
+    # Share the 2n-by-n check across fixed widths. These sizes make the
+    # leading-word loads safe and give them constant offsets. A smaller
+    # leading numerator word proves that the quotient fits in n limbs.
+    if an == 2 * bn
+      if bn == 1
+        d = raw_load_u64(bb, 16)
+        hi = raw_load_u64(aa, 24)
+        if __rt_ult64(hi, d) != 0
+          lo = raw_load_u64(aa, 16)
+          tz = ctz(d)
+          r = __bdiv_exact_shift(lo, hi, tz)
+          q0 = r * w_rt_bn_modinv_odd(__rt_lshr64(d, tz))
+          return w_rt_bigint_from_u64(q0)
+      elsif bn == 4
+        if __rt_ult64(raw_load_u64(aa, 72), raw_load_u64(bb, 40)) != 0
+          low = raw_load_u64(bb, 16)
+          if low != 0
+            tls = __bi_tls_slot(0)
+            out4 = __bi_alloc_exact_from_tls(tls, 4)
+            top4 = __bdiv_exact_quad(out4, aa, bb, tls)
+            return __bdiv_exact_finish(out4, 4, top4)
+      elsif bn == 8
+        if __rt_ult64(raw_load_u64(aa, 136), raw_load_u64(bb, 72)) != 0
+          low = raw_load_u64(bb, 16)
+          if low != 0
+            return __bdiv_exact_solve8(aa ## i64, bb ## i64, low ## i64)
+      elsif bn == 2
+        if __rt_ult64(raw_load_u64(aa, 40), raw_load_u64(bb, 24)) != 0
+          low = raw_load_u64(bb, 16)
+          if low != 0
+            return __bdiv_exact_solve2(aa, bb, low)
+      elsif bn == 3
+        if __rt_ult64(raw_load_u64(aa, 56), raw_load_u64(bb, 32)) != 0
+          low = raw_load_u64(bb, 16)
+          if (low & 1) != 0
+            return __bdiv_exact_solve3(aa, bb, low)
     if an > 0 && bn > 0
       if an < bn
         return __rt_box_int(0)
@@ -9555,46 +9615,7 @@ on !arm64
       elsif an == 2 * bn && __rt_ult64(raw_load_u64(aa, 8 + an * 8), raw_load_u64(bb, 8 + bn * 8)) != 0
         # A smaller leading word proves the quotient fits in bn words.
         low = raw_load_u64(bb, 16)
-        if bn == 2 && low != 0
-          # Only the four-word numerator needs an extra limb to normalize.
-          shift = ctz(low)
-          hi = raw_load_u64(bb, 24)
-          d0v = __bdiv_exact_shift(low, hi, shift)
-          inv = w_rt_bn_modinv_odd(d0v)
-          mid = raw_load_u64(aa, 24)
-          q0 = __bdiv_exact_shift(raw_load_u64(aa, 16), mid, shift) * inv
-          r1 = __bdiv_exact_shift(mid, raw_load_u64(aa, 32), shift)
-          qhi = (r1 - __bdiv_mulhi_u64(q0, d0v) - q0 * __rt_lshr64(hi, shift)) * inv
-          pair = w_rt_bigint_alloc_raw_hot_exact(2)
-          raw_store_u64(pair, 16, q0)
-          raw_store_u64(pair, 24, qhi)
-          return __bdiv_exact_finish(pair, 2, qhi)
-        elsif bn == 3 && (low & 1) != 0
-          # Allocate before loading operands so the individual limbs
-          # do not need to survive the slow allocation path.
-          q = w_rt_bigint_alloc_raw_hot_exact(4)
-          np = aa + 16
-          dp = bb + 16
-          d0v = low
-          d1 = raw_load_u64(dp, 8)
-          r0 = raw_load_u64(np, 0)
-          r1 = raw_load_u64(np, 8)
-          inv = w_rt_bn_modinv_odd(d0v)
-          q0 = r0 * inv
-          d2 = raw_load_u64(dp, 16)
-          r2 = raw_load_u64(np, 16)
-          raw_store_u64(q, 16, q0)
-          bw = __bdiv_mulhi_u64(q0, d0v)
-          p1 = ((q0 ## u64) ## u128) * ((d1 ## u64) ## u128) + ((bw ## u64) ## u128) ## u128
-          lo1 = (p1 ## u64) ## i64
-          bw = (((p1 >> 64) ## u64) ## i64) + __rt_ult64(r1, lo1)
-          r1 -= lo1
-          qm = r1 * inv
-          qh = (r2 - bw - q0 * d2 - __bdiv_mulhi_u64(qm, d0v) - qm * d1) * inv
-          raw_store_u64(q, 24, qm)
-          raw_store_u64(q, 32, qh)
-          return __bdiv_exact_finish(q, 3, qh)
-        elsif bn >= 16 && (low & 1) != 0
+        if bn >= 16 && (low & 1) != 0
           out = w_rt_bigint_alloc_raw_hot(bn)
           __bdiv_exact_wide(out + 16, aa + 16, an, bb + 16, bn, bn, 0)
           return __bdiv_exact_finish(out, bn, raw_load_u64(out, 8 + bn * 8))

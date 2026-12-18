@@ -117,6 +117,15 @@ word = (1 << 64) - 6
   [1, (1 << 47) - 1, 1 << 47, (1 << 64) - 1].each ->(quotient)
     check("word boundary [divisor] [quotient]", (divisor * quotient).divexact(divisor), quotient)
 
+# Exercise the fixed leading-word checks with odd, even and whole-word
+# factors. A quotient with one extra limb must take the general path.
+[2, 3].each ->(limbs)
+  radix = 1 << (64 * limbs)
+  [0, 1, 31, 63, 64].each ->(shift)
+    divisor = (radix >> 1) + (3 << shift)
+    [(radix >> 1) + 5, radix - 5, radix + 5].each ->(quotient)
+      check("exact width [limbs] [shift] [quotient]", (divisor * quotient).divexact(divisor), quotient)
+
 # Check the carry from each column of the odd four-word solve.
 four = 1 << 256
 [1, 63, 64, 127, 128, 191, 192, 255].each ->(bit)

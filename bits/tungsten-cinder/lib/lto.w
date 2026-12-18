@@ -1111,6 +1111,13 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
     if idx == nil
       return nil if root
       if mod.sym_kind[sid] == LLSYM_EXT_FN
+        # The one-limb miss path calls the external allocator. Preserve
+        # its ABI and linkage instead of creating a private alias.
+        if name == "malloc"
+          sym = writer.sym_map[macho_mangle(name)]
+          return nil if sym == nil || writer.sym_bind[sym] != MSYM_UNDEF
+          out << "declare ptr @malloc(i64)\n"
+          next
         # Module assembly kernels have a declaration and a local definition.
         ren[name] = CINDER_RT_ALIAS + name
         next

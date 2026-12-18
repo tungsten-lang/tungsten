@@ -456,10 +456,13 @@ use ./par
           needs_frame = true
         elsif op == :call
           @has_any_call = true
-          if pool_sid != nil && (ins.k0 != LLOP_SYM || !@mod_info.sym_list[ins.v0].starts_with?(CINDER_RT_ALIAS))
-            pool_sid = nil
+          pool_sid = nil if ins.k0 != LLOP_SYM
           if ins.k0 == LLOP_SYM
             cnm = @mod_info.sym_list[ins.v0]
+            # An imported allocation may call libc directly. A module
+            # definition named malloc has no such guarantee.
+            if pool_sid != nil && !cnm.starts_with?(CINDER_RT_ALIAS)
+              pool_sid = nil if cnm != "malloc" || @mod_info.sym_kind[ins.v0] != LLSYM_EXT_FN
             if cnm == "setjmp" || cnm == "_setjmp" || cnm == "sigsetjmp" || cnm == "_sigsetjmp"
               @has_returns_twice = true
           if ins.extra != nil
@@ -1290,20 +1293,29 @@ use ./par
     commit_dst64(add.dst, rd)
     masked ? 2 : 1
 
-  # CMP can shift its second operand. For equality we can put a
-  # register-sized constant on the left, avoiding a separate LSR.
+  # Fold a single-use shift into the second CMP operand. Equality
+  # allows swapping sides. Keep small constants in immediate compares.
   -> try_shift_compare?(bid, ins, insts, ii)
     return false if ii + 2 != insts.size() || ins.k0 != LLOP_VAL || ins.k1 != LLOP_IMM || ins.v1 < 1 || ins.v1 > 63
     cmp = insts[ii]
     return false if cmp.op != :icmp || cmp.ty != LLTY_I64 || (cmp.pred != :eq && cmp.pred != :ne)
-    return false if cmp.k0 != LLOP_VAL || cmp.v0 != ins.dst || cmp.k1 != LLOP_IMM || cmp.v1 < 4096
+    if cmp.k0 == LLOP_VAL && cmp.v0 == ins.dst
+      k = cmp.k1
+      v = cmp.v1
+    elsif cmp.k1 == LLOP_VAL && cmp.v1 == ins.dst
+      k = cmp.k0
+      v = cmp.v0
+    else
+      return false
+    return false if k != LLOP_VAL && (k != LLOP_IMM || v < 4096)
     br = insts[ii + 1]
     return false if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != cmp.dst
     uses = @fn_ir.val_uses
     return false if uses == nil || uses[ins.dst] != 1 || uses[cmp.dst] != 1
     src = reg_op64(R_X9, ins.k0, ins.v0)
-    @a.mov_imm64(R_X10, cmp.v1)
-    @a.cmp_r(R_X10, src, ins.v1, 1)
+    lhs = reg_op64(R_X10, k, v)
+    kind = ins.op == :shl ? 0 : (ins.op == :lshr ? 1 : 2)
+    @a.cmp_r(lhs, src, ins.v1, kind)
     emit_conditional_edge(bid, br, lla64_icmp_cc(cmp.pred))
     true
 
@@ -3269,7 +3281,7 @@ use ./par
           if consumed > 0
             ii += consumed
             next
-        if @do_peephole && op == :lshr && ty == LLTY_I64 && try_shift_compare?(bid, ins, insts, ii)
+        if @do_peephole && ty == LLTY_I64 && (op == :shl || op == :lshr || op == :ashr) && try_shift_compare?(bid, ins, insts, ii)
           return nil
         if @do_peephole && (op == :lshr || op == :and) && ty == LLTY_I64 && try_field_branch?(bid, ins, insts, ii)
           ii += 5

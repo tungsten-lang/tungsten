@@ -59,6 +59,9 @@ arith = ["relation.terminates_of_rank", "relation.no_descent", "relation.descend
          "rank_mode_fan", "rank_mode_rotate", "rank_mode_lex", "rank_mode_stride",
          "relation.terminating_of_groups", "rank_groups", "rank_mode_max_min", "rank_mixed_nested",
          "rank_mixed_dual", "rank_mixed_median", "rank_mixed_lex", "rank_mixed_three",
+         "chain_witness", "chain_fork", "chain_state", "chain_peak", "chain_mode", "chain_two",
+         "chain_impossible", "chain_all_false", "chain_reverse", "chain_lex", "chain_scoped",
+         "chain_shifted", "chain_path_fork",
          "le_min_iff.nat", "max_le_iff.nat", "lt_min_iff.nat", "max_lt_iff.nat",
          "min_lt_iff.nat", "min_le_iff.nat", "lt_max_iff.nat", "le_max_iff.nat"]
 checked = {}
@@ -94,7 +97,7 @@ controls = {}
 cycles = ["rank_switch_tie", "rank_conditional_tie", "rank_conditional_value_tie", "rank_split_tie", "rank_mixed_extrema_tie"]
 unknown = ["rank_switch_guarded_tie", "rank_unknown_flag", "rank_guard_unassigned", "rank_split_unassigned", "rank_mode_unknown"]
 individual = ["rank_mode_uncovered", "rank_modes_incompatible", "rank_mode_max_tie",
-              "rank_mixed_tie", "rank_mixed_missing"]
+              "rank_mixed_tie", "rank_mixed_missing", "chain_mode_tie"]
 bad.each -> (cmd)
   if cmd.kind == :import
     next
@@ -126,6 +129,14 @@ bad.each -> (cmd)
     raise "proposed a cycle without checking the extra guard"
   if cmd.name == "rank_nonzero_loop" && (!msg.include?("self-loop") || !msg.include?("r = 5"))
     raise "missing nonzero self-loop"
-if controls.size != 95
+  if ["chain_guard", "chain_local_function"].include?(cmd.name) && msg.include?("counterexample:")
+    raise "unverified witness in " + cmd.name
+  if cmd.name == "chain_tie" && !msg.include?("n = 11")
+    raise "missing witness for the self-loop"
+  if cmd.name == "chain_disjoint" && (!msg.include?("n = 1") || !msg.include?("n1 = 0"))
+    raise "independent existential witnesses were not distinguished"
+  if cmd.name == "chain_eq_tie" && (!msg.include?("n = 19") || !msg.include?("m = 0"))
+    raise "reversed equality did not constrain both witnesses"
+if controls.size != 103
   raise "missing negative controls for ranking functions"
 << "Dependent choice, infinite paths and ranking functions passed"

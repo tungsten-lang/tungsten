@@ -397,6 +397,27 @@ branch bounds both new terms strictly below `2 * p x + 75`. The second
 bounds them below `2 * q x`. The search checks each bound before
 combining them.
 
+The comparisons can also pass through a temporary value.
+
+```satori
+import ranking
++ chain_fork (R : α → α → Prop) (p q : α → ℕ)
+    (h : ∀ x y, R x y → ∃ n, p y ≤ n ∧ q y ≤ n ∧ (n < p x ∨ n < q x)) :
+    relation.terminating R := by auto
+```
+
+Here `n` may depend on the step. Both new counters are at most `n`,
+which is strictly below the old maximum. The rank is simply
+`max (p x) (q x)`. Search keeps witnesses local to the branch that
+introduced them. It can also follow comparisons through an updated
+counter or an intermediate state on a path.
+
+On each branch, `auto` chains up to 12 comparisons and retains up
+to 12 additional bounds between the endpoints. Equalities work in
+either direction. The kernel checks each derived inequality and any
+contradiction used to eliminate a branch. If a loop repeats, Satori
+can report the natural witnesses for each step along with the counters.
+
 The search also tries maxima of minima. In this loop two counters
 fall below both of their old values. The third can reset freely.
 
@@ -527,6 +548,14 @@ group and a common bound covering one value from each active group.
 For every new group, choose an old group whose every value has a
 smaller successor in the new group. The bound can then decrease
 even when the groups themselves are infinite.
+
+If every step `R x y` factors through some `i` with `A x i` and
+`B i y`, it suffices to prove termination on the intermediate states.
+For `relation.terminating_of_factorization`, show that `B i y` and
+`A y j` imply a step from `i` to `j` in a terminating relation.
+The intermediate states may have a different type.
+`relation.terminating_comp_iff` proves that the two compositions of
+`A` and `B` terminate together.
 
 Suppose a loop alternates between labels 0 and 1, then hands off to
 a second loop on labels 2 and 3. If there is no way back, the handoff

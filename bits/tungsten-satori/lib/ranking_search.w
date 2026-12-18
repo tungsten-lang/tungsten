@@ -68,6 +68,8 @@
     suffixes
 
   -> prove(goal, hints)
+    @goal = goal
+    @hints = hints
     @target = goal.concl
     @witness = dest_unop_op(@target, OP_EX)
     @start = nil
@@ -162,17 +164,20 @@
     family = false
     single = false
     populated = false
+    target = false
     context.each -> (th)
       q = dest_unop_op(th.concl, OP_ALL)
       t = q != nil && q.tag == :lam ? q.b : th.concl
       if q != nil && dest_unop_op(t, OP_EX) != nil
         populated = true
-      elsif dest_unop(t, "relation.terminating") != nil && ty_eq(type_of(t.b), type_of(@rel))
+      elsif dest_unop(t, "relation.terminating") != nil
         if q == nil
-          single = true
-        else
+          target = true
+          if ty_eq(type_of(t.b), type_of(@rel))
+            single = true
+        elsif ty_eq(type_of(t.b), type_of(@rel))
           family = true
-    if !family && !single && !populated
+    if !family && !target && !populated
       return nil
     names = []
     if populated
@@ -184,6 +189,8 @@
       names.push("relation.terminating_of_components")
     if single
       names.push("relation.terminating_of_guarded_phases")
+    if target
+      names.push("relation.terminating_of_factorization")
     rules = names.map(-> (name) @prover.auto_loaded_rule(name)).compact()
     head = @k.mk_const("relation.terminating", ty_fun(type_of(@rel), ty_bool))
     sub = goal.with_concl(mk_app(head, @rel))
@@ -320,7 +327,8 @@
     b == nil ? nil : @k.conj(a, b)
 
   -> internal_state?(t)
-    @length != nil && @choices.any?(-> (c) tm_free_in?(c[0], t))
+    (@locals != nil && @locals.any?(-> (c) tm_free_in?(c[0], t))) ||
+      (@length != nil && @choices.any?(-> (c) tm_free_in?(c[0], t)))
 
   # Flags use the mode table's labels. An unassigned guard must never
   # select the false arm or make an implication vacuously true.
@@ -341,6 +349,8 @@
   -> loop_value(t, model)
     part = offset(t)
     v = part[0]
+    if v.tag == :var && model != nil && model[0].has_key?(v.vkey)
+      return zadd(model[0][v.vkey], part[1])
     if extremum?(v)
       a = loop_value(v.a.b, model)
       b = loop_value(v.b, model)
@@ -367,6 +377,14 @@
     nil
 
   -> loop_model?(t, model)
+    # A witness belongs to the outgoing edge. Verify its actual
+    # instantiated body, including any guards omitted by the graph.
+    if t.tag == :app && t.a.op == OP_EX
+      if model == nil || @locals == nil
+        return false
+      return @locals.any? -> (c)
+        c[0].ty == TY_NAT_SINGLETON && model[0].has_key?(c[0].vkey) &&
+          tm_eq(c[1], t) && loop_model?(c[2], model)
     if conditional?(t)
       flag = loop_flag(t.a.a.b, model)
       return flag != nil && loop_model?(flag == 0 ? t.a.b : t.b, model)
@@ -448,8 +466,10 @@
     @leaves = []
     @guards = []
     @forks = 0
+    @locals = nil
+    @impossible = nil
     @tree = split(facts, [], [], [])
-    if @tree == nil || (@single.empty?() && @guards[0].empty?())
+    if @tree == nil
       return nil
     # A batch size may be a parameter with its own bound. Only
     # consider comparisons connected to the updates in this branch.
@@ -590,6 +610,27 @@
         next
       if op == OP_OR
         return fork(th, todo, facts, guards, known)
+      # An intermediate value can depend on the edge and on the
+      # disjunct. Discharge it at this exact node during replay.
+      if t.tag == :app && t.a.op == OP_EX && t.b.tag == :lam
+        if @locals == nil
+          @locals = []
+          # Keep source names readable in counterexamples, reserving
+          # all free names as well as the endpoints and path states.
+          @taken = {}
+          (@goal.all_terms + [@x, @y]).each -> (u) tm_free_names_into(u, @taken)
+          @choices.each -> (c) tm_free_names_into(c[0], @taken)
+          @hints.each -> (hint)
+            tm_free_names_into(hint.concl, @taken)
+            hint.hyps.each -> (u) tm_free_names_into(u, @taken)
+        if @locals.size >= 32
+          return nil
+        v = mk_var(fresh_name_from_set(t.b.name, @taken), t.b.ty)
+        body = tm_instantiate(t.b.b, v, 0)
+        @locals.push([v, t, body])
+        todo.push(@k.assume(body))
+        child = split(todo, facts, guards, known)
+        return child == nil ? nil : [th, child, v]
       if op == OP_IMP || flag_update?(t) || (t.search_ops & TERM_PIECEWISE) != 0
         @conditional = true
         if @refine
@@ -636,6 +677,8 @@
     if th == nil
       return proofs[tree[1]]
     a = combine(tree[1], proofs)
+    if th.concl.a.op == OP_EX
+      return @k.choose(tree[2], th, a)
     if !hyps_has?(a.hyps, th.concl.a.b)
       return a
     b = combine(tree[2], proofs)
@@ -702,6 +745,114 @@
       if t.a.b.tag == :lit && t.a.b.val <= 1000000
         return [t.b, t.a.b.val]
     [t, 0]
+
+  # Branches usually contain only new-to-old comparisons. In that
+  # case no two edges compose. An equality also supplies a reverse edge.
+  -> chain_candidate?(facts)
+    if facts.size < 2
+      return false
+    facts.each -> (th)
+      t = th.concl
+      if t.a.b.tag == :lit || t.b.tag == :lit
+        next
+      if binop_opcode(t) == OP_EQ || !tm_free_in?(@y, t.a.b) || !tm_free_in?(@x, t.b) ||
+          tm_free_in?(@x, t.a.b) || tm_free_in?(@y, t.b)
+        return true
+    false
+
+  -> chain_vertex(terms, t)
+    i = 0
+    while i < terms.size
+      if tm_eq(t, terms[i])
+        return i
+      i += 1
+    terms.push(t)
+    i
+
+  # A path records the signed, one-based source of each comparison.
+  # Negative coefficients are used only for reversed equalities.
+  -> chain_proof(facts, path, target)
+    used = []
+    coeffs = []
+    path.each -> (src)
+      used.push(facts[(src < 0 ? -src : src) - 1])
+      coeffs.push(src < 0 ? Q_NEG_ONE : Q_ONE)
+    if target != nil
+      return replay(target, used, coeffs)
+    begin
+      @k.farkas(@prover.integer_strengthen(used, ty_nat), coeffs)
+    rescue unsupported
+      nil
+
+  # Close at most twelve comparisons in one leaf. A path from i to
+  # j of cost d establishes i ≤ j + d. Keep witnesses and intermediate
+  # states inside the paths, never in the proposed measure.
+  -> chain_bounds(facts)
+    terms = []
+    edges = []
+    facts.each_with_index -> (th, i)
+      t = th.concl
+      if t.a.b.tag == :lit || t.b.tag == :lit
+        next
+      lhs = offset(t.a.b)
+      rhs = offset(t.b)
+      a = chain_vertex(terms, lhs[0])
+      b = chain_vertex(terms, rhs[0])
+      op = binop_opcode(t)
+      delta = rhs[1] - lhs[1] - (op == OP_LT ? 1 : 0)
+      edges.push([a, b, delta, i + 1])
+      if op == OP_EQ
+        edges.push([b, a, -delta, -(i + 1)])
+    n = terms.size
+    paths = Array.new(n * n)
+    costs = i32[n * n]
+    edges.each -> (e)
+      slot = e[0] * n + e[1]
+      if e[0] == e[1] && e[2] < 0
+        return chain_proof(facts, [e[3]], nil)
+      if paths[slot] == nil || e[2] < costs[slot]
+        costs[slot] = e[2]
+        paths[slot] = [e[3]]
+    k = 0
+    while k < n
+      i = 0
+      while i < n
+        left = i * n + k
+        if paths[left] != nil && i != k
+          j = 0
+          while j < n
+            right = k * n + j
+            if paths[right] != nil && j != k
+              slot = i * n + j
+              cost = costs[left] + costs[right]
+              if i == j && cost < 0
+                return chain_proof(facts, paths[left] + paths[right], nil)
+              if paths[slot] == nil || cost < costs[slot]
+                costs[slot] = cost
+                paths[slot] = paths[left] + paths[right]
+            j += 1
+        i += 1
+      k += 1
+    limit = facts.size + 12
+    terms.each_with_index -> (post, i)
+      if !mode_counter?(post, @y, @x)
+        next
+      terms.each_with_index -> (pre, j)
+        slot = i * n + j
+        path = paths[slot]
+        if path == nil || path.size < 2 || !mode_counter?(pre, @x, @y)
+          next
+        delta = costs[slot]
+        if delta > 1000000 || delta < -1000000
+          next
+        lhs = delta < 0 ? binary("+", post, mk_nat(-delta)) : post
+        rhs = delta > 0 ? binary("+", pre, mk_nat(delta)) : pre
+        bound = chain_proof(facts, path, @prover.mk_cmp_tm("≤", ty_nat, lhs, rhs))
+        if bound != nil
+          facts.push(bound)
+          if facts.size >= limit
+            return nil
+    nil
 
   # Keep the tightest bound for each counter on each branch. A signed,
   # one-based index identifies its theorem and the orientation of an
@@ -1129,17 +1280,57 @@
   # only occur on an alternative edge. Their zero defaults must also
   # appear in the reported assignment. The low bit marks a successor.
   -> reset_vertex(t, selector, vars)
-    if t.tag != :app || t.a.tag != :var || tm_eq(t.a, selector)
-      return nil
-    post = tm_eq(t.b, @y)
-    if !post && !tm_eq(t.b, @x)
+    if t.tag == :var && @locals != nil && @locals.any?(-> (c) tm_eq(c[0], t))
+      variable = t
+      post = false
+    elsif t.tag == :app && t.a.tag == :var && (selector == nil || !tm_eq(t.a, selector))
+      variable = t.a
+      post = tm_eq(t.b, @y)
+      if !post && !tm_eq(t.b, @x)
+        return nil
+    else
       return nil
     j = 0
-    while j < vars.size && !tm_eq(vars[j], t.a)
+    while j < vars.size && !tm_eq(vars[j], variable)
       j += 1
     if j == vars.size
-      vars.push(t.a)
+      vars.push(variable)
     2 * j + (post ? 1 : 0)
+
+  -> reset_bounds(facts, selector, vars)
+    bounds = []
+    facts.each -> (th)
+      t = th.concl
+      lhs = offset(t.a.b)
+      rhs = offset(t.b)
+      u = reset_vertex(lhs[0], selector, vars)
+      v = reset_vertex(rhs[0], selector, vars)
+      if vars.size > 24
+        return nil
+      if u == nil || v == nil
+        next
+      op = binop_opcode(t)
+      delta = rhs[1] - lhs[1] - (op == OP_LT ? 1 : 0)
+      bounds.push([u, v, delta])
+      if op == OP_EQ
+        bounds.push([v, u, -delta])
+    bounds
+
+  # Collapse the two endpoints to one point. A feasible assignment
+  # is only a candidate until it satisfies the entire transition law.
+  -> check_local_loop(facts)
+    vars = []
+    edges = reset_bounds(facts, nil, vars)
+    if edges == nil || vars.empty?()
+      return
+    values = loop_heights(vars.size, edges.map(-> (e) [e[0] >> 1, e[1] >> 1, e[2]]))
+    if values == nil
+      return
+    point = {:counter => 0}
+    vars.each_with_index -> (v, i) point[v.vkey] = values[i]
+    if loop_model?(@law, [point, point])
+      names = vars.map(-> (v) v.name + " = " + point[v.vkey].to_s)
+      @prover.fail("auto failed\n  counterexample: self-loop with " + names.join(", "))
 
   # Extract bounds once. Start each simple cycle at its lowest mode
   # index to avoid revisiting the same cycle under rotation.
@@ -1148,22 +1339,9 @@
     outgoing = modes.labels.map(-> (label) [])
     branches.each -> (b)
       pair = modes.pairs[b]
-      bounds = []
-      @leaves[b].each -> (th)
-        t = th.concl
-        lhs = offset(t.a.b)
-        rhs = offset(t.b)
-        u = reset_vertex(lhs[0], modes.selector.a, vars)
-        v = reset_vertex(rhs[0], modes.selector.a, vars)
-        if vars.size > 24
-          return
-        if u == nil || v == nil
-          next
-        op = binop_opcode(t)
-        delta = rhs[1] - lhs[1] - (op == OP_LT ? 1 : 0)
-        bounds.push([u, v, delta])
-        if op == OP_EQ
-          bounds.push([v, u, -delta])
+      bounds = reset_bounds(@leaves[b], modes.selector.a, vars)
+      if bounds == nil
+        return
       outgoing[pair[0][0]].push([pair[0][0], pair[1][0], bounds])
     i = 0
     while i < outgoing.size
@@ -2252,8 +2430,21 @@
     branches = []
     i = 0
     while i < @leaves.size
-      branches.push(i)
+      leaf = @leaves[i]
+      if @locals != nil && @law != nil && @length == nil && @guards[i].empty?()
+        check_local_loop(leaf)
+      conflict = chain_candidate?(leaf) ? chain_bounds(leaf) : nil
+      if conflict == nil
+        branches.push(i)
+      else
+        if @impossible == nil
+          @impossible = {}
+        @impossible[i] = conflict
       i += 1
+    if branches.empty?()
+      return finish([[mk_nat(0), Array.new(@leaves.size)]])
+    if @single.empty?() && @guards[branches[0]].empty?()
+      return nil
     # Conjunctions of alternatives can expand into many branches.
     # Above eight, try only a single strict mode rank. Do not grow
     # the affine programs or enumerate lexicographic subsets.
@@ -2371,6 +2562,8 @@
           i += 1
       proofs = current
       if levels.empty?()
+        if @impossible != nil
+          @impossible.each -> (b, conflict) proofs[b] = @k.false_elim(conflict, body)
         bound = combine(@tree, proofs)
         if @length != nil
           progress = path_progress(bound)

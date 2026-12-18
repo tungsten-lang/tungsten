@@ -522,3 +522,41 @@ import omega_bounds
     · intro u hu
       rw [hu]
       exact ⟨j, rfl, lt⟩
+
+-- The intermediate state of a step may depend on both endpoints.
+-- Along a path, consecutive intermediates share the state between them.
++ relation.terminating_of_factorization (R : α → α → Prop) (S : β → β → Prop)
+    (A : α → β → Prop) (B : β → α → Prop) (wf : relation.terminating S)
+    (factor : ∀ x y, R x y → ∃ i, A x i ∧ B i y)
+    (link : ∀ i y j, B i y → A y j → S i j) :
+    relation.terminating R
+  unfold relation.terminating at wf
+  unfold relation.terminating
+  intro a path
+  obtain ⟨f, start, edges⟩ := path
+  have mid : ∀ n, ∃ i, A (f n) i ∧ B i (f (n + 1))
+    intro n
+    exact factor (f n) (f (n + 1)) (edges n)
+  choose g spec using mid
+  apply wf (g 0)
+  refine ⟨g, ?_, ?_⟩
+  · rfl
+  · intro n
+    exact link (g n) (f (n + 1)) (g (n + 1)) (spec n).2 (spec (n + 1)).1
+
++ relation.terminating_comp_iff (A : α → β → Prop) (B : β → α → Prop) :
+    relation.terminating (fun x y => ∃ i, A x i ∧ B i y) ↔
+    relation.terminating (fun i j => ∃ y, B i y ∧ A y j)
+  constructor
+  · intro wf
+    apply relation.terminating_of_factorization _ _ B A wf
+    · intro i j h
+      exact h
+    · intro x i y a b
+      exact ⟨i, a, b⟩
+  · intro wf
+    apply relation.terminating_of_factorization _ _ A B wf
+    · intro x y h
+      exact h
+    · intro i y j b a
+      exact ⟨y, b, a⟩

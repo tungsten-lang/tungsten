@@ -508,6 +508,60 @@ def check_active_cycle(message, spec):
             raise SystemExit(f"invalid active-counter transition in {message}")
 
 
+def shifted_le(left, right, delta):
+    if delta < 0:
+        return f"{left} + {-delta} ≤ {right}"
+    return f"{left} ≤ {right} + {delta}"
+
+
+def chain_cases():
+    # The three links compose to an allowance of a+b on the active
+    # extremum. At zero or above, both counters can stay at the same
+    # sufficiently large height. Test each orientation of the equality.
+    changes = (-38, -1, 0, 1, 37)
+    for high, reverse, a, b in product((True, False), (True, False), changes, changes):
+        eq = "v = u + 7" if reverse else "u + 7 = v"
+        new = (" ∧ " if high else " ∨ ").join(shifted_le(f"{c} y", "u", a) for c in "pq")
+        old = (" ∨ " if high else " ∧ ").join(shifted_le("v", f"{c} x", b + 7) for c in "pq")
+        claim = ("(R : α → α → Prop) (p q : α → ℕ) "
+                 f"(h : ∀ x y, R x y → ∃ u v : ℕ, ({new}) ∧ {eq} ∧ ({old})) : "
+                 "∃ m : α → ℕ, ∀ x y, R x y → m y < m x")
+        yield claim, a + b < 0, (high, a, b)
+
+    # Each visit has its own witness. Its lower bound differs by mode.
+    for a, b in product(changes, changes):
+        on = shifted_le("n", "p x", a + 3)
+        off = shifted_le("n", "q x", b + 11)
+        claim = ("(R : α → α → Prop) (P : α → Prop) (p q : α → ℕ) "
+                 f"(h : ∀ x y, R x y → ∃ n, (P x ∧ ¬P y ∧ q y + 3 ≤ n ∧ {on}) ∨ "
+                 f"(¬P x ∧ P y ∧ p y + 11 ≤ n ∧ {off})) : relation.terminating R")
+        yield claim, a + b < 0, (None, a, b)
+
+
+def check_chain_loop(message, spec):
+    high, a, b = spec
+    # Check every original inequality, independently of path summation.
+    if high is not None:
+        pairs = re.findall(r"(\w+) = (\d+)", message)
+        state = {key: int(value) for key, value in pairs}
+        if "self-loop with" not in message or len(pairs) != 4 or set(state) != set("pquv"):
+            raise SystemExit(f"missing self-loop assignment in {message}")
+        value = (max if high else min)(state["p"], state["q"])
+        if not (value <= state["u"] + a and state["u"] + 7 == state["v"] <= value + b + 7):
+            raise SystemExit(f"invalid witness for {spec} in {message}")
+        return
+    match = re.fullmatch(r"\s*counterexample: cycle \(P, ([pqn, ]+)\) = (.+)", message)
+    if not match or sorted(match[1].split(", ")) != sorted("pqn"):
+        raise SystemExit(f"missing two-mode witness in {message}")
+    points = re.findall(r"\((true|false), (\d+), (\d+), (\d+)\)", match[2])
+    if len(points) != 3 or points[0] != points[2] or points[0][0] == points[1][0]:
+        raise SystemExit(f"expected a closed two-mode walk in {message}")
+    states = {label: dict(zip(match[1].split(", "), map(int, values))) for label, *values in points}
+    x, y = states["true"], states["false"]
+    if not (y["q"] + 3 <= x["n"] <= x["p"] + a + 3 and x["p"] + 11 <= y["n"] <= y["q"] + b + 11):
+        raise SystemExit(f"invalid mode witness for {spec} in {message}")
+
+
 def check_cycle(message, bounds):
     points = re.findall(r"\((true|false|\d+), (\d+)\)", message)
     if "counterexample: cycle" not in message or len(points) < 2 or points[0] != points[-1]:
@@ -537,6 +591,11 @@ def main():
         if not valid:
             active_cycles[len(examples)] = spec
         examples.append((claim, valid))
+    chain_loops = {}
+    for claim, valid, spec in chain_cases():
+        if not valid:
+            chain_loops[len(examples)] = spec
+        examples.append((claim, valid))
     source = "import ranking\n" + "".join(f"+ row{i} {claim} := by auto\n"
                                          for i, (claim, _) in enumerate(examples))
     with tempfile.TemporaryDirectory() as folder:
@@ -557,6 +616,9 @@ def main():
         check_cycle(messages.get(i, ""), bounds)
     for i, spec in active_cycles.items():
         check_active_cycle(messages.get(i, ""), spec)
+    for i, spec in chain_loops.items():
+        check_chain_loop(messages.get(i, ""), spec)
+    print(f"{len(chain_loops)} loops with local witnesses verified")
     print(f"{len(expected_cycles) + len(active_cycles)} reported mode cycles verified")
     print(f"{len(proofs)} rankings proved, {len(rejected)} repeatable transitions rejected")
 

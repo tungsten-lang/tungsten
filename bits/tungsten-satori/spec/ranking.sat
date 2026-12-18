@@ -770,3 +770,58 @@ axiom pace : ∀ x y z, paced x y → paced y z → z < x
     (bounded : ∀ x, ∃ n, ∀ i, A x i → ∃ v, V x i v ∧ v ≤ n)
     (step : ∀ x y, R x y → ∀ j, A y j → ∃ i, A x i ∧ ∀ u, V x i u → ∃ v, V y j v ∧ v < u) :
     relation.terminating R := by auto
+
+-- Bounds may pass through a local witness, an updated counter or a path state.
++ chain_witness (R : α → α → Prop) (p : α → ℕ)
+    (h : ∀ x y, R x y → ∃ n, p y ≤ n ∧ n < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ chain_fork (R : α → α → Prop) (p q : α → ℕ)
+    (h : ∀ x y, R x y → ∃ n, p y ≤ n ∧ q y ≤ n ∧ (n < p x ∨ n < q x)) :
+    relation.terminating R := by auto
++ chain_state (R : α → α → Prop) (p q t : α → ℕ)
+    (h : ∀ x y, R x y → ∃ z, p y ≤ t z ∧ q y ≤ t z ∧ (t z < p x ∨ t z < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ chain_peak (R : α → α → Prop) (p q t : α → ℕ)
+    (h : ∀ x y, R x y → p y ≤ t y ∧ q y ≤ t y ∧ (t y < p x ∨ t y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ chain_mode (R : α → α → Prop) (p q r s t u : α → ℕ) (P : α → Prop)
+    (h : ∀ x y, R x y →
+      (P x ∧ ¬P y ∧ r y ≤ t y ∧ s y ≤ t y ∧ (t y ≤ p x + 5 ∨ t y ≤ q x + 5)) ∨
+      (¬P x ∧ P y ∧ p y ≤ u y ∧ q y ≤ u y ∧ (u y + 6 ≤ r x ∨ u y + 6 ≤ s x))) :
+    relation.terminating R := by auto
++ chain_two (R : α → α → Prop) (p q t : α → ℕ)
+    (h : ∀ x y z, R x y → R y z → p z ≤ t y ∧ q z ≤ t y ∧ (t y < p x ∨ t y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ chain_impossible (R : α → α → Prop) (p q r : α → ℕ)
+    (h : ∀ x y, R x y → (p y < p x) ∨ (q x < r y ∧ r y ≤ q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ chain_all_false (R : α → α → Prop)
+    (h : ∀ x y, R x y → ∃ n m : ℕ, n + 1 ≤ m ∧ m ≤ n) :
+    relation.terminating R := by auto
++ chain_reverse (R : α → α → Prop) (p q : α → ℕ)
+    (h : ∀ x y, R x y → ∃ n m, (n = p y ∨ n = q y) ∧ m = n + 7 ∧ m ≤ p x + 6 ∧ m ≤ q x + 6) :
+    relation.terminating R := by auto
++ chain_lex (R : α → α → Prop) (p q : α → ℕ)
+    (h : ∀ x y, R x y → (∃ n, p y ≤ n ∧ n < p x) ∨
+      (p y = p x ∧ ∃ n, q y ≤ n ∧ n < q x)) :
+    ∃ m : α → ℕ × ℕ, ∀ x y, R x y →
+      relation.lex relation.descending relation.descending (m x) (m y) := by auto
++ chain_scoped (R : α → α → Prop) (p q : α → ℕ)
+    (h : ∀ x y, R x y →
+      (∃ n, p y < n ∧ q y < n ∧ n ≤ p x) ∨
+      (∃ n, p y ≤ n ∧ q y ≤ n ∧ n < q x)) :
+    relation.terminating R := by auto
++ chain_shifted (R : α → α → Prop) (p q : α → ℕ) (P : α → Prop)
+    (h : ∀ x y, R x y → ∃ n m, n = m + 13 ∧
+      ((P x ∧ ¬P y ∧ q y ≤ n ∧ m ≤ p x + 24) ∨
+       (¬P x ∧ P y ∧ p y + 25 ≤ m ∧ n ≤ q x))) :
+    ∃ f : α → ℕ, ∀ x y, R x y → f y < f x := by auto
++ chain_path_fork (R : α → α → Prop) (p q r : α → ℕ)
+    (h : ∀ x y z, R x y ∧ R y z → ∃ n, p z ≤ n ∧ q z ≤ n ∧ n ≤ r y ∧ (r y < p x ∨ r y < q x)) :
+    relation.terminating R := by auto
++ rank_edge_factor (R : α → α → Prop) (S : β → β → Prop)
+    (A : α → β → Prop) (B : β → α → Prop) (a : α)
+    (wf : relation.terminating S)
+    (factor : ∀ x y, R x y → ∃ i, A x i ∧ B i y)
+    (link : ∀ i y j, B i y → A y j → S i j) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto

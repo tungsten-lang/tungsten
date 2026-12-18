@@ -434,6 +434,9 @@ module Tungsten
       elsif (text = scan(DURATION))
         validate_duration_order!(text)
         token :DURATION, text
+      # An adjacent sign after a value is an operator (x-3), not a signed literal.
+      elsif VALUE_TOKEN_TYPES.include?(@prev_token_type) && (text = scan(/[+-](?=~?\d)/))
+        token text.to_sym
       elsif (text = scan(DECIMAL))
         scan_quantity_or_number(text, :DECIMAL)
       elsif (text = scan(FLOAT))

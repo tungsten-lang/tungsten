@@ -10,6 +10,26 @@ module Tungsten::AST
       end
     end
 
+    it "keeps a same-line condition inside the arrow block" do
+      inline = described_class.parse("[1].each ->(x) out.push(x) if x > 0")
+      expect(inline).to eq(described_class.parse("[1].each ->(x)\n  out.push(x) if x > 0"))
+    end
+
+    it "keeps a same-line condition inside an inline when clause" do
+      inline = described_class.parse("case x\nwhen :a then y = true if strict\ny")
+      expect(inline.list.first.whens.first.last).to eq(described_class.parse("y = true if strict").list.first)
+      expect(inline.list.last).to eq(Var.new("y"))
+    end
+
+    it "starts a fresh array after a dedented call block" do
+      ["[]", "[2, 3]"].each do |array|
+        call = "[1].each ->(x)\n  x"
+        expect(described_class.parse("#{call}\n#{array}").list).to eq(
+          [described_class.parse(call).list.first, described_class.parse(array).list.first]
+        )
+      end
+    end
+
     it_parses "nil",   Nil.new
 
     it_parses "true",  true.boolean
@@ -29,6 +49,10 @@ module Tungsten::AST
     it_parses "#f008", ColorLiteral.new(255, 0, 0, 136)
 
     it_parses "~1.0",      1.float
+    it_parses "-~1.0",     (-1.0).float
+    it_parses "+~2.0",     2.0.float
+    it_parses "−~3.0",     (-3.0).float
+    it_parses "-~1.25e-1", (-0.125).float
     it_parses "~1.0e0",    1.float
     it_parses "~1.0e+0",   1.float
     it_parses "~1.0e-0",   1.float

@@ -915,6 +915,25 @@ module Tungsten
           end
         end
 
+        # IEEE-754 bit reinterpretation for binary codecs.
+        { 32 => ["g", "N"], 64 => ["G", "Q>"] }.each do |width, (float, integer)|
+          interpreter.define_builtin("raw_f#{width}_to_bits") do |_recv, args, _block|
+            [args.first.to_f].pack(float).unpack1(integer)
+          end
+          interpreter.define_builtin("raw_bits_to_f#{width}") do |_recv, args, _block|
+            [args.first.to_i].pack(integer).unpack1(float)
+          end
+        end
+
+        # w_string_data_ptr returns a managed byte source on this host.
+        interpreter.define_builtin("raw_load_u8") do |_recv, args, _block|
+          source, offset = args
+          raise TypeError, "expected a string byte source" unless source.is_a?(String)
+          raise IndexError, "byte offset out of bounds" unless offset.between?(0, source.bytesize)
+
+          source.getbyte(offset) || 0
+        end
+
         interpreter.define_builtin("capture") do |_recv, args, _block|
           # Single-string form invokes /bin/sh -c — see system above.
           require "open3"
@@ -1616,7 +1635,9 @@ module Tungsten
         end
 
         interpreter.define_method_builtin("codes") do |recv, _args, _block|
-          recv.to_s.codepoints
+          # String#codes returns unsigned packed Char words. The regex VM
+          # consumes the character flags as well as the codepoint.
+          recv.to_s.each_codepoint.map { |cp| Tungsten::CharValue.packed_bits(cp) & 0xFFFF_FFFF_FFFF_FFFF }
         end
 
         interpreter.define_method_builtin("lchs") do |recv, args, _block|

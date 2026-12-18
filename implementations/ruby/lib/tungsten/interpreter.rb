@@ -640,7 +640,16 @@ module Tungsten
         rescue ::ArgumentError
           nil
         end
-        "undefined method '#{error.name}'#{receiver ? " for #{receiver.inspect}" : ""}"
+        # A receiver can contain the entire interpreter through its captured
+        # environments. Avoid traversing that graph while reporting an error.
+        label = case receiver
+                when Runtime::WObject then receiver.to_s
+                when ::String then receiver[0, 120].inspect
+                when ::Integer, ::Float, ::Symbol, true, false then receiver.inspect
+                when nil then nil
+                else "#<#{receiver.class}>"
+                end
+        "undefined method '#{error.name}'#{label ? " for #{label}" : ""}"
       when ::ZeroDivisionError
         "division by zero"
       else
@@ -1811,6 +1820,11 @@ module Tungsten
       when :/  then tungsten_div(current, right)
       when :%  then tungsten_mod(current, right)
       when :** then tungsten_pow(current, right)
+      when :&  then current & right
+      when :|  then current | right
+      when :^  then current ^ right
+      when :<< then current << right
+      when :>> then current >> right
       else runtime_error("unknown compound operator: #{node.operator}", node: node)
       end
     end
@@ -2087,6 +2101,7 @@ module Tungsten
         node = node.dup
       end
       node.closure_env = @env
+      node.closure_self = @self_stack.last
       @env.set(node.name.to_s, node) if node.name
       node
     end
@@ -2099,12 +2114,14 @@ module Tungsten
       block.has_next_flag = Interpreter.body_has_next?(block.body) ? 1 : 0 if block.has_next_flag == -1
       bound = block.dup
       bound.closure_env = @env
+      bound.closure_self = @self_stack.last
       bound.closure_block = @current_block
       bound
     end
 
     def visit_fn(node)
       node.closure_env = @env
+      node.closure_self = @self_stack.last
 
       # Build name_map: self-name → "SELF", arg names → positional, known fn's → SHA
       name_map = {}
@@ -2286,6 +2303,8 @@ module Tungsten
     def visit_call(node)
       if node.obj
         recv = node.obj.eval_in(self)
+        return interpreted_value_bits(recv) if node.name == "$value"
+
         if recv.is_a?(Tungsten::Measurement)
           try_autoload_core("Measurement") if node.name == "correlate"
           recv = core_reading(recv)
@@ -2470,6 +2489,11 @@ module Tungsten
             rescue Math::DomainError
               Float::NAN
             end
+          elsif recv.name == "Math" && node.name == "pow" && node.args&.size == 2
+            base = evaluate(node.args[0]).to_f
+            exponent = evaluate(node.args[1]).to_f
+            power = base**exponent
+            power.is_a?(Complex) ? Float::NAN : power
           elsif recv.name == "Math" && %w[atan2 hypot].include?(node.name) && node.args&.size == 2
             left = evaluate(node.args[0]).to_f
             right = evaluate(node.args[1]).to_f
@@ -2579,7 +2603,14 @@ module Tungsten
             return dispatch_slab_alloc_init(evaluate_args(node.args))
           when 3
             val = node.args && !node.args.empty? ? node.args[0].eval_in(self) : nil
-            if node.name == "wvalue_from_bits" && val.is_a?(Integer) &&
+            return interpreted_value_bits(val) if node.name == "wvalue_bits"
+
+            if val.is_a?(Integer) && val >> 48 == -7 && ((val >> 1) & 7) <= 5
+              length = (val >> 1) & 7
+              str = [val >> 4].pack("Q<").byteslice(0, length).force_encoding(Encoding::UTF_8)
+              return val.odd? ? str.to_sym : str
+            end
+            if val.is_a?(Integer) &&
                ((val >> 48) & 0xFFFF) == 0xFFFE && ((val >> 45) & 0x7).zero? && (val & 1).zero?
               return Tungsten::Color.new((val >> 36) & 0xFF, (val >> 28) & 0xFF, (val >> 20) & 0xFF, (val >> 12) & 0xFF)
             end
@@ -2651,14 +2682,6 @@ module Tungsten
           end
         end
 
-        if (builtin = @builtins[name])
-          profile_visit_call("builtin #{name}") if @profile_enabled
-          block = node.block
-          block = bind_closure_block(block) if block
-          args = evaluate_args(node.args)
-          return invoke_builtin(builtin, nil, args, block)
-        end
-
         # Implicit self dispatch: bare method call inside a class or instance method
         self_obj = @self_stack.last
         if self_obj.is_a?(Runtime::WClass)
@@ -2699,6 +2722,14 @@ module Tungsten
             block = bind_closure_block(block) if block
             return call_w_method_from_nodes(self_obj, method, node.args, block, call_node: node)
           end
+        end
+
+        if (builtin = @builtins[name])
+          profile_visit_call("builtin #{name}") if @profile_enabled
+          block = node.block
+          block = bind_closure_block(block) if block
+          args = evaluate_args(node.args)
+          return invoke_builtin(builtin, nil, args, block)
         end
 
         # Δ-prefixed identifier: an UNDEFINED `Δx` reads as `x - x'`
@@ -2744,14 +2775,17 @@ module Tungsten
 
       args = evaluate_args(arg_nodes)
 
-      # Memoization for pure functions (Fn nodes)
+      # A mutable array (for example a lexer buffer) changes the hash of
+      # its argument tuple in place. It can also pull the entire interpreter
+      # into Marshal.dump. Only use immutable scalar keys and values.
       memo = func.memo_cache
+      memo = nil if memo && !args.all? { |arg| memo_scalar?(arg) }
       if memo && memo.key?(args)
         memo[args] = memo.delete(args) # LRU: move to end on hit
         return memo[args]
       end
 
-      bind_params(method_env, params, args, func.splat_index, func.param_types)
+      bind_params(method_env, params, args, func.splat_index, func.param_types, func.closure_self)
 
       if func.splat_index.nil? && args.size > params.size
         raise Tungsten::Error, "too many arguments for '#{func.name}' (#{args.size} for #{params.size})"
@@ -2759,7 +2793,7 @@ module Tungsten
 
       result = execute_callable_body(func, method_env, block)
 
-      if memo
+      if memo && memo_scalar?(result)
         memo[args] = result
 
         # LRU eviction: Ruby Hash is insertion-ordered, shift removes oldest
@@ -2796,6 +2830,14 @@ module Tungsten
       "is_name_char?" => 12,
       "is_currency_suffix?" => 13
     }.freeze
+
+    def memo_scalar?(value)
+      case value
+      when ::Integer, ::Float, ::Symbol, true, false, nil then true
+      when ::String then value.frozen?
+      else false
+      end
+    end
 
     def call_function_intrinsic_from_nodes(func, arg_nodes)
       fid = FUNCTION_INTRINSIC_IDS[func.name]
@@ -3287,6 +3329,7 @@ module Tungsten
       old_block = @current_block
       @env = env
       @current_block = block.closure_block if block.closure_env
+      @self_stack.push(block.closure_self) if block.closure_env
       begin
         hn = block.has_next_flag
         if hn == -1
@@ -3295,6 +3338,7 @@ module Tungsten
         end
         hn == 1 ? catch(NEXT_SIGNAL) { block.body.eval_in(self) } : block.body.eval_in(self)
       ensure
+        @self_stack.pop if block.closure_env
         @current_block = old_block
         @env = old_env
       end
@@ -3349,7 +3393,7 @@ module Tungsten
         block = args.pop
       end
 
-      bind_params(method_env, params, args, method.splat_index, method.param_types)
+      bind_params(method_env, params, args, method.splat_index, method.param_types, recv)
       if method.block_param && method.block_param.name.to_s != "&"
         method_env.set(method.block_param.name.to_s, block)
       end
@@ -3382,7 +3426,7 @@ module Tungsten
         args = args.dup
         block = args.pop
       end
-      bind_params(method_env, params, args, method.splat_index, method.param_types)
+      bind_params(method_env, params, args, method.splat_index, method.param_types, recv)
       if method.block_param && method.block_param.name.to_s != "&"
         method_env.set(method.block_param.name.to_s, block)
       end
@@ -4930,9 +4974,6 @@ module Tungsten
         return builtin_constant
       end
 
-      builtin = @builtins[name]
-      return builtin.call(nil, [], nil) if builtin
-
       # Implicit self dispatch for bare names (no parens) inside class/instance methods
       self_obj = @self_stack.last
       if self_obj.is_a?(Runtime::WClass)
@@ -4947,6 +4988,9 @@ module Tungsten
           return call_w_method_from_nodes(self_obj, method, [], nil, call_node: node)
         end
       end
+
+      builtin = @builtins[name]
+      return builtin.call(nil, [], nil) if builtin
 
       # Δ-prefixed identifier: an UNDEFINED `Δx` reads as `x - x'`
       # (x - @1.x) — the prime-notation delta. Mirrors the compiled
@@ -6153,6 +6197,27 @@ module Tungsten
       (2..n).reduce(1) { |acc, item| tungsten_int_prime?(item) ? acc * item : acc }
     end
 
+    def interpreted_value_bits(value)
+      case value
+      when Tungsten::CharValue
+        Tungsten::CharValue.packed_bits(value.codepoint)
+      when String, Symbol
+        bytes = value.to_s
+        tag = (-7 << 48) | (value.is_a?(Symbol) ? 1 : 0)
+        # Strings of 0-5 bytes are inline. For longer strings the host only
+        # needs an identity token. Byte loads use the managed string itself.
+        return tag | ((value.object_id << 4) & 0xFFFF_FFFF_FFF0) | 12 if bytes.bytesize > 5
+
+        bits = tag | (bytes.bytesize << 1)
+        bytes.each_byte.with_index { |b, i| bits |= b << (4 + 8 * i) }
+        bits
+      when Runtime::WObject, Runtime::WClass, Array, Hash
+        value.object_id
+      else
+        value
+      end
+    end
+
     def dispatch_interpreted_ccall(args, node = nil)
       runtime_error("ccall requires a runtime function name", node: node) if args.empty?
       cname = args[0].to_s
@@ -6322,6 +6387,10 @@ module Tungsten
         args[1].tell
       when "__w_file_handle_eof"
         args[1].eof?
+      when "w_string_data_ptr"
+        args[1].to_s
+      when "w_string_from_codes"
+        args[1].slice(args[2], args[3]).map { |word| (word >> 25) & 0x1F_FFFF }.pack("U*")
       when "w_string_bytes_view"
         args[1].to_s.bytes
       when "w_string_from_byte_array"
@@ -6495,6 +6564,15 @@ module Tungsten
     end
 
     def execute_callable_body(func, env, block)
+      # Arguments are evaluated on the caller. The body resolves bare
+      # methods and instance variables on its lexical receiver.
+      @self_stack.push(func.closure_self)
+      execute_bound_callable(func, env, block)
+    ensure
+      @self_stack.pop
+    end
+
+    def execute_bound_callable(func, env, block)
       old_env = @env
       old_block = @current_block
       @env = env
@@ -6573,7 +6651,7 @@ module Tungsten
       end
     end
 
-    def bind_params(env, params, args, splat_index, param_types = nil)
+    def bind_params(env, params, args, splat_index, param_types, receiver)
       len = params.size
       if splat_index
         i = 0
@@ -6598,13 +6676,15 @@ module Tungsten
           if i < args.size
             val = args[i]
           elsif param.default
-            # Defaults see previously bound parameters in the callee, even
-            # when a caller-local variable has the same name.
+            # Defaults share the body's receiver and previously bound
+            # parameters. Explicit arguments were evaluated on the caller.
             old_env = @env
+            @self_stack.push(receiver)
             begin
               @env = env
               val = param.default.eval_in(self)
             ensure
+              @self_stack.pop
               @env = old_env
             end
           else
@@ -6644,21 +6724,7 @@ module Tungsten
         method_env.set_slot(i, i < values.size ? values[i] : nil)
       end
 
-      old_env = @env
-      @env = method_env
-      with_profile_callable(func) do
-        body = func.body
-        hr = func.has_return
-        if hr.nil?
-          hr = Interpreter.body_has_return?(body)
-          func.has_return = hr
-        end
-        begin
-          hr ? catch(RETURN_SIGNAL) { body.eval_in(self) } : body.eval_in(self)
-        ensure
-          @env = old_env
-        end
-      end
+      execute_callable_body(func, method_env, nil)
     end
 
     # Exact-tower key canonicalization, matching the native runtime's

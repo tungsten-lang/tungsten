@@ -111,10 +111,9 @@
     facts.push(step)
     # A local transition law must apply to this same ordered pair.
     context = (goal.hyps.map -> (h) @k.assume(h[1])) + hints
-    # Try a handoff before splitting guards, only when a terminating
-    # relation or an indexed family of them is already in scope.
+    # Try structural termination rules before splitting guards.
     if @witness == nil
-      proof = phase_proof(goal, context, hints)
+      proof = structural_proof(goal, context, hints)
       if proof != nil
         return proof
     local_edges = @start == nil && hints.empty?() && !context.empty?() &&
@@ -159,28 +158,33 @@
         return nil
     path_search(goal, hints, context, longer, nodes)
 
-  -> phase_proof(goal, context, hints)
-    head = nil
+  -> structural_proof(goal, context, hints)
     family = false
     single = false
+    populated = false
     context.each -> (th)
       q = dest_unop_op(th.concl, OP_ALL)
       t = q != nil && q.tag == :lam ? q.b : th.concl
-      if dest_unop(t, "relation.terminating") != nil && ty_eq(type_of(t.b), type_of(@rel))
-        head = t.a
+      if q != nil && dest_unop_op(t, OP_EX) != nil
+        populated = true
+      elsif dest_unop(t, "relation.terminating") != nil && ty_eq(type_of(t.b), type_of(@rel))
         if q == nil
           single = true
         else
           family = true
-    if head == nil
+    if !family && !single && !populated
       return nil
     names = []
+    if populated
+      names.push("relation.terminating_of_simulation")
+      names.push("relation.terminating_of_bounded_values")
     if family
       names.push("relation.terminating_of_indexed_phases")
       names.push("relation.terminating_of_components")
     if single
       names.push("relation.terminating_of_guarded_phases")
     rules = names.map(-> (name) @prover.auto_loaded_rule(name)).compact()
+    head = @k.mk_const("relation.terminating", ty_fun(type_of(@rel), ty_bool))
     sub = goal.with_concl(mk_app(head, @rel))
     termination_goal(@prover.auto_hint_proof(sub, rules, hints, [8, 1], []))
 
@@ -908,9 +912,17 @@
         tried.push(g[0])
         modes = mode_table(branches, g[0])
         if modes != nil
-          stage = mode_offsets(branches, modes)
+          options = mode_options(branches, modes)
+          stage = nil
+          if options != nil
+            stage = choose_edges(branches, modes, options, Array.new(branches.size), Array.new(modes.labels.size), [128])
           if stage == nil
             stage = mode_phases(branches, modes, partial)
+          if stage == nil
+            if @law != nil && @length == nil && model_selector?(modes.selector)
+              check_reset_cycles(branches, modes)
+            if options != nil
+              stage = mode_extrema(branches, modes, options, partial)
           if stage == nil
             stage = affine_stage(branches, partial, modes)
           if stage != nil
@@ -962,38 +974,35 @@
         return nil
     [term, proofs]
 
-  # Each mode needs a consistent counter on all incident edges.
-  # A locally tighter bound can refer to a different pair of counters.
-  -> mode_offsets(branches, modes)
+  # Try a single counter per mode first. If no choice covers every
+  # edge, retain the same bounds for a maximum or minimum per mode.
+  -> mode_options(branches, modes)
     options = []
     branches.each -> (b)
       pair = modes.pairs[b]
       src = pair[0][0]
       dst = pair[1][0]
       choices = []
-      @leaves[b].each -> (th)
+      @leaves[b].each_with_index -> (th, j)
         t = th.concl
-        if binop_opcode(t) == OP_EQ && tm_free_in?(@x, t.a.b) && tm_free_in?(@y, t.b)
-          th = @k.sym(th)
-          t = th.concl
-        lhs = offset(t.a.b)
-        rhs = offset(t.b)
+        reverse = binop_opcode(t) == OP_EQ && tm_free_in?(@x, t.a.b)
+        lhs = offset(reverse ? t.b : t.a.b)
+        rhs = offset(reverse ? t.a.b : t.b)
         if !mode_counter?(rhs[0], @x, @y) || !mode_counter?(lhs[0], @y, @x)
           next
         post = tm_subst(lhs[0], {@y.vkey => @x})
-        if src == dst && !tm_eq(rhs[0], post)
-          next
         delta = rhs[1] - lhs[1] - (binop_opcode(t) == OP_LT ? 1 : 0)
+        source = reverse ? -(j + 1) : j + 1
         old = choices.find(-> (e) tm_eq(e[4], rhs[0]) && tm_eq(e[5], post))
         if old == nil
-          choices.push([src, dst, delta, th, rhs[0], post])
+          choices.push([src, dst, delta, source, rhs[0], post])
         elsif delta < old[2]
           old[2] = delta
-          old[3] = th
+          old[3] = source
       if choices.empty?()
         return nil
       options.push(choices)
-    choose_edges(branches, modes, options, Array.new(branches.size), Array.new(modes.labels.size), [128])
+    options
 
   # Prefer the most constrained edge. Restore both endpoint bindings
   # on backtracking, including the case where they are the same mode.
@@ -1007,7 +1016,8 @@
       if edges[j] != nil || (best != nil && best.size == 1)
         next
       viable = choices.select -> (e)
-        (active[e[0]] == nil || tm_eq(active[e[0]], e[4])) &&
+        (e[0] != e[1] || tm_eq(e[4], e[5])) &&
+          (active[e[0]] == nil || tm_eq(active[e[0]], e[4])) &&
           (active[e[1]] == nil || tm_eq(active[e[1]], e[5]))
       if viable.empty?()
         return nil
@@ -1061,7 +1071,9 @@
     term = conditional_term(modes.tests, pieces)
     proofs = Array.new(@leaves.size)
     branches.each_with_index -> (b, j)
-      proofs[b] = replay_mode(term, modes, b, true, [edges[j][3]], [q_pair(count, 1)])
+      src = edges[j][3]
+      given = @leaves[b][(src < 0 ? -src : src) - 1]
+      proofs[b] = replay_mode(term, modes, b, true, [given], [q_pair(src < 0 ? -count : count, 1)])
       if proofs[b] == nil
         return nil
     [term, proofs]
@@ -1071,12 +1083,14 @@
   -> mode_counter?(t, state, other)
     tm_free_in?(state, t) && !tm_free_in?(other, t) && !internal_state?(t) && @prover.auto_small_term?(t, [32])
 
+  -> model_selector?(key)
+    key.a.tag == :var && tm_eq(key.b, @x) && (@x.ty.tag == :v || @x.ty == TY_NAT_SINGLETON)
+
   # Follow the improving edges into a cycle. Give each state a
   # separate point and all its counters the same height. A candidate
   # diagnostic must satisfy the original law, including every guard.
   -> check_mode_cycle(modes, next_edge, start)
-    key = modes.selector
-    if key.a.tag != :var || !tm_eq(key.b, @x) || (@x.ty.tag != :v && @x.ty != TY_NAT_SINGLETON)
+    if !model_selector?(modes.selector)
       return
     seen = {}
     walk = []
@@ -1100,19 +1114,97 @@
     if height < 0
       return
     points.each -> (point) point[1] -= low
+    report_mode_cycle(modes, points, [])
+
+  # A reset can leave different counters at different heights. Try
+  # simple cycles in the at-most-eight-edge graph, once per rotation
+  # by starting at the lowest mode index on the cycle.
+  -> check_reset_cycles(branches, modes)
+    outgoing = modes.labels.map(-> (label) [])
+    branches.each -> (b)
+      outgoing[modes.pairs[b][0][0]].push(b)
+    i = 0
+    while i < outgoing.size
+      reset_walk(modes, outgoing, i, i, 1 << i, [])
+      i += 1
+
+  -> reset_walk(modes, outgoing, start, v, seen, path)
+    outgoing[v].each -> (b)
+      dst = modes.pairs[b][1][0]
+      if dst == start
+        reset_model(modes, path + [b])
+      elsif dst > start && (seen & (1 << dst)) == 0
+        reset_walk(modes, outgoing, start, dst, seen | (1 << dst), path + [b])
+
+  # One variable for each (counter, position). The last successor
+  # refers to position zero, so a solution closes the entire walk.
+  -> reset_vertex(t, selector, vars, i, size)
+    if t.tag != :app || t.a.tag != :var || tm_eq(t.a, selector)
+      return nil
+    if tm_eq(t.b, @y)
+      i = (i + 1) % size
+    elsif !tm_eq(t.b, @x)
+      return nil
+    j = 0
+    while j < vars.size && !tm_eq(vars[j], t.a)
+      j += 1
+    if j == vars.size
+      vars.push(t.a)
+    j * size + i
+
+  -> reset_model(modes, cycle)
+    vars = []
+    bounds = []
+    n = cycle.size
+    cycle.each_with_index -> (b, i)
+      @leaves[b].each -> (th)
+        t = th.concl
+        lhs = offset(t.a.b)
+        rhs = offset(t.b)
+        u = reset_vertex(lhs[0], modes.selector.a, vars, i, n)
+        v = reset_vertex(rhs[0], modes.selector.a, vars, i, n)
+        if vars.size > 24
+          return
+        if u == nil || v == nil
+          next
+        op = binop_opcode(t)
+        delta = rhs[1] - lhs[1] - (op == OP_LT ? 1 : 0)
+        bounds.push([u, v, delta])
+        if op == OP_EQ
+          bounds.push([v, u, -delta])
+    values = loop_heights(vars.size * n, bounds)
+    if values == nil
+      return
+    points = []
+    cycle.each_with_index -> (b, i)
+      point = [modes.labels[modes.pairs[b][0][0]]]
+      vars.each_with_index -> (v, j) point.push(values[j * n + i])
+      if vars.empty?()
+        point.push(0)
+      points.push(point)
+    report_mode_cycle(modes, points, vars)
+
+  # Both model searches must satisfy the original law, even when
+  # some of its guards or comparisons did not enter the relaxation.
+  -> report_mode_cycle(modes, points, vars)
+    key = modes.selector
     model = points.map -> (p)
-      {key.a.vkey => p[0], :counter => p[1]}
+      point = {key.a.vkey => p[0], :counter => vars.empty?() ? p[1] : 0}
+      vars.each_with_index -> (v, j) point[v.vkey] = p[j + 1]
+      point
     model.push(model[0])
     i = 0
-    while i < cycle.size
+    while i < points.size
       if !loop_model?(@law, [model[i], model[i + 1]])
         return
       i += 1
     points.push(points[0])
     path = points.map -> (point)
       label = type_of(key) == TY_NAT_SINGLETON ? point[0].to_s : (point[0] == 0 ? "true" : "false")
-      "(" + label + ", " + point[1].to_s + ")"
-    @prover.fail("auto failed\n  counterexample: cycle (" + key.a.name + ", counters) = " + path.join(" → "))
+      values = arr_sub(point, 1, point.size - 1).map(-> (v) v.to_s)
+      "(" + label + ", " + values.join(", ") + ")"
+    names = vars.empty?() ? "counters" : vars.map(-> (v) v.name).join(", ")
+    @prover.fail("auto failed\n  counterexample: cycle (" + key.a.name + ", " + names + ") = " + path.join(" → "))
 
   # Give each mode its own weights and intercept. Only the source
   # and destination contribute to this branch's polynomial identity.
@@ -1187,14 +1279,19 @@
       i += 1
     eq
 
-  -> replay_mode(term, modes, b, strict, used, coeffs)
+  -> mode_conversion(term, modes, b, strict)
     target = comparison(strict ? "<" : "≤", term)
     pair = modes.pairs[b]
     lhs = select_mode(target.a.b, pair[1], modes.tests.size)
     rhs = select_mode(target.b, pair[0], modes.tests.size)
     if lhs == nil || rhs == nil
       return nil
-    rewrite = @k.mk_comb(@d.ap_term(target.a.a, lhs), rhs)
+    @k.mk_comb(@d.ap_term(target.a.a, lhs), rhs)
+
+  -> replay_mode(term, modes, b, strict, used, coeffs)
+    rewrite = mode_conversion(term, modes, b, strict)
+    if rewrite == nil
+      return nil
     bound = rewrite.concl.b
     if bound.a.b.tag == :lit && bound.b.tag == :lit
       # Control flow alone can settle this branch. Evaluate the
@@ -1479,6 +1576,55 @@
   -> scale(p, factor)
     factor == 1 ? p : binary("*", mk_nat(factor), p)
 
+  # Index by (mode, counter). The same counter can have different
+  # offsets or be absent entirely in another mode.
+  -> mode_vertex(group, terms, t)
+    found = group.find(-> (i) tm_eq(terms[i], t))
+    if found != nil
+      return found
+    i = terms.size
+    group.push(i)
+    terms.push(t)
+    i
+
+  -> mode_extrema(branches, modes, options, partial)
+    terms = []
+    groups = modes.labels.map(-> (label) [])
+    links = []
+    options.each -> (choices)
+      edges = []
+      choices.each -> (e)
+        src = mode_vertex(groups[e[0]], terms, e[4])
+        dst = mode_vertex(groups[e[1]], terms, e[5])
+        if terms.size > 24
+          return nil
+        edges.push([src, dst, e[2], e[3]])
+      links.push(edges)
+    if terms.size == groups.size
+      return nil
+    graphs = {}
+    [true, false].each -> (high)
+      graph = {}
+      branches.each_with_index -> (b, j)
+        row = Array.new(terms.size)
+        pair = modes.pairs[b]
+        # A nil slot imposes no obligation on this edge. An empty
+        # slot is an active counter with no supporting inequality.
+        groups[pair[high ? 1 : 0][0]].each -> (i) row[i] = []
+        links[j].each -> (e)
+          row[high ? e[1] : e[0]].push([high ? e[0] : e[1], e[2], e[3]])
+        graph[b] = row
+      graphs[high] = graph
+    required = partial ? [-1] + branches : [-1]
+    required.each -> (drop)
+      [true, false].each -> (high)
+        shifts = potentials(graphs[high], drop, terms.size)
+        if shifts != nil
+          stage = replay_extremum(graphs[high], shifts, high, modes, groups, terms)
+          if stage != nil
+            return stage
+    nil
+
   # An edge records new[j] ≤ old[i] + delta. For a maximum every
   # new counter needs an old upper bound. For a minimum every old
   # counter needs a new lower endpoint. The supporting counter may
@@ -1542,32 +1688,33 @@
             costs[b * m + c] = via
     false
 
-  # On a self-loop, new[i] ≤ old[j] + d requires value[j] ≥ value[i] - d.
-  # Find nonnegative values by relaxation, then check the entire law
-  # at that point. Failure here just leaves the normal search in place.
+  # For each u ≤ v + d, raise v to at least u - d. Starting at zero
+  # gives the least natural solution unless a cycle forces growth.
+  -> loop_heights(n, bounds)
+    values = i64[n]
+    round = 0
+    while round < n
+      changed = false
+      bounds.each -> (e)
+        need = values[e[0]] - e[2]
+        if values[e[1]] < need
+          values[e[1]] = need
+          changed = true
+      if !changed
+        return values
+      round += 1
+    n == 0 ? values : nil
+
   -> check_constant_loop(graph)
     if @law == nil || @length != nil || @single.any?(-> (p) p.tag != :app)
       return
     n = @single.size
-    values = i32[n]
     graph.each -> (b, row)
-      i = 0
-      while i < n
-        values[i] = 0
-        i += 1
-      round = 0
-      while round < n
-        changed = false
-        row.each_with_index -> (edges, j)
-          edges.each -> (e)
-            need = values[j] - e[1]
-            if values[e[0]] < need
-              values[e[0]] = need
-              changed = true
-        if !changed
-          break
-        round += 1
-      if round < n
+      bounds = []
+      row.each_with_index -> (edges, j)
+        edges.each -> (e) bounds.push([j, e[0], e[1]])
+      values = loop_heights(n, bounds)
+      if values != nil
         point = {:counter => 0}
         @single.each_with_index -> (p, j) point[p.a.vkey] = values[j]
         if loop_model?(@law, [point, point])
@@ -1658,6 +1805,8 @@
         need = shifts[i]
         if need >= 0
           graph.each -> (b, row)
+            if row[i] == nil
+              next
             e = support(row[i], shifts)
             if e == nil
               need = -1
@@ -1721,32 +1870,49 @@
     target = @prover.mk_cmp_tm(strict ? "<" : "≤", ty_nat, lhs, rhs)
     replay(target, [given] + path, coeffs)
 
-  -> replay_extremum(graph, shifts, high)
-    n = @single.size
+  -> replay_extremum(graph, shifts, high, modes = nil, groups = nil, terms = nil)
+    n = shifts.size
+    if modes == nil
+      terms = @single
     top = 0
-    ids = []
+    live = []
     i = 0
     while i < n
       if shifts[i] >= 0
-        ids.push(i)
+        live.push(i)
         if shifts[i] > top
           top = shifts[i]
       i += 1
     factor = top == 0 ? 1 : n
     parts = Array.new(n)
-    ids.each -> (i)
-      part = scale(@single[i], factor)
+    pieces = Array.new(n)
+    live.each -> (i)
+      part = scale(terms[i], factor)
       shift = high ? top - shifts[i] : shifts[i]
       parts[i] = shift > 0 ? binary("+", part, mk_nat(shift)) : part
-    folded = extremum_paths(ids, parts, high)
-    if folded == nil
-      return nil
-    term = folded[0]
-    paths = folded[1]
-    pieces = ids.map(-> (i) high ? tm_subst(parts[i], {@x.vkey => @y}) : parts[i])
-    side = high ? term : tm_subst(term, {@x.vkey => @y})
+      pieces[i] = high ? tm_subst(parts[i], {@x.vkey => @y}) : parts[i]
+    if modes == nil
+      groups = [live]
+    else
+      groups = groups.map(-> (group) group.select(-> (i) shifts[i] >= 0))
+    ranks = []
+    sides = []
+    paths = Array.new(n)
+    groups.each -> (group)
+      if group.empty?()
+        return nil
+      folded = extremum_paths(group, parts, high)
+      if folded == nil
+        return nil
+      ranks.push(folded[0])
+      sides.push(high ? folded[0] : tm_subst(folded[0], {@x.vkey => @y}))
+      group.each -> (i) paths[i] = folded[1][i]
+    term = modes == nil ? ranks[0] : conditional_term(modes.tests, ranks)
     proofs = Array.new(@leaves.size)
     graph.each -> (b, row)
+      pair = modes == nil ? nil : modes.pairs[b]
+      ids = groups[pair == nil ? 0 : pair[high ? 1 : 0][0]]
+      side = sides[pair == nil ? 0 : pair[high ? 0 : 1][0]]
       edges = ids.map(-> (i) support(row[i], shifts))
       strict = true
       j = 0
@@ -1758,12 +1924,17 @@
       joined = nil
       j = 0
       edges.each -> (e)
-        piece = pieces[j]
+        piece = pieces[ids[j]]
         j += 1
         th = edge_bound(b, e[2], paths[e[0]], factor, strict, high ? piece : side, high ? side : piece)
         joined = join_bounds(joined, th, high, strict)
         if joined == nil
           return nil
+      if modes != nil
+        rewrite = mode_conversion(term, modes, b, strict)
+        if rewrite == nil || !tm_eq(rewrite.concl.b, joined.concl)
+          return nil
+        joined = @k.eq_mp(@k.sym(rewrite), joined)
       proofs[b] = joined
     [term, proofs]
 

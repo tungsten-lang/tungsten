@@ -1332,17 +1332,30 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
     steps.each -> (step)
       premises.push(step[1]) if step[0] != :all
     agreed = nil
+    ambiguous = nil
     premises.each -> (prem)
       if !missing.all?(-> (v) tm_free_in?(v, prem))
         next
       matches = premise_bindings(mt, prem, facts, missing, false)
       if matches[1]
-        return mt
+        ambiguous = [] if ambiguous == nil
+        ambiguous.push(prem)
+        next
       trial = matches[0]
       if trial != nil
         if agreed != nil && !agreed.same_bindings?(trial)
           return mt
         agreed = trial
+    # A broad premise can match several hypotheses. Another premise
+    # may fix the whole substitution, but it must also be a match
+    # for every deferred premise. Never choose by hypothesis order.
+    if ambiguous != nil
+      if agreed == nil
+        return mt
+      ambiguous.each -> (prem)
+        check = premise_bindings(agreed, prem, facts, missing, false)
+        if check[0] == nil || check[1] || !agreed.same_bindings?(check[0])
+          return mt
     if agreed != nil || missing.size < 2
       return agreed == nil ? mt : agreed
     current = mt

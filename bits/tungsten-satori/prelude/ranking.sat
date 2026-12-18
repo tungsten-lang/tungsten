@@ -449,3 +449,50 @@ import omega_bounds
   apply relation.terminating_of_components R phase relation.descending S relation.descending_terminates inner
   unfold relation.descending
   exact step
+
+-- A state can have many possible ranks. It suffices to start with
+-- one and to move every current rank along a terminating relation.
++ relation.terminating_of_simulation (R : α → α → Prop) (T : β → β → Prop)
+    (A : α → β → Prop) (wf : relation.terminating T)
+    (start : ∀ x, ∃ i, A x i)
+    (step : ∀ x y, R x y → ∀ i, A x i → ∃ j, A y j ∧ T i j) :
+    relation.terminating R
+  unfold relation.terminating at wf
+  unfold relation.terminating
+  intro a
+  apply (relation.termination_iff R a).mp
+  unfold set.lfp
+  intro P closed
+  unfold subset relation.all_next at closed
+  have all : ∀ i, ∀ x, A x i → P x
+    intro i
+    apply relation.induction T i (wf i) (fun j => ∀ x, A x j → P x)
+    intro j ih x hx
+    apply closed x
+    intro y edge
+    obtain ⟨k, hy, down⟩ := step x y edge j hx
+    exact ih k down y hy
+  obtain ⟨i, hi⟩ := start a
+  exact all i a hi
+
+-- In the other direction, each new value must fall below an old
+-- one. A bound on the old values then decreases, even if the value
+-- supporting the new maximum changes at every step.
++ relation.terminating_of_bounded_values (R : α → α → Prop) (A : α → ℕ → Prop)
+    (active : ∀ x, ∃ i, A x i)
+    (bounded : ∀ x, ∃ n, ∀ i, A x i → i ≤ n)
+    (step : ∀ x y, R x y → ∀ j, A y j → ∃ i, A x i ∧ j < i) :
+    relation.terminating R
+  apply relation.terminating_of_simulation R relation.descending (fun x n => ∀ i, A x i → i ≤ n) relation.descending_terminates bounded
+  intro x y edge n bound
+  obtain ⟨j, hj⟩ := active y
+  obtain ⟨i, hi, less⟩ := step x y edge j hj
+  have cap := bound i hi
+  use n - 1
+  constructor
+  · intro k hk
+    obtain ⟨m, hm, lt⟩ := step x y edge k hk
+    have limit := bound m hm
+    omega
+  · unfold relation.descending
+    omega

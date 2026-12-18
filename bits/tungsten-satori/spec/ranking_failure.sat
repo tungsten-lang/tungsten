@@ -317,3 +317,32 @@ import ranking
     (h : ∀ x y, R x y →
       (P x ∧ P y ∧ p y < p x) ∨ (P x ∧ ¬P y) ∨ (¬P x ∧ ¬P y ∧ q y < q x)) :
     ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
+-- Every active counter must be covered. Check all guards on any cycle.
++ rank_mode_max_tie (R : α → α → Prop) (P : α → Prop) (p q r s : α → ℕ)
+    (h : ∀ x y, R x y →
+      (P x ∧ ¬P y ∧ r y ≤ p x + 7 ∧ s y ≤ p x + 7) ∨
+      (P x ∧ ¬P y ∧ r y ≤ q x + 7 ∧ s y ≤ q x + 7) ∨
+      (¬P x ∧ P y ∧ p y + 8 ≤ r x ∧ q y + 8 ≤ r x) ∨
+      (¬P x ∧ P y ∧ p y + 7 ≤ s x ∧ q y + 7 ≤ s x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_mode_uncovered (R : α → α → Prop) (P : α → Prop) (p q r : α → ℕ)
+    (h : ∀ x y, R x y →
+      (P x ∧ ¬P y ∧ q y < p x) ∨ (¬P x ∧ P y ∧ p y < r x)) :
+    relation.terminating R := by auto
++ rank_mode_unknown (R : α → α → Prop) (P Q : α → Prop) (p q r : α → ℕ)
+    (h : ∀ x y, R x y →
+      (P x ∧ ¬P y ∧ Q x ∧ q y < p x) ∨ (¬P x ∧ P y ∧ p y < r x)) :
+    relation.terminating R := by auto
++ rank_simulation_no_start (R : α → α → Prop) (A : α → β → Prop) (S : β → β → Prop)
+    (wf : relation.terminating S)
+    (h : ∀ x y, R x y → ∀ i, A x i → ∃ j, A y j ∧ S i j) :
+    relation.terminating R := by auto
++ rank_values_no_bound (R : α → α → Prop) (A : α → ℕ → Prop)
+    (nonempty : ∀ x, ∃ i, A x i)
+    (h : ∀ x y, R x y → ∀ j, A y j → ∃ i, A x i ∧ j < i) :
+    relation.terminating R := by auto
++ rank_values_no_members (R : α → α → Prop) (A : α → ℕ → Prop)
+    (cap : ∀ x, ∃ n, ∀ i, A x i → i ≤ n)
+    (h : ∀ x y, R x y → ∀ j, A y j → ∃ i, A x i ∧ j < i) :
+    relation.terminating R := by auto

@@ -477,6 +477,31 @@ all edges entering and leaving a mode. It can backtrack if a choice
 fails to decrease around a cycle. It can also solve for different
 linear weights in each mode.
 
+A mode may need several counters at once. In
+[`rank_mode_max`](spec/ranking.sat), the active maximum is
+`max (p x) (q x)` when `P x` holds and `max (r x) (s x)` otherwise.
+The first transition lets the active maximum rise by 7 and the
+return transition lowers it by at least 8. The inactive counters
+can reset freely. A decreasing rank is
+
+```satori
+if P x then 2 * max (p x) (q x) + 15 else 2 * max (r x) (s x)
+```
+
+For a maximum, each new counter needs a bound from an old counter.
+For a minimum, each old counter needs a bound on some new counter.
+`auto` tries both directions, with separate offsets for up to 24
+distinct pairs of modes and counters. If a loop can repeat, the
+diagnostic can show individual counter values at each step. Satori
+checks the full transition law before reporting the loop.
+
+The prelude also supports an abstract set of possible values `A x`.
+With `relation.terminating_of_simulation`, every state needs a
+starting value, and each old value must lead to a new one along a
+terminating relation. For `relation.terminating_of_bounded_values`,
+the values are naturals. Each set must be nonempty and bounded
+above, and each new value must lie below some old value.
+
 Suppose a loop alternates between labels 0 and 1, then hands off to
 a second loop on labels 2 and 3. If there is no way back, the handoff
 can reset every counter. In [`rank_modes_reset`](spec/ranking.sat),

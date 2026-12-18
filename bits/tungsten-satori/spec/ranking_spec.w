@@ -55,6 +55,8 @@ arith = ["relation.terminates_of_rank", "relation.no_descent", "relation.descend
          "rank_guarded_min", "rank_delayed_flag", "rank_guarded_extra",
          "relation.terminating_of_indexed_phases", "rank_modes_reset", "rank_modes_bridge",
          "rank_modes_choice", "rank_modes_reverse", "rank_indexed_path", "rank_modes_backtrack",
+         "relation.terminating_of_bounded_values", "rank_bounded_values", "rank_mode_max", "rank_mode_min",
+         "rank_mode_fan", "rank_mode_rotate", "rank_mode_lex", "rank_mode_stride",
          "le_min_iff.nat", "max_le_iff.nat", "lt_min_iff.nat", "max_lt_iff.nat",
          "min_lt_iff.nat", "min_le_iff.nat", "lt_max_iff.nat", "le_max_iff.nat"]
 ["prelude/omega_bounds", "prelude/dependent_choice", "prelude/ranking", "spec/ranking"].each -> (source)
@@ -84,7 +86,7 @@ arith = ["relation.terminates_of_rank", "relation.no_descent", "relation.descend
 bad = parse_program(File.read(root + "spec/ranking_failure.sat"))
 controls = {}
 cycles = ["rank_switch_tie", "rank_conditional_tie", "rank_conditional_value_tie", "rank_split_tie"]
-unknown = ["rank_switch_guarded_tie", "rank_unknown_flag", "rank_guard_unassigned", "rank_split_unassigned"]
+unknown = ["rank_switch_guarded_tie", "rank_unknown_flag", "rank_guard_unassigned", "rank_split_unassigned", "rank_mode_unknown"]
 bad.each -> (cmd)
   if cmd.kind == :import
     next
@@ -107,12 +109,15 @@ bad.each -> (cmd)
     raise "missing two-mode counterexample"
   if cmd.name == "rank_modes_reset_tie" && !msg.include?("cycle (pc, counters)")
     raise "missing cycle in the second component"
+  if ["rank_mode_uncovered", "rank_modes_incompatible", "rank_mode_max_tie"].include?(cmd.name)
+    if !msg.include?("counterexample: cycle") || msg.include?(", counters)")
+      raise "missing individual counter values in " + cmd.name
   if cmd.name == "rank_modes_scalar" && msg.include?("counterexample:")
     raise "an unbounded handoff does not give a repeatable cycle"
   if unknown.include?(cmd.name) && msg.include?("counterexample: cycle")
     raise "proposed a cycle without checking the extra guard"
   if cmd.name == "rank_nonzero_loop" && (!msg.include?("self-loop") || !msg.include?("r = 5"))
     raise "missing nonzero self-loop"
-if controls.size != 84
+if controls.size != 90
   raise "missing negative controls for ranking functions"
 << "Dependent choice, infinite paths and ranking functions passed"

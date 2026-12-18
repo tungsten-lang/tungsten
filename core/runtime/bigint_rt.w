@@ -4,11 +4,12 @@
 
 # ==============================================================================
 # 1. Thread-Local BigInt Pool, Preinv Cache, & Scratch Workspaces
-#    @__w_rt_bigint_tls points to a 2160-byte zero-initialized pool:
+#    @__w_rt_bigint_tls points to a 2160-byte pool:
 #      +0:           hot_word: u64 (ptr | (cap << 48)), live and unshared
 #      +8:           one-limb hot pointer, capacity implicit
 #      +16..+31:     count[16]: u8
 #      +32:          optional division and transform workspace pointer
+#      +48..+63:     ARM64 exact division inverse seed table
 #      +128..+143:   normalized odd word and inverse for exact division
 #      +144..+159:   previous key and inverse for ARM64 four- and eight-limb solves
 #      +160..+1183:  slot[16][8]: u64 (16 buckets * 8 slots)
@@ -38,6 +39,14 @@ fn __bi_init_storage(slot, bytes) (i64 i64) i64
   mem = raw_calloc(1, bytes)
   if mem == 0
     w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("out of memory allocating bigint storage")))
+  on arm64
+    if bytes == 2160
+      # Little-endian bytes (d + inverse(d)) mod 256 for d = 1,3,...,31.
+      # Adding 32 to an odd d subtracts 32 from its inverse modulo 256
+      # since (d + 32)(inverse(d) - 32) = 1 mod 256 (d = inverse(d) mod 8).
+      # Subtracting the full divisor from its entry gives eight correct bits.
+      raw_store_u64(mem, 48, 0xFED2AE42BED2AE02 ## i64)
+      raw_store_u64(mem, 56, 0xFE522E42BE522E02 ## i64)
   raw_store_u64(slot, 0, mem)
   mem
 

@@ -110,5 +110,63 @@ LLVM
   if bad.lto_payload.len != 0
     raise "unresolved helper should disable runtime imports"
 
+# A second public name and address-taken private functions must keep
+# distinct entries. An external tail target still needs a relocation.
+EXPORT_RUNTIME = <<~LLVM
+@slot = global ptr @stored
+declare i64 @foreign(i64)
+define internal i64 @body(i64 %x) noinline {
+  %v = add i64 %x, 1
+  ret i64 %v
+}
+define internal i64 @stored(i64 %x) noinline {
+  %v = add i64 %x, 2
+  ret i64 %v
+}
+define internal i64 @observed(i64 %x) noinline {
+  %v = add i64 %x, 3
+  ret i64 %v
+}
+define i64 @address() {
+  %v = ptrtoint ptr @observed to i64
+  ret i64 %v
+}
+define i64 @first(i64 %x) {
+  %v = call i64 @body(i64 %x)
+  ret i64 %v
+}
+define void @second(i64 %x) {
+  call i64 @body(i64 %x)
+  ret void
+}
+define i64 @via_slot(i64 %x) {
+  %v = call i64 @stored(i64 %x)
+  ret i64 %v
+}
+define i64 @via_address(i64 %x) {
+  %v = call i64 @observed(i64 %x)
+  ret i64 %v
+}
+define i64 @external_call(i64 %x) {
+  %v = call i64 @foreign(i64 %x)
+  ret i64 %v
+}
+LLVM
+
+-> check_runtime_exports
+  [true, false].each ->(runtime)
+    obj = cinder_compile_ll_a64(EXPORT_RUNTIME, true, CinderOptConfig.new(3), false, runtime)
+    body = obj.sym_off[obj.sym_map["_body"]]
+    first = obj.sym_off[obj.sym_map["_first"]]
+    if (first == body) != runtime
+      raise "unexpected sharing of private runtime entry"
+    pairs = [["_second", "_body"], ["_via_slot", "_stored"], ["_via_address", "_observed"], ["_external_call", "_foreign"]]
+    pairs.each ->(pair)
+      off = obj.sym_off[obj.sym_map[pair[0]]]
+      rel = obj.text_rel_off.index(off)
+      if rel == nil || obj.text_rel_sym[rel] != pair[1] || obj.text_rel_kind[rel] != CREL_A64_BRANCH26 || obj.text.read_u32_le(off) != 0x14000000
+        raise "lost forwarding branch for [pair[0]]"
+
+check_runtime_exports()
 check_runtime_imports()
 << "Cinder runtime import checks passed"

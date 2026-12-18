@@ -3734,8 +3734,14 @@ on arm64
   # On a primary miss, check the previous key at 144.
   # Reuse its inverse at 152 without swapping the entries. Only a
   # miss in both slots displaces the primary key and inverse.
-  # Label 3 implements w_rt_bn_modinv_odd on a miss, including when
-  # there is no TLS yet. Label 4 uses x1 (four) or x3 (eight) for the inverse.
+  # For four limbs the pool supplies an eight-bit seed on a miss.
+  # Without a pool, refine the five-bit seed once at label 3. Both
+  # paths then need only three Newton steps at label 5. Eight limbs
+  # use the arithmetic seed throughout. Label 4 starts each solve.
+  #
+  # Once the second SUBS has canceled a column, start multiplying
+  # the next quotient word. MUL preserves the borrow flag for SBCS
+  # and the remaining products still use the previous quotient.
   #
   # The four-word kernel takes raw BigInt addresses. Fold the 16-byte
   # header into the loads and stores instead of adding it in the caller.
@@ -3756,13 +3762,13 @@ on arm64
       cmp x13, x8
       b.eq 4f
       stp x12, x2, [x3, #144]
-    3:
-      add x1, x8, x8, lsl #1
-      eor x1, x1, #2
+      ubfx x13, x8, #1, #4
+      add x13, x3, x13
+      ldrb w1, [x13, #48]
+      sub x1, x1, x8
+    5:
       mov x14, #1
       msub x13, x8, x1, x14
-      madd x1, x1, x13, x1
-      mul x13, x13, x13
       madd x1, x1, x13, x1
       mul x13, x13, x13
       madd x1, x1, x13, x1
@@ -3782,9 +3788,9 @@ on arm64
       sbcs x6, x6, x14
       sbc x7, x7, x16
       subs x5, x5, x13
+      mul x5, x5, x1
       sbcs x6, x6, x15
       sbc x7, x7, x17
-      mul x5, x5, x1
       umulh x12, x5, x8
       mul x13, x5, x9
       umulh x14, x5, x9
@@ -3793,8 +3799,8 @@ on arm64
       subs x6, x6, x12
       sbc x7, x7, x14
       subs x6, x6, x13
-      sbc x7, x7, x15
       mul x6, x6, x1
+      sbc x7, x7, x15
       umulh x12, x6, x8
       msub x7, x6, x9, x7
       sub x7, x7, x12
@@ -3830,6 +3836,13 @@ on arm64
       orr x10, x10, x15
       lsr x11, x11, x12
       b 1b
+    3:
+      add x1, x8, x8, lsl #1
+      eor x1, x1, #2
+      mov x14, #1
+      msub x13, x8, x1, x14
+      madd x1, x1, x13, x1
+      b 5b
     ASM
 
   # Eight-word quotient of a sixteen-word dividend. Keep the residual
@@ -3877,6 +3890,7 @@ on arm64
       mul x21, x4, x15
       mul x22, x4, x16
       subs x5, x5, x1
+      mul x5, x5, x3
       sbcs x6, x6, x2
       sbcs x7, x7, x21
       sbcs x8, x8, x22
@@ -3886,7 +3900,6 @@ on arm64
       sbcs x9, x9, x1
       sbcs x10, x10, x2
       sbc x11, x11, x21
-      mul x5, x5, x3
       stp x4, x5, [x0, #0]
       umulh x1, x5, x12
       umulh x2, x5, x13
@@ -3905,6 +3918,7 @@ on arm64
       mul x21, x5, x15
       mul x22, x5, x16
       subs x6, x6, x1
+      mul x6, x6, x3
       sbcs x7, x7, x2
       sbcs x8, x8, x21
       sbcs x9, x9, x22
@@ -3912,7 +3926,6 @@ on arm64
       mul x2, x5, x19
       sbcs x10, x10, x1
       sbc x11, x11, x2
-      mul x6, x6, x3
       umulh x1, x6, x12
       umulh x2, x6, x13
       umulh x21, x6, x14
@@ -3928,12 +3941,12 @@ on arm64
       mul x21, x6, x15
       mul x22, x6, x16
       subs x7, x7, x1
+      mul x7, x7, x3
       sbcs x8, x8, x2
       sbcs x9, x9, x21
       sbcs x10, x10, x22
       mul x1, x6, x17
       sbc x11, x11, x1
-      mul x7, x7, x3
       stp x6, x7, [x0, #16]
       umulh x1, x7, x12
       umulh x2, x7, x13
@@ -3948,10 +3961,10 @@ on arm64
       mul x21, x7, x15
       mul x22, x7, x16
       subs x8, x8, x1
+      mul x8, x8, x3
       sbcs x9, x9, x2
       sbcs x10, x10, x21
       sbc x11, x11, x22
-      mul x8, x8, x3
       umulh x1, x8, x12
       umulh x2, x8, x13
       umulh x21, x8, x14
@@ -3962,9 +3975,9 @@ on arm64
       mul x2, x8, x14
       mul x21, x8, x15
       subs x9, x9, x1
+      mul x9, x9, x3
       sbcs x10, x10, x2
       sbc x11, x11, x21
-      mul x9, x9, x3
       stp x8, x9, [x0, #32]
       umulh x1, x9, x12
       umulh x2, x9, x13
@@ -3973,8 +3986,8 @@ on arm64
       mul x1, x9, x13
       mul x2, x9, x14
       subs x10, x10, x1
-      sbc x11, x11, x2
       mul x10, x10, x3
+      sbc x11, x11, x2
       umulh x1, x10, x12
       msub x11, x10, x13, x11
       sub x11, x11, x1

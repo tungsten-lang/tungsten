@@ -148,6 +148,18 @@ while shift < 64
   check("eight-word toggle [shift]", (other * q).divexact(other), q)
   shift += 1
 
+# Exercise all sixteen inverse seeds with different upper bits, including
+# normalization across a word boundary and carries through the quotient.
+[4, 8].each ->(width)
+  bits = 64 * width
+  q = (3 << (bits - 2)) - (1 << 128) - 1
+  residue = 1
+  while residue < 32
+    [0, 7, 63].each ->(shift)
+      d = (1 << (bits - 1)) + (((1 << 127) - 32 + residue) << shift)
+      check("inverse seed [width] [residue] [shift]", (d * q).divexact(d), q)
+    residue += 2
+
 # The inverse is keyed by the normalized low word. An even divisor
 # can keep the same first limb while the next limb changes that key.
 # Alternate two keys, insert a third, then revisit both earlier keys.

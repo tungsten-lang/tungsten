@@ -5118,14 +5118,13 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
     q += 24
     ri += 1
   par.n_used = par.n_used + 1
-  nil
+  fn_name
 
 -> lla64_compile_span_into(src, src_ptr, mod_info, span, inl_ctx, is_macho, cfg, writer, fn_offsets, ref_syms, ref_wl, prof, prof_sec, par = nil)
   if par != nil
     rec = par.by_key[span[1]]
     if rec != nil
-      lla64_par_emit(par, rec, writer, is_macho, fn_offsets, ref_syms, ref_wl)
-      return nil
+      return lla64_par_emit(par, rec, writer, is_macho, fn_offsets, ref_syms, ref_wl)
   if prof
     ts0 = clock
     fn_ir = ll_parse_function(src, src_ptr, mod_info, span, false)
@@ -5145,6 +5144,55 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
     fc = LLA64FuncCompiler.new(fn_ir, mod_info, is_macho, cfg, writer.rodata)
     fa = fc.compile()
     lla64_emit_func_to_writer(writer, is_macho, fn_ir, fa, fn_offsets, ref_syms, ref_wl)
+  fn_ir.name
+
+# A generated export may be just "b _private". Defer that one instruction
+# until all references to its target are known. Keep the reference in the
+# worklist so DCE still emits the private implementation.
+-> lla64_defer_export(writer, offsets, pending, name)
+  loc = offsets[name]
+  return nil if loc == nil || loc[1] != 4 || writer.text.read_u32_le(loc[0]) != 0x14000000
+  return nil if writer.text.len != loc[0] + 4 || writer.sym_bind[writer.sym_map[macho_mangle(name)]] != MSYM_GLOBAL
+  last = writer.text_rel_off.size() - 1
+  return nil if last < 0 || writer.text_rel_off[last] != loc[0]
+  return nil if writer.text_rel_kind[last] != CREL_A64_BRANCH26 || writer.text_rel_add[last] != 0
+  target = writer.text_rel_sym[last]
+  return nil if !target.starts_with?("_")
+  pending.push([name, target])
+  writer.text.len = loc[0]
+  writer.text_rel_off.pop()
+  writer.text_rel_kind.pop()
+  writer.text_rel_add.pop()
+  writer.text_rel_sym.pop()
+  nil
+
+# Only a private function used solely by direct branches can share its
+# address with an export. Initial references cover globals, aliases,
+# module assembly and llvm.used. A second wrapper needs a distinct entry.
+-> lla64_finish_exports(writer, offsets, pending, taken)
+  return nil if pending.size() == 0
+  i = 0
+  while i < writer.text_rel_sym.size()
+    if writer.text_rel_kind[i] != CREL_A64_BRANCH26 || writer.text_rel_add[i] != 0
+      taken[writer.text_rel_sym[i]] = true
+    i += 1
+  i = 0
+  while i < pending.size()
+    name = pending[i][0]
+    target = pending[i][1]
+    i += 1
+    raw = target.slice(1, cinder_blen(target) - 1)
+    sym = writer.sym_map[target]
+    private_body = sym != nil && writer.sym_bind[sym] == MSYM_LOCAL && writer.sym_sec[sym] == MSEC_TEXT
+    if private_body && offsets[raw] != nil && offsets[raw][1] > 0 && taken[target] == nil && taken[raw] == nil
+      offsets[name] = offsets[raw]
+      taken[target] = true
+    else
+      writer.text.align_to(8, 0)
+      offsets[name] = [writer.text.len, 4]
+      writer.add_text_reloc_raw(writer.text.len, target, CREL_A64_BRANCH26)
+      writer.text.put_u32_le(0x14000000)
+    writer.sym_off[writer.sym_map[macho_mangle(name)]] = offsets[name][0]
   nil
 
 # Compile an entire `.ll` text string into `MachO64Writer` (`is_macho = true`) or `Elf64Writer` (`is_macho = false`)!
@@ -5214,6 +5262,14 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
   t_par1 = clock
   n_compiled = 0
   drop_dead_int = !cfg.debug && cfg.pass_enabled?("dce")
+  share_entries = runtime_slice && is_macho && drop_dead_int && cfg.opt_level >= 3 && !cfg.frame_pointers
+  pending = []
+  taken = {}
+  if share_entries
+    ui = 0
+    while ui < ref_wl.size()
+      taken[ref_wl[ui]] = true
+      ui += 1
   deferred_map = {}
   deferred_emitted = {}
   fi = 0
@@ -5227,7 +5283,8 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
       dnm = ll_clean_sym(hdr.slice(dat, dlp - dat))
       deferred_map[dnm] = span
     else
-      lla64_compile_span_into(src, src_ptr, mod_info, span, inl_ctx, is_macho, cfg, writer, fn_offsets, ref_syms, ref_wl, prof, prof_sec, par)
+      emitted = lla64_compile_span_into(src, src_ptr, mod_info, span, inl_ctx, is_macho, cfg, writer, fn_offsets, ref_syms, ref_wl, prof, prof_sec, par)
+      lla64_defer_export(writer, fn_offsets, pending, emitted) if share_entries
       n_compiled += 1
     fi += 1
 
@@ -5264,6 +5321,7 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
       ccall("w_eputs", "\[cinder-profile\] workers: n=" + par.n_workers.to_s() + " compiled=" + par.n_used.to_s() + " of " + n_compiled.to_s() + " wall_ms=" + ((t_par1 - t_par0) * ~1000.0).to_i().to_s() + " emit_ms=" + ((t_par2 - t_par1) * ~1000.0).to_i().to_s() + " (phase times below are summed over workers)")
     par.release()
 
+  lla64_finish_exports(writer, fn_offsets, pending, taken) if share_entries
   # 3. Emit `hidden alias` symbols pointing at their target functions!
   ai = 0
   while ai < mod_info.aliases.size()

@@ -1848,27 +1848,33 @@ use ./par
       value = phi.dst
     false
 
-  # A shared scalar return needs no copy through the PHI's home.
-  # Conditional edges may also share a single zero result at the epilogue.
-  -> try_phi_return?(pred, succ, edge = nil, zeros = nil)
-    return false if succ.phis.size() != 1 || succ.insts.size() != 1
+  # Only bypass a join that forwards this predecessor's scalar
+  # input all the way to the return without doing other work.
+  -> phi_return_input(pred, succ)
+    return nil if succ.phis.size() != 1 || succ.insts.size() != 1
     ph = succ.phis[0]
-    return false if ph.ty != LLTY_I64 && ph.ty != LLTY_PTR
-    return false if !forwards_return?(succ, ph.dst)
+    return nil if ph.ty != LLTY_I64 && ph.ty != LLTY_PTR
+    return nil if !forwards_return?(succ, ph.dst)
     j = 0
     while j < ph.extra.size()
       arg = ph.extra[j]
-      if arg[0] == pred
-        if edge != nil
-          if arg[1] == LLOP_IMM && arg[2] == 0
-            zeros.push(edge)
-            return true
-          @a.bind(edge)
-        load_op64(R_X0, arg[1], arg[2], ph.ty)
-        emit_return()
-        return true
+      return arg if arg[0] == pred
       j += 1
-    false
+    nil
+
+  # A shared scalar return needs no copy through the PHI's home.
+  # Conditional edges may also share a single zero result at the epilogue.
+  -> try_phi_return?(pred, succ, edge = nil, zeros = nil)
+    arg = phi_return_input(pred, succ)
+    return false if arg == nil
+    if edge != nil
+      if arg[1] == LLOP_IMM && arg[2] == 0
+        zeros.push(edge)
+        return true
+      @a.bind(edge)
+    load_op64(R_X0, arg[1], arg[2], succ.phis[0].ty)
+    emit_return()
+    true
 
   # Emit parallel PHI copy moves for edge `pred_bid -> succ_bid` (used both inline on `:br` and in edge thunks!)
   -> emit_phi_moves_for_edge(pred_bid, succ_bid)
@@ -2978,22 +2984,31 @@ use ./par
 
   # A fused producer may be consumed while visiting an earlier instruction.
   # Reserve X0 only for its final write, never for the whole shared slot.
-  -> immediate_return_id(insts)
+  -> immediate_return_id(bid, insts)
     n = insts.size()
-    return -1 if n < 2
+    return -1 if n < 2 || @fn_ir.val_uses == nil
     ret = insts[n - 1]
-    return -1 if ret.op != :ret || ret.k0 != LLOP_VAL || (ret.ty != LLTY_I32 && ret.ty != LLTY_I64)
+    return -1 if ret.op != :ret && ret.op != :br
     producer = insts[n - 2]
-    return -1 if producer.dst != ret.v0 || @fn_ir.val_uses == nil || @fn_ir.val_uses[ret.v0] != 1
+    value = producer.dst
+    return -1 if value < 0 || @fn_ir.val_uses[value] != 1
+    if ret.op == :br
+      # The final write can target x0 even when a shared exit
+      # separates the producer from the return instruction.
+      return -1 if producer.ty != LLTY_I64
+      arg = phi_return_input(bid, @fn_ir.blocks[ret.v0])
+      return -1 if arg == nil || arg[1] != LLOP_VAL || arg[2] != value
+    elsif ret.k0 != LLOP_VAL || ret.v0 != value || (ret.ty != LLTY_I32 && ret.ty != LLTY_I64)
+      return -1
     op = producer.op
-    return ret.v0 if op == :zext && producer.ty2 == LLTY_I1 && producer.ty == LLTY_I64
-    return ret.v0 if op == :add || op == :sub || op == :mul || op == :and || op == :or || op == :xor
-    return ret.v0 if op == :shl || op == :lshr || op == :ashr || op == :select || op == :fptosi || op == :fptoui
-    return ret.v0 if op == :intrinsic && (producer.pred == "fshl.i32" || producer.pred == "fshr.i32" || producer.pred == "fshl.i64" || producer.pred == "fshr.i64")
+    return value if op == :zext && producer.ty2 == LLTY_I1 && producer.ty == LLTY_I64
+    return value if op == :add || op == :sub || op == :mul || op == :and || op == :or || op == :xor
+    return value if op == :shl || op == :lshr || op == :ashr || op == :select || op == :fptosi || op == :fptoui
+    return value if op == :intrinsic && (producer.pred == "fshl.i32" || producer.pred == "fshr.i32" || producer.pred == "fshl.i64" || producer.pred == "fshr.i64")
     -1
 
   -> emit_block(bid, blk)
-    @return_id = @do_peephole ? immediate_return_id(blk.insts) : -1
+    @return_id = @do_peephole ? immediate_return_id(bid, blk.insts) : -1
     @return_ready = false
     forwarded = false
     a = @a
@@ -4480,6 +4495,9 @@ use ./par
             else
               store_val64(ins.dst, R_X0)
       elsif op == :br
+        if @return_ready
+          emit_return()
+          next
         succ_bid = ins.v0
         next if @do_peephole && succ_bid != @fallthrough_bid && try_phi_return?(bid, @fn_ir.blocks[succ_bid])
         emit_phi_moves_for_edge(bid, succ_bid) if @fn_ir.blocks[succ_bid].phis.size() > 0

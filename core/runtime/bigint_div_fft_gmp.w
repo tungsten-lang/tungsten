@@ -9518,21 +9518,28 @@ fn __bdiv_exact_solve2(aa, bb, low) (i64 i64 i64) i64
   raw_store_u64(pair, 24, qhi)
   return __bdiv_exact_finish(pair, 2, qhi)
 
+# A nonzero low word limits normalization to 63 bits. The top
+# divisor word shifts in zeros, while the numerator needs bits
+# from its fourth word. The quotient still fits in three words.
 fn __bdiv_exact_solve3(aa, bb, low) (i64 i64 i64) i64
   Tungsten.alwaysinline!
-  # Allocate before loading operands so the individual limbs
-  # do not need to survive the slow allocation path.
   q = w_rt_bigint_alloc_raw_hot_exact(4)
-  np = aa + 16
-  dp = bb + 16
   d0v = low
-  d1 = raw_load_u64(dp, 8)
-  r0 = raw_load_u64(np, 0)
-  r1 = raw_load_u64(np, 8)
+  d1 = raw_load_u64(bb, 24)
+  d2 = raw_load_u64(bb, 32)
+  r0 = raw_load_u64(aa, 16)
+  r1 = raw_load_u64(aa, 24)
+  r2 = raw_load_u64(aa, 32)
+  shift = ctz(low)
+  if shift != 0
+    d0v = __bdiv_exact_shift(low, d1, shift)
+    d1 = __bdiv_exact_shift(d1, d2, shift)
+    d2 = __rt_lshr64(d2, shift)
+    r0 = __bdiv_exact_shift(r0, r1, shift)
+    r1 = __bdiv_exact_shift(r1, r2, shift)
+    r2 = __bdiv_exact_shift(r2, raw_load_u64(aa, 40), shift)
   inv = w_rt_bn_modinv_odd(d0v)
   q0 = r0 * inv
-  d2 = raw_load_u64(dp, 16)
-  r2 = raw_load_u64(np, 16)
   raw_store_u64(q, 16, q0)
   bw = __bdiv_mulhi_u64(q0, d0v)
   p1 = ((q0 ## u64) ## u128) * ((d1 ## u64) ## u128) + ((bw ## u64) ## u128) ## u128
@@ -9565,9 +9572,11 @@ on !arm64
 
 -> __bgmp_divexact(a, b) (i64 i64) i64
   Tungsten.export!("w_bigint_divexact")
-  if __bgmp_both_pos_bigints?(a, b) != 0
-    aa = __bdiv_as_bigint(a)
-    bb = __bdiv_as_bigint(b)
+  # Clearing the expected tag also decodes both addresses. Reject
+  # mismatched tags and sign overlays before reading either header.
+  aa = a ^ (0xFFFB_0000_0000_0000 ## i64)
+  bb = b ^ (0xFFFB_0000_0000_0000 ## i64)
+  if ((aa | bb) & (0xFFFF_0000_0000_0001 ## i64)) == 0
     an = raw_load_i32(aa, 4)
     bn = raw_load_i32(bb, 4)
     # Share the 2n-by-n check across fixed widths. These sizes make the
@@ -9591,11 +9600,6 @@ on !arm64
             out4 = __bi_alloc_exact_from_tls(tls, 4)
             top4 = __bdiv_exact_quad(out4, aa, bb, tls)
             return __bdiv_exact_finish(out4, 4, top4)
-      elsif bn == 8
-        if __rt_ult64(raw_load_u64(aa, 136), raw_load_u64(bb, 72)) != 0
-          low = raw_load_u64(bb, 16)
-          if low != 0
-            return __bdiv_exact_solve8(aa ## i64, bb ## i64, low ## i64)
       elsif bn == 2
         if __rt_ult64(raw_load_u64(aa, 40), raw_load_u64(bb, 24)) != 0
           low = raw_load_u64(bb, 16)
@@ -9604,8 +9608,13 @@ on !arm64
       elsif bn == 3
         if __rt_ult64(raw_load_u64(aa, 56), raw_load_u64(bb, 32)) != 0
           low = raw_load_u64(bb, 16)
-          if (low & 1) != 0
+          if low != 0
             return __bdiv_exact_solve3(aa, bb, low)
+      elsif bn == 8
+        if __rt_ult64(raw_load_u64(aa, 136), raw_load_u64(bb, 72)) != 0
+          low = raw_load_u64(bb, 16)
+          if low != 0
+            return __bdiv_exact_solve8(aa ## i64, bb ## i64, low ## i64)
     if an > 0 && bn > 0
       if an < bn
         return __rt_box_int(0)

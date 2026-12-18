@@ -68,8 +68,21 @@ use ../lib/cinder
   func.blocks.push(last)
   if !cc.try_phi_return?(3, join)
     raise "missed forwarded PHI"
+  # The last OR can write x0 directly through both joins. A
+  # different incoming edge or an extra use must keep the SSA value.
+  emit = LLInst.new(:or, 4, LLTY_I64)
+  branch = LLInst.new(:br)
+  branch.v0 = 1
+  ph.extra = [[0, LLOP_IMM, 7], [3, LLOP_VAL, 4]]
+  func.val_uses = [0, 0, 1, 0, 1, 1]
+  if cc.immediate_return_id(3, [emit, branch]) != 4 || cc.immediate_return_id(0, [emit, branch]) != -1
+    raise "wrong arithmetic input on a shared exit"
+  func.val_uses[4] = 2
+  if cc.immediate_return_id(3, [emit, branch]) != -1
+    raise "discarded a live use of the arithmetic result"
+  func.val_uses[4] = 1
   ph2.extra = [[1, LLOP_IMM, 0], [0, LLOP_VAL, ph.dst]]
-  if cc.try_phi_return?(3, join)
+  if cc.try_phi_return?(3, join) || cc.immediate_return_id(3, [emit, branch]) != -1
     raise "forwarded a different PHI input"
 
 -> check_void_edge
@@ -160,6 +173,12 @@ if cinder_host_arch() == "arm64"
   buf.put_u64_le(19)
   if cinder_raw_call2(fp, 0, buf.raw_ptr()) != 7 || cinder_raw_call2(fp, 1, buf.raw_ptr()) != 19
     raise "wrong scalar return from a shared exit"
+
+  arithmetic = EDGE_IR.gsub("%word = load volatile i64, ptr %p", "%loaded = load volatile i64, ptr %p\n  %word = or i64 %loaded, 64")
+  merged = cinder_compile_ll_a64(arithmetic, true, CinderOptConfig.new(3))
+  fp = cinder_jit_emit_buf(merged.text)
+  if fp == 0 || cinder_raw_call2(fp, 0, buf.raw_ptr()) != 7 || cinder_raw_call2(fp, 1, buf.raw_ptr()) != 83
+    raise "wrong arithmetic return from a shared exit"
 
   field = cinder_compile_ll_a64(FIELD_IR, true, CinderOptConfig.new(3))
   shifted = false

@@ -126,6 +126,15 @@ word = (1 << 64) - 6
     [(radix >> 1) + 5, radix - 5, radix + 5].each ->(quotient)
       check("exact width [limbs] [shift] [quotient]", (divisor * quotient).divexact(divisor), quotient)
 
+# Exercise every normalization shift with nonzero bits in all
+# three divisor limbs and a carry from the fourth numerator limb.
+shift = 0
+while shift < 64
+  d = (1 << 191) + (29 << 128) + (43 << 64) + (1 << shift)
+  q = (3 << 190) - (17 << 64) - 5
+  check("three-word rotation [shift]", (d * q).divexact(d), q)
+  shift += 1
+
 # Check the carry from each column of the odd four-word solve.
 four = 1 << 256
 [1, 63, 64, 127, 128, 191, 192, 255].each ->(bit)

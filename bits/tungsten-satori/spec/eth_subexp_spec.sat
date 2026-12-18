@@ -1,0 +1,142 @@
+-- Spec for prelude/eth_subexp.sat (OpenAI Math Family 378, Round 1).
+-- Verifies zero custom axioms, zero opaque declarations, and clean exports across
+-- main-engine algebra, Neon leaf-rooted discrepancy & Max-Cut bipartitization,
+-- Appendix D 2-adic Cauchy foundations, degree-<=5 Hermite recovery, repaired
+-- concrete certificates (without removed `digits`), conditional ETH transfer +
+-- integer-power runtime predicate non-vacuity, and sharp negative controls.
+
+import eth_subexp
+
+-- 1. General alternating binomial & parity interpolant (ALL k, m, q, R : ℕ)
++ spec_alt_choose (k m : ℕ) :
+    (∑ j < m + 1, (-1 : ℤ) ^ j * (choose (k + 1) j : ℤ))
+      = (-1 : ℤ) ^ m * (choose k m : ℤ) :=
+  eth_alt_choose_succ k m
+
++ spec_parity_interpolant (q R : ℕ) (hq : q < R) :
+    (∑ j < R, (-2 : ℤ) ^ j * (choose q j : ℤ)) = (-1 : ℤ) ^ q :=
+  eth_parity_interpolant q R hq
+
+-- 2. Generic 1-position eigenbasis, support uniqueness, doubled counts & explicit restricted support
++ spec_eigen_and_support (al de g d1 d2 r t : ℕ) (xs : list ℕ)
+    (h1 : eth_insupp al de g d1) (h2 : eth_insupp al de g d2) (ht : t ≠ 0) :
+    d1 = d2 ∧
+    eth_n_plus r + eth_n_minus r = r * r ∧
+    eth_support_size xs = 2 ^ eth_off_count xs ∧
+    eth_restricted_support 0 xs = 2 ^ eth_off_count (0 :: xs) ∧
+    eth_restricted_support t xs = 2 ^ (eth_off_count (t :: xs) - 1) ∧
+    eth_restricted_support t xs ≤ 2 ^ length xs :=
+  ⟨eth_support_column_unique al de g d1 d2 h1 h2,
+   eth_eigen_total r,
+   eth_tensor_support_size xs,
+   eth_restricted_support_diag xs,
+   eth_restricted_support_off t xs ht,
+   eth_restricted_support_le_half t xs⟩
+
+-- 3. Connected incidence-graph degree bounds, Neon leaf discrepancy, Max-Cut & Walsh 2^k factor
++ spec_connected_pieces_and_discrepancy (B Mext n M_cut M_mono M2 k : ℕ) (BZ : ℤ) (v : ℕ → ℤ)
+    (hB : 391 ≤ B) (hn : 1 ≤ n) (hbound : B * Mext ≤ (B + 2) * n)
+    (hsum : Mext = M_cut + M_mono) (hcut : M_mono ≤ M_cut) (hM2 : M2 = M_cut + 2 * M_mono) :
+    Mext < 3 * n ∧
+    2 * (3 * BZ + 1) * (6 * BZ - 2) + 4 = 36 * BZ * BZ ∧
+    3 * (10 * BZ - 2) + (2 * BZ + 2) * (20 * BZ + 4) = 40 * BZ * BZ + 78 * BZ + 2 ∧
+    5 * (40 * B * B + 78 * B + 2) < 201 * B * B ∧
+    2 * M2 ≤ 3 * Mext ∧
+    (∏ i < k, (1 - (1 - 2 * v i))) = (2 : ℤ) ^ k * (∏ i < k, v i) :=
+  ⟨eth_connected_piece_merged_beats_3n B Mext n (by omega) hn hbound,
+   eth_fable_discrepancy_id BZ,
+   eth_neon_leaf_discrepancy_id BZ,
+   eth_neon_leaf_discrepancy_bound B hB,
+   eth_maxcut_bipartitize_bound Mext M_cut M_mono M2 hsum hcut hM2,
+   eth_walsh_pow2_prod k v⟩
+
+-- 4. Appendix D series, taper multiplicity, Newton cleared identity, popcount b>=32 & mode divisibility
++ spec_appendix_d_series (m k : ℕ) :
+    eth_A m + (m + 2) = 2 * 2 ^ m ∧
+    eth_B m + (m * m + 4 * m + 6) = 6 * 2 ^ m ∧
+    eth_B m < 6 * 2 ^ m ∧
+    eth_taper_sum (k + 1) = k * 2 ^ (k + 1) + 1 :=
+  ⟨eth_weighted_one_exact m,
+   eth_weighted_square_exact m,
+   eth_weighted_square_lt m,
+   eth_taper_sum_exact k⟩
+
++ spec_newton_and_popcount (j b : ℕ) (A c : ℤ) (hb : 32 ≤ b) :
+    eth_ffact A c 0 j = eth_newton_rhs A c j ∧
+    8 * eth_popcount b + 7 ≤ b :=
+  ⟨eth_newton_cleared j A c, eth_newton_popcount_bound b hb⟩
+
++ spec_mode_divisibility (n : ℕ) (w b : ℕ → ℕ) (a : ℕ → ℤ)
+    (h : ∀ j < n, eth_div_pow2_int (w j) (a j)) :
+    eth_div_pow2_int (∑ j < n, w j * b j) (∏ j < n, (a j) ^ (b j)) :=
+  eth_mode_budget_divisibility n w b a h
+
+-- 5. Concrete Appendix D (a=1, L=2, M=1, u=1) kernel, 2-divisibility & full degree-<=5 Hermite recovery
++ spec_hermite_L2_M1 (a b c d e f : ℤ) (z : ℚ) :
+    (eth_W0 0 = 1 ∧ eth_W1 0 = 0 ∧ eth_Wneg1 0 = 0) ∧
+    (eth_W0 1 = 0 ∧ eth_Wneg1 1 = 0 ∧ eth_W1 1 = -3 ∧
+     eth_W0 (-1) = 0 ∧ eth_W1 (-1) = 0 ∧ eth_Wneg1 (-1) = -1) ∧
+    (eth_W0 (1 + 4 * z) = 4 * (-3 * z - 10 * z * z - 8 * z * z * z) ∧
+     eth_Wneg1 (1 + 4 * z) = 2 * (-3 * z - 16 * z * z - 16 * z * z * z)) ∧
+    128 * a = eth_hermite_term_L2_deg5 1 a b c d e f + eth_hermite_term_L2_deg5 (-1) a b c d e f :=
+  ⟨eth_W_restore_L2, eth_W_local_L2, eth_W_integral_scaled_L2 z, eth_hermite_L2_M1_deg5 a b c d e f⟩
+
+-- 6. Repaired baseline concrete certificates (without `digits`)
++ spec_repaired_baseline :
+    (∑ m < 256, eth_prodF m) = 118 ∧
+    (∑ k < 64, if 2 ≤ eth_jn k then (1 : ℕ) else 0) = 10 :=
+  ⟨eth_count_polynomial, eth_lemma_4_1_rows⟩
+
+-- 7. Conditional ETH transfer + non-vacuity witness & integer-power runtime predicate
++ spec_conditional_transfer_and_nonvacuity (a b n m : ℕ) :
+    (∃ (bocc : ℕ → ℕ → Prop) (ksat : ℕ → ℕ → ℕ → Prop) (dec : ℕ → ℕ → Prop),
+      (∀ a b, 0 < a → 0 < b → bocc a b) ∧
+      (∀ k, 2 ≤ k → (∀ a b, 0 < a → 0 < b → bocc a b) → ∀ a b, 0 < a → 0 < b → ksat k a b) ∧
+      (∀ a b, 0 < a → 0 < b → ksat 3 a b → dec a b) ∧
+      ¬ eth_ETH_rel dec) ∧
+    eth_ETH_rel (fun a b => b ≤ 2 * a) ∧
+    eth_poly_exp_bound 1 0 a b n m 1 ∧
+    ¬ eth_poly_exp_bound 1 0 1 2 1 0 2 :=
+  ⟨eth_transfer_nonvacuous,
+   eth_nc_eth_consistent_without_subexp,
+   eth_poly_exp_trivial_witness a b n m,
+   eth_nc_poly_exp_2n_fails_half⟩
+
+-- 8. Sharp negative controls bundle (unified Hermite operator at degree 6!)
++ spec_sharp_negative_controls :
+    (eth_lhsq = 1 ∧ eth_rhsq = 0 ∧ eth_lhsq ≠ eth_rhsq) ∧
+    ((∑ j < 2, (-2 : ℤ) ^ j * (choose 2 j : ℤ)) = -3 ∧
+     (∑ j < 2, (-2 : ℤ) ^ j * (choose 2 j : ℤ)) ≠ (-1 : ℤ) ^ 2) ∧
+    (eth_hermite_eval_L2 1 1 24 240 + eth_hermite_eval_L2 (-1) 1 (-24) 240 = 128 ∧ (128 : ℤ) ≠ 0) ∧
+    (eth_popcount 31 = 5 ∧ 8 * eth_popcount 31 + 7 = 47 ∧ ¬ (8 * eth_popcount 31 + 7 ≤ 31) ∧
+     8 * eth_popcount 39 + 7 = 39 ∧ 8 * eth_popcount 47 + 7 = 47) ∧
+    (eth_support_size [0, 0, 0] = 1 ∧ eth_off_count [0, 0, 0] = 0) ∧
+    (eth_B 5 = 141 ∧ eth_B 5 + 51 = 6 * 2 ^ 5) :=
+  ⟨eth_nc_truncation_needs_degree,
+   eth_nc_interpolant_past_R,
+   eth_nc_hermite_L2_deg6_fails,
+   eth_nc_popcount_sharp_31,
+   eth_nc_diag_support_nonzero,
+   eth_nc_B5_exact_gap⟩
+
+#axioms spec_alt_choose
+#axioms spec_parity_interpolant
+#axioms spec_eigen_and_support
+#axioms spec_connected_pieces_and_discrepancy
+#axioms spec_appendix_d_series
+#axioms spec_newton_and_popcount
+#axioms spec_mode_divisibility
+#axioms spec_hermite_L2_M1
+#axioms spec_repaired_baseline
+#axioms spec_conditional_transfer_and_nonvacuity
+#axioms spec_sharp_negative_controls
+#axioms eth_false_conditional_transfer
+#axioms eth_clause_indicator
+#axioms eth_lemma_4_1_eigen
+#axioms eth_lemma_4_1_fixed
+#axioms eth_lemma_4_2
+#axioms eth_measurement_certificate
+#axioms eth_lemma_4_3_restore
+#axioms eth_lemma_4_3_outside
+#axioms eth_remark_4_4_kernel
+#axioms eth_remark_4_4_points

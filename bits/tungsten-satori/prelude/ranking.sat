@@ -1,6 +1,7 @@
 -- There is no single terminating target into which all terminating
 -- relations admit strictly decreasing ranking functions.
 import dependent_choice
+import omega_bounds
 
 -- A point with the flag set can step to any ordinary point. An
 -- ordinary point can only follow R and can never return to the top.

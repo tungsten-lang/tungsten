@@ -30,7 +30,10 @@ arith = ["relation.terminates_of_rank", "relation.no_descent", "relation.descend
          "rank_variable_transfer", "rank_variable_exchange", "rank_cross_bound", "rank_dynamic_reset",
          "rank_moving_target", "rank_stride", "rank_coupled", "rank_spend_room",
          "rank_moving_room", "rank_reset_room", "rank_fixed_batch", "rank_successor_batch",
-         "rank_nested_transfer", "rank_batch_hint", "rank_via_gap"]
+         "rank_nested_transfer", "rank_batch_hint", "rank_via_gap",
+         "rank_peak", "rank_floor", "rank_shifted_peak", "rank_shifted_floor",
+         "rank_skip_scratch", "rank_tight_cross", "rank_projected_max",
+         "rank_peak_reset", "rank_floor_reset", "rank_peak_suffix"]
 ["prelude/dependent_choice", "prelude/ranking", "spec/ranking"].each -> (source)
   proof_source_blocks(root + source + ".sat").each -> (block)
     line = block[1][0]
@@ -67,6 +70,6 @@ bad.each -> (cmd)
     msg = e.to_s
   if s.theorems[cmd.name] != nil || !msg.include?("auto failed")
     raise "wrong result for " + cmd.name + " " + msg
-if controls.size != 29
+if controls.size != 35
   raise "missing negative controls for ranking functions"
 << "Dependent choice, infinite paths and ranking functions passed"

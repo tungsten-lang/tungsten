@@ -85,3 +85,26 @@ import ranking
     (step : ∀ x y, R x y → (p y + k = p x ∧ q y = q x + 17 * k) ∨
       (p y = p x ∧ q y < q x)) :
     ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
+-- A zero-cost cycle, a missing endpoint or an idle lexicographic
+-- suffix must not be accepted as a strict decrease.
++ rank_peak_tie (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y ≤ p x + 37) ∨ (p y + 37 ≤ q x ∧ q y < q x)) :
+    relation.terminating R := by auto
++ rank_floor_tie (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q x + 37 = p y) ∨ (p x = q y + 37 ∧ q y < q x)) :
+    relation.terminating R := by auto
++ rank_missing_output (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y < p x) ∨ q y < q x) :
+    relation.terminating R := by auto
++ rank_missing_input (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ p y < q x) ∨ q y < q x) :
+    relation.terminating R := by auto
++ rank_peak_idle (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y < p x) ∨ (p y < q x ∧ q y < q x) ∨
+      (p y ≤ q x ∧ q y ≤ p x ∧ r y ≤ r x)) :
+    relation.terminating R := by auto
++ rank_peak_no_scalar (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y < p x) ∨ (p y < q x ∧ q y < q x) ∨
+      (p y ≤ q x ∧ q y ≤ p x ∧ r y < r x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto

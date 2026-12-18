@@ -220,3 +220,41 @@ axiom other_positive : 0 < other_amount
     (step : ∀ x y, R x y → a x ≤ b x ∧ b y + a x < b x + a y) :
     relation.terminating R := by
   exact relation.terminating_of_gap R b a step
+
+-- A branch can choose a different extremal counter on every step.
++ rank_peak (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y < p x) ∨ (p y < q x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_floor (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ p y < q x) ∨ (q y < p x ∧ q y < q x)) :
+    relation.terminating R := by auto
++ rank_shifted_peak (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y ≤ p x + 37) ∨ (p y + 38 ≤ q x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_shifted_floor (R : α → α → Prop) (p q : α → ℕ) (a : α)
+    (step : ∀ x y, R x y → (p y < p x ∧ q x + 37 = p y) ∨ (p x = q y + 38 ∧ q y < q x)) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ rank_skip_scratch (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → r y ≤ r x + 7 ∧ p y ≤ r x ∧
+      ((p y < p x ∧ q y < p x) ∨ (p y < q x ∧ q y < q x))) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_tight_cross (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y ≤ p x + 10 ∧ q y < p x) ∨
+      (p y + 1 ≤ q x ∧ p y ≤ q x + 17 ∧ q y < q x)) :
+    relation.terminating R := by auto
++ rank_projected_max : relation.terminating (fun x y : ℕ × ℕ =>
+    (fst y < fst x ∧ snd y < fst x) ∨ (fst y < snd x ∧ snd y < snd x)) := by auto
+
+-- On a weak step the next coordinate must strictly decrease.
++ rank_peak_reset (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y < p x) ∨ (p y < q x ∧ q y < q x) ∨
+      (p y ≤ q x ∧ q y ≤ p x ∧ r y < r x)) :
+    ∃ m : α → ℕ × ℕ, ∀ x y, R x y → relation.lex relation.descending relation.descending (m x) (m y) := by auto
++ rank_floor_reset (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ p y < q x) ∨ (q y < p x ∧ q y < q x) ∨
+      (q y ≤ p x ∧ p y ≤ q x ∧ r y < r x)) :
+    relation.terminating R := by auto
++ rank_peak_suffix (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → r y < r x ∨
+      (r y ≤ r x ∧ ((p y < p x ∧ q y < p x) ∨ (p y < q x ∧ q y < q x)))) :
+    ∃ m : α → ℕ × ℕ, ∀ x y, R x y → relation.lex relation.descending relation.descending (m x) (m y) := by auto

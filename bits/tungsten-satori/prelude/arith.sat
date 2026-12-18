@@ -431,11 +431,7 @@ import finite_sum
 + min_le_max.int (a b : ℤ) : min a b ≤ max a b
   linarith [min_le_left.int a b, le_max_left.int a b]
 
--- ℕ (case splits, endpoint bounds and min_add_max are in omega_bounds)
-+ le_min.nat (a b c : ℕ) (h : c ≤ a) (k : c ≤ b) : c ≤ min a b
-  obtain ⟨e, l⟩ | ⟨e, l⟩ := min_cases.nat a b <;> linarith
-+ lt_min.nat (a b c : ℕ) (h : c < a) (k : c < b) : c < min a b
-  obtain ⟨e, l⟩ | ⟨e, l⟩ := min_cases.nat a b <;> linarith
+-- ℕ (case splits, bounds and min_add_max are in omega_bounds)
 + le_min_iff.nat (a b c : ℕ) : c ≤ min a b ↔ c ≤ a ∧ c ≤ b
   constructor
   · intro h; exact ⟨by linarith [min_le_left.nat a b], by linarith [min_le_right.nat a b]⟩
@@ -448,10 +444,6 @@ import finite_sum
   obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.nat a b <;> obtain ⟨f, k⟩ | ⟨f, k⟩ := min_cases.nat b a <;> linarith
 + min_self.nat (a : ℕ) : min a a = a
   exact min_eq_left.nat a a (le_refl.nat a)
-+ max_le.nat (a b c : ℕ) (h : a ≤ c) (k : b ≤ c) : max a b ≤ c
-  obtain ⟨e, l⟩ | ⟨e, l⟩ := max_cases.nat a b <;> linarith
-+ max_lt.nat (a b c : ℕ) (h : a < c) (k : b < c) : max a b < c
-  obtain ⟨e, l⟩ | ⟨e, l⟩ := max_cases.nat a b <;> linarith
 + max_le_iff.nat (a b c : ℕ) : max a b ≤ c ↔ a ≤ c ∧ b ≤ c
   constructor
   · intro h; exact ⟨by linarith [le_max_left.nat a b], by linarith [le_max_right.nat a b]⟩

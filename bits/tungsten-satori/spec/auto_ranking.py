@@ -144,12 +144,53 @@ def bounded_exchanges():
         yield goal, a * d > b * c
 
 
+def switching_matrices():
+    for a, b, c, d in product((-2, -1, 0), (-3, -1, 0, 1, 3), (-3, -1, 0, 1, 3), (-2, -1, 0)):
+        yield ((a, b), (c, d))
+    # A longer cycle with total change just below, at, or above zero.
+    # Make shortcuts expensive so that proper subcycles always decrease.
+    for n, offset, total in product(range(3, 7), (0, 1, 170003), (-1, 0, 1)):
+        matrix = [[-1_000_000] * n for _ in range(n)]
+        for i in range(n - 1):
+            matrix[i][i + 1] = offset
+        matrix[-1][0] = total - (n - 1) * offset
+        yield matrix
+
+
+def switching_counters():
+    # Branch i bounds every output from input i, or dually every
+    # input bounds output i. A nonnegative cycle in the matrix can
+    # repeat starting sufficiently high, with the other outputs low
+    # (dually, other inputs high). Negative simple cycles suffice for
+    # a shifted max (dually, min). Check every cycle independently.
+    for matrix in switching_matrices():
+        n = len(matrix)
+        names = "pqrstu"[:n]
+        valid = all(sum(matrix[c[i - 1]][c[i]] for i in range(k)) < 0
+                    for k in range(1, n + 1) for c in permutations(range(n), k))
+        for high in (True, False):
+            branches = []
+            for i in range(n):
+                bounds = []
+                for j in range(n):
+                    a, b = (i, j) if high else (j, i)
+                    delta = matrix[a][b]
+                    lhs = f"{names[b]} y" + (f" + {-delta}" if delta < 0 else "")
+                    rhs = f"{names[a]} x" + (f" + {delta}" if delta > 0 else "")
+                    bounds.append(f"{lhs} ≤ {rhs}")
+                branches.append("(" + " ∧ ".join(bounds) + ")")
+            yield (f"(R : α → α → Prop) ({' '.join(names)} : α → ℕ) "
+                   f"(h : ∀ x y, R x y → {' ∨ '.join(branches)}) : "
+                   "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"), valid
+
+
 def main():
     if len(sys.argv) != 2:
         raise SystemExit("usage: auto_ranking.py SATORI_BINARY")
     examples = list(cases()) + list(resets())
     examples.extend(variable_exchanges())
     examples.extend(bounded_exchanges())
+    examples.extend(switching_counters())
     source = "import ranking\n" + "".join(f"+ row{i} {claim} := by auto\n"
                                          for i, (claim, _) in enumerate(examples))
     with tempfile.TemporaryDirectory() as folder:

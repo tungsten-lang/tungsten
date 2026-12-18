@@ -859,6 +859,17 @@ use cover_split
   config_started = wassat_prof_clock()
   config = WassatConfig.from_formula(formula)
   formula["config"] = config
+  if long_search && wassat_sequential? && env("WASSAT_ADAPTIVE_SEARCH") == "1"
+    plan = config.adaptive_search
+    plan.each -> (key, value)
+      name = "WASSAT_" + key
+      Env.set(name, value) if env(name) == nil
+    walk = config.adaptive_walk
+    if walk != nil && !flat32_raw && pair_quotient == nil && env("WASSAT_SLS_FLIPS") != "0"
+      attempt = wassat_sls_solve(formula, walk[0], walk[1])
+      if attempt["sat"] && output.emit(attempt["model"], true)
+        << "c lane: adaptive_walk"
+        exit(10)
   # One CLI invocation owns one input. Avoid replicating multi-gigabyte
   # arenas across concurrent CDCL workers on large sparse formulas.
   if long_search && config.nvars >= 2000000 && config.nclauses >= 8000000 && config.nclauses >= 3 * config.nvars

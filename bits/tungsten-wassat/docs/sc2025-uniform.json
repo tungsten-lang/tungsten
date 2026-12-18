@@ -1,0 +1,41 @@
+{
+  "timeout": 5000,
+  "flags": [
+    "--fast",
+    "--sequential"
+  ],
+  "env": {
+    "WASSAT_LONG_SEARCH": "1",
+    "WASSAT_ARITH_COVER_MS": "2400000",
+    "WASSAT_ARITH_COVER_WORKERS": "6",
+    "WASSAT_CHANNEL_MS": "1800000",
+    "WASSAT_DEMAND_MS": "900000",
+    "WASSAT_DIFFUSION_MS": "900000",
+    "WASSAT_GROUPED_MS": "1800000",
+    "WASSAT_PROJECT_MS": "1200000",
+    "WASSAT_PROJECT_WORKERS": "6",
+    "WASSAT_RNOVELTY_MS": "2400000",
+    "WASSAT_RNOVELTY_OFFSET": "2",
+    "WASSAT_RNOVELTY_ORDER": "maxima",
+    "WASSAT_RNOVELTY_SEED": "2325178208",
+    "WASSAT_SORTING_BOUND_MS": "4990000",
+    "WASSAT_SORTING_WORKERS": "4",
+    "WASSAT_TABLE_CIRCUIT_MS": "300000",
+    "WASSAT_TERNARY_MS": "60000",
+    "WASSAT_ADAPTIVE_SEARCH": "1",
+    "WASSAT_PROFILE": "1"
+  },
+  "hashes": {
+    "wassat-uniform11": "8c3e64dda2d3d9e2143af54c1df89c25c4913258075d90c893d9a6020053b798",
+    "circuit": "cca01bea7d74d20d11a5bf45ce98141777a7512dd99d0865a5a478535c5a8e0c",
+    "drat-trim": "cdc538a6b65537b47e4c95a99ae3759768b7c708b72ffecd59e8b36ac94c184b",
+    "stp_simple": "84d44b5a786e31e27e664cb3fdf0ea29a782d96012a6245a90091bd78b9c1e44",
+    "sc2025_entry.py": "6969cbe07f949a7614bc65ffd84229b4cd5385b7ef408a8bbcd2fe148e63c8f8",
+    "arithmetic.py": "531f16516809bad3bed8155ea071340ac06c86b7642989ca5a2553fb688ca6d8",
+    "compare.py": "377b914fa73bb8047772dec6414029d2dc84dae82cc2c141f22b7ff47076f882",
+    "recover.py": "e5a79d0638d369f83637e2e430eba3019a09af6d57d0255731491ff00c2e4a6a",
+    "run.py": "d61455f68eae2ee7daefe1d9d580f8c8a35e4c72866d9844863c5eab8f45aba8",
+    "test_arithmetic.py": "ac3727feff253f4fcb29503a6c80acdd38686041fbe0937941c3802b7c708eb5",
+    "test_compare.py": "50c0af7251b4283975f601c9cef71443ddde0cb2844c8d1efe07b649562375a1"
+  }
+}

@@ -1,5 +1,8 @@
 # SC2025 sequential coverage
 
+The [fixed-configuration rerun](sc2025-uniform.md) measured these 399
+inputs again with a single Wassat release.
+
 Each of the **399 decisions** from the [sixth pass](sc2025-sixth.md)
 now has a sequential result under 5,000 seconds. The regular Wassat
 executable accounts for 398. The [affine comparison](sc2025-sixth.md#recovering-a-floating-point-contradiction)

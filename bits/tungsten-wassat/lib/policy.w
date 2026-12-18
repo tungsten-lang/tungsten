@@ -882,6 +882,80 @@ WASSAT_SLS_REPAIR_MAX_CONFLICTS = 256 * ((1 << WASSAT_SLS_REPAIR_ROUNDS) - 1)
     return false if @units + @binary + @ternary > 0
     @max_clause > 4 && @max_clause <= 8 && @nliterals < @max_clause * @nclauses
 
+  # Choose a sequential search from the original clause histogram, before
+  # simplification changes it. Only the CLI installs the returned defaults,
+  # once per process, before constructing any of the workers.
+  -> adaptive_search
+    plan = {}
+    return plan if @empty_clause_count > 0 || @nclauses == 0 || @nvars == 0
+    short = @max_clause == 3
+    compact = @nvars <= 4096 && @nclauses <= 100000
+    # When the bulk of the database consists of small gates with pinned
+    # wires, spend the memory on probing, then retain short learned clauses
+    # across reductions. Allow larger sweeps on mixed-width networks.
+    gates = compact && short && @units * 32 >= @nvars && @binary > 0 && @ternary * 2 >= @nclauses
+    implications = compact && @units * 4 >= @nvars && @binary * 4 >= @nclauses * 3
+    network = @nclauses >= 1000000 && @units * 128 >= @nvars && @binary * 3 >= @nclauses * 2 && @max_clause > 3 && @max_clause <= 64
+    if gates || implications || network
+      plan["STAGE_PRE"] = "1"
+      plan["KSEARCH"] = "1"
+      plan["KCHRONO"] = "1"
+      plan["STABLE_ONLY"] = network ? "0" : "1"
+      plan["REPHASE_FREE"] = "1"
+      plan["INPROCESS"] = "0"
+      plan["PACK_SEARCH"] = "1"
+      plan["GATE_PROBE"] = "1"
+      plan["BVE_MARGIN"] = network ? "24" : "16"
+      plan["BVE_RAMP"] = "1"
+      plan["GATE_CORE"] = "1"
+      plan["WATCH_EXTRA"] = gates ? "100" : "200"
+      plan["LEARNED_WINDOW"] = implications ? "16384" : "32768"
+      plan["LEARNED_KEEP_SIZE"] = "3"
+      plan["KVIVIFY"] = "0"
+      plan["RECYCLE_SUFFIX"] = "1" unless gates
+      if network
+        plan["SHIFT_CLAUSES"] = "1"
+        plan["GATE_SWEEP"] = "1"
+    elsif compact && @units > 0 && @max_clause > 3 && self.large * 2 >= @nclauses
+      # A dense truth table can produce many long reasons. Bound the
+      # learned working set and avoid repeatedly scanning the same table.
+      plan["KSEARCH"] = "1"
+      plan["KCHRONO"] = "1"
+      plan["LEARNED_WINDOW"] = "8192"
+      plan["INPROCESS"] = "0"
+    elsif short && @units == 1 && @binary * 2 >= @nclauses
+      plan["TRACE_UNITS"] = "1"
+      plan["KVIVIFY"] = "0"
+      plan["STAGE_PRE"] = "1"
+      plan["KSEARCH"] = "1"
+      plan["KCHRONO"] = "1"
+    elsif short && @nclauses >= 1000000 && @ternary * 2 > @nclauses
+      # Give elimination most of the turns on large ternary circuits.
+      plan["SEQ_HEAVY_WEIGHT"] = "12"
+    elsif @nclauses >= 1000000 && @max_clause >= 128 && @binary * 2 < @nclauses && @ternary * 3 > @nclauses
+      plan["STAGE_PRE"] = "1"
+      plan["KSEARCH"] = "1"
+      plan["KCHRONO"] = "1"
+    elsif @nclauses >= 1000000 && @nclauses >= 16 * @nvars && @binary * 4 >= 3 * @nclauses && @units <= 1
+      plan["ARMS"] = "8"
+    elsif compact && @units <= 1 && @binary * 4 >= 3 * @nclauses && @max_clause > 3
+      # Leave more turns for local search on binary exclusions.
+      plan["PRE_ARMS"] = "0"
+      plan["SEQ_ROUND1_TICKS"] = "100000"
+      plan["SLS_FLIPS"] = "2000000000"
+    plan
+
+  # Try a second walk on small exclusion systems and dense triple systems.
+  # Return a flip budget and a seed. A miss always falls through to CDCL.
+  -> adaptive_walk
+    return nil if @units > 0 || @empty_clause_count > 0 || @nvars < 128 || @nvars > 2048
+    return nil if @nclauses > 100000 || @max_clause <= 3
+    if @binary * 4 >= 3 * @nclauses && @max_clause <= 8 && @nclauses >= 4 * @nvars
+      return [1100000000, 2]
+    if @ternary * 4 >= 3 * @nclauses && @max_clause >= 16 && @nclauses >= 32 * @nvars
+      return [6000000, 11]
+    nil
+
   -> stage_pre_after_scout?
     # Training/ablation hook for the formula router. Keep this override out of
     # the public CLI: it exists so one binary can collect exact counterfactual

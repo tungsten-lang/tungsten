@@ -762,6 +762,11 @@ comparison driver. Run `python3 benchmarks/sc2025_coverage.py` from this
 directory to check the ledgers and list the remaining inputs. Use
 `--csv` for one row per formula.
 
+The [fixed SC2025 run](docs/sc2025-uniform.md) reproduced all 399 decisions
+with one release and one entry point. Wassat handled 398 directly. One
+used the optional affine comparison. The longest run took 3,359.82 seconds.
+Run `python3 benchmarks/sc2025_uniform.py` to audit that measurement.
+
 For dense clause products, `wassat certify input.cnf --bva-drat proof.drat`
 records the fresh variables introduced by bounded variable addition and
 appends the reduced search's proof. The resulting DRAT refers to the

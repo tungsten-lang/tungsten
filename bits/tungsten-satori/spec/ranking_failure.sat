@@ -372,3 +372,33 @@ import ranking
       (P x ∧ ¬P y ∧ min (r y) (s y) ≤ max (p x) (q x)) ∨
       (¬P x ∧ P y ∧ max (p y) (q y) ≤ min (r x) (s x))) :
     relation.terminating R := by auto
+
+-- Bounds may pass through a local witness, an updated counter or a path state.
++ chain_tie (R : α → α → Prop) (p : α → ℕ)
+    (h : ∀ x y, R x y → ∃ n, p y + 11 ≤ n ∧ n ≤ p x + 11) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ chain_guard (R : α → α → Prop) (P : α → Prop) (p : α → ℕ)
+    (h : ∀ x y, R x y → ∃ n, P x ∧ p y + 11 ≤ n ∧ n ≤ p x + 11) :
+    relation.terminating R := by auto
++ chain_mode_tie (R : α → α → Prop) (p q : α → ℕ) (P : α → Prop)
+    (h : ∀ x y, R x y → ∃ n, (P x ∧ ¬P y ∧ q y ≤ n ∧ n ≤ p x + 5) ∨
+      (¬P x ∧ P y ∧ p y + 5 ≤ n ∧ n ≤ q x)) :
+    relation.terminating R := by auto
++ chain_disjoint (R : α → α → Prop) (p : α → ℕ)
+    (h : ∀ x y, R x y → (∃ n, p y ≤ n) ∧ (∃ n, n < p x)) :
+    relation.terminating R := by auto
++ chain_distinct_branches (R : α → α → Prop) (p q : α → ℕ)
+    (h : ∀ x y, R x y → p y ≤ q y ∨ q y < p x) :
+    relation.terminating R := by auto
++ chain_local_function (R : α → α → Prop)
+    (h : ∀ x y, R x y → ∃ p : α → ℕ, p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ chain_eq_tie (R : α → α → Prop) (p : α → ℕ)
+    (h : ∀ x y, R x y → ∃ n m, p y ≤ n ∧ n = m + 19 ∧ m + 19 ≤ p x) :
+    relation.terminating R := by auto
++ chain_no_link (R : α → α → Prop) (S : β → β → Prop)
+    (A : α → β → Prop) (B : β → α → Prop)
+    (wf : relation.terminating S)
+    (factor : ∀ x y, R x y → ∃ i, A x i ∧ B i y)
+    (back : ∀ i y j, B i y → A y j → S j i) :
+    relation.terminating R := by auto

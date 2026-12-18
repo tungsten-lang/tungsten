@@ -1,0 +1,2616 @@
+-- Zero-custom-axiom algebraic and combinatorial library for Family 379
+-- ("Euclidean Tensor Geometry and Its Applications to Complexity and Combinatorics",
+-- OpenAI 7-paper suite, Nov 24, 2026; unrefereed).
+--
+-- Imports realx only (transitively brings in core, nat, list, arith, order,
+-- finite_sum, power, divmod). Does NOT import the removed `digits` module.
+-- Contains 0 custom axioms and 0 opaque declarations.
+--
+-- Sections:
+--   §0. Bit/radix helpers (replacing removed `digits`) & real/nat algebra helpers
+--   §1. Shared-bit mean-width geometry (unordered triangle range, hull invariance,
+--       intersecting submodularity, copy increment)
+--   §2. Triangle bound by 3-AP restriction (general + n=12 exact certificate)
+--   §3. Valiant hierarchy: signed cut incidence, transport step, GENERAL r x r
+--       balanced grid cut for ALL r : ℕ (replacing baseline r=3,4 decide),
+--       4x sharper two-supplier cut & unequal-volume saving, grid/expander
+--       transfers, and nonvacuity/sharpness witnesses
+--   §4. Hamiltonian cycle / permanent: exact bisection identity & d=4096 refutation
+--   §5. Matrix multiplication: complete algebraic theory of omega3 (square 9/4,
+--       alpha=1/2 threshold, zero-branch iff, blocking bound + equality iff cube,
+--       3/4 bound + equality iff cube, homogeneity, active-branch Hessian PSD,
+--       calculus-free 1D slice convexity), Theorem D calculus-free Ravi duality
+--       ((C^+)/(C^0), 3D subadditivity, joint convexity, monotonicity, full
+--       two-sided 1-Lipschitz), & sharpened gate/border-rank bounds
+--   §6. Fourier & Tapes exact identities: (m*L)^2 = 2*m + 1 (and squared-length
+--       variant), 2-regime Tapes sparsification optimum max(eta/(4-3*eta),
+--       (2*eta-1)/(2-eta)) with crossover at eta = 4/5, & CAT(0) margin
+--   §7. Sunflowers: product closure (ALL r, k1, k2, n1, n2), binary_free,
+--       F12 (r=3, base>=3), F25 (r=3, k=4), parameterized Template Lemma (wild),
+--       F30 (r=4, base>=4), F72 K_3□K_3 (r=5, base>=5), NEW F135 (r=6, base>=6),
+--       DRAT-free M_word(3,3)<=12 Step C core, Planar O(r^3) & NEW Theorem P+
+--       O(r^{13/5}) rational core
+--   §8. Zero-axiom conditional transfer interfaces (separating EuclideanPrices,
+--       CAT0TripodPrices, and CAT0WirePrices) + sharp negative controls
+
+import realx
+
+-- ============================================================================
+-- §0. Bit/Radix Helpers & Basic Helpers
+-- ============================================================================
+
+-> etg_digit (b n i : ℕ) : ℕ := (n / b ^ i) % b
+-> etg_bit (n i : ℕ) : ℕ := etg_digit 2 n i
+
++ etg_digit_lt (b n i : ℕ) (hb : 0 < b) : etg_digit b n i < b
+  unfold etg_digit
+  exact mod_lt.nat (n / b ^ i) b hb
+
++ etg_bit_le_one (n i : ℕ) : etg_bit n i ≤ 1
+  have hlt : etg_bit n i < 2 := etg_digit_lt 2 n i (by omega)
+  omega
+
++ etg_sq_nonneg (x : ℝ) : 0 ≤ x * x
+  by_cases h : 0 ≤ x
+  · exact mul_nonneg.real x x h h
+  · have hn : 0 ≤ -x := by linarith
+    have hp : 0 ≤ (-x) * (-x) := mul_nonneg.real (-x) (-x) hn hn
+    have he : (-x) * (-x) = x * x := by ring
+    linarith
+
++ etg_four_prod_le_sq_sum (a b : ℕ) : 4 * (a * b) ≤ (a + b) * (a + b)
+  by_cases h : a ≤ b
+  · have hb : b = a + (b - a) := by omega
+    rw [hb]
+    have e1 : (a + (a + (b - a))) * (a + (a + (b - a))) = 4 * (a * (a + (b - a))) + (b - a) * (b - a) := by ring
+    rw [e1]
+    omega
+  · have ha : a = b + (a - b) := by omega
+    rw [ha]
+    have e1 : (b + (a - b) + b) * (b + (a - b) + b) = 4 * ((b + (a - b)) * b) + (a - b) * (a - b) := by ring
+    rw [e1]
+    omega
+
++ etg_nat_le_of_sq_le (a b : ℕ) (h : a * a ≤ b * b) : a ≤ b
+  by_contra hgt
+  have hba : b + 1 ≤ a := by omega
+  have h1 : (b + 1) * (b + 1) ≤ a * (b + 1) := mul_le_mul_right.nat (b + 1) (b + 1) a hba
+  have h2 : a * (b + 1) ≤ a * a := mul_le_mul_left.nat a (b + 1) a hba
+  have h3 : (b + 1) * (b + 1) = b * b + 2 * b + 1 := by ring
+  omega
+
+-- ============================================================================
+-- §1. Shared-Bit Mean-Width Geometry
+-- ============================================================================
+
++ etg_proj_triangle (a b c : ℝ) (hab : a ≤ b) (hbc : b ≤ c) :
+    c - a = (|a - b| + |b - c| + |c - a|) / 2
+  have k1 : |a - b| = b - a
+    obtain ⟨e, h⟩ | ⟨e, h⟩ := abs_cases.real (a - b) <;> linarith
+  have k2 : |b - c| = c - b
+    obtain ⟨e, h⟩ | ⟨e, h⟩ := abs_cases.real (b - c) <;> linarith
+  have k3 : |c - a| = c - a
+    obtain ⟨e, h⟩ | ⟨e, h⟩ := abs_cases.real (c - a) <;> linarith
+  rw [k1, k2, k3]
+  ring
+
++ etg_abs_sym (x y : ℝ) : |x - y| = |y - x|
+  obtain ⟨e1, h1⟩ | ⟨e1, h1⟩ := abs_cases.real (x - y)
+  · obtain ⟨e2, h2⟩ | ⟨e2, h2⟩ := abs_cases.real (y - x) <;> linarith
+  · obtain ⟨e2, h2⟩ | ⟨e2, h2⟩ := abs_cases.real (y - x) <;> linarith
+
++ etg_max_comm (x y : ℝ) : max x y = max y x
+  obtain ⟨e1, h1⟩ | ⟨e1, h1⟩ := max_cases.real x y
+  · obtain ⟨e2, h2⟩ | ⟨e2, h2⟩ := max_cases.real y x <;> linarith
+  · obtain ⟨e2, h2⟩ | ⟨e2, h2⟩ := max_cases.real y x <;> linarith
+
++ etg_min_comm (x y : ℝ) : min x y = min y x
+  obtain ⟨e1, h1⟩ | ⟨e1, h1⟩ := min_cases.real x y
+  · obtain ⟨e2, h2⟩ | ⟨e2, h2⟩ := min_cases.real y x <;> linarith
+  · obtain ⟨e2, h2⟩ | ⟨e2, h2⟩ := min_cases.real y x <;> linarith
+
++ etg_max_left_comm (x y z : ℝ) : max x (max y z) = max y (max x z)
+  by_cases hxy : x ≤ y
+  · by_cases hyz : y ≤ z
+    · have a1 : max y z = z := by obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real y z <;> linarith
+      have a2 : max x z = z := by obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real x z <;> linarith
+      rw [a1, a2]
+      have a3 : max y z = z := by obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real y z <;> linarith
+      rw [a3]
+    · have a1 : max y z = y := by obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real y z <;> linarith
+      have a2 : max x y = y := by obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real x y <;> linarith
+      have a3 : max x z ≤ y := by obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real x z <;> linarith
+      have a4 : max y (max x z) = y := by obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real y (max x z) <;> linarith
+      rw [a1, a2, a4]
+  · by_cases hxz : x ≤ z
+    · have a1 : max y z = z := by obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real y z <;> linarith
+      have a2 : max x z = z := by obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real x z <;> linarith
+      rw [a1, a2, a1]
+    · have a1 : max x z = x := by obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real x z <;> linarith
+      have a2 : max y x = x := by obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real y x <;> linarith
+      have a3 : max y z ≤ x := by obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real y z <;> linarith
+      have a4 : max x (max y z) = x := by obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real x (max y z) <;> linarith
+      rw [a1, a2, a4]
+
++ etg_min_left_comm (x y z : ℝ) : min x (min y z) = min y (min x z)
+  by_cases hxy : x ≤ y
+  · by_cases hxz : x ≤ z
+    · have a1 : min x z = x := by obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.real x z <;> linarith
+      have a2 : min y x = x := by obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.real y x <;> linarith
+      have a3 : x ≤ min y z := by obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.real y z <;> linarith
+      have a4 : min x (min y z) = x := by obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.real x (min y z) <;> linarith
+      rw [a1, a2, a4]
+    · have a1 : min y z = z := by obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.real y z <;> linarith
+      have a2 : min x z = z := by obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.real x z <;> linarith
+      rw [a1, a2, a1]
+  · by_cases hyz : y ≤ z
+    · have a1 : min y z = y := by obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.real y z <;> linarith
+      have a2 : min x y = y := by obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.real x y <;> linarith
+      have a3 : y ≤ min x z := by obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.real x z <;> linarith
+      have a4 : min y (min x z) = y := by obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.real y (min x z) <;> linarith
+      rw [a1, a2, a4]
+    · have a1 : min y z = z := by obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.real y z <;> linarith
+      have a2 : min x z = z := by obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.real x z <;> linarith
+      rw [a1, a2, a1]
+
+-- Unordered strengthening for ALL a b c : ℝ (all 6 orderings reduced to etg_proj_triangle!)
++ etg_triangle_range (a b c : ℝ) :
+    2 * (max a (max b c) - min a (min b c)) = |a - b| + |b - c| + |c - a|
+  have hmax : ∀ x y z : ℝ, x ≤ y → y ≤ z → max x (max y z) = z ∧ min x (min y z) = x
+    intro x y z hxy hyz
+    have h1 : max y z = z := by obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real y z <;> linarith
+    have h2 : max x z = z := by obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real x z <;> linarith
+    have h3 : min y z = y := by obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.real y z <;> linarith
+    have h4 : min x y = x := by obtain ⟨e, h⟩ | ⟨e, h⟩ := min_cases.real x y <;> linarith
+    rw [h1, h2, h3, h4]
+    exact ⟨rfl, rfl⟩
+  by_cases hab : a ≤ b
+  · by_cases hbc : b ≤ c
+    · obtain ⟨hm1, hm2⟩ := hmax a b c hab hbc
+      rw [hm1, hm2]
+      have ht := etg_proj_triangle a b c hab hbc
+      linarith
+    · by_cases hac : a ≤ c
+      · rw [etg_max_comm b c, etg_min_comm b c]
+        obtain ⟨hm1, hm2⟩ := hmax a c b hac (by linarith)
+        rw [hm1, hm2]
+        have ht := etg_proj_triangle a c b hac (by linarith)
+        have s1 := etg_abs_sym a c
+        have s2 := etg_abs_sym c b
+        have s3 := etg_abs_sym b a
+        linarith
+      · rw [etg_max_left_comm a b c, etg_min_left_comm a b c,
+            etg_max_comm a c, etg_min_comm a c,
+            etg_max_left_comm b c a, etg_min_left_comm b c a,
+            etg_max_comm b a, etg_min_comm b a]
+        obtain ⟨hm1, hm2⟩ := hmax c a b (by linarith) hab
+        rw [hm1, hm2]
+        have ht := etg_proj_triangle c a b (by linarith) hab
+        linarith
+  · by_cases hac : a ≤ c
+    · rw [etg_max_left_comm a b c, etg_min_left_comm a b c]
+      obtain ⟨hm1, hm2⟩ := hmax b a c (by linarith) hac
+      rw [hm1, hm2]
+      have ht := etg_proj_triangle b a c (by linarith) hac
+      have s1 := etg_abs_sym b a
+      have s2 := etg_abs_sym a c
+      have s3 := etg_abs_sym c b
+      linarith
+    · by_cases hbc : b ≤ c
+      · rw [etg_max_left_comm a b c, etg_min_left_comm a b c,
+            etg_max_comm a c, etg_min_comm a c]
+        obtain ⟨hm1, hm2⟩ := hmax b c a hbc (by linarith)
+        rw [hm1, hm2]
+        have ht := etg_proj_triangle b c a hbc (by linarith)
+        linarith
+      · rw [etg_max_comm b c, etg_min_comm b c,
+            etg_max_left_comm a c b, etg_min_left_comm a c b,
+            etg_max_comm a b, etg_min_comm a b]
+        obtain ⟨hm1, hm2⟩ := hmax c b a (by linarith) (by linarith)
+        rw [hm1, hm2]
+        have ht := etg_proj_triangle c b a (by linarith) (by linarith)
+        have a1 := etg_abs_sym c b
+        have a2 := etg_abs_sym b a
+        have a3 := etg_abs_sym a c
+        linarith
+
++ etg_hull_point_free (p q t : ℝ) (h0 : 0 ≤ t) (h1 : t ≤ 1) :
+    t * p + (1 - t) * q ≤ max p q
+  obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real p q <;> nlinarith
+
++ etg_support_submodular (a b c : ℝ) (ha : c ≤ a) (hb : c ≤ b) :
+    max a b + c ≤ a + b
+  obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real a b <;> linarith
+
++ etg_width_submodular (ha hb hu hi : ℕ → ℝ) (hU : ∀ j, hu j = max (ha j) (hb j))
+    (hIa : ∀ j, hi j ≤ ha j) (hIb : ∀ j, hi j ≤ hb j) (n : ℕ) :
+    (∑ j < n, hu j) + (∑ j < n, hi j) ≤ (∑ j < n, ha j) + (∑ j < n, hb j)
+  have pt : ∀ j, hu j + hi j ≤ ha j + hb j
+    intro j
+    rw [hU j]
+    exact etg_support_submodular (ha j) (hb j) (hi j) (hIa j) (hIb j)
+  induction n with n ih
+  · simp
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ, sum_below_succ]
+    linarith [pt n]
+
++ etg_copy_increment (ab bz za : ℝ) :
+    (ab + bz + za) / 2 - ab = (za + bz - ab) / 2
+  ring
+
+-- ============================================================================
+-- §2. Triangle Bound by 3-AP Restriction
+-- ============================================================================
+
++ etg_restriction_is_ap (B : ℕ → Prop)
+    (hB : ∀ a b c, B a → B b → B c → a + c = 2 * b → a = c)
+    (i j k b1 b2 b3 : ℕ) (h1 : j = i + b1) (h2 : k = j + b2) (h3 : k = i + 2 * b3)
+    (k1 : B b1) (k2 : B b2) (k3 : B b3) : b1 = b2
+  have e : b1 + b2 = 2 * b3 := by omega
+  exact hB b1 b3 b2 k1 k3 k2 e
+
+-> etg_in_b12 (x : ℕ) : Prop := x = 1 ∨ x = 2 ∨ x = 4
+-> etg_in_2b12 (x : ℕ) : Prop := x = 2 ∨ x = 4 ∨ x = 8
+-> etg_kept12 (i j k : ℕ) : Prop :=
+  1 ≤ i ∧ i < j ∧ j < k ∧ etg_in_b12 (j - i) ∧ etg_in_b12 (k - j) ∧ etg_in_2b12 (k - i)
+
++ etg_b12_ap_free : ∀ a < 5, ∀ b < 5, ∀ c < 5,
+    etg_in_b12 a → etg_in_b12 b → etg_in_b12 c → a + c = 2 * b → a = c := by decide
++ etg_kept12_ap : ∀ i < 13, ∀ j < 13, ∀ k < 13, etg_kept12 i j k → j + j = i + k := by decide
++ etg_kept12_count : (∑ i < 13, ∑ j < 13, ∑ k < 13, (if etg_kept12 i j k then 1 else 0)) = 22 := by decide
+
++ etg_pair_determines (i j k i2 j2 k2 : ℕ) (h : j + j = i + k) (h2 : j2 + j2 = i2 + k2) :
+    (i = i2 → j = j2 → k = k2) ∧ (j = j2 → k = k2 → i = i2) ∧ (i = i2 → k = k2 → j = j2)
+  constructor
+  · intro a b
+    omega
+  constructor
+  · intro a b
+    omega
+  · intro a b
+    omega
+
+-- ============================================================================
+-- §3. Valiant Hierarchy: Cut Incidence, General r x r Grid Cut (ALL r), & 2-Supplier
+-- ============================================================================
+
++ etg_cut_term (x y : ℤ) (hx : x = 0 ∨ x = 1) (hy : y = 0 ∨ y = 1) :
+    (x - y) ^ 2 = (if x = y then 0 else 1)
+  obtain h | h := hx <;> obtain k | k := hy <;> subst h <;> subst k <;> decide
+
++ etg_cut_identity (c : ℕ → ℤ) (hc : ∀ v, c v = 0 ∨ c v = 1) (src dst : ℕ → ℕ) (m : ℕ) :
+    (∑ i < m, (c (src i) - c (dst i)) ^ 2) = ∑ i < m, (if c (src i) = c (dst i) then 0 else 1)
+  induction m with m ih
+  · simp
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ih, etg_cut_term (c (src m)) (c (dst m)) (hc (src m)) (hc (dst m))]
+
++ etg_transport_step (y t s : ℝ) (hy : 0 ≤ y) (h : y ^ 2 = 1 - 2 * t + s) (hts : t ^ 2 ≤ s) :
+    y ≤ 1 - t + s / 2
+  have m0 : 0 < 1 - t + s / 2 := by nlinarith [etg_sq_nonneg (1 - t)]
+  have sq : (1 - t + s / 2) ^ 2 - y ^ 2 = (t - s / 2) ^ 2 := by rw [h]; ring
+  nlinarith [etg_sq_nonneg (t - s / 2), etg_sq_nonneg (y - (1 - t + s / 2))]
+
+-- General r x r balanced grid cut for ALL r : ℕ (subtraction-free via r = m + 1!)
+-> etg_line_cross (m : ℕ) (f : ℕ → ℕ) : ℕ :=
+  ∑ j < m, (if f j = f (j + 1) then 0 else 1)
+
+-> etg_row_sum (r : ℕ) (a : ℕ → ℕ → ℕ) (i : ℕ) : ℕ := ∑ j < r, a i j
+-> etg_col_sum (r : ℕ) (a : ℕ → ℕ → ℕ) (j : ℕ) : ℕ := ∑ i < r, a i j
+-> etg_grid_mass (r : ℕ) (a : ℕ → ℕ → ℕ) : ℕ := ∑ i < r, etg_row_sum r a i
+
+-> etg_mixed_ind (r s : ℕ) : ℕ := if 0 < s ∧ s < r then 1 else 0
+
+-> etg_grid_hcross (m : ℕ) (a : ℕ → ℕ → ℕ) : ℕ :=
+  ∑ i < m + 1, etg_line_cross m (fun j => a i j)
+
+-> etg_grid_vcross (m : ℕ) (a : ℕ → ℕ → ℕ) : ℕ :=
+  ∑ j < m + 1, etg_line_cross m (fun i => a i j)
+
+-> etg_grid_boundary (m : ℕ) (a : ℕ → ℕ → ℕ) : ℕ :=
+  etg_grid_hcross m a + etg_grid_vcross m a
+
++ etg_sum_nat_le (f g : ℕ → ℕ) (n : ℕ) (h : ∀ i < n, f i ≤ g i) :
+    (∑ i < n, f i) ≤ ∑ i < n, g i
+  induction n with n ih
+  · simp
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ]
+    have h1 : (∑ i < n, f i) ≤ ∑ i < n, g i := ih (fun i hi => h i (by omega))
+    have h2 : f n ≤ g n := h n (by omega)
+    omega
+
++ etg_sum_nat_const (c n : ℕ) : (∑ i < n, c) = n * c
+  induction n with n ih
+  · simp
+  · rw [succ_eq_add_one.nat, sum_below_succ, ih]
+    ring
+
++ etg_sum_nat_mul_left (c : ℕ) (f : ℕ → ℕ) (n : ℕ) :
+    (∑ i < n, c * f i) = c * ∑ i < n, f i
+  induction n with n ih
+  · simp
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ih]
+    ring
+
++ etg_sum_nat_mul_right (f : ℕ → ℕ) (c n : ℕ) :
+    (∑ i < n, f i * c) = (∑ i < n, f i) * c
+  induction n with n ih
+  · simp
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ih]
+    ring
+
++ etg_sum_nat_add (f g : ℕ → ℕ) (n : ℕ) :
+    (∑ i < n, (f i + g i)) = (∑ i < n, f i) + ∑ i < n, g i
+  induction n with n ih
+  · simp
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ, ih]
+    omega
+
++ etg_sum_nat_eq_zero_iff (f : ℕ → ℕ) (n : ℕ) (h : (∑ i < n, f i) = 0) :
+    ∀ i < n, f i = 0
+  induction n with n ih
+  · intro i hi
+    omega
+  · rw [succ_eq_add_one.nat, sum_below_succ] at h
+    have h1 : (∑ i < n, f i) = 0 := by omega
+    have h2 : f n = 0 := by omega
+    intro i hi
+    by_cases he : i = n
+    · rw [he]; exact h2
+    · exact ih h1 i (by omega)
+
++ etg_sum_nat_eq_n_of_le_one (f : ℕ → ℕ) (n : ℕ) (hb : ∀ i < n, f i ≤ 1)
+    (hs : (∑ i < n, f i) = n) : ∀ i < n, f i = 1
+  induction n with n ih
+  · intro i hi
+    omega
+  · rw [succ_eq_add_one.nat, sum_below_succ] at hs
+    have hle : (∑ i < n, f i) ≤ ∑ i < n, 1 := etg_sum_nat_le f (fun _ => 1) n (fun i hi => hb i (by omega))
+    rw [etg_sum_nat_const 1 n] at hle
+    have hfn : f n ≤ 1 := hb n (by omega)
+    have h1 : (∑ i < n, f i) = n := by omega
+    have h2 : f n = 1 := by omega
+    intro i hi
+    by_cases he : i = n
+    · rw [he]; exact h2
+    · exact ih (fun j hj => hb j (by omega)) h1 i (by omega)
+
++ etg_const_of_zero_cross_aux (m k : ℕ) (f : ℕ → ℕ)
+    (hstep : ∀ j < m, f j = f (j + 1)) : k < m + 1 → f k = f 0
+  induction k with _ n ih hn
+  · rfl
+  · rw [succ_eq_add_one.nat] at hn ⊢
+    have hprev : f n = f 0 := ih (by omega)
+    have hnext : f n = f (n + 1) := hstep n (by omega)
+    omega
+
++ etg_const_of_zero_cross (m : ℕ) (f : ℕ → ℕ) (hc : etg_line_cross m f = 0) :
+    ∀ j < m + 1, f j = f 0
+  unfold etg_line_cross at hc
+  have hstep : ∀ j < m, f j = f (j + 1)
+    intro j hj
+    have hz := etg_sum_nat_eq_zero_iff (fun k => if f k = f (k + 1) then 0 else 1) m hc j hj
+    by_cases he : f j = f (j + 1)
+    · exact he
+    · rw [if_neg he] at hz
+      omega
+  intro k hk
+  exact etg_const_of_zero_cross_aux m k f hstep hk
+
++ etg_mixed_le_line_cross (m : ℕ) (f : ℕ → ℕ) (hb : ∀ j < m + 1, f j ≤ 1) :
+    etg_mixed_ind (m + 1) (∑ j < m + 1, f j) ≤ etg_line_cross m f
+  unfold etg_mixed_ind
+  by_cases hm : 0 < (∑ j < m + 1, f j) ∧ (∑ j < m + 1, f j) < m + 1
+  · rw [if_pos hm]
+    by_contra hlt
+    have hz : etg_line_cross m f = 0 := by omega
+    have hall := etg_const_of_zero_cross m f hz
+    have h0 : f 0 ≤ 1 := hb 0 (by omega)
+    by_cases hf0 : f 0 = 0
+    · have hsum0 : (∑ j < m + 1, f j) = ∑ j < m + 1, 0
+        have hle1 := etg_sum_nat_le f (fun _ => 0) (m + 1) (fun j hj => by have := hall j hj; omega)
+        have hle2 := etg_sum_nat_le (fun _ => 0) f (m + 1) (fun j hj => by omega)
+        omega
+      rw [etg_sum_nat_const 0 (m + 1)] at hsum0
+      omega
+    · have hf1 : f 0 = 1 := by omega
+      have hsum1 : (∑ j < m + 1, f j) = ∑ j < m + 1, 1
+        have hle1 := etg_sum_nat_le f (fun _ => 1) (m + 1) (fun j hj => by have := hall j hj; omega)
+        have hle2 := etg_sum_nat_le (fun _ => 1) f (m + 1) (fun j hj => by have := hall j hj; omega)
+        omega
+      rw [etg_sum_nat_const 1 (m + 1)] at hsum1
+      omega
+  · rw [if_neg hm]
+    omega
+
++ etg_exists_zero_of_sum_lt (f : ℕ → ℕ) (n : ℕ) (h : (∑ i < n, f i) < n) :
+    ∃ i < n, f i = 0
+  induction n with n ih
+  · omega
+  · rw [succ_eq_add_one.nat, sum_below_succ] at h
+    by_cases hfn : f n = 0
+    · exact ⟨n, by omega, hfn⟩
+    · have hlt : (∑ i < n, f i) < n := by omega
+      obtain ⟨i, hi, hfi⟩ := ih hlt
+      exact ⟨i, by omega, hfi⟩
+
++ etg_pure_line_val (r : ℕ) (f : ℕ → ℕ) (hb : ∀ j < r, f j ≤ 1)
+    (hpure : etg_mixed_ind r (∑ j < r, f j) = 0) :
+    (∀ j < r, f j = 0) ∨ (∀ j < r, f j = 1)
+  unfold etg_mixed_ind at hpure
+  have hle : (∑ j < r, f j) ≤ r
+    have h1 := etg_sum_nat_le f (fun _ => 1) r hb
+    rw [etg_sum_nat_const 1 r] at h1
+    omega
+  by_cases hs0 : (∑ j < r, f j) = 0
+  · left
+    exact etg_sum_nat_eq_zero_iff f r hs0
+  · by_cases hsr : (∑ j < r, f j) = r
+    · right
+      exact etg_sum_nat_eq_n_of_le_one f r hb hsr
+    · have hm : 0 < (∑ j < r, f j) ∧ (∑ j < r, f j) < r := by omega
+      rw [if_pos hm] at hpure
+      omega
+
+-- GENERAL r x r GRID ISOPERIMETRIC THEOREM (Fable 2B-1 strengthening: b >= r OR b^2 >= 4*min(m, r^2 - m))
++ etg_grid_isoperimetric (m : ℕ) (a : ℕ → ℕ → ℕ)
+    (hb : ∀ i < m + 1, ∀ j < m + 1, a i j ≤ 1) :
+    m + 1 ≤ etg_grid_boundary m a ∨
+    4 * etg_grid_mass (m + 1) a ≤ etg_grid_boundary m a * etg_grid_boundary m a ∨
+    4 * ((m + 1) * (m + 1) - etg_grid_mass (m + 1) a) ≤ etg_grid_boundary m a * etg_grid_boundary m a
+  have hR_le : (∑ i < m + 1, etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i)) ≤ etg_grid_hcross m a
+    unfold etg_grid_hcross
+    exact etg_sum_nat_le (fun i => etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i)) (fun i => etg_line_cross m (fun j => a i j)) (m + 1) (fun i hi => etg_mixed_le_line_cross m (fun j => a i j) (fun j hj => hb i hi j hj))
+  have hC_le : (∑ j < m + 1, etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j)) ≤ etg_grid_vcross m a
+    unfold etg_grid_vcross
+    exact etg_sum_nat_le (fun j => etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j)) (fun j => etg_line_cross m (fun i => a i j)) (m + 1) (fun j hj => etg_mixed_le_line_cross m (fun i => a i j) (fun i hi => hb i hi j hj))
+  have hRC_bd : (∑ i < m + 1, etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i)) + (∑ j < m + 1, etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j)) ≤ etg_grid_boundary m a
+    unfold etg_grid_boundary
+    omega
+  by_cases hRfull : m + 1 ≤ ∑ i < m + 1, etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i)
+  · left; omega
+  · by_cases hCfull : m + 1 ≤ ∑ j < m + 1, etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j)
+    · left; omega
+    · obtain ⟨i0, hi0, hpure_r⟩ := etg_exists_zero_of_sum_lt (fun i => etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i)) (m + 1) (by omega)
+      obtain ⟨j0, hj0, hpure_c⟩ := etg_exists_zero_of_sum_lt (fun j => etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j)) (m + 1) (by omega)
+      have hrc_prod : (∑ i < m + 1, ∑ j < m + 1, etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i) * etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j)) = (∑ i < m + 1, etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i)) * (∑ j < m + 1, etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j))
+        have h1 : ∀ i < m + 1, (∑ j < m + 1, etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i) * etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j)) = etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i) * (∑ j < m + 1, etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j))
+          intro i _
+          exact etg_sum_nat_mul_left (etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i)) (fun j => etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j)) (m + 1)
+        have hle1 := etg_sum_nat_le (fun i => ∑ j < m + 1, etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i) * etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j)) (fun i => etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i) * (∑ j < m + 1, etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j))) (m + 1) (fun i hi => by rw [h1 i hi]; omega)
+        have hle2 := etg_sum_nat_le (fun i => etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i) * (∑ j < m + 1, etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j))) (fun i => ∑ j < m + 1, etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i) * etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j)) (m + 1) (fun i hi => by rw [h1 i hi]; omega)
+        rw [etg_sum_nat_mul_right (fun i => etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i)) (∑ j < m + 1, etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j)) (m + 1)] at hle1 hle2
+        omega
+      have hbd_sq : ((∑ i < m + 1, etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i)) + (∑ j < m + 1, etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j))) * ((∑ i < m + 1, etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i)) + (∑ j < m + 1, etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j))) ≤ etg_grid_boundary m a * etg_grid_boundary m a
+        have hm1 := mul_le_mul_left.nat ((∑ i < m + 1, etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i)) + (∑ j < m + 1, etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j))) ((∑ i < m + 1, etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i)) + (∑ j < m + 1, etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j))) (etg_grid_boundary m a) hRC_bd
+        have hm2 := mul_le_mul_right.nat (etg_grid_boundary m a) ((∑ i < m + 1, etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i)) + (∑ j < m + 1, etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j))) (etg_grid_boundary m a) hRC_bd
+        omega
+      obtain hrow0 | hrow1 := etg_pure_line_val (m + 1) (fun j => a i0 j) (fun j hj => hb i0 hi0 j hj) hpure_r
+      · right; left
+        have hcell : a i0 j0 = 0 := hrow0 j0 hj0
+        have hcol0 : ∀ i < m + 1, a i j0 = 0
+          obtain hc0 | hc1 := etg_pure_line_val (m + 1) (fun i => a i j0) (fun i hi => hb i hi j0 hj0) hpure_c
+          · exact hc0
+          · have := hc1 i0 hi0; omega
+        have hpt : ∀ i < m + 1, ∀ j < m + 1, a i j ≤ etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i) * etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j)
+          intro i hi j hj
+          have hbij := hb i hi j hj
+          by_cases hri : etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i) = 0
+          · obtain hr0 | hr1 := etg_pure_line_val (m + 1) (fun k => a i k) (fun k hk => hb i hi k hk) hri
+            · have := hr0 j hj; omega
+            · have h1 := hr1 j0 hj0; have h2 := hcol0 i hi; omega
+          · by_cases hcj : etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j) = 0
+            · obtain hc0 | hc1 := etg_pure_line_val (m + 1) (fun k => a k j) (fun k hk => hb k hk j hj) hcj
+              · have := hc0 i hi; omega
+              · have h1 := hc1 i0 hi0; have h2 := hrow0 j hj; omega
+            · have hmr : etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i) = 1
+                unfold etg_mixed_ind at hri ⊢
+                by_cases hh : 0 < etg_row_sum (m + 1) a i ∧ etg_row_sum (m + 1) a i < m + 1
+                · rw [if_pos hh]
+                · rw [if_neg hh] at hri; omega
+              have hmc : etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j) = 1
+                unfold etg_mixed_ind at hcj ⊢
+                by_cases hh : 0 < etg_col_sum (m + 1) a j ∧ etg_col_sum (m + 1) a j < m + 1
+                · rw [if_pos hh]
+                · rw [if_neg hh] at hcj; omega
+              rw [hmr, hmc]
+              omega
+        have hmass_le : etg_grid_mass (m + 1) a ≤ (∑ i < m + 1, etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i)) * (∑ j < m + 1, etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j))
+          rw [← hrc_prod]
+          unfold etg_grid_mass
+          exact etg_sum_nat_le (fun i => etg_row_sum (m + 1) a i) (fun i => ∑ j < m + 1, etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i) * etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j)) (m + 1) (fun i hi => etg_sum_nat_le (fun j => a i j) (fun j => etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i) * etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j)) (m + 1) (fun j hj => hpt i hi j hj))
+        have h4 := etg_four_prod_le_sq_sum (∑ i < m + 1, etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i)) (∑ j < m + 1, etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j))
+        omega
+      · right; right
+        have hcell : a i0 j0 = 1 := hrow1 j0 hj0
+        have hcol1 : ∀ i < m + 1, a i j0 = 1
+          obtain hc0 | hc1 := etg_pure_line_val (m + 1) (fun i => a i j0) (fun i hi => hb i hi j0 hj0) hpure_c
+          · have := hc0 i0 hi0; omega
+          · exact hc1
+        have hpt0 : ∀ i < m + 1, ∀ j < m + 1, 1 - a i j ≤ etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i) * etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j)
+          intro i hi j hj
+          have hbij := hb i hi j hj
+          by_cases hri : etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i) = 0
+          · obtain hr0 | hr1 := etg_pure_line_val (m + 1) (fun k => a i k) (fun k hk => hb i hi k hk) hri
+            · have h1 := hr0 j0 hj0; have h2 := hcol1 i hi; omega
+            · have := hr1 j hj; omega
+          · by_cases hcj : etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j) = 0
+            · obtain hc0 | hc1 := etg_pure_line_val (m + 1) (fun k => a k j) (fun k hk => hb k hk j hj) hcj
+              · have h1 := hc0 i0 hi0; have h2 := hrow1 j hj; omega
+              · have := hc1 i hi; omega
+            · have hmr : etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i) = 1
+                unfold etg_mixed_ind at hri ⊢
+                by_cases hh : 0 < etg_row_sum (m + 1) a i ∧ etg_row_sum (m + 1) a i < m + 1
+                · rw [if_pos hh]
+                · rw [if_neg hh] at hri; omega
+              have hmc : etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j) = 1
+                unfold etg_mixed_ind at hcj ⊢
+                by_cases hh : 0 < etg_col_sum (m + 1) a j ∧ etg_col_sum (m + 1) a j < m + 1
+                · rw [if_pos hh]
+                · rw [if_neg hh] at hcj; omega
+              rw [hmr, hmc]
+              omega
+        have hzeros_le : (∑ i < m + 1, ∑ j < m + 1, (1 - a i j)) ≤ (∑ i < m + 1, etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i)) * (∑ j < m + 1, etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j))
+          rw [← hrc_prod]
+          exact etg_sum_nat_le (fun i => ∑ j < m + 1, (1 - a i j)) (fun i => ∑ j < m + 1, etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i) * etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j)) (m + 1) (fun i hi => etg_sum_nat_le (fun j => 1 - a i j) (fun j => etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i) * etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j)) (m + 1) (fun j hj => hpt0 i hi j hj))
+        have hcomp : etg_grid_mass (m + 1) a + (∑ i < m + 1, ∑ j < m + 1, (1 - a i j)) = (m + 1) * (m + 1)
+          unfold etg_grid_mass
+          rw [← etg_sum_nat_add (fun i => etg_row_sum (m + 1) a i) (fun i => ∑ j < m + 1, (1 - a i j)) (m + 1)]
+          have hrow_tot : ∀ i < m + 1, etg_row_sum (m + 1) a i + (∑ j < m + 1, (1 - a i j)) = m + 1
+            intro i hi
+            unfold etg_row_sum
+            rw [← etg_sum_nat_add (fun j => a i j) (fun j => 1 - a i j) (m + 1)]
+            have h1 := etg_sum_nat_le (fun j => a i j + (1 - a i j)) (fun _ => 1) (m + 1) (fun j hj => by have := hb i hi j hj; omega)
+            have h2 := etg_sum_nat_le (fun _ => 1) (fun j => a i j + (1 - a i j)) (m + 1) (fun j hj => by have := hb i hi j hj; omega)
+            rw [etg_sum_nat_const 1 (m + 1)] at h1 h2
+            omega
+          have h1 := etg_sum_nat_le (fun i => etg_row_sum (m + 1) a i + (∑ j < m + 1, (1 - a i j))) (fun _ => m + 1) (m + 1) (fun i hi => by rw [hrow_tot i hi]; omega)
+          have h2 := etg_sum_nat_le (fun _ => m + 1) (fun i => etg_row_sum (m + 1) a i + (∑ j < m + 1, (1 - a i j))) (m + 1) (fun i hi => by rw [hrow_tot i hi]; omega)
+          rw [etg_sum_nat_const (m + 1) (m + 1)] at h1 h2
+          omega
+        have h4 := etg_four_prod_le_sq_sum (∑ i < m + 1, etg_mixed_ind (m + 1) (etg_row_sum (m + 1) a i)) (∑ j < m + 1, etg_mixed_ind (m + 1) (etg_col_sum (m + 1) a j))
+        omega
+
+-- GENERAL r x r BALANCED GRID CUT THEOREM (corollary of etg_grid_isoperimetric for ALL r = m + 1 >= 1!)
++ etg_grid_balanced (m : ℕ) (a : ℕ → ℕ → ℕ)
+    (hb : ∀ i < m + 1, ∀ j < m + 1, a i j ≤ 1)
+    (hlo : (m + 1) * (m + 1) ≤ 4 * etg_grid_mass (m + 1) a)
+    (hhi : 4 * etg_grid_mass (m + 1) a ≤ 3 * ((m + 1) * (m + 1))) :
+    m + 1 ≤ etg_grid_boundary m a
+  obtain h1 | h2 | h3 := etg_grid_isoperimetric m a hb
+  · exact h1
+  · exact etg_nat_le_of_sq_le (m + 1) (etg_grid_boundary m a) (by omega)
+  · exact etg_nat_le_of_sq_le (m + 1) (etg_grid_boundary m a) (by omega)
+
+-- Baseline 1-supplier cut + NEW 4x sharper 2-supplier cut (H1-H4)!
++ etg_one_cut_saving (w s e R c lam : ℝ) (hw : 0 ≤ w) (hs : 0 ≤ s) (he : 0 < e) (hc : c ≤ 1)
+    (hR : R ≤ c * w * s) (hlam : 2 * e * lam = (1 - c) * s) :
+    4 * e * (2 * e * w - lam * (w * s - R) + e * w * lam ^ 2) ≤ 8 * e ^ 2 * w - w * s ^ 2 * (1 - c) ^ 2
+  have l0 : 0 ≤ lam := by nlinarith
+  have g : w * s * (1 - c) ≤ w * s - R := by nlinarith
+  have g2 : lam * (w * s * (1 - c)) ≤ lam * (w * s - R) := by nlinarith
+  have g3 : 4 * e * (lam * (w * s * (1 - c))) ≤ 4 * e * (lam * (w * s - R)) := by nlinarith
+  have h3 : 4 * e * (lam * (w * s * (1 - c))) = 2 * w * s ^ 2 * (1 - c) ^ 2 := by
+    linear_combination (2 * w * s * (1 - c)) * hlam
+  have h4 : 4 * e * (e * w * lam ^ 2) = w * (1 - c) ^ 2 * s ^ 2 := by
+    linear_combination (w * (2 * e * lam + (1 - c) * s)) * hlam
+  nlinarith [g3, h3, h4]
+
++ etg_two_supply_saving (w s e R c lam : ℝ) (hw : 0 ≤ w) (hs : 0 ≤ s) (he : 0 < e) (hc : c ≤ 1)
+    (hR : R ≤ c * w * s) (hlam : e * lam = (1 - c) * s) :
+    e * (2 * e * w - 2 * lam * (w * s - R) + e * w * lam ^ 2) ≤ 2 * e ^ 2 * w - w * s ^ 2 * (1 - c) ^ 2
+  have l0 : 0 ≤ lam := by nlinarith
+  have g : w * s * (1 - c) ≤ w * s - R := by nlinarith
+  have g2 : 2 * lam * (w * s * (1 - c)) ≤ 2 * lam * (w * s - R) := by nlinarith
+  have g3 : e * (2 * lam * (w * s * (1 - c))) ≤ e * (2 * lam * (w * s - R)) := by nlinarith
+  have h3 : e * (2 * lam * (w * s * (1 - c))) = 2 * w * s ^ 2 * (1 - c) ^ 2 := by
+    linear_combination (2 * w * s * (1 - c)) * hlam
+  have h4 : e * (e * w * lam ^ 2) = w * (1 - c) ^ 2 * s ^ 2 := by
+    linear_combination (w * (e * lam + (1 - c) * s)) * hlam
+  nlinarith [g3, h3, h4]
+
++ etg_two_supply_cut (w s e R c lam pen H : ℝ) (hw : 0 < w) (hs : 0 < s) (he : 0 < e)
+    (hc0 : 0 ≤ c) (hc1 : c < 1) (hlam : e * lam = (1 - c) * s)
+    (h_supply : H ≤ 2 * e * w - 2 * lam * (w * s - R) + e * w * lam ^ 2 + pen)
+    (h_target : 2 * e * w ≤ H)
+    (h_pen : e * pen < w * s ^ 2 * (1 - c) ^ 2) :
+    c * w * s < R
+  by_contra hR
+  have hR2 : R ≤ c * w * s := by linarith
+  have k := etg_two_supply_saving w s e R c lam (by linarith) (by linarith) he (by linarith) hR2 hlam
+  have m1 : e * H ≤ e * (2 * e * w - 2 * lam * (w * s - R) + e * w * lam ^ 2 + pen) := by nlinarith
+  have m2 : e * (2 * e * w) ≤ e * H := by nlinarith
+  nlinarith [k, m1, m2, h_pen]
+
+-- Unequal degree-volume optimization: symmetric move is worst-case guarantee (1/m1 + 1/m2 >= 2/e when m1+m2 = 2e)
++ etg_unequal_volume_dominates (m1 m2 e : ℝ) (hm1 : 0 < m1) (hm2 : 0 < m2) (hsum : m1 + m2 = 2 * e) :
+    2 * m1 * m2 ≤ e * (m1 + m2)
+  have hsq : 0 ≤ (m1 - m2) * (m1 - m2) := etg_sq_nonneg (m1 - m2)
+  have hid : 2 * e * (m1 + m2) - 4 * m1 * m2 = (m1 - m2) * (m1 - m2) := by
+    rw [← hsum]
+    ring
+  linarith
+
+-- Grid and Expander cut transfer specializations (explicit supply & target hypotheses!)
++ etg_grid_cut_transfer (w s e r D R c lam pen H : ℝ)
+    (hw : 0 < w) (hs : 0 < s) (he : 0 < e) (hr : 0 < r) (hD : 0 ≤ D)
+    (hc0 : 0 ≤ c) (hc1 : c < 1)
+    (hs2 : s ^ 2 = r) (hedge : e ≤ 2 * r ^ 2) (hpen_bd : pen ≤ r ^ 2 * D)
+    (hbudget : 2 * r ^ 3 * D < w * (1 - c) ^ 2)
+    (hlam : e * lam = (1 - c) * s)
+    (h_supply : H ≤ 2 * e * w - 2 * lam * (w * s - R) + e * w * lam ^ 2 + pen)
+    (h_target : 2 * e * w ≤ H) :
+    c * w * s < R
+  have hr2_nn : 0 ≤ r * r := etg_sq_nonneg r
+  have hr2D_nn : 0 ≤ r ^ 2 * D := by nlinarith
+  have hp1 : e * pen ≤ e * (r ^ 2 * D) := by nlinarith
+  have hp2 : e * (r ^ 2 * D) ≤ (2 * r ^ 2) * (r ^ 2 * D) := by nlinarith
+  have hmul : (2 * r ^ 2) * (r ^ 2 * D) = r * (2 * r ^ 3 * D) := by ring
+  have hlt : r * (2 * r ^ 3 * D) < r * (w * (1 - c) ^ 2) := by nlinarith
+  have hpen : e * pen < w * s ^ 2 * (1 - c) ^ 2 := by
+    rw [hs2]
+    have hre : r * (w * (1 - c) ^ 2) = w * r * (1 - c) ^ 2 := by ring
+    linarith
+  exact etg_two_supply_cut w s e R c lam pen H hw hs he hc0 hc1 hlam h_supply h_target hpen
+
++ etg_expander_cut_transfer (w s e d beta D R c lam pen H : ℝ)
+    (hw : 0 < w) (hs : 0 < s) (he : 0 < e) (hd : 0 < d) (hb : 0 < beta) (hD : 0 ≤ D)
+    (hc0 : 0 ≤ c) (hc1 : c < 1)
+    (hs2 : s ^ 2 = beta * d) (hedge : e ≤ 2 * d) (hpen_bd : pen ≤ d * D)
+    (hbudget : 2 * d * D < beta * w * (1 - c) ^ 2)
+    (hlam : e * lam = (1 - c) * s)
+    (h_supply : H ≤ 2 * e * w - 2 * lam * (w * s - R) + e * w * lam ^ 2 + pen)
+    (h_target : 2 * e * w ≤ H) :
+    c * w * s < R
+  have hdD_nn : 0 ≤ d * D := by nlinarith
+  have hp1 : e * pen ≤ e * (d * D) := by nlinarith
+  have hp2 : e * (d * D) ≤ (2 * d) * (d * D) := by nlinarith
+  have hmul : (2 * d) * (d * D) = d * (2 * d * D) := by ring
+  have hlt : d * (2 * d * D) < d * (beta * w * (1 - c) ^ 2) := by nlinarith
+  have hpen : e * pen < w * s ^ 2 * (1 - c) ^ 2 := by
+    rw [hs2]
+    have hre : d * (beta * w * (1 - c) ^ 2) = w * (beta * d) * (1 - c) ^ 2 := by ring
+    linarith
+  exact etg_two_supply_cut w s e R c lam pen H hw hs he hc0 hc1 hlam h_supply h_target hpen
+
+-- Nonvacuity witness for two_supply_cut (Astra §9.9)
++ etg_two_supply_nonvacuous : (1 / 2 : ℝ) * 100 * 2 < 160
+  have hw : (0 : ℝ) < 100 := by norm_num
+  have hs : (0 : ℝ) < 2 := by norm_num
+  have he : (0 : ℝ) < 4 := by norm_num
+  have hc0 : (0 : ℝ) ≤ 1 / 2 := by norm_num
+  have hc1 : (1 / 2 : ℝ) < 1 := by norm_num
+  have hlam : (4 : ℝ) * (1 / 4) = (1 - 1 / 2) * 2 := by norm_num
+  have hsup : (800 : ℝ) ≤ 2 * 4 * 100 - 2 * (1 / 4) * (100 * 2 - 160) + 4 * 100 * (1 / 4) ^ 2 + 1 := by norm_num
+  have htgt : (2 : ℝ) * 4 * 100 ≤ 800 := by norm_num
+  have hpen : (4 : ℝ) * 1 < 100 * 2 ^ 2 * (1 - 1 / 2) ^ 2 := by norm_num
+  exact etg_two_supply_cut 100 2 4 160 (1 / 2) (1 / 4) 1 800 hw hs he hc0 hc1 hlam hsup htgt hpen
+
+-- ============================================================================
+-- §4. Hamiltonian Cycle / Permanent: Bisection Identity & d=4096 Refutation
+-- ============================================================================
+
++ etg_bisection_average (d q : ℝ) (hq : (d - 1) * q = 1) :
+    d / 2 - (d / 2 - 1) * d * q / 2 = d ^ 2 * q / 4
+  linear_combination (0 - d / 2) * hq
+
++ etg_bisection_4096_refutes_32 : 4 * 4095 * (32 * 32) < 4096 * 4096 := by decide
+
+-- ============================================================================
+-- §5. Matrix Multiplication: Complete Algebraic Theory of omega3 & Gate Bounds
+-- ============================================================================
+
++ etg_exponent_from_ratio (per dd ln lr : ℝ) (hd : 0 < dd) (h : per * ln ≤ dd * lr) :
+    per / dd * ln ≤ lr
+  have k : per / dd * ln * dd = per * ln := by
+    have q : per / dd * dd = per := by auto
+    rw [mul_comm.real (per / dd) ln, mul_assoc.real, q, mul_comm.real ln per]
+  have k2 : per / dd * ln * dd ≤ lr * dd := by linarith
+  have pos : 0 < dd := hd
+  nlinarith
+
++ etg_flat_ratio (per : ℝ) (hp : 0 < per) : per / (per / 2) = 2 := by auto
++ etg_tripod_ratio : (6 : ℝ) / (8 / 3) = 9 / 4 := by norm_num
+
+-> etg_omega3 (x y z : ℝ) : ℝ :=
+  x + y + (max 0 ((x + y) * z - x * y)) ^ 2 / (4 * x * y * z)
+
++ etg_omega_square : etg_omega3 1 1 1 = 9 / 4
+  unfold etg_omega3
+  have k : max (0 : ℝ) 1 = 1 := by auto
+  rw [k]
+  norm_num
+
++ etg_omega_alpha (t : ℝ) (h0 : 0 < t) (h1 : t ≤ 1 / 2) : etg_omega3 1 1 t = 2
+  unfold etg_omega3
+  have k : max (0 : ℝ) (2 * t - 1) = 0 := by auto
+  rw [k]
+  norm_num
+
++ etg_omega_above (t : ℝ) (h1 : 1 / 2 < t) (h2 : t ≤ 1) : 2 < etg_omega3 1 1 t
+  unfold etg_omega3
+  have k : max (0 : ℝ) (2 * t - 1) = 2 * t - 1 := by auto
+  rw [k]
+  have p : 0 < (2 * t - 1) ^ 2 / (4 * t) := by auto
+  linarith
+
++ etg_omega_zero_iff (x y z : ℝ) (hz : 0 < z) (hzy : z ≤ y) (hyx : y ≤ x) :
+    etg_omega3 x y z = x + y ↔ (x + y) * z ≤ x * y
+  unfold etg_omega3
+  have hy : 0 < y := by linarith
+  have hx : 0 < x := by linarith
+  have pos : 0 < 4 * x * y * z := by positivity
+  constructor
+  · intro heq
+    have hq0 : (max 0 ((x + y) * z - x * y)) ^ 2 / (4 * x * y * z) = 0 := by linarith
+    by_contra hgt
+    have hd : 0 < (x + y) * z - x * y := by linarith
+    have hm : max (0 : ℝ) ((x + y) * z - x * y) = (x + y) * z - x * y := by auto
+    rw [hm] at hq0
+    have hp : 0 < ((x + y) * z - x * y) ^ 2 / (4 * x * y * z) := by auto
+    linarith
+  · intro hle
+    have hm : max (0 : ℝ) ((x + y) * z - x * y) = 0 := by auto
+    rw [hm]
+    have zz : (0 : ℝ) ^ 2 / (4 * x * y * z) = 0 := by auto
+    linarith
+
++ etg_omega_blocking (x y z : ℝ) (hz : 0 < z) (hzy : z ≤ y) (hyx : y ≤ x) :
+    etg_omega3 x y z ≤ x + y + z / 4
+  unfold etg_omega3
+  have hy : 0 < y := by linarith
+  have hx : 0 < x := by linarith
+  have pos : 0 < 4 * x * y * z := by positivity
+  obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real 0 ((x + y) * z - x * y)
+  · rw [e]
+    have hd_le : (x + y) * z - x * y ≤ z * z := by nlinarith
+    have hd_sq : ((x + y) * z - x * y) ^ 2 ≤ (z * z) * (z * z) := by
+      have h1 := mul_nonneg.real (z * z - ((x + y) * z - x * y)) (z * z + ((x + y) * z - x * y)) (by linarith) (by nlinarith)
+      have he1 : (z * z - ((x + y) * z - x * y)) * (z * z + ((x + y) * z - x * y)) = (z * z) * (z * z) - ((x + y) * z - x * y) ^ 2 := by ring
+      linarith
+    have hz4 : (z * z) * (z * z) ≤ x * y * (z * z) := by
+      have hxy : 0 ≤ x * y - z * z := by nlinarith
+      have h1 := mul_nonneg.real (x * y - z * z) (z * z) hxy (etg_sq_nonneg z)
+      have he2 : (x * y - z * z) * (z * z) = x * y * (z * z) - (z * z) * (z * z) := by ring
+      linarith
+    have hnum : ((x + y) * z - x * y) ^ 2 ≤ z * (x * y * z) := by
+      have he3 : x * y * (z * z) = z * (x * y * z) := by ring
+      linarith
+    have hdiv : ((x + y) * z - x * y) ^ 2 / (4 * x * y * z) ≤ z / 4 := by
+      have he4 : (z / 4) * (4 * x * y * z) = z * (x * y * z) := by ring
+      have hprod : ((x + y) * z - x * y) ^ 2 ≤ (z / 4) * (4 * x * y * z) := by linarith
+      have hq : ((x + y) * z - x * y) ^ 2 / (4 * x * y * z) * (4 * x * y * z) = ((x + y) * z - x * y) ^ 2 := by auto
+      nlinarith
+    linarith
+  · rw [e]
+    have zz : (0 : ℝ) ^ 2 / (4 * x * y * z) = 0 := by auto
+    linarith
+
++ etg_omega_blocking_eq (x y z : ℝ) (hz : 0 < z) (hzy : z ≤ y) (hyx : y ≤ x) :
+    etg_omega3 x y z = x + y + z / 4 ↔ x = y ∧ y = z
+  constructor
+  · intro heq
+    unfold etg_omega3 at heq
+    have hy : 0 < y := by linarith
+    have hx : 0 < x := by linarith
+    have pos : 0 < 4 * x * y * z := by positivity
+    obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real 0 ((x + y) * z - x * y)
+    · rw [e] at heq
+      have hdiv : ((x + y) * z - x * y) ^ 2 / (4 * x * y * z) = z / 4 := by linarith
+      have hmul : ((x + y) * z - x * y) ^ 2 = x * y * (z * z) := by
+        have hq : ((x + y) * z - x * y) ^ 2 / (4 * x * y * z) * (4 * x * y * z) = ((x + y) * z - x * y) ^ 2 := by auto
+        have he1 : (z / 4) * (4 * x * y * z) = x * y * (z * z) := by ring
+        rw [hdiv] at hq
+        linarith
+      have hd_le : (x + y) * z - x * y ≤ z * z := by nlinarith
+      have hd_sq : ((x + y) * z - x * y) ^ 2 ≤ (z * z) * (z * z) := by
+        have h1 := mul_nonneg.real (z * z - ((x + y) * z - x * y)) (z * z + ((x + y) * z - x * y)) (by linarith) (by nlinarith)
+        have he2 : (z * z - ((x + y) * z - x * y)) * (z * z + ((x + y) * z - x * y)) = (z * z) * (z * z) - ((x + y) * z - x * y) ^ 2 := by ring
+        linarith
+      have hz2 : 0 < z * z := by nlinarith
+      have hxy_le : x * y ≤ z * z := by nlinarith
+      have hxy : x * y = z * z := by nlinarith
+      have hyz : y = z := by nlinarith
+      have hxy2 : x = y := by nlinarith
+      exact ⟨hxy2, hyz⟩
+    · rw [e] at heq
+      have zz : (0 : ℝ) ^ 2 / (4 * x * y * z) = 0 := by auto
+      linarith
+  · intro hcube
+    obtain ⟨hxy, hyz⟩ := hcube
+    rw [hxy, hyz]
+    unfold etg_omega3
+    have hm : max (0 : ℝ) ((z + z) * z - z * z) = z * z := by
+      have h1 : (z + z) * z - z * z = z * z := by ring
+      rw [h1]
+      obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real 0 (z * z) <;> nlinarith [etg_sq_nonneg z]
+    rw [hm]
+    have hp4 : 0 < 4 * z * z * z := by positivity
+    have hq : (z * z) ^ 2 / (4 * z * z * z) * (4 * z * z * z) = (z * z) ^ 2 := by auto
+    have he1 : (z / 4) * (4 * z * z * z) = (z * z) ^ 2 := by ring
+    have h4 : (z * z) ^ 2 / (4 * z * z * z) = z / 4 := by nlinarith
+    linarith
+
++ etg_poly_core (a b z : ℝ) :
+    (z * z - a * b) ^ 2 - (z + a) * (z + b) * z * (z - a - b) =
+    z ^ 2 * (a ^ 2 - a * b + b ^ 2) + a ^ 2 * b ^ 2 + a * b * z * (a + b)
+  ring
+
++ etg_omega_three_quarters (x y z : ℝ) (hz : 0 < z) (hzy : z ≤ y) (hyx : y ≤ x) :
+    3 * (x + y + z) / 4 ≤ etg_omega3 x y z
+  unfold etg_omega3
+  have hy : 0 < y := by linarith
+  have hx : 0 < x := by linarith
+  have pos : 0 < 4 * x * y * z := by positivity
+  obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real 0 ((x + y) * z - x * y)
+  · rw [e]
+    have core := etg_poly_core (x - z) (y - z) z
+    have q1 : 0 ≤ (x - z) ^ 2 - (x - z) * (y - z) + (y - z) ^ 2 := by nlinarith [etg_sq_nonneg (x - y)]
+    have q2 : 0 ≤ (x - z) * (y - z) := by nlinarith
+    have q3 : 0 ≤ (x - z) + (y - z) := by linarith
+    have q4 : 0 ≤ z ^ 2 * ((x - z) ^ 2 - (x - z) * (y - z) + (y - z) ^ 2) := mul_nonneg.real (z ^ 2) ((x - z) ^ 2 - (x - z) * (y - z) + (y - z) ^ 2) (etg_sq_nonneg z) q1
+    have q6 : 0 ≤ (x - z) * (y - z) * z := mul_nonneg.real ((x - z) * (y - z)) z q2 (by linarith)
+    have q5 : 0 ≤ (x - z) * (y - z) * z * ((x - z) + (y - z)) := mul_nonneg.real ((x - z) * (y - z) * z) ((x - z) + (y - z)) q6 q3
+    have big : x * y * z * (3 * z - x - y) ≤ ((x + y) * z - x * y) ^ 2 := by nlinarith [etg_sq_nonneg ((x - z) * (y - z))]
+    have dv : (3 * z - x - y) / 4 ≤ ((x + y) * z - x * y) ^ 2 / (4 * x * y * z) := by auto
+    linarith
+  · rw [e]
+    have ab : z * z ≤ (x - z) * (y - z) := by nlinarith
+    have s3 : z ≤ (x - z) + (y - z) := by nlinarith [etg_sq_nonneg ((x - z) - (y - z))]
+    have zz : (0 : ℝ) ^ 2 / (4 * x * y * z) = 0 := by auto
+    rw [zz]
+    linarith
+
++ etg_omega_three_quarters_eq (x y z : ℝ) (hz : 0 < z) (hzy : z ≤ y) (hyx : y ≤ x) :
+    etg_omega3 x y z = 3 * (x + y + z) / 4 ↔ x = y ∧ y = z
+  constructor
+  · intro heq
+    unfold etg_omega3 at heq
+    have hy : 0 < y := by linarith
+    have hx : 0 < x := by linarith
+    have pos : 0 < 4 * x * y * z := by positivity
+    obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real 0 ((x + y) * z - x * y)
+    · rw [e] at heq
+      have hdiv : ((x + y) * z - x * y) ^ 2 / (4 * x * y * z) = (3 * z - x - y) / 4 := by linarith
+      have hmul : ((x + y) * z - x * y) ^ 2 = x * y * z * (3 * z - x - y) := by
+        have h1 : ((x + y) * z - x * y) ^ 2 / (4 * x * y * z) * (4 * x * y * z) = ((x + y) * z - x * y) ^ 2 := by auto
+        rw [hdiv] at h1
+        linarith
+      have core := etg_poly_core (x - z) (y - z) z
+      have q2 : 0 ≤ (x - z) * (y - z) := by nlinarith
+      have q3 : 0 ≤ (x - z) + (y - z) := by linarith
+      have q6 : 0 ≤ (x - z) * (y - z) * z := mul_nonneg.real ((x - z) * (y - z)) z q2 (by linarith)
+      have q5 : 0 ≤ (x - z) * (y - z) * z * ((x - z) + (y - z)) := mul_nonneg.real ((x - z) * (y - z) * z) ((x - z) + (y - z)) q6 q3
+      have q1 : 0 ≤ (x - z) ^ 2 - (x - z) * (y - z) + (y - z) ^ 2 := by nlinarith [etg_sq_nonneg (x - y)]
+      have q4 : 0 ≤ z ^ 2 * ((x - z) ^ 2 - (x - z) * (y - z) + (y - z) ^ 2) := mul_nonneg.real (z ^ 2) ((x - z) ^ 2 - (x - z) * (y - z) + (y - z) ^ 2) (etg_sq_nonneg z) q1
+      have hzero : z ^ 2 * ((x - z) ^ 2 - (x - z) * (y - z) + (y - z) ^ 2) = 0 := by nlinarith [etg_sq_nonneg ((x - z) * (y - z))]
+      have hz2 : 0 < z ^ 2 := by nlinarith
+      have hq0 : (x - z) ^ 2 - (x - z) * (y - z) + (y - z) ^ 2 = 0 := by nlinarith
+      have hsum : 2 * ((x - z) ^ 2 - (x - z) * (y - z) + (y - z) ^ 2) = (x - y) * (x - y) + (x - z) * (x - z) + (y - z) * (y - z) := by ring
+      have hs1 : (x - z) * (x - z) = 0 := by nlinarith [etg_sq_nonneg (x - y), etg_sq_nonneg (x - z), etg_sq_nonneg (y - z)]
+      have hxz : x = z := by nlinarith
+      have hyz : y = z := by linarith
+      exact ⟨by linarith, hyz⟩
+    · rw [e] at heq
+      have ab : z * z ≤ (x - z) * (y - z) := by nlinarith
+      have s3 : 2 * z ≤ (x - z) + (y - z) := by nlinarith [etg_sq_nonneg ((x - z) - (y - z))]
+      have zz : (0 : ℝ) ^ 2 / (4 * x * y * z) = 0 := by auto
+      rw [zz] at heq
+      linarith
+  · intro hcube
+    obtain ⟨hxy, hyz⟩ := hcube
+    rw [hxy, hyz]
+    have hblk := (etg_omega_blocking_eq z z z hz (by linarith) (by linarith)).mpr ⟨rfl, rfl⟩
+    linarith
+
++ etg_omega_homogeneous (x y z t : ℝ) (hz : 0 < z) (hzy : z ≤ y) (hyx : y ≤ x) (ht : 0 < t) :
+    etg_omega3 (t * x) (t * y) (t * z) = t * etg_omega3 x y z
+  unfold etg_omega3
+  have hy : 0 < y := by linarith
+  have hx : 0 < x := by linarith
+  have ht2 : 0 < t ^ 2 := by nlinarith
+  have hfac : (t * x + t * y) * (t * z) - (t * x) * (t * y) = t ^ 2 * ((x + y) * z - x * y) := by ring
+  rw [hfac]
+  obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real 0 ((x + y) * z - x * y)
+  · have hm2 : max (0 : ℝ) (t ^ 2 * ((x + y) * z - x * y)) = t ^ 2 * ((x + y) * z - x * y) := by
+      have hnn : 0 ≤ t ^ 2 * ((x + y) * z - x * y) := by nlinarith
+      obtain ⟨e2, h2⟩ | ⟨e2, h2⟩ := max_cases.real 0 (t ^ 2 * ((x + y) * z - x * y)) <;> linarith
+    rw [e, hm2]
+    have hd1 : 0 < 4 * x * y * z := by positivity
+    have htx : 0 < t * x := by nlinarith
+    have hty : 0 < t * y := by nlinarith
+    have htz : 0 < t * z := by nlinarith
+    have h4tx : 0 < 4 * (t * x) := by linarith
+    have h4txy : 0 < 4 * (t * x) * (t * y) := by nlinarith
+    have hd2 : 0 < 4 * (t * x) * (t * y) * (t * z) := by nlinarith
+    have hq1 : ((x + y) * z - x * y) ^ 2 / (4 * x * y * z) * (4 * x * y * z) = ((x + y) * z - x * y) ^ 2 := by auto
+    have hq2 : (t ^ 2 * ((x + y) * z - x * y)) ^ 2 / (4 * (t * x) * (t * y) * (t * z)) * (4 * (t * x) * (t * y) * (t * z)) =
+        (t ^ 2 * ((x + y) * z - x * y)) ^ 2 := by auto
+    have hre : t * (((x + y) * z - x * y) ^ 2 / (4 * x * y * z)) * (4 * (t * x) * (t * y) * (t * z)) =
+        t ^ 4 * (((x + y) * z - x * y) ^ 2 / (4 * x * y * z) * (4 * x * y * z)) := by ring
+    have he4 : t ^ 4 * ((x + y) * z - x * y) ^ 2 = (t ^ 2 * ((x + y) * z - x * y)) ^ 2 := by ring
+    have hcancel : (t ^ 2 * ((x + y) * z - x * y)) ^ 2 / (4 * (t * x) * (t * y) * (t * z)) = t * (((x + y) * z - x * y) ^ 2 / (4 * x * y * z)) := by
+      have hsub : ((t ^ 2 * ((x + y) * z - x * y)) ^ 2 / (4 * (t * x) * (t * y) * (t * z)) - t * (((x + y) * z - x * y) ^ 2 / (4 * x * y * z))) * (4 * (t * x) * (t * y) * (t * z)) = 0 := by
+        have e1 : ((t ^ 2 * ((x + y) * z - x * y)) ^ 2 / (4 * (t * x) * (t * y) * (t * z)) - t * (((x + y) * z - x * y) ^ 2 / (4 * x * y * z))) * (4 * (t * x) * (t * y) * (t * z)) =
+            (t ^ 2 * ((x + y) * z - x * y)) ^ 2 / (4 * (t * x) * (t * y) * (t * z)) * (4 * (t * x) * (t * y) * (t * z)) -
+            t * (((x + y) * z - x * y) ^ 2 / (4 * x * y * z)) * (4 * (t * x) * (t * y) * (t * z)) := by ring
+        rw [e1, hq2, hre, hq1]
+        ring
+      nlinarith
+    linarith
+  · have hm2 : max (0 : ℝ) (t ^ 2 * ((x + y) * z - x * y)) = 0 := by
+      have hnp : t ^ 2 * ((x + y) * z - x * y) ≤ 0 := by nlinarith
+      obtain ⟨e2, h2⟩ | ⟨e2, h2⟩ := max_cases.real 0 (t ^ 2 * ((x + y) * z - x * y)) <;> linarith
+    rw [e, hm2]
+    have z1 : (0 : ℝ) ^ 2 / (4 * (t * x) * (t * y) * (t * z)) = 0 := by auto
+    have z2 : (0 : ℝ) ^ 2 / (4 * x * y * z) = 0 := by auto
+    rw [z1, z2]
+    ring
+
+-- Active-branch Hessian PSD (denominator-cleared): (x*y/z - x*z/y - y*z/x)^2 <= 4*z^2
+-- Equivalent cleared form: (x^2*y^2 - x^2*z^2 - y^2*z^2)^2 <= 4*x^2*y^2*z^4
++ etg_omega_hessian_psd (x y z : ℝ) (hz : 0 < z) (hzy : z ≤ y) (hyx : y ≤ x)
+    (hact : x * y ≤ (x + y) * z) :
+    (x ^ 2 * y ^ 2 - x ^ 2 * z ^ 2 - y ^ 2 * z ^ 2) ^ 2 ≤ 4 * x ^ 2 * y ^ 2 * z ^ 4
+  have hy : 0 < y := by linarith
+  have hx : 0 < x := by linarith
+  have h1 : 0 ≤ (x + y) * z - x * y := by linarith
+  have h2 : 0 ≤ (x + y) * z + x * y := by nlinarith
+  have h3 : 0 ≤ x * y - (x - y) * z := by nlinarith
+  have h4 : 0 ≤ x * y + (x - y) * z := by nlinarith
+  have hfac : 4 * x ^ 2 * y ^ 2 * z ^ 4 - (x ^ 2 * y ^ 2 - x ^ 2 * z ^ 2 - y ^ 2 * z ^ 2) ^ 2 =
+      ((x + y) * z - x * y) * ((x + y) * z + x * y) * (x * y - (x - y) * z) * (x * y + (x - y) * z) := by ring
+  have p12 : 0 ≤ ((x + y) * z - x * y) * ((x + y) * z + x * y) := mul_nonneg.real ((x + y) * z - x * y) ((x + y) * z + x * y) h1 h2
+  have p34 : 0 ≤ (x * y - (x - y) * z) * (x * y + (x - y) * z) := mul_nonneg.real (x * y - (x - y) * z) (x * y + (x - y) * z) h3 h4
+  have p1234 : 0 ≤ (((x + y) * z - x * y) * ((x + y) * z + x * y)) * ((x * y - (x - y) * z) * (x * y + (x - y) * z)) :=
+    mul_nonneg.real (((x + y) * z - x * y) * ((x + y) * z + x * y)) ((x * y - (x - y) * z) * (x * y + (x - y) * z)) p12 p34
+  linarith
+
+-- Calculus-free 1D slice convexity of t -> omega3 1 1 t on (0, 1]
++ etg_convex_comb_pos (a b t : ℝ) (ha : 0 < a) (hb : 0 < b) (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
+    0 < t * a + (1 - t) * b
+  by_cases ht : t = 0
+  · rw [ht]; linarith
+  · have htp : 0 < t := by linarith
+    have hta : 0 < t * a := by nlinarith
+    have htb : 0 ≤ (1 - t) * b := by nlinarith
+    linarith
+
++ etg_recip_convex (a b t : ℝ) (ha : 0 < a) (hb : 0 < b) (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
+    1 / (t * a + (1 - t) * b) ≤ t / a + (1 - t) / b
+  have hm : 0 < t * a + (1 - t) * b := etg_convex_comb_pos a b t ha hb ht0 ht1
+  have hab : 0 < a * b := by nlinarith
+  have habm : 0 < a * b * (t * a + (1 - t) * b) := by nlinarith
+  have hsq : 0 ≤ (a - b) * (a - b) := etg_sq_nonneg (a - b)
+  have ht1t : 0 ≤ t * (1 - t) := mul_nonneg.real t (1 - t) ht0 (by linarith)
+  have hnum : 0 ≤ t * (1 - t) * ((a - b) * (a - b)) := mul_nonneg.real (t * (1 - t)) ((a - b) * (a - b)) ht1t hsq
+  have hqa : t / a * a = t := by auto
+  have hqb : (1 - t) / b * b = 1 - t := by auto
+  have hqm : 1 / (t * a + (1 - t) * b) * (t * a + (1 - t) * b) = 1 := by auto
+  have hclear : (t / a + (1 - t) / b - 1 / (t * a + (1 - t) * b)) * (a * b * (t * a + (1 - t) * b)) =
+      t * (1 - t) * ((a - b) * (a - b)) := by
+    have e1 : (t / a + (1 - t) / b - 1 / (t * a + (1 - t) * b)) * (a * b * (t * a + (1 - t) * b)) =
+        (t / a * a) * (b * (t * a + (1 - t) * b)) + ((1 - t) / b * b) * (a * (t * a + (1 - t) * b)) -
+        (1 / (t * a + (1 - t) * b) * (t * a + (1 - t) * b)) * (a * b) := by ring
+    rw [e1, hqa, hqb, hqm]
+    ring
+  by_contra hlt
+  have hneg : t / a + (1 - t) / b - 1 / (t * a + (1 - t) * b) < 0 := by linarith
+  have hprod_neg : (t / a + (1 - t) / b - 1 / (t * a + (1 - t) * b)) * (a * b * (t * a + (1 - t) * b)) < 0 := by nlinarith
+  linarith
+
+-> etg_slice_g (u : ℝ) : ℝ := 1 + u + 1 / (4 * u)
+
++ etg_omega_slice_eq_g (t : ℝ) (h0 : 0 < t) :
+    etg_omega3 1 1 t = etg_slice_g (max (1/2) t)
+  unfold etg_omega3
+  unfold etg_slice_g
+  by_cases ht : t ≤ 1/2
+  · have h12 : max (1/2 : ℝ) t = 1/2 := by
+      obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real (1/2) t <;> linarith
+    have hm : max (0 : ℝ) (2 * t - 1) = 0 := by
+      obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real 0 (2 * t - 1) <;> linarith
+    rw [h12, hm]
+    have zz : (0 : ℝ) ^ 2 / (4 * t) = 0 := by auto
+    rw [zz]
+    norm_num
+  · have h12 : max (1/2 : ℝ) t = t := by
+      obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real (1/2) t <;> linarith
+    have hm : max (0 : ℝ) (2 * t - 1) = 2 * t - 1 := by
+      obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real 0 (2 * t - 1) <;> linarith
+    rw [h12, hm]
+    have h4t : 0 < 4 * t := by linarith
+    have hq1 : (2 * t - 1) ^ 2 / (4 * t) * (4 * t) = (2 * t - 1) ^ 2 := by auto
+    have hq2 : 1 / (4 * t) * (4 * t) = 1 := by auto
+    have hdiff : (2 + (2 * t - 1) ^ 2 / (4 * t) - (1 + t + 1 / (4 * t))) * (4 * t) = 0 := by
+      have e1 : (2 + (2 * t - 1) ^ 2 / (4 * t) - (1 + t + 1 / (4 * t))) * (4 * t) =
+          (1 - t) * (4 * t) + (2 * t - 1) ^ 2 / (4 * t) * (4 * t) - 1 / (4 * t) * (4 * t) := by ring
+      rw [e1, hq1, hq2]
+      ring
+    nlinarith
+
++ etg_slice_g_mono (u v : ℝ) (hu : 1/2 ≤ u) (huv : u ≤ v) :
+    etg_slice_g u ≤ etg_slice_g v
+  unfold etg_slice_g
+  have hu0 : 0 < u := by linarith
+  have hv0 : 0 < v := by linarith
+  have h4uv : 0 < 4 * u * v := by positivity
+  have hqu : 1 / (4 * u) * (4 * u) = 1 := by auto
+  have hqv : 1 / (4 * v) * (4 * v) = 1 := by auto
+  have hclear : ((1 + v + 1 / (4 * v)) - (1 + u + 1 / (4 * u))) * (4 * u * v) = (v - u) * (4 * u * v - 1) := by
+    have e1 : ((1 + v + 1 / (4 * v)) - (1 + u + 1 / (4 * u))) * (4 * u * v) =
+        (v - u) * (4 * u * v) + (1 / (4 * v) * (4 * v)) * u - (1 / (4 * u) * (4 * u)) * v := by ring
+    rw [e1, hqu, hqv]
+    ring
+  have h1 : 0 ≤ v - u := by linarith
+  have h2 : 0 ≤ 4 * u * v - 1 := by nlinarith
+  have hnum : 0 ≤ (v - u) * (4 * u * v - 1) := mul_nonneg.real (v - u) (4 * u * v - 1) h1 h2
+  nlinarith
+
++ etg_omega_slice_convex (a b t : ℝ) (ha : 0 < a) (hb : 0 < b) (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
+    etg_omega3 1 1 (t * a + (1 - t) * b) ≤ t * etg_omega3 1 1 a + (1 - t) * etg_omega3 1 1 b
+  have hm0 : 0 < t * a + (1 - t) * b := etg_convex_comb_pos a b t ha hb ht0 ht1
+  rw [etg_omega_slice_eq_g (t * a + (1 - t) * b) hm0, etg_omega_slice_eq_g a ha, etg_omega_slice_eq_g b hb]
+  have ha12 : 1/2 ≤ max (1/2) a := by
+    obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real (1/2) a <;> linarith
+  have hb12 : 1/2 ≤ max (1/2) b := by
+    obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real (1/2) b <;> linarith
+  have ha_le : a ≤ max (1/2) a := by
+    obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real (1/2) a <;> linarith
+  have hb_le : b ≤ max (1/2) b := by
+    obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real (1/2) b <;> linarith
+  have hm12 : 1/2 ≤ max (1/2) (t * a + (1 - t) * b) := by
+    obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real (1/2) (t * a + (1 - t) * b) <;> linarith
+  have hconv_max : max (1/2) (t * a + (1 - t) * b) ≤ t * max (1/2) a + (1 - t) * max (1/2) b
+    obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real (1/2) (t * a + (1 - t) * b)
+    · rw [e]; nlinarith
+    · rw [e]; nlinarith
+  have hmono := etg_slice_g_mono (max (1/2) (t * a + (1 - t) * b)) (t * max (1/2) a + (1 - t) * max (1/2) b) hm12 hconv_max
+  have hA : 0 < max (1/2) a := by linarith
+  have hB : 0 < max (1/2) b := by linarith
+  have hM : 0 < t * max (1/2) a + (1 - t) * max (1/2) b := etg_convex_comb_pos (max (1/2) a) (max (1/2) b) t hA hB ht0 ht1
+  have hrc := etg_recip_convex (max (1/2) a) (max (1/2) b) t hA hB ht0 ht1
+  unfold etg_slice_g at hmono ⊢
+  have hdiv : 1 / (4 * (t * max (1/2) a + (1 - t) * max (1/2) b)) =
+      (1 / (t * max (1/2) a + (1 - t) * max (1/2) b)) / 4 := by
+    have hq1 : 1 / (4 * (t * max (1/2) a + (1 - t) * max (1/2) b)) * (4 * (t * max (1/2) a + (1 - t) * max (1/2) b)) = 1 := by auto
+    have hq2 : 1 / (t * max (1/2) a + (1 - t) * max (1/2) b) * (t * max (1/2) a + (1 - t) * max (1/2) b) = 1 := by auto
+    have hclear : (1 / (4 * (t * max (1/2) a + (1 - t) * max (1/2) b)) - (1 / (t * max (1/2) a + (1 - t) * max (1/2) b)) / 4) * (4 * (t * max (1/2) a + (1 - t) * max (1/2) b)) = 0 := by
+      have e1 : (1 / (4 * (t * max (1/2) a + (1 - t) * max (1/2) b)) - (1 / (t * max (1/2) a + (1 - t) * max (1/2) b)) / 4) * (4 * (t * max (1/2) a + (1 - t) * max (1/2) b)) =
+          1 / (4 * (t * max (1/2) a + (1 - t) * max (1/2) b)) * (4 * (t * max (1/2) a + (1 - t) * max (1/2) b)) -
+          1 / (t * max (1/2) a + (1 - t) * max (1/2) b) * (t * max (1/2) a + (1 - t) * max (1/2) b) := by ring
+      rw [e1, hq1, hq2]
+      ring
+    nlinarith
+  have hda : t * (1 / (4 * max (1/2) a)) = (t / max (1/2) a) / 4 := by
+    have hq1 : 1 / (4 * max (1/2) a) * (4 * max (1/2) a) = 1 := by auto
+    have hq2 : t / max (1/2) a * max (1/2) a = t := by auto
+    have hclear : (t * (1 / (4 * max (1/2) a)) - (t / max (1/2) a) / 4) * (4 * max (1/2) a) = 0 := by
+      have e1 : (t * (1 / (4 * max (1/2) a)) - (t / max (1/2) a) / 4) * (4 * max (1/2) a) =
+          t * (1 / (4 * max (1/2) a) * (4 * max (1/2) a)) - (t / max (1/2) a * max (1/2) a) := by ring
+      rw [e1, hq1, hq2]
+      ring
+    nlinarith
+  have hdb : (1 - t) * (1 / (4 * max (1/2) b)) = ((1 - t) / max (1/2) b) / 4 := by
+    have hq1 : 1 / (4 * max (1/2) b) * (4 * max (1/2) b) = 1 := by auto
+    have hq2 : (1 - t) / max (1/2) b * max (1/2) b = 1 - t := by auto
+    have hclear : ((1 - t) * (1 / (4 * max (1/2) b)) - ((1 - t) / max (1/2) b) / 4) * (4 * max (1/2) b) = 0 := by
+      have e1 : ((1 - t) * (1 / (4 * max (1/2) b)) - ((1 - t) / max (1/2) b) / 4) * (4 * max (1/2) b) =
+          (1 - t) * (1 / (4 * max (1/2) b) * (4 * max (1/2) b)) - ((1 - t) / max (1/2) b * max (1/2) b) := by ring
+      rw [e1, hq1, hq2]
+      ring
+    nlinarith
+  linarith
+
+-- ============================================================================
+-- §5b. Fable 2B-1 Theorem D: Symmetric 3D Omega, Calculus-Free Ravi Duality,
+--      3D Subadditivity, Joint Convexity, Coordinatewise Monotonicity, & 1-Lipschitz!
+-- ============================================================================
+
+-> etg_ravi (u v w : ℝ) : Prop :=
+  0 ≤ u ∧ 0 ≤ v ∧ 0 ≤ w ∧ 0 < (u + v) * (v + w) * (w + u)
+
+-> etg_lam (u v w x y z : ℝ) : ℝ :=
+  (u + v + w) * (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) /
+    ((u + v) * (v + w) * (w + u))
+
+-> etg_omega_sym (x y z : ℝ) : ℝ :=
+  if 0 ≤ (x + y) * z - x * y ∧ 0 ≤ (y + z) * x - y * z ∧ 0 ≤ (z + x) * y - z * x then
+    (x * y + y * z + z * x) ^ 2 / (4 * x * y * z)
+  else
+    max (x + y) (max (y + z) (z + x))
+
++ etg_wd_plus_id (u v w x y z : ℝ) :
+    (x * y + y * z + z * x) ^ 2 * ((u + v) * (v + w) * (w + u)) ^ 2 -
+      4 * (x * y * z) * (u + v + w) *
+        (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) *
+        ((u + v) * (v + w) * (w + u)) =
+    (((u + v) * (v + w) * (w + u)) * y * z -
+      (u + v) * (w * (u + v + w) - u * v) * z * x -
+      (u + w) * (v * (u + v + w) - u * w) * x * y) ^ 2 +
+    4 * (u + v + w) * u * v * w * x ^ 2 * ((u + v) * z - (u + w) * y) ^ 2
+  ring
+
++ etg_wd_zero_id (u v w x y z : ℝ) :
+    (x + y) * ((u + v) * (v + w) * (w + u)) -
+      (u + v + w) * (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) =
+    w * (x * v * (v + w) + y * u * (u + w) - z * (u + v + w) * (u + v))
+  ring
+
++ etg_wd_zero_sq_id (u v w x y z : ℝ) :
+    (x + y) * (x * v * (v + w) + y * u * (u + w) - z * (u + v + w) * (u + v)) =
+    (x * v - y * u) ^ 2 + w * (x ^ 2 * v + y ^ 2 * u) +
+      (u + v + w) * (u + v) * (x * y - (x + y) * z)
+  ring
+
++ etg_wd_plus (u v w x y z : ℝ)
+    (hx : 0 < x) (hy : 0 < y) (hz : 0 < z) (hr : etg_ravi u v w) :
+    etg_lam u v w x y z ≤ (x * y + y * z + z * x) ^ 2 / (4 * x * y * z)
+  unfold etg_ravi at hr
+  obtain ⟨hu, hv, hw, hpi⟩ := hr
+  unfold etg_lam
+  have hxy : 0 < x * y := by nlinarith
+  have h4xyz : 0 < 4 * x * y * z := by nlinarith
+  have hden : 0 < 4 * x * y * z * ((u + v) * (v + w) * (w + u)) ^ 2 := by
+    have hpi2 : 0 < ((u + v) * (v + w) * (w + u)) ^ 2 := by nlinarith
+    nlinarith
+  have hq1 : (x * y + y * z + z * x) ^ 2 / (4 * x * y * z) * (4 * x * y * z) =
+      (x * y + y * z + z * x) ^ 2 := by auto
+  have hq2 : (u + v + w) * (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) /
+      ((u + v) * (v + w) * (w + u)) * ((u + v) * (v + w) * (w + u)) =
+      (u + v + w) * (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) := by auto
+  have hclear : ((x * y + y * z + z * x) ^ 2 / (4 * x * y * z) -
+      (u + v + w) * (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) /
+        ((u + v) * (v + w) * (w + u))) *
+      (4 * x * y * z * ((u + v) * (v + w) * (w + u)) ^ 2) =
+      (x * y + y * z + z * x) ^ 2 * ((u + v) * (v + w) * (w + u)) ^ 2 -
+      4 * (x * y * z) * (u + v + w) *
+        (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) *
+        ((u + v) * (v + w) * (w + u)) := by
+    have e1 : ((x * y + y * z + z * x) ^ 2 / (4 * x * y * z) -
+        (u + v + w) * (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) /
+          ((u + v) * (v + w) * (w + u))) *
+        (4 * x * y * z * ((u + v) * (v + w) * (w + u)) ^ 2) =
+        ((x * y + y * z + z * x) ^ 2 / (4 * x * y * z) * (4 * x * y * z)) *
+          ((u + v) * (v + w) * (w + u)) ^ 2 -
+        ((u + v + w) * (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) /
+          ((u + v) * (v + w) * (w + u)) * ((u + v) * (v + w) * (w + u))) *
+          (4 * (x * y * z) * ((u + v) * (v + w) * (w + u))) := by ring
+    rw [e1, hq1, hq2]
+    ring
+  have hsq1 : 0 ≤ (((u + v) * (v + w) * (w + u)) * y * z -
+      (u + v) * (w * (u + v + w) - u * v) * z * x -
+      (u + w) * (v * (u + v + w) - u * w) * x * y) ^ 2 := by nlinarith
+  have hs0 : 0 ≤ u + v + w := by linarith
+  have huv : 0 ≤ u * v := mul_nonneg.real u v hu hv
+  have huvw : 0 ≤ u * v * w := mul_nonneg.real (u * v) w huv hw
+  have hsuvw : 0 ≤ (u + v + w) * u * v * w := by
+    have p1 : 0 ≤ (u + v + w) * (u * v * w) := mul_nonneg.real (u + v + w) (u * v * w) hs0 huvw
+    linarith
+  have hx2 : 0 ≤ x ^ 2 := by nlinarith
+  have hsq2 : 0 ≤ ((u + v) * z - (u + w) * y) ^ 2 := by nlinarith
+  have hterm2 : 0 ≤ 4 * (u + v + w) * u * v * w * x ^ 2 * ((u + v) * z - (u + w) * y) ^ 2 := by
+    have p1 : 0 ≤ (4 * (u + v + w) * u * v * w) * x ^ 2 := by nlinarith
+    exact mul_nonneg.real ((4 * (u + v + w) * u * v * w) * x ^ 2) (((u + v) * z - (u + w) * y) ^ 2) p1 hsq2
+  have hrhs : 0 ≤ (x * y + y * z + z * x) ^ 2 * ((u + v) * (v + w) * (w + u)) ^ 2 -
+      4 * (x * y * z) * (u + v + w) *
+        (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) *
+        ((u + v) * (v + w) * (w + u)) := by
+    rw [etg_wd_plus_id]
+    linarith
+  by_contra hlt
+  have hneg : (x * y + y * z + z * x) ^ 2 / (4 * x * y * z) -
+      (u + v + w) * (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) /
+        ((u + v) * (v + w) * (w + u)) < 0 := by linarith
+  have hpneg : ((x * y + y * z + z * x) ^ 2 / (4 * x * y * z) -
+      (u + v + w) * (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) /
+        ((u + v) * (v + w) * (w + u))) *
+      (4 * x * y * z * ((u + v) * (v + w) * (w + u)) ^ 2) < 0 := by nlinarith
+  linarith
+
++ etg_wd_zero (u v w x y z : ℝ)
+    (hx : 0 < x) (hy : 0 < y) (hz : 0 < z) (hr : etg_ravi u v w)
+    (hinact : (x + y) * z ≤ x * y) :
+    etg_lam u v w x y z ≤ x + y
+  unfold etg_ravi at hr
+  obtain ⟨hu, hv, hw, hpi⟩ := hr
+  unfold etg_lam
+  have hxy_pos : 0 < x + y := by linarith
+  have hq : (u + v + w) * (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) /
+      ((u + v) * (v + w) * (w + u)) * ((u + v) * (v + w) * (w + u)) =
+      (u + v + w) * (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) := by auto
+  have hclear : (x + y - (u + v + w) * (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) /
+      ((u + v) * (v + w) * (w + u))) * ((u + v) * (v + w) * (w + u)) =
+      w * (x * v * (v + w) + y * u * (u + w) - z * (u + v + w) * (u + v)) := by
+    have e1 : (x + y - (u + v + w) * (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) /
+        ((u + v) * (v + w) * (w + u))) * ((u + v) * (v + w) * (w + u)) =
+        (x + y) * ((u + v) * (v + w) * (w + u)) -
+        ((u + v + w) * (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) /
+          ((u + v) * (v + w) * (w + u)) * ((u + v) * (v + w) * (w + u))) := by ring
+    rw [e1, hq, etg_wd_zero_id]
+  have hinner_mul : 0 ≤ (x + y) * (x * v * (v + w) + y * u * (u + w) - z * (u + v + w) * (u + v)) := by
+    rw [etg_wd_zero_sq_id]
+    have h1 : 0 ≤ (x * v - y * u) ^ 2 := by nlinarith
+    have h2 : 0 ≤ w * (x ^ 2 * v + y ^ 2 * u) := by
+      have p1 : 0 ≤ x ^ 2 * v := mul_nonneg.real (x ^ 2) v (by nlinarith) hv
+      have p2 : 0 ≤ y ^ 2 * u := mul_nonneg.real (y ^ 2) u (by nlinarith) hu
+      exact mul_nonneg.real w (x ^ 2 * v + y ^ 2 * u) hw (by linarith)
+    have h3 : 0 ≤ (u + v + w) * (u + v) * (x * y - (x + y) * z) := by
+      have p1 : 0 ≤ (u + v + w) * (u + v) := mul_nonneg.real (u + v + w) (u + v) (by linarith) (by linarith)
+      exact mul_nonneg.real ((u + v + w) * (u + v)) (x * y - (x + y) * z) p1 (by linarith)
+    linarith
+  have hinner : 0 ≤ x * v * (v + w) + y * u * (u + w) - z * (u + v + w) * (u + v) := by nlinarith
+  have hnum : 0 ≤ w * (x * v * (v + w) + y * u * (u + w) - z * (u + v + w) * (u + v)) :=
+    mul_nonneg.real w (x * v * (v + w) + y * u * (u + w) - z * (u + v + w) * (u + v)) hw hinner
+  by_contra hlt
+  have hneg : x + y - (u + v + w) * (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) /
+      ((u + v) * (v + w) * (w + u)) < 0 := by linarith
+  have hpneg : (x + y - (u + v + w) * (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) /
+      ((u + v) * (v + w) * (w + u))) * ((u + v) * (v + w) * (w + u)) < 0 := by nlinarith
+  linarith
+
++ etg_ravi_rot (u v w : ℝ) (hr : etg_ravi u v w) : etg_ravi v w u
+  unfold etg_ravi at hr ⊢
+  obtain ⟨hu, hv, hw, hpi⟩ := hr
+  have he : (v + w) * (w + u) * (u + v) = (u + v) * (v + w) * (w + u) := by ring
+  exact ⟨hv, hw, hu, by linarith⟩
+
++ etg_lam_rot (u v w x y z : ℝ) : etg_lam u v w x y z = etg_lam v w u y z x
+  unfold etg_lam
+  have h1 : (u + v + w) * (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) =
+      (v + w + u) * (y * v * (w + u) + z * w * (u + v) + x * u * (v + w)) := by ring
+  have h2 : (u + v) * (v + w) * (w + u) = (v + w) * (w + u) * (u + v) := by ring
+  rw [h1, h2]
+
++ etg_lam_add (u v w x1 y1 z1 x2 y2 z2 : ℝ) (hr : etg_ravi u v w) :
+    etg_lam u v w (x1 + x2) (y1 + y2) (z1 + z2) =
+      etg_lam u v w x1 y1 z1 + etg_lam u v w x2 y2 z2
+  unfold etg_ravi at hr
+  obtain ⟨_, _, _, hpi⟩ := hr
+  unfold etg_lam
+  have hq0 : (u + v + w) * ((x1 + x2) * u * (v + w) + (y1 + y2) * v * (w + u) + (z1 + z2) * w * (u + v)) /
+      ((u + v) * (v + w) * (w + u)) * ((u + v) * (v + w) * (w + u)) =
+      (u + v + w) * ((x1 + x2) * u * (v + w) + (y1 + y2) * v * (w + u) + (z1 + z2) * w * (u + v)) := by auto
+  have hq1 : (u + v + w) * (x1 * u * (v + w) + y1 * v * (w + u) + z1 * w * (u + v)) /
+      ((u + v) * (v + w) * (w + u)) * ((u + v) * (v + w) * (w + u)) =
+      (u + v + w) * (x1 * u * (v + w) + y1 * v * (w + u) + z1 * w * (u + v)) := by auto
+  have hq2 : (u + v + w) * (x2 * u * (v + w) + y2 * v * (w + u) + z2 * w * (u + v)) /
+      ((u + v) * (v + w) * (w + u)) * ((u + v) * (v + w) * (w + u)) =
+      (u + v + w) * (x2 * u * (v + w) + y2 * v * (w + u) + z2 * w * (u + v)) := by auto
+  have hdiff : ((u + v + w) * ((x1 + x2) * u * (v + w) + (y1 + y2) * v * (w + u) + (z1 + z2) * w * (u + v)) /
+      ((u + v) * (v + w) * (w + u)) -
+      ((u + v + w) * (x1 * u * (v + w) + y1 * v * (w + u) + z1 * w * (u + v)) / ((u + v) * (v + w) * (w + u)) +
+       (u + v + w) * (x2 * u * (v + w) + y2 * v * (w + u) + z2 * w * (u + v)) / ((u + v) * (v + w) * (w + u)))) *
+      ((u + v) * (v + w) * (w + u)) = 0 := by
+    have e1 : ((u + v + w) * ((x1 + x2) * u * (v + w) + (y1 + y2) * v * (w + u) + (z1 + z2) * w * (u + v)) /
+        ((u + v) * (v + w) * (w + u)) -
+        ((u + v + w) * (x1 * u * (v + w) + y1 * v * (w + u) + z1 * w * (u + v)) / ((u + v) * (v + w) * (w + u)) +
+         (u + v + w) * (x2 * u * (v + w) + y2 * v * (w + u) + z2 * w * (u + v)) / ((u + v) * (v + w) * (w + u)))) *
+        ((u + v) * (v + w) * (w + u)) =
+        (u + v + w) * ((x1 + x2) * u * (v + w) + (y1 + y2) * v * (w + u) + (z1 + z2) * w * (u + v)) /
+          ((u + v) * (v + w) * (w + u)) * ((u + v) * (v + w) * (w + u)) -
+        (u + v + w) * (x1 * u * (v + w) + y1 * v * (w + u) + z1 * w * (u + v)) /
+          ((u + v) * (v + w) * (w + u)) * ((u + v) * (v + w) * (w + u)) -
+        (u + v + w) * (x2 * u * (v + w) + y2 * v * (w + u) + z2 * w * (u + v)) /
+          ((u + v) * (v + w) * (w + u)) * ((u + v) * (v + w) * (w + u)) := by ring
+    rw [e1, hq0, hq1, hq2]
+    ring
+  nlinarith
+
++ etg_lam_scale (u v w x y z t : ℝ) (hr : etg_ravi u v w) :
+    etg_lam u v w (t * x) (t * y) (t * z) = t * etg_lam u v w x y z
+  unfold etg_ravi at hr
+  obtain ⟨_, _, _, hpi⟩ := hr
+  unfold etg_lam
+  have hq0 : (u + v + w) * (t * x * u * (v + w) + t * y * v * (w + u) + t * z * w * (u + v)) /
+      ((u + v) * (v + w) * (w + u)) * ((u + v) * (v + w) * (w + u)) =
+      (u + v + w) * (t * x * u * (v + w) + t * y * v * (w + u) + t * z * w * (u + v)) := by auto
+  have hq1 : (u + v + w) * (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) /
+      ((u + v) * (v + w) * (w + u)) * ((u + v) * (v + w) * (w + u)) =
+      (u + v + w) * (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) := by auto
+  have hdiff : ((u + v + w) * (t * x * u * (v + w) + t * y * v * (w + u) + t * z * w * (u + v)) /
+      ((u + v) * (v + w) * (w + u)) -
+      t * ((u + v + w) * (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) / ((u + v) * (v + w) * (w + u)))) *
+      ((u + v) * (v + w) * (w + u)) = 0 := by
+    have e1 : ((u + v + w) * (t * x * u * (v + w) + t * y * v * (w + u) + t * z * w * (u + v)) /
+        ((u + v) * (v + w) * (w + u)) -
+        t * ((u + v + w) * (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) / ((u + v) * (v + w) * (w + u)))) *
+        ((u + v) * (v + w) * (w + u)) =
+        (u + v + w) * (t * x * u * (v + w) + t * y * v * (w + u) + t * z * w * (u + v)) /
+          ((u + v) * (v + w) * (w + u)) * ((u + v) * (v + w) * (w + u)) -
+        t * ((u + v + w) * (x * u * (v + w) + y * v * (w + u) + z * w * (u + v)) /
+          ((u + v) * (v + w) * (w + u)) * ((u + v) * (v + w) * (w + u))) := by ring
+    rw [e1, hq0, hq1]
+    ring
+  nlinarith
+
++ etg_lam_mono (u v w x1 y1 z1 x2 y2 z2 : ℝ) (hr : etg_ravi u v w)
+    (hx : x1 ≤ x2) (hy : y1 ≤ y2) (hz : z1 ≤ z2) :
+    etg_lam u v w x1 y1 z1 ≤ etg_lam u v w x2 y2 z2
+  unfold etg_ravi at hr
+  obtain ⟨hu, hv, hw, hpi⟩ := hr
+  unfold etg_lam
+  have hq1 : (u + v + w) * (x1 * u * (v + w) + y1 * v * (w + u) + z1 * w * (u + v)) /
+      ((u + v) * (v + w) * (w + u)) * ((u + v) * (v + w) * (w + u)) =
+      (u + v + w) * (x1 * u * (v + w) + y1 * v * (w + u) + z1 * w * (u + v)) := by auto
+  have hq2 : (u + v + w) * (x2 * u * (v + w) + y2 * v * (w + u) + z2 * w * (u + v)) /
+      ((u + v) * (v + w) * (w + u)) * ((u + v) * (v + w) * (w + u)) =
+      (u + v + w) * (x2 * u * (v + w) + y2 * v * (w + u) + z2 * w * (u + v)) := by auto
+  have hs0 : 0 ≤ u + v + w := by linarith
+  have hdx : 0 ≤ (x2 - x1) * (u * (v + w)) := mul_nonneg.real (x2 - x1) (u * (v + w)) (by linarith) (mul_nonneg.real u (v + w) hu (by linarith))
+  have hdy : 0 ≤ (y2 - y1) * (v * (w + u)) := mul_nonneg.real (y2 - y1) (v * (w + u)) (by linarith) (mul_nonneg.real v (w + u) hv (by linarith))
+  have hdz : 0 ≤ (z2 - z1) * (w * (u + v)) := mul_nonneg.real (z2 - z1) (w * (u + v)) (by linarith) (mul_nonneg.real w (u + v) hw (by linarith))
+  have hnum : 0 ≤ (u + v + w) * ((x2 - x1) * (u * (v + w)) + (y2 - y1) * (v * (w + u)) + (z2 - z1) * (w * (u + v))) :=
+    mul_nonneg.real (u + v + w) ((x2 - x1) * (u * (v + w)) + (y2 - y1) * (v * (w + u)) + (z2 - z1) * (w * (u + v))) hs0 (by linarith)
+  have hclear : ((u + v + w) * (x2 * u * (v + w) + y2 * v * (w + u) + z2 * w * (u + v)) / ((u + v) * (v + w) * (w + u)) -
+      (u + v + w) * (x1 * u * (v + w) + y1 * v * (w + u) + z1 * w * (u + v)) / ((u + v) * (v + w) * (w + u))) *
+      ((u + v) * (v + w) * (w + u)) =
+      (u + v + w) * ((x2 - x1) * (u * (v + w)) + (y2 - y1) * (v * (w + u)) + (z2 - z1) * (w * (u + v))) := by
+    have e1 : ((u + v + w) * (x2 * u * (v + w) + y2 * v * (w + u) + z2 * w * (u + v)) / ((u + v) * (v + w) * (w + u)) -
+        (u + v + w) * (x1 * u * (v + w) + y1 * v * (w + u) + z1 * w * (u + v)) / ((u + v) * (v + w) * (w + u))) *
+        ((u + v) * (v + w) * (w + u)) =
+        (u + v + w) * (x2 * u * (v + w) + y2 * v * (w + u) + z2 * w * (u + v)) / ((u + v) * (v + w) * (w + u)) * ((u + v) * (v + w) * (w + u)) -
+        (u + v + w) * (x1 * u * (v + w) + y1 * v * (w + u) + z1 * w * (u + v)) / ((u + v) * (v + w) * (w + u)) * ((u + v) * (v + w) * (w + u)) := by ring
+    rw [e1, hq2, hq1]
+    ring
+  by_contra hlt
+  have hneg : (u + v + w) * (x2 * u * (v + w) + y2 * v * (w + u) + z2 * w * (u + v)) / ((u + v) * (v + w) * (w + u)) -
+      (u + v + w) * (x1 * u * (v + w) + y1 * v * (w + u) + z1 * w * (u + v)) / ((u + v) * (v + w) * (w + u)) < 0 := by linarith
+  have hpneg : ((u + v + w) * (x2 * u * (v + w) + y2 * v * (w + u) + z2 * w * (u + v)) / ((u + v) * (v + w) * (w + u)) -
+      (u + v + w) * (x1 * u * (v + w) + y1 * v * (w + u) + z1 * w * (u + v)) / ((u + v) * (v + w) * (w + u))) *
+      ((u + v) * (v + w) * (w + u)) < 0 := by nlinarith
+  linarith
+
++ etg_lam_le_l1 (u v w dx dy dz : ℝ) (hr : etg_ravi u v w) (hdx : 0 ≤ dx) (hdy : 0 ≤ dy) (hdz : 0 ≤ dz) :
+    etg_lam u v w dx dy dz ≤ dx + dy + dz
+  unfold etg_ravi at hr
+  obtain ⟨hu, hv, hw, hpi⟩ := hr
+  unfold etg_lam
+  have hq : (u + v + w) * (dx * u * (v + w) + dy * v * (w + u) + dz * w * (u + v)) /
+      ((u + v) * (v + w) * (w + u)) * ((u + v) * (v + w) * (w + u)) =
+      (u + v + w) * (dx * u * (v + w) + dy * v * (w + u) + dz * w * (u + v)) := by auto
+  have hdiff : ((dx + dy + dz) - (u + v + w) * (dx * u * (v + w) + dy * v * (w + u) + dz * w * (u + v)) /
+      ((u + v) * (v + w) * (w + u))) * ((u + v) * (v + w) * (w + u)) =
+      dx * (v * w * (v + w)) + dy * (w * u * (w + u)) + dz * (u * v * (u + v)) := by
+    have e1 : ((dx + dy + dz) - (u + v + w) * (dx * u * (v + w) + dy * v * (w + u) + dz * w * (u + v)) /
+        ((u + v) * (v + w) * (w + u))) * ((u + v) * (v + w) * (w + u)) =
+        (dx + dy + dz) * ((u + v) * (v + w) * (w + u)) -
+        ((u + v + w) * (dx * u * (v + w) + dy * v * (w + u) + dz * w * (u + v)) /
+          ((u + v) * (v + w) * (w + u)) * ((u + v) * (v + w) * (w + u))) := by ring
+    rw [e1, hq]
+    ring
+  have h1 : 0 ≤ dx * (v * w * (v + w)) := mul_nonneg.real dx (v * w * (v + w)) hdx (mul_nonneg.real (v * w) (v + w) (mul_nonneg.real v w hv hw) (by linarith))
+  have h2 : 0 ≤ dy * (w * u * (w + u)) := mul_nonneg.real dy (w * u * (w + u)) hdy (mul_nonneg.real (w * u) (w + u) (mul_nonneg.real w u hw hu) (by linarith))
+  have h3 : 0 ≤ dz * (u * v * (u + v)) := mul_nonneg.real dz (u * v * (u + v)) hdz (mul_nonneg.real (u * v) (u + v) (mul_nonneg.real u v hu hv) (by linarith))
+  by_contra hlt
+  have hneg : (dx + dy + dz) - (u + v + w) * (dx * u * (v + w) + dy * v * (w + u) + dz * w * (u + v)) /
+      ((u + v) * (v + w) * (w + u)) < 0 := by linarith
+  have hpneg : ((dx + dy + dz) - (u + v + w) * (dx * u * (v + w) + dy * v * (w + u) + dz * w * (u + v)) /
+      ((u + v) * (v + w) * (w + u))) * ((u + v) * (v + w) * (w + u)) < 0 := by nlinarith
+  linarith
+
++ etg_omega_weak (u v w x y z : ℝ)
+    (hx : 0 < x) (hy : 0 < y) (hz : 0 < z) (hr : etg_ravi u v w) :
+    etg_lam u v w x y z ≤ etg_omega_sym x y z
+  unfold etg_omega_sym
+  by_cases hact : 0 ≤ (x + y) * z - x * y ∧ 0 ≤ (y + z) * x - y * z ∧ 0 ≤ (z + x) * y - z * x
+  · rw [if_pos hact]
+    exact etg_wd_plus u v w x y z hx hy hz hr
+  · rw [if_neg hact]
+    by_cases h1 : (x + y) * z ≤ x * y
+    · have hw := etg_wd_zero u v w x y z hx hy hz hr h1
+      have hm : x + y ≤ max (x + y) (max (y + z) (z + x)) := by
+        obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real (x + y) (max (y + z) (z + x)) <;> linarith
+      linarith
+    · by_cases h2 : (y + z) * x ≤ y * z
+      · have hw := etg_wd_zero v w u y z x hy hz hx (etg_ravi_rot u v w hr) h2
+        rw [← etg_lam_rot u v w x y z] at hw
+        have hm1 : y + z ≤ max (y + z) (z + x) := by
+          obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real (y + z) (z + x) <;> linarith
+        have hm2 : max (y + z) (z + x) ≤ max (x + y) (max (y + z) (z + x)) := by
+          obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real (x + y) (max (y + z) (z + x)) <;> linarith
+        linarith
+      · have h3 : (z + x) * y ≤ z * x := by
+          by_contra hgt
+          exact hact ⟨by linarith, by linarith, by linarith⟩
+        have hw := etg_wd_zero w u v z x y hz hx hy (etg_ravi_rot v w u (etg_ravi_rot u v w hr)) h3
+        rw [← etg_lam_rot v w u y z x, ← etg_lam_rot u v w x y z] at hw
+        have hm1 : z + x ≤ max (y + z) (z + x) := by
+          obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real (y + z) (z + x) <;> linarith
+        have hm2 : max (y + z) (z + x) ≤ max (x + y) (max (y + z) (z + x)) := by
+          obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real (x + y) (max (y + z) (z + x)) <;> linarith
+        linarith
+
++ etg_omega_attain (x y z : ℝ) (hx : 0 < x) (hy : 0 < y) (hz : 0 < z) :
+    ∃ u v w, etg_ravi u v w ∧ etg_lam u v w x y z = etg_omega_sym x y z
+  unfold etg_omega_sym
+  by_cases hact : 0 ≤ (x + y) * z - x * y ∧ 0 ≤ (y + z) * x - y * z ∧ 0 ≤ (z + x) * y - z * x
+  · rw [if_pos hact]
+    obtain ⟨h3, h1, h2⟩ := hact
+    refine ⟨x * y + x * z - y * z, x * y + y * z - z * x, y * z + z * x - x * y, ?_, ?_⟩
+    · unfold etg_ravi
+      have hu : 0 ≤ x * y + x * z - y * z := by linarith
+      have hv : 0 ≤ x * y + y * z - z * x := by linarith
+      have hw : 0 ≤ y * z + z * x - x * y := by linarith
+      have hpi_eq : ((x * y + x * z - y * z) + (x * y + y * z - z * x)) *
+          ((x * y + y * z - z * x) + (y * z + z * x - x * y)) *
+          ((y * z + z * x - x * y) + (x * y + x * z - y * z)) =
+          8 * (x * y * z) * (x * y * z) := by ring
+      have hxyz : 0 < x * y * z := by
+        have hxy : 0 < x * y := by nlinarith
+        nlinarith
+      have hpi : 0 < ((x * y + x * z - y * z) + (x * y + y * z - z * x)) *
+          ((x * y + y * z - z * x) + (y * z + z * x - x * y)) *
+          ((y * z + z * x - x * y) + (x * y + x * z - y * z)) := by nlinarith
+      exact ⟨hu, hv, hw, hpi⟩
+    · unfold etg_lam
+      have hnum : ((x * y + x * z - y * z) + (x * y + y * z - z * x) + (y * z + z * x - x * y)) *
+          (x * (x * y + x * z - y * z) * ((x * y + y * z - z * x) + (y * z + z * x - x * y)) +
+           y * (x * y + y * z - z * x) * ((y * z + z * x - x * y) + (x * y + x * z - y * z)) +
+           z * (y * z + z * x - x * y) * ((x * y + x * z - y * z) + (x * y + y * z - z * x))) =
+          2 * (x * y * z) * (x * y + y * z + z * x) ^ 2 := by ring
+      have hden : ((x * y + x * z - y * z) + (x * y + y * z - z * x)) *
+          ((x * y + y * z - z * x) + (y * z + z * x - x * y)) *
+          ((y * z + z * x - x * y) + (x * y + x * z - y * z)) =
+          8 * (x * y * z) * (x * y * z) := by ring
+      rw [hnum, hden]
+      have hxy : 0 < x * y := by nlinarith
+      have hxyz : 0 < x * y * z := by nlinarith
+      have h4xyz : 0 < 4 * x * y * z := by linarith
+      have h8 : 0 < 8 * (x * y * z) * (x * y * z) := by nlinarith
+      have hq1 : (2 * (x * y * z) * (x * y + y * z + z * x) ^ 2) / (8 * (x * y * z) * (x * y * z)) * (8 * (x * y * z) * (x * y * z)) =
+          2 * (x * y * z) * (x * y + y * z + z * x) ^ 2 := by auto
+      have hq2 : (x * y + y * z + z * x) ^ 2 / (4 * x * y * z) * (4 * x * y * z) =
+          (x * y + y * z + z * x) ^ 2 := by auto
+      have hdiff : ((2 * (x * y * z) * (x * y + y * z + z * x) ^ 2) / (8 * (x * y * z) * (x * y * z)) -
+          (x * y + y * z + z * x) ^ 2 / (4 * x * y * z)) * (8 * (x * y * z) * (x * y * z)) = 0 := by
+        have e1 : ((2 * (x * y * z) * (x * y + y * z + z * x) ^ 2) / (8 * (x * y * z) * (x * y * z)) -
+            (x * y + y * z + z * x) ^ 2 / (4 * x * y * z)) * (8 * (x * y * z) * (x * y * z)) =
+            (2 * (x * y * z) * (x * y + y * z + z * x) ^ 2) / (8 * (x * y * z) * (x * y * z)) * (8 * (x * y * z) * (x * y * z)) -
+            ((x * y + y * z + z * x) ^ 2 / (4 * x * y * z) * (4 * x * y * z)) * (2 * (x * y * z)) := by ring
+        rw [e1, hq1, hq2]
+        ring
+      nlinarith
+  · rw [if_neg hact]
+    by_cases h1 : (x + y) * z < x * y
+    · refine ⟨1, 1, 0, ?_, ?_⟩
+      · unfold etg_ravi; norm_num
+      · have hzx : z < x := by nlinarith
+        have hzy : z < y := by nlinarith
+        have hm1 : max (y + z) (z + x) ≤ x + y := by
+          obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real (y + z) (z + x) <;> linarith
+        have hm2 : max (x + y) (max (y + z) (z + x)) = x + y := by
+          obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real (x + y) (max (y + z) (z + x)) <;> linarith
+        rw [hm2]
+        unfold etg_lam
+        norm_num
+    · by_cases h2 : (y + z) * x < y * z
+      · refine ⟨0, 1, 1, ?_, ?_⟩
+        · unfold etg_ravi; norm_num
+        · have hxy : x < y := by nlinarith
+          have hxz : x < z := by nlinarith
+          have hm1 : max (y + z) (z + x) = y + z := by
+            obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real (y + z) (z + x) <;> linarith
+          have hm2 : max (x + y) (max (y + z) (z + x)) = y + z := by
+            rw [hm1]
+            obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real (x + y) (y + z) <;> linarith
+          rw [hm2]
+          unfold etg_lam
+          ring
+      · have h3 : (z + x) * y < z * x := by
+          by_contra hge
+          exact hact ⟨by linarith, by linarith, by linarith⟩
+        refine ⟨1, 0, 1, ?_, ?_⟩
+        · unfold etg_ravi; norm_num
+        · have hyx : y < x := by nlinarith
+          have hyz : y < z := by nlinarith
+          have hm1 : max (y + z) (z + x) = z + x := by
+            obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real (y + z) (z + x) <;> linarith
+          have hm2 : max (x + y) (max (y + z) (z + x)) = z + x := by
+            rw [hm1]
+            obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real (x + y) (z + x) <;> linarith
+          rw [hm2]
+          unfold etg_lam
+          ring
+
+-- FULL UNSORTED 3D SUBADDITIVITY, JOINT CONVEXITY, MONOTONICITY, & 1-LIPSCHITZ (CALCULUS-FREE!)
++ etg_omega_subadd (x1 y1 z1 x2 y2 z2 : ℝ)
+    (hx1 : 0 < x1) (hy1 : 0 < y1) (hz1 : 0 < z1)
+    (hx2 : 0 < x2) (hy2 : 0 < y2) (hz2 : 0 < z2) :
+    etg_omega_sym (x1 + x2) (y1 + y2) (z1 + z2) ≤ etg_omega_sym x1 y1 z1 + etg_omega_sym x2 y2 z2
+  obtain ⟨u, v, w, hr, hatt⟩ := etg_omega_attain (x1 + x2) (y1 + y2) (z1 + z2) (by linarith) (by linarith) (by linarith)
+  have h1 := etg_omega_weak u v w x1 y1 z1 hx1 hy1 hz1 hr
+  have h2 := etg_omega_weak u v w x2 y2 z2 hx2 hy2 hz2 hr
+  have hadd := etg_lam_add u v w x1 y1 z1 x2 y2 z2 hr
+  linarith
+
++ etg_omega_convex (x1 y1 z1 x2 y2 z2 t : ℝ)
+    (hx1 : 0 < x1) (hy1 : 0 < y1) (hz1 : 0 < z1)
+    (hx2 : 0 < x2) (hy2 : 0 < y2) (hz2 : 0 < z2)
+    (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
+    etg_omega_sym (t * x1 + (1 - t) * x2) (t * y1 + (1 - t) * y2) (t * z1 + (1 - t) * z2) ≤
+      t * etg_omega_sym x1 y1 z1 + (1 - t) * etg_omega_sym x2 y2 z2
+  have hpx := etg_convex_comb_pos x1 x2 t hx1 hx2 ht0 ht1
+  have hpy := etg_convex_comb_pos y1 y2 t hy1 hy2 ht0 ht1
+  have hpz := etg_convex_comb_pos z1 z2 t hz1 hz2 ht0 ht1
+  obtain ⟨u, v, w, hr, hatt⟩ := etg_omega_attain (t * x1 + (1 - t) * x2) (t * y1 + (1 - t) * y2) (t * z1 + (1 - t) * z2) hpx hpy hpz
+  have h1 := etg_omega_weak u v w x1 y1 z1 hx1 hy1 hz1 hr
+  have h2 := etg_omega_weak u v w x2 y2 z2 hx2 hy2 hz2 hr
+  have hadd := etg_lam_add u v w (t * x1) (t * y1) (t * z1) ((1 - t) * x2) ((1 - t) * y2) ((1 - t) * z2) hr
+  have hs1 := etg_lam_scale u v w x1 y1 z1 t hr
+  have hs2 := etg_lam_scale u v w x2 y2 z2 (1 - t) hr
+  have hm1 : t * etg_lam u v w x1 y1 z1 ≤ t * etg_omega_sym x1 y1 z1 := by nlinarith
+  have hm2 : (1 - t) * etg_lam u v w x2 y2 z2 ≤ (1 - t) * etg_omega_sym x2 y2 z2 := by nlinarith
+  linarith
+
++ etg_omega_mono (x1 y1 z1 x2 y2 z2 : ℝ)
+    (hx1 : 0 < x1) (hy1 : 0 < y1) (hz1 : 0 < z1)
+    (hx : x1 ≤ x2) (hy : y1 ≤ y2) (hz : z1 ≤ z2) :
+    etg_omega_sym x1 y1 z1 ≤ etg_omega_sym x2 y2 z2
+  obtain ⟨u, v, w, hr, hatt⟩ := etg_omega_attain x1 y1 z1 hx1 hy1 hz1
+  have hm := etg_lam_mono u v w x1 y1 z1 x2 y2 z2 hr hx hy hz
+  have hw := etg_omega_weak u v w x2 y2 z2 (by linarith) (by linarith) (by linarith) hr
+  linarith
+
++ etg_omega_lipschitz (x y z dx dy dz : ℝ)
+    (hx : 0 < x) (hy : 0 < y) (hz : 0 < z) (hdx : 0 ≤ dx) (hdy : 0 ≤ dy) (hdz : 0 ≤ dz) :
+    etg_omega_sym (x + dx) (y + dy) (z + dz) ≤ etg_omega_sym x y z + dx + dy + dz
+  obtain ⟨u, v, w, hr, hatt⟩ := etg_omega_attain (x + dx) (y + dy) (z + dz) (by linarith) (by linarith) (by linarith)
+  have hadd := etg_lam_add u v w x y z dx dy dz hr
+  have hw := etg_omega_weak u v w x y z hx hy hz hr
+  have hl1 := etg_lam_le_l1 u v w dx dy dz hr hdx hdy hdz
+  linarith
+
+-- [SATORI-FIX-3]: Full two-sided 1-Lipschitz inequality in ell^1 over all (x1,y1,z1), (x2,y2,z2) > 0
++ etg_omega_lipschitz_two_sided (x1 y1 z1 x2 y2 z2 : ℝ)
+    (hx1 : 0 < x1) (hy1 : 0 < y1) (hz1 : 0 < z1)
+    (hx2 : 0 < x2) (hy2 : 0 < y2) (hz2 : 0 < z2) :
+    |etg_omega_sym x1 y1 z1 - etg_omega_sym x2 y2 z2| ≤
+      |x1 - x2| + |y1 - y2| + |z1 - z2|
+  have hax : 0 ≤ |x1 - x2| := abs_nonneg.real (x1 - x2)
+  have hay : 0 ≤ |y1 - y2| := abs_nonneg.real (y1 - y2)
+  have haz : 0 ≤ |z1 - z2| := abs_nonneg.real (z1 - z2)
+  have h1x : x1 ≤ x2 + |x1 - x2| := by linarith [le_abs_self.real (x1 - x2)]
+  have h1y : y1 ≤ y2 + |y1 - y2| := by linarith [le_abs_self.real (y1 - y2)]
+  have h1z : z1 ≤ z2 + |z1 - z2| := by linarith [le_abs_self.real (z1 - z2)]
+  have h2x : x2 ≤ x1 + |x1 - x2| := by linarith [neg_le_abs.real (x1 - x2)]
+  have h2y : y2 ≤ y1 + |y1 - y2| := by linarith [neg_le_abs.real (y1 - y2)]
+  have h2z : z2 ≤ z1 + |z1 - z2| := by linarith [neg_le_abs.real (z1 - z2)]
+  have hm1 := etg_omega_mono x1 y1 z1 (x2 + |x1 - x2|) (y2 + |y1 - y2|) (z2 + |z1 - z2|) hx1 hy1 hz1 h1x h1y h1z
+  have hl1 := etg_omega_lipschitz x2 y2 z2 |x1 - x2| |y1 - y2| |z1 - z2| hx2 hy2 hz2 hax hay haz
+  have hm2 := etg_omega_mono x2 y2 z2 (x1 + |x1 - x2|) (y1 + |y1 - y2|) (z1 + |z1 - z2|) hx2 hy2 hz2 h2x h2y h2z
+  have hl2 := etg_omega_lipschitz x1 y1 z1 |x1 - x2| |y1 - y2| |z1 - z2| hx1 hy1 hz1 hax hay haz
+  exact (abs_le.real (etg_omega_sym x1 y1 z1 - etg_omega_sym x2 y2 z2) (|x1 - x2| + |y1 - y2| + |z1 - z2|)).mpr ⟨by linarith, by linarith⟩
+
++ etg_omega_sym_sorted (x y z : ℝ) (hz : 0 < z) (hzy : z ≤ y) (hyx : y ≤ x) :
+    etg_omega_sym x y z = etg_omega3 x y z
+  unfold etg_omega_sym
+  unfold etg_omega3
+  have hy : 0 < y := by linarith
+  have hx : 0 < x := by linarith
+  have hd1 : 0 ≤ (y + z) * x - y * z := by nlinarith
+  have hd2 : 0 ≤ (z + x) * y - z * x := by nlinarith
+  by_cases h3 : 0 ≤ (x + y) * z - x * y
+  · rw [if_pos ⟨h3, hd1, hd2⟩]
+    have hm : max (0 : ℝ) ((x + y) * z - x * y) = (x + y) * z - x * y := by
+      obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real 0 ((x + y) * z - x * y) <;> linarith
+    rw [hm]
+    have h4xyz : 0 < 4 * x * y * z := by
+      have hxy : 0 < x * y := by nlinarith
+      nlinarith
+    have hq1 : (x * y + y * z + z * x) ^ 2 / (4 * x * y * z) * (4 * x * y * z) = (x * y + y * z + z * x) ^ 2 := by auto
+    have hq2 : ((x + y) * z - x * y) ^ 2 / (4 * x * y * z) * (4 * x * y * z) = ((x + y) * z - x * y) ^ 2 := by auto
+    have hdiff : ((x * y + y * z + z * x) ^ 2 / (4 * x * y * z) - (x + y + ((x + y) * z - x * y) ^ 2 / (4 * x * y * z))) * (4 * x * y * z) = 0 := by
+      have e1 : ((x * y + y * z + z * x) ^ 2 / (4 * x * y * z) - (x + y + ((x + y) * z - x * y) ^ 2 / (4 * x * y * z))) * (4 * x * y * z) =
+          (x * y + y * z + z * x) ^ 2 / (4 * x * y * z) * (4 * x * y * z) -
+          (x + y) * (4 * x * y * z) -
+          ((x + y) * z - x * y) ^ 2 / (4 * x * y * z) * (4 * x * y * z) := by ring
+      rw [e1, hq1, hq2]
+      ring
+    nlinarith
+  · have hneg : ¬(0 ≤ (x + y) * z - x * y ∧ 0 ≤ (y + z) * x - y * z ∧ 0 ≤ (z + x) * y - z * x) := by
+      intro h; exact h3 h.1
+    rw [if_neg hneg]
+    have hm : max (0 : ℝ) ((x + y) * z - x * y) = 0 := by
+      obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real 0 ((x + y) * z - x * y) <;> linarith
+    rw [hm]
+    have zz : (0 : ℝ) ^ 2 / (4 * x * y * z) = 0 := by auto
+    rw [zz]
+    have hm1 : max (y + z) (z + x) ≤ x + y := by
+      obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real (y + z) (z + x) <;> linarith
+    have hm2 : max (x + y) (max (y + z) (z + x)) = x + y := by
+      obtain ⟨e, h⟩ | ⟨e, h⟩ := max_cases.real (x + y) (max (y + z) (z + x)) <;> linarith
+    linarith
+
+-- Elementary arithmetic adapters for rectangular (M10)/(M12) bounds (Fable 2B-1;
+-- structural tensor-rank & polar-rank proofs remain Tier 3).
++ etg_rect_m10_bound (a b c r q : ℕ) (h : r + b * max a c ≤ 2 * q) : r ≤ 2 * q - b * max a c
+  omega
+
++ etg_rect_m12_bound (a b c q : ℕ) (h : 2 * b ≤ 2 * (q + 1 - a * c)) (hq : a * c ≤ q + 1) :
+    a * c + b ≤ q + 1
+  omega
++ etg_gate_improved_bound (n r q : ℕ) (hr : n ^ 9 ≤ r ^ 4) (hq : r + n ^ 2 ≤ 2 * q) :
+    n ^ 2 ≤ 2 * q ∧ n ^ 9 ≤ (2 * q - n ^ 2) ^ 4
+  have h1 : n ^ 2 ≤ 2 * q := by omega
+  have h2 : r ≤ 2 * q - n ^ 2 := by omega
+  have h3 : r ^ 4 ≤ (2 * q - n ^ 2) ^ 4
+    have p1a := mul_le_mul_right.nat r r (2 * q - n ^ 2) h2
+    have p1b := mul_le_mul_left.nat (2 * q - n ^ 2) r (2 * q - n ^ 2) h2
+    have p1 : r * r ≤ (2 * q - n ^ 2) * (2 * q - n ^ 2) := by omega
+    have p2a := mul_le_mul_right.nat (r * r) (r * r) ((2 * q - n ^ 2) * (2 * q - n ^ 2)) p1
+    have p2b := mul_le_mul_left.nat ((2 * q - n ^ 2) * (2 * q - n ^ 2)) (r * r) ((2 * q - n ^ 2) * (2 * q - n ^ 2)) p1
+    have e1 : r ^ 4 = (r * r) * (r * r) := by ring
+    have e2 : (2 * q - n ^ 2) ^ 4 = ((2 * q - n ^ 2) * (2 * q - n ^ 2)) * ((2 * q - n ^ 2) * (2 * q - n ^ 2)) := by ring
+    omega
+  exact ⟨h1, by omega⟩
+
++ etg_n14_dominates : (2 * 14 - 1) ^ 4 < 14 ^ 5 := by decide
++ etg_n16_dominates_lm : (2 * 16 * 16 - 5) ^ 4 < 16 ^ 9 := by decide
++ etg_gate_m11_n2_n16 :
+    2 ^ 9 ≤ (2 * 5 - 2 ^ 2) ^ 4 ∧ (2 * 4 - 2 ^ 2) ^ 4 < 2 ^ 9 ∧
+    16 ^ 9 ≤ (2 * 384 - 16 ^ 2) ^ 4 ∧ (2 * 383 - 16 ^ 2) ^ 4 < 16 ^ 9 := by decide
+
+-- ============================================================================
+-- §6. Fourier & Tapes Exact Identities
+-- ============================================================================
+
++ etg_semiperimeter (l dd : ℝ) : (l + dd / 2 + dd / 2) / 2 = (l + dd) / 2
+  ring
+
++ etg_rectangle_excess (l dd : ℝ) (hd : dd ^ 2 = 1 + l ^ 2) : (dd - 1) * (1 + dd) = l ^ 2
+  linear_combination hd
+
++ etg_fourier_one_bit_sq (m l dd : ℝ) (hm : 0 < m) (hdd : 0 < dd)
+    (hl : (m * l) ^ 2 = 2 * m + 1) (hd : dd ^ 2 = 1 + l ^ 2) :
+    (m * dd) ^ 2 = (m + 1) ^ 2
+  have h1 : (m * dd) ^ 2 = m ^ 2 * dd ^ 2 := by ring
+  have h2 : m ^ 2 * (1 + l ^ 2) = m ^ 2 + (m * l) ^ 2 := by ring
+  rw [h1, hd, h2, hl]
+  ring
+
+-- [SATORI-FIX-3]: Squared-length variant (eliminates need for rational sqrt(2*m+1)/m, e.g. m=10, l2=21/100)
++ etg_fourier_one_bit_sq_l2 (m l2 dd : ℝ)
+    (hl : m ^ 2 * l2 = 2 * m + 1) (hd : dd ^ 2 = 1 + l2) :
+    (m * dd) ^ 2 = (m + 1) ^ 2
+  have h1 : (m * dd) ^ 2 = m ^ 2 * dd ^ 2 := by ring
+  have h2 : m ^ 2 * (1 + l2) = m ^ 2 + m ^ 2 * l2 := by ring
+  rw [h1, hd, h2, hl]
+  ring
+
++ etg_tapes_sparsification_opt (eta alpha : ℝ) (h : (5 - 4 * eta) * alpha = eta) :
+    1 - alpha = (1 + 4 * alpha) * (1 - eta)
+  linear_combination -h
+
+-- Fable 2B-2 Proposition S3 (eta <= 4/5) + Neon Rung 3 2-regime optimality repair (eta > 4/5):
+--   alpha_opt(eta) = max(eta / (4 - 3*eta), (2*eta - 1) / (2 - eta)), crossover at eta = 4/5 (both = 1/2)!
++ etg_tapes_sparsification_s3 (eta alpha : ℝ) (h : (4 - 3 * eta) * alpha = eta) :
+    1 - alpha = (1 + 3 * alpha) * (1 - eta)
+  linear_combination -h
+
++ etg_tapes_s3_beats_a1 (eta a1 a2 : ℝ) (he0 : 0 < eta) (he1 : eta < 1)
+    (h1 : (5 - 4 * eta) * a1 = eta) (h2 : (4 - 3 * eta) * a2 = eta) : a1 < a2
+  have h1p : 0 < 5 - 4 * eta := by linarith
+  have h2p : 0 < 4 - 3 * eta := by linarith
+  have ha1p : 0 < a1 := by nlinarith
+  have hcmp : (4 - 3 * eta) * a1 < (5 - 4 * eta) * a1 := by nlinarith
+  nlinarith
+
++ etg_tapes_s3_high_eta_eq (eta a3 : ℝ) (h : (2 - eta) * a3 = 2 * eta - 1) :
+    1 - a3 = (2 + a3) * (1 - eta)
+  linear_combination -h
+
++ etg_tapes_s3_high_eta_beats (eta a2 a3 : ℝ) (he0 : 4 / 5 < eta) (he1 : eta < 1)
+    (h2 : (4 - 3 * eta) * a2 = eta) (h3 : (2 - eta) * a3 = 2 * eta - 1) : a2 < a3
+  have hd2 : 0 < 4 - 3 * eta := by linarith
+  have hd3 : 0 < 2 - eta := by linarith
+  have hnum : eta * (2 - eta) < (2 * eta - 1) * (4 - 3 * eta) := by nlinarith
+  have hl : (4 - 3 * eta) * (2 - eta) * a2 = eta * (2 - eta) := by linear_combination (2 - eta) * h2
+  have hr : (4 - 3 * eta) * (2 - eta) * a3 = (2 * eta - 1) * (4 - 3 * eta) := by linear_combination (4 - 3 * eta) * h3
+  have hprod_pos : 0 < (4 - 3 * eta) * (2 - eta) := by nlinarith
+  nlinarith
+
++ etg_tapes_s3_crossover :
+    (4 - 3 * (4 / 5 : ℝ)) * (1 / 2) = 4 / 5 ∧
+    (2 - (4 / 5 : ℝ)) * (1 / 2) = 2 * (4 / 5) - 1 := by norm_num
+
++ etg_tapes_cat0_margin : (1 : ℝ) < 2 * (1 - 29 / 100) ^ 2 := by norm_num
+
+-- ============================================================================
+-- §7. Sunflowers: Product Closure, F12 & base>=3, NEW F30, M_word(3,3) Core, Planar O(r^3)
+-- ============================================================================
+
+-> etg_col_adm (r : ℕ) (x : ℕ → ℕ) : Prop :=
+  (∀ s < r, x s = x 0) ∨ (∀ s < r, ∀ t < r, x s = x t → s = t)
+
+-> etg_word_free (r k n : ℕ) (fam : ℕ → ℕ → ℕ) : Prop :=
+  ∀ g : ℕ → ℕ, (∀ s < r, g s < n) → (∀ i < k, etg_col_adm r (fun s => fam (g s) i)) → ∀ s < r, g s = g 0
+
+-> etg_distinct_words (k n : ℕ) (fam : ℕ → ℕ → ℕ) : Prop :=
+  ∀ a < n, ∀ b < n, a ≠ b → ∃ i < k, fam a i ≠ fam b i
+
+-- Fable 2B-1: Distinctness is redundant whenever r >= 2!
++ etg_word_free_distinct (r k n : ℕ) (fam : ℕ → ℕ → ℕ)
+    (hr : 2 ≤ r) (hw : etg_word_free r k n fam) : etg_distinct_words k n fam
+  unfold etg_distinct_words
+  intro a ha b hb hne
+  by_contra hsame
+  have heq : ∀ i < k, fam a i = fam b i
+    intro i hi
+    by_contra hdiff
+    exact hsame ⟨i, hi, hdiff⟩
+  unfold etg_word_free at hw
+  have hlt_ab : ∀ s < r, (if s = 0 then a else b) < n
+    intro s _
+    by_cases h0 : s = 0
+    · rw [if_pos h0]; exact ha
+    · rw [if_neg h0]; exact hb
+  have hadm_ab : ∀ i < k, etg_col_adm r (fun s => fam (if s = 0 then a else b) i)
+    intro i hi
+    unfold etg_col_adm
+    left
+    intro s _
+    by_cases h0 : s = 0
+    · rw [if_pos h0]
+    · rw [if_neg h0]
+      exact (heq i hi).symm
+  have hconst := hw (fun s => if s = 0 then a else b) hlt_ab hadm_ab 1 (by omega)
+  exact hne hconst.symm
+
++ etg_binary_free (k n : ℕ) (fam : ℕ → ℕ → ℕ) (hb : ∀ a i, fam a i ≤ 1)
+    (hd : etg_distinct_words k n fam) : etg_word_free 3 k n fam
+  unfold etg_word_free
+  unfold etg_distinct_words at hd
+  intro g hg hadm s hs
+  by_contra hne
+  have g0 : g 0 < n := hg 0 (by omega)
+  obtain ⟨i, hi, hdiff⟩ := hd (g s) (hg s hs) (g 0) g0 hne
+  have ha := hadm i hi
+  unfold etg_col_adm at ha
+  obtain hc | hinj := ha
+  · exact hdiff (hc s hs)
+  · have b0 := hb (g 0) i
+    have b1 := hb (g 1) i
+    have b2 := hb (g 2) i
+    by_cases e01 : fam (g 0) i = fam (g 1) i
+    · have z := hinj 0 (by omega) 1 (by omega) e01
+      omega
+    · by_cases e02 : fam (g 0) i = fam (g 2) i
+      · have z := hinj 0 (by omega) 2 (by omega) e02
+        omega
+      · have e12 : fam (g 1) i = fam (g 2) i := by omega
+        have z := hinj 1 (by omega) 2 (by omega) e12
+        omega
+
+-- Product closure for ALL r, k1, k2, n1, n2 (0 < n2)!
+-> etg_concat_family (k1 n2 : ℕ) (F1 F2 : ℕ → ℕ → ℕ) (a i : ℕ) : ℕ :=
+  if i < k1 then F1 (a / n2) i else F2 (a % n2) (i - k1)
+
++ etg_div_lt_of_lt_mul (a n1 n2 : ℕ) (hn2 : 0 < n2) (h : a < n1 * n2) : a / n2 < n1
+  by_contra hge
+  have hle : n1 ≤ a / n2 := by omega
+  have hm := mul_le_mul_right.nat n2 n1 (a / n2) hle
+  have hd : n2 * (a / n2) + a % n2 = a := div_add_mod.nat a n2
+  have hcomm : (a / n2) * n2 = n2 * (a / n2) := mul_comm.nat (a / n2) n2
+  omega
+
++ etg_eq_of_div_mod_eq (a b n2 : ℕ) (hd : a / n2 = b / n2) (hm : a % n2 = b % n2) : a = b
+  have ha : n2 * (a / n2) + a % n2 = a := div_add_mod.nat a n2
+  have hb : n2 * (b / n2) + b % n2 = b := div_add_mod.nat b n2
+  rw [hd, hm] at ha
+  omega
+
++ etg_word_free_prod (r k1 k2 n1 n2 : ℕ) (F1 F2 : ℕ → ℕ → ℕ)
+    (hn2 : 0 < n2)
+    (h1 : etg_word_free r k1 n1 F1) (h2 : etg_word_free r k2 n2 F2) :
+    etg_word_free r (k1 + k2) (n1 * n2) (etg_concat_family k1 n2 F1 F2)
+  unfold etg_word_free at h1 h2 ⊢
+  intro g hg hadm s hs
+  have hq : ∀ u < r, g u / n2 = g 0 / n2
+    apply h1 (fun u => g u / n2)
+    · intro u hu
+      exact etg_div_lt_of_lt_mul (g u) n1 n2 hn2 (hg u hu)
+    · intro i hi
+      have hci := hadm i (by omega)
+      unfold etg_col_adm at hci ⊢
+      obtain hc | hinj := hci
+      · left
+        intro u hu
+        have he := hc u hu
+        unfold etg_concat_family at he
+        rw [if_pos hi, if_pos hi] at he
+        exact he
+      · right
+        intro u hu v hv heq
+        apply hinj u hu v hv
+        unfold etg_concat_family
+        rw [if_pos hi, if_pos hi]
+        exact heq
+  have hr : ∀ u < r, g u % n2 = g 0 % n2
+    apply h2 (fun u => g u % n2)
+    · intro u hu
+      exact mod_lt.nat (g u) n2 hn2
+    · intro j hj
+      have hcj := hadm (k1 + j) (by omega)
+      have hnlt : ¬(k1 + j < k1) := by omega
+      have hsub : k1 + j - k1 = j := by omega
+      unfold etg_col_adm at hcj ⊢
+      obtain hc | hinj := hcj
+      · left
+        intro u hu
+        have he := hc u hu
+        unfold etg_concat_family at he
+        rw [if_neg hnlt, if_neg hnlt, hsub] at he
+        exact he
+      · right
+        intro u hu v hv heq
+        apply hinj u hu v hv
+        unfold etg_concat_family
+        rw [if_neg hnlt, if_neg hnlt, hsub]
+        exact heq
+  exact etg_eq_of_div_mod_eq (g s) (g 0) n2 (hq s hs) (hr s hs)
+
++ etg_distinct_words_prod (k1 k2 n1 n2 : ℕ) (F1 F2 : ℕ → ℕ → ℕ)
+    (hn2 : 0 < n2)
+    (hd1 : etg_distinct_words k1 n1 F1) (hd2 : etg_distinct_words k2 n2 F2) :
+    etg_distinct_words (k1 + k2) (n1 * n2) (etg_concat_family k1 n2 F1 F2)
+  unfold etg_distinct_words at hd1 hd2 ⊢
+  intro a ha b hb hne
+  by_cases hdiv : a / n2 = b / n2
+  · have hmod : a % n2 ≠ b % n2
+      intro hm
+      exact hne (etg_eq_of_div_mod_eq a b n2 hdiv hm)
+    obtain ⟨j, hj, hdiff⟩ := hd2 (a % n2) (mod_lt.nat a n2 hn2) (b % n2) (mod_lt.nat b n2 hn2) hmod
+    have hnlt : ¬(k1 + j < k1) := by omega
+    have hsub : k1 + j - k1 = j := by omega
+    refine ⟨k1 + j, by omega, ?_⟩
+    unfold etg_concat_family
+    rw [if_neg hnlt, if_neg hnlt, hsub]
+    exact hdiff
+  · obtain ⟨i, hi, hdiff⟩ := hd1 (a / n2) (etg_div_lt_of_lt_mul a n1 n2 hn2 ha) (b / n2) (etg_div_lt_of_lt_mul b n1 n2 hn2 hb) hdiv
+    refine ⟨i, by omega, ?_⟩
+    unfold etg_concat_family
+    rw [if_pos hi, if_pos hi]
+    exact hdiff
+
+-- Exact 12-word length-3 witness bridged to FULL etg_word_free 3 3 12!
+-> etg_f12_code (a : ℕ) : ℕ :=
+  if a = 0 then 0 else if a = 1 then 5 else if a = 2 then 6 else if a = 3 then 8
+  else if a = 4 then 20 else if a = 5 then 31 else if a = 6 then 36 else if a = 7 then 47
+  else if a = 8 then 51 else if a = 9 then 59 else if a = 10 then 61 else 62
+
+-> etg_f12 (a i : ℕ) : ℕ := etg_digit 4 (etg_f12_code a) i
+-> etg_adm3 (x y z : ℕ) : Prop := (x = y ∧ y = z) ∨ (x ≠ y ∧ y ≠ z ∧ x ≠ z)
+
++ etg_words12_distinct : etg_distinct_words 3 12 etg_f12
+  unfold etg_distinct_words
+  decide
+
++ etg_words12_triples : ∀ a < 12, ∀ b < 12, ∀ c < 12,
+    a ≠ b → b ≠ c → a ≠ c → ¬(∀ i < 3, etg_adm3 (etg_f12 a i) (etg_f12 b i) (etg_f12 c i)) := by decide
+
++ etg_words12_free : etg_word_free 3 3 12 etg_f12
+  unfold etg_word_free
+  intro g hg hadm
+  have hcol3 : ∀ i < 3, etg_adm3 (etg_f12 (g 0) i) (etg_f12 (g 1) i) (etg_f12 (g 2) i)
+    intro i hi
+    have ha := hadm i hi
+    unfold etg_col_adm at ha
+    unfold etg_adm3
+    obtain hc | hinj := ha
+    · left
+      exact ⟨(hc 1 (by omega)).symm, by rw [hc 1 (by omega), hc 2 (by omega)]⟩
+    · right
+      refine ⟨?_, ?_, ?_⟩
+      · intro e; have := hinj 0 (by omega) 1 (by omega) e; omega
+      · intro e; have := hinj 1 (by omega) 2 (by omega) e; omega
+      · intro e; have := hinj 0 (by omega) 2 (by omega) e; omega
+  have hrepeat : g 0 = g 1 ∨ g 1 = g 2 ∨ g 0 = g 2
+    by_cases h01 : g 0 = g 1
+    · left; exact h01
+    · by_cases h12 : g 1 = g 2
+      · right; left; exact h12
+      · by_cases h02 : g 0 = g 2
+        · right; right; exact h02
+        · exfalso
+          exact etg_words12_triples (g 0) (hg 0 (by omega)) (g 1) (hg 1 (by omega)) (g 2) (hg 2 (by omega)) h01 h12 h02 hcol3
+  have hall_const : ∀ i < 3, ∀ s < 3, etg_f12 (g s) i = etg_f12 (g 0) i
+    intro i hi
+    have ha := hadm i hi
+    unfold etg_col_adm at ha
+    obtain hc | hinj := ha
+    · exact hc
+    · obtain e01 | e12 | e02 := hrepeat
+      · have h01 : etg_f12 (g 0) i = etg_f12 (g 1) i := by rw [e01]
+        have := hinj 0 (by omega) 1 (by omega) h01; omega
+      · have h12 : etg_f12 (g 1) i = etg_f12 (g 2) i := by rw [e12]
+        have := hinj 1 (by omega) 2 (by omega) h12; omega
+      · have h02 : etg_f12 (g 0) i = etg_f12 (g 2) i := by rw [e02]
+        have := hinj 0 (by omega) 2 (by omega) h02; omega
+  intro s hs
+  by_contra hne
+  obtain ⟨i, hi, hdiff⟩ := etg_words12_distinct (g s) (hg s hs) (g 0) (hg 0 (by omega)) hne
+  exact hdiff (hall_const i hi s hs)
+
+-- Improved sunflower base lower bound: 3 <= dd (consistent signature: drops redundant distinctness!)
++ etg_sunflower_base_ge_three (dd : ℕ)
+    (hb : ∀ k n fam, etg_word_free 3 k n fam → n ≤ dd ^ k) : 3 ≤ dd
+  have hle := hb 3 12 etg_f12 etg_words12_free
+  by_contra hlt
+  have hcases : dd = 0 ∨ dd = 1 ∨ dd = 2 := by omega
+  obtain h0 | h1 | h2 := hcases
+  · rw [h0] at hle; norm_num at hle
+  · rw [h1] at hle; norm_num at hle
+  · rw [h2] at hle; norm_num at hle
+
+-- [SATORI-FIX-4]: Staged 25-word 3-sunflower-free length-4 witness bridged to FULL etg_word_free 3 4 25!
+-> etg_f25_c0 (a : ℕ) : ℕ :=
+  if a < 10 then 0 else if a < 12 then 1 else if a = 12 then 2 else if a = 13 then 3
+  else if a = 14 then 4 else if a = 15 then 5 else if a < 24 then 6 else 7
+
+-> etg_f25_c1 (a : ℕ) : ℕ :=
+  if a < 4 then 0 else if a < 8 then 1 else if a = 8 then 2 else if a = 9 then 3
+  else if a = 10 then 0 else if a < 13 then 4 else if a = 13 then 3 else if a < 16 then 1
+  else if a < 19 then 0 else if a < 22 then 1 else if a = 22 then 2 else 3
+
+-> etg_f25_c2 (a : ℕ) : ℕ :=
+  if a < 2 then 0 else if a = 2 then 1 else if a = 3 then 2 else if a = 4 then 3
+  else if a < 7 then 4 else if a = 7 then 5 else if a < 10 then 0 else if a < 14 then 1
+  else if a < 17 then 0 else if a < 19 then 1 else if a = 19 then 0 else if a = 20 then 4
+  else if a = 21 then 5 else 1
+
+-> etg_f25_c3 (a : ℕ) : ℕ :=
+  if a = 0 then 0 else if a = 1 then 1 else if a < 4 then 2 else if a = 4 then 3
+  else if a = 5 then 0 else if a = 6 then 4 else if a = 7 then 3 else if a < 11 then 2
+  else if a < 17 then 5 else if a = 17 then 3 else if a = 18 then 6 else if a = 19 then 2
+  else if a < 22 then 5 else if a < 24 then 2 else 5
+
+-> etg_f25 (a i : ℕ) : ℕ :=
+  if i = 0 then etg_f25_c0 a
+  else if i = 1 then etg_f25_c1 a
+  else if i = 2 then etg_f25_c2 a
+  else etg_f25_c3 a
+
++ etg_adm3_perm_swap12 (x y z : ℕ) (h : etg_adm3 x y z) : etg_adm3 y x z
+  unfold etg_adm3 at h ⊢
+  obtain ⟨h1, h2⟩ | ⟨h1, h2, h3⟩ := h
+  · left; exact ⟨h1.symm, by omega⟩
+  · right; exact ⟨by omega, by omega, by omega⟩
+
++ etg_adm3_perm_swap23 (x y z : ℕ) (h : etg_adm3 x y z) : etg_adm3 x z y
+  unfold etg_adm3 at h ⊢
+  obtain ⟨h1, h2⟩ | ⟨h1, h2, h3⟩ := h
+  · left; exact ⟨by omega, h2.symm⟩
+  · right; exact ⟨by omega, by omega, by omega⟩
+
++ etg_words25_distinct : etg_distinct_words 4 25 etg_f25
+  unfold etg_distinct_words
+  decide
+
++ etg_words25_triples_sorted : ∀ a < 25, ∀ b < 25, ∀ c < 25,
+    a < b → b < c → ¬(∀ i < 4, etg_adm3 (etg_f25 a i) (etg_f25 b i) (etg_f25 c i)) := by decide
+
++ etg_words25_triples (a b c : ℕ) (ha : a < 25) (hb : b < 25) (hc : c < 25)
+    (hab : a ≠ b) (hbc : b ≠ c) (hac : a ≠ c) :
+    ¬(∀ i < 4, etg_adm3 (etg_f25 a i) (etg_f25 b i) (etg_f25 c i))
+  intro h
+  by_cases h1 : a < b
+  · by_cases h2 : b < c
+    · exact etg_words25_triples_sorted a ha b hb c hc h1 h2 h
+    · by_cases h3 : a < c
+      · exact etg_words25_triples_sorted a ha c hc b hb h3 (by omega)
+          (fun i hi => etg_adm3_perm_swap23 _ _ _ (h i hi))
+      · exact etg_words25_triples_sorted c hc a ha b hb (by omega) h1
+          (fun i hi => etg_adm3_perm_swap12 _ _ _ (etg_adm3_perm_swap23 _ _ _ (h i hi)))
+  · by_cases h2 : a < c
+    · exact etg_words25_triples_sorted b hb a ha c hc (by omega) h2
+        (fun i hi => etg_adm3_perm_swap12 _ _ _ (h i hi))
+    · by_cases h3 : b < c
+      · exact etg_words25_triples_sorted b hb c hc a ha h3 (by omega)
+          (fun i hi => etg_adm3_perm_swap23 _ _ _ (etg_adm3_perm_swap12 _ _ _ (h i hi)))
+      · exact etg_words25_triples_sorted c hc b hb a ha (by omega) (by omega)
+          (fun i hi => etg_adm3_perm_swap12 _ _ _ (etg_adm3_perm_swap23 _ _ _ (etg_adm3_perm_swap12 _ _ _ (h i hi))))
+
++ etg_words25_free : etg_word_free 3 4 25 etg_f25
+  unfold etg_word_free
+  intro g hg hadm
+  have hcol3 : ∀ i < 4, etg_adm3 (etg_f25 (g 0) i) (etg_f25 (g 1) i) (etg_f25 (g 2) i)
+    intro i hi
+    have ha := hadm i hi
+    unfold etg_col_adm at ha
+    unfold etg_adm3
+    obtain hc | hinj := ha
+    · left
+      exact ⟨(hc 1 (by omega)).symm, by rw [hc 1 (by omega), hc 2 (by omega)]⟩
+    · right
+      refine ⟨?_, ?_, ?_⟩
+      · intro e; have := hinj 0 (by omega) 1 (by omega) e; omega
+      · intro e; have := hinj 1 (by omega) 2 (by omega) e; omega
+      · intro e; have := hinj 0 (by omega) 2 (by omega) e; omega
+  have hrepeat : g 0 = g 1 ∨ g 1 = g 2 ∨ g 0 = g 2
+    by_cases h01 : g 0 = g 1
+    · left; exact h01
+    · by_cases h12 : g 1 = g 2
+      · right; left; exact h12
+      · by_cases h02 : g 0 = g 2
+        · right; right; exact h02
+        · exfalso
+          exact etg_words25_triples (g 0) (g 1) (g 2) (hg 0 (by omega)) (hg 1 (by omega)) (hg 2 (by omega)) h01 h12 h02 hcol3
+  have hall_const : ∀ i < 4, ∀ s < 3, etg_f25 (g s) i = etg_f25 (g 0) i
+    intro i hi
+    have ha := hadm i hi
+    unfold etg_col_adm at ha
+    obtain hc | hinj := ha
+    · exact hc
+    · obtain e01 | e12 | e02 := hrepeat
+      · have h01 : etg_f25 (g 0) i = etg_f25 (g 1) i := by rw [e01]
+        have := hinj 0 (by omega) 1 (by omega) h01; omega
+      · have h12 : etg_f25 (g 1) i = etg_f25 (g 2) i := by rw [e12]
+        have := hinj 1 (by omega) 2 (by omega) h12; omega
+      · have h02 : etg_f25 (g 0) i = etg_f25 (g 2) i := by rw [e02]
+        have := hinj 0 (by omega) 2 (by omega) h02; omega
+  intro s hs
+  by_contra hne
+  obtain ⟨i, hi, hdiff⟩ := etg_words25_distinct (g s) (hg s hs) (g 0) (hg 0 (by omega)) hne
+  exact hdiff (hall_const i hi s hs)
+
+-- General Pigeonhole Principle & Injective Counting for Template Lemma (Fable 2B-1)
++ etg_pigeonhole (N : ℕ) :
+    ∀ M, ∀ f : ℕ → ℕ, (∀ i < M, f i < N) → N < M →
+      ∃ i < M, ∃ j < M, i ≠ j ∧ f i = f j
+  induction N with M f hf hlt N ih M f hf hlt
+  · have h0 := hf 0 (by omega)
+    omega
+  · rw [succ_eq_add_one.nat] at hf hlt
+    by_cases htwo : ∃ a < M, ∃ b < M, a ≠ b ∧ f a = N ∧ f b = N
+    · obtain ⟨a, ha, b, hb, hne, hfa, hfb⟩ := htwo
+      exact ⟨a, ha, b, hb, hne, by omega⟩
+    · by_cases hone : ∃ k < M, f k = N
+      · obtain ⟨k, hk, hfk⟩ := hone
+        have hother : ∀ i < M, i ≠ k → f i < N
+          intro i hi hne
+          have hle := hf i hi
+          by_contra hge
+          have heq : f i = N := by omega
+          exact htwo ⟨i, hi, k, hk, hne, heq, hfk⟩
+        have hf' : ∀ i < M - 1, (if i < k then f i else f (i + 1)) < N
+          intro i hi
+          by_cases hik : i < k
+          · rw [if_pos hik]
+            exact hother i (by omega) (by omega)
+          · rw [if_neg hik]
+            exact hother (i + 1) (by omega) (by omega)
+        obtain ⟨i, hi, j, hj, hij, hfeq⟩ := ih (M - 1) (fun u => if u < k then f u else f (u + 1)) hf' (by omega)
+        refine ⟨if i < k then i else i + 1, ?_, if j < k then j else j + 1, ?_, ?_, ?_⟩
+        · by_cases hik : i < k <;> simp [hik] <;> omega
+        · by_cases hjk : j < k <;> simp [hjk] <;> omega
+        · by_cases hik : i < k <;> by_cases hjk : j < k <;> simp [hik, hjk] <;> omega
+        · by_cases hik : i < k <;> by_cases hjk : j < k <;> simp [hik, hjk] at hfeq ⊢ <;> exact hfeq
+      · have hf' : ∀ i < M, f i < N
+          intro i hi
+          have hle := hf i hi
+          by_contra hge
+          have heq : f i = N := by omega
+          exact hone ⟨i, hi, heq⟩
+        exact ih M f hf' (by omega)
+
++ etg_sum_remove_one (P : ℕ → Prop) (E x : ℕ) (hx : x < E) (hPx : P x) :
+    (∑ e < E, if P e ∧ e ≠ x then 1 else 0) + 1 = ∑ e < E, if P e then 1 else 0
+  induction E with E ih
+  · omega
+  · rw [succ_eq_add_one.nat] at hx ⊢
+    rw [sum_below_succ, sum_below_succ]
+    by_cases hxe : x = E
+    · rw [hxe] at hPx ⊢
+      have hsame : (∑ e < E, if P e ∧ e ≠ E then 1 else 0) = ∑ e < E, if P e then 1 else 0
+        have hle1 : (∑ e < E, if P e ∧ e ≠ E then 1 else 0) ≤ ∑ e < E, if P e then 1 else 0
+          apply etg_sum_nat_le
+          intro e he
+          by_cases hp : P e
+          · have hne : e ≠ E := by omega
+            simp [hp, hne]
+          · simp [hp]
+        have hle2 : (∑ e < E, if P e then 1 else 0) ≤ ∑ e < E, if P e ∧ e ≠ E then 1 else 0
+          apply etg_sum_nat_le
+          intro e he
+          by_cases hp : P e
+          · have hne : e ≠ E := by omega
+            simp [hp, hne]
+          · simp [hp]
+        omega
+      have hnot : ¬(P E ∧ E ≠ E) := by intro h; exact h.2 rfl
+      rw [hsame, if_neg hnot, if_pos hPx]
+      omega
+    · have hlt : x < E := by omega
+      have hih := ih hlt
+      have hne : E ≠ x := by omega
+      by_cases hpe : P E
+      · have hb : P E ∧ E ≠ x := ⟨hpe, hne⟩
+        rw [if_pos hb, if_pos hpe]
+        omega
+      · have hnb : ¬(P E ∧ E ≠ x) := by intro h; exact hpe h.1
+        rw [if_neg hnb, if_neg hpe]
+        omega
+
++ etg_inj_count_le (E r : ℕ) :
+    ∀ P : ℕ → Prop, ∀ f : ℕ → ℕ,
+      (∀ s < r, f s < E) →
+      (∀ s < r, ∀ t < r, f s = f t → s = t) →
+      (∀ s < r, P (f s)) →
+      r ≤ ∑ e < E, if P e then 1 else 0
+  induction r with P f hlt hinj hP r ih P f hlt hinj hP
+  · omega
+  · rw [succ_eq_add_one.nat] at hlt hinj hP ⊢
+    have hP' : ∀ s < r, P (f s) ∧ f s ≠ f r
+      intro s hs
+      refine ⟨hP s (by omega), ?_⟩
+      intro he
+      have hsr := hinj s (by omega) r (by omega) he
+      omega
+    have hprev := ih (fun e => P e ∧ e ≠ f r) f
+      (fun s hs => hlt s (by omega))
+      (fun s hs t ht he => hinj s (by omega) t (by omega) he)
+      hP'
+    have hrem := etg_sum_remove_one P E (f r) (hlt r (by omega)) (hP r (by omega))
+    omega
+
+-- General Template Lemma (Fable 2B-1 + [SATORI-FIX-4] parameterized wildcard `wild : ℕ`):
+-- ANY properly 3-colored simple graph with Delta < r and |V| < 2*r
+-- yields (r - 1) * |E| length-3 words satisfying FULL function-quantified etg_word_free r 3 (E*(r-1))!
+-> etg_tpl_word (r dbase wild : ℕ) (tpl : ℕ → ℕ → ℕ) (a i : ℕ) : ℕ :=
+  if tpl (a / (r - 1)) i = wild then dbase + a else tpl (a / (r - 1)) i
+
++ etg_template_word_free (r E V dbase wild : ℕ) (tpl vtag : ℕ → ℕ → ℕ)
+    (hr : 2 ≤ r) (hV : V < 2 * r) (hdw : dbase ≤ wild)
+    (hwild : ∀ e < E,
+      (tpl e 0 = wild ∧ tpl e 1 < dbase ∧ tpl e 2 < dbase) ∨
+      (tpl e 1 = wild ∧ tpl e 0 < dbase ∧ tpl e 2 < dbase) ∨
+      (tpl e 2 = wild ∧ tpl e 0 < dbase ∧ tpl e 1 < dbase))
+    (huniq : ∀ e1 < E, ∀ e2 < E,
+      (∀ i < 3, tpl e1 i < dbase → tpl e2 i = tpl e1 i) → e1 = e2)
+    (hdeg : ∀ i < 3, ∀ v < dbase, (∑ e < E, if tpl e i = v then 1 else 0) < r)
+    (hvtag_lt : ∀ e < E, ∀ i < 3, tpl e i < dbase → vtag i (tpl e i) < V)
+    (hvtag_inj : ∀ e1 < E, ∀ i1 < 3, tpl e1 i1 < dbase → ∀ e2 < E, ∀ i2 < 3, tpl e2 i2 < dbase →
+      vtag i1 (tpl e1 i1) = vtag i2 (tpl e2 i2) → i1 = i2 ∧ tpl e1 i1 = tpl e2 i2) :
+    etg_word_free r 3 (E * (r - 1)) (etg_tpl_word r dbase wild tpl)
+  unfold etg_word_free
+  intro g hg hadm
+  have hr1 : 0 < r - 1 := by omega
+  have he_lt : ∀ s < r, g s / (r - 1) < E := fun s hs => etg_div_lt_of_lt_mul (g s) E (r - 1) hr1 (hg s hs)
+  have hj_lt : ∀ s < r, g s % (r - 1) < r - 1 := fun s hs => mod_lt.nat (g s) (r - 1) hr1
+  have hval_nonwild : ∀ a i v, v < dbase → etg_tpl_word r dbase wild tpl a i = v → tpl (a / (r - 1)) i = v
+    intro a i v hv heq
+    unfold etg_tpl_word at heq
+    by_cases hw : tpl (a / (r - 1)) i = wild
+    · rw [if_pos hw] at heq; omega
+    · rw [if_neg hw] at heq; exact heq
+  by_cases hrep : ∃ s1 < r, ∃ s2 < r, s1 ≠ s2 ∧ g s1 / (r - 1) = g s2 / (r - 1)
+  · obtain ⟨s1, hs1, s2, hs2, hsne, hsame_e⟩ := hrep
+    have hnonw_const : ∀ i < 3, tpl (g s1 / (r - 1)) i < dbase →
+        ∀ s < r, tpl (g s / (r - 1)) i = tpl (g s1 / (r - 1)) i
+      intro i hi hltv s hs
+      have hnew : tpl (g s1 / (r - 1)) i ≠ wild := by omega
+      have h1 : etg_tpl_word r dbase wild tpl (g s1) i = tpl (g s1 / (r - 1)) i
+        unfold etg_tpl_word; rw [if_neg hnew]
+      have h2 : etg_tpl_word r dbase wild tpl (g s2) i = tpl (g s1 / (r - 1)) i
+        unfold etg_tpl_word; rw [← hsame_e, if_neg hnew]
+      have hcol := hadm i hi
+      unfold etg_col_adm at hcol
+      obtain hc | hinj := hcol
+      · have hcs := hc s hs
+        have hcs1 := hc s1 hs1
+        have hws : etg_tpl_word r dbase wild tpl (g s) i = tpl (g s1 / (r - 1)) i := by rw [hcs, ← hcs1, h1]
+        exact hval_nonwild (g s) i (tpl (g s1 / (r - 1)) i) hltv hws
+      · have := hinj s1 hs1 s2 hs2 (by rw [h1, h2])
+        omega
+    have hall_e : ∀ s < r, g s / (r - 1) = g s1 / (r - 1)
+      intro s hs
+      exact (huniq (g s1 / (r - 1)) (he_lt s1 hs1) (g s / (r - 1)) (he_lt s hs)
+        (fun i hi hltv => hnonw_const i hi hltv s hs)).symm
+    have hwild_const : ∀ i3 < 3, tpl (g s1 / (r - 1)) i3 = wild → ∀ s < r, g s = g 0
+      intro i3 hi3 hw3
+      obtain ⟨u1, hu1, u2, hu2, hune, hj_eq⟩ := etg_pigeonhole (r - 1) r (fun s => g s % (r - 1)) hj_lt (by omega)
+      have hgeq : g u1 = g u2 := etg_eq_of_div_mod_eq (g u1) (g u2) (r - 1) (by rw [hall_e u1 hu1, hall_e u2 hu2]) hj_eq
+      have hcol := hadm i3 hi3
+      unfold etg_col_adm at hcol
+      obtain hc | hinj := hcol
+      · intro s hs
+        have hcs := hc s hs
+        unfold etg_tpl_word at hcs
+        rw [hall_e s hs, hall_e 0 (by omega), hw3] at hcs
+        simp at hcs
+        omega
+      · have hweq : etg_tpl_word r dbase wild tpl (g u1) i3 = etg_tpl_word r dbase wild tpl (g u2) i3 := by rw [hgeq]
+        have := hinj u1 hu1 u2 hu2 hweq
+        omega
+    obtain ⟨h0, _, _⟩ | ⟨h1, _, _⟩ | ⟨h2, _, _⟩ := hwild (g s1 / (r - 1)) (he_lt s1 hs1)
+    · exact hwild_const 0 (by omega) h0
+    · exact hwild_const 1 (by omega) h1
+    · exact hwild_const 2 (by omega) h2
+  · exfalso
+    have he_inj : ∀ s < r, ∀ t < r, g s / (r - 1) = g t / (r - 1) → s = t
+      intro s hs t ht heq
+      by_contra hne
+      exact hrep ⟨s, hs, t, ht, hne, heq⟩
+    by_cases hshare : ∃ i < 3, ∃ s1 < r, ∃ s2 < r, s1 ≠ s2 ∧
+        tpl (g s1 / (r - 1)) i < dbase ∧ tpl (g s2 / (r - 1)) i < dbase ∧
+        tpl (g s1 / (r - 1)) i = tpl (g s2 / (r - 1)) i
+    · obtain ⟨i, hi, s1, hs1, s2, hs2, hsne, hlt1, hlt2, hveq⟩ := hshare
+      have hnew_1 : tpl (g s1 / (r - 1)) i ≠ wild := by omega
+      have hnew_2 : tpl (g s2 / (r - 1)) i ≠ wild := by omega
+      have hw1 : etg_tpl_word r dbase wild tpl (g s1) i = tpl (g s1 / (r - 1)) i := by unfold etg_tpl_word; rw [if_neg hnew_1]
+      have hw2 : etg_tpl_word r dbase wild tpl (g s2) i = tpl (g s1 / (r - 1)) i := by unfold etg_tpl_word; rw [if_neg hnew_2, ← hveq]
+      have hcol := hadm i hi
+      unfold etg_col_adm at hcol
+      obtain hc | hinj := hcol
+      · have hall_v : ∀ s < r, tpl (g s / (r - 1)) i = tpl (g s1 / (r - 1)) i
+          intro s hs
+          have hws : etg_tpl_word r dbase wild tpl (g s) i = tpl (g s1 / (r - 1)) i := by rw [hc s hs, ← hc s1 hs1, hw1]
+          exact hval_nonwild (g s) i (tpl (g s1 / (r - 1)) i) hlt1 hws
+        have hcnt := etg_inj_count_le E r (fun e => tpl e i = tpl (g s1 / (r - 1)) i) (fun s => g s / (r - 1)) he_lt he_inj hall_v
+        have hdb := hdeg i hi (tpl (g s1 / (r - 1)) i) hlt1
+        omega
+      · have := hinj s1 hs1 s2 hs2 (by rw [hw1, hw2])
+        omega
+    · have hc_props : ∀ e < E,
+          (if tpl e 0 = wild then 1 else 0) < 3 ∧
+          (if tpl e 2 = wild then 1 else 2) < 3 ∧
+          (if tpl e 0 = wild then 1 else 0) ≠ (if tpl e 2 = wild then 1 else 2) ∧
+          tpl e (if tpl e 0 = wild then 1 else 0) < dbase ∧
+          tpl e (if tpl e 2 = wild then 1 else 2) < dbase
+        intro e he
+        obtain ⟨h0, h1, h2⟩ | ⟨h0, h1, h2⟩ | ⟨h0, h1, h2⟩ := hwild e he
+        · have hne2 : tpl e 2 ≠ wild := by omega
+          rw [if_pos h0, if_neg hne2]
+          exact ⟨by omega, by omega, by omega, h1, h2⟩
+        · have hne0 : tpl e 0 ≠ wild := by omega
+          have hne2 : tpl e 2 ≠ wild := by omega
+          rw [if_neg hne0, if_neg hne2]
+          exact ⟨by omega, by omega, by omega, h1, h2⟩
+        · have hne0 : tpl e 0 ≠ wild := by omega
+          rw [if_neg hne0, if_pos h0]
+          exact ⟨by omega, by omega, by omega, h1, h2⟩
+      have hphi_lt : ∀ k < 2 * r,
+          vtag (if k % 2 = 0 then (if tpl (g (k / 2) / (r - 1)) 0 = wild then 1 else 0) else (if tpl (g (k / 2) / (r - 1)) 2 = wild then 1 else 2))
+               (tpl (g (k / 2) / (r - 1)) (if k % 2 = 0 then (if tpl (g (k / 2) / (r - 1)) 0 = wild then 1 else 0) else (if tpl (g (k / 2) / (r - 1)) 2 = wild then 1 else 2))) < V
+        intro k hk
+        have hs : k / 2 < r := by omega
+        obtain ⟨hc1, hc2, _, ht1, ht2⟩ := hc_props (g (k / 2) / (r - 1)) (he_lt (k / 2) hs)
+        by_cases hp : k % 2 = 0
+        · rw [if_pos hp]
+          exact hvtag_lt (g (k / 2) / (r - 1)) (he_lt (k / 2) hs) _ hc1 ht1
+        · rw [if_neg hp]
+          exact hvtag_lt (g (k / 2) / (r - 1)) (he_lt (k / 2) hs) _ hc2 ht2
+      obtain ⟨k1, hk1, k2, hk2, hkne, hpeq⟩ := etg_pigeonhole V (2 * r)
+        (fun k => vtag (if k % 2 = 0 then (if tpl (g (k / 2) / (r - 1)) 0 = wild then 1 else 0) else (if tpl (g (k / 2) / (r - 1)) 2 = wild then 1 else 2))
+                       (tpl (g (k / 2) / (r - 1)) (if k % 2 = 0 then (if tpl (g (k / 2) / (r - 1)) 0 = wild then 1 else 0) else (if tpl (g (k / 2) / (r - 1)) 2 = wild then 1 else 2))))
+        hphi_lt hV
+      have hs1 : k1 / 2 < r := by omega
+      have hs2 : k2 / 2 < r := by omega
+      obtain ⟨h1a, h1b, h1ne, ht1a, ht1b⟩ := hc_props (g (k1 / 2) / (r - 1)) (he_lt (k1 / 2) hs1)
+      obtain ⟨h2a, h2b, h2ne, ht2a, ht2b⟩ := hc_props (g (k2 / 2) / (r - 1)) (he_lt (k2 / 2) hs2)
+      have hck1_lt : (if k1 % 2 = 0 then (if tpl (g (k1 / 2) / (r - 1)) 0 = wild then 1 else 0) else (if tpl (g (k1 / 2) / (r - 1)) 2 = wild then 1 else 2)) < 3 ∧
+          tpl (g (k1 / 2) / (r - 1)) (if k1 % 2 = 0 then (if tpl (g (k1 / 2) / (r - 1)) 0 = wild then 1 else 0) else (if tpl (g (k1 / 2) / (r - 1)) 2 = wild then 1 else 2)) < dbase
+        by_cases hp : k1 % 2 = 0
+        · rw [if_pos hp]; exact ⟨h1a, ht1a⟩
+        · rw [if_neg hp]; exact ⟨h1b, ht1b⟩
+      have hck2_lt : (if k2 % 2 = 0 then (if tpl (g (k2 / 2) / (r - 1)) 0 = wild then 1 else 0) else (if tpl (g (k2 / 2) / (r - 1)) 2 = wild then 1 else 2)) < 3 ∧
+          tpl (g (k2 / 2) / (r - 1)) (if k2 % 2 = 0 then (if tpl (g (k2 / 2) / (r - 1)) 0 = wild then 1 else 0) else (if tpl (g (k2 / 2) / (r - 1)) 2 = wild then 1 else 2)) < dbase
+        by_cases hp : k2 % 2 = 0
+        · rw [if_pos hp]; exact ⟨h2a, ht2a⟩
+        · rw [if_neg hp]; exact ⟨h2b, ht2b⟩
+      obtain ⟨hceq, hveq⟩ := hvtag_inj (g (k1 / 2) / (r - 1)) (he_lt (k1 / 2) hs1) _ hck1_lt.1 hck1_lt.2
+        (g (k2 / 2) / (r - 1)) (he_lt (k2 / 2) hs2) _ hck2_lt.1 hck2_lt.2 hpeq
+      by_cases hs_eq : k1 / 2 = k2 / 2
+      · have hmne : k1 % 2 ≠ k2 % 2
+          intro hm
+          exact hkne (etg_eq_of_div_mod_eq k1 k2 2 hs_eq hm)
+        by_cases hp1 : k1 % 2 = 0
+        · have hp2 : ¬(k2 % 2 = 0) := by omega
+          rw [if_pos hp1, if_neg hp2, hs_eq] at hceq
+          exact h2ne hceq
+        · have hp2 : k2 % 2 = 0 := by omega
+          rw [if_neg hp1, if_pos hp2, hs_eq] at hceq
+          exact h2ne hceq.symm
+      · rw [← hceq] at hveq
+        have ht2_same : tpl (g (k2 / 2) / (r - 1)) (if k1 % 2 = 0 then (if tpl (g (k1 / 2) / (r - 1)) 0 = wild then 1 else 0) else (if tpl (g (k1 / 2) / (r - 1)) 2 = wild then 1 else 2)) < dbase
+          rw [hceq]; exact hck2_lt.2
+        exact hshare ⟨if k1 % 2 = 0 then (if tpl (g (k1 / 2) / (r - 1)) 0 = wild then 1 else 0) else (if tpl (g (k1 / 2) / (r - 1)) 2 = wild then 1 else 2), hck1_lt.1, k1 / 2, hs1, k2 / 2, hs2, hs_eq, hck1_lt.2, ht2_same, hveq⟩
+
+-- Astra's NEW 30-word 4-petal length-3 witness (10 templates x 3 fresh dummies, beats 3^3=27!)
+-- Now bridged via Template Lemma to FULL function-quantified etg_word_free 4 3 30 etg_f30!
+-> etg_f30_tpl (t i : ℕ) : ℕ :=
+  if t = 0 then (if i = 0 then 0 else if i = 1 then 0 else 9)
+  else if t = 1 then (if i = 0 then 0 else if i = 1 then 1 else 9)
+  else if t = 2 then (if i = 0 then 1 else if i = 1 then 0 else 9)
+  else if t = 3 then (if i = 0 then 2 else if i = 1 then 1 else 9)
+  else if t = 4 then (if i = 0 then 0 else if i = 1 then 9 else 0)
+  else if t = 5 then (if i = 0 then 1 else if i = 1 then 9 else 0)
+  else if t = 6 then (if i = 0 then 1 else if i = 1 then 9 else 1)
+  else if t = 7 then (if i = 0 then 2 else if i = 1 then 9 else 1)
+  else if t = 8 then (if i = 0 then 9 else if i = 1 then 0 else 1)
+  else (if i = 0 then 9 else if i = 1 then 1 else 0)
+
+-> etg_f30 (a i : ℕ) : ℕ := etg_tpl_word 4 3 9 etg_f30_tpl a i
+
+-> etg_f30_vtag (i v : ℕ) : ℕ :=
+  if i = 0 then v else if i = 1 then 3 + v else 5 + v
+
++ etg_f30_wild : ∀ e < 10,
+    (etg_f30_tpl e 0 = 9 ∧ etg_f30_tpl e 1 < 3 ∧ etg_f30_tpl e 2 < 3) ∨
+    (etg_f30_tpl e 1 = 9 ∧ etg_f30_tpl e 0 < 3 ∧ etg_f30_tpl e 2 < 3) ∨
+    (etg_f30_tpl e 2 = 9 ∧ etg_f30_tpl e 0 < 3 ∧ etg_f30_tpl e 1 < 3) := by decide
+
++ etg_f30_uniq : ∀ e1 < 10, ∀ e2 < 10,
+    (∀ i < 3, etg_f30_tpl e1 i < 3 → etg_f30_tpl e2 i = etg_f30_tpl e1 i) → e1 = e2 := by decide
+
++ etg_f30_deg : ∀ i < 3, ∀ v < 3,
+    (∑ e < 10, if etg_f30_tpl e i = v then 1 else 0) < 4 := by decide
+
++ etg_f30_vtag_lt : ∀ e < 10, ∀ i < 3, etg_f30_tpl e i < 3 → etg_f30_vtag i (etg_f30_tpl e i) < 7 := by decide
+
++ etg_f30_vtag_inj : ∀ e1 < 10, ∀ i1 < 3, etg_f30_tpl e1 i1 < 3 → ∀ e2 < 10, ∀ i2 < 3, etg_f30_tpl e2 i2 < 3 →
+    etg_f30_vtag i1 (etg_f30_tpl e1 i1) = etg_f30_vtag i2 (etg_f30_tpl e2 i2) → i1 = i2 ∧ etg_f30_tpl e1 i1 = etg_f30_tpl e2 i2 := by decide
+
++ etg_words30_free : etg_word_free 4 3 30 etg_f30
+  exact etg_template_word_free 4 10 7 3 9 etg_f30_tpl etg_f30_vtag (by decide) (by decide) (by decide) etg_f30_wild etg_f30_uniq etg_f30_deg etg_f30_vtag_lt etg_f30_vtag_inj
+
++ etg_words30_distinct : etg_distinct_words 3 30 etg_f30 :=
+  etg_word_free_distinct 4 3 30 etg_f30 (by decide) etg_words30_free
+
++ etg_sunflower_base4_ge_four (dd : ℕ)
+    (hb : ∀ k n fam, etg_word_free 4 k n fam → n ≤ dd ^ k) : 4 ≤ dd
+  have hle := hb 3 30 etg_f30 etg_words30_free
+  by_contra hlt
+  have hcases : dd = 0 ∨ dd = 1 ∨ dd = 2 ∨ dd = 3 := by omega
+  obtain h0 | h1 | h2 | h3 := hcases
+  · rw [h0] at hle; norm_num at hle
+  · rw [h1] at hle; norm_num at hle
+  · rw [h2] at hle; norm_num at hle
+  · rw [h3] at hle; norm_num at hle
+
+-- Fable 2B-1 NEW 72-word 5-petal length-3 witness from Rook's Graph K_3 □ K_3 (9 verts, 18 edges, 4-regular, beats 4^3=64!)
+-> etg_f72_tpl (e i : ℕ) : ℕ :=
+  if e < 9 then
+    if i = e % 3 then 9 else e / 3
+  else
+    if i = (e - 9) % 3 then 9 else (i + 3 - (e - 9) / 3) % 3
+
+-> etg_f72 (a i : ℕ) : ℕ := etg_tpl_word 5 3 9 etg_f72_tpl a i
+
+-> etg_f72_vtag (i v : ℕ) : ℕ := 3 * i + v
+
++ etg_f72_wild : ∀ e < 18,
+    (etg_f72_tpl e 0 = 9 ∧ etg_f72_tpl e 1 < 3 ∧ etg_f72_tpl e 2 < 3) ∨
+    (etg_f72_tpl e 1 = 9 ∧ etg_f72_tpl e 0 < 3 ∧ etg_f72_tpl e 2 < 3) ∨
+    (etg_f72_tpl e 2 = 9 ∧ etg_f72_tpl e 0 < 3 ∧ etg_f72_tpl e 1 < 3) := by decide
+
++ etg_f72_uniq : ∀ e1 < 18, ∀ e2 < 18,
+    (∀ i < 3, etg_f72_tpl e1 i < 3 → etg_f72_tpl e2 i = etg_f72_tpl e1 i) → e1 = e2 := by decide
+
++ etg_f72_deg : ∀ i < 3, ∀ v < 3,
+    (∑ e < 18, if etg_f72_tpl e i = v then 1 else 0) < 5 := by decide
+
++ etg_f72_vtag_lt : ∀ e < 18, ∀ i < 3, etg_f72_tpl e i < 3 → etg_f72_vtag i (etg_f72_tpl e i) < 9 := by decide
+
++ etg_f72_vtag_inj : ∀ e1 < 18, ∀ i1 < 3, etg_f72_tpl e1 i1 < 3 → ∀ e2 < 18, ∀ i2 < 3, etg_f72_tpl e2 i2 < 3 →
+    etg_f72_vtag i1 (etg_f72_tpl e1 i1) = etg_f72_vtag i2 (etg_f72_tpl e2 i2) → i1 = i2 ∧ etg_f72_tpl e1 i1 = etg_f72_tpl e2 i2 := by decide
+
++ etg_words72_free : etg_word_free 5 3 72 etg_f72
+  exact etg_template_word_free 5 18 9 3 9 etg_f72_tpl etg_f72_vtag (by decide) (by decide) (by decide) etg_f72_wild etg_f72_uniq etg_f72_deg etg_f72_vtag_lt etg_f72_vtag_inj
+
++ etg_words72_distinct : etg_distinct_words 3 72 etg_f72 :=
+  etg_word_free_distinct 5 3 72 etg_f72 (by decide) etg_words72_free
+
++ etg_sunflower_base5_ge_five (dd : ℕ)
+    (hb : ∀ k n fam, etg_word_free 5 k n fam → n ≤ dd ^ k) : 5 ≤ dd
+  have hle := hb 3 72 etg_f72 etg_words72_free
+  by_contra hlt
+  have hcases : dd = 0 ∨ dd = 1 ∨ dd = 2 ∨ dd = 3 ∨ dd = 4 := by omega
+  obtain h0 | h1 | h2 | h3 | h4 := hcases
+  · rw [h0] at hle; norm_num at hle
+  · rw [h1] at hle; norm_num at hle
+  · rw [h2] at hle; norm_num at hle
+  · rw [h3] at hle; norm_num at hle
+  · rw [h4] at hle; norm_num at hle
+
+-- [SATORI-FIX-4]: Neon Rung 3 Theorem N2 NEW 135-word 6-petal length-3 witness (beats 5^3 = 125!)
+-- 3-partite simple graph on A={0,1,2,3}, B={0,1,2,3}, C={0,1,2} (V = 11 < 12, E = 27: 12 AB + 7 AC + 8 BC, Delta = 5 < 6)
+-> etg_f135_tpl (e i : ℕ) : ℕ :=
+  if e < 12 then
+    if i = 0 then e / 3
+    else if i = 1 then (if e % 3 < e / 3 then e % 3 else e % 3 + 1)
+    else 9
+  else if e < 19 then
+    if i = 1 then 9
+    else if e = 12 then (if i = 0 then 0 else 2)
+    else if e = 13 then (if i = 0 then 1 else 2)
+    else if e = 14 then (if i = 0 then 2 else 2)
+    else if e = 15 then (if i = 0 then 0 else 0)
+    else if e = 16 then (if i = 0 then 3 else 0)
+    else if e = 17 then (if i = 0 then 1 else 1)
+    else (if i = 0 then 2 else 1)
+  else
+    if i = 0 then 9
+    else if i = 1 then (e - 19) / 2
+    else ((e - 19) / 2 + (e - 19) % 2) % 3
+
+-> etg_f135 (a i : ℕ) : ℕ := etg_tpl_word 6 4 9 etg_f135_tpl a i
+
+-> etg_f135_vtag (i v : ℕ) : ℕ :=
+  if i = 0 then v else if i = 1 then 4 + v else 8 + v
+
++ etg_f135_wild : ∀ e < 27,
+    (etg_f135_tpl e 0 = 9 ∧ etg_f135_tpl e 1 < 4 ∧ etg_f135_tpl e 2 < 4) ∨
+    (etg_f135_tpl e 1 = 9 ∧ etg_f135_tpl e 0 < 4 ∧ etg_f135_tpl e 2 < 4) ∨
+    (etg_f135_tpl e 2 = 9 ∧ etg_f135_tpl e 0 < 4 ∧ etg_f135_tpl e 1 < 4) := by decide
+
++ etg_f135_uniq : ∀ e1 < 27, ∀ e2 < 27,
+    (∀ i < 3, etg_f135_tpl e1 i < 4 → etg_f135_tpl e2 i = etg_f135_tpl e1 i) → e1 = e2 := by decide
+
++ etg_f135_deg : ∀ i < 3, ∀ v < 4,
+    (∑ e < 27, if etg_f135_tpl e i = v then 1 else 0) < 6 := by decide
+
++ etg_f135_vtag_lt : ∀ e < 27, ∀ i < 3, etg_f135_tpl e i < 4 → etg_f135_vtag i (etg_f135_tpl e i) < 11 := by decide
+
++ etg_f135_vtag_inj : ∀ e1 < 27, ∀ i1 < 3, etg_f135_tpl e1 i1 < 4 → ∀ e2 < 27, ∀ i2 < 3, etg_f135_tpl e2 i2 < 4 →
+    etg_f135_vtag i1 (etg_f135_tpl e1 i1) = etg_f135_vtag i2 (etg_f135_tpl e2 i2) → i1 = i2 ∧ etg_f135_tpl e1 i1 = etg_f135_tpl e2 i2 := by decide
+
++ etg_words135_free : etg_word_free 6 3 135 etg_f135
+  exact etg_template_word_free 6 27 11 4 9 etg_f135_tpl etg_f135_vtag (by decide) (by decide) (by decide) etg_f135_wild etg_f135_uniq etg_f135_deg etg_f135_vtag_lt etg_f135_vtag_inj
+
++ etg_words135_distinct : etg_distinct_words 3 135 etg_f135 :=
+  etg_word_free_distinct 6 3 135 etg_f135 (by decide) etg_words135_free
+
++ etg_sunflower_base6_ge_six (dd : ℕ)
+    (hb : ∀ k n fam, etg_word_free 6 k n fam → n ≤ dd ^ k) : 6 ≤ dd
+  have hle := hb 3 135 etg_f135 etg_words135_free
+  by_contra hlt
+  have hcases : dd = 0 ∨ dd = 1 ∨ dd = 2 ∨ dd = 3 ∨ dd = 4 ∨ dd = 5 := by omega
+  obtain h0 | h1 | h2 | h3 | h4 | h5 := hcases
+  · rw [h0] at hle; norm_num at hle
+  · rw [h1] at hle; norm_num at hle
+  · rw [h2] at hle; norm_num at hle
+  · rw [h3] at hle; norm_num at hle
+  · rw [h4] at hle; norm_num at hle
+  · rw [h5] at hle; norm_num at hle
+
+-- [SATORI-FIX-4]: Fable 2A-2s NEW Theorem P+ (Planar O(r^{13/5}) 2D lattice strip) exact algebraic core!
+-- Proves containment c +- v in [3/16, 15/16], 4-point polygonal leg bound (giving delta_K <= 2v - beta + 3a/4
+-- and raw gap g_raw >= a/4), gain ratio rho = eta/(2+eta) > t^2/9, and cleared exponent balance!
++ etg_planar_pplus_core (t a beta v eps eta c m : ℝ)
+    (ht0 : 0 < t) (ht1 : t ≤ 1 / 64)
+    (heps0 : 0 ≤ eps) (heps1 : eps ≤ 1 / 64)
+    (hb0 : 0 ≤ beta) (hb1 : 2 * beta ≤ eps)
+    (hc0 : 1 / 2 ≤ c) (hc1 : c ≤ 1 / 2 + eps)
+    (ha : 32 * t ^ 2 ≤ a)
+    (hv : a * (v - beta) = 8 * t ^ 2)
+    (heta : eta = t ^ 2 / 4)
+    (hbal : m ^ 2 * (64 * t) ^ 5 = 1) :
+    3 / 16 ≤ c - v ∧ c + v ≤ 15 / 16 ∧
+    (2 * t) ^ 2 + (v - beta) ^ 2 < (v - beta + a / 4) ^ 2 ∧
+    t ^ 2 / 9 < eta / (2 + eta) ∧
+    m = 64 ^ 5 * m ^ 3 * t ^ 5
+  have ht2 : 0 < t ^ 2 := by nlinarith
+  have hapos : 0 < a := by nlinarith
+  have hdv : v - beta ≤ 1 / 4
+    have hmul : a * (v - beta) ≤ a * (1 / 4) := by nlinarith
+    nlinarith
+  have hdv_pos : 0 < v - beta := by nlinarith
+  have hcont_lo : 3 / 16 ≤ c - v := by linarith
+  have hcont_hi : c + v ≤ 15 / 16 := by linarith
+  have hleg : (2 * t) ^ 2 + (v - beta) ^ 2 < (v - beta + a / 4) ^ 2
+    have hexp : (v - beta + a / 4) ^ 2 - ((2 * t) ^ 2 + (v - beta) ^ 2) =
+        a ^ 2 / 16 + (a * (v - beta) / 2 - 4 * t ^ 2) := by ring
+    have ha2 : 0 < a ^ 2 / 16 := by nlinarith
+    linarith
+  have hrho : t ^ 2 / 9 < eta / (2 + eta)
+    have hetap : 0 < eta := by rw [heta]; nlinarith
+    have hden : 0 < 2 + eta := by linarith
+    have hetalt : eta < 1 / 4 := by rw [heta]; nlinarith
+    have hmul : t ^ 2 * eta < t ^ 2 * (1 / 4) := by nlinarith
+    have hcross : t ^ 2 * (2 + eta) < 9 * eta
+      have hsub : 9 * eta - t ^ 2 * (2 + eta) = t ^ 2 / 4 - t ^ 2 * eta
+        rw [heta]; ring
+      linarith
+    have hdiv : (t ^ 2 / 9) * (2 + eta) < eta := by linarith
+    exact (lt_div_iff.real (t ^ 2 / 9) eta (2 + eta) hden).mpr hdiv
+  have hbal_out : m = 64 ^ 5 * m ^ 3 * t ^ 5
+    have hpow : (64 * t) ^ 5 = 64 ^ 5 * t ^ 5 := by ring
+    linear_combination -m * hbal + m ^ 3 * hpow
+  exact ⟨hcont_lo, hcont_hi, hleg, hrho, hbal_out⟩
+
+-- DRAT-free M_word(3,3) <= 12 Step C core & Planar O(r^3) gap (S1) & sunflower_count
++ etg_mword33_stepC_bound :
+    ∀ n4 < 4, ∀ n3 < 5, ∀ n2 < 7,
+      4 * n4 + 3 * n3 + 2 * n2 ≤ 13 →
+      13 + 3 * (10 * n4 + 5 * n3 + 2 * n2) < 13 * 8 := by decide
+
++ etg_planar_o_r3_gap (a t u : ℝ) (ha : 0 < a) (ht : 0 < t) (hu : a * u = 2 * t ^ 2) :
+    u ^ 2 + t ^ 2 < (a / 4 + u) ^ 2
+  have hexp : (a / 4 + u) ^ 2 - (u ^ 2 + t ^ 2) = a ^ 2 / 16 + (a * u / 2 - t ^ 2) := by ring
+  have hzero : a * u / 2 - t ^ 2 = 0 := by linarith
+  have hpos : 0 < a ^ 2 / 16 := by nlinarith
+  linarith
+
++ etg_sunflower_count (rho ln k f wu ws : ℝ) (hrho : rho = wu - ws) (hpos : 0 < rho)
+    (h_mono : wu * ln ≤ ws * ln + k * f) : ln ≤ k * f / rho
+  have k1 : rho * ln ≤ k * f := by rw [hrho]; nlinarith
+  have k2 : ln * rho ≤ k * f := by linarith [mul_comm.real rho ln]
+  exact (le_div_iff.real ln (k * f) rho hpos).mpr k2
+
+-- ============================================================================
+-- §8. Zero-Axiom Conditional Transfer Interfaces & Sharp Negative Controls
+-- ============================================================================
+
++ etg_omega_is_nine_fourths (omega : ℝ) (hlo : 9 / 4 ≤ omega) (hhi : omega ≤ 9 / 4) :
+    omega = 9 / 4
+  linarith
+
++ etg_rectangle_price_transfer (P L D m : ℝ) (hlo : (L + D) * m ≤ P) (hhi : P ≤ (L + D) * m) :
+    P = (L + D) * m
+  linarith
+
+-- [SATORI-FIX-1]: Repaired conditional transfer interface separating ALL THREE price theories:
+--   * EuclideanPrices  (01 flats -> 02 Hierarchy, 05 Fourier -> 07 TapeUp)
+--   * CAT0TripodPrices (01 CAT(0) tripods + sphere tensors -> 04 omega >= 9/4; note h_om_hi is an unstaged external upper bound!)
+--   * CAT0WirePrices   (01 CAT(0) wire-metric spectral spaces -> 06 HCPerm & 07 TapeLow rel. WeakETH)
++ etg_conditional_suite_transfer
+    (Flats EuclideanPrices CAT0TripodPrices CAT0WirePrices BalancedSlots HierarchyStrict HCPerm RectPrice FourierExp WeakETH TapeUp TapeLow : Prop)
+    (omega : ℝ)
+    (h_flats : Flats)
+    (h_p1 : Flats → EuclideanPrices)
+    (h_cat0_tripod : CAT0TripodPrices)
+    (h_cat0_wire : CAT0WirePrices)
+    (h_bal : BalancedSlots)
+    (h_hier : EuclideanPrices → BalancedSlots → HierarchyStrict)
+    (h_hc : CAT0WirePrices → HCPerm)
+    (h_f22 : EuclideanPrices → RectPrice)
+    (h_f11 : RectPrice → FourierExp)
+    (h_t11 : FourierExp → TapeUp)
+    (h_t12 : CAT0WirePrices → WeakETH → TapeLow)
+    (h_om_lo : CAT0TripodPrices → 9 / 4 ≤ omega)
+    (h_om_hi : omega ≤ 9 / 4)
+    (h_weth : WeakETH) :
+    EuclideanPrices ∧ HierarchyStrict ∧ HCPerm ∧ FourierExp ∧ TapeUp ∧ TapeLow ∧ omega = 9 / 4
+  have hp : EuclideanPrices := h_p1 h_flats
+  have hf : FourierExp := h_f11 (h_f22 hp)
+  exact ⟨hp, h_hier hp h_bal, h_hc h_cat0_wire, hf, h_t11 hf, h_t12 h_cat0_wire h_weth, etg_omega_is_nine_fourths omega (h_om_lo h_cat0_tripod) h_om_hi⟩
+
+-- Sharp Negative Controls (all kernel-proved without custom axioms!)
++ etg_nc_n13_fails : 13 ^ 5 < (2 * 13 - 1) ^ 4 := by decide
++ etg_nc_two_supply_equality_fails : ¬((4 : ℝ) * 25 < 100 * 2 ^ 2 * (1 - 1 / 2) ^ 2) := by norm_num
++ etg_nc_omega_51_exceeds_two : 2 < etg_omega3 1 1 (51 / 100) := etg_omega_above (51 / 100) (by norm_num) (by norm_num)
++ etg_nc_blocking_strict_211 : etg_omega3 2 1 1 < 2 + 1 + 1 / 4
+  unfold etg_omega3
+  have hm : max (0 : ℝ) 1 = 1 := by auto
+  rw [hm]
+  norm_num
++ etg_nc_omega_unsorted_fails : etg_omega3 1 10 10 ≠ etg_omega_sym 1 10 10
+  have h1 : etg_omega3 1 10 10 = 36
+    unfold etg_omega3
+    have hm : max (0 : ℝ) 100 = 100 := by auto
+    rw [hm]
+    norm_num
+  have h2 : etg_omega_sym 1 10 10 = 20
+    unfold etg_omega_sym
+    have hmax1 : max ((10 : ℝ) + 10) (10 + 1) = 20 := by auto
+    have hmax2 : max ((1 : ℝ) + 10) 20 = 20 := by auto
+    norm_num
+  rw [h1, h2]
+  norm_num
++ etg_nc_ravi_outside_T_fails : etg_omega_sym 1 1 (1 / 10) < etg_lam 3 3 (-1) 1 1 (1 / 10)
+  have ho : etg_omega_sym 1 1 (1 / 10) = 2
+    rw [etg_omega_sym_sorted 1 1 (1 / 10) (by norm_num) (by norm_num) (by norm_num)]
+    exact etg_omega_alpha (1 / 10) (by norm_num) (by norm_num)
+  have hl : etg_lam 3 3 (-1) 1 1 (1 / 10) = 19 / 8
+    unfold etg_lam
+    norm_num
+  linarith
++ etg_nc_m10_two_sided_fails : ¬(1 ≤ 2 * 1 - 1 - 1) := by decide
++ etg_nc_tapes_rho_03_fails : ¬((1 : ℝ) < 2 * (1 - 3 / 10) ^ 2) := by norm_num
++ etg_nc_fourier_m10_fails : (10 * (9 / 20 : ℝ)) ^ 2 < 21 := by norm_num
++ etg_nc_f30_beats_cube : 3 ^ 3 < 30 := by decide
++ etg_nc_f72_beats_cube4 : 4 ^ 3 < 72 := by decide
++ etg_nc_f135_beats_cube5 : 5 ^ 3 < 135 := by decide
++ etg_nc_tapes_high_eta_rule2 : (2 : ℝ) + 9 / 13 < 1 + 3 * (9 / 13) := by norm_num
++ etg_nc_words3_base2_fails : ¬(12 ≤ 2 ^ 3) := by decide

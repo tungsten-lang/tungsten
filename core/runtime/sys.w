@@ -1387,7 +1387,7 @@ fn __ll_bigint_tls_slot_raw(dummy) (i64) i64
   ll <<~IR
     ; tungsten:alwaysinline
     entry:
-      %p = call align 8 ptr @llvm.threadlocal.address.p0(ptr align 8 @__w_rt_bigint_tls)
+      %p = call align 8 ptr @llvm.threadlocal.address.p0(ptr align 8 @__w_rt_bigint_cache)
       %i = ptrtoint ptr %p to i64
       ret i64 %i
   IR

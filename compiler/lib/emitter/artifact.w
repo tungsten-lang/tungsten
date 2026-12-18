@@ -991,10 +991,14 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
       if embedded_ir_str.index(rsg) != nil
         globals_out << rsg + " = internal global i64 0, align 8\n"
       rsgi += 1
+    # The inline BigInt slots and inverse entries are shared with
+    # imported runtime functions. See core/runtime/bigint_rt.w.
+    if embedded_ir_str.index("@__w_rt_bigint_cache") != nil
+      globals_out << "@__w_rt_bigint_cache = internal thread_local global \[16 x i64\] zeroinitializer, align 8\n"
     rt_tls_globals = [
       "@__w_rt_tls_ptr", "@__w_rt_gc_tls", "@__w_rt_sched_tls",
       "@__w_rt_os_tls", "@__w_rt_http_tls", "@__w_rt_arrays_tls",
-      "@__w_rt_bigint_tls", "@__w_rt_numtheory_tls", "@__w_rt_units_tls",
+      "@__w_rt_numtheory_tls", "@__w_rt_units_tls",
       "@__w_rt_unicode_tls", "@__w_rt_crypto_tls"
     ]
     rtgi = 0

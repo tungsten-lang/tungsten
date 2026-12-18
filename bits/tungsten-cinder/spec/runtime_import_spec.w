@@ -4,16 +4,17 @@ use ../lib/cinder
 # Model a generated wrapper, private inline helper, named TLS descriptor
 # and out-of-line fallback. None of the helper names are stable ABI.
 IMPORT_RUNTIME = <<~LLVM
-@__w_rt_bigint_tls = internal thread_local global i64 0, align 8
+@__w_rt_bigint_cache = internal thread_local global [16 x i64] zeroinitializer, align 8
 declare ptr @llvm.threadlocal.address.p0(ptr)
 define internal i64 @slow(i64 %x) noinline {
   %v = add i64 %x, 7
   ret i64 %v
 }
 define internal i64 @helper(i64 %x) #2 {
-  %p = call ptr @llvm.threadlocal.address.p0(ptr @__w_rt_bigint_tls)
+  %p = call ptr @llvm.threadlocal.address.p0(ptr @__w_rt_bigint_cache)
   %v = load i64, ptr %p
   %r = add i64 %v, %x
+  store i64 %r, ptr %p
   %y = call i64 @slow(i64 %r)
   ret i64 %y
 }
@@ -57,11 +58,13 @@ LLVM
   cfg = CinderOptConfig.new(3)
   cfg.apply_arg("--full-lto")
   rt = cinder_compile_ll_a64(IMPORT_RUNTIME, true, cfg, false, true)
+  if rt.tbss_size != 128
+    raise "wrong size for the inline BigInt cache"
   bb = rt.build_bytes()
   ir = cinder_extract_lto_from_slice(bb, 0, bb.len)
   if ir == nil || !ir.starts_with?(CINDER_RT_IMPORTS) || ir.index("@helper(") == nil || ir.index("define internal i64 @slow(") != nil
     raise "wrong runtime import closure"
-  ["slow", "__w_rt_bigint_tls"].each ->(name)
+  ["slow", "__w_rt_bigint_cache"].each ->(name)
     local = rt.sym_map[macho_mangle(name)]
     alias_id = rt.sym_map[macho_mangle(CINDER_RT_ALIAS + name)]
     if alias_id == nil || rt.sym_bind[alias_id] != MSYM_HIDDEN || rt.sym_off[local] != rt.sym_off[alias_id] || rt.sym_sec[local] != rt.sym_sec[alias_id]
@@ -81,7 +84,7 @@ LLVM
   if retained.index("declare i64 @w_rt_bigint_from_u64(") == nil
     raise "replaced an externally retained runtime function"
   merged = cinder_lto_merge_modules([IMPORT_CALLER, ir], true, cfg)
-  if merged.index("external thread_local global") == nil || merged.index("internal thread_local global") != nil
+  if merged.index("external thread_local global \[16 x i64\]") == nil || merged.index("internal thread_local global") != nil
     raise "duplicated runtime TLS"
   obj = cinder_compile_ll_a64(merged, true, cfg)
   if obj.sym_map["_w_rt_bigint_from_u64"] != nil || obj.sym_map[macho_mangle(CINDER_RT_ALIAS + "slow")] == nil
@@ -95,12 +98,18 @@ LLVM
     i = 0
     cached = false
     direct = false
+    stored = false
     while i + 8 <= code.len
       if code.read_u32_le(i) == 0xD63F0200 && code.read_u32_le(i + 4) == 0xAA0003FC
         cached = true
       # LDR Xt, [x28] reads through the pinned address.
       direct = true if (code.read_u32_le(i) & 0xFFFF_FFE0) == 0xF940_0380
+      # Multiple uses must share the pinned base, even when the
+      # single-use TLS load peephole cannot fire.
+      stored = true if (code.read_u32_le(i) & 0xFFFF_FFE0) == 0xF900_0380
       i += 4
+    if stored != cached
+      raise "expected a direct store through the cached TLS base"
     if direct != cached
       raise "expected a direct load through the cached TLS base"
     if cached != (example == obj)

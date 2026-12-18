@@ -33,7 +33,7 @@ fn __bi_tls_slot(dummy) (i64) i64
   ll <<~IR
     ; tungsten:alwaysinline
     entry:
-      %p = call align 8 ptr @llvm.threadlocal.address.p0(ptr align 8 @__w_rt_bigint_tls)
+      %p = call align 8 ptr @llvm.threadlocal.address.p0(ptr align 8 @__w_rt_bigint_cache)
       %r = ptrtoint ptr %p to i64
       ret i64 %r
   IR
@@ -3526,7 +3526,7 @@ fn __bdiv_dec_scaled(a, n, chunks, table) (i64 i64 i64 i64) i64
     return __bi_dec_chunks_small(a, n, chunks)
   level = 63 - clz(n)
   k = 1 << level
-  slot = __bi_pool() + 1936 + level * 16
+  slot = __bi_dec_recip_slot(__bi_pool(), level)
   inv = __bdiv_dec_recip(slot, level, table, n)
   skip = raw_load_i64(slot, 8) - n
   rn = raw_load_i32(inv, 4) - skip
@@ -3588,14 +3588,14 @@ fn w_rt_bn_decimal_chunks(bi, n, chunks) (i64 i64 i64) i64
     # A first, short conversion costs less than building a power
     # table and a reciprocal. Mark this class as seen with -1.
     # Larger values amortize the reciprocal over more groups.
-    slot = __bi_pool() + 1936 + level * 16
+    slot = __bi_dec_recip_slot(__bi_pool(), level)
     if raw_load_i64(slot, 8) == 0
       raw_store_u64(slot, 8, -1)
       return __bi_dec_chunks_small(bi + 16, n, chunks)
   # Level 13 is the first power beyond the persistent power table.
   # Once its reciprocal has sufficient precision, only the half-size
   # powers are needed to split the fraction.
-  if n < 16384 && level == 13 && raw_load_i64(__bi_pool(), 1936 + 13 * 16 + 8) >= n
+  if n < 16384 && level == 13 && raw_load_i64(__bi_dec_recip_slot(__bi_pool(), 13), 8) >= n
     level -= 1
   __bi_dec_powers(table, level)
   used = __bdiv_dec_chunks(bi, n, chunks, table)
@@ -3727,17 +3727,11 @@ on arm64
   # divisor shift both operands in registers before the triangular
   # solve. Only the dividend has a fifth word to shift in.
   #
-  # In both kernels x3 starts as the TLS base. Probe the inverse only
-  # after normalization, when the odd key is already in x8 (four) or
-  # x12 (eight). Offsets 128 and 136 are the shared key and inverse
-  # in __bdiv_exact_inverse (see the pool layout in bigint_rt.w).
-  # On a primary miss, check the previous key at 144.
-  # Reuse its inverse at 152 without swapping the entries. Only a
-  # miss in both slots displaces the primary key and inverse.
-  # For four limbs the pool supplies an eight-bit seed on a miss.
-  # Without a pool, refine the five-bit seed once at label 3. Both
-  # paths then need only three Newton steps at label 5. Eight limbs
-  # use the arithmetic seed throughout. Label 4 starts each solve.
+  # Probe the inline thread cache after normalization. An odd key in
+  # x8 (four) or x12 (eight) cannot match a zero-initialized entry.
+  # Keep both key/inverse pairs at +32 and +48 stable on alternating
+  # hits. On a miss, demote the first pair and refine (3*d) XOR 2
+  # from five correct bits to 64 with four Newton steps.
   #
   # Once the second SUBS has canceled a column, start multiplying
   # the next quotient word. MUL preserves the borrow flag for SBCS
@@ -3753,20 +3747,16 @@ on arm64
       ldp x10, x11, [x2, #32]
       tbz x8, #0, 2f
     1:
-      cbz x3, 3f
-      ldp x12, x1, [x3, #128]
+      ldp x12, x1, [x3, #32]
       cmp x12, x8
       b.eq 4f
       mov x2, x1
-      ldp x13, x1, [x3, #144]
+      ldp x13, x1, [x3, #48]
       cmp x13, x8
       b.eq 4f
-      stp x12, x2, [x3, #144]
-      ubfx x13, x8, #1, #4
-      add x13, x3, x13
-      ldrb w1, [x13, #48]
-      sub x1, x1, x8
-    5:
+      stp x12, x2, [x3, #48]
+      add x1, x8, x8, lsl #1
+      eor x1, x1, #2
       mov x14, #1
       msub x13, x8, x1, x14
       madd x1, x1, x13, x1
@@ -3774,8 +3764,9 @@ on arm64
       madd x1, x1, x13, x1
       mul x13, x13, x13
       madd x1, x1, x13, x1
-      cbz x3, 4f
-      stp x8, x1, [x3, #128]
+      mul x13, x13, x13
+      madd x1, x1, x13, x1
+      stp x8, x1, [x3, #32]
     4:
       mul x4, x4, x1
       umulh x12, x4, x8
@@ -3836,13 +3827,6 @@ on arm64
       orr x10, x10, x15
       lsr x11, x11, x12
       b 1b
-    3:
-      add x1, x8, x8, lsl #1
-      eor x1, x1, #2
-      mov x14, #1
-      msub x13, x8, x1, x14
-      madd x1, x1, x13, x1
-      b 5b
     ASM
 
   # Eight-word quotient of a sixteen-word dividend. Keep the residual
@@ -3853,6 +3837,9 @@ on arm64
   # Load each key together with its inverse. Keep the selected inverse
   # in x21 so the first hit jumps straight to the multiply. On a miss
   # x3 still points to the pool and x1,x21 can move to the second slot.
+  # In the two longest rows, issue the low product with x13 alongside
+  # the first high product. Keep it in x22 while the high borrow chain
+  # runs so the next quotient word can start as soon as that chain ends.
   fn __bdiv_exact_eight(q, a, b, tls) (i64 i64 i64 i64) i64
     asm <<~ASM
       stp x19, x20, [sp, #-32]!
@@ -3867,39 +3854,38 @@ on arm64
       ldp x19, x20, [x2, #64]
       tbz x12, #0, 2f
     1:
-      cbz x3, 3f
-      ldp x1, x21, [x3, #128]
+      ldp x1, x21, [x3, #32]
       cmp x1, x12
       b.eq 4f
-      ldp x2, x22, [x3, #144]
+      ldp x2, x22, [x3, #48]
       cmp x2, x12
       b.ne 7f
       mov x21, x22
     4:
       mul x4, x4, x21
       umulh x1, x4, x12
+      mul x22, x4, x13
       umulh x2, x4, x13
       umulh x3, x4, x14
-      umulh x22, x4, x15
       subs x5, x5, x1
       sbcs x6, x6, x2
       sbcs x7, x7, x3
-      sbcs x8, x8, x22
-      umulh x1, x4, x16
-      umulh x2, x4, x17
-      umulh x3, x4, x19
-      sbcs x9, x9, x1
-      sbcs x10, x10, x2
-      sbc x11, x11, x3
-      mul x1, x4, x13
-      mul x2, x4, x14
-      mul x3, x4, x15
-      mul x22, x4, x16
-      subs x5, x5, x1
+      umulh x1, x4, x15
+      umulh x2, x4, x16
+      umulh x3, x4, x17
+      sbcs x8, x8, x1
+      sbcs x9, x9, x2
+      sbcs x10, x10, x3
+      umulh x1, x4, x19
+      sbc x11, x11, x1
+      mul x1, x4, x14
+      mul x2, x4, x15
+      mul x3, x4, x16
+      subs x5, x5, x22
       mul x5, x5, x21
-      sbcs x6, x6, x2
-      sbcs x7, x7, x3
-      sbcs x8, x8, x22
+      sbcs x6, x6, x1
+      sbcs x7, x7, x2
+      sbcs x8, x8, x3
       mul x1, x4, x17
       mul x2, x4, x19
       mul x3, x4, x20
@@ -3908,26 +3894,26 @@ on arm64
       sbc x11, x11, x3
       stp x4, x5, [x0, #16]
       umulh x1, x5, x12
+      mul x22, x5, x13
       umulh x2, x5, x13
       umulh x3, x5, x14
-      umulh x22, x5, x15
       subs x6, x6, x1
       sbcs x7, x7, x2
       sbcs x8, x8, x3
-      sbcs x9, x9, x22
-      umulh x1, x5, x16
-      umulh x2, x5, x17
-      sbcs x10, x10, x1
-      sbc x11, x11, x2
-      mul x1, x5, x13
-      mul x2, x5, x14
-      mul x3, x5, x15
-      mul x22, x5, x16
-      subs x6, x6, x1
+      umulh x1, x5, x15
+      umulh x2, x5, x16
+      umulh x3, x5, x17
+      sbcs x9, x9, x1
+      sbcs x10, x10, x2
+      sbc x11, x11, x3
+      mul x1, x5, x14
+      mul x2, x5, x15
+      mul x3, x5, x16
+      subs x6, x6, x22
       mul x6, x6, x21
-      sbcs x7, x7, x2
-      sbcs x8, x8, x3
-      sbcs x9, x9, x22
+      sbcs x7, x7, x1
+      sbcs x8, x8, x2
+      sbcs x9, x9, x3
       mul x1, x5, x17
       mul x2, x5, x19
       sbcs x10, x10, x1
@@ -4056,8 +4042,7 @@ on arm64
       lsr x20, x20, x2
       b 1b
     7:
-      stp x1, x21, [x3, #144]
-    3:
+      stp x1, x21, [x3, #48]
       add x1, x12, x12, lsl #1
       eor x1, x1, #2
       mov x21, #1
@@ -4069,9 +4054,7 @@ on arm64
       madd x1, x1, x2, x1
       mul x2, x2, x2
       madd x1, x1, x2, x1
-      cbz x3, 5f
-      stp x12, x1, [x3, #128]
-    5:
+      stp x12, x1, [x3, #32]
       mov x21, x1
       b 4b
     ASM
@@ -4692,9 +4675,9 @@ fn __bdiv_exact_wide(q, np, nn, dp, dn, n, shift) (i64 i64 i64 i64 i64 i64 i64) 
       q = 0
       on arm64
         if alen > 4 && d < 0 && d + d != 0
-          pool = __bi_pool() ## i64
-          tls = __bi_workspace(pool) ## i64
-          dest = __bi_alloc_hot_from_tls(pool, alen) ## i64
+          cache = __bi_tls_slot(0) ## i64
+          tls = __bi_workspace(__bi_pool_from_cache(cache)) ## i64
+          dest = __bi_alloc_hot_from_tls(cache, alen) ## i64
           __bdiv_norm_arm(dest + 16, aa + 16, alen, d, __bi_div_cache(tls), tls + 15360)
           size = alen - (raw_load_u64(dest, 8 + alen * 8) == 0 ? 1 : 0) ## i64
           raw_store_u32(dest, 4, neg != 0 ? (0 - size) : size)
@@ -9507,18 +9490,17 @@ fn __bdiv_exact_shift(lo, hi, count) (i64 i64 i64) i64
 # No odd key can match an empty, zero-filled thread-local entry.
 fn __bdiv_exact_inverse(tls, d) (i64 i64) i64
   Tungsten.alwaysinline!
-  if tls != 0 && raw_load_u64(tls, 128) == d
-    return raw_load_u64(tls, 136)
+  if raw_load_u64(tls, 32) == d
+    return raw_load_u64(tls, 40)
   inv = w_rt_bn_modinv_odd(d)
-  if tls != 0
-    raw_store_u64(tls, 128, d)
-    raw_store_u64(tls, 136, inv)
+  raw_store_u64(tls, 32, d)
+  raw_store_u64(tls, 40, inv)
   inv
 
 on arm64
   fn __bdiv_exact_solve8(a, b, low) (i64 i64 i64) i64
     Tungsten.alwaysinline!
-    tls = raw_load_u64(__bi_tls_slot(0), 0)
+    tls = __bi_tls_slot(0)
     out = __bi_alloc_exact_from_tls(tls, 8)
     top = __bdiv_exact_eight(out ## i64, a, b, tls ## i64)
     return __bdiv_exact_finish(out, 8, top)
@@ -9555,10 +9537,15 @@ on !arm64
       if __rt_ult64(raw_load_u64(aa, 72), raw_load_u64(bb, 40)) != 0
         low = raw_load_u64(bb, 16)
         if low != 0
-          tls = raw_load_u64(__bi_tls_slot(0), 0)
+          tls = __bi_tls_slot(0)
           out4 = __bi_alloc_exact_from_tls(tls, 4)
           top4 = __bdiv_exact_quad(out4, aa, bb, tls)
           return __bdiv_exact_finish(out4, 4, top4)
+    if an == 16 && bn == 8
+      if __rt_ult64(raw_load_u64(aa, 136), raw_load_u64(bb, 72)) != 0
+        low = raw_load_u64(bb, 16)
+        if low != 0
+          return __bdiv_exact_solve8(aa ## i64, bb ## i64, low ## i64)
     if an > 0 && bn > 0
       if an < bn
         return __rt_box_int(0)
@@ -9607,8 +9594,6 @@ on !arm64
           raw_store_u64(q, 24, qm)
           raw_store_u64(q, 32, qh)
           return __bdiv_exact_finish(q, 3, qh)
-        elsif bn == 8 && low != 0
-          return __bdiv_exact_solve8(aa ## i64, bb ## i64, low ## i64)
         elsif bn >= 16 && (low & 1) != 0
           out = w_rt_bigint_alloc_raw_hot(bn)
           __bdiv_exact_wide(out + 16, aa + 16, an, bb + 16, bn, bn, 0)

@@ -170,6 +170,38 @@ fn check_workspace_reuse() i64
     round += 1
   1
 
+# Displace both hot slots, then allocate arithmetic scratch. The spare
+# word stays in TLS while the widest bucket shares the heap pool with
+# the workspace. Teardown must work both with and without that pool.
+fn check_cache_transition() i64
+  ccall_nobox("w_rt_bigint_release_thread_tls")
+  a = ccall_nobox("w_rt_bigint_alloc_raw", 1) ## i64
+  b = ccall_nobox("w_rt_bigint_alloc_raw", 1) ## i64
+  wide = ccall_nobox("w_rt_bigint_alloc_raw", 32768) ## i64
+  pair = ccall_nobox("w_rt_bigint_alloc_raw", 2) ## i64
+  ccall_nobox("w_rt_bigint_release_if_live", a)
+  ccall_nobox("w_rt_bigint_release_if_live", b)
+  ccall_nobox("w_rt_bigint_release_if_live", wide)
+  ccall_nobox("w_rt_bigint_release_if_live", pair)
+  ccall_nobox("w_rt_bn_div_preinv_thread_cache")
+  word = ccall_nobox("w_rt_bigint_alloc_raw_hot_exact", 1) ## i64
+  large = ccall_nobox("w_rt_bigint_alloc_raw_hot_exact", 32768) ## i64
+  spare = ccall_nobox("w_rt_bigint_alloc_raw", 1) ## i64
+  small = ccall_nobox("w_rt_bigint_alloc_raw", 2) ## i64
+  if word != b || spare != a || large != wide || small != pair
+    return 0
+  ccall_nobox("w_rt_bigint_release", word)
+  ccall_nobox("w_rt_bigint_release", spare)
+  ccall_nobox("w_rt_bigint_release", small)
+  ccall_nobox("w_rt_bigint_release", large)
+  ccall_nobox("w_rt_bigint_release_thread_tls")
+  ccall_nobox("w_rt_bigint_release_thread_tls")
+  1
+
+if check_cache_transition() != 1
+  << "FAIL BigInt cache transition"
+  exit 1
+
 if check_workspace_reuse() != 1
   << "FAIL BigInt workspace reuse"
   exit 1

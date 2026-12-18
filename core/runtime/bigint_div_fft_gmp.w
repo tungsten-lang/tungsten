@@ -3743,8 +3743,8 @@ on arm64
   # the next quotient word. MUL preserves the borrow flag for SBCS
   # and the remaining products still use the previous quotient.
   #
-  # The four-word kernel takes raw BigInt addresses. Fold the 16-byte
-  # header into the loads and stores instead of adding it in the caller.
+  # Both kernels take raw BigInt addresses. Fold the 16-byte header
+  # into the loads and stores instead of adding it in the caller.
   fn __bdiv_exact_four(q, a, b, tls) (i64 i64 i64 i64) i64
     asm <<~ASM
       ldp x4, x5, [x1, #16]
@@ -3850,64 +3850,70 @@ on arm64
   # word cancels the current low word exactly. Subtract the high and
   # low products in separate borrow chains, dropping carries past
   # word seven. For even divisors only the dividend needs a ninth word.
-  fn __bdiv_exact_eight(out, np, dp, tls) (i64 i64 i64 i64) i64
+  # Load each key together with its inverse. Keep the selected inverse
+  # in x21 so the first hit jumps straight to the multiply. On a miss
+  # x3 still points to the pool and x1,x21 can move to the second slot.
+  fn __bdiv_exact_eight(q, a, b, tls) (i64 i64 i64 i64) i64
     asm <<~ASM
       stp x19, x20, [sp, #-32]!
       stp x21, x22, [sp, #16]
-      ldp x4, x5, [x1, #0]
-      ldp x12, x13, [x2, #0]
-      ldp x6, x7, [x1, #16]
-      ldp x14, x15, [x2, #16]
-      ldp x8, x9, [x1, #32]
-      ldp x16, x17, [x2, #32]
-      ldp x10, x11, [x1, #48]
-      ldp x19, x20, [x2, #48]
+      ldp x4, x5, [x1, #16]
+      ldp x12, x13, [x2, #16]
+      ldp x6, x7, [x1, #32]
+      ldp x14, x15, [x2, #32]
+      ldp x8, x9, [x1, #48]
+      ldp x16, x17, [x2, #48]
+      ldp x10, x11, [x1, #64]
+      ldp x19, x20, [x2, #64]
       tbz x12, #0, 2f
     1:
       cbz x3, 3f
-      ldr x1, [x3, #128]
+      ldp x1, x21, [x3, #128]
       cmp x1, x12
-      b.ne 6f
-      ldr x3, [x3, #136]
+      b.eq 4f
+      ldp x2, x22, [x3, #144]
+      cmp x2, x12
+      b.ne 7f
+      mov x21, x22
     4:
-      mul x4, x4, x3
+      mul x4, x4, x21
       umulh x1, x4, x12
       umulh x2, x4, x13
-      umulh x21, x4, x14
+      umulh x3, x4, x14
       umulh x22, x4, x15
       subs x5, x5, x1
       sbcs x6, x6, x2
-      sbcs x7, x7, x21
+      sbcs x7, x7, x3
       sbcs x8, x8, x22
       umulh x1, x4, x16
       umulh x2, x4, x17
-      umulh x21, x4, x19
+      umulh x3, x4, x19
       sbcs x9, x9, x1
       sbcs x10, x10, x2
-      sbc x11, x11, x21
+      sbc x11, x11, x3
       mul x1, x4, x13
       mul x2, x4, x14
-      mul x21, x4, x15
+      mul x3, x4, x15
       mul x22, x4, x16
       subs x5, x5, x1
-      mul x5, x5, x3
+      mul x5, x5, x21
       sbcs x6, x6, x2
-      sbcs x7, x7, x21
+      sbcs x7, x7, x3
       sbcs x8, x8, x22
       mul x1, x4, x17
       mul x2, x4, x19
-      mul x21, x4, x20
+      mul x3, x4, x20
       sbcs x9, x9, x1
       sbcs x10, x10, x2
-      sbc x11, x11, x21
-      stp x4, x5, [x0, #0]
+      sbc x11, x11, x3
+      stp x4, x5, [x0, #16]
       umulh x1, x5, x12
       umulh x2, x5, x13
-      umulh x21, x5, x14
+      umulh x3, x5, x14
       umulh x22, x5, x15
       subs x6, x6, x1
       sbcs x7, x7, x2
-      sbcs x8, x8, x21
+      sbcs x8, x8, x3
       sbcs x9, x9, x22
       umulh x1, x5, x16
       umulh x2, x5, x17
@@ -3915,12 +3921,12 @@ on arm64
       sbc x11, x11, x2
       mul x1, x5, x13
       mul x2, x5, x14
-      mul x21, x5, x15
+      mul x3, x5, x15
       mul x22, x5, x16
       subs x6, x6, x1
-      mul x6, x6, x3
+      mul x6, x6, x21
       sbcs x7, x7, x2
-      sbcs x8, x8, x21
+      sbcs x8, x8, x3
       sbcs x9, x9, x22
       mul x1, x5, x17
       mul x2, x5, x19
@@ -3928,57 +3934,57 @@ on arm64
       sbc x11, x11, x2
       umulh x1, x6, x12
       umulh x2, x6, x13
-      umulh x21, x6, x14
+      umulh x3, x6, x14
       umulh x22, x6, x15
       subs x7, x7, x1
       sbcs x8, x8, x2
-      sbcs x9, x9, x21
+      sbcs x9, x9, x3
       sbcs x10, x10, x22
       umulh x1, x6, x16
       sbc x11, x11, x1
       mul x1, x6, x13
       mul x2, x6, x14
-      mul x21, x6, x15
+      mul x3, x6, x15
       mul x22, x6, x16
       subs x7, x7, x1
-      mul x7, x7, x3
+      mul x7, x7, x21
       sbcs x8, x8, x2
-      sbcs x9, x9, x21
+      sbcs x9, x9, x3
       sbcs x10, x10, x22
       mul x1, x6, x17
       sbc x11, x11, x1
-      stp x6, x7, [x0, #16]
+      stp x6, x7, [x0, #32]
       umulh x1, x7, x12
       umulh x2, x7, x13
-      umulh x21, x7, x14
+      umulh x3, x7, x14
       umulh x22, x7, x15
       subs x8, x8, x1
       sbcs x9, x9, x2
-      sbcs x10, x10, x21
+      sbcs x10, x10, x3
       sbc x11, x11, x22
       mul x1, x7, x13
       mul x2, x7, x14
-      mul x21, x7, x15
+      mul x3, x7, x15
       mul x22, x7, x16
       subs x8, x8, x1
-      mul x8, x8, x3
+      mul x8, x8, x21
       sbcs x9, x9, x2
-      sbcs x10, x10, x21
+      sbcs x10, x10, x3
       sbc x11, x11, x22
       umulh x1, x8, x12
       umulh x2, x8, x13
-      umulh x21, x8, x14
+      umulh x3, x8, x14
       subs x9, x9, x1
       sbcs x10, x10, x2
-      sbc x11, x11, x21
+      sbc x11, x11, x3
       mul x1, x8, x13
       mul x2, x8, x14
-      mul x21, x8, x15
+      mul x3, x8, x15
       subs x9, x9, x1
-      mul x9, x9, x3
+      mul x9, x9, x21
       sbcs x10, x10, x2
-      sbc x11, x11, x21
-      stp x8, x9, [x0, #32]
+      sbc x11, x11, x3
+      stp x8, x9, [x0, #48]
       umulh x1, x9, x12
       umulh x2, x9, x13
       subs x10, x10, x1
@@ -3986,13 +3992,13 @@ on arm64
       mul x1, x9, x13
       mul x2, x9, x14
       subs x10, x10, x1
-      mul x10, x10, x3
+      mul x10, x10, x21
       sbc x11, x11, x2
       umulh x1, x10, x12
       msub x11, x10, x13, x11
       sub x11, x11, x1
-      mul x11, x11, x3
-      stp x10, x11, [x0, #48]
+      mul x11, x11, x21
+      stp x10, x11, [x0, #64]
       mov x0, x11
       ldp x21, x22, [sp, #16]
       ldp x19, x20, [sp], #32
@@ -4000,7 +4006,7 @@ on arm64
     2:
       rbit x2, x12
       clz x2, x2
-      ldr x1, [x1, #64]
+      ldr x1, [x1, #80]
       neg x21, x2
       lsr x4, x4, x2
       lsl x22, x5, x21
@@ -4049,16 +4055,8 @@ on arm64
       orr x19, x19, x22
       lsr x20, x20, x2
       b 1b
-    6:
-      ldr x2, [x3, #144]
-      cmp x2, x12
-      b.ne 7f
-      ldr x3, [x3, #152]
-      b 4b
     7:
-      ldr x21, [x3, #136]
-      str x1, [x3, #144]
-      str x21, [x3, #152]
+      stp x1, x21, [x3, #144]
     3:
       add x1, x12, x12, lsl #1
       eor x1, x1, #2
@@ -4072,10 +4070,9 @@ on arm64
       mul x2, x2, x2
       madd x1, x1, x2, x1
       cbz x3, 5f
-      str x12, [x3, #128]
-      str x1, [x3, #136]
+      stp x12, x1, [x3, #128]
     5:
-      mov x3, x1
+      mov x21, x1
       b 4b
     ASM
 
@@ -9489,10 +9486,15 @@ on !arm64
 fn __bdiv_exact_finish(q, n, top) (i64 i64 i64) i64
   Tungsten.alwaysinline!
   if top == 0
-    raw_store_u32(q, 4, __bdiv_bz_trim(q + 16, n - 1))
-    return w_rt_bigint_finish_mag_sub(q)
+    return __bdiv_exact_trim(q, n)
   raw_store_u32(q, 4, n)
   __bi_box(q)
+
+# Keep normalization and small integer conversion out of each inlined solve.
+fn __bdiv_exact_trim(q, n) (i64 i64) i64
+  Tungsten.noinline!
+  raw_store_u32(q, 4, __bdiv_bz_trim(q + 16, n - 1))
+  w_rt_bigint_finish_mag_sub(q)
 
 # The count is in 0..63. Split the high shift so the odd-divisor
 # case discards the high word without ever shifting by 64.
@@ -9514,15 +9516,17 @@ fn __bdiv_exact_inverse(tls, d) (i64 i64) i64
   inv
 
 on arm64
-  fn __bdiv_exact_solve8(np, dp, low) (i64 i64 i64) i64
+  fn __bdiv_exact_solve8(a, b, low) (i64 i64 i64) i64
     Tungsten.alwaysinline!
     tls = raw_load_u64(__bi_tls_slot(0), 0)
     out = __bi_alloc_exact_from_tls(tls, 8)
-    top = __bdiv_exact_eight((out + 16) ## i64, np, dp, tls ## i64)
+    top = __bdiv_exact_eight(out ## i64, a, b, tls ## i64)
     return __bdiv_exact_finish(out, 8, top)
 
 on !arm64
-  fn __bdiv_exact_solve8(np, dp, low) (i64 i64 i64) i64
+  fn __bdiv_exact_solve8(a, b, low) (i64 i64 i64) i64
+    np = a + 16
+    dp = b + 16
     if (low & 1) == 0
       return __bdiv_exact_short(np, dp, 8, ctz(low))
     q = w_rt_bigint_alloc_raw_hot(8)
@@ -9604,7 +9608,7 @@ on !arm64
           raw_store_u64(q, 32, qh)
           return __bdiv_exact_finish(q, 3, qh)
         elsif bn == 8 && low != 0
-          return __bdiv_exact_solve8((aa + 16) ## i64, (bb + 16) ## i64, low ## i64)
+          return __bdiv_exact_solve8(aa ## i64, bb ## i64, low ## i64)
         elsif bn >= 16 && (low & 1) != 0
           out = w_rt_bigint_alloc_raw_hot(bn)
           __bdiv_exact_wide(out + 16, aa + 16, an, bb + 16, bn, bn, 0)

@@ -172,6 +172,22 @@ while shift < 64
       d = top + (second << 64) + (1 << shift)
       check("normalized inverse [limbs] [shift] [second]", (q * d).divexact(d), q)
 
+# Share two normalized keys across the four- and eight-word kernels.
+# The even divisors draw 63 bits from the next word. Vary the upper
+# words and keep both results alive while revisiting the previous key.
+[8, 4, 8].each ->(limbs)
+  top = 1 << (64 * limbs - 1)
+  q = top + (1 << 127) + 11
+  odd = top + (1 << 192) + 13
+  even = top + (37 << 63)
+  a = odd * q
+  b = even * (q + 2)
+  [0, 1, 2].each ->(turn)
+    first = a.divexact(odd)
+    second = b.divexact(even)
+    check("shared odd key [limbs] [turn]", first, q)
+    check("shared even key [limbs] [turn]", second, q + 2)
+
 # At a recursive split, choose both signs of each half difference.
 # The quotient and divisor have dense upper halves so every product
 # reaches its full width. The low halves control the middle carry.

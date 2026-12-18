@@ -31,6 +31,10 @@ fn __bi_pool() i64
   pool = raw_load_u64(slot, 0)
   if pool != 0
     return pool
+  __bi_init_pool(slot)
+
+fn __bi_init_pool(slot) (i64) i64
+  Tungsten.alwaysinline!
   __bi_init_storage(slot, 2160)
 
 # Keep initialization and the allocation failure path off pool and workspace hits.
@@ -306,8 +310,9 @@ fn __bi_take_spare_word(pool) (i64) i64
         return b
       return w_rt_bigint_alloc_raw(1)
   else
-    # Initialize the pool for release. A new pool is necessarily empty.
-    __bi_pool()
+    # Both callers just read the current thread's null pool pointer.
+    # Initialize it for release without loading and testing it again.
+    __bi_init_pool(__bi_tls_slot(0))
   # Both callers have already checked the hot word. With no bucket
   # entries there is nothing left for a general pool search to find.
   __bi_alloc_fresh(1)

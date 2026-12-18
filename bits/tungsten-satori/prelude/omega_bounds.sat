@@ -56,3 +56,62 @@ import nat
   obtain ⟨e, l⟩ | ⟨e, l⟩ := max_cases.nat a b <;> linarith
 + max_lt.nat (a b c : ℕ) (h : a < c) (k : b < c) : max a b < c
   obtain ⟨e, l⟩ | ⟨e, l⟩ := max_cases.nat a b <;> linarith
+
+-- Split comparisons with extrema into their endpoint conditions.
++ le_min_iff.nat (a b c : ℕ) : c ≤ min a b ↔ c ≤ a ∧ c ≤ b
+  constructor
+  · intro h; exact ⟨by linarith [min_le_left.nat a b], by linarith [min_le_right.nat a b]⟩
+  · intro h; exact le_min.nat a b c h.1 h.2
++ max_le_iff.nat (a b c : ℕ) : max a b ≤ c ↔ a ≤ c ∧ b ≤ c
+  constructor
+  · intro h; exact ⟨by linarith [le_max_left.nat a b], by linarith [le_max_right.nat a b]⟩
+  · intro h; exact max_le.nat a b c h.1 h.2
++ lt_min_iff.nat (a b c : ℕ) : c < min a b ↔ c < a ∧ c < b
+  constructor
+  · intro h; exact ⟨by linarith [min_le_left.nat a b], by linarith [min_le_right.nat a b]⟩
+  · intro h; exact lt_min.nat a b c h.1 h.2
++ max_lt_iff.nat (a b c : ℕ) : max a b < c ↔ a < c ∧ b < c
+  constructor
+  · intro h; exact ⟨by linarith [le_max_left.nat a b], by linarith [le_max_right.nat a b]⟩
+  · intro h; exact max_lt.nat a b c h.1 h.2
+
++ min_lt_iff.nat (a b c : ℕ) : min a b < c ↔ a < c ∨ b < c
+  constructor
+  · intro h
+    obtain ⟨e, l⟩ | ⟨e, l⟩ := min_cases.nat a b
+    · left; linarith
+    · right; linarith
+  · intro h
+    obtain left | right := h
+    · linarith [min_le_left.nat a b]
+    · linarith [min_le_right.nat a b]
++ min_le_iff.nat (a b c : ℕ) : min a b ≤ c ↔ a ≤ c ∨ b ≤ c
+  constructor
+  · intro h
+    obtain ⟨e, l⟩ | ⟨e, l⟩ := min_cases.nat a b
+    · left; linarith
+    · right; linarith
+  · intro h
+    obtain left | right := h
+    · linarith [min_le_left.nat a b]
+    · linarith [min_le_right.nat a b]
++ lt_max_iff.nat (a b c : ℕ) : c < max a b ↔ c < a ∨ c < b
+  constructor
+  · intro h
+    obtain ⟨e, l⟩ | ⟨e, l⟩ := max_cases.nat a b
+    · right; linarith
+    · left; linarith
+  · intro h
+    obtain left | right := h
+    · linarith [le_max_left.nat a b]
+    · linarith [le_max_right.nat a b]
++ le_max_iff.nat (a b c : ℕ) : c ≤ max a b ↔ c ≤ a ∨ c ≤ b
+  constructor
+  · intro h
+    obtain ⟨e, l⟩ | ⟨e, l⟩ := max_cases.nat a b
+    · right; linarith
+    · left; linarith
+  · intro h
+    obtain left | right := h
+    · linarith [le_max_left.nat a b]
+    · linarith [le_max_right.nat a b]

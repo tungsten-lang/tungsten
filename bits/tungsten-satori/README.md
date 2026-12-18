@@ -397,6 +397,26 @@ branch bounds both new terms strictly below `2 * p x + 75`. The second
 bounds them below `2 * q x`. The search checks each bound before
 combining them.
 
+The search also tries maxima of minima. In this loop two counters
+fall below both of their old values. The third can reset freely.
+
+```satori
+import ranking
++ rank_compact (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y →
+      max (p y) (q y) < min (p x) (q x) ∨
+      max (p y) (r y) < min (p x) (r x) ∨
+      max (q y) (r y) < min (q x) (r x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+```
+
+The rank is the median, the largest of the three pairwise minima.
+Every new pair contains a counter that fell below the old minimum of
+the chosen pair. So all three new minima are below the old median.
+To discover such ranks, `auto` starts with all counters and follows
+their bounds backwards through each branch. It checks at most 63
+nonempty subsets of six counters and discards redundant supersets.
+
 When a step can reset other counters arbitrarily, `auto` can build a
 lexicographic ranking. It finds a measure that never increases, removes
 the branches where that measure strictly decreases, and repeats on the

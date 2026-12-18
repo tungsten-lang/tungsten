@@ -108,3 +108,30 @@ import ranking
     (step : ∀ x y, R x y → (p y < p x ∧ q y < p x) ∨ (p y < q x ∧ q y < q x) ∨
       (p y ≤ q x ∧ q y ≤ p x ∧ r y < r x)) :
     ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
++ rank_median_tie (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y →
+      max (p y) (q y) < min (p x) (q x) ∨
+      max (p y) (r y) ≤ min (p x) (r x) ∨
+      max (q y) (r y) < min (q x) (r x)) :
+    relation.terminating R := by auto
++ rank_median_missing (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y →
+      (p y < p x ∧ q y < p x ∧ q y < q x) ∨
+      max (p y) (r y) < min (p x) (r x) ∨
+      max (q y) (r y) < min (q x) (r x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_median_no_scalar (R : α → α → Prop) (p q r s : α → ℕ)
+    (step : ∀ x y, R x y →
+      max (p y) (q y) < min (p x) (q x) ∨
+      max (p y) (r y) < min (p x) (r x) ∨
+      max (q y) (r y) < min (q x) (r x) ∨
+      (max (q y) (r y) ≤ min (p x) (r x) ∧ s y < s x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_wrong_direction (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → min (p y) (q y) < max (p x) (q x)) :
+    relation.terminating R := by auto
++ rank_mixed_idle (R : α → α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y < p x) ∨
+      (p y ≤ q x ∧ p y ≤ r x ∧ r y ≤ p x)) :
+    relation.terminating R := by auto

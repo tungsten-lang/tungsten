@@ -474,3 +474,36 @@ import ranking
     (first : ∀ x y, relation.steps R (k x) x y → q y ≤ p x + 17)
     (last : ∀ x y, relation.steps R (l x) x y → p y + 17 ≤ q x) :
     ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
+-- Wider rankings and repeatable updates.
++ run_growing (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → (p y + 1 = p x ∧ q y = q x + 1) ∨
+      (p y = p x + 1000000 ∧ q y + 999999 = q x)) :
+    relation.terminating R := by auto
++ run_rate (R : α → α → Prop) (p q t : α → ℕ)
+    (step : ∀ x y, R x y → (0 < t x ∧ p y + 3 * t x = p x ∧ q y = q x + 4 * t x) ∨
+      (0 < t x ∧ p y = p x + 5 * t x ∧ q y + 6 * t x = q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ run_fixed_limit (R : α → α → Prop) (p q t : α → ℕ) (N : ℕ)
+    (step : ∀ x y, R x y → p x ≤ N ∧ 0 < t x ∧
+      ((p x + 3 * t x ≤ p y ∧ q y ≤ q x + 4 * t x) ∨
+       (p x ≤ p y + 5 * t x ∧ q y + 6 * t x ≤ q x))) :
+    relation.terminating R := by auto
++ run_guarded (R : α → α → Prop) (p : α → ℕ) (P : α → Prop)
+    (step : ∀ x y, R x y → P x ∧ p y = p x + 1) :
+    relation.terminating R := by auto
++ run_extra (R : α → α → Prop) (p : α → ℕ) (N : ℕ)
+    (step : ∀ x y, R x y → p y = p x + 1) (extra : ∀ x, N ≤ p x) :
+    relation.terminating R := by auto
++ run_eight_slack (R : α → α → Prop) (p q r s t u v w : α → ℕ)
+    (step : ∀ x y, R x y → q y ≤ p x + 17 ∧ r y ≤ q x + 17 ∧ s y ≤ r x + 17 ∧
+      t y ≤ s x + 17 ∧ u y ≤ t x + 17 ∧ v y ≤ u x + 17 ∧ w y ≤ v x + 17 ∧ p y + 118 ≤ w x) :
+    relation.terminating R := by auto
++ run_window (R : α → α → Prop) (p : α → ℕ)
+    (weak : ∀ x y, R x y → p y ≤ p x)
+    (pair : ∀ x y z, R x y → R y z → p y < p x ∨ p z ≤ p y) :
+    relation.terminating R := by auto
++ run_window_other (R S : α → α → Prop) (p : α → ℕ)
+    (weak : ∀ x y, S x y → p y ≤ p x)
+    (pair : ∀ x y z, R x y → R y z → p y < p x ∨ p z ≤ p y) :
+    relation.terminating R := by auto

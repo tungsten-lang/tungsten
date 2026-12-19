@@ -149,7 +149,8 @@
       while i < facts.size
         @law = @k.bin("∧", @law, facts[i].concl)
         i += 1
-      check_loop(@law)
+      if loop_model?(@law, nil)
+        zero_loop()
     proof = try_facts(facts, context)
     if proof != nil || longer.empty?()
       return proof
@@ -281,6 +282,12 @@
         if step != nil && @prover.auto_small_term?(step.concl, nodes)
           @prover.auto_add_fact(facts, step)
       if !facts.empty?()
+        # Check all one-step and chain laws together on the universal
+        # relation. Unmatched premises must disable this diagnostic.
+        if !rules.empty?() && @rel.tag == :var && @start == nil && @hints.empty?() &&
+            rules.size + facts.size == context.size && rules.all?(-> (th) loop_model?(th.concl.b, nil)) &&
+            facts.all?(-> (th) loop_model?(th.concl, nil))
+          zero_loop()
         proof = path_facts(facts, context)
         if proof != nil
           return proof
@@ -762,14 +769,13 @@
       return false
     op == OP_EQ ? a == b : (op == OP_LT ? a < b : a <= b)
 
-  -> check_loop(t)
-    if loop_model?(t, nil)
-      @prover.fail("auto failed\n  counterexample: the universal relation admits a self-loop with all counters constantly zero")
+  -> zero_loop
+    @prover.fail("auto failed\n  counterexample: the universal relation admits a self-loop with all counters constantly zero")
 
   # A known terminating relation on the endpoints needs no arithmetic.
   -> path_facts(facts, context)
-    if @isolated && facts.size == 1
-      check_loop(facts[0].concl)
+    if @isolated && facts.size == 1 && loop_model?(facts[0].concl, nil)
+      zero_loop()
     if @witness == nil
       context.each -> (wf)
         rel = dest_unop(wf.concl, "relation.terminating")
@@ -1045,13 +1051,13 @@
     mk_apps(@k.mk_const(op, ty_funs([ty_nat, ty_nat], ty_nat)), [a, b])
 
   -> remember(list, t)
-    if list.size < 6 && !list.any?(-> (old) tm_eq(old, t))
+    if list.size < 8 && !list.any?(-> (old) tm_eq(old, t))
       list.push(t)
 
   # Store each measure as a term in the pre-state x. A mixed term
   # mentioning both states cannot be the body of a ranking function.
   -> collect(t)
-    if @single.size >= 6
+    if @single.size >= 8
       return
     op = binop_opcode(t)
     if op == OP_ADD || op == OP_SUB || op == OP_MUL
@@ -1594,7 +1600,7 @@
     [term, proofs]
 
   # Each location needs only its own counter. Do not charge inactive
-  # locations against the six columns of the general affine search.
+  # locations against the eight columns of the general affine search.
   -> mode_counter?(t, state, other)
     tm_free_in?(state, t) && !tm_free_in?(other, t) && !internal_state?(t) && @prover.auto_small_term?(t, [32])
 
@@ -1743,13 +1749,55 @@
   -> reset_position(v, i, n)
     (v >> 1) * n + (i + (v & 1)) % n
 
+  -> cycle_values(rows, count)
+    n = rows.size
+    bounds = []
+    rows.each_with_index -> (row, i)
+      row.each -> (e)
+        bounds.push([reset_position(e[0], i, n), reset_position(e[1], i, n), e[2]])
+    loop_heights(count * n, bounds)
+
+  # A proposed sequence of alternatives can repeat only if the last
+  # state connects back to the first. Recheck the original law at each
+  # step, including all conditions omitted from the difference bounds.
+  -> check_counter_cycle(word)
+    if @law == nil || @length != nil || @locals != nil || word.empty?() || word.size > 32 ||
+        (@x.ty.tag != :v && @x.ty != TY_NAT_SINGLETON)
+      return
+    vars = []
+    rows = []
+    word.each -> (b)
+      row = reset_bounds(@leaves[b], nil, vars)
+      if row == nil
+        return
+      rows.push(row)
+    if vars.empty?()
+      return
+    values = cycle_values(rows, vars.size)
+    if values == nil
+      return
+    points = []
+    word.each_with_index -> (b, i)
+      point = {:counter => 0}
+      vars.each_with_index -> (v, j) point[v.vkey] = values[j * word.size + i]
+      points.push(point)
+    if !valid_cycle?(points)
+      return
+    labels = vars.map(-> (v) v.name)
+    path = points.map -> (point)
+      "(" + vars.map(-> (v) point[v.vkey].to_s).join(", ") + ")"
+    path.push(path[0])
+    @prover.fail("auto failed\n  counterexample: cycle (" + labels.join(", ") + ") = " + path.join(" → "))
+
+  -> valid_cycle?(points)
+    points.each_with_index -> (point, i)
+      if !loop_model?(@law, [point, points[(i + 1) % points.size]])
+        return false
+    true
+
   -> reset_model(modes, vars, cycle)
     n = cycle.size
-    bounds = []
-    cycle.each_with_index -> (edge, i)
-      edge[2].each -> (e)
-        bounds.push([reset_position(e[0], i, n), reset_position(e[1], i, n), e[2]])
-    values = loop_heights(vars.size * n, bounds)
+    values = cycle_values(cycle.map(-> (edge) edge[2]), vars.size)
     if values == nil
       return
     points = []
@@ -1769,12 +1817,8 @@
       point = {key.a.vkey => p[0], :counter => vars.empty?() ? p[1] : 0}
       vars.each_with_index -> (v, j) point[v.vkey] = p[j + 1]
       point
-    model.push(model[0])
-    i = 0
-    while i < points.size
-      if !loop_model?(@law, [model[i], model[i + 1]])
-        return
-      i += 1
+    if !valid_cycle?(model)
+      return
     points.push(points[0])
     path = points.map -> (point)
       label = type_of(key) == TY_NAT_SINGLETON ? point[0].to_s : (point[0] == 0 ? "true" : "false")
@@ -2247,9 +2291,10 @@
   # satisfy all bounds on the zero outputs. Transposing the edges
   # works too: reverse the periodic run and complement its values.
   # Only use this test on independent counters with pure upper bounds.
-  -> repeatable_cycle?(branches, graph)
+  -> repeating_branches(branches, graph)
     m = @leaves.size
     inputs = i32[m]
+    paths = Array.new(m * m)
     costs = i32[m * m]
     graph.each -> (b, row)
       row.each -> (edges)
@@ -2264,9 +2309,12 @@
               if best == nil || e[1] < best
                 best = e[1]
           i += 1
-        if best == nil || (b == c && best >= 0)
-          return true
+        if best == nil
+          return [b, c]
+        if b == c && best >= 0
+          return [b]
         costs[b * m + c] = best
+        paths[b * m + c] = [b]
     # Longest paths through the first k branches. The diagonal
     # records actual cycles, never the empty path.
     branches.each -> (k)
@@ -2274,10 +2322,12 @@
         branches.each -> (c)
           via = costs[b * m + k] + costs[k * m + c]
           if via > costs[b * m + c]
+            path = paths[b * m + k] + paths[k * m + c]
             if b == c && via >= 0
-              return true
+              return path
             costs[b * m + c] = via
-    false
+            paths[b * m + c] = path
+    nil
 
   # For each u ≤ v + d, raise v to at least u - d. Starting at zero
   # gives the least natural solution unless a cycle forces growth.
@@ -2343,17 +2393,28 @@
         if stage != nil
           return stage
       elsif drop == -1
-        connected = closed_sets(branches, links[2], links[2], drop) != nil
-        if links[3] && (!connected || repeatable_cycle?(branches, graphs[true]) || repeatable_cycle?(branches, graphs[false]))
-          check_constant_loop(graphs[true])
-          @retry_arithmetic = false
-          return nil
+        word = []
+        connected = closed_sets(branches, links[2], links[2], drop, word) != nil
+        if links[3]
+          if connected
+            word = repeating_branches(branches, graphs[true])
+            if word == nil
+              reverse = repeating_branches(branches, graphs[false])
+              if reverse != nil
+                word = reverse.reverse
+          if word != nil
+            check_constant_loop(graphs[true])
+            check_counter_cycle(word)
+            @retry_arithmetic = false
+            return nil
         if connected
           grouped = {}
       if grouped != nil
         [true, false].each -> (high)
           if drop == -1
             grouped[high] = group_graph(graphs[!high])
+          if grouped[high] == nil
+            next
           stage = shifted_groups(graphs[!high], grouped[high], drop, high)
           if stage != nil
             return stage
@@ -2594,21 +2655,30 @@
   # Seek max_S min(S). Start with all counters and close the family
   # under predecessors on every branch. An empty predecessor has no
   # bound. Supersets have smaller minima and can be discarded because
-  # taking predecessors preserves inclusion. At most 63 nonempty sets.
-  -> closed_sets(branches, strict, weak, drop)
+  # taking predecessors preserves inclusion. Keep the parent mask and
+  # branch (three bits for up to eight branches) in one entry.
+  # Following parents recovers the sequence in forward order because
+  # the search ran backward from the full set.
+  -> closed_sets(branches, strict, weak, drop, word = nil)
     size = 1 << @single.size
     seen = i32[size]
-    seen[size - 1] = 1
+    seen[size - 1] = -1
     sets = [size - 1]
     i = 0
     while i < sets.size
       branches.each -> (b)
         mask = predecessors(sets[i], drop == -1 || b == drop ? strict : weak, b)
         if mask == 0
+          if word != nil
+            word.push(b)
+            parent = seen[sets[i]]
+            while parent > 0
+              word.push(parent & 7)
+              parent = seen[parent >> 3]
           return nil
         if seen[mask] == 0
           sets.push(mask)
-          seen[mask] = 1
+          seen[mask] = (sets[i] << 3) | b
       i += 1
     sets.select -> (s)
       !sets.any?(-> (t) s != t && (s & t) == t)
@@ -2654,8 +2724,8 @@
         cuts.keys.sort.each -> (delta)
           mask = mask | cuts[delta]
           if !index.has_key?(mask)
-            # Match the search budget of the six-counter case even
-            # with 24 vertices spread across several modes.
+            # Bound the shifted subset search even with 24 vertices
+            # spread across several modes.
             if sets.size >= 63
               return nil
             index[mask] = sets.size
@@ -2816,12 +2886,26 @@
           fallback = [term, proofs]
     fallback
 
+  # Try an unbounded execution only when every premise belongs to
+  # this transition and the state type can contain an infinite run.
+  -> check_run(branches)
+    if @law == nil || @length != nil || @locals != nil || (@x.ty.tag != :v && @x.ty != TY_NAT_SINGLETON) ||
+        branches.any?(-> (b) !@guards[b].empty?())
+      return
+    run = RankingRun.new(@x, @y, @law)
+    if @plain_updates
+      result = run.translations(@single, branches, @deltas)
+    else
+      result = run.affine(@leaves, branches)
+    if result != nil
+      @prover.fail("auto failed\n  counterexample: " + result)
+
   -> search
     branches = []
     i = 0
     while i < @leaves.size
       leaf = @leaves[i]
-      if @locals != nil && @law != nil && @length == nil && @guards[i].empty?()
+      if (@locals != nil || @leaves.size == 1) && @law != nil && @length == nil && @guards[i].empty?()
         check_local_loop(leaf, @law)
       conflict = chain_candidate?(leaf) ? chain_bounds(leaf) : nil
       if conflict == nil
@@ -2856,9 +2940,16 @@
       if stage == nil && !@cross.empty?()
         stage = extremum_stage(branches, partial)
       if stage == nil
-        if @plain_updates || !@retry_arithmetic
+        if @plain_updates && !@complete
+          check_counter_cycle(branches)
+        if @plain_updates
+          check_run(branches)
+          return nil
+        if !@retry_arithmetic
           return nil
         stage = affine_stage(branches, partial)
+        if stage == nil
+          check_run(branches)
         if !@retry_arithmetic
           return nil
         if stage == nil

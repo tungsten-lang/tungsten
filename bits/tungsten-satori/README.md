@@ -360,7 +360,7 @@ For constant offsets, `auto` solves directly for nonnegative weights.
 For variable transfers it can also solve for the combination of facts
 that proves each decrease. Both searches use exact rational arithmetic,
 clear denominators and replay the proof in the kernel. They consider
-up to six counters, six distances to bounds and eight branches.
+up to eight counters, six distances to bounds and eight branches.
 
 For example, the first branch below spends `t x` units of remaining room
 and adds at most `13 * t x` to the queue. The second drains the queue.
@@ -435,8 +435,10 @@ The rank is the median, the largest of the three pairwise minima.
 Every new pair contains a counter that fell below the old minimum of
 the chosen pair. So all three new minima are below the old median.
 To discover such ranks, `auto` starts with all counters and follows
-their bounds backwards through each branch. It checks at most 63
-nonempty subsets of six counters and discards redundant supersets.
+their bounds backwards through each branch. It checks at most 255
+nonempty subsets of eight counters and discards redundant supersets.
+The search with offsets keeps up to 63 groups in each direction. If
+that limit is reached, `auto` can still try an affine rank.
 
 These groups can also have different offsets. In this example either
 `q` or `r` can reset, while `p` can increase by as much as 37.
@@ -596,8 +598,23 @@ import ranking
 For `relation.terminating R` or the absence of infinite paths, the search
 chooses the number of coordinates. For an explicit witness, it respects
 the requested type. Use right-nested `relation.lex` with `relation.descending`
-for tuples of up to eight naturals. An unsuccessful search leaves
-termination undecided. See the [independent counter checks](spec/auto_ranking.py).
+for tuples of up to eight naturals.
+
+If the hypotheses permit an infinite execution, `auto` may show a
+self-loop, a cycle, or a sequence of updates that can repeat forever.
+For example, the following run has a million steps per round.
+
+```text
+counterexample: repeat (p, q) from (999999, 0) by 999999 × (-1, 1) then 1 × (1000000, -999999), net (1, 0)
+```
+
+The first block moves all 999,999 units from `p` to `q`. The last
+step restores `q` to zero and leaves `p` one unit higher than it
+started. For affine comparisons, checking the first and last steps
+of each block and the change per round suffices to verify the original
+transition law for every step. A diagnostic describes a model of the
+hypotheses. A failed search alone leaves termination undecided.
+See the [independent counter checks](spec/auto_ranking.py).
 
 Sometimes a counter falls only after several consecutive steps.
 `auto` recognizes chains of up to eight edges, joined by `∧` or given

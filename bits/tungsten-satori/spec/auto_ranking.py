@@ -2,6 +2,7 @@
 """Check scalar and lexicographic rankings independently of Satori."""
 
 from itertools import chain, combinations_with_replacement, permutations, product
+from math import prod
 from pathlib import Path
 import re
 import subprocess
@@ -59,6 +60,16 @@ def cases():
             step[i + 1] = 1_000_000
         cascade.append(step)
     yield claim(*cascade), True
+    # All five transfers must move the same total around the ring.
+    # Coprime batch sizes force even the shortest repeat past 64 bits.
+    batches = (999983, 999979, 999961, 999959, 999953)
+    ring = []
+    for i, batch in enumerate(batches):
+        step = [0] * len(batches)
+        step[i] = -batch
+        step[(i + 1) % len(batches)] = batch
+        ring.append(step)
+    yield claim(*ring), False
 
 
 def reset_goals(steps, valid, width):
@@ -633,6 +644,117 @@ def check_chain_loop(message, spec):
         raise SystemExit(f"invalid mode witness for {spec} in {message}")
 
 
+def wide_cases():
+    # One circuit transfers the value to the next counter. A negative
+    # total decreases the sum. Otherwise the offsets admit a self-loop.
+    for n, gap, total, reverse in product((7, 8), (0, 17, 130001), (-1, 0, 1), (False, True)):
+        names = "pqrstuvw"[:n]
+        pairs = list(zip(names, names[1:] + names[0]))
+        bounds = [offset_bound(a, b, gap if i < n - 1 else total - (n - 1) * gap)
+                  for i, (a, b) in enumerate(pairs)]
+        if reverse:
+            bounds.reverse()
+        goal = "relation.terminating R" if reverse else "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"
+        yield (f"(R : α → α → Prop) ({' '.join(names)} : α → ℕ) "
+               f"(h : ∀ x y, R x y → {' ∧ '.join(bounds)}) : {goal}"), total < 0
+    # Rotating the paying pair exhausts the shifted-group budget.
+    # In either branch the sum still falls by at least one.
+    for names in ("pqrstuv", "pqrstuvw"):
+        pairs = list(zip(names, names[1:] + names[0]))
+        arms = []
+        for k in (0, 1):
+            changes = [0] * len(names)
+            changes[k:k+2] = [1, -2]
+            bounds = [offset_bound(a, b, d) for (a, b), d in zip(pairs, changes)]
+            arms.append(f"({' ∧ '.join(bounds)})")
+        yield (f"(R : α → α → Prop) ({' '.join(names)} : α → ℕ) "
+               f"(h : ∀ x y, R x y → {' ∨ '.join(arms)}) : relation.terminating R"), True
+
+
+def run_blocks(message):
+    """Decode a constant loop, periodic walk or run of repeated updates."""
+    if "self-loop with all counters constantly zero" in message:
+        return (), (), [(1, ())]
+    if "self-loop with" in message:
+        pairs = re.findall(r"(\w+) = (\d+)", message)
+        return [k for k, _ in pairs], [int(v) for _, v in pairs], [(1, [0] * len(pairs))]
+
+    def numbers(s):
+        return tuple(map(int, s.split(", ")))
+
+    match = re.fullmatch(r"\s*counterexample: cycle \(([\w, ]+)\) = (.+)", message)
+    if match:
+        points = [numbers(p) for p in re.findall(r"\(([\d, ]+)\)", match[2])]
+        if len(points) < 2 or points[0] != points[-1]:
+            raise SystemExit(f"unclosed walk in {message}")
+        blocks = [(1, [v - u for u, v in zip(a, b)]) for a, b in zip(points, points[1:])]
+        return match[1].split(", "), points[0], blocks
+
+    match = re.fullmatch(r"\s*counterexample: repeat \(([\w, ]+)\) from \(([\d, ]+)\) by (.+), net \(([\d, ]+)\)", message)
+    if not match:
+        raise SystemExit(f"missing repeatable run in {message}")
+    blocks = [(int(n), numbers(v)) for n, v in re.findall(r"(\d+) × \(([-\d, ]+)\)", match[3])]
+    if not blocks or tuple(sum(n * d for (n, _), d in zip(blocks, col))
+                           for col in zip(*(ds for _, ds in blocks))) != numbers(match[4]):
+        raise SystemExit(f"wrong net change in {message}")
+    return match[1].split(", "), numbers(match[2]), blocks
+
+
+def check_run(message, claim):
+    # Evaluate the generated formula itself with Python integers. On
+    # each block every inequality is affine in the step and round.
+    names, start, blocks = run_blocks(message)
+    if len(set(names)) != len(names) or len(names) != len(start) or not blocks:
+        raise SystemExit(f"bad coordinates in {message}")
+    if any(n <= 0 or len(ds) != len(names) for n, ds in blocks):
+        raise SystemExit(f"bad block in {message}")
+    net = [sum(n * ds[i] for n, ds in blocks) for i in range(len(names))]
+    if any(d < 0 for d in net):
+        raise SystemExit(f"negative growth in {message}")
+    law = claim.split("R x y → ", 1)[1].split(") : ", 1)[0]
+    prefix = "p x ≤ N ∧ 0 < t x ∧ "
+    common = []
+    if law.startswith(prefix):
+        common = ["p x ≤ N", "0 < t x"]
+        law = law[len(prefix):]
+    branches = [common + arm.strip("()").split(" ∧ ") for arm in law.split(" ∨ ")]
+
+    def value(expr, old, new):
+        def factor(term):
+            if term.isdigit():
+                return int(term)
+            if term == "N":
+                return old["N"]
+            key, state = term.split()
+            return (old if state == "x" else new).get(key, 0)
+        return sum(prod(factor(t) for t in part.split(" * ")) for part in expr.split(" + "))
+
+    current = list(start)
+    for count, change in blocks:
+        if "N" in names and change[names.index("N")] != 0:
+            raise SystemExit(f"scalar parameter changed in {message}")
+
+        def point(step, rnd):
+            return dict(zip(names, (v + step * d + rnd * g for v, d, g in zip(current, change, net))))
+
+        def valid(test):
+            lhs, op, rhs = re.split(r" ([≤<=]) ", test)
+
+            def gap(step, rnd):
+                old, new = point(step, rnd), point(step + 1, rnd)
+                return value(rhs, old, new) - value(lhs, old, new) - int(op == "<")
+
+            first, last = gap(0, 0), gap(count - 1, 0)
+            slope = gap(0, 1) - first
+            return first == last == slope == 0 if op == "=" else min(first, last, slope) >= 0
+
+        if not any(all(valid(t) for t in branch) for branch in branches):
+            raise SystemExit(f"invalid transition in {message} for {law}")
+        current = list(point(count, 0).values())
+        if any(v < 0 for v in current):
+            raise SystemExit(f"negative counter in {message}")
+
+
 def check_cycle(message, bounds):
     points = re.findall(r"\((true|false|\d+), (\d+)\)", message)
     if "counterexample: cycle" not in message or len(points) < 2 or points[0] != points[-1]:
@@ -651,7 +773,13 @@ def main():
     examples.extend(switching_counters())
     examples.extend(nested_rankings())
     examples.extend(switching_pairs())
-    examples.extend(path_rankings())
+    examples.extend(wide_cases())
+    run_count = len(examples)
+    zero_loops = set()
+    for claim, valid in chain(path_rankings(), window_cases()):
+        if not valid:
+            zero_loops.add(len(examples))
+        examples.append((claim, valid))
     expected_cycles = {}
     for claim, valid, bounds in chain(mode_cases(), component_cases()):
         if not valid:
@@ -667,7 +795,6 @@ def main():
         if not valid:
             chain_loops[len(examples)] = spec
         examples.append((claim, valid))
-    examples.extend(window_cases())
     stride_loops = {}
     for claim, valid, spec in stride_cases():
         if not valid:
@@ -689,6 +816,16 @@ def main():
             raise SystemExit(f"wrong result for row{i} {claim} (valid={valid})")
     messages = {int(i): line for i, line in re.findall(
         r"\(theorem row(\d+)\): [^\n]*auto failed\n([^\n]*)", run.stdout)}
+    for i, (claim, valid) in enumerate(examples):
+        if valid:
+            continue
+        msg = messages.get(i, "")
+        if i < run_count:
+            check_run(msg, claim)
+        elif i in zero_loops and "self-loop with all counters constantly zero" not in msg:
+            raise SystemExit(f"missing zero loop for row{i} {claim}")
+    print(f"{sum(not valid for _, valid in examples[:run_count])} repeatable executions verified")
+    print(f"{len(zero_loops)} constant-zero path loops verified")
     for i, bounds in expected_cycles.items():
         check_cycle(messages.get(i, ""), bounds)
     for i, spec in active_cycles.items():

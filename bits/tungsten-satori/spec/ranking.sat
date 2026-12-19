@@ -919,3 +919,20 @@ axiom pace : ∀ x y z, paced x y → paced y z → z < x
     (budget : ∀ x, k x ≤ f (p x + q x))
     (down : ∀ x y, relation.steps R (k x) x y → p y + q y < p x + q x) :
     ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
+-- Wider rankings and repeatable updates.
++ rank_seven_handoffs (R : α → α → Prop) (p q r s t u v : α → ℕ)
+    (step : ∀ x y, R x y → q y ≤ p x + 4 ∧ r y ≤ q x + 4 ∧ s y ≤ r x + 4 ∧
+      t y ≤ s x + 4 ∧ u y ≤ t x + 4 ∧ v y ≤ u x + 4 ∧ p y + 25 ≤ v x) :
+    relation.terminating R := by auto
++ rank_eight_handoffs (R : α → α → Prop) (p q r s t u v w : α → ℕ)
+    (step : ∀ x y, R x y → q y ≤ p x + 17 ∧ r y ≤ q x + 17 ∧ s y ≤ r x + 17 ∧
+      t y ≤ s x + 17 ∧ u y ≤ t x + 17 ∧ v y ≤ u x + 17 ∧ w y ≤ v x + 17 ∧ p y + 120 ≤ w x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_eight_weighted (R : α → α → Prop) (p q r s t u v w : α → ℕ)
+    (step : ∀ x y, R x y →
+      (p y < p x ∧ q y ≤ q x ∧ r y ≤ r x ∧ s y ≤ s x ∧ t y ≤ t x ∧ u y ≤ u x ∧
+        v y ≤ v x ∧ w y ≤ w x + 13) ∨
+      (p y ≤ p x ∧ q y ≤ q x ∧ r y ≤ r x ∧ s y ≤ s x ∧ t y ≤ t x ∧ u y ≤ u x ∧
+        v y ≤ v x ∧ w y < w x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto

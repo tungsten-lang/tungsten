@@ -19,6 +19,7 @@ arith = ["relation.terminates_of_rank", "relation.no_descent", "relation.descend
          "relation.jump_budget", "relation.reserve_jump", "relation.rank_of_reserved_progress",
          "relation.rank_of_controlled_jumps", "cap_cycle", "cap_single", "cap_local", "cap_shift",
          "cap_nested", "cap_sum", "cap_equality", "cap_chain", "cap_rotate", "cap_fixed", "cap_compound",
+         "rank_seven_handoffs", "rank_eight_handoffs", "rank_eight_weighted",
          "relation.rank_into_lex", "relation.terminating_of_lex_step",
          "relation.gap_decreases", "relation.gap_nonincreasing", "relation.terminating_of_gap",
          "relation.no_natural_rank", "by_rank", "acyclic", "finite_chain", "lex_pair",
@@ -150,6 +151,16 @@ bad.each -> (cmd)
     raise "missing simultaneous assignment for jumps and counters"
   if cmd.name.starts_with?("cap_") && cmd.name != "cap_tie" && msg.include?("counterexample:")
     raise "unverified self-loop for " + cmd.name
-if controls.size != 119
+  if ["rank_alternating", "rank_peak_tie", "rank_median_missing"].include?(cmd.name) && !msg.include?("counterexample: cycle")
+    raise "missing repeatable branch sequence for " + cmd.name
+  if ["run_growing", "run_rate", "run_fixed_limit"].include?(cmd.name) && !msg.include?("counterexample: repeat")
+    raise "missing repeatable updates for " + cmd.name
+  if cmd.name == "run_growing" && (!msg.include?("999999 ×") || !msg.include?("net (1, 0)"))
+    raise "wrong multiplicity or change per round"
+  if ["run_eight_slack", "run_window"].include?(cmd.name) && !msg.include?("self-loop")
+    raise "missing repeatable state for " + cmd.name
+  if ["run_guarded", "run_extra", "run_window_other"].include?(cmd.name) && msg.include?("counterexample:")
+    raise "unverified execution in " + cmd.name
+if controls.size != 127
   raise "missing negative controls for ranking functions"
 << "Dependent choice, infinite paths and ranking functions passed"

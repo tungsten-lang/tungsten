@@ -4696,6 +4696,18 @@ use ./par
       i += 1
     order
 
+  # Keep successive constant tests of one SSA value together. A miss
+  # can fall through to the next comparison instead of branching past
+  # each case body. Only follow a bare compare and branch on that key.
+  -> dispatch_key(ops)
+    n = ops.size()
+    return -1 if n < 2
+    cmp = ops[n - 2]
+    br = ops[n - 1]
+    return -1 if cmp.op != :icmp || cmp.pred != :eq || cmp.k0 != LLOP_VAL || cmp.k1 != LLOP_IMM
+    return -1 if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != cmp.dst
+    cmp.v0
+
   # Follow forward successors without taking a block away from its
   # existing fallthrough predecessor. Leave specialized loop layouts
   # alone. Logical block IDs still select the incoming PHI values.
@@ -4720,6 +4732,9 @@ use ./par
         elsif term.op == :cond_br
           to = term.v1
           to = term.v2 if term.v2 == bi + 1 || to <= bi || used[to]
+          if to == term.v1 && term.v2 > bi && !used[term.v2] && blocks[term.v2].insts.size() == 2
+            key = dispatch_key(ops)
+            to = term.v2 if key >= 0 && dispatch_key(blocks[term.v2].insts) == key
         else
           break
         break if to <= bi || used[to]

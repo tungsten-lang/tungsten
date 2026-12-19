@@ -257,4 +257,46 @@ if cinder_host_arch() == "arm64"
     if cinder_raw_call2(entry, 3, 10) != (extra ? 17 : 7) || cinder_raw_call2(entry, 10, 3) != (extra ? 10 : 7)
       raise "wrong result across conditional join"
 
+# A chain of comparisons on one key can fall through from test to
+# test. A test of a different key keeps the old successor order.
+DISPATCH_IR = <<~LLVM
+define i64 @dispatch(i64 %key, i64 %other) {
+entry:
+  %one = icmp eq i64 %key, 1
+  br i1 %one, label %first, label %check
+first:
+  %a = add i64 %other, 7
+  br label %join
+check:
+  %two = icmp eq i64 %key, 2
+  br i1 %two, label %second, label %miss
+second:
+  %b = sub i64 %other, 3
+  br label %join
+miss:
+  br label %join
+join:
+  %out = phi i64 [ %a, %first ], [ %b, %second ], [ %key, %miss ]
+  ret i64 %out
+}
+LLVM
+
+-> check_dispatch_order(ir, next_block)
+  info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+  src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+  func = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+  ll_assign_stack_slots(func, true)
+  cc = LLA64FuncCompiler.new(func, info, true, CinderOptConfig.new(3))
+  if cc.forward_layout()[1] != func.blk_map[next_block]
+    raise "wrong dispatch fallthrough"
+  if cinder_host_arch() == "arm64"
+    entry = cinder_jit_emit_buf(cc.compile().buf)
+    if entry == 0 || cinder_raw_call2(entry, 1, 8) != 15 || cinder_raw_call2(entry, 7, 8) != 7
+      raise "wrong first or default dispatch edge"
+    if cinder_raw_call2(entry, 2, 8) != (next_block == "check" ? 5 : 2)
+      raise "wrong second dispatch edge"
+
+check_dispatch_order(DISPATCH_IR, "check")
+check_dispatch_order(DISPATCH_IR.gsub("%key, 2", "%other, 2"), "first")
+
 << "Cinder ARM64 return edge checks passed"

@@ -3729,10 +3729,13 @@ on arm64
   #
   # Both kernels normalize before probing the inverse cache. In
   # the four-word kernel, preserve x12 and x1 through the shift.
+  # Normalize the low divisor word first so its cache lookup and
+  # inverse calculation need not wait for the shifted dividend.
   # A secondary hit falls through directly to the first multiply.
   # Keep both key/inverse pairs at +32 and +48 stable on alternating
   # hits. On a miss, demote the first pair and refine (3*d) XOR 2
-  # from five correct bits to 64 with four Newton steps.
+  # from five correct bits to 64 with four Newton steps. Separate
+  # stores let the four-limb key issue before its inverse is ready.
   #
   # Once the second SUBS has canceled a column, start multiplying
   # the next quotient word. MUL preserves the borrow flag for SBCS
@@ -3794,6 +3797,9 @@ on arm64
       clz x16, x16
       ldr x14, [x2, #48]
       neg x13, x16
+      lsr x8, x8, x16
+      lsl x15, x9, x13
+      orr x8, x8, x15
       lsr x4, x4, x16
       lsl x15, x5, x13
       orr x4, x4, x15
@@ -3806,9 +3812,6 @@ on arm64
       lsr x7, x7, x16
       lsl x15, x14, x13
       orr x7, x7, x15
-      lsr x8, x8, x16
-      lsl x15, x9, x13
-      orr x8, x8, x15
       lsr x9, x9, x16
       lsl x15, x10, x13
       orr x9, x9, x15
@@ -3830,7 +3833,8 @@ on arm64
       madd x1, x1, x13, x1
       mul x13, x13, x13
       madd x1, x1, x13, x1
-      stp x8, x1, [x3, #32]
+      str x8, [x3, #32]
+      str x1, [x3, #40]
       b 4b
     ASM
 
@@ -3839,6 +3843,8 @@ on arm64
   # word cancels the current low word exactly. Subtract the high and
   # low products in separate borrow chains, dropping carries past
   # word seven. For even divisors only the dividend needs a ninth word.
+  # Odd divisors skip the shift. Even divisors fall through from
+  # normalization to the cache lookup without a second branch.
   # Load each key together with its inverse. Keep the selected inverse
   # in x21 so the first hit jumps straight to the multiply. On a miss
   # x3 still points to the pool and x1,x21 can move to the second slot.
@@ -3861,7 +3867,57 @@ on arm64
       ldp x16, x17, [x2, #48]
       ldp x10, x11, [x1, #64]
       ldp x19, x20, [x2, #64]
-      tbz x12, #0, 2f
+      tbnz x12, #0, 1f
+      rbit x2, x12
+      clz x2, x2
+      ldr x1, [x1, #80]
+      neg x21, x2
+      lsr x12, x12, x2
+      lsl x22, x13, x21
+      orr x12, x12, x22
+      lsr x4, x4, x2
+      lsl x22, x5, x21
+      orr x4, x4, x22
+      lsr x5, x5, x2
+      lsl x22, x6, x21
+      orr x5, x5, x22
+      lsr x6, x6, x2
+      lsl x22, x7, x21
+      orr x6, x6, x22
+      lsr x7, x7, x2
+      lsl x22, x8, x21
+      orr x7, x7, x22
+      lsr x8, x8, x2
+      lsl x22, x9, x21
+      orr x8, x8, x22
+      lsr x9, x9, x2
+      lsl x22, x10, x21
+      orr x9, x9, x22
+      lsr x10, x10, x2
+      lsl x22, x11, x21
+      orr x10, x10, x22
+      lsr x11, x11, x2
+      lsl x22, x1, x21
+      orr x11, x11, x22
+      lsr x13, x13, x2
+      lsl x22, x14, x21
+      orr x13, x13, x22
+      lsr x14, x14, x2
+      lsl x22, x15, x21
+      orr x14, x14, x22
+      lsr x15, x15, x2
+      lsl x22, x16, x21
+      orr x15, x15, x22
+      lsr x16, x16, x2
+      lsl x22, x17, x21
+      orr x16, x16, x22
+      lsr x17, x17, x2
+      lsl x22, x19, x21
+      orr x17, x17, x22
+      lsr x19, x19, x2
+      lsl x22, x20, x21
+      orr x19, x19, x22
+      lsr x20, x20, x2
     1:
       ldp x1, x21, [x3, #32]
       cmp x1, x12
@@ -4000,58 +4056,6 @@ on arm64
       ldr x20, [sp, #8]
       ldr x19, [sp], #32
       ret
-    2:
-      rbit x2, x12
-      clz x2, x2
-      ldr x1, [x1, #80]
-      neg x21, x2
-      lsr x4, x4, x2
-      lsl x22, x5, x21
-      orr x4, x4, x22
-      lsr x5, x5, x2
-      lsl x22, x6, x21
-      orr x5, x5, x22
-      lsr x6, x6, x2
-      lsl x22, x7, x21
-      orr x6, x6, x22
-      lsr x7, x7, x2
-      lsl x22, x8, x21
-      orr x7, x7, x22
-      lsr x8, x8, x2
-      lsl x22, x9, x21
-      orr x8, x8, x22
-      lsr x9, x9, x2
-      lsl x22, x10, x21
-      orr x9, x9, x22
-      lsr x10, x10, x2
-      lsl x22, x11, x21
-      orr x10, x10, x22
-      lsr x11, x11, x2
-      lsl x22, x1, x21
-      orr x11, x11, x22
-      lsr x12, x12, x2
-      lsl x22, x13, x21
-      orr x12, x12, x22
-      lsr x13, x13, x2
-      lsl x22, x14, x21
-      orr x13, x13, x22
-      lsr x14, x14, x2
-      lsl x22, x15, x21
-      orr x14, x14, x22
-      lsr x15, x15, x2
-      lsl x22, x16, x21
-      orr x15, x15, x22
-      lsr x16, x16, x2
-      lsl x22, x17, x21
-      orr x16, x16, x22
-      lsr x17, x17, x2
-      lsl x22, x19, x21
-      orr x17, x17, x22
-      lsr x19, x19, x2
-      lsl x22, x20, x21
-      orr x19, x19, x22
-      lsr x20, x20, x2
-      b 1b
     7:
       stp x1, x21, [x3, #48]
       add x1, x12, x12, lsl #1
@@ -9596,6 +9600,8 @@ on !arm64
     # Share the 2n-by-n check across fixed widths. These sizes make the
     # leading-word loads safe and give them constant offsets. A smaller
     # leading numerator word proves that the quotient fits in n limbs.
+    # Test the two four-word allocation paths together, ahead of the
+    # shorter two-limb solve.
     if an == 2 * bn
       if bn == 1
         d = raw_load_u64(bb, 16)
@@ -9614,16 +9620,16 @@ on !arm64
             out4 = __bi_alloc_exact_from_tls(tls, 4)
             top4 = __bdiv_exact_quad(out4, aa, bb, tls)
             return __bdiv_exact_finish(out4, 4, top4)
-      elsif bn == 2
-        if __rt_ult64(raw_load_u64(aa, 40), raw_load_u64(bb, 24)) != 0
-          low = raw_load_u64(bb, 16)
-          if low != 0
-            return __bdiv_exact_solve2(aa, bb, low)
       elsif bn == 3
         if __rt_ult64(raw_load_u64(aa, 56), raw_load_u64(bb, 32)) != 0
           low = raw_load_u64(bb, 16)
           if low != 0
             return __bdiv_exact_solve3(aa, bb, low)
+      elsif bn == 2
+        if __rt_ult64(raw_load_u64(aa, 40), raw_load_u64(bb, 24)) != 0
+          low = raw_load_u64(bb, 16)
+          if low != 0
+            return __bdiv_exact_solve2(aa, bb, low)
       elsif bn == 8
         if __rt_ult64(raw_load_u64(aa, 136), raw_load_u64(bb, 72)) != 0
           low = raw_load_u64(bb, 16)

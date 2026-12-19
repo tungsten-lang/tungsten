@@ -1,53 +1,79 @@
 # SC2025 direct DRAT generation
 
-Wassat generated **139 independently verified proofs out of 216**
+Wassat generated **165 independently verified proofs out of 216**
 under 5,000 seconds per input. The longest successful generation was
-`b19_1` at 661.28 seconds. The proofs total 11.81 GB before compression.
+`b19_1` at 661.28 seconds. The proofs total 16.48 GB before compression.
 The successful set includes all 59 inputs previously recorded as Wassat
-DRAT and 80 whose earlier evidence took another form. Even adding the
-separate checker time to each accepted generation, the largest sum was
-3,948.22 seconds for `oski15a01b39s_opt`.
+DRAT and 106 whose earlier evidence took another form. The longest combined
+generation and replay time was 3,948.22 seconds for
+`oski15a01b39s_opt`.
 
 The [ledger](sc2025-direct-drat.csv) covers each of the 216 UNSAT inputs
 from the [standalone run](sc2025-standalone.md) exactly once. The earlier
-399 decisions came from one fixed configuration. This proof pass used
-12 release builds across 355 attempts, with proof modes selected per
-input. Two early mux proofs failed replay. Fresh proofs from the fixed
-implementation passed for both inputs.
+399 decisions came from one fixed configuration. The proof ledger combines
+392 attempts with proof modes selected per input. The verified proofs came
+from 26 release builds.
+
+## Progress since `cfa61a6b9`
+
+The second pass preserved all 139 earlier proofs and added **26 of the
+remaining 77**. It recorded 37 further attempts across 28 inputs. The slowest
+new generation took 356.67 seconds on
+`shuffling-1-s1769330284-of-bench-sat04-422.used-as.sat04-561`.
+The longest combined time among the new proofs was 1,337.30 seconds
+for the Latin square, including 1,239.39 seconds of replay.
+
+Two inputs tried this pass still lack proofs. Wassat returned unknown on
+`stb_664_50.apx_2_DC-ST` with a bounded search trace. The proof for
+`2018D_VexRiscv-regch0-20-p1_step` hit the 1,550 MiB output cap. The
+other 49 unresolved inputs were outside this pass.
 
 | Result | Inputs |
 | --- | ---: |
-| Verified against original DIMACS | 139 |
+| Verified against original DIMACS | 165 |
 | Generated without successful replay | 0 |
-| Tried without an eligible proof | 72 |
-| No completed trial | 5 |
+| Tried without an eligible proof | 48 |
+| No completed trial | 3 |
 
-Four inputs were deferred under host load and memory limits, including
+Two inputs were deferred under host load and resource limits, including
 the 44.9-million-variable `pj2002_k500`. The Bivium input was excluded.
-The 72 unsuccessful inputs include short exploratory trials, declines,
+The 48 unsuccessful inputs include short exploratory trials, declines
 and resource limits. These results leave open how many more would finish
 with a full 5,000 seconds each.
 
-| Proof path | Verified inputs |
-| --- | ---: |
-| `--drat` | 39 |
-| `--resource-drat` | 19 |
-| `--comparisons` | 12 |
-| `--matching-drat` | 11 |
-| `--hall-drat` | 9 |
-| `--window-drat` | 8 |
-| `--order-drat` | 7 |
-| `--slot-drat` | 7 |
-| `--residue-drat` | 6 |
-| `--mux-drat` | 5 |
-| `--naked-drat` | 4 |
-| `--quotient-drat` | 3 |
-| `--threshold-drat` | 3 |
-| `--bva-drat` | 2 |
-| `--branch-drat` | 1 |
-| `--cover-drat` | 1 |
-| `--rank-drat` | 1 |
-| `--rotation-drat` | 1 |
+| Proof path | Added this pass | Verified overall |
+| --- | ---: | ---: |
+| `--drat` | 4 | 43 |
+| `--mixed-drat` | 4 | 4 |
+| `--independent-drat` | 3 | 3 |
+| `--bdd-drat` | 2 | 2 |
+| `--block-drat` | 2 | 2 |
+| `--ramsey-drat` | 2 | 2 |
+| `--teacher-drat` | 2 | 2 |
+| `--naked-drat` | 1 | 5 |
+| `--latin-drat` | 1 | 1 |
+| `--mycielski-drat` | 1 | 1 |
+| `--obligation-drat` | 1 | 1 |
+| `--overlap-drat` | 1 | 1 |
+| `--path-drat` | 1 | 1 |
+| `--twins-drat` | 1 | 1 |
+| `--resource-drat` | 0 | 19 |
+| `--comparisons` | 0 | 12 |
+| `--matching-drat` | 0 | 11 |
+| `--hall-drat` | 0 | 9 |
+| `--window-drat` | 0 | 8 |
+| `--order-drat` | 0 | 7 |
+| `--slot-drat` | 0 | 7 |
+| `--residue-drat` | 0 | 6 |
+| `--mux-drat` | 0 | 5 |
+| `--quotient-drat` | 0 | 3 |
+| `--threshold-drat` | 0 | 3 |
+| `--bva-drat` | 0 | 2 |
+| `--branch-drat` | 0 | 1 |
+| `--cover-drat` | 0 | 1 |
+| `--rank-drat` | 0 | 1 |
+| `--rotation-drat` | 0 | 1 |
+| **Total** | **26** | **165** |
 
 ## What counts
 
@@ -65,8 +91,11 @@ with a full 5,000 seconds each.
   The checkers were `drat-trim`, `dsr-trim` and the repository's
   [forward DRAT checker](../competition/check_extensions.cpp). The last
   accepts addition-only ASCII proofs with RUP steps and RAT on the newest
-  extension variable. It uses no solver-specific inference rules. It
-  verified 86 proofs, `drat-trim` verified 47 and `dsr-trim` verified six.
+  extension variable. Its optional `--blocked` mode also accepts an input
+  pivot when every resolvent on it is tautological. It indexes every
+  opposite occurrence before simplification, including proof additions.
+  The forward checker verified 104 proofs (2 with `--blocked`),
+  `drat-trim` verified 50 and `dsr-trim` verified 11.
 * A row counts at most once. Times describe one successful generation
   and its replay. They exclude unsuccessful trials. The attempts columns
   count every completed generation trial, including retries. Wall times
@@ -88,6 +117,11 @@ reported a proof write failure. Timeouts refer to the individual trial's
 budget. The memory monitor stopped `g2-T49.2.0` when the host's free and
 file-backed memory fell below the reserve. The error on
 `x-epic_a19-p16_step` was a typed array exceeding the runtime's index limit.
+Earlier timetable and domain trials also hit runtime errors. Two early
+mux proofs and one timetable proof failed replay. Two circuit checks were
+stopped after spotting duplicate proof terminators. The ledger retains
+all of these attempts and credits only independently checked proofs.
+
 The remaining fields describe only the accepted proof. Hashes are SHA-256
 of the executable, decompressed DIMACS, uncompressed proof and checker.
 `wall_s` measures generation and `check_s` measures independent replay.
@@ -103,6 +137,7 @@ and digest of every decompressed proof. It does not replay inference steps.
 python3 benchmarks/sc2025_drat.py
 python3 benchmarks/sc2025_drat.py --proofs /path/to/confirmed
 python3 benchmarks/sc2025_drat_test.py
+python3 competition/check_extensions_test.py
 python3 spec/direct_drat_test.py /path/to/wassat /path/to/drat-trim
 ```
 
@@ -117,17 +152,49 @@ wassat certify input.cnf --"$mode" proof.drat
 ```
 
 To replay an archived proof, decompress it first and run the recorded
-checker on the original input. Proof archives and binaries stay outside
-Git. The released binaries changed during development, so a later build
-may take a different search path.
+checker on the original input. Build the forward checker with
+`c++ -O3 -std=c++17 competition/check_extensions.cpp -o check_extensions`
+and put its directory on `PATH`. Proof archives and binaries stay outside
+Git. A later build may take a different search path.
 
 ```sh
 gzip -dc "$proofs/$instanceid.drat.gz" > proof.drat
-"$checker" input.cnf proof.drat
+case "$checker" in
+  "check_extensions --blocked") check_extensions input.cnf proof.drat --blocked ;;
+  *) "$checker" input.cnf proof.drat ;;
+esac
 ```
 
 ## Proof construction
 
+* `--mixed-drat` completes one-sided gate definitions with blocked clauses
+  before proving the circuit equivalences. `--bdd-drat` names decision
+  nodes with fresh multiplexers and proves products by splitting on the
+  first remaining input.
+* `--obligation-drat` first resolves unconditional demands. It proves
+  each failed witness in depth-first order. After earlier alternatives
+  have failed, the last alternative follows by propagation.
+* `--teacher-drat` counts mandatory lessons and days off against available
+  teaching periods. It explicitly proves exclusions between assignments
+  that require the same teacher at the same time.
+* `--overlap-drat` assigns credit to the first true choice in each row.
+  A saturated count forces every choice to receive credit in every row
+  it covers. `--path-drat` uses the same argument after deriving that every
+  path value must occur.
+* `--independent-drat` proves a bound for each connected component of a
+  conflict graph using Wassat under a temporary assumption. Each learned
+  clause includes the negated assumption. A tree of prefix counts carries
+  the resulting bounds into the original count automaton.
+* `--block-drat` derives parity constraints on the selected columns of
+  disjoint blocks. `--twins-drat` groups signed alternatives with identical
+  conflicts, proves their exclusions and closes the search branches.
+* `--ramsey-drat` conditionally exchanges vertices to sort one neighborhood.
+  It derives every affected clique clause on both branches of each exchange.
+  `--mycielski-drat` recolors vertices using their shadows and proves that
+  the reserved colors cannot fit in the original palette.
+* `--naked-drat` follows longer chains of forced Sudoku placements.
+  `--latin-drat` can recover missing line coverage from pair exclusions
+  and retain permutation clauses when the cycle reduction does not apply.
 * `--matching-drat` follows the forced units for exact-one rows. It
   derives a parity contradiction on an odd component or counts rows on
   the two sides of an imbalanced bipartite component. `--residue-drat`

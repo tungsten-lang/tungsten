@@ -1,6 +1,6 @@
 // Forward checker for addition-only ASCII DRAT. We accept RUP anywhere,
-// and RAT only on the newest extension variable, where we can afford to
-// retain a complete occurrence list. No problem-specific rules are used.
+// and RAT on the newest extension variable. With --blocked we also index
+// all original literals to check blocked clauses on input pivots.
 #include <algorithm>
 #include <charconv>
 #include <cstdlib>
@@ -174,6 +174,45 @@ struct Checker {
     vector<int> seen;
     int stamp = 0;
 
+    // A blocked clause is RAT because every resolvent on its first
+    // literal is tautological. Index the unsimplified input AND every
+    // accepted addition before propagation can shorten or drop it.
+    // Even an extension clause can constrain a subsequent input pivot.
+    bool blocked = false;
+    struct Occurrence { int offset, next; };
+    vector<Occurrence> occurrences;
+    Row heads, clauses;
+
+    void index_clause(const Row& row) {
+        if (heads.empty()) heads.resize(2*original+2, -1);
+        require(clauses.size()+row.size() < 2000000000, "occurrence store full");
+        int offset = int(clauses.size());
+        for (int x : row) {
+            if (abs(x) > original) continue;
+            int& head = heads[idx(x)];
+            occurrences.push_back({offset, head});
+            head = int(occurrences.size())-1;
+        }
+        clauses.insert(clauses.end(), row.begin(), row.end());
+        clauses.push_back(0);
+    }
+
+    bool is_blocked(const Row& row) {
+        if (row.empty() || abs(row.front()) > original) return false;
+        int opposite = -row.front();
+        int i = heads.empty() ? -1 : heads[idx(opposite)];
+        for (; i >= 0; i = occurrences[i].next) {
+            int p = occurrences[i].offset;
+            while (int x = clauses[p]) {
+                if (x != opposite && seen[idx(-x)] == stamp) break;
+                ++p;
+            }
+            if (!clauses[p]) return false;
+        }
+        ++rat;
+        return true;
+    }
+
     // Optional streaming RUP check for depth-first refutations. At depth d
     // the first d literals of path are false. After checking P or x by
     // propagation under -P and -x, pop -x and propagate x under -P using
@@ -218,6 +257,7 @@ struct Checker {
     // This cache can only prove RUP. Every miss and every RAT check
     // goes to the complete, unconditional database.
     bool check(const Row& row) {
+        if (blocked) return extension(row) || db.rup(row);
         int first = row.empty() ? 0 : row.front();
         bool plain = all_of(row.begin(),row.end(),[&](int x) { return abs(x) <= original; });
         if (first != guard || !plain || (branch &&
@@ -312,13 +352,14 @@ struct Checker {
             if (abs(x) == largest) side = x;
         }
         row.resize(n);
-        if (!proof && !prefix) remember(row);
-        if (proof && !check(row)) {
+        if (!proof && !prefix && !blocked) remember(row);
+        if (proof && !(blocked && is_blocked(row)) && !check(row)) {
             cerr << "unproved clause";
             for (int x : row) cerr << " " << x;
             cerr << "\n";
             throw runtime_error("failed RUP and restricted RAT");
         }
+        if (blocked) index_clause(row);
         if (side && largest > original) recent[side < 0].push_back(row);
         db.add(row);
     }
@@ -394,7 +435,9 @@ int main(int argc, char** argv) {
     Checker checker;
     try {
         checker.prefix = argc == 4 && string(argv[3]) == "--prefix";
-        require(argc == 3 || checker.prefix, "usage: check_extensions CNF PROOF [--prefix]");
+        checker.blocked = argc == 4 && string(argv[3]) == "--blocked";
+        require(argc == 3 || checker.prefix || checker.blocked,
+                "usage: check_extensions CNF PROOF [--prefix|--blocked]");
         checker.read(argv[1], false);
         checker.read(argv[2], true);
         cout << "s VERIFIED UNSAT (" << checker.steps << " additions, "

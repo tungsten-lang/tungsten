@@ -123,7 +123,7 @@ use block_csp
 # Each depth has its own available witnesses and required/covered rows.
 # Remove a tried witness in the parent too, so siblings never reconsider
 # a set containing it. Only result 0 means all alternatives failed.
--> wassat_obligation_dfs(rows, covers, requires, excludes, avail, need, done, words, base, deadline, work) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64 i64 i64 i64[]) i64
+-> wassat_obligation_dfs(rows, covers, requires, excludes, avail, need, done, words, base, deadline, work, trace) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64 i64 i64 i64[] i32[]) i64
   work[0] += 1
   if (work[0] & 8191) == 0
     return -1 if clock_ms() >= deadline
@@ -172,12 +172,49 @@ use block_csp
         need[child+j] = need[base+j] | requires[start+j]
         done[child+j] = done[base+j] | covers[start+j]
         j += 1
-      r = wassat_obligation_dfs(rows,covers,requires,excludes,avail,need,done,words,child,deadline,work) ## i64
+      # Earlier siblings already exclude their witnesses. The last
+      # alternative is forced, so it needs no explicit decision.
+      best -= 1
+      if trace.size != 0 && best > 0
+        return -1 if trace[0]+1 >= trace.size
+        trace[0] += 1; trace[trace[0]] = 64*k+bit+1
+      r = wassat_obligation_dfs(rows,covers,requires,excludes,avail,need,done,words,child,deadline,work,trace) ## i64
       return r if r != 0
+      if trace.size != 0 && best > 0
+        return -1 if trace[0]+1 >= trace.size
+        trace[0] += 1; trace[trace[0]] = 0
     k += 1
   0
 
--> wassat_obligation_refute(f, deadline, work, full_deadline = 0)
+# A required row may come from (x or guard) and (not guard or row).
+# Resolve these first so the last available witness propagates even
+# when the guard itself is still unset.
+-> wassat_obligation_proof(proof,rows,need,words,n,order,trace,deadline)
+  i = 0
+  while i < n
+    if (need[i / 64] & (1 << (i%64))) != 0
+      row = []; x = 0
+      while x < n
+        row.push(x+1) if (rows[i*words+x / 64] & (1 << (x%64))) != 0
+        x += 1
+      proof.row(row)
+      return true if row.empty?
+    i += 1
+  proof.start_prefix
+  path = []; i = 1
+  while i <= trace[0]
+    return false if (i & 8191) == 0 && clock_ms() >= deadline
+    choice = trace[i]
+    if choice == 0
+      proof.row(path)
+      path.pop
+    else
+      path.push(order == nil ? 0-choice : 0-order[choice-1]-1)
+    i += 1
+  proof.clause
+  true
+
+-> wassat_obligation_refute(f, deadline, work, full_deadline = 0, proof = nil)
   n = f["nvars"] / 2
   nc = f["flat_ncl"]
   return false if n < 2 || n > 1024 || f["nvars"] != 2*n || nc > 400000 || f["flat_lits_bits"] == 32
@@ -214,6 +251,13 @@ use block_csp
     i += 1
   required = 0
   words.times -> (j) required += wassat_block_pop64(need[j])
+  # Each branch fixes one previously undecided witness. A binary
+  # decision tree has fewer than 2^n branches. Cap trace storage
+  # independently of the size of the fast search.
+  capacity = n < 25 ? 1 << (n+1) : 64000000
+  trace = i32[proof == nil ? 0 : capacity+1]
+  order = nil
+  stop = deadline
   if required == n
     order = wassat_obligation_order(rows,covers,words,n)
     # No requirement outside this set can arise. The requirement
@@ -229,5 +273,8 @@ use block_csp
     wassat_obligation_permute(avail,sorted_avail,order,words,1)
     wassat_obligation_permute(done,sorted_done,order,words,1)
     stop = full_deadline > 0 ? full_deadline : deadline
-    return wassat_obligation_dfs(sorted_rows,sorted_covers,requires,sorted_excludes,sorted_avail,need,sorted_done,words,0,stop,work) == 0
-  wassat_obligation_dfs(rows,covers,requires,excludes,avail,need,done,words,0,deadline,work) == 0
+    result = wassat_obligation_dfs(sorted_rows,sorted_covers,requires,sorted_excludes,sorted_avail,need,sorted_done,words,0,stop,work,trace)
+  else
+    result = wassat_obligation_dfs(rows,covers,requires,excludes,avail,need,done,words,0,stop,work,trace)
+  return false unless result == 0
+  proof == nil || wassat_obligation_proof(proof,rows,need,words,n,order,trace,stop)

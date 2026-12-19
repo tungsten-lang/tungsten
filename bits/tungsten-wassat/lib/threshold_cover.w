@@ -1004,7 +1004,7 @@ fn wassat_tc_ctz(x) (i64) i64
 WASSAT_COVER_BOUND_MAX_VARS = 1024
 WASSAT_COVER_BOUND_MAX_PAIRS = 8000000
 
--> wassat_cover_bound_run(fla, fcs, fcl, nv, nc, st) (i64[] i64[] i64[] i64 i64 i64[]) i64
+-> wassat_cover_bound_run(fla, fcs, fcl, nv, nc, st, members) (i64[] i64[] i64[] i64 i64 i64[] i64[]) i64
   idx = i64[nv + 2]
   nvp = 0 ## i64
   npos = 0 ## i64
@@ -1103,7 +1103,6 @@ WASSAT_COVER_BOUND_MAX_PAIRS = 8000000
         afill[b] += 1
     ci += 1
   z = ccall("w_value_free_w", afill)
-  z = ccall("w_value_free_w", idx)
   grp = i64[nvp + 2]
   hits = i64[nvp + 2]
   hstamp = i64[nvp + 2]
@@ -1146,6 +1145,12 @@ WASSAT_COVER_BOUND_MAX_PAIRS = 8000000
   z = ccall("w_value_free_w", hits)
   z = ccall("w_value_free_w", adj)
   z = ccall("w_value_free_w", ast)
+  if members.size > 0
+    i = 1
+    while i <= nv
+      members[i] = grp[idx[i]]
+      i += 1
+  z = ccall("w_value_free_w", idx)
   st[3] = groups
   gmax = i64[groups + 2]
   i = 1
@@ -1181,7 +1186,7 @@ WASSAT_COVER_BOUND_MAX_PAIRS = 8000000
   0
 
 # st slots: 0 status, 1 positive clauses, 2 bound, 3 groups, 4 variables, 5 least overlap.
--> wassat_cover_bound_unsat(formula)
+-> wassat_cover_bound_unsat(formula, witness = nil)
   st = i64[8]
   miss = { "status": 0, "work": st }
   return miss unless formula.has_key?("flat_ncl")
@@ -1194,5 +1199,8 @@ WASSAT_COVER_BOUND_MAX_PAIRS = 8000000
   fla = formula["flat_lits"] ## i64[]
   fcs = formula["flat_offs"] ## i64[]
   fcl = formula["flat_lens"] ## i64[]
-  return { "status": 0 - 1, "work": st } if wassat_cover_bound_run(fla, fcs, fcl, nv, nc, st) == 1
+  members = i64[witness == nil ? 0 : nv+1]
+  if wassat_cover_bound_run(fla, fcs, fcl, nv, nc, st, members) == 1
+    witness["members"] = members if witness != nil
+    return { "status": 0 - 1, "work": st }
   miss

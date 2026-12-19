@@ -347,10 +347,12 @@ use preprocess
       i += 1
     !@failed
 
-  -> single_trace(f, gates, units, deadline, work)
+  -> single_trace(f, gates, units, deadline, work, proof = nil)
     return false unless definitions(gates)
     allocate
+    @history = i32[3*(@n+1)] if proof != nil
     return false unless propagate(units,-1,deadline)
+    replay(proof,[]) if proof != nil
     return true if @clash
     i = 1
     while i <= @n
@@ -361,7 +363,7 @@ use preprocess
     # the variables when some inputs belong to only one side.
     wassat_prof_note("mixed_trace classes=[work[0]]") if env("WASSAT_PROFILE") == "1"
     return false if @n > 1024 && work[0]*3 > 2*@n
-    wassat_guarded_query(f,@parent,deadline,work)
+    wassat_guarded_query(f,@parent,deadline,work,proof,[])
 
   # For an equality of mux outputs, splitting on the common selector
   # makes each implication RUP. The second branch follows by propagation.

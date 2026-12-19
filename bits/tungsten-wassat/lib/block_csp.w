@@ -66,8 +66,10 @@ fn wassat_block_ctz64(x) (i64) i64
 
 # Shared by the exact-one and compact-domain decoders. Slots hold nodes
 # visited, node cap, exhausted flag and remaining residual scans.
--> wassat_block_limits(node_cap, scans = -1)
-  limits = i64[4]
+-> wassat_block_limits(node_cap, scans = -1, trace = false)
+  # An optional preorder trace records the branch that entered
+  # each non-root call. Singleton choices follow by propagation.
+  limits = i64[trace ? 4+node_cap : 4]
   limits[1] = node_cap
   limits[3] = scans
   limits
@@ -154,6 +156,8 @@ fn wassat_block_ctz64(x) (i64) i64
       b += 1
     dom_stack[next_base + best] = one << bit
     choice_stack[next_base + best] = bit
+    if 4+pm[0] < pm.size
+      pm[4+pm[0]] = (next_base+best)*stride+bit
     if wassat_block_csp_dfs(
       fla, fcs, fcl, var_block, var_bit, block_vars, forbid,
       touch_off, touch_list, dom_stack, choice_stack, applied_stack,

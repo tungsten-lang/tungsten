@@ -56,7 +56,7 @@ use ordered_gates
       v += 1
     @next == @nv+1 && edge(assertion) == 0 && clock_ms() < @work[3]
 
--> wassat_ordered_bdd(f, deadline, work, capacity = 4000000)
+-> wassat_ordered_bdd(f, deadline, work, capacity = 4000000, proof = nil)
   return false if work.size < 6 || capacity < 2 || capacity > 10000000 || clock_ms() >= deadline
   return false unless f.has_key?("flat_ncl") && f["flat_lits_bits"] != 32
   nv = f["nvars"]; nc = f["flat_ncl"]; nl = f["flat_nlits"]
@@ -67,4 +67,5 @@ use ordered_gates
   units = i32[2]
   return false unless wassat_ordered_gates(f,gate,units,deadline)
   worker = WassatOrderedBDD.new(nv,work,capacity)
-  worker.solve(gate,units[1])
+  return false unless worker.solve(gate,units[1])
+  proof == nil || worker.derive(gate,proof)

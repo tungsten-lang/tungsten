@@ -375,7 +375,7 @@
     v += 1
   0
 
--> wassat_course_teacher_model(formula, deadline, allow_bound, emit)
+-> wassat_course_teacher_model(formula, deadline, allow_bound, emit, proof = nil)
   return nil if clock_ms() >= deadline
   nv = formula["nvars"]
   nc = formula["flat_ncl"]
@@ -401,8 +401,8 @@
   slots = i32[nv+1]
   return nil unless wassat_course_limits(shape,times,key,slots,hours,daily,weekly)
   if allow_bound
-    bound = wassat_teacher_bound(formula,shape,key,teachers,hours,times,days,slots,deadline,emit)
-    return bound if emit || bound != nil
+    bound = wassat_teacher_bound(formula,shape,key,teachers,hours,times,days,slots,deadline,emit,proof)
+    return bound if emit || proof != nil || bound != nil
   order = i32[64]
   bounds = i32[shape[3]+1]
   forbidden = i64[nv+1]

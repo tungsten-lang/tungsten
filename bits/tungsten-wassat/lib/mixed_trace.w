@@ -68,15 +68,45 @@ use guarded_gates
     gate[3*v+2] = c
   last == n && mode[n] != 2 && parity > 0
 
--> wassat_mixed_refute(f, deadline, work)
+# The reader checked every later use of a one-sided output. Complete
+# the missing clauses in gate order, before adding equalities. On the
+# output pivot the only opposite occurrences are its defining clauses,
+# so every RAT resolvent is tautological.
+-> wassat_mixed_complete(f, gate, proof, deadline)
+  ls = f["flat_lits"]; cs = f["flat_offs"]; nc = f["flat_ncl"]
+  i = 1
+  while i+1 < nc
+    return false if (i & 65535) == 0 && clock_ms() >= deadline
+    first = ls[cs[i]]; v = first.abs; start = i
+    while i+1 < nc && ls[cs[i]].abs == v
+      i += 1
+    a = gate[3*v]; b = gate[3*v+1]; c = gate[3*v+2]
+    if c == 0
+      if i-start == 1
+        proof.clause(-v,a); proof.clause(-v,b)
+      elsif i-start == 2
+        proof.clause(v,-a,-b)
+    elsif i-start == 2
+      if first < 0
+        proof.clause(v,a,-c); proof.clause(v,-a,-b)
+      else
+        proof.clause(-v,a,c); proof.clause(-v,-a,b)
+  true
+
+-> wassat_mixed_refute(f, deadline, work, proof = nil)
   n = f["nvars"]
   nc = f["flat_ncl"]
   return false if n < 3 || n > 8000000 || System.physical_memory_bytes < 2048*n || nc > 4*n || clock_ms() >= deadline
   return false if f["flat_lits_bits"] == 32 || f["flat_lens"].size < nc
   gate = i32[3*(n+1)]
   return false unless wassat_mixed_read(f["flat_lits"],f["flat_offs"],f["flat_lens"],nc,n,gate,deadline)
+  return false if proof != nil && !wassat_mixed_complete(f,gate,proof,deadline)
   units = i32[2]
   units[0] = 1
   units[1] = n
   g = WassatGuardedGates.new(n)
-  g.single_trace(f,gate,units,deadline,work)
+  return false unless g.single_trace(f,gate,units,deadline,work,proof)
+  # A lifted CDCL query includes the empty clause. A propagation
+  # conflict in the gate traversal still needs its own terminator.
+  proof.clause if proof != nil && !proof.closed
+  true

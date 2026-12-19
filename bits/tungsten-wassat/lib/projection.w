@@ -29,12 +29,15 @@ use projected_drat
   -> positive(x)
     @model[@renumber[x]-1] > 0
 
-  -> solve(deadline, cap)
+  -> solve(deadline, cap, assumption = 0)
     return false if @rows.empty? || clock_ms() >= deadline
     wassat_prof_note("projection wires=[@size] clauses=[@rows.size]") if env("WASSAT_PROFILE") == "1"
     @writer.flush
     @writer.start_case(0)
-    s = Wassat.new(@size, @rows, WASSAT_PROOF_DRAT, 0)
+    # A private assumption guards every addition including the empty
+    # clause. Keep it out of the caller's projection and proof stream.
+    rows = assumption == 0 ? @rows : @rows + [[wire(assumption)]]
+    s = Wassat.new(@size, rows, WASSAT_PROOF_DRAT, 0)
     s.disable_walk; s.disable_inprocess
     s.stream_proofs(nil, @writer.segment)
     closed = false
@@ -50,5 +53,7 @@ use projected_drat
     ensure
       s.close_proof_sinks
       s.release_arenas
-    @writer.lift(@renumber, @size) if closed
+    if closed
+      prefix = assumption == 0 ? nil : [0-assumption]
+      @writer.lift(@renumber,@size,nil,nil,nil,0,prefix)
     closed

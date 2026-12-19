@@ -99,7 +99,7 @@ use solver
 # Choose a perfect pairing of the participating rows. For each pair
 # record all possible XORs conditioned only on the two block indices.
 # Ignoring the other constraints can only enlarge these sets.
--> wassat_block_pairs(lits, offs, rows, first, sizes, active, total, group, degree, start, forbidden, rel, side) (i64[] i64[] i64 i32[] i32[] i32[] i64 i32[] i32[] i32[] i64[] i8[] i64) bool
+-> wassat_block_pairs(lits, offs, rows, first, sizes, active, total, group, degree, start, forbidden, rel, side, mate) (i64[] i64[] i64 i32[] i32[] i32[] i64 i32[] i32[] i32[] i64[] i8[] i64 i32[]) bool
   paired = i8[total]
   p = 0 ## i64
   while p < total
@@ -125,6 +125,7 @@ use solver
         q += 1
       return false if best < 0
       paired[best] = 1
+      mate[p] = best if mate.size > 0
       right = active[best] ## i64
       h = group[best] ## i64
       a = start[g] ## i64
@@ -170,7 +171,7 @@ use solver
     i += 1
   true
 
--> wassat_block_parity_refute(formula, deadline, work)
+-> wassat_block_parity_refute(formula, deadline, work, proof = nil)
   nv = formula["nvars"]
   nc = formula["flat_ncl"]
   return false if nv < 8 || nv > 60000 || nc < 6 || nc > 20000000 || formula["flat_lits_bits"] == 32
@@ -197,6 +198,7 @@ use solver
   parity = i8[15*rows]
   groups = 0
   total = 0
+  selectors = i32[rows]
   lo = 0
   while lo < rows
     hi = lo+1
@@ -205,6 +207,7 @@ use solver
     if lens[first[hi-1]+1] > sizes[lo]
       d = wassat_block_group(lits,offs,lens,first,rows,lo,hi,forbidden,active,total,parity,start[groups])
       return false if d == 0
+      selectors[groups] = first[hi-1]+1
       degree[groups] = d
       start[groups+1] = start[groups]+sizes[lo] / (2*d)
       j = 0
@@ -223,6 +226,8 @@ use solver
   while i < rel.size
     rel[i] = 1
     i += 1
-  return false unless wassat_block_pairs(lits,offs,rows,first,sizes,active,total,group,degree,start,forbidden,rel,side)
+  mate = i32[proof == nil ? 0 : total]
+  return false unless wassat_block_pairs(lits,offs,rows,first,sizes,active,total,group,degree,start,forbidden,rel,side,mate)
   return false if clock_ms() >= deadline
-  wassat_block_close(start,groups,parity,rel,i32[groups],0,1,work,deadline)
+  return false unless wassat_block_close(start,groups,parity,rel,i32[groups],0,1,work,deadline)
+  proof == nil || proof.blocks(first,sizes,active,total,group,degree,start,forbidden,rel,parity,selectors,mate,groups)

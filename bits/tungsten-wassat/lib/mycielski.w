@@ -1,4 +1,4 @@
-# Fast-only coloring certificate from original XOR and domain clauses.
+# Coloring certificate from original XOR and domain clauses.
 # A checked Mycielski layer raises a chromatic lower bound by one: given a
 # k-coloring of the layer, recolor each original vertex in the apex's color
 # with its paired shadow's color. Shadows avoid the apex color and have the
@@ -126,8 +126,12 @@ use atomic_stop
           valid = 0
         else
           used[base + found] = 1
+          # The second half of the child frame stores the matched
+          # shadows in vertex order, followed by the apex.
+          levels[child + half + i] = shadows[base + found]
         i += 1
       if valid != 0
+        levels[child + 2 * half] = apex
         lower = wassat_myciel_fold(adj, levels, shadows, used, depth + 1, half, meta, stop, deadline)
         if lower > 0
           meta[6] += 1
@@ -137,7 +141,7 @@ use atomic_stop
       ai += 1
   0
 
--> wassat_myciel_check(lits, offs, lens, nv, nc, meta, stop, deadline) (i64[] i64[] i64[] i64 i64 i64[] i64[] i64) i64
+-> wassat_myciel_check(lits, offs, lens, nv, nc, meta, stop, deadline, adj, levels, labels) (i64[] i64[] i64[] i64 i64 i64[] i64[] i64 i8[] i32[] i32[]) i64
   return 0 if nv < 6 || nv > 10000 || nc < 8 || nc > 40000
   return 0 if wassat_myciel_stop(meta, stop, deadline) != 0
   ci = 0
@@ -223,7 +227,6 @@ use atomic_stop
   owner = i32[nv + 1]
   position = i8[nv + 1]
   coords = i32[1536]
-  adj = i8[512 * 512]
   relation = i8[512 * 512]
   left = i32[3]
   right = i32[3]
@@ -356,7 +359,6 @@ use atomic_stop
   while color < 8
     meta[4] += 1 if (palette & (1 << color)) != 0
     color += 1
-  levels = i32[5120]
   shadows = i32[5120]
   used = i8[5120]
   v = 0
@@ -366,13 +368,27 @@ use atomic_stop
   lower = wassat_myciel_fold(adj, levels, shadows, used, 0, nb, meta, stop, deadline)
   meta[5] = lower
   return 0 if lower <= meta[4] || wassat_myciel_stop(meta, stop, deadline) != 0
+  if labels.size > 0
+    labels[0] = palette
+    v = 0
+    while v < nb
+      j = 0
+      while j < 3
+        x = coords[3*v+j]
+        labels[1+3*v+j] = (flips[v] & (1 << j)) != 0 ? 0-x : x
+        j += 1
+      v += 1
   meta[0] = -1
   -1
 
--> wassat_mycielski_refute(formula, stop, deadline = 0)
+-> wassat_mycielski_refute(formula, stop, deadline = 0, trace = nil)
   meta = i64[13]
   if formula != nil
-    z = wassat_myciel_check(formula["flat_lits"], formula["flat_offs"], formula["flat_lens"], formula["nvars"], formula["flat_ncl"], meta, stop, deadline)
+    adj = i8[512*512]; levels = i32[5120]; labels = i32[trace == nil ? 0 : 1537]
+    z = wassat_myciel_check(formula["flat_lits"], formula["flat_offs"], formula["flat_lens"],
+      formula["nvars"], formula["flat_ncl"], meta, stop, deadline, adj, levels, labels)
+    if trace != nil && z == -1
+      trace["adj"] = adj; trace["levels"] = levels; trace["labels"] = labels
   meta
 
 -> wassat_mycielski_unsat?(formula)

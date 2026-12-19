@@ -74,6 +74,7 @@ use block_csp
       reps[64*r+j] = i
       domains[r] |= 1 << j
       sizes[r] += 1
+    reps[64*rows+i] = 64*r+j if reps.size > 64*rows
     i += 1
   merged
 
@@ -95,7 +96,7 @@ use block_csp
         j += 1
     i += 1
 
--> wassat_domain_twins_refute(formula, width, work)
+-> wassat_domain_twins_refute(formula, width, work, proof = nil)
   nv = formula["nvars"]
   nc = formula["flat_ncl"]
   return false if width < 3 || width > 128 || nv < 2*width || nv > 20000 || nc > 20000000 || formula["flat_lits_bits"] == 32
@@ -111,7 +112,7 @@ use block_csp
   space = rows*(rows+1)
   domains = i64[space]
   sizes = i32[rows]
-  reps = i64[64*rows]
+  reps = i64[64*rows+(proof == nil ? 0 : rows*width)]
   work[0] = rows
   work[1] = wassat_twins_merge(width,rows,masks,reps,sizes,domains)
   return false if work[1] == 0
@@ -122,8 +123,9 @@ use block_csp
   while i < rows
     choices[i] = -1
     i += 1
-  limits = wassat_block_limits(WASSAT_BLOCK_NODE_CAP)
+  limits = wassat_block_limits(WASSAT_BLOCK_NODE_CAP,-1,proof != nil)
   found = wassat_block_csp_dfs(lits,offs,lens,i64[0],i64[0],reps,forbid,
     i64[rows+1],i64[0],domains,choices,i8[space],i64[rows],limits,rows,0,64)
   work[2] = limits[0]
-  !found && limits[2] == 0
+  return false if found || limits[2] != 0
+  proof == nil || proof.derive(width,rows,pos,sign,reps,sizes,masks,limits)

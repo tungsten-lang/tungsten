@@ -34,6 +34,7 @@ use solver
 
 + WassatProjectedDRAT
   ro :segment
+  ro :closed
 
   -> new(@path, @segment, nv)
     @limit = nv
@@ -43,6 +44,7 @@ use solver
     @bytes = u8[1048576 + 12*(nv+4)]
     @used = 0
     @guard = 0
+    @closed = false
 
   -> flush
     if @used > 0
@@ -56,6 +58,7 @@ use solver
       @seen = i8[2*(1-width)]
       width = wassat_projected_unique(@clause,n,@unique,@seen)
     return 0 if width == 0 && n != 0
+    @closed = true if n == 0
     flush if @used >= 1048576
     @used = wassat_drat_put(@bytes, @used, @bytes.size, @unique, 0, width, 0)
     raise "projected DRAT clause overflow" if @used < 0

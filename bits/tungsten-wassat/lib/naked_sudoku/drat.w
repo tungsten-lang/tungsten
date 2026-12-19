@@ -372,7 +372,9 @@ use ../projection
     @out = writer; @last = @nv; @raw = i64[@ny]; @closed = false
     @neighbors = []; @empty_cells = []; @progress = i64[@steps+1]
     @moves = i64[(@steps+1)*@cells]
-    @horizon = @steps < @n ? @steps : @n
+    # A closure cut needs one more transition than the number of
+    # reachable non-clues. A second round covers longer chains.
+    @horizon = @steps < 2*@n ? @steps : 2*@n
     w = 0
     while w < @steps
       ci = @wide[w]

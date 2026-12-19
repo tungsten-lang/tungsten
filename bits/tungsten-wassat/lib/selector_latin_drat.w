@@ -38,7 +38,21 @@ use projection
   # Represent the absent symbol in each short cell by a fresh false
   # variable. Now relabeling all three axes acts on complete triples.
   -> align(state)
-    return false if @m[36] != 0 || wassat_qg_align(state,@cols,@symbols) == 0
+    # The decoder puts the more constrained axis first. Transpose its
+    # cell labels as well, so the first seven tables always describe rows.
+    if @m[36] != 0
+      initial = i64[49]
+      49.times -> (i) initial[(i%7)*7+i/7] = state[i]
+      state = initial
+      v = 1
+      while v <= @nv
+        x = @canonical[v]
+        if x != 0
+          p = x.abs-1
+          y = q((p/7)%7,p/49,p%7)
+          @canonical[v] = x < 0 ? 0-y : y
+        v += 1
+    return false if wassat_qg_align(state,@cols,@symbols) == 0
     v = 0
     while v <= 343
       @lit.push(0); v += 1
@@ -59,16 +73,25 @@ use projection
     true
 
   # A repeated symbol leaves six other symbols to cover five cells.
-  # The cell exclusions and the line coverage clauses are in the input.
+  # In an exclusion encoding, first prove the missing coverage clauses.
+  # Without symbol b the seven cells would share just six symbols.
   -> line(a,b,axis)
     xs = @digits.map -> (i) axis == 0 ? q(a,b,i) : (axis == 1 ? q(a,i,b) : q(i,a,b))
+    if axis != 0 && @m[53] != 0
+      matrix = []
+      @digits.each -> (p)
+        row = []
+        @digits.each -> (d)
+          row.push(@lit[axis == 1 ? q(a,p,d) : q(p,a,d)]) if d != b
+        matrix.push(row)
+      @last = @out.pigeonhole(matrix,original(xs),@last)
     keep(xs)
     i = 0
     while i < 7
       j = i+1
       while j < 7
         pair = [0-xs[i],0-xs[j]]
-        if axis != 0 && @lit[xs[i]].abs <= @nv && @lit[xs[j]].abs <= @nv
+        if axis != 0 && @m[53] == 0 && @lit[xs[i]].abs <= @nv && @lit[xs[j]].abs <= @nv
           matrix = []
           @digits.each -> (d)
             if d != b
@@ -228,6 +251,7 @@ use projection
   # for CDCL. Compress the rows only if all live permutations cube to I.
   -> exclusions(tables, tuples)
     line = 0; perm = i64[7]; f = i64[7]
+    @cubic = true; excluded = []
     while line < 14
       base = 10*line; t = tables[base+9]
       limit = t+7*tables[base+7]; i = 0
@@ -248,17 +272,22 @@ use projection
           if line < 7
             i = 0
             while i < 7
-              return false if f[f[f[i]]] != i
+              @cubic = false if f[f[f[i]]] != i
               i += 1
           t += 7
         elsif !missing
           if line < 7
-            @out.row(original(row))
+            excluded.push(row)
           else
             keep(row)
         more = wassat_qg_next_perm(perm)
       return false if t != limit || clock_ms() >= @deadline
       line += 1
+    excluded.each -> (row)
+      if @cubic
+        @out.row(original(row))
+      else
+        keep(row)
     true
 
   # Complete a partial injection in postorder. The last unfilled
@@ -343,9 +372,15 @@ use projection
     os = @formula["flat_offs"]; ns = @formula["flat_lens"]
     return false if @nv < 49 || @nv > 10000 || nc < 100 || nc > 100000 || ls.size > 1048576
     state = i64[2176*8]; tables = i64[140]; tuples = i64[14*4164*7]
+    @m[52] = 1
     ok = wassat_qg_decode_native(ls,os,ns,@nv,nc,state,tables,tuples,i64[14*7*7*66],
-      i64[16384],i64[16384],i64[131072],i64[768],i64[12],@canonical,@m,@stop)
+      i64[16384],i64[16384],i64[131072],i64[7*64*2],i64[7*2],@canonical,@m,@stop)
     return false if ok == 0 || !align(state)
+    if @m[36] != 0
+      14.times -> (i)
+        7.times -> (j)
+          k = 10*i+j; p = tables[k]
+          tables[k] = (p%7)*7+p/7
     @digits.each -> (a)
       @digits.each -> (b)
         line(a,b,0); line(a,b,1); line(a,b,2)
@@ -353,9 +388,10 @@ use projection
     return false if wassat_qg_reduce(ls,os,ns,nc,i64[@nv+1],lits,offs,lens,@m,@stop) == 0
     return false unless selectors(lits,offs,lens,@m[21])
     return false unless exclusions(tables,tuples)
-    cycles
-    moves = 0
-    while moves < 2 && normalize(moves)
+    cycles if @cubic
+    # A second link can return to zero unless the cycle has length three.
+    moves = 0; limit = @cubic ? 2 : 1
+    while moves < limit && normalize(moves)
       moves += 1
     wassat_prof_note("Latin renamings=[moves]") if env("WASSAT_PROFILE") == "1"
     project = WassatProjection.new(@out,@last)

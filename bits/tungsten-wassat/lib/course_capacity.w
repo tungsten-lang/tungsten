@@ -333,7 +333,7 @@ use solver
     start += 1
   0
 
--> wassat_teacher_bound(formula, courses, key, choices, hours, times, days, slots, deadline, emit)
+-> wassat_teacher_bound(formula, courses, key, choices, hours, times, days, slots, deadline, emit, proof = nil)
   nv = formula["nvars"]
   nc = formula["flat_ncl"]
   lits = formula["flat_lits"]
@@ -368,5 +368,6 @@ use solver
   return nil unless wassat_flat_lucky_init(copy,offs,lens,head,links,sign,trail,st,nc,nv) == 0
   st[14] = 250000000
   return nil unless wassat_teacher_check(copy,offs,lens,head,links,sign,trail,st,matrix,picked,need,flags,day,shape,deadline)
+  return proof.teacher_rows(matrix,picked,need,flags,day,shape) if proof != nil
   return WassatTeacherProof.new(nc).emit(matrix,picked,need,flags,day,width,shape) if emit
   {"lane": "course_capacity", "meta": shape}

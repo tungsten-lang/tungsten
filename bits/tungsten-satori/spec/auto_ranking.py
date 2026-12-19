@@ -514,6 +514,59 @@ def shifted_le(left, right, delta):
     return f"{left} ≤ {right} + {delta}"
 
 
+def window_cases():
+    # Progress can occur on any one of the k edges. With a weak
+    # alternative the constant-zero loop satisfies every hypothesis.
+    for k, strict in product(range(2, 9), (True, False)):
+        states = [f"x{i}" for i in range(k + 1)]
+        pairs = list(zip(states, states[1:]))
+        edges = " → ".join(f"R {x} {y}" for x, y in pairs)
+        progress = " ∨ ".join(f"p {y} < p {x}" for x, y in pairs)
+        if not strict:
+            progress = progress.replace("<", "≤", 1)
+        claim = (f"(R : α → α → Prop) (p : α → ℕ) (weak : ∀ x y, R x y → p y ≤ p x) "
+                 f"(h : ∀ {' '.join(states)}, {edges} → {progress}) : relation.terminating R")
+        yield claim, strict
+
+
+def stride_cases():
+    # One circuit through the counters decreases p iff its total is
+    # negative. Otherwise constant counters satisfy all strides at once.
+    kinds = ("rank", "reversed", "jumps")
+    for n, gap, total, kind in product(range(2, 9), (0, 19, 130001), (-1, 0, 1), kinds):
+        reverse = kind == "reversed"
+        names = "pqrstuvw"[:n]
+        laws = []
+        bounds = []
+        for i, (src, dst) in enumerate(zip(names, names[1:] + names[0])):
+            delta = gap if i < n - 1 else total - (n - 1) * gap
+            bound = shifted_le(f"{dst} y", f"{src} x", delta)
+            if reverse and i == 0:
+                bound = f"{src} x + {gap} = {dst} y"
+            bounds.append((src, dst, delta, reverse and i == 0))
+            stride = f"(k{i} x)" if kind == "jumps" else f"k{i}"
+            laws.append(f"(h{i} : ∀ x y, relation.steps R {stride} x y → {bound})")
+        if reverse:
+            laws.reverse()
+        lengths = " ".join(f"k{i}" for i in range(n))
+        length_type = "α → ℕ" if kind == "jumps" else "ℕ"
+        goal = "∃ m : α → ℕ, ∀ x y, R x y → m y < m x" if kind == "rank" else "relation.terminating R"
+        claim = (f"(R : α → α → Prop) ({' '.join(names)} : α → ℕ) ({lengths} : {length_type}) "
+                 f"{' '.join(laws)} : {goal}")
+        yield claim, total < 0, bounds
+
+
+def check_stride_loop(message, bounds):
+    pairs = re.findall(r"(\w+) = (\d+)", message)
+    point = {key: int(value) for key, value in pairs}
+    if "self-loop with" not in message or len(pairs) != len(bounds) or set(point) != {b[0] for b in bounds}:
+        raise SystemExit(f"missing common self-loop in {message}")
+    for src, dst, delta, exact in bounds:
+        actual = point[dst] - point[src]
+        if actual > delta or (exact and actual != delta):
+            raise SystemExit(f"invalid assignment for {bounds} in {message}")
+
+
 def chain_cases():
     # The three links compose to an allowance of a+b on the active
     # extremum. At zero or above, both counters can stay at the same
@@ -596,6 +649,12 @@ def main():
         if not valid:
             chain_loops[len(examples)] = spec
         examples.append((claim, valid))
+    examples.extend(window_cases())
+    stride_loops = {}
+    for claim, valid, bounds in stride_cases():
+        if not valid:
+            stride_loops[len(examples)] = bounds
+        examples.append((claim, valid))
     source = "import ranking\n" + "".join(f"+ row{i} {claim} := by auto\n"
                                          for i, (claim, _) in enumerate(examples))
     with tempfile.TemporaryDirectory() as folder:
@@ -618,6 +677,9 @@ def main():
         check_active_cycle(messages.get(i, ""), spec)
     for i, spec in chain_loops.items():
         check_chain_loop(messages.get(i, ""), spec)
+    for i, bounds in stride_loops.items():
+        check_stride_loop(messages.get(i, ""), bounds)
+    print(f"{len(stride_loops)} common self-loops verified across strides")
     print(f"{len(chain_loops)} loops with local witnesses verified")
     print(f"{len(expected_cycles) + len(active_cycles)} reported mode cycles verified")
     print(f"{len(proofs)} rankings proved, {len(rejected)} repeatable transitions rejected")

@@ -229,6 +229,19 @@ import omega_bounds
   · intro h
     exact ⟨y, h, by rw [relation.steps_zero]⟩
 
+-- A weak bound on each edge also holds between the endpoints of
+-- any finite path, including a path of length zero.
++ relation.steps_nonincreasing (R : α → α → Prop) (p : α → ℕ) (n : ℕ)
+    (weak : ∀ x y, R x y → p y ≤ p x) :
+    ∀ x y, relation.steps R n x y → p y ≤ p x
+  induction n with x y path n ih x y path
+  · rw [relation.steps_zero] at path
+    rw [path]
+    exact le_refl.nat _
+  · rw [succ_eq_add_one.nat, relation.steps_succ] at path
+    obtain ⟨z, first, rest⟩ := path
+    exact le_trans.nat (p y) (p z) (p x) (ih z y rest) (weak x z first)
+
 + relation.steps_add (R : α → α → Prop) (m n : ℕ) :
     ∀ x y, relation.steps R (m + n) x y ↔ ∃ z, relation.steps R m x z ∧ relation.steps R n z y
   induction m with x y m ih x y
@@ -253,38 +266,42 @@ import omega_bounds
       obtain ⟨a, edge, rest⟩ := (relation.steps_succ R m x z).mp before
       exact ⟨a, edge, (ih a y).mpr ⟨z, rest, after⟩⟩
 
+-- From any state admitting an infinite path one can take any finite
+-- number of edges and still have an infinite continuation.
++ relation.steps_infinite (R : α → α → Prop) (n : ℕ) :
+    ∀ x ∈ set.gfp (relation.pre R), ∃ y ∈ set.gfp (relation.pre R), relation.steps R n x y
+  induction n with x hx n ih x hx
+  · exact ⟨x, hx, by rw [relation.steps_zero]⟩
+  · have closed := set.gfp_closed (relation.pre R) (relation.pre_mono R)
+    unfold subset relation.pre at closed
+    obtain ⟨z, hz, first⟩ := closed x hx
+    obtain ⟨y, hy, rest⟩ := ih z hz
+    refine ⟨y, hy, ?_⟩
+    rw [succ_eq_add_one.nat, relation.steps_succ]
+    exact ⟨z, first, rest⟩
+
+-- A terminating relation cannot have a successor at every state
+-- admitting an infinite path in R unless there are no such states.
++ relation.terminating_of_infinite_progress (R S : α → α → Prop)
+    (wf : relation.terminating S)
+    (progress : ∀ x ∈ set.gfp (relation.pre R), ∃ y ∈ set.gfp (relation.pre R), S x y) :
+    relation.terminating R
+  unfold relation.terminating at wf
+  unfold relation.terminating
+  intro a h
+  have ha := (relation.infinite_path R a).mpr h
+  obtain ⟨f, start, inside, steps⟩ := choice.dependent_on S (set.gfp (relation.pre R)) progress a ha
+  exact wf a ⟨f, start, steps⟩
+
 -- The number of edges before the next decrease can depend on the
 -- current state. Following these jumps would produce an infinite S path.
 + relation.terminating_of_jumps (R S : α → α → Prop) (k : α → ℕ)
     (wf : relation.terminating S)
     (progress : ∀ x y, relation.steps R (k x) x y → S x y) : relation.terminating R
-  unfold relation.terminating at wf
-  unfold relation.terminating
-  intro a h
-  obtain ⟨f, start, edges⟩ := h
-  have jump : ∀ m, ∃ g : ℕ → ℕ, ∀ i, relation.steps R m (f i) (f (g i))
-    intro m
-    induction m with n ih
-    · use fun i => i
-      intro i
-      rw [relation.steps_zero]
-    · obtain ⟨g, path⟩ := ih
-      use fun i => g (i + 1)
-      intro i
-      rw [succ_eq_add_one.nat, relation.steps_succ]
-      exact ⟨f (i + 1), edges i, path (i + 1)⟩
-  obtain ⟨skip, path⟩ := choice.function
-    (fun m (g : ℕ → ℕ) => ∀ i, relation.steps R m (f i) (f (g i))) jump
-  set g := fun i => skip (k (f i)) i
-  apply wf (f 0)
-  refine ⟨fun n => f (function.iterate g n 0), ?_, ?_⟩
-  · rfl
-  · intro n
-    rw [function.iterate_succ]
-    set i := function.iterate g n 0
-    apply progress (f i) (f (g i))
-    rw [g_def]
-    exact path (k (f i)) i
+  apply relation.terminating_of_infinite_progress R S wf
+  intro x hx
+  obtain ⟨y, hy, path⟩ := relation.steps_infinite R (k x) x hx
+  exact ⟨y, hy, progress x y path⟩
 
 + relation.terminating_of_steps (R S : α → α → Prop) (k : ℕ)
     (wf : relation.terminating S)

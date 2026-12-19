@@ -158,7 +158,7 @@
       @rel = @edge.a.a
       if tm_free_in?(@x, @rel) || tm_free_in?(@y, @rel)
         return nil
-    path_search(goal, hints, context, longer, nodes)
+    path_search(context, longer, nodes, facts)
 
   -> structural_proof(goal, context, hints)
     family = false
@@ -198,7 +198,7 @@
 
   # Group bounds by path length. A direct steps premise can use a
   # symbolic length. An explicit chain is bounded by the branch limit.
-  -> path_search(goal, hints, context, longer, nodes)
+  -> path_search(context, longer, nodes, single)
     direct = []
     chains = {}
     longer.each -> (entry)
@@ -229,6 +229,27 @@
         group = [edge, steps[1], []]
         direct.push(group)
       @prover.auto_add_fact(group[2], @k.mp(@k.spec(@y, @k.spec(@x, th)), @k.assume(edge)))
+    if !direct.empty?() && @rel.tag == :var && @start == nil && @hints.empty?()
+      check_stride_loop(single, direct, context)
+    # Keep each one-step consequence conditional on the exact edge
+    # it was derived from. This also preserves guards and named hints.
+    rules = []
+    weak = []
+    single.each -> (th)
+      if !tm_eq(th.concl, @edge)
+        rules.push(@k.disch(@edge, th))
+        weak_bounds(th, weak)
+    # A decrease can take a circuit through several different lengths.
+    mixed = direct.size + chains.size + (rules.empty?() ? 0 : 1) > 1
+    terms = []
+    transfers = []
+    if mixed && !rules.empty?()
+      one = rule("relation.steps_one", [@rel, @x, @y])
+      if one != nil
+        @length = mk_nat(1)
+        @edge = one.concl.a.b
+        edge = @d.iff_mp(one, @k.assume(@edge))
+        rules.each -> (law) record_transfer(@k.mp(law, edge), terms, transfers)
     direct.each -> (group)
       @edge = group[0]
       @length = group[1]
@@ -241,34 +262,192 @@
         proof = path_facts(group[2], context)
         if proof != nil
           return proof
+        proof = with_weak_bounds(group[2], weak, context)
+        if proof != nil
+          return proof
+        if mixed && (@witness == nil || !tm_free_in?(@x, @length))
+          group[2].each -> (th) record_transfer(th, terms, transfers)
     chains.each -> (count, laws)
       if nodes[0] <= 0
         return nil
-      states = [@x]
-      while states.size < count
-        states.push(@prover.auto_fresh(goal, hints, states + [@y], @x.ty))
-      states.push(@y)
+      states = path_states(count)
       edges = open_path(states)
       if edges == nil
         next
       facts = []
       laws.each -> (law)
-        step = law
-        states.each -> (v) step = @k.spec(v, step)
-        remaining = edges.dup
-        while !remaining.empty?() && binop_opcode(step.concl) == OP_IMP
-          arg = path_premise(step.concl.a.b, remaining)
-          if arg == nil
-            step = nil
-            break
-          step = @k.mp(step, arg)
-        if step != nil && remaining.empty?() && @prover.auto_small_term?(step.concl, nodes)
+        step = chain_instance(law, states, edges, 0, count)
+        if step != nil && @prover.auto_small_term?(step.concl, nodes)
           @prover.auto_add_fact(facts, step)
       if !facts.empty?()
         proof = path_facts(facts, context)
         if proof != nil
           return proof
-    nil
+        proof = with_subpaths(facts, context, states, edges, rules, chains)
+        if proof != nil
+          return proof
+        if mixed
+          facts.each -> (th) record_transfer(th, terms, transfers)
+    transfers.empty?() ? nil : compose_transfers(terms, transfers, context)
+
+  # Each arc u -> v proves v(end) <= u(start) + delta on paths of
+  # its own length. Only unconditional endpoint bounds compose.
+  -> record_transfer(th, terms, transfers)
+    if transfers.size >= 32
+      return
+    t = th.concl
+    op = binop_opcode(t)
+    if op == OP_AND
+      record_transfer(@k.conj1(th), terms, transfers)
+      record_transfer(@k.conj2(th), terms, transfers)
+      return
+    if (op != OP_LE && op != OP_LT && op != OP_EQ) || type_of(t.b) != TY_NAT_SINGLETON
+      return
+    if op == OP_EQ && tm_free_in?(@x, t.a.b)
+      th = @k.sym(th)
+      t = th.concl
+    lhs = offset(t.a.b)
+    rhs = offset(t.b)
+    if !mode_counter?(rhs[0], @x, @y) || !mode_counter?(lhs[0], @y, @x)
+      return
+    u = chain_vertex(terms, rhs[0])
+    v = chain_vertex(terms, tm_subst(lhs[0], {@y.vkey => @x}))
+    delta = rhs[1] - lhs[1] - (op == OP_LT ? 1 : 0)
+    transfers.push([u, v, delta, @length, path_progress(th)])
+
+  # A negative cycle decreases its starting counter. Replay the selected
+  # comparisons at the actual junctions and check their sum in the kernel.
+  -> compose_transfers(terms, transfers, context)
+    n = terms.size
+    parent = Array.new(n)
+    v = relax_bounds(i64[n], transfers, parent)
+    if v == nil
+      return nil
+    n.times -> v = parent[v][0]
+    start = v
+    cycle = []
+    while cycle.empty?() || v != start
+      cycle.push(parent[v])
+      v = parent[v][0]
+    cycle = cycle.reverse
+    states = path_states(cycle.size)
+    if cycle.any?(-> (e) tm_free_in?(@x, e[3]))
+      return jump_transfers(states, cycle, terms[start])
+    paths = open_path(states, cycle)
+    if paths == nil
+      return nil
+    used = []
+    cycle.each_with_index -> (e, i)
+      law = @k.spec(states[i + 1], @k.spec(states[i], e[4]))
+      used.push(@k.mp(law, paths[i]))
+    bound = replay(comparison("<", terms[start]), used, Array.new(used.size, Q_ONE))
+    bound == nil ? nil : path_facts([bound], context)
+
+  # A later length may depend on the actual endpoint of an earlier
+  # jump. On an infinite path we can take each jump in turn, keeping
+  # an infinite continuation. This proves termination only.
+  -> jump_transfers(states, cycle, counter)
+    used = []
+    choices = []
+    initial = nil
+    live = nil
+    cycle.each_with_index -> (e, i)
+      x = states[i]
+      y = states[i + 1]
+      length = tm_subst(e[3], {@x.vkey => x})
+      step = rule("relation.steps_infinite", [@rel, length, x])
+      if step == nil
+        return nil
+      if live == nil
+        initial = step.concl.a.b
+        live = @k.assume(initial)
+      ex = @k.mp(step, live)
+      choices.push([y, ex])
+      pair = @k.assume(tm_instantiate(ex.concl.b.b, y, 0))
+      live = @k.conj1(pair)
+      law = @k.spec(y, @k.spec(x, e[4]))
+      used.push(@k.mp(law, @k.conj2(pair)))
+    strict = comparison("<", counter)
+    bound = replay(strict, used, Array.new(used.size, Q_ONE))
+    if bound == nil
+      return nil
+    both = @k.conj(live, bound)
+    proof = @k.exists_intro(@k.quant("∃", @y, both.concl), @y, both)
+    choices.reverse.each -> (c) proof = @k.choose(c[0], c[1], proof)
+    progress = @k.gen(@x, @k.disch(initial, proof))
+    rel = mk_lams([@x, @y], strict)
+    step = @k.gen(@x, @k.gen(@y, @k.disch(strict, @k.assume(strict))))
+    wf = apply_step(rule("relation.terminating_of_rank", [rel, mk_lam(@x, counter)]), step)
+    lift = rule("relation.terminating_of_infinite_progress", [@rel, rel])
+    termination_goal(apply_step(apply_step(lift, wf), progress))
+
+  # Specialize on a contiguous window only. Each implication must
+  # consume actual edges of that window, in order and exactly once.
+  -> chain_instance(law, states, edges, start, count)
+    step = law
+    i = start
+    while i <= start + count
+      step = @k.spec(states[i], step)
+      i += 1
+    remaining = arr_sub(edges, start, count).reverse
+    while !remaining.empty?() && binop_opcode(step.concl) == OP_IMP
+      arg = path_premise(step.concl.a.b, remaining)
+      if arg == nil
+        return nil
+      step = @k.mp(step, arg)
+    remaining.empty?() ? step : nil
+
+  # A longer path can use a one-step law at every edge, and shorter
+  # laws even on overlapping windows. Bound the extra instantiations
+  # separately so they cannot exhaust the budget for a later length.
+  -> with_subpaths(facts, context, states, edges, rules, chains)
+    if rules.empty?() && chains.size == 1
+      return nil
+    combined = facts.dup
+    budget = [640]
+    edges.each_with_index -> (edge, i)
+      rules.each -> (law)
+        step = @k.inst(law, [[@x, states[i]], [@y, states[i + 1]]])
+        bound = @k.mp(step, edge)
+        if !@prover.auto_small_term?(bound.concl, budget)
+          return nil
+        @prover.auto_add_fact(combined, bound)
+    chains.each -> (count, laws)
+      i = 0
+      while count < edges.size && i + count <= edges.size
+        laws.each -> (law)
+          step = chain_instance(law, states, edges, i, count)
+          if step != nil
+            if !@prover.auto_small_term?(step.concl, budget)
+              return nil
+            @prover.auto_add_fact(combined, step)
+        i += 1
+    combined.size == facts.size ? nil : path_facts(combined, context)
+
+  # Weak bounds on a single measure lift to every path length,
+  # including a symbolic length depending on the starting state.
+  -> weak_bounds(th, weak)
+    t = th.concl
+    op = binop_opcode(t)
+    if op == OP_AND
+      weak_bounds(@k.conj1(th), weak)
+      weak_bounds(@k.conj2(th), weak)
+    elsif op == OP_LE && type_of(t.b) == TY_NAT_SINGLETON && tm_free_in?(@x, t.b) &&
+        !tm_free_in?(@y, t.b) && tm_eq(t.a.b, tm_subst(t.b, {@x.vkey => @y}))
+      law = @k.gen(@x, @k.gen(@y, @k.disch(@edge, th)))
+      weak.push([mk_lam(@x, t.b), law])
+
+  -> with_weak_bounds(facts, weak, context)
+    if weak.empty?()
+      return nil
+    combined = facts.dup
+    weak.each -> (entry)
+      lift = rule("relation.steps_nonincreasing", [@rel, entry[0], @length])
+      all = apply_step(lift, entry[1])
+      if all != nil
+        bound = @k.mp(@k.spec(@y, @k.spec(@x, all)), @k.assume(@edge))
+        @prover.auto_add_fact(combined, @d.beta_norm_thm(bound))
+    combined.size == facts.size ? nil : path_facts(combined, context)
 
   # Termination permits unbounded jumps. A natural witness needs a
   # common upper bound, independent of the state quantified by the law.
@@ -281,19 +460,37 @@
           return [t.b, th]
     nil
 
-  # Unpack one existential per intermediate state. The suffix length
-  # is a sum of ones so each steps_succ rewrite matches syntactically.
-  -> open_path(states)
+  -> path_states(count)
+    states = [@x]
+    while states.size < count
+      states.push(@prover.auto_fresh(@goal, @hints, states + [@y], @x.ty))
+    states.push(@y)
+    states
+
+  # Unpack one existential per intermediate state. A chain of unit
+  # edges uses steps_succ, a sequence of longer segments uses steps_add.
+  -> open_path(states, segments = nil)
     @choices = []
-    lengths = [mk_nat(1)]
-    while lengths.size < states.size - 1
-      lengths.push(binary("+", lengths[lengths.size - 1], mk_nat(1)))
+    lengths = []
+    i = states.size - 2
+    while i >= 0
+      if segments == nil
+        n = lengths.empty?() ? mk_nat(1) : binary("+", lengths.last, mk_nat(1))
+      else
+        n = segments[i][3]
+        if !lengths.empty?()
+          n = binary("+", n, lengths.last)
+      lengths.push(n)
+      i -= 1
     @length = lengths.pop
     suffix = nil
     edges = []
     while !lengths.empty?()
       i = edges.size
-      eq = rule("relation.steps_succ", [@rel, lengths.pop, states[i], @y])
+      if segments == nil
+        eq = rule("relation.steps_succ", [@rel, lengths.pop, states[i], @y])
+      else
+        eq = rule("relation.steps_add", [@rel, segments[i][3], lengths.pop, states[i], @y])
       if eq == nil
         return nil
       if suffix == nil
@@ -305,11 +502,16 @@
       pair = @k.assume(tm_instantiate(ex.concl.b.b, v, 0))
       edges.push(@k.conj1(pair))
       suffix = @k.conj2(pair)
-    one = rule("relation.steps_one", [@rel, states[edges.size], @y])
-    if one == nil
-      return nil
-    edges.push(@d.iff_mp(one, suffix))
-    edges.reverse
+    if segments == nil
+      one = rule("relation.steps_one", [@rel, states[edges.size], @y])
+      if one == nil
+        return nil
+      suffix = @d.iff_mp(one, suffix)
+    elsif suffix == nil
+      @edge = @k.spec(@y, @k.spec(@x, segments[0][4])).concl.a.b
+      suffix = @k.assume(@edge)
+    edges.push(suffix)
+    edges
 
   # Both curried implications and parenthesized conjunctions consume
   # the next actual edge, in order, exactly once.
@@ -1316,9 +1518,29 @@
         bounds.push([v, u, -delta])
     bounds
 
+  # A self-loop realizes every stride at once. Require a comparison
+  # for every hypothesis, including any ordinary one-step laws.
+  -> check_stride_loop(single, direct, context)
+    @locals = nil
+    budget = [640]
+    facts = arr_sub(single, 1, single.size - 1)
+    direct.each -> (group) facts = facts + group[2]
+    if facts.size != context.size
+      return
+    law = nil
+    facts.each -> (th)
+      t = th.concl
+      if !@prover.auto_small_term?(t, budget)
+        return
+      op = binop_opcode(t)
+      if (op != OP_LE && op != OP_LT && op != OP_EQ) || type_of(t.b) != TY_NAT_SINGLETON
+        return
+      law = law == nil ? t : @k.bin("∧", law, t)
+    check_local_loop(facts, law)
+
   # Collapse the two endpoints to one point. A feasible assignment
   # is only a candidate until it satisfies the entire transition law.
-  -> check_local_loop(facts)
+  -> check_local_loop(facts, law)
     vars = []
     edges = reset_bounds(facts, nil, vars)
     if edges == nil || vars.empty?()
@@ -1328,7 +1550,7 @@
       return
     point = {:counter => 0}
     vars.each_with_index -> (v, i) point[v.vkey] = values[i]
-    if loop_model?(@law, [point, point])
+    if loop_model?(law, [point, point])
       names = vars.map(-> (v) v.name + " = " + point[v.vkey].to_s)
       @prover.fail("auto failed\n  counterexample: self-loop with " + names.join(", "))
 
@@ -1901,18 +2123,26 @@
   # gives the least natural solution unless a cycle forces growth.
   -> loop_heights(n, bounds)
     values = i64[n]
+    relax_bounds(values, bounds, nil) == nil ? values : nil
+
+  # Bellman-Ford yields feasible heights or a vertex whose parent
+  # chain reaches a negative cycle after at most n steps.
+  -> relax_bounds(values, bounds, parent)
     round = 0
-    while round < n
-      changed = false
+    changed = nil
+    while round < values.size
+      changed = nil
       bounds.each -> (e)
         need = values[e[0]] - e[2]
         if values[e[1]] < need
           values[e[1]] = need
-          changed = true
-      if !changed
-        return values
+          changed = e[1]
+          if parent != nil
+            parent[changed] = e
+      if changed == nil
+        break
       round += 1
-    n == 0 ? values : nil
+    changed
 
   -> check_constant_loop(graph)
     if @law == nil || @length != nil || @single.any?(-> (p) p.tag != :app)
@@ -2432,7 +2662,7 @@
     while i < @leaves.size
       leaf = @leaves[i]
       if @locals != nil && @law != nil && @length == nil && @guards[i].empty?()
-        check_local_loop(leaf)
+        check_local_loop(leaf, @law)
       conflict = chain_candidate?(leaf) ? chain_bounds(leaf) : nil
       if conflict == nil
         branches.push(i)

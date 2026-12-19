@@ -825,3 +825,47 @@ axiom pace : ∀ x y z, paced x y → paced y z → z < x
     (factor : ∀ x y, R x y → ∃ i, A x i ∧ B i y)
     (link : ∀ i y j, B i y → A y j → S i j) :
     ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
+
+-- Combining progress over paths of different lengths.
++ step_progress (R : α → α → Prop) (p : α → ℕ)
+    (weak : ∀ x y, R x y → p y ≤ p x)
+    (progress : ∀ x y z, R x y → R y z → p y < p x ∨ p z < p y) :
+    relation.terminating R := by auto
++ step_overlap (R : α → α → Prop) (p q : α → ℕ)
+    (first : ∀ x y z, R x y ∧ R y z → q z ≤ p x + 7)
+    (second : ∀ x y z w, R x y → R y z → R z w → p w + 8 ≤ q z) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ step_split (R : α → α → Prop) (p q : α → ℕ) (k l : ℕ)
+    (a : ∀ x y, relation.steps R k x y → q y ≤ p x + 17)
+    (b : ∀ x y, relation.steps R l x y → p y + 18 ≤ q x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ step_rotate (R : α → α → Prop) (p q r : α → ℕ) (k : ℕ)
+    (a : ∀ x y, R x y → q y ≤ p x + 5)
+    (b : ∀ x y, relation.steps R k x y → r y ≤ q x + 7)
+    (c : ∀ x y z, R x y ∧ R y z → p z + 13 ≤ r x) :
+    relation.terminating R := by auto
++ step_stride (R : α → α → Prop) (p q : α → ℕ) (k : ℕ)
+    (weak : ∀ x y, R x y → p y ≤ p x ∧ q y ≤ q x)
+    (progress : ∀ x y, relation.steps R k x y → p y < p x ∨ q y < q x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ step_sliding (R : α → α → Prop) (p : α → ℕ)
+    (short : ∀ x y z, R x y → R y z → p y ≤ p x ∧ p z ≤ p y)
+    (long : ∀ x y z w, R x y → R y z → R z w → p y < p x ∨ p w < p z) :
+    relation.terminating R := by auto
++ step_variable (R : α → α → Prop) (p q k : α → ℕ) (a : α)
+    (weak : ∀ x y, R x y → q y ≤ q x ∧ p y ≤ p x)
+    (progress : ∀ x y, relation.steps R (k x) x y → p y < p x ∨ q y < q x) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ step_equal (R : α → α → Prop) (p q r : α → ℕ) (k l : ℕ)
+    (a : ∀ x y, relation.steps R k x y → p x + 42 = q y ∧ r y ≤ p x)
+    (b : ∀ x y, relation.steps R l x y → p y + 42 < q x) :
+    relation.terminating R := by auto
++ step_jumps (R : α → α → Prop) (p q k l : α → ℕ)
+    (a : ∀ x y, relation.steps R (k x) x y → q y ≤ p x + 17)
+    (b : ∀ x y, relation.steps R (l x) x y → p y + 18 ≤ q x) :
+    relation.terminating R := by auto
++ step_mixed_jumps (R : α → α → Prop) (p q r k l : α → ℕ) (a : α)
+    (first : ∀ x y z, R x y → R y z → q z ≤ p x + 5)
+    (next : ∀ x y, relation.steps R (k x + 1) x y → r y ≤ q x + 7)
+    (last : ∀ x y, relation.steps R (l x) x y → p y + 12 < r x) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto

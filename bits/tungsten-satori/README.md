@@ -617,17 +617,41 @@ at least one unit of `p`, so paths from `x` have length at most
 that decreases on **every** edge. `relation.rank_of_steps` proves the
 general result for any fixed length.
 
+A proof can use shorter laws on any consecutive part of the path,
+including overlapping pairs of edges. For example, if `p` never increases
+and either the first or the second edge strictly lowers it, then
+`p` decreases over every two edges. `relation.steps_nonincreasing` lifts
+a one-step weak bound to a path of any length.
+
 Use `relation.steps R k x y` for a path with exactly `k` edges.
-For termination and no-path goals, the length can even depend on the
-starting state. For example, `∀ x y, relation.steps R (k x) x y → S x y`
-suffices if `S` terminates. To construct a natural rank from a decrease
-after `k x` edges, supply a uniform bound such as `∀ x, k x ≤ N`.
+Different counters may change at different intervals.
+
+```satori
+import ranking
++ step_split (R : α → α → Prop) (p q : α → ℕ) (k l : ℕ)
+    (a : ∀ x y, relation.steps R k x y → q y ≤ p x + 17)
+    (b : ∀ x y, relation.steps R l x y → p y + 18 ≤ q x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+```
+
+After `k` edges, `q` is at most the initial `p + 17`. After another
+`l` edges, `p` is at least 18 below that value of `q`. Thus `p` falls
+over `k + l` edges. The search follows up to 32 unconditional bounds
+between counters and checks the selected inequalities at the actual
+intermediate states. Changing 18 to 17 permits a self-loop with
+`p = 0` and `q = 17`. For simple bounds, the checker looks for one
+assignment that satisfies every stride.
+
+For termination and no-path goals, the lengths can depend on the
+state at the start of **each** segment. On an infinite path,
+`relation.steps_infinite` lets the proof take the next jump and
+retain an infinite continuation. A strict decrease around the
+circuit would then repeat forever. For a single law of the form
+`∀ x y, relation.steps R (k x) x y → S x y`, it suffices that `S`
+terminates. To construct a natural rank from a decrease after
+`k x` edges, supply a uniform bound such as `∀ x, k x ≤ N`.
 The [jumps_without_rank example](spec/ranking.sat) proves why this
-extra hypothesis matters. For a single transition law, `auto` can
-report a self-loop when the law holds with all counters constantly zero.
-For bounds between counters it also tries nonzero assignments. For
-example, `p y + 2 ≤ q x ∧ q y + 3 ≤ r x` permits the same state at
-both endpoints with `p = 0`, `q = 2` and `r = 5`.
+extra hypothesis matters.
 
 A state above all natural numbers can first jump to any natural number
 and then descend. Every path ends, yet no single natural number bounds

@@ -41,6 +41,8 @@ arith = ["relation.terminates_of_rank", "relation.no_descent", "relation.descend
          "rank_delayed", "rank_indirect", "rank_indirect_dual", "rank_indirect_exact",
          "rank_indirect_reset", "rank_indirect_dual_reset", "rank_indirect_suffix", "rank_two_step",
          "rank_two_path", "rank_two_indirect", "rank_two_middle", "rank_two_combined", "rank_two_hint",
+         "step_jumps", "step_mixed_jumps", "step_progress", "step_overlap", "step_split", "step_rotate",
+         "step_stride", "step_sliding", "step_variable", "step_equal",
          "relation.steps_add", "relation.rank_of_bounded_paths", "relation.rank_of_steps",
          "rank_two_witness", "rank_three_step", "rank_three_witness", "rank_stride_witness",
          "rank_stride_lex", "rank_four_path", "rank_three_between", "rank_three_groups",
@@ -137,6 +139,10 @@ bad.each -> (cmd)
     raise "independent existential witnesses were not distinguished"
   if cmd.name == "chain_eq_tie" && (!msg.include?("n = 19") || !msg.include?("m = 0"))
     raise "reversed equality did not constrain both witnesses"
-if controls.size != 103
+  if cmd.name == "step_tie" && (!msg.include?("q = 17") || !msg.include?("p = 0"))
+    raise "missing common self-loop for the two strides"
+  if ["step_unrelated", "step_guard", "step_wrong_relation", "step_fork"].include?(cmd.name) && msg.include?("counterexample:")
+    raise "incomplete check of path hypotheses in " + cmd.name
+if controls.size != 111
   raise "missing negative controls for ranking functions"
 << "Dependent choice, infinite paths and ranking functions passed"

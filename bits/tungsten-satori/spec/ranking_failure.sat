@@ -402,3 +402,37 @@ import ranking
     (factor : ∀ x y, R x y → ∃ i, A x i ∧ B i y)
     (back : ∀ i y j, B i y → A y j → S j i) :
     relation.terminating R := by auto
+
+-- Combining progress over paths of different lengths.
++ step_tie (R : α → α → Prop) (p q : α → ℕ) (k l : ℕ)
+    (a : ∀ x y, relation.steps R k x y → q y ≤ p x + 17)
+    (b : ∀ x y, relation.steps R l x y → p y + 17 ≤ q x) :
+    relation.terminating R := by auto
++ step_guard (R : α → α → Prop) (p q : α → ℕ) (k l : ℕ) (P : α → Prop)
+    (a : ∀ x y, relation.steps R k x y → q y ≤ p x + 17)
+    (b : ∀ x y, relation.steps R l x y → P x → p y + 18 ≤ q x) :
+    relation.terminating R := by auto
++ step_wrong_relation (R S : α → α → Prop) (p q : α → ℕ) (k l : ℕ)
+    (a : ∀ x y, relation.steps R k x y → q y ≤ p x + 17)
+    (b : ∀ x y, relation.steps S l x y → p y + 18 ≤ q x) :
+    relation.terminating R := by auto
++ step_unbounded (R : α → α → Prop) (p q k : α → ℕ)
+    (a : ∀ x y, R x y → q y ≤ p x + 17)
+    (b : ∀ x y, relation.steps R (k x) x y → p y + 18 ≤ q x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ step_unrelated (R : α → α → Prop) (p q : α → ℕ) (k l : ℕ) (h : ∀ x, p x < q x)
+    (a : ∀ x y, relation.steps R k x y → q y ≤ p x + 3)
+    (b : ∀ x y, relation.steps R l x y → p y ≤ q x) :
+    relation.terminating R := by auto
++ step_wrong_window (R : α → α → Prop) (p q : α → ℕ)
+    (first : ∀ x y z, R x y ∧ R z z → q z ≤ p x + 7)
+    (second : ∀ x y z w, R x y → R y z → R z w → p w + 8 ≤ q z) :
+    relation.terminating R := by auto
++ step_missing (R : α → α → Prop) (p q : α → ℕ) (k : ℕ)
+    (weak : ∀ x y, R x y → p y ≤ p x ∨ q y ≤ q x)
+    (progress : ∀ x y, relation.steps R k x y → p y < p x ∨ q y < q x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ step_fork (R : α → α → Prop) (p q : α → ℕ) (k l : ℕ)
+    (a : ∀ x y, relation.steps R k x y → q y ≤ p x + 17 ∨ p y ≤ p x)
+    (b : ∀ x y, relation.steps R l x y → p y + 18 ≤ q x) :
+    relation.terminating R := by auto

@@ -85,6 +85,7 @@ use mixed_trace
 use sum_trace
 use trace_cone
 use trace_prefix
+use float_words
 use chain_tables
 use synthesis_bound
 use table_circuit
@@ -890,6 +891,13 @@ use cover_split
   # Validate the DRAT preprocessing limit before any early certificate
   # writer can publish a proof. The fallback uses the same parsed value.
   drat_pre_limit = proof_mode == WASSAT_PROOF_DRAT ? wassat_pre_max_clauses : 0
+  if long_search && !flat32_raw && pair_quotient == nil && config.units == 2 && config.max_clause_size == 5 && env("WASSAT_FLOAT_BOUND") != "0"
+    float_proved = wassat_float_refute(formula,clock_ms()+4700000)
+    tprof = wassat_prof("cli.float_bound",tprof)
+    if float_proved
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: float_bound")
+      exit(20)
   if long_search && config.units == 1 && config.max_clause_size == 3 && pair_quotient == nil && env("WASSAT_TRACE_PREFIX") != "0"
     prefix_proved = wassat_trace_prefix(formula,clock_ms()+4700000)
     tprof = wassat_prof("cli.trace_prefix",tprof)

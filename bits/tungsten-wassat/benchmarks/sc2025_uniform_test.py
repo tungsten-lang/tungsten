@@ -13,6 +13,27 @@ import sc2025_uniform
 
 
 class EntryTest(unittest.TestCase):
+    def test_standalone_executes_the_solver_with_no_helpers_or_overrides(self):
+        with tempfile.TemporaryDirectory() as root:
+            binary = Path(root).resolve() / "my-wassat"
+            binary.write_bytes(b"test build")
+            cnf = binary.parent / "example.cnf"
+            manifest = dict(flags=["--fast", "--sequential"], timeout=5000,
+                            env=sc2025_uniform.configuration(),
+                            hashes={sc2025_uniform.STANDALONE: sc2025_uniform.sha(binary)})
+            sc2025_uniform.check_manifest(manifest, standalone=True)
+            with patch.dict("os.environ", {"WASSAT": str(binary), "AFFINE_EXPORTER": "export",
+                                           "WASSAT_FLOAT_BOUND": "0"}, clear=True), patch("os.execve") as run:
+                sc2025_uniform.replay(cnf, manifest, standalone=True)
+                run.assert_called_once_with(binary, [str(binary), str(cnf), "--fast", "--sequential"],
+                                            manifest["env"])
+                binary.write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "build"):
+                    sc2025_uniform.replay(cnf, manifest, standalone=True)
+            manifest["hashes"]["stp_simple"] = "1" * 64
+            with self.assertRaisesRegex(ValueError, "standalone"):
+                sc2025_uniform.check_manifest(manifest, standalone=True)
+
     def test_prefix_requires_two_complete_linked_conjunctions(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "arbitrary-name"
@@ -61,6 +82,28 @@ class LedgerTest(unittest.TestCase):
         self.row.update(verdict="unsat", exit="20", lane="affine_miter")
         counts, _ = self.check_rows([self.row])
         self.assertEqual(counts, {"unsat": 1, "assisted": 1})
+        with self.assertRaisesRegex(ValueError, "assisted"):
+            sc2025_uniform.audit([self.row], [self.row], "a" * 64, standalone=True)
+        self.row.update(lane="float_bound")
+        counts, _ = sc2025_uniform.audit([self.row], [self.row], "a" * 64, standalone=True)
+        self.assertEqual(counts, {"unsat": 1})
+
+    def test_cutoff_is_neither_an_unattempted_input_nor_a_decision(self):
+        self.row.update(verdict="open")
+        missing = dict(self.row, verdict="unattempted", wall_s="", lane="", exit="",
+                       output_sha256="", manifest_sha256="")
+        self.assertEqual(self.check_rows([missing])[0], {"unattempted": 1})
+        with self.assertRaisesRegex(ValueError, "missing standalone trial"):
+            sc2025_uniform.audit([missing], [self.row], "a" * 64, standalone=True)
+        trial = dict(self.row, verdict="timeout", wall_s="5000.01",
+                     lane="", exit="-9", output_sha256="")
+        counts, longest = self.check_rows([trial])
+        self.assertEqual(counts, {"timeout": 1})
+        self.assertEqual(longest, (0, ""))
+        for change in (dict(wall_s="4999.9"), dict(exit="0"), dict(exit="10"),
+                       dict(output_sha256="e" * 64), dict(lane="claimed")):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "timeout"):
+                self.check_rows([{**trial, **change}])
 
     def test_saved_models_and_raw_records(self):
         with tempfile.TemporaryDirectory() as root:

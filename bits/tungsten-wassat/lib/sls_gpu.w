@@ -3,10 +3,10 @@
 # Design: docs/gpu-sls-design.md. One thread = one walker with its own
 # assignment, clause bookkeeping, and PRNG stream over the shared read-only
 # formula. Kernels run bounded chunks (GPU kernels must terminate); the
-# unbounded search is the host dispatch loop. A walker reaching zero
-# unsatisfied clauses raises the found flag; the host re-checks the winner's
-# count and verifies the extracted model against the ORIGINAL formula before
-# anything is reported. The CPU engine (lib/sls.w) is the correctness
+# unbounded search is the host dispatch loop. The found flag is a stop
+# hint. The host selects a walker by its final count and the caller
+# checks the model against the original formula before reporting SAT.
+# The CPU engine (lib/sls.w) is the correctness
 # oracle; the GPU trades its sophistication for walker breadth.
 #
 #   params: 0 nvars  1 ncl  2 walkers  3 chunk flips  4 noise (of 256)
@@ -209,8 +209,18 @@ use atomic_stop
 -> wsls_metal_array(ebits, size)
   ccall("w_array_new_aligned", ebits, size)
 
--> wsls_metal_buffer(device, arr)
-  ccall("w_array_as_metal_buffer", device, arr)
+-> wsls_metal_state(device, buffers, count)
+  # The kernels address these arrays with signed 32-bit indices.
+  raise "GPU walker state too large" if count < 0 || count > 2147483647
+  buffer = ccall("w_metal_buffer_new", device, 4*count)
+  buffers.push(buffer)
+  buffer
+
+-> wsls_metal_get(buffer, i)
+  ccall("w_metal_buffer_read_i32", buffer, i)
+
+-> wsls_metal_put(buffer, i, value)
+  ccall("w_metal_buffer_write_i32", buffer, i, value)
 
 -> wsls_metal_dispatch(queue, pipeline, bufs, threads)
   ccall("w_metal_dispatch_n", queue, pipeline, bufs, threads)
@@ -284,60 +294,77 @@ use atomic_stop
       pos += 1
     ci += 1
 
-  asg = wsls_metal_array(32, walkers * (nv + 1) + 2)
-  satc = wsls_metal_array(32, walkers * ncl + 2)
-  crit = wsls_metal_array(32, walkers * ncl + 2)
-  ulist = wsls_metal_array(32, walkers * ncl + 2)
-  upos = wsls_metal_array(32, walkers * ncl + 2)
-  uc = wsls_metal_array(32, walkers + 2)
-  rngbuf = wsls_metal_array(32, walkers + 2)
-  ctrl = wsls_metal_array(32, 4)
-  params = wsls_metal_array(32, 8)
-  ctrl[0] = 0
-  ctrl[1] = 0
-  params[0] = nv
-  params[1] = ncl
-  params[2] = walkers
-  params[3] = 0
-  params[4] = noise              # of 256; ~145 for random 3-SAT, ~48 structured
-  params[5] = seed
+  # The bridge may copy even page-aligned arrays when the byte length
+  # is not a whole page. Bind the immutable inputs once, keep walker
+  # state in the same device buffers across both kernels and read the
+  # results from those buffers after the synchronous dispatch.
+  buffers = []
+  result = nil
+  begin
+    [fla, fcs, fcl, och, ocn, ocv].each -> (arr)
+      buffers.push(ccall("w_array_as_metal_buffer", device, arr))
+    result = wassat_sls_gpu_run(device, library, queue, buffers, nv, ncl, walkers, max_flips, seed, noise, stop_cell, deadline)
+  ensure
+    buffers.each -> (buf)
+      z = ccall("w_metal_buffer_release", buf)
+  result
+
+-> wassat_sls_gpu_run(device, library, queue, buffers, nv, ncl, walkers, max_flips, seed, noise, stop_cell, deadline)
+  # Append the state in walk-kernel argument order.
+  asg = wsls_metal_state(device, buffers, walkers * (nv + 1))
+  satc = wsls_metal_state(device, buffers, walkers * ncl)
+  crit = wsls_metal_state(device, buffers, walkers * ncl)
+  ulist = wsls_metal_state(device, buffers, walkers * ncl)
+  upos = wsls_metal_state(device, buffers, walkers * ncl)
+  uc = wsls_metal_state(device, buffers, walkers)
+  rngbuf = wsls_metal_state(device, buffers, walkers)
+  ctrl = wsls_metal_state(device, buffers, 2)
+  params = wsls_metal_state(device, buffers, 8)
+  wsls_metal_put(ctrl, 0, 0)
+  wsls_metal_put(ctrl, 1, 0)
+  wsls_metal_put(params, 0, nv)
+  wsls_metal_put(params, 1, ncl)
+  wsls_metal_put(params, 2, walkers)
+  wsls_metal_put(params, 4, noise)
+  wsls_metal_put(params, 5, seed)
 
   init_pipe = wsls_metal_pipeline(library, "wassat_sls_gpu_init")
   walk_pipe = wsls_metal_pipeline(library, "wassat_sls_gpu_walk")
-  wsls_metal_dispatch(queue, init_pipe, [wsls_metal_buffer(device, fla), wsls_metal_buffer(device, fcs), wsls_metal_buffer(device, fcl), wsls_metal_buffer(device, asg), wsls_metal_buffer(device, satc), wsls_metal_buffer(device, crit), wsls_metal_buffer(device, ulist), wsls_metal_buffer(device, upos), wsls_metal_buffer(device, uc), wsls_metal_buffer(device, rngbuf), wsls_metal_buffer(device, params)], walkers)
-
-  found = false
+  init = [buffers[0], buffers[1], buffers[2], asg, satc, crit, ulist, upos, uc, rngbuf, params]
+  wsls_metal_dispatch(queue, init_pipe, init, walkers)
   done = 0
-  chunk_flips = 200000
-  while done < max_flips && !found
-    if wassat_stop_requested?(stop_cell) || wassat_deadline_reached?(deadline)
-      max_flips = done
-    else
-      this_chunk = chunk_flips
-      this_chunk = max_flips - done if done + this_chunk > max_flips
-      params[3] = this_chunk
-      z = wsls_metal_dispatch(queue, walk_pipe, [wsls_metal_buffer(device, fla), wsls_metal_buffer(device, fcs), wsls_metal_buffer(device, fcl), wsls_metal_buffer(device, och), wsls_metal_buffer(device, ocn), wsls_metal_buffer(device, ocv), wsls_metal_buffer(device, asg), wsls_metal_buffer(device, satc), wsls_metal_buffer(device, crit), wsls_metal_buffer(device, ulist), wsls_metal_buffer(device, upos), wsls_metal_buffer(device, uc), wsls_metal_buffer(device, rngbuf), wsls_metal_buffer(device, ctrl), wsls_metal_buffer(device, params)], walkers)
-      found = ctrl[0] != 0
-      done += this_chunk
+  while done < max_flips
+    break if wassat_stop_requested?(stop_cell) || wassat_deadline_reached?(deadline)
+    chunk = max_flips - done
+    # Keep synchronous dispatches short so portfolio cancellation and
+    # the wall deadline are checked regularly on large inputs.
+    chunk = 8192 if chunk > 8192
+    wsls_metal_put(params, 3, chunk)
+    wsls_metal_dispatch(queue, walk_pipe, buffers, walkers)
+    done += chunk
+    break if wsls_metal_get(ctrl, 0) != 0
 
+  # The stop flag is checked at the start of a flip. A walker solving
+  # on its very last flip can have a zero count without setting it.
   best = 2147483647
+  wid = -1
   wi = 0
   while wi < walkers
-    best = uc[wi] if uc[wi] < best
+    count = wsls_metal_get(uc, wi)
+    if count < best
+      best = count
+      wid = wi
     wi += 1
 
-  if found
-    wid = ctrl[1]
-    # trust nothing device-side: the winner must really be at zero
-    if uc[wid] == 0
-      model = []
-      vbase = wid * (nv + 1)
-      v = 1
-      while v <= nv
-        model.push(asg[vbase + v] == 1 ? v : 0 - v)
-        v += 1
-      return { "sat": true, "model": model, "flips": done,
-               "restarts": 0, "best_unsat": 0, "seed": seed,
-               "walkers": walkers, "winner": wid }
+  if done > 0 && best == 0
+    model = []
+    vbase = wid * (nv + 1)
+    v = 1
+    while v <= nv
+      model.push(wsls_metal_get(asg, vbase + v) == 1 ? v : 0 - v)
+      v += 1
+    return { "sat": true, "model": model, "flips": done,
+             "restarts": 0, "best_unsat": 0, "seed": seed,
+             "walkers": walkers, "winner": wid }
   { "sat": false, "model": [], "flips": done, "restarts": 0,
     "best_unsat": best, "seed": seed, "walkers": walkers }

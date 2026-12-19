@@ -18,8 +18,10 @@ validity:
 
 from __future__ import annotations
 
+import argparse
 import os
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -86,7 +88,43 @@ def run(cnf: Path, gpu: bool, flips: int, pre: bool, noise: int = 48):
     return False, None, dt
 
 
+def smoke() -> None:
+    """Exercise copied buffers, last-flip detection and a second dispatch."""
+    # With seed 1 the first walker initializes variable 1 to false.
+    cases = [
+        ("last flip", "p cnf 1 1\n1 0\n", 1, 1, 0),
+        ("model", "p cnf 2 3\n1 2 0\n-1 -2 0\n1 -2 0\n", 8, 256, 0),
+        ("opposite units", "p cnf 1 2\n1 0\n-1 0\n", 8, 200001, 1),
+    ]
+    with tempfile.TemporaryDirectory() as tmp:
+        cnf = Path(tmp) / "test.cnf"
+        for name, text, walkers, flips, remaining in cases:
+            cnf.write_text(text)
+            proc = subprocess.run(
+                [WASSAT, "sls", str(cnf), "--gpu", "--seed", "1",
+                 "--walkers", str(walkers), "--flips", str(flips)],
+                capture_output=True, text=True, timeout=TIMEOUT,
+            )
+            nvars, clauses = parse_cnf(cnf)
+            model = model_of(proc.stdout)
+            if remaining:
+                valid = proc.returncode == 0 and "s UNKNOWN" in proc.stdout and not model
+            else:
+                valid = (proc.returncode == 10 and "s SATISFIABLE" in proc.stdout
+                         and len(model) == nvars and {abs(v) for v in model} == set(range(1, nvars + 1))
+                         and satisfies(clauses, model))
+            if not valid or f"best_unsat={remaining} " not in proc.stdout or f"flips={flips} " not in proc.stdout:
+                raise SystemExit(f"{name} failed (exit {proc.returncode})\n{proc.stdout}{proc.stderr}")
+            print(f"[gpu-gate] {name} passed")
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--smoke", action="store_true", help="check Metal state without a SATLIB directory")
+    args = parser.parse_args()
+    smoke()
+    if args.smoke:
+        return
     uf = sorted(UF250_DIR.glob("uf250-*.cnf"))[:UF_SAMPLE]
     if not uf:
         raise SystemExit(f"no uf250 instances under {UF250_DIR}")

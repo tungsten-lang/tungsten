@@ -183,6 +183,81 @@ use ../lib/cinder
   if func.slot_uses[func.val_slot[func.val_map["bound"]]] <= func.slot_uses[func.val_slot[func.val_map["fallback"]]]
     raise "latch use should outrank conditional use"
 
+# The two loads survive several branches, but only the fallback
+# consumes them in a call. A use after that call changes the answer.
+-> check_loop_loads(ir, expected, returns_twice = false)
+  info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+  src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+  func = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+  func.has_returns_twice = returns_twice
+  ll_assign_stack_slots(func, true)
+  slots = func.val_slot
+  ids = func.val_map
+  ["a", "b"].each ->(name)
+    fast = func.fast_slots[slots[ids[name]]] != nil
+    if fast != expected.include?(name)
+      raise "wrong cross-block allocation for " + name
+  if ids["keep"] != nil && func.fast_slots[slots[ids["keep"]]] != nil
+    raise "a branch-local value reused a scratch register across a call"
+  if expected.size() == 2
+    live = [slots[ids["a"]], slots[ids["b"]]]
+    if live[0] == live[1] || live.include?(slots[ids["test"]])
+      raise "overlapping loop values share a register"
+    if !live.include?(slots[ids["more"]])
+      raise "dead loop loads still occupy local registers"
+    if func.slot_uses[slots[ids["base"]]] <= func.slot_uses[slots[ids["bound"]]]
+      raise "indexed base did not get priority"
+
+-> check_loop_calls()
+  ir = <<~LLVM
+    declare i64 @consume(i64, i64)
+    define i64 @walk(ptr %base, i64 %bound, ptr %fp) {
+    entry:
+      br label %loop
+    loop:
+      %i = phi i64 [ 0, %entry ], [ %next, %latch ]
+      %ptr = getelementptr i64, ptr %base, i64 %i
+      %a = load i64, ptr %ptr
+      %b = load i64, ptr %base
+      br label %check
+    check:
+      %test = icmp eq i64 %a, %b
+      br i1 %test, label %slow, label %one
+    one:
+      br label %two
+    two:
+      br label %three
+    three:
+      br label %four
+    four:
+      br label %five
+    five:
+      br label %latch
+    slow:
+      %r = call i64 @consume(i64 %a, i64 %b)
+      br label %latch
+    latch:
+      %step = phi i64 [ 1, %five ], [ %r, %slow ]
+      %next = add i64 %i, %step
+      %more = icmp ult i64 %next, %bound
+      br i1 %more, label %loop, label %done
+    done:
+      ret i64 %next
+    }
+  LLVM
+  check_loop_loads(ir, ["a", "b"])
+  check_loop_loads(ir.gsub("call i64 @consume", "call i64 %fp"), [])
+  check_loop_loads(ir.gsub("br label %check", "%v = call i64 @consume(i64 %a, i64 %b)\n  br label %check"), [])
+  check_loop_loads(ir.gsub("i64 %b)\n", "i64 %b)\n  %v = add i64 %a, %r\n"), ["b"])
+  check_loop_loads(ir.gsub("1, %five", "%b, %five"), ["a"])
+  check_loop_loads(ir, [], true)
+  # The boxed operands are dead on this arm. A free scratch slot
+  # still cannot hold an unrelated value across the intervening call.
+  arm = ir.gsub("br label %two", "%keep = add i64 %i, 3\n  br label %two")
+  arm = arm.gsub("br label %three", "%v = call i64 @consume(i64 %i, i64 0)\n  br label %three")
+  check_loop_loads(arm.gsub("1, %five", "%keep, %five"), ["a", "b"])
+
+check_loop_calls()
 check_loop_weights()
 check_field_selection()
 check_masked_tag()

@@ -4090,6 +4090,13 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   hot_only = large && coalesce_latches && back_edges.size() > 0 && nb <= 1600 && nv <= 32000
   do_coal = !fn_ir.has_returns_twice && (!large || hot_only)
   use_blks = do_coal ? Array.new(nv, nil) : nil
+  # A load on the loop's common path can feed several inlined arms
+  # without surviving a call. Track clobbers only where we already
+  # compute exact live sets and know which blocks dominate the latch.
+  track_loads = loop_core != nil && !large && do_coal
+  clobbers = track_loads ? Array.new(nb, false) : nil
+  no_fast = track_loads ? Array.new(nv, false) : nil
+  base_uses = track_loads ? Array.new(fn_ir.n_params, 0) : nil
   prefer = nil
   ic_sid = fn_ir.ic_sym_id
   ic_live = false
@@ -4106,6 +4113,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     while pi < np
       ph = phis[pi]
       pd = ph.dst
+      no_fast[pd] = true if track_loads
       pinned[pd] = true
       def_blk[pd] = bi
       w_uses[pd] = w_uses[pd] + uw
@@ -4116,6 +4124,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         if pr[1] == LLOP_VAL
           u = pr[2]
           pinned[u] = true
+          no_fast[u] = true if track_loads
           uses[u] = uses[u] + 1
           w_uses[u] = w_uses[u] + blk_w[pr[0]]
           if do_coal
@@ -4140,9 +4149,18 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     ii = 0
     while ii < n_in
       ins = insts[ii]
+      kills = track_loads && ins.clobbers_scratch_regs?()
+      if track_loads
+        # A direct call reads x13/x14 before overwriting them. Other
+        # clobbers and all later reads need a stable home.
+        if kills && (ins.op != :call || ins.clobbers_operand_regs?())
+          clobbers[bi] = true
+        if ins.op == :gep && ins.k0 == LLOP_VAL && ins.v0 < fn_ir.n_params && loop_core[bi]
+          base_uses[ins.v0] += uw
       d = ins.dst
       if d >= 0
         is_alloca = ins.op == :alloca
+        no_fast[d] = true if track_loads && ins.op != :load
         def_blk[d] = bi
         w_uses[d] = w_uses[d] + uw if uw >= 32 && !is_alloca
         vt = val_tys[d]
@@ -4158,6 +4176,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         u = ubuf[ui]
         uses[u] = uses[u] + 1
         w_uses[u] = w_uses[u] + uw
+        no_fast[u] = true if track_loads && clobbers[bi]
         if def_blk[u] != bi
           pinned[u] = true
           if do_coal
@@ -4168,6 +4187,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         else
           last_use[u] = ii
         ui += 1
+      clobbers[bi] = true if kills
       ii += 1
     bi += 1
 
@@ -4193,6 +4213,10 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   busy_f = do_coal ? Array.new(nb, 0) : nil
   n_lw = (nb + 31) >> 5
   word_cost = n_lw > 13 ? n_lw : 13
+  # Reserve at most x13 and x14, leaving x15 and x8 for local temps
+  # even in blocks where both loads are live.
+  fast_pool_g = []
+  fast_live = track_loads ? [] : nil
   remaining_words = 2000 * 13
   vi = 0
   while vi < nv
@@ -4219,6 +4243,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
           def_bit = 1 << (db & 31)
           lbits[def_word] = def_bit
           ub = use_blks[vi]
+          fast = track_loads && fast_live.size() < 2 && db > 0 && loop_core[db] && ub != nil && !is_fp_v && !no_fast[vi]
           ok_walk = true
           if ub != nil
             wl_l = []
@@ -4243,6 +4268,9 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
               pk = 0
               while pk < ps.size()
                 pb = ps[pk]
+                # Check every live-out edge, including predecessors
+                # already visited as uses on a different path.
+                fast = false if fast && clobbers[pb]
                 if ((lbits[pb >> 5] >> (pb & 31)) & 1) == 0
                   wk = pb >> 5
                   first_word = wk if wk < first_word
@@ -4250,7 +4278,15 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
                   lbits[wk] = lbits[wk] | (1 << (pb & 31))
                   wl_l.push(pb) if pb != db
                 pk += 1
-          if ok_walk
+          if ok_walk && fast
+            reused = cur_off
+            cur_off += 8
+            slot_is_fp[reused] = false
+            slot_uses[reused] = 0
+            fast_slots[reused] = fast_pool_g.size()
+            fast_pool_g.push(reused)
+            fast_live.push(lbits)
+          elsif ok_walk
             clist = is_fp_v ? coal_f_slots : coal_g_slots
             busy = is_fp_v ? busy_f : busy_g
             first = busy[db]
@@ -4304,7 +4340,6 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   # 2. Intra-block linear-scan reuse:
   #    - Call-free 8-byte GPR temps get x13..x15 and x8, then unused argument registers.
   #    - Temps crossing calls/i128/asm use callee-saved candidate `pool_slots_g` / `pool_slots_f`.
-  fast_pool_g = []
   arg_pool = []
   pool_slots_g = []
   pool_slots_f = []
@@ -4351,7 +4386,8 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     free_fg = []
     pi = fast_pool_g.size() - 1
     while pi >= 0
-      free_fg.push(fast_pool_g[pi])
+      if fast_live == nil || pi >= fast_live.size() || (fast_live[pi][bi >> 5] & (1 << (bi & 31))) == 0
+        free_fg.push(fast_pool_g[pi])
       pi -= 1
     # The free lists of the (large) pools start as the whole pool, reversed, so that pops yield pool[0],
     # pool[1], ... once the slots released in this block are used up. Kept lazily: `free_g` holds only
@@ -4501,6 +4537,14 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   fn_ir.val_slot = slots
   fn_ir.slot_is_fp = slot_is_fp
   fn_ir.slot_uses = slot_uses
+  # Favor loop-invariant bases once scratch registers relieve pressure.
+  # Spilling one adds a dependent reload before every indexed load.
+  if fast_live != nil && fast_live.size() > 0
+    i = 0
+    while i < fn_ir.n_params
+      if base_uses[i] > 0
+        slot_uses[slots[i]] += 2 * base_uses[i]
+      i += 1
   if coalesce_latches && !fn_ir.has_returns_twice
     back_edges.each ->(edge)
       ll_coalesce_latch(fn_ir, edge[0], edge[1], blk_w[edge[0]], w_uses, ubuf)

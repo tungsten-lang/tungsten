@@ -218,6 +218,25 @@ while shift < 64
     check("shared odd key [limbs] [turn]", first, q)
     check("shared even key [limbs] [turn]", second, q + 2)
 
+# Rotate odd keys with identical low 32 bits. A four-word miss must
+# preserve the old inverse for an eight-word hit, and vice versa.
+q4 = (3 << 254) - (1 << 127) - 17
+q8 = (3 << 510) - (1 << 255) - 29
+i = 0
+while i < 16
+  key = (i << 56) + 37
+  other = key + (1 << 48)
+  a4 = (1 << 255) + key
+  b4 = (1 << 255) + other
+  a8 = (1 << 511) + key
+  c8 = (1 << 511) + key + (1 << 49)
+  check("four-word odd key [i]", (a4 * q4).divexact(a4), q4)
+  check("four-word replacement [i]", (b4 * q4).divexact(b4), q4)
+  check("eight-word previous key [i]", (a8 * q8).divexact(a8), q8)
+  check("eight-word replacement [i]", (c8 * q8).divexact(c8), q8)
+  check("four-word previous key [i]", (b4 * q4).divexact(b4), q4)
+  i += 1
+
 # At a recursive split, choose both signs of each half difference.
 # The quotient and divisor have dense upper halves so every product
 # reaches its full width. The low halves control the middle carry.

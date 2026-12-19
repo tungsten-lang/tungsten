@@ -3731,7 +3731,8 @@ on arm64
   # the four-word kernel, preserve x12 and x1 through the shift.
   # Normalize the low divisor word first so its cache lookup and
   # inverse calculation need not wait for the shifted dividend.
-  # A secondary hit falls through directly to the first multiply.
+  # x2 is free after normalization. Load the secondary inverse there
+  # and copy it only on a hit. A miss can demote x12 and x1 directly.
   # Keep both key/inverse pairs at +32 and +48 stable on alternating
   # hits. On a miss, demote the first pair and refine (3*d) XOR 2
   # from five correct bits to 64 with four Newton steps. Separate
@@ -3756,10 +3757,10 @@ on arm64
     1:
       cmp x12, x8
       b.eq 4f
-      mov x2, x1
-      ldp x13, x1, [x3, #48]
+      ldp x13, x2, [x3, #48]
       cmp x13, x8
       b.ne 7f
+      mov x1, x2
     4:
       mul x4, x4, x1
       umulh x12, x4, x8
@@ -3821,7 +3822,7 @@ on arm64
       lsr x11, x11, x16
       b 1b
     7:
-      stp x12, x2, [x3, #48]
+      stp x12, x1, [x3, #48]
       add x1, x8, x8, lsl #1
       eor x1, x1, #2
       mov x14, #1
@@ -3851,6 +3852,10 @@ on arm64
   # In the two longest rows, issue the low product with x13 alongside
   # the first high product. Keep it in x22 while the high borrow chain
   # runs so the next quotient word can start as soon as that chain ends.
+  # From the third quotient word on, the first pair has been stored
+  # and the high divisor word is no longer needed. Reuse x4 for the
+  # next high product while the previous borrow chain finishes, and
+  # x20 for the low product with x13. UMULH preserves the carry flag.
   # Keep the caller's four saved registers independent. On Apple
   # silicon a paired spill can delay both reloads for one late input.
   fn __bdiv_exact_eight(q, a, b, tls) (i64 i64 i64 i64) i64
@@ -3976,6 +3981,7 @@ on arm64
       mul x3, x5, x16
       subs x6, x6, x22
       mul x6, x6, x21
+      umulh x4, x6, x12
       sbcs x7, x7, x1
       sbcs x8, x8, x2
       sbcs x9, x9, x3
@@ -3983,71 +3989,70 @@ on arm64
       mul x2, x5, x19
       sbcs x10, x10, x1
       sbc x11, x11, x2
-      umulh x1, x6, x12
+      mul x20, x6, x13
       umulh x2, x6, x13
       umulh x3, x6, x14
       umulh x22, x6, x15
-      subs x7, x7, x1
+      subs x7, x7, x4
       sbcs x8, x8, x2
       sbcs x9, x9, x3
       sbcs x10, x10, x22
       umulh x1, x6, x16
       sbc x11, x11, x1
-      mul x1, x6, x13
       mul x2, x6, x14
       mul x3, x6, x15
       mul x22, x6, x16
-      subs x7, x7, x1
+      subs x7, x7, x20
       mul x7, x7, x21
+      umulh x4, x7, x12
       sbcs x8, x8, x2
       sbcs x9, x9, x3
       sbcs x10, x10, x22
       mul x1, x6, x17
       sbc x11, x11, x1
       stp x6, x7, [x0, #32]
-      umulh x1, x7, x12
+      mul x20, x7, x13
       umulh x2, x7, x13
       umulh x3, x7, x14
       umulh x22, x7, x15
-      subs x8, x8, x1
+      subs x8, x8, x4
       sbcs x9, x9, x2
       sbcs x10, x10, x3
       sbc x11, x11, x22
-      mul x1, x7, x13
       mul x2, x7, x14
       mul x3, x7, x15
       mul x22, x7, x16
-      subs x8, x8, x1
+      subs x8, x8, x20
       mul x8, x8, x21
+      umulh x4, x8, x12
       sbcs x9, x9, x2
       sbcs x10, x10, x3
       sbc x11, x11, x22
-      umulh x1, x8, x12
+      mul x20, x8, x13
       umulh x2, x8, x13
       umulh x3, x8, x14
-      subs x9, x9, x1
+      subs x9, x9, x4
       sbcs x10, x10, x2
       sbc x11, x11, x3
-      mul x1, x8, x13
       mul x2, x8, x14
       mul x3, x8, x15
-      subs x9, x9, x1
+      subs x9, x9, x20
       mul x9, x9, x21
+      umulh x4, x9, x12
       sbcs x10, x10, x2
       sbc x11, x11, x3
       stp x8, x9, [x0, #48]
-      umulh x1, x9, x12
+      mul x20, x9, x13
       umulh x2, x9, x13
-      subs x10, x10, x1
+      subs x10, x10, x4
       sbc x11, x11, x2
-      mul x1, x9, x13
       mul x2, x9, x14
-      subs x10, x10, x1
+      subs x10, x10, x20
       mul x10, x10, x21
+      umulh x4, x10, x12
       sbc x11, x11, x2
-      umulh x1, x10, x12
       msub x11, x10, x13, x11
-      sub x11, x11, x1
+      sub x11, x11, x4
       mul x11, x11, x21
       stp x10, x11, [x0, #64]
       mov x0, x11

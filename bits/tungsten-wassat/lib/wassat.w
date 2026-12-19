@@ -158,6 +158,9 @@ use naked_sudoku/drat
 use selector_latin_drat
 use ramsey_regular_drat
 use resource_drat
+use signed_hall_drat
+use slot_drat
+use threshold_drat
 use transition_drat
 use treewidth_drat
 use reach_drat
@@ -180,6 +183,7 @@ use quotient_drat
 use branch_drat
 use cover_drat
 use residue_drat
+use matching_drat
 use resource_capacity
 use portfolio
 use keychart_words
@@ -216,7 +220,10 @@ use cover_split
     ["--design-drat", "prove an orthogonal Latin square obstruction in DRAT"],
     ["--even-drat", "prove a comparator-bounded even cut in DRAT"],
     ["--guard-drat", "prove guarded circuit equalities in DRAT"],
+    ["--hall-drat", "prove a signed clique or Hall obstruction in DRAT"],
     ["--latin-drat", "prove a Latin square obstruction in DRAT"],
+    ["--matching-drat", "prove parity or balance of exact-one components in DRAT"],
+    ["--mux-drat", "prove a cover of guarded circuit equalities in DRAT"],
     ["--naked-drat", "prove a naked-single search in DRAT"],
     ["--order-drat", "prove a word sorting miter in DRAT"],
     ["--paired-drat", "prove parity on disjunctions of pairs in DRAT"],
@@ -229,11 +236,14 @@ use cover_split
     ["--resource-drat", "prove a resource shortage in DRAT"],
     ["--roster-drat", "prove a roster bound in DRAT"],
     ["--rotation-drat", "prove a cyclic flip count in DRAT"],
+    ["--slot-drat", "prove an all-different search in DRAT"],
+    ["--threshold-drat", "prove ordered threshold bounds over disjoint cliques in DRAT"],
     ["--syndrome-drat", "prove a bounded parity distance in DRAT"],
     ["--timetable-drat", "prove a timetable capacity bound in DRAT"],
     ["--transition-drat", "prove a transition capacity bound in DRAT"],
     ["--treewidth-drat", "prove a treewidth lower bound in DRAT"],
-    ["--tuple-drat", "prove a table of forbidden tuples in DRAT"]
+    ["--tuple-drat", "prove a table of forbidden tuples in DRAT"],
+    ["--window-drat", "prove circuit comparisons on bounded cones in DRAT"]
   ]
 
 -> wassat_print_usage
@@ -553,6 +563,7 @@ use cover_split
   0
 
 -> wassat_projected_proof(mode, formula, writer, deadline)
+  return wassat_window_miter(formula, deadline, i64[3], writer) if mode == "--window-drat"
   return WassatDesignDRAT.new(formula,writer,deadline).prove if mode == "--design-drat"
   return WassatOccupancyDRAT.new(formula,writer,deadline).even if mode == "--even-drat"
   return WassatGuardClosure.new(formula,deadline,i64[6]).drat(formula,writer) if mode == "--guard-drat"
@@ -567,6 +578,11 @@ use cover_split
   return wassat_comparison_split(formula, deadline, i64[6], 2, writer) if mode == "--comparisons"
   return WassatCoverDRAT.new(formula, writer, deadline).prove if mode == "--cover-drat"
   return WassatCrossingDRAT.new(formula, writer, deadline).prove if mode == "--crossing-drat"
+  return wassat_slot_refute(formula,deadline,i64[4],WassatSlotDRAT.new(formula,writer,deadline)) if mode == "--slot-drat"
+  return WassatThresholdDRAT.new(formula,writer,deadline).prove if mode == "--threshold-drat"
+  return wassat_mux_drat(formula, writer, deadline) if mode == "--mux-drat"
+  return wassat_hall_drat(formula, writer, deadline) if mode == "--hall-drat"
+  return wassat_matching_drat(formula, writer, deadline) if mode == "--matching-drat"
   return WassatLatinDRAT.new(formula, writer, deadline).prove if mode == "--latin-drat"
   return WassatNakedSudoku.new(formula, i64[2], deadline, i64[64]).drat(writer) if mode == "--naked-drat"
   return WassatOrderDRAT.new(formula, writer, deadline).prove if mode == "--order-drat"
@@ -882,6 +898,12 @@ use cover_split
   if table_search && env("WASSAT_SMALL_CIRCUIT") != "0"
     table_search = false if wassat_small_circuit_plan(formula) != nil
   long_staged = false
+  # Reproduce a single preprocessed portfolio arm with one continuous
+  # proof from the original clauses. No sharing or speculative rewrites.
+  drat_arm = nil
+  if proof_mode == WASSAT_PROOF_DRAT && !flat32_raw
+    drat_arm = env("WASSAT_DRAT_ARM")
+    raise "WASSAT_DRAT_ARM must be light or heavy" unless drat_arm == nil || drat_arm == "light" || drat_arm == "heavy"
   if config_started != 0
     z = wassat_prof("config.shape", config_started)
     z = wassat_prof_note("config.shape scanned_clauses=[formula["flat_ncl"]] cached=[formula.has_key?("shape_hdr") ? 1 : 0]")
@@ -3689,6 +3711,15 @@ use cover_split
           if r2 == 0
             exit(prc == 20 ? 20 : 10)
           probe_p = nil
+  elsif drat_arm != nil && (formula["flat_ncl"] <= drat_pre_limit || env("WASSAT_PRE_MAX_CLAUSES") == nil)
+    pre = WassatPreprocess.new(formula["nvars"], [], proof_mode, formula)
+    pre.enable_flat_proof_output
+    pre.force_full_pipeline
+    pre.set_budget(wassat_pre_light_ticks)
+    pre.set_heavy_budget(wassat_pre_heavy_ticks,0)
+    art = pre.run_light_flat(formula)
+    art = pre.run_heavy if drat_arm == "heavy" && art["status"] == 0
+    tprof = wassat_prof("cli.drat_arm", tprof)
   elsif long_drat && (eliminate || table_search) && (formula["flat_ncl"] <= drat_pre_limit || env("WASSAT_PRE_MAX_CLAUSES") == nil)
     # The staged long search has to emit its entire preprocessing prefix.
     # Use the original CNF and keep one coordinator in charge of the proof.
@@ -3828,6 +3859,19 @@ use cover_split
       s.enable_chrono if art["raw"] == true
       s.simplify_raw if config.force_simplify? && s != scout_solver
       tprof = wassat_prof("cli.from_flat", tprof)
+    elsif drat_arm != nil && art["raw"] != true
+      heavy = drat_arm == "heavy"
+      s = Wassat.new(formula["nvars"], [], proof_mode, 0, true)
+      kmask = art["config"].kissat_search_pre_mask
+      s.want_kissat_search if ((kmask >> (heavy ? 1 : 0)) & 1) == 1
+      s.load_flat(art)
+      if heavy
+        s.enable_chrono
+        s.enable_shrink
+        s.enable_target_stable_only
+      s.enable_fixed_caps
+      wassat_free_art_flat(pre, art)
+      pre = nil
     elsif long_staged
       s = Wassat.new(formula["nvars"], [], proof_mode, 0, true)
       s.want_kissat_search
@@ -3883,13 +3927,13 @@ use cover_split
       s.simplify_raw_mode(1)
     # solve_budget takes additional work, including when resuming the scout.
     # final_budget already excludes its completed conflicts.
-    if proof_mode == WASSAT_PROOF_DRAT && !long_staged && !flat32_raw && !wassat_sequential? && wassat_cone_enabled?
+    if proof_mode == WASSAT_PROOF_DRAT && drat_arm == nil && !long_staged && !flat32_raw && !wassat_sequential? && wassat_cone_enabled?
       cone_joint = wassat_cone_parallel_solve(s, formula, solve_cap)
     if companion != nil
       result = wassat_staged_pair(s, companion)
     elsif cone_joint == nil
       drat_par = nil
-      if proof_mode == WASSAT_PROOF_DRAT && solve_cap == 0 && !long_staged
+      if proof_mode == WASSAT_PROOF_DRAT && solve_cap == 0 && !long_staged && drat_arm == nil
         drat_par = wassat_drat_parallel_solve(s, art, formula, orig_formula)
       result = drat_par != nil ? drat_par : s.solve_budget(solve_cap)
     else
@@ -3964,7 +4008,9 @@ use cover_split
     rtext = wassat_result_text(result)
     wassat_status(quiet, rtext.slice(0, rtext.size - 1))
   wassat_status(quiet, "c mode: [wassat_mode_of(options)]")
-  if long_staged
+  if drat_arm != nil && art["raw"] != true
+    wassat_status(quiet, "c lane: drat_[drat_arm]")
+  elsif long_staged
     wassat_status(quiet, table_search ? "c lane: staged_tables" : "c lane: staged_elimination")
   wassat_status(quiet, "c conflicts: [agg_conflicts], decisions: [result["decisions"]]")
   wassat_status(quiet, "c stats restarts=[result["restarts"]] reduces=[result["reduces"]] " + pstats)

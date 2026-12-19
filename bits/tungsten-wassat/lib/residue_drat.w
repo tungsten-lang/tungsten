@@ -3,6 +3,7 @@
 # after each occurrence, reusing the untouched half of every subtree.
 # When every multiplicity cancels, the final root is identically zero.
 use projected_drat
+use parity_sum
 
 + WassatResidueDRAT
   -> new(@formula, @out, @deadline)
@@ -12,14 +13,18 @@ use projected_drat
     @last += 1
     @last
 
+  -> xor_gate(x,y)
+    z = fresh
+    @out.clause(z,x,-y); @out.clause(z,-x,y)
+    @out.clause(-z,x,y); @out.clause(-z,-x,-y)
+    z
+
   # The indicators of each residue form a partition. A binary residue
   # needs only a single XOR gate. For a ternary sum, one product is
   # possible for each value on the left, given the output.
   -> combine(a,b)
     if @mod == 2
-      x = a[1]; y = b[1]; z = fresh
-      @out.clause(z,x,-y); @out.clause(z,-x,y)
-      @out.clause(-z,x,y); @out.clause(-z,-x,-y)
+      z = xor_gate(a[1],b[1])
       return [0-z,z]
     result = []; k = 0
     while k < @mod
@@ -252,8 +257,71 @@ use projected_drat
       i += 1
     []
 
+  # For long sums keep only nonempty subtrees. A toggle creates or
+  # removes a leaf; the first nonempty sibling supplies its own XOR
+  # relation. Higher up we have old = child XOR sibling and the same
+  # sibling on the new path. Split once on child in each truth-table
+  # row to prove updated = old XOR x by propagation.
+  -> toggle(bits, pos, x)
+    child = bits[pos]
+    updated = child == 0 ? x : 0
+    bits[pos] = updated
+    while pos > 1
+      sibling = bits[pos ^ 1]
+      pos = pos / 2
+      old = bits[pos]
+      if sibling != 0
+        if updated == 0
+          updated = sibling
+        else
+          updated = xor_gate(updated,sibling)
+          if child != 0
+            @out.clause(updated,old,-x,child); @out.clause(updated,old,-x)
+            @out.clause(updated,-old,x,child); @out.clause(updated,-old,x)
+            @out.clause(-updated,old,x,child); @out.clause(-updated,old,x)
+            @out.clause(-updated,-old,-x,child); @out.clause(-updated,-old,-x)
+      bits[pos] = updated
+      child = old
+
+  # Use the checked complete XOR tables directly, bypassing the dense
+  # elimination matrix. Number leaves on first use so neighboring rows
+  # reuse nearby paths even after a permutation of the variable names.
+  -> component(witness)
+    members = witness["members"]; vars = witness["vars"]
+    offsets = witness["offsets"]; lengths = witness["lengths"]; rhs = witness["rhs"]
+    base = 1
+    while base <= @nv
+      base *= 2
+    bits = i64[2*base]; ids = i64[@nv+1]; last = base
+    @one = fresh
+    @out.clause(@one)
+    s = 0; i = 0
+    while i < members.size
+      if members[i] != 0
+        return false if clock_ms() >= @deadline
+        xs = []; j = 0
+        while j < lengths[i]
+          x = vars[offsets[i]+j]
+          if ids[x] == 0
+            ids[x] = last; last += 1
+          toggle(bits,ids[x],x)
+          xs.push(x); j += 1
+        s ^= rhs[i]
+        root = bits[1]
+        root = 0-@one if root == 0
+        split(xs,0,[s == 1 ? root : 0-root])
+      i += 1
+    return false unless bits[1] == 0 && s == 1
+    @out.clause
+    true
+
   -> prove(paired)
-    return false if @nv < 2 || @nv > 8192 || @formula["flat_ncl"] > 300000
+    return false if @nv < 2
+    if !paired
+      witness = {}
+      z = wassat_parity_sum_unsat(@formula,@deadline,witness,true)
+      return component(witness) if z["status"] == -1 && witness.has_key?("members")
+    return false if @nv > 8192 || @formula["flat_ncl"] > 300000
     clauses = wassat_formula_clauses(@formula)
     if paired
       return false if @nv%2 != 0

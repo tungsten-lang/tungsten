@@ -295,7 +295,7 @@ WASSAT_HALL_MS = 250
     proof.append(" ;\noutput NONE ;\nconclusion UNSAT : -1 ;\nend pseudo-Boolean proof ;\n")
   proof.to_s
 
--> wassat_signed_hall(formula, emit, deadline)
+-> wassat_signed_hall(formula, emit, deadline, capture = nil)
   nv = formula["nvars"]
   nc = formula["flat_ncl"]
   return nil if nv < 1 || nv > WASSAT_HALL_MAX_VARS || nc > WASSAT_HALL_MAX_CLAUSES
@@ -314,4 +314,8 @@ WASSAT_HALL_MS = 250
   return nil if partition == nil
   witness = wassat_hall_witness(rows, partition)
   return nil if witness == nil
-  wassat_hall_certificate(solver, witness, nc, emit, deadline)
+  certificate = wassat_hall_certificate(solver, witness, nc, emit, deadline)
+  if capture != nil && certificate != nil
+    capture["rows"] = witness["rows"]
+    capture["caps"] = witness["caps"]
+  certificate

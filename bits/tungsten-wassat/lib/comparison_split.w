@@ -248,7 +248,10 @@ use projected_drat
     solver.load_flat(raw)
     solver.stream_proofs(nil, proof.segment)
   begin
-    closed = wassat_cmp_goals(solver, n, data, pos, width, head, link, count, want, active, top, work, deadline)
+    # A dedicated proof request has no subsequent portfolio fallback.
+    # Let the remaining goals try one more geometric conflict budget.
+    cap = proof == nil ? 128000 : 512000
+    closed = wassat_cmp_goals(solver, n, data, pos, width, head, link, count, want, active, top, work, deadline, cap)
     solver.flush_proof_sinks if proof != nil
   ensure
     if proof != nil
@@ -257,7 +260,7 @@ use projected_drat
   proof.lift(active, n, data, pos, collapsed, m) if proof != nil && closed
   closed
 
--> wassat_cmp_goals(solver, n, data, pos, width, head, link, count, want, active, top, work, deadline)
+-> wassat_cmp_goals(solver, n, data, pos, width, head, link, count, want, active, top, work, deadline, cap)
   solver.disable_walk
   solver.disable_inprocess
   solver.enable_focused_only if count > 32
@@ -267,7 +270,7 @@ use projected_drat
   before = 0
   decisions = 0
   props = 0
-  while count > 0 && limit <= 128000
+  while count > 0 && limit <= cap
     k = 2
     while k < 2*top
       if want[k] != 0

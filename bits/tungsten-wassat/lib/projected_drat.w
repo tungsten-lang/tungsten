@@ -61,9 +61,9 @@ use solver
     raise "projected DRAT clause overflow" if @used < 0
     0
 
-  -> clause(a = 0, b = 0, c = 0)
-    @clause[0] = a; @clause[1] = b; @clause[2] = c
-    emit(a == 0 ? 0 : (b == 0 ? 1 : (c == 0 ? 2 : 3)))
+  -> clause(a = 0, b = 0, c = 0, d = 0)
+    @clause[0] = a; @clause[1] = b; @clause[2] = c; @clause[3] = d
+    emit(a == 0 ? 0 : (b == 0 ? 1 : (c == 0 ? 2 : (d == 0 ? 3 : 4))))
 
   # Cook's pigeonhole reduction under one or two assumptions. Gates
   # are unconditional, the row clauses carry the failed assumptions.
@@ -99,11 +99,27 @@ use solver
       @clause[n] = xs[i]; i += 1; n += 1
     emit(n)
 
+  # Consume a private query's scratch row before the mapping is released.
+  -> mapped_row(xs, n, prefix = nil)
+    base = prefix == nil ? 0 : prefix.size
+    raise "oversized lifted clause" if n+base > @clause.size
+    i = 0
+    while i < base
+      @clause[i] = prefix[i]
+      i += 1
+    i = 0
+    while i < n
+      @clause[base+i] = xs[i]
+      i += 1
+    emit(n+base)
+
   # A sweep has two implication trees per equivalence. Each tree
   # records the prefix of every refuted left child in postorder.
   -> implication(control, a, b, state, pos, last)
-    @clause[0] = 0-control; @clause[1] = 0-a; @clause[2] = b
-    base = b == 0 ? 2 : 3
+    base = control == 0 ? 0 : 1
+    @clause[0] = 0-control
+    @clause[base] = 0-a; @clause[base+1] = b
+    base += b == 0 ? 1 : 2
     while pos < last
       width = state[pos]
       pos += 1

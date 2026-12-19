@@ -1305,7 +1305,9 @@ WASSAT_AIG_NO_NODE = 400001
     ci += 1
 
   n = m_cnt[nv] - 1
-  return 0 if n < 3 || n > 8
+  # The eight-word bound belongs to weak-order enumeration below.
+  # DRAT projection needs only the decoded plan and the final OR.
+  return 0 if n < 3 || n > 15 || (plan.size == 0 && n > 8)
   or_start = nv - n
   k = m_cnt[or_start] - 1
   return 0 if k < 3 || k > 16 || (1 << k) < n

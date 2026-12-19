@@ -774,6 +774,11 @@ directly from DIMACS, removing the last dependency on the external
 exporter and arithmetic checker. Run
 `python3 benchmarks/sc2025_uniform.py --standalone` to audit this run.
 
+The [direct DRAT measurements](docs/sc2025-direct-drat.md) track fresh
+Wassat proofs for the 216 UNSAT inputs separately. The ledger identifies
+the release, command, generation time and independent checker for each
+verified proof. Run `python3 benchmarks/sc2025_drat.py` to audit it.
+
 For dense clause products, `wassat certify input.cnf --bva-drat proof.drat`
 records the fresh variables introduced by bounded variable addition and
 appends the reduced search's proof. The resulting DRAT refers to the

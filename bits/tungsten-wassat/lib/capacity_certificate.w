@@ -3,12 +3,8 @@
 # input clause. Additional constraints on the formula need no proof steps.
 use coloring
 
--> wassat_clique_capacity_proof(formula, witness = nil)
-  if witness == nil
-    witness = {"rows": [], "choices": []}
-    groups = wassat_coloring_clique_unsat(formula, witness)
-  else
-    groups = witness["rows"].size
+-> wassat_clique_capacity_pairs(formula, witness)
+  groups = witness["rows"].size
   return nil if groups < 2 || groups > WASSAT_COLORING_MAX_WIDTH+1
   rows = witness["rows"]; choices = witness["choices"]
   colors = groups - 1
@@ -54,12 +50,33 @@ use coloring
         pairs[((lo / colors)*groups + hi / colors)*colors + lo % colors] = ci+1
     ci += 1
 
+  # Both the counting certificate and the DRAT reduction need every
+  # pair of rows to exclude equal colors in the original formula.
+  r = 1
+  while r < groups
+    i = 0
+    while i < r
+      c = 0
+      while c < colors
+        return nil if pairs[(i*groups+r)*colors+c] == 0
+        c += 1
+      i += 1
+    r += 1
+  pairs
+
+-> wassat_clique_capacity_proof(formula, witness = nil)
+  if witness == nil
+    witness = {"rows": [], "choices": []}
+    return nil if wassat_coloring_clique_unsat(formula, witness) < 2
+  pairs = wassat_clique_capacity_pairs(formula, witness)
+  return nil if pairs == nil
+  rows = witness["rows"]; groups = rows.size; colors = groups-1
+  nc = formula["flat_ncl"]
   proof = StringBuffer()
   proof.append("pseudo-Boolean proof version 3.0\n")
   last = nc; capacities = i64[colors]; c = 0
   while c < colors
     prev = pairs[colors+c]
-    return nil if prev == 0
     r = 2
     while r < groups
       # If S <= 1 for the preceding r rows, their pair exclusions give
@@ -68,7 +85,6 @@ use coloring
       i = 0
       while i < r
         id = pairs[(i*groups+r)*colors+c]
-        return nil if id == 0
         proof.append(" [id] +")
         i += 1
       proof.append(" [r] d ;\n")

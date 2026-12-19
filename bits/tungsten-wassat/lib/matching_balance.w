@@ -17,6 +17,11 @@ use atomic_stop
   0
 
 -> wassat_matching_balance_check(lits, offs, lens, nv, nc, meta, stop, deadline) (i64[] i64[] i64[] i64 i64 i64[] i64[] i64) i64
+  wassat_matching_balance_trace(lits,offs,lens,nv,nc,meta,stop,deadline,i32[0])
+
+# Optional signed clause indices (one-based). The larger side supplies
+# mandatory rows, the smaller side supplies capacity-one columns.
+-> wassat_matching_balance_trace(lits, offs, lens, nv, nc, meta, stop, deadline, trace) (i64[] i64[] i64[] i64 i64 i64[] i64[] i64 i32[]) i64
   return 0 if nv < 2 || nv > 4096 || nc < 3 || nc > 50000
   return 0 if wassat_matching_balance_stop(meta, stop, deadline) != 0
   first = i32[nv + 1]
@@ -135,6 +140,9 @@ use atomic_stop
   while at < tail
     return 0 if (at & 255) == 0 && wassat_matching_balance_stop(meta, stop, deadline) != 0
     ci = rows[queue[at]]
+    if trace.size >= tail
+      side = meta[4] > meta[5] ? 1 : -1
+      trace[at] = (ci+1) * color[queue[at]] * side
     i = 0
     while i < lens[ci]
       a = lits[offs[ci] + i] - 1

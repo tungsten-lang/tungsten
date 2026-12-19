@@ -30,7 +30,7 @@
 # This is a sum of all equations of a component, not Gaussian elimination: a
 # contradiction that needs a proper subset of a component is not found.
 #
-# Fast mode only: the verdict carries no clausal proof.
+# The DRAT emitter can request the selected equations for a clausal proof.
 
 WASSAT_PARITY_SUM_MAX_CLAUSES = 8000000
 WASSAT_PARITY_SUM_MAX_VARS = 8000000
@@ -824,7 +824,7 @@ WASSAT_PARITY_SUM_MAX_VARS = 8000000
   ne
 
 # Returns { "status": 0 or -1, "work": st }.
--> wassat_parity_sum_unsat(formula, deadline = 0, witness = nil)
+-> wassat_parity_sum_unsat(formula, deadline = 0, witness = nil, include_cardinality = false)
   st = i64[16]
   miss = { "status": 0, "work": st }
   return miss unless formula.has_key?("flat_ncl")
@@ -893,7 +893,7 @@ WASSAT_PARITY_SUM_MAX_VARS = 8000000
       return miss
     if ncand == 0
       z = ccall("w_value_free_w", bf)
-      if witness != nil || !has_card_shape
+      if (witness != nil && !include_cardinality) || !has_card_shape
         z = ccall("w_value_free_w", umask)
         st[1] = nu
         return miss
@@ -1024,9 +1024,10 @@ WASSAT_PARITY_SUM_MAX_VARS = 8000000
         z = ccall("w_value_free_w", elen)
         z = ccall("w_value_free_w", eoff)
       return { "status": 0 - 1, "work": st }
-  # The exporter proves each selected row from its complete XOR truth table.
-  # A cardinality-derived parity needs a different local certificate.
-  if witness != nil || !has_card_shape
+  # The PB exporter requires complete XOR truth tables. The DRAT
+  # emitter can also split all but one variable in an exact cardinality:
+  # either a bound fails by propagation or the missing bit is forced.
+  if (witness != nil && !include_cardinality) || !has_card_shape
     z = ccall("w_value_free_w", members)
     z = ccall("w_value_free_w", evars)
     z = ccall("w_value_free_w", erhs)
@@ -1087,7 +1088,17 @@ WASSAT_PARITY_SUM_MAX_VARS = 8000000
   z = ccall("w_value_free_w", kv)
   st[2] = 0
   st[3] = 0
+  if witness != nil
+    z = ccall("w_value_free_w", members)
+    members = i8[nt]
   hit = wassat_parity_sum_close(nv, nt, eoff2, elen2, erhs2, evars2, st, members)
+  if hit == 1 && witness != nil
+    witness["members"] = members
+    witness["vars"] = evars2
+    witness["offsets"] = eoff2
+    witness["lengths"] = elen2
+    witness["rhs"] = erhs2
+    return { "status": 0 - 1, "work": st }
   z = ccall("w_value_free_w", members)
   z = ccall("w_value_free_w", evars2)
   z = ccall("w_value_free_w", erhs2)

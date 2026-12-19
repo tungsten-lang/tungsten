@@ -3,6 +3,7 @@
 # under opposite selectors to expose muxes, then propagate equalities
 # through repeated slices. Only refutations of a full cover count.
 use gate_cases
+use circuit_cones
 use preprocess
 
 # If two negative leaves are !(s & !p) and !(!s & !q), branching on
@@ -27,6 +28,7 @@ use preprocess
     @head = i32[@n+1]
     @tail = i32[@n+1]
     @choice = i32[4]
+    @history = i32[0]; @used = 0; @pivot = 0
 
   # A row (v,a,b,0) means v = a & b, otherwise v = a ? b : c.
   # Signed output wires let us represent complementary functions too.
@@ -175,6 +177,7 @@ use preprocess
         @tail[v] = i if @head[v] == 0
         @head[v] = i
       i += 1
+    @used = 0; @pivot = 0
     @epoch += 1
     @failed = false
     @clash = false
@@ -190,6 +193,11 @@ use preprocess
     a = wassat_case_find(@parent,x)
     b = wassat_case_find(@parent,y)
     return 0 if a == b
+    if @history.size > 0 && !@clash
+      @history[@used] = a
+      @history[@used+1] = b
+      @history[@used+2] = @pivot
+      @used += 3
     if a == -b
       @clash = true
       return 0
@@ -264,6 +272,7 @@ use preprocess
     while @stamp[h] == @epoch
       p = 4*h
       if @table[p] == a && @table[p+1] == b && @table[p+2] == c
+        @pivot = a if c != 0
         return merge(v,@table[p+3])
       k += 1
       if k == 256
@@ -280,10 +289,15 @@ use preprocess
   # For v = (a == b), any two signed wires determine the third.
   # Register all three orientations so shared sums expose equal inputs.
   -> equivalence(v, a, b) (i64 i64 i64) i64
+    @pivot = a.abs == 1 ? b : a
     return merge(a,v*b) if v.abs == 1
     return merge(v,a*b) if a.abs == 1 || b.abs == 1
     return merge(b,v == a ? 1 : -1) if v.abs == a.abs
-    return merge(a,v == b ? 1 : -1) if v.abs == b.abs
+    if v.abs == b.abs
+      # Split on the repeated wire. Splitting on the fact being
+      # derived would make one branch tautological.
+      @pivot = b
+      return merge(a,v == b ? 1 : -1)
     return merge(v,a == b ? 1 : -1) if a.abs == b.abs
     record(v,a,b,-b)
     record(a,v,b,-b)
@@ -294,6 +308,7 @@ use preprocess
     v = wassat_case_find(@parent,@items[p])
     a = wassat_case_find(@parent,@items[p+1])
     b = wassat_case_find(@parent,@items[p+2])
+    @pivot = 0
     if @items[p+3] == 0
       return merge(v,-1) if a == -1 || b == -1 || a == -b
       return merge(v,b) if a == 1 || a == b
@@ -303,6 +318,7 @@ use preprocess
         merge(a,1)
         return merge(b,1)
       return record(v,a,b,0)
+    @pivot = a
     c = wassat_case_find(@parent,@items[p+3])
     return merge(v,b) if a == 1 || b == c
     return merge(v,c) if a == -1
@@ -347,9 +363,23 @@ use preprocess
     return false if @n > 1024 && work[0]*3 > 2*@n
     wassat_guarded_query(f,@parent,deadline,work)
 
-  -> refute(f, gates, units, deadline, work)
+  # For an equality of mux outputs, splitting on the common selector
+  # makes each implication RUP. The second branch follows by propagation.
+  -> replay(proof, prefix)
+    i = 0
+    while i < @used
+      a = @history[i]; b = @history[i+1]; pivot = @history[i+2]
+      if pivot.abs > 1
+        proof.row(prefix+[0-a,b,pivot])
+        proof.row(prefix+[a,0-b,pivot])
+      proof.row(prefix+[0-a,b])
+      proof.row(prefix+[a,0-b])
+      i += 3
+
+  -> refute(f, gates, units, deadline, work, proof = nil)
     return false unless guards(gates,units) && definitions(gates)
     allocate
+    @history = i32[3*(@n+1)] if proof != nil
     work[0] = 1 << @choice.size
     if env("WASSAT_PROFILE") == "1"
       wassat_prof_note("guarded_gates choices=[@choice[0]],[@choice[1]],[@choice[2]],[@choice[3]] rows=[@last]")
@@ -357,18 +387,39 @@ use preprocess
     while work[1] < work[0]
       return false if clock_ms() >= deadline
       return false unless propagate(units,work[1],deadline)
+      prefix = []
+      if proof != nil
+        i = 0
+        while i < @choice.size
+          prefix.push((work[1] & (1 << i)) == 0 ? @choice[i] : 0-@choice[i])
+          i += 1
+        replay(proof,prefix)
       if !@clash
         i = 1
         while i <= @n
           z = wassat_case_find(@parent,i)
           i += 1
-        return false unless wassat_guarded_query(f,@parent,deadline,work)
+        return false unless wassat_guarded_query(f,@parent,deadline,work,proof,prefix)
+      if proof != nil
+        proof.row(prefix)
+        # Low selector bits enumerate first. Resolve each completed
+        # sibling pair before moving to the next case.
+        mask = work[1]; i = 1
+        while (mask & 1) != 0
+          row = []; j = i
+          while j < @choice.size
+            row.push(prefix[j]); j += 1
+          proof.row(row)
+          mask = mask >> 1; i += 1
       work[1] += 1
     clock_ms() < deadline
 
 # Apply all established equalities to the original clauses. Preserve
 # their order and assign compact names on first use.
 -> wassat_guarded_reduce(ls, cs, cl, total, parent, names, small, starts, work) (i64[] i64[] i64[] i64 i32[] i32[] i32[] i32[] i64[]) i64
+  wassat_guarded_project(ls,cs,cl,total,parent,names,small,starts,work,i8[0])
+
+-> wassat_guarded_project(ls, cs, cl, total, parent, names, small, starts, work, repeated) (i64[] i64[] i64[] i64 i32[] i32[] i32[] i32[] i64[] i8[]) i64
   i = 0 ## i64
   size = 0 ## i64
   nc = 0 ## i64
@@ -377,7 +428,7 @@ use preprocess
     pos = cs[i] ## i64
     last = pos+cl[i] ## i64
     start = size ## i64
-    keep = true
+    keep = true; duplicate = false
     while pos < last
       x = ls[pos] ## i64
       pos += 1
@@ -391,6 +442,7 @@ use preprocess
         j += 1
       if j < size
         keep = false if small[j] == -v
+        duplicate = true
       else
         small[size] = v
         size += 1
@@ -403,6 +455,7 @@ use preprocess
           names[v.abs] = n
         small[start] = v < 0 ? -names[-v] : names[v]
         start += 1
+      repeated[nc] = 1 if duplicate && repeated.size > 0
       nc += 1
       starts[nc] = size
     else
@@ -411,14 +464,15 @@ use preprocess
   work[0] = n
   nc
 
--> wassat_guarded_query(f, parent, deadline, work)
+-> wassat_guarded_query(f, parent, deadline, work, proof = nil, prefix = nil)
   owner = wassat_query_storage()
   begin
     names = wassat_query_i32(owner,parent.size)
     ls = wassat_query_i32(owner,f["flat_nlits"]+1)
     cs = wassat_query_i32(owner,f["flat_ncl"]+1)
     meta = i64[1]
-    nc = wassat_guarded_reduce(f["flat_lits"],f["flat_offs"],f["flat_lens"],f["flat_ncl"],parent,names,ls,cs,meta)
+    repeated = i8[proof == nil ? 0 : f["flat_ncl"]]
+    nc = wassat_guarded_project(f["flat_lits"],f["flat_offs"],f["flat_lens"],f["flat_ncl"],parent,names,ls,cs,meta,repeated)
     return true if nc == -1
     n = meta[0]
     return false if nc == 0 || n == 0 || clock_ms() >= deadline
@@ -439,13 +493,33 @@ use preprocess
       r = solver.solve_budget(5000)
       if r["status"] != 0 || r["conflicts"] <= conflicts
         wassat_prof_note("guarded_gates result=[r["status"]] conflicts=[r["conflicts"]]") if env("WASSAT_PROFILE") == "1"
-        return r["status"] == -1
+        return false unless r["status"] == -1
+        if proof != nil
+          reverse = wassat_query_i32(owner,n)
+          i = 1
+          while i < names.size
+            reverse[names[i]-1] = i if names[i] != 0
+            i += 1
+          # Collapsed duplicate operands can block unit propagation in
+          # the original clause until its shorter form has been added.
+          i = 0
+          while i < nc
+            if repeated[i] != 0
+              row = []; j = cs[i]
+              while j < cs[i+1]
+                x = ls[j]
+                row.push(x < 0 ? 0-reverse[-x-1] : reverse[x-1])
+                j += 1
+              proof.row(prefix+row)
+            i += 1
+          return false if wassat_cone_lift_drat_owned(r["drat"],reverse,deadline,nil,owner,proof,n,prefix) == nil
+        return true
       conflicts = r["conflicts"]
   ensure
     z = wassat_query_destroy(owner)
   false
 
--> wassat_guarded_gates(f, count, deadline, work)
+-> wassat_guarded_gates(f, count, deadline, work, proof = nil)
   n = f["nvars"]
   return false if f["flat_lits_bits"] == 32 || f["flat_lens"].size < f["flat_ncl"]
   return false if n < 4 || n > 500000 || count < 4 || count > 4096 || work.size < 3 || clock_ms() >= deadline
@@ -455,4 +529,12 @@ use preprocess
   gates = i32[3*(n+1)]
   units = i32[count]
   return false unless wassat_ordered_gates(f,gates,units,deadline)
-  WassatGuardedGates.new(n).refute(f,gates,units,deadline,work)
+  WassatGuardedGates.new(n).refute(f,gates,units,deadline,work,proof)
+
+-> wassat_mux_drat(formula, writer, deadline)
+  count = 0; i = 0
+  lens = formula["flat_lens"]
+  while i < formula["flat_ncl"]
+    count += 1 if lens[i] == 1
+    i += 1
+  wassat_guarded_gates(formula,count,deadline,i64[3],writer)

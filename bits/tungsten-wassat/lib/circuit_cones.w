@@ -410,7 +410,7 @@ WASSAT_CONE_DECODE_MAX_CLAUSES = 8000000
   ensure
     wassat_query_destroy(owner)
 
--> wassat_cone_lift_drat_owned(lines, nodes, deadline, stop, owner)
+-> wassat_cone_lift_drat_owned(lines, nodes, deadline, stop, owner, writer = nil, limit = 0, prefix = nil)
   lifted = []
   # Parse and remap without allocating a string token or boxed clause entry
   # per literal. Only completed output strings transfer to the caller.
@@ -443,7 +443,7 @@ WASSAT_CONE_DECODE_MAX_CLAUSES = 8000000
           c = line.byte_at(i) ## i64
           raise "invalid cone proof literal" if c < 48 || c > 57
           value = value * 10 + c - 48
-          raise "cone proof literal outside compact mapping" if value > nodes.size
+          raise "cone proof literal outside compact mapping" if value > nodes.size || (limit > 0 && value > limit)
           digits += 1
           i += 1
         raise "invalid cone proof literal" if digits == 0
@@ -466,6 +466,9 @@ WASSAT_CONE_DECODE_MAX_CLAUSES = 8000000
         mapped[count] = negative ? 0 - original : original
         count += 1
       raise "unterminated cone proof clause" unless terminated
+      if writer != nil
+        writer.mapped_row(mapped, count, prefix)
+        next
       used = wassat_drat_put(bytes, 0, bytes.size, mapped, 0, count, 0)
       raise "cone proof formatter overflow" if used < 0
       output = wassat_query_u8(owner, used - 1)

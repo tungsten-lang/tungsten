@@ -115,9 +115,7 @@ use solver
     v += 1
   true
 
--> wassat_slot_exclusions(lits, offs, lens, head, links, sign, trail, st, n, limit, first, link, rank, deadline) (i64[] i64[] i64[] i32[] i32[] i8[] i32[] i64[] i64 i64 i32[] i32[] i32[] i64) bool
-  yes = i64[limit]
-  no = i64[limit]
+-> wassat_slot_exclusions(lits, offs, lens, head, links, sign, trail, st, n, limit, first, link, rank, deadline, yes, no) (i64[] i64[] i64[] i32[] i32[] i8[] i32[] i64[] i64 i64 i32[] i32[] i32[] i64 i64[] i64[]) bool
   # A later failed literal can strengthen an earlier probe. Revisit
   # the wires once if propagation has enlarged the permanent trail.
   pass = 0 ## i64
@@ -271,7 +269,7 @@ use solver
 
 # Only the prefix layout is used to decide whether to try the search.
 # Copy the flat literals before the watched propagator reorders them.
--> wassat_slot_refute(formula, deadline, work)
+-> wassat_slot_refute(formula, deadline, work, proof = nil)
   nv = formula["nvars"]
   nc = formula["flat_ncl"]
   nl = formula["flat_nlits"]
@@ -300,7 +298,8 @@ use solver
   trail = i32[nv+2]
   st = i64[14]
   return false if wassat_flat_lucky_init(lits,offs,lens,head,links,sign,trail,st,nc,nv) != 0
-  return false unless wassat_slot_exclusions(lits,offs,lens,head,links,sign,trail,st,n,starts[n],first,link,rank,deadline)
+  yes = i64[starts[n]]; no = i64[starts[n]]
+  return false unless wassat_slot_exclusions(lits,offs,lens,head,links,sign,trail,st,n,starts[n],first,link,rank,deadline,yes,no)
   work[1] = starts[n]-1
   # Stable counting sort by decreasing fan-out.
   offsets = i32[32*count+1]
@@ -319,4 +318,6 @@ use solver
       offsets[rank[v]] -= 1
       order[offsets[rank[v]]] = v
     v -= 1
+  if proof != nil
+    return proof.prove(lits,offs,lens,head,links,sign,trail,st,n,starts,order,first,link,yes,no)
   wassat_slot_search(lits,offs,lens,head,links,sign,trail,st,n,starts,i32[n],i32[n],i64[2*n],order,0,deadline,work)

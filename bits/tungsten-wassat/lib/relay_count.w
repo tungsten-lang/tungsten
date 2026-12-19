@@ -37,7 +37,8 @@
 # clauses that are present; which literal is taken for a relay, which clause
 # for D, and how the classes are grown only change how strong the count is.
 #
-# Fast mode only: the verdict carries no clausal proof.
+# The fast mode uses the count alone. The optional extraction records
+# the selected rows, relays and classes for a separate DRAT derivation.
 
 WASSAT_RELAY_MAX_VARS = 8000000
 WASSAT_RELAY_MAX_CLAUSES = 8000000
@@ -90,6 +91,11 @@ WASSAT_RELAY_BUDGET = 40000000
   0 - 1
 
 -> wassat_relay_run(fla, fcs, fcl, nv, nc, st) (i64[] i64[] i64[] i64 i64 i64[]) i64
+  wassat_relay_extract(fla,fcs,fcl,nv,nc,st,i32[0],i32[0],i32[0],i32[0])
+
+# Optional evidence for a subsequent DRAT projection. Choice clause IDs
+# and signed literals retain the original numbering, columns are one-based.
+-> wassat_relay_extract(fla, fcs, fcl, nv, nc, st, picks, column, heads, colors) (i64[] i64[] i64[] i64 i64 i64[] i32[] i32[] i32[] i32[]) i64
   return 0 if wassat_relay_has_quad(fcl, nc) == 0
   top = 2 * nv + 4 ## i64
   # Literals of four-literal clauses, and binary occurrences per literal.
@@ -259,11 +265,13 @@ WASSAT_RELAY_BUDGET = 40000000
             if ridx[r] == 0
               nr += 1
               ridx[r] = nr
+            column[p] = ridx[r] if column.size > 0
             ne += 1
             elit[ne] = p
             enext[ne] = ehead[r]
             ehead[r] = ne
             j += 1
+          picks[accepted] = ci if picks.size > 0
           accepted += 1
     ci += 1
   z = ccall("w_value_free_w", enext)
@@ -290,6 +298,8 @@ WASSAT_RELAY_BUDGET = 40000000
       ri = ridx[c] ## i64
       h = wassat_relay_neg(c) ## i64
       d = dof[h] - 1 ## i64
+      if heads.size > 0
+        heads[2*ri] = h; heads[2*ri+1] = d
       rd[ri] = d
       rhead[ri] = h
     c += 1
@@ -418,6 +428,11 @@ WASSAT_RELAY_BUDGET = 40000000
         z = ccall("w_value_free_w", work)
         return 0
     i += 1
+  if colors.size > 0 && accepted > classes && i == nn
+    j = 0
+    while j < nn
+      colors[j] = grp[j]
+      j += 1
   z = ccall("w_value_free_w", rstamp)
   z = ccall("w_value_free_w", cand)
   z = ccall("w_value_free_w", grp)

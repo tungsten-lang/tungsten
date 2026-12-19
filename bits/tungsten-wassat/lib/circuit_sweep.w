@@ -411,7 +411,7 @@ use circuit_windows
 # A decoded miter requires at least one disagreeing output pair. Accept
 # only when every pair has the same proven representative or a separate
 # two-way refutation. No equality is inferred from simulation alone.
--> wassat_window_miter(f, deadline, work)
+-> wassat_window_miter(f, deadline, work, proof = nil)
   return false if f["flat_lits_bits"] == 32 || clock_ms() >= deadline
   return false if f["nvars"] > 1000000 || !wassat_cone_candidate(f)
   d = wassat_cone_decode(f,deadline)
@@ -432,6 +432,8 @@ use circuit_windows
     v += 1
   work[0] = wassat_cs_sweep_run(node,args,nv,0,rep,deadline,true)
   return false if work[0] < 0
+  if proof != nil
+    return false unless wassat_window_replay(d,node,args,rep,i64[nv+2],proof,deadline)
   pairs = d["comparisons"]
   work[1] = pairs.size
   queue = i64[2*WASSAT_WINDOW_OUTPUT_CAP+2]
@@ -442,7 +444,51 @@ use circuit_windows
     a = wassat_cs_lit(rep,pairs[i][3])
     b = wassat_cs_lit(rep,pairs[i][4])
     if a != b
-      return false unless wassat_window_query(node,args,ids,queue,a.abs,a < 0 ? -b : b,WASSAT_WINDOW_OUTPUT_CAP,80000)
+      return false unless wassat_window_query(node,args,ids,queue,a.abs,a < 0 ? -b : b,WASSAT_WINDOW_OUTPUT_CAP,80000,proof,deadline)
       work[2] += 1
+    if proof != nil
+      # Neither orientation of this disagreement is possible.
+      proof.clause(0-pairs[i][1])
+      proof.clause(0-pairs[i][2])
     i += 1
+  proof.clause if proof != nil
+  true
+
+# Replay only successful merges in topological order. The sweep has
+# already substituted earlier representatives in the window operands.
+# Materialize each changed AND definition before using it as an axiom
+# of a later private query. The internal constant is never a proof literal.
+-> wassat_window_replay(d, node, args, rep, ids, proof, deadline)
+  nv = d["last_gate"]; top = nv+1
+  live = i8[nv+2]; head = i64[2*nv+4]; edges = i64[16385]; order = i64[900]
+  val = i64[nv+2]; val[top] = 1; trail = i64[nv+2]
+  state = i64[37+2*80*33]; queue = i64[18002]
+  ga = d["ga"]; gb = d["gb"]
+  v = d["inputs"]
+  while v < nv
+    v += 1
+    return false if clock_ms() >= deadline
+    y = rep[v]
+    a = wassat_cs_lit(rep,ga[v]); b = wassat_cs_lit(rep,gb[v])
+    if a.abs == top || b.abs == top
+      if y.abs == top
+        proof.clause(y > 0 ? v : 0-v)
+      else
+        proof.clause(0-v,y); proof.clause(v,0-y)
+      next
+    if ga[v] != a || gb[v] != b || a == b
+      proof.clause(0-v,a); proof.clause(0-v,b); proof.clause(v,0-a,0-b)
+    next if v == y
+    if (wassat_cs_equal(node,args,live,head,edges,order,val,trail,state,v,y,4,64,4) ||
+        wassat_cs_equal(node,args,live,head,edges,order,val,trail,state,v,y,8,240,20) ||
+        wassat_cs_equal(node,args,live,head,edges,order,val,trail,state,v,y,9,240,30) ||
+        wassat_cs_equal(node,args,live,head,edges,order,val,trail,state,v,y,12,400,80))
+      proof.implication(0, v, y == 0-top ? 0 : y, state, 37, state[4]) unless y == top
+      proof.implication(0, 0-v, y == top ? 0 : 0-y, state, state[4], state[3]) unless y == 0-top
+    else
+      return false if y.abs == top
+      unless (wassat_window_query(node,args,ids,queue,v,y,160,200,proof,deadline) ||
+              wassat_window_query(node,args,ids,queue,v,y,1150,8000,proof,deadline) ||
+              wassat_window_query(node,args,ids,queue,v,y,9000,30000,proof,deadline))
+        return false
   true

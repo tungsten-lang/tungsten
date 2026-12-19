@@ -6,8 +6,16 @@ use projected_drat
 + WassatHallDRAT
   ro :last
 
-  -> new(@out,@last,@one,@deadline)
+  -> new(@out,@last,@one,@deadline,@guard = nil)
     @zero = 0-@one
+
+  # Only row lower bounds depend on the decisions. The definitions
+  # and the implications between prefix counters are unconditional.
+  -> require_bit(x)
+    if @guard == nil
+      @out.clause(x)
+    else
+      @out.row(@guard,x)
 
   -> either(x,y)
     return x if y == @zero
@@ -23,6 +31,8 @@ use projected_drat
   # A prefix with i positions cannot have i+1 occupants. No output
   # counter is needed at the root, where this alone is the goal.
   -> step(a,b,old,x,y,need,i)
+    # A column absent from both children changes no prefix count.
+    return old if x == @zero && y == @zero
     row = []; k = 1
     if need <= @span
       while k <= need && k <= i
@@ -54,7 +64,7 @@ use projected_drat
       xs.each -> (x)
         prev = either(prev,x)
         counts.push([prev])
-      @out.clause(prev)
+      require_bit(prev)
       return [xs,counts]
     middle = (start+stop)/2
     a = merge(start,middle); b = merge(middle,stop)
@@ -62,19 +72,32 @@ use projected_drat
     bits = []; counts = [[]]; i = 0
     while i < @span
       x = a[0][i]; y = b[0][i]
-      j = middle
-      while j < stop
-        @out.clause(0-@matrix[j][i],0-x); j += 1
-      @out.clause(-x,-y)
+      if x != @zero && y != @zero
+        j = middle
+        while j < stop
+          hit = @matrix[j][i]
+          @out.clause(0-hit,0-x) if hit != @zero
+          j += 1
+        @out.clause(-x,-y)
       bits.push(either(x,y))
       counts.push(step(a[1][i+1],b[1][i+1],counts[i],x,y,stop-start,i+1))
       i += 1
-    @out.clause(at(counts[@span],stop-start))
+    require_bit(at(counts[@span],stop-start))
     [bits,counts]
 
   -> count(matrix)
     @matrix = matrix; @span = matrix[0].size
     merge(0,matrix.size) != nil
+
+  # With as many rows as slots the last threshold implies that each
+  # slot is occupied. Backward propagation through the diagonal of
+  # the prefix counter establishes every one of these implications.
+  -> saturate(matrix)
+    @matrix = matrix; @span = matrix.size
+    result = merge(0,@span)
+    return false if result == nil
+    result[0].each -> (x) require_bit(x)
+    true
 
   -> prove(matrix)
     return false if matrix.size < 2 || matrix.size > 257 || matrix[0].size+1 != matrix.size

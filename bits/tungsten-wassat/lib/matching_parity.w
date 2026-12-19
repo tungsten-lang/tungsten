@@ -2,7 +2,7 @@
 # A selected positive row is exact-one only after binary implication paths
 # certify every exclusion. Each variable must join two distinct selected rows.
 # An odd closed component then cannot be covered by true edges. No generator
-# identifiers or variable-number ranges are used. Proof modes use CDCL.
+# identifiers or variable-number ranges are used. Proof extraction is optional.
 use atomic_stop
 use cnf
 
@@ -98,7 +98,7 @@ use cnf
 # (a or b), (not-a or x), (not-b or x) entail x. All graph clauses are
 # residual original clauses, so this only adds entailed units. Return -1 on
 # opposite units and -2 on cancellation; otherwise return the new unit count.
--> wassat_parity_resolve(nv, count, values, head, dest, links, seen, m, stop, deadline) (i64 i64 i8[] i32[] i32[] i32[] i32[] i64[] i64[] i64) i64
+-> wassat_parity_resolve(nv, count, values, head, dest, links, seen, m, stop, deadline, trace) (i64 i64 i8[] i32[] i32[] i32[] i32[] i64[] i64[] i64 i32[]) i64
   i = 0
   while i < 2 * nv
     seen[i] = 0; i += 1
@@ -119,6 +119,7 @@ use cnf
         return -1 if values[v] == -sign
         if values[v] == 0
           values[v] = sign; added += 1; m[1] += 1; m[2] += 1
+          trace[m[2]-1] = v * sign if trace.size > 0
       e = links[e - 1]; m[9] += 1
       return -2 if (m[9] & 4095) == 0 && wassat_parity_stop(m, stop, deadline) != 0
     at += 2
@@ -206,8 +207,12 @@ use cnf
 
 -> wassat_matching_parity_check(lits, offs, lens, nv, nc, min_width, m, stop, deadline) (i64[] i64[] i64[] i64 i64 i64 i64[] i64[] i64) i64
   return 0 if nv < 1 || nv > 200000 || nc < 1 || nc > 1000000 || min_width < 2
+  wassat_matching_parity_trace(lits, offs, lens, nv, nc, min_width, m, stop, deadline, i8[nv+1], i32[0])
+
+# An optional proof buffer has space for nv resolved literals in discovery
+# order, then nc original clause indices. Ordinary unit propagation is implicit.
+-> wassat_matching_parity_trace(lits, offs, lens, nv, nc, min_width, m, stop, deadline, values, trace) (i64[] i64[] i64[] i64 i64 i64 i64[] i64[] i64 i8[] i32[]) i64
   return 0 if wassat_parity_stop(m, stop, deadline) != 0
-  values = i8[nv + 1]
   head = i32[2 * nv]; dest = i32[2 * nc]; links = i32[2 * nc]
   seen = i32[2 * nv + 1]
   # Entailed assignments only grow. Reuse the later row-ID buffer to memoize
@@ -220,7 +225,7 @@ use cnf
     return 0 if z == 0
     count = wassat_parity_binary(lits, offs, lens, nv, nc, values, rows, head, dest, links, m, stop, deadline)
     return 0 if count < 0
-    added = wassat_parity_resolve(nv, count, values, head, dest, links, seen, m, stop, deadline)
+    added = wassat_parity_resolve(nv, count, values, head, dest, links, seen, m, stop, deadline, trace)
     return -1 if added == -1
     return 0 if added == -2
     rounds += 1; m[3] = rounds
@@ -262,6 +267,11 @@ use cnf
         return 0 if z == -1
         if z == 1
           return 0 if wassat_parity_stop(m, stop, deadline) != 0
+          if trace.size > 0
+            k = 0
+            while k < tail
+              trace[nv+k] = rows[component[k]]
+              k += 1
           m[7] = tail
           return -1
     root += 1

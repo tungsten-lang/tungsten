@@ -32,7 +32,7 @@ WASSAT_WINDOW_OUTPUT_CAP = 20000
 
 # A counterexample in the window need not extend to the original
 # circuit. Only two completed UNSAT queries authorize a substitution.
--> wassat_window_query(node, args, ids, queue, v, rhs, cap, budget)
+-> wassat_window_query(node, args, ids, queue, v, rhs, cap, budget, proof = nil, deadline = 0)
   return v == rhs if v == rhs.abs
   n = wassat_window_collect(node,args,ids,queue,v,rhs.abs,cap)
   owner = wassat_query_storage()
@@ -61,6 +61,13 @@ WASSAT_WINDOW_OUTPUT_CAP = 20000
     if result["status"] == -1
       reverse = solver.solve_assuming_budget([-1,other],budget)
       closed = reverse["status"] == -1
+      if closed && proof != nil
+        # The second result contains the complete proof, including the
+        # learned clauses used across the two opposite assumptions.
+        lines = wassat_cone_lift_drat_owned(reverse["drat"],queue,deadline,nil,owner,proof,n)
+        return false if lines == nil
+        proof.clause(0-v,rhs)
+        proof.clause(v,0-rhs)
   ensure
     i = 0
     while i < n

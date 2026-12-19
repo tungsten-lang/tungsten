@@ -529,12 +529,13 @@ def window_cases():
         yield claim, strict
 
 
-def stride_cases():
+def stride_cases(kinds=("rank", "reversed", "jumps", "uniform", "local", "inline")):
     # One circuit through the counters decreases p iff its total is
     # negative. Otherwise constant counters satisfy all strides at once.
-    kinds = ("rank", "reversed", "jumps")
     for n, gap, total, kind in product(range(2, 9), (0, 19, 130001), (-1, 0, 1), kinds):
-        reverse = kind == "reversed"
+        reverse = kind in ("reversed", "local")
+        capped = kind in ("uniform", "local")
+        fixed = kind in ("rank", "reversed")
         names = "pqrstuvw"[:n]
         laws = []
         bounds = []
@@ -544,22 +545,39 @@ def stride_cases():
             if reverse and i == 0:
                 bound = f"{src} x + {gap} = {dst} y"
             bounds.append((src, dst, delta, reverse and i == 0))
-            stride = f"(k{i} x)" if kind == "jumps" else f"k{i}"
+            stride = f"k{i}" if fixed else f"(k{i} x)"
+            if capped:
+                limit = "N" if kind == "uniform" else f"f ({src} x)"
+                laws.append(f"(cap{i} : ∀ x, k{i} x ≤ {limit})")
+            if kind == "inline":
+                stride = f"(k{i} ({src} x) + 1)"
             laws.append(f"(h{i} : ∀ x y, relation.steps R {stride} x y → {bound})")
         if reverse:
             laws.reverse()
         lengths = " ".join(f"k{i}" for i in range(n))
-        length_type = "α → ℕ" if kind == "jumps" else "ℕ"
-        goal = "∃ m : α → ℕ, ∀ x y, R x y → m y < m x" if kind == "rank" else "relation.terminating R"
+        length_type = "ℕ" if fixed else "α → ℕ"
+        if kind == "inline":
+            length_type = "ℕ → ℕ"
+        if capped:
+            laws.insert(0, "(N : ℕ)" if kind == "uniform" else "(f : ℕ → ℕ)")
+        rank = "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"
+        goal = "relation.terminating R" if kind in ("reversed", "jumps") else rank
         claim = (f"(R : α → α → Prop) ({' '.join(names)} : α → ℕ) ({lengths} : {length_type}) "
                  f"{' '.join(laws)} : {goal}")
-        yield claim, total < 0, bounds
+        yield claim, total < 0, (bounds, capped)
 
 
-def check_stride_loop(message, bounds):
+def check_stride_loop(message, spec):
+    bounds, capped = spec
     pairs = re.findall(r"(\w+) = (\d+)", message)
     point = {key: int(value) for key, value in pairs}
-    if "self-loop with" not in message or len(pairs) != len(bounds) or set(point) != {b[0] for b in bounds}:
+    # Zero lengths satisfy all the pointwise caps, for any N and f.
+    if capped:
+        for i in range(len(bounds)):
+            if point.pop(f"k{i}", None) != 0:
+                raise SystemExit(f"missing zero jump assignment in {message}")
+    expected = len(bounds) * (2 if capped else 1)
+    if "self-loop with" not in message or len(pairs) != expected or set(point) != {b[0] for b in bounds}:
         raise SystemExit(f"missing common self-loop in {message}")
     for src, dst, delta, exact in bounds:
         actual = point[dst] - point[src]
@@ -651,9 +669,9 @@ def main():
         examples.append((claim, valid))
     examples.extend(window_cases())
     stride_loops = {}
-    for claim, valid, bounds in stride_cases():
+    for claim, valid, spec in stride_cases():
         if not valid:
-            stride_loops[len(examples)] = bounds
+            stride_loops[len(examples)] = spec
         examples.append((claim, valid))
     source = "import ranking\n" + "".join(f"+ row{i} {claim} := by auto\n"
                                          for i, (claim, _) in enumerate(examples))
@@ -677,8 +695,8 @@ def main():
         check_active_cycle(messages.get(i, ""), spec)
     for i, spec in chain_loops.items():
         check_chain_loop(messages.get(i, ""), spec)
-    for i, bounds in stride_loops.items():
-        check_stride_loop(messages.get(i, ""), bounds)
+    for i, spec in stride_loops.items():
+        check_stride_loop(messages.get(i, ""), spec)
     print(f"{len(stride_loops)} common self-loops verified across strides")
     print(f"{len(chain_loops)} loops with local witnesses verified")
     print(f"{len(expected_cycles) + len(active_cycles)} reported mode cycles verified")

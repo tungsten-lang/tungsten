@@ -342,13 +342,55 @@ import omega_bounds
   have le := nat.least_le (P y) (h y) (h x - 1) (spec y).2 stop
   omega [pos x, pos y]
 
--- Induct on the starting rank to bound path lengths uniformly
--- for all states below the same threshold.
-+ relation.rank_of_bounded_jumps (R : α → α → Prop) (k : α → ℕ) (N : ℕ) (p : α → ℕ)
-    (cap : ∀ x, k x ≤ N)
-    (down : ∀ x y, relation.steps R (k x) x y → p y < p x) :
+-- A jump can be arbitrarily long globally. On each finite range of
+-- source counter values, even a nonmonotone budget has a common bound.
++ relation.jump_budget (f : ℕ → ℕ) (b : ℕ) :
+    ∃ M, ∀ i, i ≤ b → f i ≤ M
+  induction b with b ih
+  · use f 0
+    intro i hi
+    have e : i = 0 := by omega
+    rw [e]
+    exact le_refl.nat _
+  · obtain ⟨M, bound⟩ := ih
+    use M + f (b + 1)
+    intro i hi
+    rw [succ_eq_add_one.nat] at hi
+    by_cases e : i = b + 1
+    · rw [e]
+      omega
+    · have prev := bound i (by omega)
+      omega
+
+-- Reserve n more edges after taking a jump of length k x. The
+-- starting length N is uniform over all states with p x ≤ b.
+-> relation.has_path (R : α → α → Prop) (n : ℕ) (x : α) : Prop :=
+  ∃ y, relation.steps R n x y
+
++ relation.reserve_jump (R : α → α → Prop) (p k : α → ℕ) (f : ℕ → ℕ)
+    (b n : ℕ) (cap : ∀ x, k x ≤ f (p x)) :
+    ∃ N, ∀ x, p x ≤ b → relation.has_path R N x →
+      ∃ y, relation.has_path R n y ∧ relation.steps R (k x) x y
+  obtain ⟨M, bound⟩ := relation.jump_budget f b
+  use M + n
+  intro x small path
+  unfold relation.has_path at path
+  obtain ⟨y, edges⟩ := path
+  have fits := le_trans.nat (k x) (f (p x)) M (cap x) (bound (p x) small)
+  have split : M + n = k x + (n + (M - k x)) := by omega
+  rw [split, relation.steps_add] at edges
+  obtain ⟨z, prefix, rest⟩ := edges
+  obtain ⟨w, suffix, extra⟩ := (relation.steps_add R n (M - k x) z y).mp rest
+  unfold relation.has_path
+  exact ⟨z, ⟨w, suffix⟩, prefix⟩
+
+-- Given enough edges, a decrease can leave any requested number
+-- of edges in reserve. Induction bounds all paths from each state.
++ relation.rank_of_reserved_progress (R : α → α → Prop) (p : α → ℕ)
+    (progress : ∀ b n, ∃ N, ∀ x, p x ≤ b → relation.has_path R N x →
+      ∃ y, relation.has_path R n y ∧ p y < p x) :
     ∃ m : α → ℕ, ∀ x y, R x y → m y < m x
-  have bound : ∀ b, ∃ n, ∀ x, p x < b → ∀ y, ¬relation.steps R n x y
+  have bound : ∀ b, ∃ n, ∀ x, p x < b → ¬relation.has_path R n x
     intro b
     induction b with b ih
     · use 0
@@ -356,19 +398,38 @@ import omega_bounds
       exfalso
       omega
     · obtain ⟨n, stop⟩ := ih
-      use N + n
-      intro x small y path
+      obtain ⟨N, down⟩ := progress b n
+      use N
+      intro x small path
       rw [succ_eq_add_one.nat] at small
-      have split : N + n = k x + (n + (N - k x)) := by omega [cap x]
-      rw [split, relation.steps_add] at path
-      obtain ⟨z, prefix, rest⟩ := path
-      obtain ⟨w, suffix, extra⟩ := (relation.steps_add R n (N - k x) z y).mp rest
-      have less := down x z prefix
-      exact stop z (by omega) w suffix
+      obtain ⟨y, rest, less⟩ := down x (by omega) path
+      exact stop y (by omega) rest
   apply relation.rank_of_bounded_paths R
   intro x
   obtain ⟨n, stop⟩ := bound (p x + 1)
-  exact ⟨n, stop x (by omega)⟩
+  use n
+  intro y path
+  have bad := stop x (by omega)
+  unfold relation.has_path at bad
+  exact bad ⟨y, path⟩
+
++ relation.rank_of_controlled_jumps (R : α → α → Prop) (k : α → ℕ) (f : ℕ → ℕ) (p : α → ℕ)
+    (cap : ∀ x, k x ≤ f (p x))
+    (down : ∀ x y, relation.steps R (k x) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x
+  apply relation.rank_of_reserved_progress R p
+  intro b n
+  obtain ⟨N, jump⟩ := relation.reserve_jump R p k f b n cap
+  use N
+  intro x small path
+  obtain ⟨y, rest, steps⟩ := jump x small path
+  exact ⟨y, rest, down x y steps⟩
+
++ relation.rank_of_bounded_jumps (R : α → α → Prop) (k : α → ℕ) (N : ℕ) (p : α → ℕ)
+    (cap : ∀ x, k x ≤ N)
+    (down : ∀ x y, relation.steps R (k x) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x
+  exact relation.rank_of_controlled_jumps R k (fun i => N) p cap down
 
 + relation.rank_of_steps (R : α → α → Prop) (k : ℕ) (p : α → ℕ)
     (down : ∀ x y, relation.steps R k x y → p y < p x) :

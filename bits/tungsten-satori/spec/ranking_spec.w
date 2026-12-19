@@ -16,6 +16,9 @@ if s.failures != 0
 # must not depend on that checker.
 arith = ["relation.terminates_of_rank", "relation.no_descent", "relation.descending_terminates",
          "relation.terminating_of_rank", "relation.terminating_of_lex_rank",
+         "relation.jump_budget", "relation.reserve_jump", "relation.rank_of_reserved_progress",
+         "relation.rank_of_controlled_jumps", "cap_cycle", "cap_single", "cap_local", "cap_shift",
+         "cap_nested", "cap_sum", "cap_equality", "cap_chain", "cap_rotate", "cap_fixed", "cap_compound",
          "relation.rank_into_lex", "relation.terminating_of_lex_step",
          "relation.gap_decreases", "relation.gap_nonincreasing", "relation.terminating_of_gap",
          "relation.no_natural_rank", "by_rank", "acyclic", "finite_chain", "lex_pair",
@@ -143,6 +146,10 @@ bad.each -> (cmd)
     raise "missing common self-loop for the two strides"
   if ["step_unrelated", "step_guard", "step_wrong_relation", "step_fork"].include?(cmd.name) && msg.include?("counterexample:")
     raise "incomplete check of path hypotheses in " + cmd.name
-if controls.size != 111
+  if cmd.name == "cap_tie" && !["p = 0", "q = 17", "k = 0", "l = 0"].all?(-> (assignment) msg.include?(assignment))
+    raise "missing simultaneous assignment for jumps and counters"
+  if cmd.name.starts_with?("cap_") && cmd.name != "cap_tie" && msg.include?("counterexample:")
+    raise "unverified self-loop for " + cmd.name
+if controls.size != 119
   raise "missing negative controls for ranking functions"
 << "Dependent choice, infinite paths and ranking functions passed"

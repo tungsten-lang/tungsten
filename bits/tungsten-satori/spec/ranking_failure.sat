@@ -436,3 +436,41 @@ import ranking
     (a : ∀ x y, relation.steps R k x y → q y ≤ p x + 17 ∨ p y ≤ p x)
     (b : ∀ x y, relation.steps R l x y → p y + 18 ≤ q x) :
     relation.terminating R := by auto
+
+-- Natural ranks from jumps bounded by the current counter.
++ cap_tie (R : α → α → Prop) (p q k l : α → ℕ) (f g : ℕ → ℕ)
+    (a : ∀ x, k x ≤ f (p x)) (b : ∀ x, l x ≤ g (q x))
+    (first : ∀ x y, relation.steps R (k x) x y → q y ≤ p x + 17)
+    (last : ∀ x y, relation.steps R (l x) x y → p y + 17 ≤ q x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ cap_wrong (R : α → α → Prop) (p q k : α → ℕ) (f : ℕ → ℕ)
+    (budget : ∀ x, k x ≤ f (q x))
+    (down : ∀ x y, relation.steps R (k x) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ cap_missing (R : α → α → Prop) (p q k l : α → ℕ) (f : ℕ → ℕ)
+    (budget : ∀ x, k x ≤ f (p x))
+    (first : ∀ x y, relation.steps R (k x) x y → q y ≤ p x + 17)
+    (last : ∀ x y, relation.steps R (l x) x y → p y + 18 ≤ q x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ cap_residual (R : α → α → Prop) (p q k : α → ℕ) (f : ℕ → ℕ → ℕ)
+    (budget : ∀ x, k x ≤ f (p x) (q x))
+    (down : ∀ x y, relation.steps R (k x) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ cap_backwards (R : α → α → Prop) (p k : α → ℕ) (N : ℕ)
+    (budget : ∀ x, N ≤ k x)
+    (down : ∀ x y, relation.steps R (k x) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ cap_guard (R : α → α → Prop) (p k : α → ℕ) (P : α → Prop) (N : ℕ)
+    (budget : ∀ x, P x → k x ≤ N)
+    (down : ∀ x y, relation.steps R (k x) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ cap_circular (R : α → α → Prop) (p k l : α → ℕ)
+    (budget : ∀ x, k x ≤ l x ∧ l x ≤ k x)
+    (down : ∀ x y, relation.steps R (k x + 1) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ cap_excluded (R : α → α → Prop) (p q k l : α → ℕ)
+    (a : ∀ x, k x ≤ p x) (b : ∀ x, l x ≤ q x)
+    (extra : ∀ x, 1 ≤ k x)
+    (first : ∀ x y, relation.steps R (k x) x y → q y ≤ p x + 17)
+    (last : ∀ x y, relation.steps R (l x) x y → p y + 17 ≤ q x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto

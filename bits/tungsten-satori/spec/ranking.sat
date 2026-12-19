@@ -869,3 +869,53 @@ axiom pace : ∀ x y z, paced x y → paced y z → z < x
     (next : ∀ x y, relation.steps R (k x + 1) x y → r y ≤ q x + 7)
     (last : ∀ x y, relation.steps R (l x) x y → p y + 12 < r x) :
     ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
+
+-- Natural ranks from jumps bounded by the current counter.
++ cap_cycle (R : α → α → Prop) (p q k l : α → ℕ) (M N : ℕ)
+    (a : ∀ x, k x ≤ M) (b : ∀ x, l x ≤ N)
+    (first : ∀ x y, relation.steps R (k x) x y → q y ≤ p x + 17)
+    (last : ∀ x y, relation.steps R (l x) x y → p y + 18 ≤ q x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ cap_single (R : α → α → Prop) (p : α → ℕ) (f : ℕ → ℕ)
+    (down : ∀ x y, relation.steps R (f (p x)) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ cap_local (R : α → α → Prop) (p k : α → ℕ) (f : ℕ → ℕ)
+    (budget : ∀ x, k x ≤ f (p x))
+    (down : ∀ x y, relation.steps R (k x) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ cap_shift (R : α → α → Prop) (p k : α → ℕ) (N : ℕ)
+    (budget : ∀ x, k x < N)
+    (down : ∀ x y, relation.steps R (k x + 2) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ cap_nested (R : α → α → Prop) (p q k l : α → ℕ) (f g : ℕ → ℕ)
+    (a : ∀ x, k x ≤ f (p x)) (b : ∀ x, l x ≤ g (q x))
+    (first : ∀ x y, relation.steps R (k x) x y → q y ≤ p x + 17)
+    (last : ∀ x y, relation.steps R (l x) x y → p y + 18 ≤ q x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ cap_sum (R : α → α → Prop) (p k l : α → ℕ) (f : ℕ → ℕ) (M : ℕ)
+    (budget : ∀ x, k x ≤ f (p x) ∧ l x < M)
+    (down : ∀ x y, relation.steps R (k x + l x + 3) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ cap_equality (R : α → α → Prop) (p k : α → ℕ) (f : ℕ → ℕ)
+    (budget : ∀ x, f (p x) = k x)
+    (down : ∀ x y, relation.steps R (k x) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ cap_chain (R : α → α → Prop) (p k l : α → ℕ) (f : ℕ → ℕ)
+    (budget : ∀ x, k x ≤ l x ∧ l x < f (p x))
+    (down : ∀ x y, relation.steps R (k x) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ cap_rotate (R : α → α → Prop) (p q r k : α → ℕ) (f : ℕ → ℕ)
+    (first : ∀ x y, R x y → q y ≤ p x + 17)
+    (budget : ∀ x, k x ≤ f (q x))
+    (next : ∀ x y, relation.steps R (k x) x y → r y + 40 ≤ q x)
+    (last : ∀ x y z, R x y → R y z → p z ≤ r x + 22) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ cap_fixed (R : α → α → Prop) (p q r : α → ℕ) (f g : ℕ → ℕ) (n : ℕ)
+    (a : ∀ x y, relation.steps R (f (p x)) x y → p x + 7 = q y)
+    (b : ∀ x y, relation.steps R n x y → r y ≤ q x + 4)
+    (c : ∀ x y, relation.steps R (g (r x)) x y → p y + 11 < r x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ cap_compound (R : α → α → Prop) (p q k : α → ℕ) (f : ℕ → ℕ)
+    (budget : ∀ x, k x ≤ f (p x + q x))
+    (down : ∀ x y, relation.steps R (k x) x y → p y + q y < p x + q x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto

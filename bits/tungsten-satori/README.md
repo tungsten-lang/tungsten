@@ -648,10 +648,35 @@ state at the start of **each** segment. On an infinite path,
 retain an infinite continuation. A strict decrease around the
 circuit would then repeat forever. For a single law of the form
 `∀ x y, relation.steps R (k x) x y → S x y`, it suffices that `S`
-terminates. To construct a natural rank from a decrease after
-`k x` edges, supply a uniform bound such as `∀ x, k x ≤ N`.
-The [jumps_without_rank example](spec/ranking.sat) proves why this
-extra hypothesis matters.
+terminates.
+
+A natural rank needs enough control over the lengths to bound all
+paths from a given starting state. The jump length may grow with the
+current counter. For instance, `f` and `g` below can be arbitrary
+functions, even nonmonotone ones.
+
+```satori
+import ranking
++ cap_nested (R : α → α → Prop) (p q k l : α → ℕ) (f g : ℕ → ℕ)
+    (a : ∀ x, k x ≤ f (p x)) (b : ∀ x, l x ≤ g (q x))
+    (first : ∀ x y, relation.steps R (k x) x y → q y ≤ p x + 17)
+    (last : ∀ x y, relation.steps R (l x) x y → p y + 18 ≤ q x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+```
+
+If the initial `p` is at most `B`, the first jump takes at most the
+largest value of `f` on `0…B`. The second starts with `q ≤ B + 17`, so
+the same reasoning bounds its length using `g`. Together they lower
+`p` by at least one. Induction now bounds the total path length.
+`relation.reserve_jump` keeps enough edges for the next jump, and
+`relation.rank_of_reserved_progress` turns the decrease into a rank.
+
+For each jump, `auto` looks for a bound in terms of its **source**
+counter. It accepts a constant cap, a length such as `f (p x) + 1`,
+or pointwise inequalities such as `k x ≤ l x ∧ l x < f (p x)`.
+It also adds bounds for sums of lengths. A bound on an unrelated
+counter can still allow arbitrarily long paths from a single state.
+See [jumps_without_rank](spec/ranking.sat).
 
 A state above all natural numbers can first jump to any natural number
 and then descend. Every path ends, yet no single natural number bounds

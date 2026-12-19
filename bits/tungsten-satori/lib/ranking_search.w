@@ -23,6 +23,10 @@
     @tests = arr_sub(@labels, 0, @labels.size - 1).map -> (v)
       numeric ? @k.eq_tm(@selector, mk_nat(v)) : @selector
 
+# Existential path lengths are chosen before any of the states.
++ RankingReserve
+  -> new(@height, @suffix, @length, @choices, @jumps) ro
+
 + RankingSearch
   -> new(@prover)
     @k = @prover.k
@@ -76,7 +80,6 @@
     @orders = nil
     @length = nil
     @law = nil
-    @cap = nil
     @choices = []
     if @witness != nil
       ty = @witness.ty.dom
@@ -231,6 +234,8 @@
       @prover.auto_add_fact(group[2], @k.mp(@k.spec(@y, @k.spec(@x, th)), @k.assume(edge)))
     if !direct.empty?() && @rel.tag == :var && @start == nil && @hints.empty?()
       check_stride_loop(single, direct, context)
+    if @witness != nil && direct.any?(-> (g) tm_free_in?(@x, g[1]))
+      @caps = jump_bounds(context)
     # Keep each one-step consequence conditional on the exact edge
     # it was derived from. This also preserves guards and named hints.
     rules = []
@@ -254,10 +259,6 @@
       @edge = group[0]
       @length = group[1]
       @choices = []
-      if @witness != nil && tm_free_in?(@x, @length)
-        @cap = jump_bound(context)
-        if @cap == nil
-          next
       if group[2].all?(-> (th) @prover.auto_small_term?(th.concl, nodes))
         proof = path_facts(group[2], context)
         if proof != nil
@@ -265,7 +266,7 @@
         proof = with_weak_bounds(group[2], weak, context)
         if proof != nil
           return proof
-        if mixed && (@witness == nil || !tm_free_in?(@x, @length))
+        if mixed
           group[2].each -> (th) record_transfer(th, terms, transfers)
     chains.each -> (count, laws)
       if nodes[0] <= 0
@@ -310,10 +311,15 @@
     rhs = offset(t.b)
     if !mode_counter?(rhs[0], @x, @y) || !mode_counter?(lhs[0], @y, @x)
       return
+    cap = nil
+    if @witness != nil && tm_free_in?(@x, @length)
+      cap = jump_cap(@length, rhs[0])
+      if cap == nil
+        return
     u = chain_vertex(terms, rhs[0])
     v = chain_vertex(terms, tm_subst(lhs[0], {@y.vkey => @x}))
     delta = rhs[1] - lhs[1] - (op == OP_LT ? 1 : 0)
-    transfers.push([u, v, delta, @length, path_progress(th)])
+    transfers.push([u, v, delta, @length, path_progress(th), cap])
 
   # A negative cycle decreases its starting counter. Replay the selected
   # comparisons at the actual junctions and check their sum in the kernel.
@@ -332,7 +338,12 @@
     cycle = cycle.reverse
     states = path_states(cycle.size)
     if cycle.any?(-> (e) tm_free_in?(@x, e[3]))
-      return jump_transfers(states, cycle, terms[start])
+      plan = nil
+      if @witness != nil
+        plan = reserve_transfers(states, cycle, terms)
+        if plan == nil
+          return nil
+      return jump_transfers(states, cycle, terms[start], plan)
     paths = open_path(states, cycle)
     if paths == nil
       return nil
@@ -343,10 +354,53 @@
     bound = replay(comparison("<", terms[start]), used, Array.new(used.size, Q_ONE))
     bound == nil ? nil : path_facts([bound], context)
 
-  # A later length may depend on the actual endpoint of an earlier
-  # jump. On an infinite path we can take each jump in turn, keeping
-  # an infinite continuation. This proves termination only.
-  -> jump_transfers(states, cycle, counter)
+  # A finite path must have room for every jump and an arbitrary
+  # suffix. Propagate safe upper limits on the counters forward,
+  # then reserve lengths backward. Each length depends on b and n
+  # alone, before we see any particular state.
+  -> reserve_transfers(states, cycle, terms)
+    b = @prover.auto_fresh(@goal, @hints, states, ty_nat)
+    n = @prover.auto_fresh(@goal, @hints, states + [b], ty_nat)
+    limits = [b]
+    cycle.each -> (e)
+      limits.push(e[2] > 0 ? binary("+", limits.last, mk_nat(e[2])) : limits.last)
+    lengths = [n]
+    choices = []
+    jumps = Array.new(cycle.size)
+    i = cycle.size - 1
+    while i >= 0
+      e = cycle[i]
+      counter = terms[e[0]]
+      cap = e[5] == nil ? jump_cap(e[3], counter) : e[5]
+      if cap == nil
+        return nil
+      args = [@rel, mk_lam(@x, counter), mk_lam(@x, e[3]), cap[0], limits[i], lengths.last]
+      ex = apply_step(rule("relation.reserve_jump", args), cap[1])
+      if ex == nil
+        return nil
+      size = @prover.auto_fresh(@goal, @hints, states + [b] + lengths, ty_nat)
+      choices.push([size, ex])
+      lengths.push(size)
+      premise = @k.assume(tm_instantiate(ex.concl.b.b, size, 0))
+      jumps[i] = @d.beta_norm_thm(@k.spec(states[i], premise))
+      i -= 1
+    RankingReserve.new(b, n, lengths.last, choices, jumps)
+
+  -> reserved_rank(counter, plan, start, proof)
+    proof = @k.gen(@x, @k.disch(start, proof))
+    size = plan.length
+    proof = @k.exists_intro(@k.quant("∃", size, proof.concl), size, proof)
+    plan.choices.reverse.each -> (c) proof = @k.choose(c[0], c[1], proof)
+    progress = @k.gen(plan.height, @k.gen(plan.suffix, proof))
+    lift = rule("relation.rank_of_reserved_progress", [@rel, mk_lam(@x, counter)])
+    rank = apply_step(lift, progress)
+    rank != nil && tm_eq(rank.concl, @target) ? rank : nil
+
+  # The next jump can depend on the state we reach. Carry either an
+  # infinite continuation or a proof of enough remaining finite edges.
+  -> jump_transfers(states, cycle, counter, plan)
+    small = nil
+    start = nil
     used = []
     choices = []
     initial = nil
@@ -354,8 +408,20 @@
     cycle.each_with_index -> (e, i)
       x = states[i]
       y = states[i + 1]
-      length = tm_subst(e[3], {@x.vkey => x})
-      step = rule("relation.steps_infinite", [@rel, length, x])
+      if plan == nil
+        length = tm_subst(e[3], {@x.vkey => x})
+        step = rule("relation.steps_infinite", [@rel, length, x])
+      else
+        jump = plan.jumps[i]
+        target = jump.concl.a.b
+        if i == 0
+          start = target
+          small = @k.assume(start)
+        else
+          small = replay(target, [small, used.last], [Q_ONE, Q_ONE])
+          if small == nil
+            return nil
+        step = @k.mp(jump, small)
       if step == nil
         return nil
       if live == nil
@@ -366,7 +432,10 @@
       pair = @k.assume(tm_instantiate(ex.concl.b.b, y, 0))
       live = @k.conj1(pair)
       law = @k.spec(y, @k.spec(x, e[4]))
-      used.push(@k.mp(law, @k.conj2(pair)))
+      update = apply_step(law, @k.conj2(pair))
+      if update == nil
+        return nil
+      used.push(update)
     strict = comparison("<", counter)
     bound = replay(strict, used, Array.new(used.size, Q_ONE))
     if bound == nil
@@ -374,7 +443,10 @@
     both = @k.conj(live, bound)
     proof = @k.exists_intro(@k.quant("∃", @y, both.concl), @y, both)
     choices.reverse.each -> (c) proof = @k.choose(c[0], c[1], proof)
-    progress = @k.gen(@x, @k.disch(initial, proof))
+    proof = @k.disch(initial, proof)
+    if plan != nil
+      return reserved_rank(counter, plan, start, proof)
+    progress = @k.gen(@x, proof)
     rel = mk_lams([@x, @y], strict)
     step = @k.gen(@x, @k.gen(@y, @k.disch(strict, @k.assume(strict))))
     wf = apply_step(rule("relation.terminating_of_rank", [rel, mk_lam(@x, counter)]), step)
@@ -449,16 +521,94 @@
         @prover.auto_add_fact(combined, @d.beta_norm_thm(bound))
     combined.size == facts.size ? nil : path_facts(combined, context)
 
-  # Termination permits unbounded jumps. A natural witness needs a
-  # common upper bound, independent of the state quantified by the law.
-  -> jump_bound(context)
+  # Gather pointwise estimates without committing to a particular
+  # ranking counter. A later transfer can use a different source.
+  -> jump_bounds(context)
+    bounds = {}
+    nodes = [640]
     context.each -> (th)
       q = dest_unop_op(th.concl, OP_ALL)
-      if q != nil && q.tag == :lam && ty_eq(q.ty, @x.ty)
-        t = tm_instantiate(q.b, @x, 0)
-        if binop_opcode(t) == OP_LE && tm_eq(t.a.b, @length) && !tm_free_in?(@x, t.b)
-          return [t.b, th]
+      if q != nil && q.tag == :lam && ty_eq(q.ty, @x.ty) &&
+          dest_unop_op(q.b, OP_ALL) == nil && @prover.auto_small_term?(q.b, nodes)
+        collect_bounds(@k.spec(@x, th), bounds)
+    bounds
+
+  -> collect_bounds(th, bounds)
+    t = th.concl
+    op = binop_opcode(t)
+    if op == OP_AND
+      collect_bounds(@k.conj1(th), bounds)
+      collect_bounds(@k.conj2(th), bounds)
+    elsif (op == OP_LE || op == OP_LT || op == OP_EQ) && type_of(t.b) == TY_NAT_SINGLETON
+      index_bound(th, bounds)
+      if op == OP_EQ
+        index_bound(@k.sym(th), bounds)
+
+  -> index_bound(th, bounds)
+    h = th.concl.a.b.h
+    if !bounds.has_key?(h)
+      bounds[h] = []
+    bounds[h].push(th)
+
+  # Express an upper bound as f(counter). A free state left over after
+  # abstracting the counter would let the jump vary at fixed height.
+  -> abstract_counter(t, counter, v)
+    if tm_eq(t, counter)
+      return v
+    if !tm_free_in?(@x, t)
+      return t
+    if t.tag != :app
+      return nil
+    a = abstract_counter(t.a, counter, v)
+    if a == nil
+      return nil
+    b = abstract_counter(t.b, counter, v)
+    b == nil ? nil : mk_app_raw(a, b)
+
+  # Search outward from this length, visiting each term once. An
+  # estimate cycle alone cannot justify a bound. Replay a whole chain
+  # with unit coefficients only when it reaches a usable upper bound.
+  -> length_bound(t, counter, v)
+    if abstract_counter(t, counter, v) != nil
+      return rule("le_refl.nat", [t])
+    if @caps.has_key?(t.h)
+      queue = [[t, []]]
+      seen = {}
+      tm_set_add?(seen, t)
+      i = 0
+      while i < queue.size
+        row = queue[i]
+        i += 1
+        @caps[row[0].h].each -> (th)
+          limit = th.concl.b
+          if !tm_eq(row[0], th.concl.a.b) || !tm_set_add?(seen, limit)
+            next
+          path = row[1] + [th]
+          if abstract_counter(limit, counter, v) != nil
+            goal = @prover.mk_cmp_tm("≤", ty_nat, t, limit)
+            return replay(goal, path, Array.new(path.size, Q_ONE))
+          if @caps.has_key?(limit.h)
+            queue.push([limit, path])
+    if binop_opcode(t) == OP_ADD
+      left = length_bound(t.a.b, counter, v)
+      if left != nil
+        right = length_bound(t.b, counter, v)
+        if right != nil
+          limit = binary("+", left.concl.b, right.concl.b)
+          return replay(@prover.mk_cmp_tm("≤", ty_nat, t, limit), [left, right], [Q_ONE, Q_ONE])
     nil
+
+  -> jump_cap(length, counter)
+    if !@prover.auto_small_term?(length, [128])
+      return nil
+    v = @prover.auto_fresh(@goal, @hints, [@x, @y], ty_nat)
+    bound = length_bound(length, counter, v)
+    if bound == nil
+      return nil
+    body = abstract_counter(bound.concl.b, counter, v)
+    if body == nil
+      return nil
+    [mk_lam(v, body), @k.gen(@x, bound)]
 
   -> path_states(count)
     states = [@x]
@@ -604,6 +754,9 @@
     if (op != OP_LE && op != OP_LT && op != OP_EQ) || type_of(t.b) != TY_NAT_SINGLETON
       return loop_flag(t, model) == 0
     a = loop_value(t.a.b, model)
+    # A zero jump respects any natural budget, even an unknown function.
+    if op == OP_LE && a == 0 && model != nil
+      return true
     b = loop_value(t.b, model)
     if a == nil || b == nil
       return false
@@ -1525,6 +1678,13 @@
     budget = [640]
     facts = arr_sub(single, 1, single.size - 1)
     direct.each -> (group) facts = facts + group[2]
+    # A pointwise cap has only one binder. Check its original
+    # inequality on the same assignment as all transition laws.
+    if facts.size < context.size
+      context.each -> (th)
+        q = dest_unop_op(th.concl, OP_ALL)
+        if q != nil && q.tag == :lam && ty_eq(q.ty, @x.ty) && binop_opcode(q.b) == OP_LE
+          facts.push(@k.spec(@x, th))
     if facts.size != context.size
       return
     law = nil
@@ -2799,8 +2959,11 @@
           progress = path_progress(bound)
           if @witness != nil
             if tm_free_in?(@x, @length)
-              lift = rule("relation.rank_of_bounded_jumps", [@rel, mk_lam(@x, @length), @cap[0], f])
-              lift = apply_step(lift, @cap[1])
+              cap = jump_cap(@length, stage[0])
+              if cap == nil
+                return nil
+              lift = rule("relation.rank_of_controlled_jumps", [@rel, mk_lam(@x, @length), cap[0], f])
+              lift = apply_step(lift, cap[1])
             else
               lift = rule("relation.rank_of_steps", [@rel, @length, f])
             rank = apply_step(lift, progress)

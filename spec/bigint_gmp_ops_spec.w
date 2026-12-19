@@ -119,7 +119,7 @@ word = (1 << 64) - 6
 
 # Exercise the fixed leading-word checks with odd, even and whole-word
 # factors. A quotient with one extra limb must take the general path.
-[2, 3].each ->(limbs)
+[2, 3, 4, 8].each ->(limbs)
   radix = 1 << (64 * limbs)
   [0, 1, 31, 63, 64].each ->(shift)
     divisor = (radix >> 1) + (3 << shift)

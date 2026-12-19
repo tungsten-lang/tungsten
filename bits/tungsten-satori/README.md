@@ -379,6 +379,42 @@ the last step allowed at `p x = N`, even if the next value overshoots
 the bound. `relation.terminating_of_gap` gives this argument directly
 when both endpoints of a decreasing gap can move.
 
+The bound can also be a separate hypothesis such as `∀ x, p x ≤ N`.
+For a counter on Boolean states, `relation.bool_bound` supplies the
+bound `p True + p False`. In either case, a strictly increasing counter
+gives a decreasing amount of room.
+
+A counter can stop contributing to the rank when a guard turns off.
+In the following example, a step can reset `p` to any value at least
+`N` as long as it decreases `q`.
+
+```satori
+import ranking
++ rank_guarded_threshold (R : α → α → Prop) (p q : α → ℕ) (N : ℕ)
+    (step : ∀ x y, R x y → (N ≤ p y ∧ q y < q x) ∨
+      (p x < N ∧ p y < p x ∧ q y ≤ q x + 17)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+```
+
+One rank is `18 * (if p x < N then p x + 1 else 0) + q x`. The first
+branch sets the conditional term to zero. On the second branch it
+falls by at least one, enough to cover the increase in `q`. Changing
+`p x < N` to `p x ≤ N` allows a cycle. For `N = 1`, the two branches
+can alternate between `(p, q) = (0, 1)` and `(1, 0)`.
+
+The search tries up to four source conditions per coordinate. For
+each branch it proves that the source satisfies the condition or the
+destination fails it. The prelude rules `relation.guarded_change` and
+`relation.guarded_exit` then give bounds on the conditional counters.
+When both facts hold, `relation.guarded_leave` uses the extra unit to
+prove a strict decrease even if the counter starts at zero. The same
+approach works for a flag `P x` with a reset to `¬P y`.
+If a single condition is insufficient, `auto` can combine several
+independently guarded counters in one weighted sum. For example,
+`rank_guarded_triple` in [the ranking examples](spec/ranking.sat)
+has three flags. Each step spends one resource and turns off the
+other two, so the sum of the three conditional terms decreases.
+
 When different counters control each step, `auto` can use a maximum
 or minimum. A maximum falls if every new value is below some old
 value. A minimum falls if every old value has a smaller new value.

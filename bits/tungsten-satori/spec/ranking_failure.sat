@@ -507,3 +507,39 @@ import ranking
     (weak : ∀ x y, S x y → p y ≤ p x)
     (pair : ∀ x y z, R x y → R y z → p y < p x ∨ p z ≤ p y) :
     relation.terminating R := by auto
+
+-- The reset lands on the last enabled point. The first branch
+-- can run a million times before the second restores both counters.
++ guard_boundary (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → (p y + 1 = p x ∧ q y = q x + 1 ∧ p x ≤ 1000000) ∨
+      (p y = p x + 1000000 ∧ q y + 1000000 = q x)) :
+    relation.terminating R := by auto
++ guard_overlap (R : α → α → Prop) (p q : α → ℕ) (N : ℕ)
+    (step : ∀ x y, R x y → (p x ≤ N ∧ p y < p x) ∨ (N ≤ p y ∧ q y < q x)) :
+    relation.terminating R := by auto
++ guard_alternate (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → (P x ∧ p y < p x) ∨ (¬P x ∧ q y < q x)) :
+    relation.terminating R := by auto
++ guard_other_flag (R : α → α → Prop) (P Q : α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → (P x ∧ p y < p x) ∨ (¬Q y ∧ q y < q x)) :
+    relation.terminating R := by auto
++ guard_local (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → ∃ n : ℕ, (p x < n ∧ p y < p x) ∨ (n ≤ p y ∧ q y < q x)) :
+    relation.terminating R := by auto
++ guard_unbounded_tail (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → (P x ∧ p y < p x) ∨ (¬P y ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ guard_missing_exit (R : α → α → Prop) (p q : α → ℕ) (P Q : α → Prop)
+    (step : ∀ x y, R x y → (P x ∧ p y < p x) ∨ (Q x ∧ q y < q x ∧ ¬P y)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ guard_bool_tie (R : Bool → Bool → Prop) (p : Bool → ℕ)
+    (step : ∀ x y, R x y → p x ≤ p y) : relation.terminating R := by auto
++ guard_limit_conditional (R : α → α → Prop) (p : α → ℕ) (P : α → Prop) (N : ℕ)
+    (limit : ∀ x, P x → p x ≤ N)
+    (step : ∀ x y, R x y → p x < p y) : relation.terminating R := by auto
++ guard_limit_other (R : α → α → Prop) (p q : α → ℕ) (N : ℕ)
+    (limit : ∀ x, q x ≤ N)
+    (step : ∀ x y, R x y → p x < p y) : relation.terminating R := by auto
++ guard_limit_moving (R : α → α → Prop) (p q : α → ℕ)
+    (limit : ∀ x, p x ≤ q x)
+    (step : ∀ x y, R x y → p x < p y ∧ q x < q y) : relation.terminating R := by auto

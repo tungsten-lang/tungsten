@@ -20,6 +20,13 @@ arith = ["relation.terminates_of_rank", "relation.no_descent", "relation.descend
          "relation.rank_of_controlled_jumps", "cap_cycle", "cap_single", "cap_local", "cap_shift",
          "cap_nested", "cap_sum", "cap_equality", "cap_chain", "cap_rotate", "cap_fixed", "cap_compound",
          "rank_seven_handoffs", "rank_eight_handoffs", "rank_eight_weighted",
+         "relation.bool_bound", "relation.guarded_change", "relation.guarded_exit",
+         "relation.guarded_leave", "rank_guarded_leave", "rank_guarded_finish",
+         "rank_guarded_both", "rank_guarded_triple",
+         "rank_guarded_jump", "rank_guarded_threshold", "rank_guarded_rate", "rank_guarded_pair",
+         "rank_guarded_flag", "rank_guarded_reverse", "rank_guarded_sum", "rank_guarded_three",
+         "rank_guarded_stride", "rank_bool_growth", "rank_bool_witness", "rank_global_limit",
+         "rank_global_room", "rank_global_exchange",
          "relation.rank_into_lex", "relation.terminating_of_lex_step",
          "relation.gap_decreases", "relation.gap_nonincreasing", "relation.terminating_of_gap",
          "relation.no_natural_rank", "by_rank", "acyclic", "finite_chain", "lex_pair",
@@ -161,6 +168,18 @@ bad.each -> (cmd)
     raise "missing repeatable state for " + cmd.name
   if ["run_guarded", "run_extra", "run_window_other"].include?(cmd.name) && msg.include?("counterexample:")
     raise "unverified execution in " + cmd.name
-if controls.size != 127
+  if cmd.name == "guard_boundary" && (!msg.include?("1000000 ×") || !msg.include?("net (0, 0)"))
+    raise "missing exact return at the guard boundary"
+  if cmd.name == "guard_overlap" && !msg.include?("counterexample: repeat")
+    raise "missing run at overlapping thresholds"
+  if cmd.name == "guard_alternate" && !msg.include?("counterexample: cycle (P, p, q)")
+    raise "missing flag values on alternating steps"
+  if cmd.name == "guard_bool_tie" && !msg.include?("self-loop")
+    raise "missing Boolean self-loop"
+  if cmd.name.starts_with?("guard_limit_") && msg.include?("counterexample:")
+    raise "ignored a pointwise premise in " + cmd.name
+  if ["guard_unbounded_tail", "guard_missing_exit"].include?(cmd.name) && msg.include?("counterexample:")
+    raise "a terminating relation may still lack a natural rank"
+if controls.size != 138
   raise "missing negative controls for ranking functions"
 << "Dependent choice, infinite paths and ranking functions passed"

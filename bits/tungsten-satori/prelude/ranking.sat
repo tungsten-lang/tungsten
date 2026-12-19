@@ -169,6 +169,37 @@ import omega_bounds
   unfold relation.terminating at h
   exact h a
 
+-- A counter on a Boolean state has a uniform bound, even if the
+-- transition only specifies that the counter increases.
++ relation.bool_bound (p : Bool → ℕ) (x : Bool) : p x ≤ p True + p False
+  by_cases h : x
+  · have hx : x = True := by simp [h]
+    rw [hx]
+    omega
+  · have hx : x = False := by simp [h]
+    rw [hx]
+    omega
+
+-- Count a resource only where its guard holds. Reserve one extra
+-- unit for leaving, so the last step can reset even a zero counter.
++ relation.guarded_change (A B : Prop) (u v : ℕ) (inside : A) :
+    (if B then v + 1 else 0) + u ≤ (if A then u + 1 else 0) + v
+  by_cases next : B
+  · rw [if_pos A (u + 1) 0 inside, if_pos B (v + 1) 0 next]
+    omega
+  · rw [if_pos A (u + 1) 0 inside, if_neg B (v + 1) 0 next]
+    omega
+
++ relation.guarded_exit (A B : Prop) (u v : ℕ) (outside : ¬B) :
+    (if B then v + 1 else 0) ≤ (if A then u + 1 else 0)
+  rw [if_neg B (v + 1) 0 outside]
+  omega
+
++ relation.guarded_leave (A B : Prop) (u v : ℕ) (inside : A) (outside : ¬B) :
+    (if B then v + 1 else 0) < (if A then u + 1 else 0)
+  rw [if_pos A (u + 1) 0 inside, if_neg B (v + 1) 0 outside]
+  omega
+
 -- A non-strict loop guard permits a final step at equality. Count
 -- that step as well. After an overshoot, subtraction truncates to zero.
 + relation.gap_decreases (hi lo next_hi next_lo : ℕ)

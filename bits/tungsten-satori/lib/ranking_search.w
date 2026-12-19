@@ -151,6 +151,7 @@
         i += 1
       if loop_model?(@law, nil)
         zero_loop()
+    @caps = source_bounds(context)
     proof = try_facts(facts, context)
     if proof != nil || longer.empty?()
       return proof
@@ -235,8 +236,6 @@
       @prover.auto_add_fact(group[2], @k.mp(@k.spec(@y, @k.spec(@x, th)), @k.assume(edge)))
     if !direct.empty?() && @rel.tag == :var && @start == nil && @hints.empty?()
       check_stride_loop(single, direct, context)
-    if @witness != nil && direct.any?(-> (g) tm_free_in?(@x, g[1]))
-      @caps = jump_bounds(context)
     # Keep each one-step consequence conditional on the exact edge
     # it was derived from. This also preserves guards and named hints.
     rules = []
@@ -530,7 +529,7 @@
 
   # Gather pointwise estimates without committing to a particular
   # ranking counter. A later transfer can use a different source.
-  -> jump_bounds(context)
+  -> source_bounds(context)
     bounds = {}
     nodes = [640]
     context.each -> (th)
@@ -844,8 +843,28 @@
           relevant.each -> (th)
             if leaf.size < 12
               @prover.auto_add_fact(leaf, th)
+    state_bounds
     @budget = 32
     search
+
+  # Specialize pointwise bounds at the source. They can justify a
+  # remaining-distance rank just like a guard on the transition itself.
+  -> state_bounds
+    if @caps.empty?() && @x.ty != TY_BOOL_SINGLETON
+      return
+    @single.each -> (p)
+      candidates = @caps[p.h] || []
+      if @x.ty == TY_BOOL_SINGLETON
+        th = rule("relation.bool_bound", [mk_lam(@x, p), @x])
+        if th != nil
+          candidates = candidates + [@d.beta_norm_thm(th)]
+      candidates.each -> (th)
+        t = th.concl
+        if tm_eq(t.a.b, p)
+          gap(p, t.b)
+          @leaves.each -> (facts)
+            if facts.size < 12
+              @prover.auto_add_fact(facts, th)
 
   -> extremum?(t)
     t.tag == :app && t.a.tag == :app && (is_const?(t.a.a, "max") || is_const?(t.a.a, "min"))
@@ -1635,7 +1654,7 @@
     if height < 0
       return
     points.each -> (point) point[1] -= low
-    report_mode_cycle(modes, points, [])
+    report_mode_cycle(modes.selector, points, [])
 
   # Number counters once for the whole graph, including those that
   # only occur on an alternative edge. Their zero defaults must also
@@ -1776,6 +1795,8 @@
     values = cycle_values(rows, vars.size)
     if values == nil
       return
+    if word.any?(-> (b) !@guards[b].empty?())
+      check_flag_cycle(word, vars, values)
     points = []
     word.each_with_index -> (b, i)
       point = {:counter => 0}
@@ -1788,6 +1809,28 @@
       "(" + vars.map(-> (v) point[v.vkey].to_s).join(", ") + ")"
     path.push(path[0])
     @prover.fail("auto failed\n  counterexample: cycle (" + labels.join(", ") + ") = " + path.join(" → "))
+
+  # A guard need not specify both endpoints. A flag on the successor
+  # and a flag on the next source constrain the same point, including
+  # the wraparound. Only try a default where neither imposes a value.
+  -> check_flag_cycle(word, vars, values)
+    key = nil
+    flags = Array.new(word.size)
+    word.each_with_index -> (b, i)
+      @guards[b].each -> (g)
+        if type_of(g[0]) != TY_BOOL_SINGLETON || !model_selector?(g[0]) || (key != nil && !tm_eq(g[0], key))
+          return
+        key = g[0]
+        pos = g[1] ? (i + 1) % word.size : i
+        if flags[pos] != nil && flags[pos] != g[2]
+          return
+        flags[pos] = g[2]
+    points = []
+    flags.each_with_index -> (flag, i)
+      point = [flag == nil ? 0 : flag]
+      vars.each_with_index -> (v, j) point.push(values[j * word.size + i])
+      points.push(point)
+    report_mode_cycle(key, points, vars)
 
   -> valid_cycle?(points)
     points.each_with_index -> (point, i)
@@ -1807,12 +1850,11 @@
       if vars.empty?()
         point.push(0)
       points.push(point)
-    report_mode_cycle(modes, points, vars)
+    report_mode_cycle(modes.selector, points, vars)
 
   # Both model searches must satisfy the original law, even when
   # some of its guards or comparisons did not enter the relaxation.
-  -> report_mode_cycle(modes, points, vars)
-    key = modes.selector
+  -> report_mode_cycle(key, points, vars)
     model = points.map -> (p)
       point = {key.a.vkey => p[0], :counter => vars.empty?() ? p[1] : 0}
       vars.each_with_index -> (v, j) point[v.vkey] = p[j + 1]
@@ -1925,14 +1967,114 @@
       proof = replay(bound, used, coeffs)
     proof == nil ? nil : @k.eq_mp(@k.sym(rewrite), proof)
 
+  # A complete table of modes is unnecessary when each step either
+  # starts inside a region or ends outside it. Use the actual premise
+  # on the former steps and prove the exclusion on every other step.
+  -> guard_exit(test, facts, guards)
+    atom = dest_unop_op(test, OP_NOT)
+    neg = @k.neg_tm(test)
+    guards.each -> (g)
+      t = g[3].concl
+      if atom != nil && tm_eq(t, atom)
+        return @k.not_intro(test, @k.not_elim(@k.assume(test), g[3]))
+      if tm_eq(t, neg)
+        return g[3]
+    if !cmp_rel?(test) || type_of(test.b) != TY_NAT_SINGLETON
+      return nil
+    prove_bound(neg, facts)
+
+  -> guarded_inputs(branches, test)
+    after = tm_subst(test, {@x.vkey => @y})
+    inside = Array.new(@leaves.size)
+    outside = Array.new(@leaves.size)
+    branches.each -> (b)
+      known = @leaves[b].find(-> (th) tm_eq(th.concl, test))
+      if known == nil
+        g = @guards[b].find(-> (item) tm_eq(item[3].concl, test))
+        if g != nil
+          known = g[3]
+      inside[b] = known
+      outside[b] = guard_exit(after, @leaves[b], @guards[b])
+      if known == nil && outside[b] == nil
+        return nil
+    if branches.all?(-> (b) outside[b] == nil)
+      return nil
+    # Counters used only outside this region need no conditional copy.
+    # A region with only exit steps can still spend its reserved unit.
+    counters = @single.select -> (p)
+      post = tm_subst(p, {@x.vkey => @y})
+      branches.any? -> (b)
+        inside[b] != nil && @leaves[b].any?(-> (th) tm_contains?(th.concl, p) || tm_contains?(th.concl, post))
+    if counters.empty?()
+      counters.push(mk_nat(0))
+    bounds = Array.new(@leaves.size)
+    branches.each -> (b)
+      bounds[b] = []
+      counters.each -> (p)
+        args = [test, after, p, tm_subst(p, {@x.vkey => @y})]
+        if inside[b] != nil
+          th = apply_step(rule("relation.guarded_change", args), inside[b])
+          if th == nil
+            return nil
+          bounds[b].push(th)
+        if outside[b] != nil
+          # On a definite exit we can spend the reserved unit even
+          # when the underlying counter increases without bound.
+          if inside[b] != nil
+            step = apply_step(rule("relation.guarded_leave", args), inside[b])
+          else
+            step = rule("relation.guarded_exit", args)
+          th = apply_step(step, outside[b])
+          if th == nil
+            return nil
+          bounds[b].push(th)
+    terms = counters.map(-> (p) conditional_term([test], [binary("+", p, mk_nat(1)), mk_nat(0)]))
+    [terms, bounds]
+
+  # Add conditional counters to the same affine program as ordinary
+  # ones. Replay uses the proved bounds, including the guard on each
+  # branch. Keep the original leaves intact for subsequent coordinates.
+  -> guarded_stage(branches, partial)
+    if branches.size < 2 || @single.empty?()
+      return nil
+    tried = []
+    combined = nil
+    count = 0
+    branches.each -> (b)
+      candidates = @leaves[b] + @guards[b].map(-> (g) g[3])
+      candidates.each -> (th)
+        t = th.concl
+        if tried.size >= 4
+          break
+        if !mode_counter?(t, @x, @y) || tried.any?(-> (old) tm_eq(old, t))
+          next
+        tried.push(t)
+        guarded = guarded_inputs(branches, t)
+        if guarded != nil
+          stage = affine_stage(branches, partial, nil, guarded)
+          if stage != nil
+            return stage
+          count += 1
+          if combined == nil
+            combined = guarded
+          else
+            combined[0] = combined[0] + guarded[0]
+            branches.each -> (i) combined[1][i] = combined[1][i] + guarded[1][i]
+    # A scalar witness may need several resources with independent
+    # guards. Try their union once under the same affine size limits.
+    if count > 1
+      return affine_stage(branches, partial, nil, combined)
+    nil
+
   # With variable transfers there need not be a constant bound on
   # any one counter's change. Solve for the measure and the branch
   # certificates together. For each branch, match coefficients in
   #   rank(x) - rank(y) - Σ multiplier[k] * fact[k] = drop.
   # An inequality needs a nonnegative multiplier. An equation gets
   # two columns whose difference can have either sign.
-  -> affine_stage(branches, partial, modes = nil)
-    n = modes == nil ? @single.size + @gaps.size : (modes.labels.size) * (1 + @single.size)
+  -> affine_stage(branches, partial, modes = nil, guarded = nil)
+    counters = guarded == nil ? @single : @single + guarded[0]
+    n = modes == nil ? counters.size + @gaps.size : (modes.labels.size) * (1 + @single.size)
     if n < 2
       return nil
     m = branches.size
@@ -1944,6 +2086,8 @@
       if modes != nil
         pair = modes.pairs[b]
         facts = facts.select(-> (th) th != pair[0][1] && th != pair[1][1])
+      elsif guarded != nil
+        facts = facts + guarded[1][b]
       facts = @prover.integer_strengthen(facts, ty_nat)
       facts = facts + @prover.nat_nonneg(facts)
       facts.each -> (th)
@@ -1952,7 +2096,7 @@
     if nv > 96
       return nil
     ctx = RingCtx.new("nat")
-    changes = modes == nil ? affine_changes(ctx) : nil
+    changes = modes == nil ? affine_changes(ctx, counters) : nil
     if modes == nil && changes == nil
       return nil
     rows = []
@@ -1989,6 +2133,7 @@
           rows.push(row)
       if rows.size > 64
         return nil
+    constraints = rows.size
     solution = solve_weights(n, drops, rows, partial)
     if solution == nil
       # For homogeneous updates and nonnegative lower bounds a
@@ -1998,11 +2143,33 @@
       if scalable && independent_atoms?(ctx)
         @retry_arithmetic = false
       return nil
-    replay_affine(branches, partial, inputs, solution, first, modes)
+    stage = replay_affine(branches, partial, inputs, solution, first, modes, counters)
+    if stage != nil || modes != nil || @gaps.empty?()
+      return stage
+    # A signed combination can decrease formally while already below
+    # zero on a strict branch. If replay failed with a gap, try once
+    # with all gap weights constrained to sum to zero. Reuse the same
+    # coefficient rows, omitting the drop rows added by solve_weights.
+    row = Array.new(nv, Q_ZERO)
+    used = false
+    j = counters.size
+    while j < n
+      row[j] = Q_ONE
+      if solution[0][j] != 0
+        used = true
+      j += 1
+    if !used
+      return nil
+    retry_rows = arr_sub(rows, 0, constraints)
+    retry_rows.push(row)
+    solution = solve_weights(n, drops, retry_rows, partial)
+    if solution == nil
+      return nil
+    replay_affine(branches, partial, inputs, solution, first, modes, counters)
 
-  -> affine_changes(ctx)
+  -> affine_changes(ctx, counters)
     changes = []
-    @single.each -> (term)
+    counters.each -> (term)
       after = tm_subst(term, {@x.vkey => @y})
       poly = difference(term, after, ctx)
       if poly == nil
@@ -2029,12 +2196,12 @@
           return false
     true
 
-  -> affine_terms(weights)
-    hi = weighted_term(weights)
+  -> affine_terms(weights, counters)
+    hi = weighted_term(weights, 0, counters)
     lo = nil
     j = 0
     while j < @gaps.size
-      w = weights[@single.size + j]
+      w = weights[counters.size + j]
       if w > 0
         hi = add_piece(hi, @gaps[j].a.b, w)
         lo = add_piece(lo, @gaps[j].b, w)
@@ -2044,11 +2211,11 @@
     term = lo == nil ? hi : binary("-", binary("+", hi, mk_nat(1)), lo)
     [term, hi, lo]
 
-  -> replay_affine(branches, partial, inputs, solution, first, modes)
+  -> replay_affine(branches, partial, inputs, solution, first, modes, counters)
     n = solution[0].size
     m = branches.size
     if modes == nil
-      terms = affine_terms(solution[0])
+      terms = affine_terms(solution[0], counters)
       if terms == nil
         return nil
       term = terms[0]
@@ -2133,12 +2300,14 @@
     piece = scale(counter, weight)
     term == nil ? piece : binary("+", term, piece)
 
-  -> weighted_term(weights, base = 0)
+  -> weighted_term(weights, base = 0, counters = nil)
+    if counters == nil
+      counters = @single
     term = nil
     i = 0
-    while i < @single.size
+    while i < counters.size
       if weights[base + i] > 0
-        term = add_piece(term, @single[i], weights[base + i])
+        term = add_piece(term, counters[i], weights[base + i])
       i += 1
     term
 
@@ -2892,11 +3061,13 @@
     if @law == nil || @length != nil || @locals != nil || (@x.ty.tag != :v && @x.ty != TY_NAT_SINGLETON) ||
         branches.any?(-> (b) !@guards[b].empty?())
       return
-    run = RankingRun.new(@x, @y, @law)
-    if @plain_updates
-      result = run.translations(@single, branches, @deltas)
-    else
-      result = run.affine(@leaves, branches)
+    # Complete translations can suggest repetitions even with guards.
+    # RankingRun rechecks the full law over each block before reporting.
+    result = nil
+    if @plain_updates || (@complete && @independent)
+      result = RankingRun.new(@x, @y, @law).translations(@single, branches, @deltas)
+    if result == nil && !@plain_updates
+      result = RankingRun.new(@x, @y, @law).affine(@leaves, branches)
     if result != nil
       @prover.fail("auto failed\n  counterexample: " + result)
 
@@ -2942,15 +3113,12 @@
       if stage == nil
         if @plain_updates && !@complete
           check_counter_cycle(branches)
-        if @plain_updates
-          check_run(branches)
-          return nil
-        if !@retry_arithmetic
-          return nil
-        stage = affine_stage(branches, partial)
+        if !@plain_updates && @retry_arithmetic
+          stage = affine_stage(branches, partial)
         if stage == nil
           check_run(branches)
-        if !@retry_arithmetic
+          stage = guarded_stage(branches, partial)
+        if stage == nil && (@plain_updates || !@retry_arithmetic)
           return nil
         if stage == nil
           stage = arithmetic_stage(branches, partial)

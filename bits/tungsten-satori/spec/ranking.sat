@@ -936,3 +936,72 @@ axiom pace : ∀ x y z, paced x y → paced y z → z < x
       (p y ≤ p x ∧ q y ≤ q x ∧ r y ≤ r x ∧ s y ≤ s x ∧ t y ≤ t x ∧ u y ≤ u x ∧
         v y ≤ v x ∧ w y < w x)) :
     ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
+-- Conditional ranks can forget a resource when a step lands outside
+-- its guard. A reset need not say whether the source is inside.
++ rank_guarded_jump (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → (p y + 1 = p x ∧ q y = q x + 1 ∧ p x ≤ 999998) ∨
+      (p y = p x + 1000000 ∧ q y + 999999 = q x)) :
+    relation.terminating R := by auto
++ rank_guarded_threshold (R : α → α → Prop) (p q : α → ℕ) (N : ℕ)
+    (step : ∀ x y, R x y → (N ≤ p y ∧ q y < q x) ∨
+      (p x < N ∧ p y < p x ∧ q y ≤ q x + 17)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_guarded_rate (R : α → α → Prop) (p q t : α → ℕ) (N : ℕ)
+    (step : ∀ x y, R x y → (p x ≤ N ∧ 0 < t x ∧ p y + t x ≤ p x ∧ q y ≤ q x + 23 * t x) ∨
+      (N < p y ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_guarded_pair (R : α → α → Prop) (p q : α → ℕ) (N : ℕ)
+    (step : ∀ x y, R x y → (p x ≤ N ∧ p y < p x) ∨ (N < p y ∧ q y < q x)) :
+    ∃ m : α → ℕ × ℕ, ∀ x y, R x y →
+      relation.lex relation.descending relation.descending (m x) (m y) := by auto
++ rank_guarded_flag (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → (P x ∧ p y < p x) ∨ (¬P y ∧ q y < q x)) :
+    relation.terminating R := by auto
++ rank_guarded_reverse (R : α → α → Prop) (P : α → Prop) (p q : α → ℕ) (a : α)
+    (step : ∀ x y, R x y → (P y ∧ q y < q x) ∨ (¬P x ∧ p y < p x)) :
+    ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ rank_guarded_sum (R : α → α → Prop) (P : α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → (P x ∧ p y < p x ∧ r y ≤ r x + 7 ∧ q y = q x + 5) ∨
+      (P x ∧ p y = p x ∧ r y < r x ∧ q y ≤ q x + 9) ∨
+      (¬P y ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_guarded_three (R : α → α → Prop) (P Q : α → Prop) (p q r : α → ℕ)
+    (step : ∀ x y, R x y → (P x ∧ p y < p x) ∨
+      (¬P y ∧ Q x ∧ q y < q x) ∨ (¬P y ∧ ¬Q y ∧ r y < r x)) :
+    relation.terminating R := by auto
++ rank_guarded_stride (R : α → α → Prop) (p q : α → ℕ) (N : ℕ)
+    (step : ∀ x y, relation.steps R 3 x y →
+      (p x < N ∧ p y < p x ∧ q y ≤ q x + 41) ∨ (N ≤ p y ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_guarded_leave (R : α → α → Prop) (P : α → Prop) (p : α → ℕ)
+    (step : ∀ x y, R x y → P x ∧ (p y < p x ∨ ¬P y)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_guarded_finish (R : α → α → Prop) (p r : α → ℕ) (N : ℕ)
+    (step : ∀ x y, R x y → r x < N ∧ (p y < p x ∨ N ≤ r y)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_guarded_both (R : α → α → Prop) (p q : α → ℕ) (P Q : α → Prop)
+    (step : ∀ x y, R x y → (P x ∧ p y < p x ∧ ¬Q y) ∨ (Q x ∧ q y < q x ∧ ¬P y)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_guarded_triple (R : α → α → Prop) (p q r : α → ℕ) (A B C : α → Prop)
+    (step : ∀ x y, R x y → (A x ∧ p y < p x ∧ ¬B y ∧ ¬C y) ∨
+      (B x ∧ q y < q x ∧ ¬A y ∧ ¬C y) ∨ (C x ∧ r y < r x ∧ ¬A y ∧ ¬B y)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
+-- Bounds on a state can be given independently of a step.
++ rank_bool_growth (R : Bool → Bool → Prop) (p : Bool → ℕ)
+    (step : ∀ x y, R x y → p y = p x + 1) : relation.terminating R := by auto
++ rank_bool_witness (R : Bool → Bool → Prop) (p : Bool → ℕ)
+    (step : ∀ x y, R x y → p x < p y) :
+    ∃ m : Bool → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_global_limit (R : α → α → Prop) (p : α → ℕ) (N : ℕ)
+    (limit : ∀ x, p x ≤ N) (step : ∀ x y, R x y → p x < p y) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ rank_global_room (R : α → α → Prop) (p q : α → ℕ)
+    (limits : ∀ x, 0 < q x ∧ p x < q x)
+    (step : ∀ x y, R x y → q y + p x < q x + p y) :
+    relation.terminating R := by auto
++ rank_global_exchange (R : α → α → Prop) (p q : α → ℕ) (N : ℕ)
+    (limit : ∀ x, p x ≤ N)
+    (step : ∀ x y, R x y → (p y = p x + 1 ∧ q y ≤ q x + 41) ∨ (p y = p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto

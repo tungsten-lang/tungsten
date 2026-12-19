@@ -644,6 +644,72 @@ def check_chain_loop(message, spec):
         raise SystemExit(f"invalid mode witness for {spec} in {message}")
 
 
+def threshold_cases():
+    # The first branch spends a units of p for b units of q. The
+    # second undoes k such steps. If k*a is in range, these k+1
+    # steps repeat exactly. Otherwise q + (b+1)*(p if inside else 0)
+    # drops strictly on both branches.
+    for (a, b), k, margin, strict, reverse in product(
+            ((1, 1), (2, 7), (13, 3)), (2, 17, 65537), (-1, 0, 1), (False, True), (False, True)):
+        jump = k * a
+        limit = jump + margin
+        guard = f"p x < {limit + 1}" if strict else f"p x ≤ {limit}"
+        spend = f"({guard} ∧ p y + {a} = p x ∧ q y = q x + {b})"
+        reset = f"(p y = p x + {jump} ∧ q y + {k * b} = q x)"
+        law = f"{reset} ∨ {spend}" if reverse else f"{spend} ∨ {reset}"
+        goal = "relation.terminating R" if reverse else "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"
+        yield f"(R : α → α → Prop) (p q : α → ℕ) (h : ∀ x y, R x y → {law}) : {goal}", jump > limit
+
+
+def guarded_resets():
+    # Each arm decreases its own counter and may reset the other.
+    # An infinite path must visit both arms infinitely often. Conversely,
+    # any closed walk using both can repeat by resetting each counter
+    # to the number of its upcoming steps on that walk.
+    guards = list(product((None, 0, 1), repeat=2))
+    edges = {g: [(u, v) for u, v in product((0, 1), repeat=2)
+                 if g[0] in (None, u) and g[1] in (None, v)] for g in guards}
+
+    def arm(guard, counter, numeric):
+        tests = []
+        for x, bit in zip("xy", guard):
+            if bit is not None:
+                if numeric:
+                    tests.append(f"r {x} < 7" if bit else f"7 ≤ r {x}")
+                else:
+                    tests.append(f"P {x}" if bit else f"¬P {x}")
+        tests.append(f"{counter} y < {counter} x")
+        return f"({' ∧ '.join(tests)})"
+
+    for numeric, a, b in product((False, True), guards, guards):
+        # With two vertices, reachability is identity plus the edges.
+        reach = {(0, 0), (1, 1)} | set(edges[a]) | set(edges[b])
+        mixed = any((v, s) in reach and (t, u) in reach for u, v in edges[a] for s, t in edges[b])
+        arg = "r : α → ℕ" if numeric else "P : α → Prop"
+        law = f"{arm(a, 'p', numeric)} ∨ {arm(b, 'q', numeric)}"
+        claim = (f"(R : α → α → Prop) (p q : α → ℕ) ({arg}) "
+                 f"(h : ∀ x y, R x y → {law}) : relation.terminating R")
+        flags = (edges[a], edges[b]) if "P " in law else None
+        yield claim, not mixed, flags
+
+
+def check_flag_cycle(message, edges):
+    match = re.fullmatch(r"\s*counterexample: cycle \(P, ([pq]), ([pq])\) = (.+)", message)
+    if not match or match[1] == match[2]:
+        raise SystemExit(f"missing flag or counter in {message}")
+    points = []
+    for point in match[3].split(" → "):
+        m = re.fullmatch(r"\((true|false), (\d+), (\d+)\)", point)
+        if not m:
+            raise SystemExit(f"invalid state in {message}")
+        points.append((int(m[1] == "true"), {match[1]: int(m[2]), match[2]: int(m[3])}))
+    if len(points) < 2 or points[0] != points[-1]:
+        raise SystemExit(f"unclosed walk in {message}")
+    for (u, old), (v, new) in zip(points, points[1:]):
+        if not any((u, v) in allowed and new[c] < old[c] for c, allowed in zip("pq", edges)):
+            raise SystemExit(f"invalid guarded transition in {message} for {edges}")
+
+
 def wide_cases():
     # One circuit transfers the value to the next counter. A negative
     # total decreases the sum. Otherwise the offsets admit a self-loop.
@@ -774,6 +840,12 @@ def main():
     examples.extend(nested_rankings())
     examples.extend(switching_pairs())
     examples.extend(wide_cases())
+    examples.extend(threshold_cases())
+    flag_cycles = {}
+    for claim, valid, flags in guarded_resets():
+        if not valid and flags is not None:
+            flag_cycles[len(examples)] = flags
+        examples.append((claim, valid))
     run_count = len(examples)
     zero_loops = set()
     for claim, valid in chain(path_rankings(), window_cases()):
@@ -820,7 +892,9 @@ def main():
         if valid:
             continue
         msg = messages.get(i, "")
-        if i < run_count:
+        if i in flag_cycles:
+            check_flag_cycle(msg, flag_cycles[i])
+        elif i < run_count:
             check_run(msg, claim)
         elif i in zero_loops and "self-loop with all counters constantly zero" not in msg:
             raise SystemExit(f"missing zero loop for row{i} {claim}")

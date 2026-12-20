@@ -7,8 +7,9 @@
 #    @__w_rt_bigint_cache is a zero-filled 128-byte thread-local block.
 #      +0:           optional pool pointer
 #      +8:           one-limb hot pointer, capacity implicit
-#      +16:          wide hot pointer | (capacity << 48)
+#      +16:          wide hot pointer
 #      +24:          count of spare one-limb blocks (u8)
+#      +28:          capacity of the wide hot pointer when present (u32)
 #      +32..+47:     normalized odd word and inverse for exact division
 #      +48..+63:     previous key and inverse for ARM64 exact division
 #      +64..+127:    eight spare one-limb pointers
@@ -129,13 +130,12 @@ fn __bi_release_cold(tls, b) (i64 i64) i64
 
 # One-word results and wider temporaries frequently alternate. Both
 # have a hot slot in the thread cache. A one-word hit needs no capacity check.
+# Keep the wide pointer independent of its capacity so the next allocation
+# can use the address without waiting for the capacity load at release.
+# Only the pointer marks occupancy. A take leaves the old capacity at +28.
 fn __bi_hot_slot(tls, cap) (i64 i64) i64
   Tungsten.alwaysinline!
   cap == 1 ? tls + 8 : tls + 16
-
-fn __bi_hot_value(b, cap) (i64 i64) i64
-  Tungsten.alwaysinline!
-  cap == 1 ? b : b | (cap << 48)
 
 fn w_rt_bigint_release(b) (i64) i64
   Tungsten.export!("w_rt_bigint_release")
@@ -148,13 +148,15 @@ fn w_rt_bigint_release(b) (i64) i64
   tls = __bi_tls_slot(0)
   slot = __bi_hot_slot(tls, cap)
   hw = raw_load_u64(slot, 0)
-  if (hw & 0x0000_FFFF_FFFF_FFFF) == b
+  if hw == b
     return 0
   if hw == 0
     # Unconditional release can also return an unfinished allocation.
     # Keep the hot slot live and unshared, just like release_if_live.
     raw_store_u16(b, 0, 1)
-    raw_store_u64(slot, 0, __bi_hot_value(b, cap))
+    if cap != 1
+      raw_store_u32(tls, 28, cap)
+    raw_store_u64(slot, 0, b)
     return 0
   __bi_release_cold(tls, b)
 
@@ -210,11 +212,10 @@ fn __bi_park_live(tls, b, cap) (i64 i64 i64) i64
 fn __bi_park_wide(tls, b, cap) (i64 i64 i64) i64
   Tungsten.alwaysinline!
   displaced = raw_load_u64(tls, 16)
-  raw_store_u64(tls, 16, b | (cap << 48))
-  if displaced != 0
-    prev = displaced & 0x0000_FFFF_FFFF_FFFF
-    if prev != b
-      __bi_release_cold(tls, prev)
+  raw_store_u64(tls, 16, b)
+  raw_store_u32(tls, 28, cap)
+  if displaced != 0 && displaced != b
+    __bi_release_cold(tls, displaced)
   0
 
 # The fast path already accepts compatible spare capacity. On a miss,
@@ -226,11 +227,10 @@ fn __bi_pool_take(tls, capacity) (i64 i64) i64
     return 0
   slot = __bi_hot_slot(tls, capacity)
   hw = raw_load_u64(slot, 0)
-  if hw != 0 && (capacity == 1 || __rt_lshr64(hw, 48) == capacity)
+  if hw != 0 && (capacity == 1 || raw_load_u32(tls, 28) == capacity)
     raw_store_u64(slot, 0, 0)
-    b = hw & 0x0000_FFFF_FFFF_FFFF
-    raw_store_u32(b, 4, 0)
-    return b
+    raw_store_u32(hw, 4, 0)
+    return hw
   if capacity == 1
     return __bi_take_spare_word(tls)
   pool = raw_load_u64(tls, 0)
@@ -301,10 +301,10 @@ fn __bi_alloc_hot_from_tls(tls, req) (i64 i64) i64
   Tungsten.alwaysinline!
   slot = __bi_hot_slot(tls, req)
   hw = raw_load_u64(slot, 0)
-  hc = __rt_lshr64(hw, 48)
-  if (req == 1 && hw != 0) || __rt_ult64(hc - req, req) != 0
-    raw_store_u64(slot, 0, 0)
-    return hw & 0x0000_FFFF_FFFF_FFFF
+  if hw != 0
+    if req == 1 || __rt_ult64(raw_load_u32(tls, 28) - req, req) != 0
+      raw_store_u64(slot, 0, 0)
+      return hw
   w_rt_bigint_alloc_raw(req)
 
 # Several one-word results can be live together. Once the hot slot
@@ -335,13 +335,11 @@ fn __bi_alloc_exact_from_tls(tls, exact_cap) (i64 i64) i64
       raw_store_u64(tls, 8, 0)
       return word
     return __bi_take_spare_word(tls)
-  # A matching capacity clears the entire tag, leaving the raw
-  # address ready to use. Never truncate an oversized capacity.
   if exact_cap > 1 && exact_cap <= 32768
-    addr = raw_load_u64(tls, 16) ^ (exact_cap << 48)
-    if __rt_lshr64(addr, 48) == 0
+    hw = raw_load_u64(tls, 16)
+    if raw_load_u32(tls, 28) == exact_cap && hw != 0
       raw_store_u64(tls, 16, 0)
-      return addr
+      return hw
   w_rt_bigint_alloc_raw(exact_cap)
 
 fn w_rt_bigint_alloc_raw_hot_sub1_exact_one() i64
@@ -464,7 +462,7 @@ fn w_rt_bigint_release_thread_tls() i64
   slot = __bi_tls_slot(0)
   hw = raw_load_u64(slot, 16)
   if hw != 0
-    raw_free(hw & 0x0000_FFFF_FFFF_FFFF)
+    raw_free(hw)
   word = raw_load_u64(slot, 8)
   if word != 0
     raw_free(word)

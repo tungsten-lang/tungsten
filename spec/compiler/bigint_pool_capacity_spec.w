@@ -81,6 +81,33 @@ fn check_alternating_reuse() i64
   ccall_nobox("w_rt_bigint_release_thread_tls")
   1
 
+# Taking a wide buffer leaves its capacity behind. A matching capacity
+# must never return a null pointer or hand out the same live buffer twice.
+fn check_live_wide_pair() i64
+  ccall_nobox("w_rt_bigint_release_thread_tls")
+  first = ccall_nobox("w_rt_bigint_alloc_raw", 8) ## i64
+  ccall_nobox("w_rt_bigint_release", first)
+  exact = ccall_nobox("w_rt_bigint_alloc_raw_hot_exact", 8) ## i64
+  if exact != first
+    return 0
+  raw_store_u64(exact, 16, 37)
+  other = ccall_nobox("w_rt_bigint_alloc_raw_hot_exact", 8) ## i64
+  if other == 0 || other == exact
+    return 0
+  ccall_nobox("w_rt_bigint_release_if_live", other)
+  # A request for five limbs accepts an eight-limb buffer.
+  hot = ccall_nobox("w_rt_bigint_alloc_raw_hot", 5) ## i64
+  if hot != other
+    return 0
+  third = ccall_nobox("w_rt_bigint_alloc_raw_hot", 5) ## i64
+  if third == 0 || third == exact || third == hot || raw_load_u64(exact, 16) != 37
+    return 0
+  ccall_nobox("w_rt_bigint_release", exact)
+  ccall_nobox("w_rt_bigint_release", hot)
+  ccall_nobox("w_rt_bigint_release", third)
+  ccall_nobox("w_rt_bigint_release_thread_tls")
+  1
+
 # A shared word stays live until the final release. Alternate general
 # and typed drops, then take both the hot slot and its displaced spare.
 fn check_word_pair() i64
@@ -206,6 +233,10 @@ if check_workspace_reuse() != 1
   << "FAIL BigInt workspace reuse"
   exit 1
 
+if check_live_wide_pair() != 1
+  << "FAIL BigInt wide capacity reuse"
+  exit 1
+
 if check_word_pair() != 1
   << "FAIL BigInt two live words"
   exit 1
@@ -226,7 +257,7 @@ if check_word_reuse() != 1
 if check_reuse(4096, 128) != 1 || check_reuse(96, 64) != 1 || check_reuse(128, 2) != 1
   << "FAIL BigInt allocation class reuse"
   exit 1
-# A capacity larger than the 16-bit tag must not alias a parked
+# An oversized capacity must not alias a parked
 # four-limb block even when its low 16 bits are identical.
 if check_reuse(4, 65540) != 1
   << "FAIL oversized BigInt exact capacity"

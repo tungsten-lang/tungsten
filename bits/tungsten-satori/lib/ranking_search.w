@@ -4,13 +4,13 @@
 -> ranking_goal?(t)
   if t.tag != :app
     return false
-  if is_const?(t.a, "relation.terminating")
+  if is_const?(t.a, "relation.terminating") || is_const?(t.a, "relation.finitely_branching")
     return true
   neg = t.a.op == OP_NOT
   ex = dest_unop_op(neg ? t.b : t, OP_EX)
   if ex == nil || ex.tag != :lam || !ex.ty.fun?()
     return false
-  if neg
+  if neg || binop_opcode(ex.b) == OP_AND
     return ex.ty.dom == TY_NAT_SINGLETON && binop_opcode(ex.b) == OP_AND
   (ex.ty.cod == TY_NAT_SINGLETON || ex.ty.cod.name == "prod") && dest_unop_op(ex.b, OP_ALL) != nil
 
@@ -44,7 +44,7 @@
   # Match only the standard infinite-path goal. The final theorem
   # application will also check the initial index and successor.
   -> path_relation(t)
-    body = t.b.b.b
+    body = t.b.b
     eq = body.a.b
     all = dest_unop_op(body.b, OP_ALL)
     if binop_opcode(eq) != OP_EQ || !tm_closed_bound?(eq.b) || all == nil || all.tag != :lam
@@ -81,10 +81,13 @@
     @length = nil
     @law = nil
     @choices = []
+    infinite = @witness != nil && binop_opcode(@witness.b) == OP_AND
+    if infinite
+      @witness = nil
     if @witness != nil
       ty = @witness.ty.dom
     else
-      @rel = @target.a.op == OP_NOT ? path_relation(@target) : @target.b
+      @rel = infinite ? path_relation(@target) : (@target.a.op == OP_NOT ? path_relation(@target.b) : @target.b)
       if @rel == nil || !type_of(@rel).fun?()
         return nil
       ty = type_of(@rel).dom
@@ -116,6 +119,14 @@
     facts.push(step)
     # A local transition law must apply to this same ordered pair.
     context = (goal.hyps.map -> (h) @k.assume(h[1])) + hints
+    if infinite
+      return infinite_path(context)
+    if is_const?(@target.a, "relation.finitely_branching")
+      return branching(@rel, context)
+    if @witness != nil && @orders == nil
+      proof = finite_rank(context)
+      if proof != nil && tm_eq(proof.concl, @target)
+        return proof
     # Try structural termination rules before splitting guards.
     if @witness == nil
       proof = structural_proof(goal, context, hints)
@@ -169,6 +180,159 @@
         return nil
     path_search(context, longer, nodes, facts)
 
+  # Prove finiteness of the possible destinations of a step. Every
+  # alternative needs a cover, but either conjunct can restrict y.
+  -> finite_destinations(t, fuel)
+    if fuel[0] <= 0
+      return nil
+    fuel[0] -= 1
+    op = binop_opcode(t)
+    if op == OP_AND || op == OP_OR
+      a = finite_destinations(t.a.b, fuel)
+      if op == OP_OR && a == nil
+        return nil
+      b = nil
+      if op == OP_OR || a == nil
+        b = finite_destinations(t.b, fuel)
+        if b == nil
+          return nil
+      args = [mk_lam(@y, t.a.b), mk_lam(@y, t.b)]
+      if op == OP_AND
+        if a != nil
+          return apply_step(rule("set.finite_and_left", args), a)
+        return apply_step(rule("set.finite_and_right", args), b)
+      return apply_step(apply_step(rule("set.finite_or", args), a), b)
+    if t.tag != :app || t.a.tag != :app
+      return nil
+    if op == OP_EQ && tm_eq(t.b, @y) && !tm_free_in?(@y, t.a.b)
+      return rule("set.finite_eq_rev", [t.a.b])
+    if !tm_eq(t.a.b, @y) || tm_free_in?(@y, t.b)
+      return nil
+    if op == OP_EQ
+      return rule("set.finite_eq", [t.b])
+    if is_const?(t.a.a, "mem")
+      return rule("set.finite_list", [t.b])
+    if (op == OP_LT || op == OP_LE) && @y.ty == TY_NAT_SINGLETON
+      return rule(op == OP_LT ? "set.finite_lt" : "set.finite_le", [t.b])
+    nil
+
+  # Match the cover to this relation, with the same ordered endpoints.
+  # In particular, finite predecessor lists give no successor bound.
+  -> branching(rel, context)
+    edge = mk_apps(rel, [@x, @y])
+    if rel.tag == :lam
+      finite = finite_destinations(@d.beta_norm_term(edge), [64])
+      if finite != nil
+        return apply_step(rule("relation.branching_intro", [rel]), @k.gen(@x, finite))
+    context.each -> (th)
+      t = th.concl
+      known = dest_unop(t, "relation.finitely_branching")
+      if known != nil && tm_eq(known, rel)
+        return th
+      q = dest_unop_op(t, OP_ALL)
+      if q == nil || q.tag != :lam || !ty_eq(q.ty, @x.ty)
+        next
+      pair = open_pair(t)
+      proof = nil
+      if pair == nil
+        if dest_unop_op(q.b, OP_EX) != nil
+          proof = apply_step(rule("relation.branching_lists", [rel]), th)
+        elsif dest_unop(q.b, "set.finite") != nil
+          proof = apply_step(rule("relation.branching_intro", [rel]), th)
+        else
+          mem = dest_binop(tm_instantiate(q.b, @x, 0), "mem")
+          if mem != nil && tm_eq(mem[0], @x) && !tm_free_in?(@x, mem[1])
+            proof = apply_step(rule("relation.branching_states", [rel, mem[1]]), th)
+      elsif dest_unop_op(pair, OP_ALL) != nil
+        proof = apply_step(rule("relation.branching_unique", [rel]), th)
+      elsif binop_opcode(pair) == OP_IMP && tm_eq(pair.a.b, edge)
+        finite = finite_destinations(pair.b, [64])
+        if finite != nil
+          mono = rule("set.finite_mono", [mk_app(rel, @x), mk_lam(@y, pair.b)])
+          fiber = apply_step(apply_step(mono, @k.spec(@x, th)), finite)
+          if fiber != nil
+            proof = apply_step(rule("relation.branching_intro", [rel]), @k.gen(@x, fiber))
+      if proof != nil
+        return proof
+    nil
+
+  # A root with a separate arm of each positive finite length gives a
+  # terminating relation with no natural rank. Interpret every free
+  # state map as the parent map, and every list map as singleton.
+  # The same interpretation must work on every edge of every arm.
+  -> arm_law?(t, fuel)
+    if fuel[0] <= 0
+      return false
+    fuel[0] -= 1
+    op = binop_opcode(t)
+    if op == OP_OR
+      return arm_law?(t.a.b, fuel) || arm_law?(t.b, fuel)
+    if op == OP_AND
+      return arm_law?(t.a.b, fuel) && arm_law?(t.b, fuel)
+    if t.tag != :app || t.a.tag != :app
+      return false
+    a = t.a.b
+    b = t.b
+    if op == OP_EQ && tm_eq(b, @x)
+      b = a
+      a = @x
+    if b.tag != :app || b.a.tag != :var
+      return false
+    if op == OP_EQ
+      return tm_eq(a, @x) && tm_eq(b.b, @y)
+    is_const?(t.a.a, "mem") && tm_eq(a, @y) && tm_eq(b.b, @y)
+
+  -> check_unbounded_arms(rel, context)
+    if rel.tag != :var || @x.ty.tag != :v || !@hints.empty?()
+      return
+    wf = context.find(-> (th) th.concl.tag == :app && is_const?(th.concl.a, "relation.terminating") && tm_eq(th.concl.b, rel))
+    if wf == nil
+      return
+    fuel = [128]
+    context.each -> (th)
+      if th == wf
+        next
+      p = open_pair(th.concl)
+      if p == nil || binop_opcode(p) != OP_IMP || !tm_eq(p.a.b, @edge) || !arm_law?(p.b, fuel)
+        return
+    @prover.fail("auto failed\n  no natural rank in this model: A → B(n,n), B(n,k+1) → B(n,k) for k < n, " +
+      "state maps = parent (parent of A = A), list maps = singleton")
+
+  # Once branching is finite, any termination proof is enough. Ask
+  # the ordinary termination engine once, without the scalar constraint.
+  -> finite_rank(context)
+    if @edge.tag != :app || @edge.a.tag != :app || !tm_eq(@edge.a.b, @x) || !tm_eq(@edge.b, @y)
+      return nil
+    rel = @edge.a.a
+    if tm_free_in?(@x, rel) || tm_free_in?(@y, rel)
+      return nil
+    finite = branching(rel, context)
+    if finite == nil
+      check_unbounded_arms(rel, context)
+      return nil
+    step = apply_step(rule("relation.rank_of_finitely_branching", [rel]), finite)
+    if step == nil
+      return nil
+    target = step.concl.a.b
+    wf = context.find(-> (th) tm_eq(th.concl, target))
+    if wf == nil
+      wf = RankingSearch.new(@prover).prove(@goal.with_concl(target), @hints)
+    wf == nil ? nil : apply_step(step, wf)
+
+  -> infinite_path(context)
+    finite = branching(@rel, context)
+    if finite == nil
+      return nil
+    ["relation.koenig", "relation.koenig_steps", "relation.koenig_of_long_paths"].each -> (name)
+      step = apply_step(rule(name, [@rel, @start]), finite)
+      if step != nil
+        paths = context.find(-> (th) tm_eq(th.concl, step.concl.a.b))
+        if paths != nil
+          proof = apply_step(step, paths)
+          if proof != nil && tm_eq(proof.concl, @target)
+            return proof
+    nil
+
   -> structural_proof(goal, context, hints)
     family = false
     single = false
@@ -199,6 +363,7 @@
     if single
       names.push("relation.terminating_of_guarded_phases")
     if target
+      names.push("relation.of_ranking")
       names.push("relation.terminating_of_factorization")
     rules = names.map(-> (name) @prover.auto_loaded_rule(name)).compact()
     head = @k.mk_const("relation.terminating", ty_fun(type_of(@rel), ty_bool))

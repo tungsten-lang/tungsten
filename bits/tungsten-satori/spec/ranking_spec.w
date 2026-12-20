@@ -88,10 +88,17 @@ arith = ["relation.terminates_of_rank", "relation.no_descent", "relation.descend
          "chain_witness", "chain_fork", "chain_state", "chain_peak", "chain_mode", "chain_two",
          "chain_impossible", "chain_all_false", "chain_reverse", "chain_lex", "chain_scoped",
          "chain_shifted", "chain_path_fork",
+         "set.finite_le", "set.finite_lt", "relation.path_prefix", "relation.stop_list",
+         "relation.bounded_of_finitely_branching", "relation.rank_of_finitely_branching",
+         "relation.koenig", "relation.koenig_steps", "relation.koenig_of_long_paths",
+         "branch_lex", "branch_unique", "branch_jump", "branch_universe",
+         "branch_given", "branch_pointwise", "branch_lists", "branch_limit",
+         "branch_combined", "branch_simulation", "branch_stream", "branch_stream_unique",
+         "branch_stream_steps", "branch_stream_long",
          "le_min_iff.nat", "max_le_iff.nat", "lt_min_iff.nat", "max_lt_iff.nat",
          "min_lt_iff.nat", "min_le_iff.nat", "lt_max_iff.nat", "le_max_iff.nat"]
 checked = {}
-["prelude/omega_bounds", "prelude/dependent_choice", "prelude/ranking", "spec/ranking"].each -> (source)
+["prelude/omega_bounds", "prelude/dependent_choice", "prelude/finite_set", "prelude/ranking", "spec/ranking"].each -> (source)
   proof_source_blocks(root + source + ".sat").each -> (block)
     line = block[1][0]
     if !line.starts_with?("+ ") && !line.starts_with?("@\[")
@@ -149,6 +156,12 @@ bad.each -> (cmd)
   if individual.include?(cmd.name)
     if !msg.include?("counterexample: cycle") || msg.include?(", counters)")
       raise "missing individual counter values in " + cmd.name
+  if cmd.name.starts_with?("branch_")
+    arms = ["branch_only_wf", "branch_predecessors", "branch_arm_reverse"].include?(cmd.name)
+    if msg.include?("counterexample:") || msg.include?("no natural rank") != arms
+      raise "incorrect branching diagnostic in " + cmd.name
+    if arms && !msg.include?("A → B(n,n), B(n,k+1) → B(n,k)")
+      raise "missing disjoint finite paths in " + cmd.name
   if cmd.name == "rank_modes_scalar" && msg.include?("counterexample:")
     raise "an unbounded handoff does not give a repeatable cycle"
   if unknown.include?(cmd.name) && msg.include?("counterexample: cycle")
@@ -204,6 +217,6 @@ bad.each -> (cmd)
       raise "missing unbounded finite paths for " + cmd.name
   if ["bound_extra", "bound_jump_extra", "bound_scoped"].include?(cmd.name) && msg.include?("no natural rank")
     raise "ignored a premise in " + cmd.name
-if controls.size != 153
+if controls.size != 168
   raise "missing negative controls for ranking functions"
 << "Dependent choice, infinite paths and ranking functions passed"

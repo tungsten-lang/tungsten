@@ -1,0 +1,90 @@
+-- A finite cover is enough. It can repeat elements and include
+-- candidates that fail the predicate.
+import set
+import nat
+
+-> set.finite (P : set α) : Prop := ∃ xs : list α, ∀ y, P y → y ∈ xs
+
++ set.finite_mono (P Q : set α) (h : ∀ y, P y → Q y) (finite : set.finite Q) : set.finite P
+  unfold set.finite at finite
+  obtain ⟨xs, cover⟩ := finite
+  unfold set.finite
+  exact ⟨xs, fun y hy => cover y (h y hy)⟩
+
++ set.finite_list (xs : list α) : set.finite (fun y => y ∈ xs)
+  unfold set.finite
+  exact ⟨xs, fun y h => h⟩
+
++ set.finite_eq (a : α) : set.finite (fun y => y = a)
+  unfold set.finite
+  use [a]
+  intro y eq
+  have h : y = a ∨ y ∈ ([] : list α) := by left; exact eq
+  exact h
+
++ set.finite_eq_rev (a : α) : set.finite (fun y => a = y)
+  exact set.finite_mono (fun y => a = y) (fun y => y = a) (fun y e => e.symm) (set.finite_eq a)
+
++ set.finite_unique (P : set α) (unique : ∀ y z, P y → P z → y = z) : set.finite P
+  by_cases some : ∃ y, P y
+  · obtain ⟨a, ha⟩ := some
+    exact set.finite_mono P (fun y => y = a) (fun y h => unique y a h ha) (set.finite_eq a)
+  · unfold set.finite
+    use ([] : list α)
+    intro y h
+    exact False.elim (some ⟨y, h⟩)
+
++ set.finite_and_left (P Q : set α) (h : set.finite P) : set.finite (fun y => P y ∧ Q y)
+  exact set.finite_mono (fun y => P y ∧ Q y) P (fun y pair => pair.1) h
+
++ set.finite_and_right (P Q : set α) (h : set.finite Q) : set.finite (fun y => P y ∧ Q y)
+  exact set.finite_mono (fun y => P y ∧ Q y) Q (fun y pair => pair.2) h
+
++ set.finite_or (P Q : set α) (hp : set.finite P) (hq : set.finite Q) :
+    set.finite (fun y => P y ∨ Q y)
+  unfold set.finite at hp hq
+  obtain ⟨xs, left⟩ := hp
+  obtain ⟨ys, right⟩ := hq
+  have both : ∀ as : list α, ∃ zs : list α, ∀ y, y ∈ as ∨ y ∈ ys → y ∈ zs
+    intro as
+    induction as with a rest ih
+    · use ys
+      intro y h
+      obtain bad | mem := h
+      · have no : False := bad
+        exact False.elim no
+      · exact mem
+    · obtain ⟨zs, cover⟩ := ih
+      use a :: zs
+      intro y h
+      have mem : y = a ∨ y ∈ zs
+        obtain first | second := h
+        · have split : y = a ∨ y ∈ rest := first
+          obtain e | tail := split
+          · left; exact e
+          · right; exact cover y (by left; exact tail)
+        · right; exact cover y (by right; exact second)
+      exact mem
+  obtain ⟨zs, cover⟩ := both xs
+  unfold set.finite
+  use zs
+  intro y h
+  apply cover y
+  obtain a | b := h
+  · left; exact left y a
+  · right; exact right y b
+
++ set.finite_le (n : ℕ) : set.finite (fun y => y ≤ n)
+  induction n with n ih
+  · apply set.finite_mono (fun y => y ≤ 0) (fun y => y = 0)
+    · intro y le; omega
+    · exact set.finite_eq 0
+  · rw [succ_eq_add_one.nat]
+    apply set.finite_mono (fun y => y ≤ n + 1) (fun y => y ≤ n ∨ y = n + 1)
+    · intro y le; omega
+    · exact set.finite_or (fun y => y ≤ n) (fun y => y = n + 1) ih (set.finite_eq (n + 1))
+
++ set.finite_lt (n : ℕ) : set.finite (fun y => y < n)
+  apply set.finite_mono (fun y => y < n) (fun y => y ≤ n)
+  · intro y lt; omega
+  · exact set.finite_le n

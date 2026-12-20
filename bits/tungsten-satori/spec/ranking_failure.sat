@@ -602,3 +602,45 @@ import ranking
     (budget : ∀ x, k x ≤ p x) (extra : ∀ x, p x < l x)
     (down : ∀ x y, relation.steps R (f (k x) (l x)) x y → p y < p x) :
     ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
++ branch_not_terminating (R : α → α → Prop) (f : α → α)
+    (cover : ∀ x y, R x y → y = f x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ branch_only_wf (R : α → α → Prop) (wf : relation.terminating R) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ branch_wrong_rel (R S : α → α → Prop)
+    (wf : relation.terminating R) (fin : relation.finitely_branching S) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ branch_predecessors (R : α → α → Prop) (f : α → α)
+    (wf : relation.terminating R) (cover : ∀ x y, R x y → x = f y) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ branch_partial (R : α → α → Prop) (f : α → α) (P : α → Prop)
+    (wf : relation.terminating R) (cover : ∀ x y, R x y → y = f x ∨ P x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ branch_self (R : α → α → Prop) (out : α → list α)
+    (cover : ∀ x y, R x y → y ∈ out y) : relation.finitely_branching R := by auto
++ branch_lower (R : ℕ → ℕ → Prop) (u : ℕ → ℕ)
+    (cover : ∀ x y, R x y → u x ≤ y) : relation.finitely_branching R := by auto
++ branch_infinite (R : α → α → Prop) (a : α) (paths : ∀ n, relation.has_path R n a) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ branch_wrong_start (R : α → α → Prop) (a b : α) (fin : relation.finitely_branching R)
+    (paths : ∀ n, relation.has_path R n b) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ branch_wrong_steps (R S : α → α → Prop) (a : α) (fin : relation.finitely_branching R)
+    (paths : ∀ n, relation.has_path S n a) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ branch_short (R : α → α → Prop) (a : α) (fin : relation.finitely_branching R)
+    (paths : ∀ n, ∃ m, m ≤ n ∧ relation.has_path R m a) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ branch_wrong_path (R : α → α → Prop) (a : α) (fin : relation.finitely_branching R)
+    (paths : ∀ n, relation.has_path R n a) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f (n + 1)) (f n) := by auto
++ branch_arm_reverse (R : α → α → Prop) (f : α → α) (own : α → list α)
+    (wf : relation.terminating R) (cover : ∀ x y, R x y → f y = x ∧ y ∈ own y) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ branch_arm_extra (R : α → α → Prop) (f : α → α) (P : α → Prop)
+    (wf : relation.terminating R) (cover : ∀ x y, R x y → x = f y) (extra : ∀ x, P (f x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ branch_arm_concrete (R : ℕ → ℕ → Prop) (f : ℕ → ℕ)
+    (wf : relation.terminating R) (cover : ∀ x y, R x y → x = f y) :
+    ∃ m : ℕ → ℕ, ∀ x y, R x y → m y < m x := by auto

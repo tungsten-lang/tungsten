@@ -224,3 +224,114 @@
     steps = blocks.map(-> (block) block[0].to_s + " × " + vector(block[1]))
     "repeat " + vector(@vars.map(-> (v) v.name)) + " from " + vector(start) +
       " by " + steps.join(" then ") + ", net " + vector(growth)
+
+  # One state A has edges to every B(n), and B(n+1) steps to B(n).
+  # Every path ends, yet a natural rank at A would have to exceed
+  # every n. Try a small family of interpretations of the free counters.
+  # The two masks in each term select counters at the two endpoints.
+  -> height_counter(t)
+    if t.tag != :app || t.a.tag != :var || type_of(t) != TY_NAT_SINGLETON ||
+        (!tm_eq(t.b, @x) && !tm_eq(t.b, @y))
+      return nil
+    i = variable(t.a)
+    if i >= 6
+      return nil
+    tm_eq(t.b, @x) ? [1 << i, 0, 0] : [0, 1 << i, 0]
+
+  # Interpret every free numerical function as max (or max + 1
+  # for jumps). Accept only flat applications to state counters.
+  -> height_term(t, bump)
+    atom = height_counter(t)
+    if atom != nil
+      return atom
+    if t.tag != :app || type_of(t) != TY_NAT_SINGLETON
+      return nil
+    left = 0
+    right = 0
+    while t.tag == :app
+      arg = height_counter(t.b)
+      if arg == nil
+        return nil
+      left = left | arg[0]
+      right = right | arg[1]
+      t = t.a
+    t.tag == :var ? [left, right, bump] : nil
+
+  -> height_law(t, bump)
+    op = binop_opcode(t)
+    if op == OP_AND || op == OP_OR
+      a = height_law(t.a.b, bump)
+      b = height_law(t.b, bump)
+    elsif op == OP_LE || op == OP_LT || op == OP_EQ
+      a = height_term(t.a.b, bump)
+      b = height_term(t.b, bump)
+    else
+      return nil
+    a == nil || b == nil ? nil : [op, a, b]
+
+  -> height_value(term, src, x, dst, y)
+    a = (term[0] & src) == 0 ? 0 : x
+    b = (term[1] & dst) == 0 ? 0 : y
+    (a > b ? a : b) + term[2]
+
+  -> height_holds?(test, src, x, dst, y)
+    op = test[0]
+    if op == OP_AND
+      return height_holds?(test[1], src, x, dst, y) && height_holds?(test[2], src, x, dst, y)
+    if op == OP_OR
+      return height_holds?(test[1], src, x, dst, y) || height_holds?(test[2], src, x, dst, y)
+    a = height_value(test[1], src, x, dst, y)
+    b = height_value(test[2], src, x, dst, y)
+    op == OP_EQ ? a == b : (op == OP_LT ? a < b : a <= b)
+
+  -> height_model?(law, start, levels, stride, pointwise)
+    if stride != nil
+      # At B(n) the requested length is n+1, longer than any path.
+      # From A every positive length can end at any B(n).
+      if (stride[0] & levels) == 0 || !height_holds?(pointwise, start, 1, 0, 0)
+        return false
+    # All values lie in {0, 1, 2, n, n+1, n+2}. Their order is fixed
+    # from n = 3 onwards, so these cases exhaust the natural numbers.
+    n = 0
+    while n <= 3
+      if !height_holds?(law, start, 1, levels, n)
+        return false
+      if stride == nil
+        if !height_holds?(law, levels, n + 1, levels, n)
+          return false
+      elsif !height_holds?(pointwise, levels, n, 0, 0)
+        return false
+      n += 1
+    true
+
+  -> unbounded_paths(stride = nil, pointwise = nil)
+    if @x.ty.tag != :v
+      return nil
+    bump = stride == nil ? 0 : 1
+    if stride != nil
+      stride = height_term(stride, bump)
+      if stride == nil || stride[1] != 0 || stride[2] != 1
+        return nil
+      pointwise = height_law(pointwise, bump)
+      if pointwise == nil
+        return nil
+    law = height_law(@law, bump)
+    if law == nil
+      return nil
+    stop = 1 << @vars.size
+    start = 1
+    while start < stop
+      levels = 1
+      while levels < stop
+        if height_model?(law, start, levels, stride, pointwise)
+          a = []
+          b = []
+          @vars.each_with_index -> (v, i)
+            a.push((start & (1 << i)) == 0 ? "0" : "1")
+            b.push((levels & (1 << i)) == 0 ? "0" : "n")
+          return "A → B(n), B(n+1) → B(n) for all n, " + vector(@vars.map(-> (v) v.name)) +
+            " at A = " + vector(a) + ", at B(n) = " + vector(b) +
+            ", numerical functions = " + (bump == 0 ? "max" : "max + 1")
+        levels += 1
+      start = start << 1
+    nil

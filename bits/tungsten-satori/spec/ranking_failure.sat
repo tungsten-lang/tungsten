@@ -565,3 +565,40 @@ import ranking
 + reset_stationary (R : α → α → Prop) (p q : α → ℕ) (N : ℕ)
     (step : ∀ x y, R x y → (p y < p x ∧ q y ≤ N) ∨ (p y ≤ p x ∧ q y ≤ q x)) :
     ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
++ bound_free (R : α → α → Prop) (p q r s : α → ℕ) (f : ℕ → ℕ → ℕ)
+    (step : ∀ x y, R x y →
+      (p y < p x ∧ q y ≤ f (r y) (s y) ∧ r y ≤ p y) ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_wrong_way (R : α → α → Prop) (p q r s : α → ℕ) (f : ℕ → ℕ → ℕ)
+    (step : ∀ x y, R x y →
+      (p y < p x ∧ q y ≤ f (r y) (s y) ∧ r y ≤ p y ∧ p x ≤ s y) ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_circular (R : α → α → Prop) (p q r s : α → ℕ) (f : ℕ → ℕ → ℕ)
+    (step : ∀ x y, R x y →
+      (p y < p x ∧ q y ≤ f (r y) (s y) ∧ r y ≤ s y ∧ s y ≤ r y) ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_scoped (R : α → α → Prop) (p q : α → ℕ) (f : ℕ → ℕ → ℕ)
+    (step : ∀ x y, R x y →
+      (p y < p x ∧ (∃ u v : ℕ, q y ≤ f u v ∧ u ≤ p x)) ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_jump_missing (R : α → α → Prop) (p k l : α → ℕ) (f : ℕ → ℕ → ℕ)
+    (budget : ∀ x, k x ≤ p x)
+    (down : ∀ x y, relation.steps R (f (k x) (l x)) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_jump_circular (R : α → α → Prop) (p k l : α → ℕ) (f g : ℕ → ℕ)
+    (budget : ∀ x, k x ≤ f (l x) ∧ l x ≤ g (k x))
+    (down : ∀ x y, relation.steps R (k x) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_leak (R : α → α → Prop) (p q r s : α → ℕ) (f : ℕ → ℕ → ℕ)
+    (down : ∀ x y, R x y → (p y < p x ∧ q y ≤ f (r y) (s y) ∧ r y ≤ p x) ∨
+      (p y < p x ∧ q y ≤ f (r y) (s y) ∧ s y ≤ p x) ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_extra (R : α → α → Prop) (p q : α → ℕ)
+    (extra : ∀ x, p x < q x)
+    (down : ∀ x y, R x y → p y < p x ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_jump_extra (R : α → α → Prop) (p k l : α → ℕ) (f : ℕ → ℕ → ℕ)
+    (budget : ∀ x, k x ≤ p x) (extra : ∀ x, p x < l x)
+    (down : ∀ x y, relation.steps R (f (k x) (l x)) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto

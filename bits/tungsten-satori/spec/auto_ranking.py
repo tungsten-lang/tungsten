@@ -713,7 +713,80 @@ def reset_dependencies():
             arms.append(f"({' ∧ '.join(tests)})")
         yield (f"(R : α → α → Prop) (p q r s : α → ℕ) (f : ℕ → ℕ) "
                f"(step : ∀ x y, R x y → {' ∨ '.join(arms)}) : "
-               "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"), len(bounded) == 4
+               "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"), len(bounded) == 4, (edges, "tuple")
+
+
+def joint_bounds():
+    # For each of three intermediate counters, choose a bound with two
+    # inputs. Mark a nonempty set that includes r or s and gives every
+    # marked counter a marked input. Such a set can carry an arbitrary N
+    # at p=0 (set the other counters to zero, take f=max). Conversely
+    # any cycle reachable from r or s gives such a mark, so if no mark
+    # works, induction from p bounds both arguments for every f.
+    def choices(c):
+        a, b = (v for v in "rst" if v != c)
+        return ("pp", "p" + a, "p" + b, a + b, c + "p")
+
+    marks = [set(bits) for bits in ("r", "s", "rs", "rt", "st", "rst")]
+    for args in product(*(choices(c) for c in "rst")):
+        edges = dict(zip("rst", args))
+        valid = not any(all(mark.intersection(edges[c]) for c in mark) for mark in marks)
+
+        def estimates(state):
+            return " ∧ ".join(f"{c} {state} ≤ f ({a} {state}) ({b} {state})"
+                              for c, (a, b) in edges.items())
+
+        goal = "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"
+        yield (f"(R : α → α → Prop) (p q r s t : α → ℕ) (f : ℕ → ℕ → ℕ) "
+               f"(step : ∀ x y, R x y → (p y < p x ∧ q y ≤ f (r y) (s y) ∧ {estimates('y')}) ∨ "
+               f"(p y ≤ p x ∧ q y < q x)) : {goal}"), valid, (edges, "reset")
+        # For jumps take f=max+1. From p=1 with all other counters zero,
+        # jump one edge to any length-N chain at p=0. Marked counters
+        # set to N make every subsequent jump longer than the chain.
+        yield (f"(R : α → α → Prop) (p r s t : α → ℕ) (f : ℕ → ℕ → ℕ) "
+               f"(budget : ∀ x, {estimates('x')}) "
+               f"(step : ∀ x y, relation.steps R (f (r x) (s x)) x y → p y < p x) : {goal}"), valid, (edges, "jump")
+
+
+def irrelevant_bounds():
+    # The useful bound can follow more hypotheses than the search
+    # allows intermediate terms. Its position must not affect success.
+    for n, reverse in product((12, 24), (False, True)):
+        extra = [f"a{i}" for i in range(n)]
+        bounds = [f"{c} x ≤ N" for c in extra + ["r"]]
+        if reverse:
+            bounds.reverse()
+        yield (f"(R : α → α → Prop) (p q r {' '.join(extra)} : α → ℕ) (f : ℕ → ℕ) (N : ℕ) "
+               f"(bounds : ∀ x, {' ∧ '.join(bounds)}) "
+               "(step : ∀ x y, R x y → (p y < p x ∧ q y ≤ f (r y)) ∨ (p y ≤ p x ∧ q y < q x)) : "
+               "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"), True
+
+
+def check_height(message, spec):
+    edges, kind = spec
+    match = re.fullmatch(
+        r"\s*no natural rank in this model: A → B\(n\), B\(n\+1\) → B\(n\) for all n, "
+        r"\(([^)]+)\) at A = \(([^)]+)\), at B\(n\) = \(([^)]+)\), numerical functions = (.+)", message)
+    if not match:
+        raise SystemExit(f"missing finite path model for {spec}: {message}")
+    names, start, levels = [part.split(", ") for part in match.groups()[:3]]
+    expected = set(edges) | ({"p"} if kind == "jump" else {"p", "q"})
+    if set(names) != expected or len(names) != len(expected) or len(levels) != len(names):
+        raise SystemExit(f"bad counters in {message}")
+    if start != ["1" if c == "p" else "0" for c in names] or not set(levels) <= {"0", "n"}:
+        raise SystemExit(f"bad initial state in {message}")
+    marked = {c for c, value in zip(names, levels) if value == "n"}
+    # At A the outer counter drops. At B(n) every counter equal to n
+    # must have a supporting input equal to n on the first arm. For an
+    # ordered tuple, the first marked counter pays for B(n+1) → B(n).
+    if "p" in marked or not marked or match[4] != ("max + 1" if kind == "jump" else "max"):
+        raise SystemExit(f"bad level in {message}")
+    if kind == "reset":
+        edges = dict(edges, q="rs")
+    if any(not marked.intersection(deps) for c, deps in edges.items() if c in marked):
+        raise SystemExit(f"unjustified bound for {edges} in {message}")
+    if (kind == "jump" and not marked.intersection("rs")) or (kind == "reset" and "q" not in marked):
+        raise SystemExit(f"insufficient jump or reset in {message}")
 
 
 def guarded_resets():
@@ -927,10 +1000,11 @@ def main():
         if not valid:
             stride_loops[len(examples)] = spec
         examples.append((claim, valid))
-    unbounded = set()
-    for claim, valid in reset_dependencies():
+    examples.extend(irrelevant_bounds())
+    unbounded = {}
+    for claim, valid, spec in chain(reset_dependencies(), joint_bounds()):
         if not valid:
-            unbounded.add(len(examples))
+            unbounded[len(examples)] = spec
         examples.append((claim, valid))
     source = "import ranking\n" + "".join(f"+ row{i} {claim} := by auto\n"
                                          for i, (claim, _) in enumerate(examples))
@@ -952,8 +1026,8 @@ def main():
         if valid:
             continue
         msg = messages.get(i, "")
-        if i in unbounded and "counterexample:" in msg:
-            raise SystemExit(f"unbounded path lengths do not imply an infinite run for row{i}")
+        if i in unbounded:
+            check_height(msg, unbounded[i])
         if i in flag_cycles:
             check_flag_cycle(msg, flag_cycles[i])
         elif i < run_count:
@@ -974,7 +1048,7 @@ def main():
     print(f"{len(chain_loops)} loops with local witnesses verified")
     print(f"{len(expected_cycles) + len(active_cycles)} reported mode cycles verified")
     print(f"{len(proofs)} rankings proved, {len(rejected) - len(unbounded)} repeatable transitions rejected, "
-          f"{len(unbounded)} unbounded resets rejected")
+          f"{len(unbounded)} unbounded resets or jumps rejected")
 
 
 if __name__ == "__main__":

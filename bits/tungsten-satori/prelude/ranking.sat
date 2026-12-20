@@ -427,6 +427,12 @@ import omega_bounds
       omega
   exact le_trans.nat _ _ _ own (relation.prefix_mono f m n h)
 
+-- Carry a bound through an arbitrary function. The input can occur
+-- several times in the expression and f need not be monotone.
++ relation.bound_via (f : ℕ → ℕ) (a b n : ℕ) (cap : a ≤ f b) (inside : b ≤ n) :
+    a ≤ relation.prefix_sum f n
+  exact le_trans.nat _ _ _ cap (relation.le_prefix f b n inside)
+
 -- A drop of the outer counter pays for arbitrarily many new units
 -- of the inner one, provided the reset has a bound at this height.
 -> relation.reset_rank (f : ℕ → ℕ) : ℕ → ℕ → ℕ

@@ -762,6 +762,22 @@ def irrelevant_bounds():
                "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"), True
 
 
+def branch_covers():
+    # Test a root with arbitrarily long disjoint finite arms. Each child
+    # has a unique parent and belongs to its own singleton list. Use
+    # parent for every state map and singleton for every list map. If this
+    # model satisfies the law it terminates but admits no natural rank.
+    # Otherwise each disjunctive branch restricts y to a finite set.
+    atoms = [("y ∈ out x", False), ("y = f x", False), ("g x = y", False),
+             ("x = parent y", True), ("y ∈ own y", True)]
+    for (a, i), (b, j), (c, k) in product(atoms, repeat=3):
+        for law, escapes in [(f"{a} ∧ ({b} ∨ {c})", i and (j or k)),
+                             (f"{a} ∨ ({b} ∧ {c})", i or (j and k))]:
+            yield (f"(R : α → α → Prop) (out own : α → list α) (f g parent : α → α) "
+                   f"(wf : relation.terminating R) (h : ∀ x y, R x y → {law}) : "
+                   "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"), not escapes
+
+
 def check_height(message, spec):
     edges, kind = spec
     match = re.fullmatch(
@@ -1001,6 +1017,11 @@ def main():
             stride_loops[len(examples)] = spec
         examples.append((claim, valid))
     examples.extend(irrelevant_bounds())
+    uncovered = set()
+    for claim, valid in branch_covers():
+        if not valid:
+            uncovered.add(len(examples))
+        examples.append((claim, valid))
     unbounded = {}
     for claim, valid, spec in chain(reset_dependencies(), joint_bounds()):
         if not valid:
@@ -1026,6 +1047,11 @@ def main():
         if valid:
             continue
         msg = messages.get(i, "")
+        if i in uncovered:
+            model = ("no natural rank in this model: A → B(n,n), B(n,k+1) → B(n,k) for k < n, "
+                     "state maps = parent (parent of A = A), list maps = singleton")
+            if msg.strip() != model:
+                raise SystemExit(f"missing finite arms for row{i} {claim}: {msg}")
         if i in unbounded:
             check_height(msg, unbounded[i])
         if i in flag_cycles:
@@ -1047,7 +1073,9 @@ def main():
     print(f"{len(stride_loops)} common self-loops verified across strides")
     print(f"{len(chain_loops)} loops with local witnesses verified")
     print(f"{len(expected_cycles) + len(active_cycles)} reported mode cycles verified")
-    print(f"{len(proofs)} rankings proved, {len(rejected) - len(unbounded)} repeatable transitions rejected, "
+    print(f"{len(uncovered)} unbounded families of finite paths verified")
+    repeatable = len(rejected) - len(unbounded) - len(uncovered)
+    print(f"{len(proofs)} rankings proved, {repeatable} repeatable transitions rejected, "
           f"{len(unbounded)} unbounded resets or jumps rejected")
 
 

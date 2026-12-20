@@ -2,6 +2,7 @@
 -- relations admit strictly decreasing ranking functions.
 import dependent_choice
 import omega_bounds
+import finite_set
 
 -- A point with the flag set can step to any ordinary point. An
 -- ordinary point can only follow R and can never return to the top.
@@ -520,11 +521,118 @@ import omega_bounds
   intro i hi
   exact relation.le_prefix f i b hi
 
--- Reserve n more edges after taking a jump of length k x. The
--- starting length N is uniform over all states with p x ≤ b.
 -> relation.has_path (R : α → α → Prop) (n : ℕ) (x : α) : Prop :=
   ∃ y, relation.steps R n x y
 
+-- Each state only needs a finite cover of its own successors.
+-- Extra entries and repetitions do not affect the bound.
+-> relation.finitely_branching (R : α → α → Prop) : Prop :=
+  ∀ x, set.finite (R x)
+
++ relation.branching_intro (R : α → α → Prop) (h : ∀ x, set.finite (R x)) :
+    relation.finitely_branching R := h
+
++ relation.branching_lists (R : α → α → Prop)
+    (cover : ∀ x, ∃ xs : list α, ∀ y, R x y → y ∈ xs) : relation.finitely_branching R := cover
+
++ relation.branching_unique (R : α → α → Prop) (det : ∀ x y z, R x y → R x z → y = z) :
+    relation.finitely_branching R
+  unfold relation.finitely_branching
+  intro x
+  exact set.finite_unique (R x) (det x)
+
++ relation.branching_states (R : α → α → Prop) (states : list α) (all : ∀ y, y ∈ states) :
+    relation.finitely_branching R
+  apply relation.branching_lists R
+  intro x
+  exact ⟨states, fun y _ => all y⟩
+
++ relation.path_prefix (R : α → α → Prop) (x : α) (m n : ℕ)
+    (le : m ≤ n) (path : relation.has_path R n x) : relation.has_path R m x
+  unfold relation.has_path at path
+  obtain ⟨z, edges⟩ := path
+  have split : n = m + (n - m) := by omega
+  rw [split, relation.steps_add] at edges
+  obtain ⟨y, first, rest⟩ := edges
+  unfold relation.has_path
+  exact ⟨y, first⟩
+
++ relation.stop_list (R : α → α → Prop) (x : α)
+    (stop : ∀ y, R x y → ∃ n, ¬relation.has_path R n y) (xs : list α) :
+    ∃ n, ∀ y ∈ xs, R x y → ¬relation.has_path R n y
+  induction xs with a xs ih
+  · use 0
+    intro y mem
+    have bad : False := mem
+    exact False.elim bad
+  · obtain ⟨n, tail⟩ := ih
+    have head : ∃ m, R x a → ¬relation.has_path R m a
+      by_cases h : R x a
+      · obtain ⟨m, no⟩ := stop a h
+        exact ⟨m, fun _ => no⟩
+      · exact ⟨0, by intro e; exact False.elim (h e)⟩
+    obtain ⟨m, front⟩ := head
+    use m + n
+    intro y mem edge path
+    have split : y = a ∨ y ∈ xs := mem
+    obtain e | hy := split
+    · rw [e] at edge path
+      exact front edge (relation.path_prefix R a m (m + n) (by omega) path)
+    · exact tail y hy edge (relation.path_prefix R y n (m + n) (by omega) path)
+
++ relation.bounded_of_finitely_branching (R : α → α → Prop)
+    (finite : relation.finitely_branching R) (a : α)
+    (stop : ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))) :
+    ∃ n, ¬relation.has_path R n a
+  unfold relation.finitely_branching set.finite at finite
+  apply relation.induction R a stop (fun x => ∃ n, ¬relation.has_path R n x)
+  intro x ih
+  obtain ⟨xs, cover⟩ := finite x
+  obtain ⟨n, bound⟩ := relation.stop_list R x ih xs
+  use n + 1
+  intro path
+  unfold relation.has_path at path
+  obtain ⟨z, edges⟩ := path
+  rw [relation.steps_succ] at edges
+  obtain ⟨y, edge, rest⟩ := edges
+  have no := bound y (cover y edge) edge
+  unfold relation.has_path at no
+  exact no ⟨z, rest⟩
+
++ relation.rank_of_finitely_branching (R : α → α → Prop)
+    (finite : relation.finitely_branching R) (wf : relation.terminating R) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x
+  unfold relation.terminating at wf
+  apply relation.rank_of_bounded_paths R
+  intro x
+  obtain ⟨n, stop⟩ := relation.bounded_of_finitely_branching R finite x (wf x)
+  use n
+  intro y edges
+  unfold relation.has_path at stop
+  exact stop ⟨y, edges⟩
+
++ relation.koenig (R : α → α → Prop) (a : α) (finite : relation.finitely_branching R)
+    (paths : ∀ n, relation.has_path R n a) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))
+  by_contra stop
+  obtain ⟨n, bad⟩ := relation.bounded_of_finitely_branching R finite a stop
+  exact bad (paths n)
+
++ relation.koenig_steps (R : α → α → Prop) (a : α) (finite : relation.finitely_branching R)
+    (paths : ∀ n, ∃ y, relation.steps R n a y) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))
+  exact relation.koenig R a finite paths
+
++ relation.koenig_of_long_paths (R : α → α → Prop) (a : α) (finite : relation.finitely_branching R)
+    (paths : ∀ n, ∃ m, n ≤ m ∧ relation.has_path R m a) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))
+  apply relation.koenig R a finite
+  intro n
+  obtain ⟨m, le, path⟩ := paths n
+  exact relation.path_prefix R a n m le path
+
+-- Reserve n more edges after taking a jump of length k x. The
+-- starting length N is uniform over all states with p x ≤ b.
 + relation.reserve_jump (R : α → α → Prop) (p k : α → ℕ) (f : ℕ → ℕ)
     (b n : ℕ) (cap : ∀ x, k x ≤ f (p x)) :
     ∃ N, ∀ x, p x ≤ b → relation.has_path R N x →

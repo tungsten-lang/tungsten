@@ -284,6 +284,7 @@ and proves the negation of the instantiated goal before reporting the model.
 
 | Import | Additional lemmas |
 | --- | --- |
+| [`finite_set`](prelude/finite_set.sat) | Finite list covers for predicates, including unions, intersections and bounded naturals. |
 | [`set_algebra`](prelude/set_algebra.sat) | Rewrites for unions, complements, differences, images and preimages. Injectivity suffices for images to preserve intersections. |
 | [`set_indexed`](prelude/set_indexed.sat) | Indexed unions and intersections, their bounds, De Morgan's laws and complete distributivity. |
 | [`quantifiers`](prelude/quantifiers.sat) | Monotonicity, congruence, binder exchange and bounded quantifier laws. |
@@ -293,7 +294,7 @@ and proves the negation of the instantiated goal before reporting the model.
 | [`cardinality`](prelude/cardinality.sat) | Cantor's diagonal argument, Lawvere's fixed-point theorem and Cantor–Schröder–Bernstein. |
 | [`reachability`](prelude/reachability.sat) | Directed paths, closed sets separating vertices and a least fixed point for reachability. |
 | [`dependent_choice`](prelude/dependent_choice.sat) | Infinite paths, their greatest fixed point, and induction for terminating relations. |
-| [`ranking`](prelude/ranking.sat) | Automatic ranking functions, lexicographic termination proofs and a limit on ranking into any fixed terminating relation. |
+| [`ranking`](prelude/ranking.sat) | Automatic ranking functions, lexicographic termination, König’s lemma and limits on ranking into a fixed terminating relation. |
 
 For example, the two injections below determine a bijection. The proof
 uses a least fixed point to split the domain and chooses one partner for
@@ -781,6 +782,52 @@ all path lengths from that state. `relation.no_natural_rank` proves the
 obstruction and `relation.pair_rank` supplies a lexicographic pair.
 More generally, `relation.no_universal_rank` constructs a counterexample
 to each fixed terminating target relation. See the [ranking proofs](spec/ranking.sat).
+
+### Finite branching and infinite paths
+
+A terminating relation has a natural rank if every state has only
+finitely many successors. The list of candidates can vary with the
+state, include duplicates and contain states that are never reached.
+In the first example, `q` can grow without a stated bound when `p`
+decreases. The list `out x` still gives `auto` enough information to
+prove a single natural rank.
+
+```satori
+import ranking
++ branch_lex (R : α → α → Prop) (p q : α → ℕ) (out : α → list α)
+    (cover : ∀ x y, R x y → y ∈ out x)
+    (down : ∀ x y, R x y → p y < p x ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+```
+
+The [finite set prelude](prelude/finite_set.sat) defines `set.finite P`
+by a list covering all elements that satisfy `P`. The ranking prelude
+defines `relation.finitely_branching R` as `∀ x, set.finite (R x)`.
+To establish this, `auto` can use determinism, a finite list of all
+states, or a transition law. In a law, a list, an equation fixing the
+successor, or an upper bound on a natural successor suffices. Either
+side of a conjunction can supply the bound. Both sides of a disjunction
+must supply one.
+
+The same hypothesis gives König’s lemma. Arbitrarily long paths
+from one state guarantee an infinite path from that state.
+
+```satori
++ branch_stream_long (R : α → α → Prop) (a : α) (out : α → list α)
+    (cover : ∀ x y, R x y → y ∈ out x)
+    (paths : ∀ n, ∃ m, n ≤ m ∧ relation.has_path R m a) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
+```
+
+`relation.koenig` takes `∀ n, relation.has_path R n a`. The search also
+accepts `∀ n, ∃ y, relation.steps R n a y` and the weaker-looking
+hypothesis above, since every longer path has a prefix of length `n`.
+
+A unique *predecessor* still allows one root with a separate branch
+of every positive finite length. In the diagnostic `A → B(n,n)`,
+each branch continues down to `B(n,0)`. All paths end, but a natural
+rank for `A` would have to exceed every `n`. Satori reports this model
+only when it can check all the premises under the same interpretation.
 
 ### Dimension-carrying types
 

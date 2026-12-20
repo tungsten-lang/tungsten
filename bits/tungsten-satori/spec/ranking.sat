@@ -1128,3 +1128,57 @@ axiom pace : ∀ x y z, paced x y → paced y z → z < x
     (step : ∀ x y, R x y →
       (p y < p x ∧ f (r y) (p y) = q y + 1 ∧ r y ≤ q x) ∨ (p y ≤ p x ∧ q y < q x)) :
     ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
++ branch_lex (R : α → α → Prop) (p q : α → ℕ) (out : α → list α)
+    (cover : ∀ x y, R x y → y ∈ out x)
+    (down : ∀ x y, R x y → p y < p x ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ branch_unique (R : α → α → Prop) (wf : relation.terminating R)
+    (det : ∀ x y z, R x y → R x z → y = z) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ branch_jump (R : α → α → Prop) (k p : α → ℕ) (f g : α → α)
+    (cover : ∀ x y, R x y → y = f x ∨ y = g x)
+    (down : ∀ x y, relation.steps R (k x) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ branch_universe (R : α → α → Prop) (states : list α)
+    (all : ∀ x, x ∈ states) (wf : relation.terminating R) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ branch_given (R : α → α → Prop) (wf : relation.terminating R)
+    (fin : relation.finitely_branching R) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ branch_pointwise (R : α → α → Prop) (wf : relation.terminating R)
+    (fin : ∀ x, set.finite (R x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ branch_lists (R : α → α → Prop) (wf : relation.terminating R)
+    (fin : ∀ x, ∃ xs : list α, ∀ y, R x y → y ∈ xs) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ branch_binary (R : α → α → Prop) (g h : α → α)
+    (step : ∀ x y, R x y → g x = y ∨ y = h x) : relation.finitely_branching R := by auto
++ branch_mixed (R : α → α → Prop) (out : α → list α) (f : α → α) (P : α → Prop)
+    (cover : ∀ x y, R x y → (P x ∧ y ∈ out x) ∨ (f x = y ∧ ¬P x)) :
+    relation.finitely_branching R := by auto
++ branch_limit (R : ℕ → ℕ → Prop) (u v : ℕ → ℕ)
+    (cover : ∀ x y, R x y → y < u x ∨ y ≤ v x) : relation.finitely_branching R := by auto
++ branch_combined (R : α → α → Prop) (p q : α → ℕ) (f g : α → α)
+    (step : ∀ x y, R x y → (p y < p x ∧ y = f x) ∨
+      (p y ≤ p x ∧ q y < q x ∧ y = g x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ branch_simulation (R : α → α → Prop) (S : β → β → Prop) (p : α → β)
+    (wf : relation.terminating S) (fin : relation.finitely_branching R)
+    (step : ∀ x y, R x y → S (p x) (p y)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ branch_stream (R : α → α → Prop) (a : α) (fin : relation.finitely_branching R)
+    (paths : ∀ n, relation.has_path R n a) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ branch_stream_unique (R : α → α → Prop) (a : α)
+    (det : ∀ x y z, R x y → R x z → y = z) (paths : ∀ n, relation.has_path R n a) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ branch_stream_steps (R : α → α → Prop) (a : α) (g h : α → α)
+    (cover : ∀ x y, R x y → y = g x ∨ y = h x) (paths : ∀ n, ∃ y, relation.steps R n a y) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ branch_stream_long (R : α → α → Prop) (a : α) (out : α → list α)
+    (cover : ∀ x y, R x y → y ∈ out x)
+    (paths : ∀ n, ∃ m, n ≤ m ∧ relation.has_path R m a) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ branch_inline (g h : α → α) :
+    relation.finitely_branching (fun x y => y = g x ∨ y = h x) := by auto

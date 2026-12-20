@@ -30,7 +30,7 @@
 # clashing literals are appended as one more equivalence and the ordinary
 # solver refutes the formula by propagation.
 #
-# Fast mode only: the appended clauses carry no proof steps.
+# Proof mode records the reasons for each substitution before rewriting.
 
 use solver
 use preprocess
@@ -65,6 +65,14 @@ WASSAT_GATE_CLOSURE_MAX_INDEXED = 6000000
 # 20 clauses out  21 literals out      22 rewrite units  23 passes
 # 24 occupied entries inspected during clause deduplication
 WASSAT_GC_WORK_SIZE = 25
+# Only the certificate path appends these four slots before its records.
+# 25 next record, 26 support base, 27 and 28 current supports
+WASSAT_GC_TRACE_START = WASSAT_GC_WORK_SIZE+4
+
+# A parity relation is indexed once per possible output wire. Use
+# the same capacity for gate records and their proof supports.
+-> wassat_gc_gate_limit(ncl) (i64) i64
+  2*ncl+16
 
 -> wassat_gc_find(rep, c) (i64[] i64) i64
   v = c >> 1 ## i64
@@ -102,6 +110,13 @@ WASSAT_GC_WORK_SIZE = 25
   if va == tcon || (vb != tcon && va < vb)
     keep = ra
     gone = rb
+  # One record per eliminated representative. The two optional
+  # supports point at immutable selector / parity input lists.
+  if st.size >= WASSAT_GC_TRACE_START
+    p = st[25] ## i64
+    st[p] = ra; st[p+1] = rb
+    st[p+2] = st[27]; st[p+3] = st[28]
+    st[25] = p+4
   rep[gone >> 1] = keep ^ (gone & 1)
   queue[st[4]] = gone >> 1
   st[4] += 1
@@ -137,7 +152,9 @@ WASSAT_GC_WORK_SIZE = 25
       used = fill[y] ## i64
       index = bst[y] + used ## i64
       if used > 0 && bad[index - 1] == (c ^ 1)
+        st[27] = 0-(c >> 1) if st.size >= WASSAT_GC_TRACE_START
         z = wassat_gc_merge(rep, queue, st, tcon, y, tcon << 1)
+        st[27] = 0 if st.size >= WASSAT_GC_TRACE_START
       bad[index] = c
       fill[y] = used + 1
       p += 1
@@ -202,6 +219,8 @@ WASSAT_GC_WORK_SIZE = 25
 # that degenerates becomes a unit or an equivalence. Dead gates get kind 0.
 -> wassat_gc_install(g, rep, gty, glhs, goff, glen, ar, ht, hmask, queue, st, tcon) (i64 i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64 i64[] i64[] i64) i64
   return 0 if st[5] != 0 || st[1] != 0
+  if st.size >= WASSAT_GC_TRACE_START
+    st[27] = st[26]+4*g; st[28] = 0
   st[12] += 1
   tt = tcon << 1 ## i64
   ff = tt | 1 ## i64
@@ -406,6 +425,7 @@ WASSAT_GC_WORK_SIZE = 25
         same = 0 if ar[o2 + j] != ar[off + j]
         j += 1
       if same == 1
+        st[28] = st[26]+4*g2 if st.size >= WASSAT_GC_TRACE_START
         z = wassat_gc_merge(rep, queue, st, tcon, glhs[g], glhs[g2])
         gty[g] = 0
         return 0
@@ -810,7 +830,7 @@ WASSAT_GC_WORK_SIZE = 25
     z = ccall("w_value_free_w", queue)
     return 1
   # ---- gate arena (starts small, doubles on demand up to original ceiling).
-  maxg_cap = 2 * ncl + 16 ## i64
+  maxg_cap = wassat_gc_gate_limit(ncl) ## i64
   acap_cap = 2 * nlit + 64 ## i64
   maxg = maxg_cap < 4096 ? maxg_cap : 4096 ## i64
   acap = acap_cap < 16384 ? acap_cap : 16384 ## i64
@@ -1188,6 +1208,21 @@ WASSAT_GC_WORK_SIZE = 25
     z = ccall("w_value_free_w", queue)
     return 1
   # ---- closure.
+  # AND gates propagate in the required direction once the output
+  # is fixed. For ITE and parity keep the original inputs even if
+  # later simplification changes the kind or cancels two inputs.
+  if st.size >= WASSAT_GC_TRACE_START
+    if st[26]+4*ng > st.size
+      st[5] = 1
+    else
+      g = 0
+      while g < ng
+        n = gty[g] == 3 ? 1 : (gty[g] == 2 ? glen[g] : 0)
+        j = 0
+        while j < n
+          st[st[26]+4*g+j] = ar[goff[g]+j] >> 1
+          j += 1
+        g += 1
   hcap = 1024 ## i64
   while hcap < 4 * ng + 4
     hcap = hcap << 1
@@ -1815,6 +1850,8 @@ WASSAT_GC_WORK_SIZE = 25
                 fill[cb] += 1
             ci += 1
           bad = i64[2 * nbin + 2]
+          if st.size >= WASSAT_GC_TRACE_START
+            st[27] = 0; st[28] = 0
           z = wassat_gc_sort_binary(bst, bun, bad, fill, nl, rep, queue, st, tcon)
           z = ccall("w_value_free_w", fill)
           z = ccall("w_value_free_w", bun)
@@ -1906,7 +1943,8 @@ use gate_sweep
 # By default the result has the same models as the input. With core_only
 # the caller must apply any returned projection to the finished model.
 # "refuted" means a clause became empty, so the formula holds (1) and (-1).
--> wassat_gate_closure_reduce(formula, deadline = 0, probe = false, sweep = false, core_only = false)
+-> wassat_gate_closure_reduce(formula, deadline = 0, probe = false, sweep = false, core_only = false, proof = nil)
+  return nil if proof != nil && (probe || sweep || core_only)
   return nil unless formula.has_key?("flat_ncl")
   nv = formula["nvars"]
   nc = formula["flat_ncl"]
@@ -1933,7 +1971,12 @@ use gate_sweep
     z = ccall("w_value_free_w", counts)
     return nil
 
-  st = i64[WASSAT_GC_WORK_SIZE]
+  # In proof mode the work vector also holds the record cursor,
+  # support base and current pair of support offsets, then up to
+  # nv merges and one four-wire support per gate.
+  st = i64[proof == nil ? WASSAT_GC_WORK_SIZE : WASSAT_GC_TRACE_START+4*nv+4*wassat_gc_gate_limit(nc)]
+  if proof != nil
+    st[25] = WASSAT_GC_TRACE_START; st[26] = WASSAT_GC_TRACE_START+4*nv
   rep = i64[nv + 4]
   ga = [nil, nil, nil, nil, nil, nil, nil, nil, nil, nil]
   gmeta = i64[4]
@@ -1966,6 +2009,7 @@ use gate_sweep
   off = i64[nc + 8]
   len = i64[nc + 8]
   kept = wassat_gc_rewrite_core(fla, fcs, fcl, nc, nv, rep, out, off, len, mark, stamp_box, new_units, rw_meta, st, deadline)
+  proof.replay(st,new_units,rep) if proof != nil && kept >= 0
   probed = 0
   if probe && kept > 0 && rw_meta[0] > 0 && ga[9] != nil && st[5] == 0 && (deadline == 0 || clock_ms() < deadline)
     probed = wassat_gc_probe(nv,out,off,len,rw_meta,rep,ga[9],st,deadline)
@@ -2022,6 +2066,7 @@ use gate_sweep
       off2 = i64[core_nc + 8]
       len2 = i64[core_nc + 8]
       kept = wassat_gc_rewrite_core(core_fla, core_fcs, core_fcl, core_nc, nv, rep, out2, off2, len2, mark, stamp_box, new_units, rw_meta, st, deadline)
+      proof.replay(st,new_units,rep) if proof != nil && kept >= 0
       z = ccall("w_value_free_w", core_fcl)
       z = ccall("w_value_free_w", core_fcs)
       z = ccall("w_value_free_w", core_fla)

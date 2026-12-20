@@ -246,13 +246,28 @@ use cnf
       ci += 1
     return 0 if wassat_cover_stop(m, stop, deadline) != 0
     m[1] += 1
+    # The first 20 entries are the live support. A proof caller
+    # reserves one additional record for each of the twelve rounds.
+    record = 20+21*round
     if covered == size
+      if vars.size >= record+21
+        vars[record] = -k
+        j = 0
+        while j < k
+          vars[record+j+1] = vars[j]
+          j += 1
       m[0] = -1
       return -1
     return 0 if covered + 1 != size
     missing = 0
     while cover[missing] != 0
       missing += 1
+    if vars.size >= record+21
+      vars[record] = k
+      j = 0
+      while j < k
+        vars[record+j+1] = ((missing >> j) & 1) == 0 ? 0-vars[j] : vars[j]
+        j += 1
     j = 0
     while j < k
       v = vars[j]
@@ -449,10 +464,11 @@ use cnf
    "index": i32[2 * nv + 2], "score": i8[2 * nv + 2],
    "vars": i32[20], "cover": i8[1048576], "meta": i64[20]}
 
--> wassat_resolution_cover_refute(formula, stop, deadline = 0)
+-> wassat_resolution_cover_refute(formula, stop, deadline = 0, trace = nil)
   nv = formula["nvars"]
   return i64[20] if nv < 1 || nv > 2000000
   p = wassat_cover_scratch(nv)
+  p["vars"] = trace if trace != nil
   m = p["meta"]
   m[11] = clock_ms()
   z = wassat_cover_check(formula["flat_lits"], formula["flat_offs"], formula["flat_lens"], nv, formula["flat_ncl"], p["degree"], p["position"], p["values"], p["index"], p["score"], p["vars"], p["cover"], m, stop, deadline)

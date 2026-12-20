@@ -49,7 +49,7 @@ use block_csp
 
 # Only consume a prefix of adjacent linked triples. The unconsumed
 # suffix is a relaxation under the necessary assignments above.
--> wassat_chain_table_prefix(lits, offs, lens, nc, pins, work, deadline) (i64[] i64[] i64[] i64 i8[] i64[] i64) i64
+-> wassat_chain_table_prefix(lits, offs, lens, nc, pins, work, deadline, trace) (i64[] i64[] i64[] i64 i8[] i64[] i64 i32[]) i64
   row = i32[6]
   keys = i32[7*16]
   allowed = i64[16]
@@ -70,7 +70,19 @@ use block_csp
     break if width == 2
     row[width] = link
     work[0] += 1
-    return -1 unless wassat_chain_table_record(row,width+1,keys,allowed,pins,work)
+    before = work[1]
+    ok = wassat_chain_table_record(row,width+1,keys,allowed,pins,work)
+    # Only the tuple that forced a new pin (or closed the search)
+    # needs to be split in the proof. Each record costs at most 7 words.
+    if trace.size > 0 && (!ok || work[1] > before)
+      p = trace[0]+1
+      trace[p] = width+1
+      j = 0
+      while j <= width
+        trace[p+1+j] = row[j].abs
+        j += 1
+      trace[0] = p+width+1
+    return -1 unless ok
     ci += 1
   ci
 
@@ -107,11 +119,13 @@ use block_csp
   work[3] = clauses.size
   wassat_bounded_refutation(owner,count,clauses,deadline,1000000)
 
--> wassat_chain_table_refute(f, deadline, work)
+-> wassat_chain_table_refute(f, deadline, work, proof = nil)
   n = f["nvars"]; nc = f["flat_ncl"]
   return false if n < 4 || n > 4000000 || work.size < 4 || f["flat_lits_bits"] == 32 || clock_ms() >= deadline
   pins = i8[n+1]
-  ci = wassat_chain_table_prefix(f["flat_lits"],f["flat_offs"],f["flat_lens"],nc,pins,work,deadline)
+  trace = i32[proof == nil ? 0 : 7*(n+1)+1]
+  ci = wassat_chain_table_prefix(f["flat_lits"],f["flat_offs"],f["flat_lens"],nc,pins,work,deadline,trace)
+  return proof.derive(f,ci,pins,trace,deadline) if proof != nil
   return true if ci == -1
   return false if ci < 0 || work[1] == 0 || clock_ms() >= deadline
   owner = wassat_query_storage()

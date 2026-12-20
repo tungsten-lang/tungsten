@@ -185,6 +185,8 @@ use order_drat
 use crossing_drat
 use syndrome_drat
 use chain_drat
+use chain_table_drat
+use closure_drat
 use quotient_drat
 use branch_drat
 use cover_drat
@@ -222,6 +224,9 @@ use cover_split
     ["--branch-drat", "write a propagation tree in DRAT"],
     ["--bva-drat", "prove a bounded variable addition reduction in DRAT"],
     ["--byte-drat", "reprove byte equivalences in DRAT"],
+    ["--cases-drat", "prove a cover of ordered gate cases in DRAT"],
+    ["--circuit-drat", "prove exhaustive rejection of small circuit inputs in DRAT"],
+    ["--closure-drat", "prove gate congruence and search its quotient in DRAT"],
     ["--chain-drat", "prove a monotone formula chain in DRAT"],
     ["--comparisons", "prove guarded comparisons in DRAT"],
     ["--path-drat", "prove unique placement of complete path values in DRAT"],
@@ -248,12 +253,14 @@ use cover_split
     ["--rectangle-drat", "prove a rectangle coloring bound in DRAT"],
     ["--ramsey-drat", "prove a clique obstruction by sorting a neighborhood in DRAT"],
     ["--regular-drat", "prove a regular Ramsey obstruction in DRAT"],
+    ["--resolution-drat", "prove a resolution cover over shared chains in DRAT"],
     ["--residue-drat", "prove a modular contradiction in DRAT"],
     ["--resource-drat", "prove a resource shortage in DRAT"],
     ["--roster-drat", "prove a roster bound in DRAT"],
     ["--rotation-drat", "prove a cyclic flip count in DRAT"],
     ["--slot-drat", "prove an all-different search in DRAT"],
     ["--independent-drat", "prove a conflict graph bound on a count automaton in DRAT"],
+    ["--tables-drat", "prove forced valuations from linked triples in DRAT"],
     ["--threshold-drat", "prove ordered threshold bounds over disjoint cliques in DRAT"],
     ["--syndrome-drat", "prove a bounded parity distance in DRAT"],
     ["--teacher-drat", "prove a shared teaching capacity bound in DRAT"],
@@ -599,6 +606,15 @@ use cover_split
   return wassat_aig_miter_unsat?(formula, writer) if mode == "--aig"
   return wassat_assertion_split(formula, deadline, i64[6], false, writer) if mode == "--assertions"
   return wassat_branch_drat(formula, writer, deadline) if mode == "--branch-drat"
+  return WassatClosureDRAT.new(writer,formula["nvars"],deadline).prove(formula) if mode == "--closure-drat"
+  return wassat_gate_cases(formula,deadline,i64[3],writer) if mode == "--cases-drat"
+  if mode == "--circuit-drat"
+    plan = wassat_small_circuit_plan(formula)
+    return false unless wassat_small_circuit_run(formula,plan,i64[4],deadline) == 1
+    writer.start_prefix
+    return writer.exclude_inputs(plan["inputs"],plan["meta"][1],deadline)
+  return WassatChainTableDRAT.new(writer).resolution(formula,deadline) if mode == "--resolution-drat"
+  return wassat_chain_table_refute(formula,deadline,i64[4],WassatChainTableDRAT.new(writer)) if mode == "--tables-drat"
   return WassatChainDRAT.new(formula, writer, deadline).prove if mode == "--chain-drat"
   return wassat_comparison_split(formula, deadline, i64[6], 2, writer) if mode == "--comparisons"
   return WassatOverlapDRAT.new(formula,writer,deadline).path if mode == "--path-drat"
@@ -660,6 +676,9 @@ use cover_split
       limit = 1000000
       limit = WASSAT_TENSOR_MAX_VARS if args[2] == "--rank-drat"
       limit = 8000000 if args[2] == "--mixed-drat"
+      limit = 16000000 if args[2] == "--cases-drat"
+      limit = 4000000 if args[2] == "--tables-drat"
+      limit = 2000000 if args[2] == "--resolution-drat"
       if kind == "demand tree"
         closed = wassat_demand_refute(formula, clock_ms()+4900000, i64[16], tmp) == -1
       elsif args[2] == "--bva-drat"

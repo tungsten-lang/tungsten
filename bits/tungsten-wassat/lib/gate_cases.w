@@ -3,6 +3,7 @@
 # or a satisfiable relaxation always sends the input back to CDCL.
 use ordered_gates
 use bounded_query
+use projection
 
 # Collect leaves of a conjunction. A negative edge ends the descent.
 # Expanding a shared graph as a tree is deliberately bounded.
@@ -57,10 +58,25 @@ use bounded_query
   parent[v] = root
   x > 0 ? root : -root
 
+# state[0..1] count joins and flag a conflict. The optional trace
+# stores the selector, next record offset and current gate in 2..4,
+# then four words per join (left, right, selector, gate). A parallel
+# parent array starts at 5*parent.size, beyond the last record.
 -> wassat_case_join(parent, x, y, state) (i32[] i64 i64 i64[]) i64
   a = wassat_case_find(parent,x) ## i64
   b = wassat_case_find(parent,y) ## i64
-  return 0 if a == b
+  return 0 if a == b || state[1] != 0
+  # In proof mode retain the uncompressed forest after the trace.
+  # A gate can depend on any earlier substitution of its four wires.
+  if state.size > 2 && state[4] != 0
+    p = state[3] ## i64
+    state[p] = a; state[p+1] = b; state[p+2] = state[2]; state[p+3] = state[4]
+    state[3] = p+4
+    if a != -b
+      if a.abs > b.abs
+        state[5*parent.size+a.abs] = b.abs
+      else
+        state[5*parent.size+b.abs] = a.abs
   if a == -b
     state[1] = 1
   else
@@ -91,6 +107,11 @@ use bounded_query
   v = wassat_case_find(parent,i) ## i64
   a = wassat_case_find(parent,gate[p]) ## i64
   b = wassat_case_find(parent,gate[p+1]) ## i64
+  if state.size > 2
+    # A MUX with equal data edges, or an AND with complementary
+    # inputs, can force a value without setting its selector.
+    state[4] = i
+    state[2] = a.abs > 1 && (gate[p+2] != 0 || a.abs == b.abs) ? a.abs : 0
   return wassat_case_and(parent,v,a,b,state) if gate[p+2] == 0
   c = wassat_case_find(parent,gate[p+2]) ## i64
   return wassat_case_join(parent,v,b,state) if a == 1 || b == c
@@ -131,9 +152,25 @@ use bounded_query
   rows[p] = a; rows[p+1] = b; rows[p+2] = c
   p+3
 
+# The suffix of the trace holds the uncompressed parent of each
+# substituted wire. Negating a link marks it and all its ancestors.
+-> wassat_case_mark(state,base,x) (i64[] i64 i64) i64
+  while state[base+x] > 0
+    v = state[base+x] ## i64
+    state[base+x] = -v
+    x = v
+  0
+
+-> wassat_case_needed(gate,state,base,i) (i32[] i64[] i64 i64) i64
+  wassat_case_mark(state,base,i)
+  wassat_case_mark(state,base,gate[3*i].abs)
+  wassat_case_mark(state,base,gate[3*i+1].abs)
+  wassat_case_mark(state,base,gate[3*i+2].abs)
+  0
+
 # Re-encode each definition after the proven substitutions. Keeping all
 # remaining gate clauses avoids assuming that the quotient is acyclic.
--> wassat_case_reduce(gate, parent, active, rows, n) (i32[] i32[] i8[] i32[] i64) i64
+-> wassat_case_reduce(gate, parent, active, rows, n, state) (i32[] i32[] i8[] i32[] i64 i64[]) i64
   i = 2 ## i64
   p = 0 ## i64
   while i <= n
@@ -146,6 +183,7 @@ use bounded_query
     z = gate[k+2] ## i64
     a = x > 0 ? parent[x] : -parent[-x] ## i64
     b = y > 0 ? parent[y] : -parent[-y] ## i64
+    before = p
     if z == 0
       p = wassat_case_emit(rows,p,v,-a,-b)
       p = wassat_case_emit(rows,p,-v,a,0)
@@ -156,6 +194,8 @@ use bounded_query
       p = wassat_case_emit(rows,p,-v,a,c)
       p = wassat_case_emit(rows,p,v,-a,-b)
       p = wassat_case_emit(rows,p,v,a,-c)
+    if state.size > 2 && p != before
+      wassat_case_needed(gate,state,5*(n+1),i-1)
     return p if p < 0
   p
 
@@ -193,15 +233,73 @@ use bounded_query
     z = wassat_query_destroy(owner)
   closed
 
+# A guarded implication follows by RUP in each cofactor of the
+# selector. One side and the resolvent suffice. Wire 1 is true.
+-> wassat_case_implication(out, guard, a, b, split)
+  return if a == 1 || b == 1
+  if a == -1
+    a = b
+    b = 0
+  b = 0 if b == -1
+  a = 0 if a == -1
+  if split != 0 && a.abs != split && b.abs != split
+    out.clause(guard,split,a,b)
+  out.clause(guard,a,b)
+
+# Follow the marked links back to the gates that justified them.
+# A contradictory join (x == y in absolute value) always matters.
+-> wassat_case_prune(gate,state,base) (i32[] i64[] i64) i64
+  p = state[3]-4 ## i64
+  while p >= 5
+    x = state[p].abs ## i64
+    y = state[p+1].abs ## i64
+    if x == y || state[base+(x > y ? x : y)] < 0
+      wassat_case_needed(gate,state,base,state[p+3])
+    else
+      state[p+3] = 0
+    p -= 4
+  0
+
+-> wassat_case_replay(out, guard, state)
+  p = 5
+  while p < state[3]
+    a = state[p]; b = state[p+1]; split = state[p+2]
+    # Ordinary propagation of constants needs no lemma.
+    if state[p+3] != 0 && (split != 0 || (a.abs > 1 && b.abs > 1))
+      wassat_case_implication(out,guard,-a,b,split)
+      wassat_case_implication(out,guard,a,-b,split)
+    p += 4
+
+-> wassat_case_prove(out, guard, rows, count, n, deadline, work)
+  return false if count <= 0 || clock_ms() >= deadline
+  out.start_projection
+  query = WassatProjection.new(out,n)
+  p = 0
+  while p < count
+    a = rows[p]; b = rows[p+1]; c = rows[p+2]
+    if c != 0
+      query.add([a,b,c],guard)
+    elsif b != 0
+      query.add([a,b],guard)
+    else
+      query.add([a],guard)
+    p += 3
+  work[2] += 1
+  query.solve(deadline,3000000,-guard)
+
 # Start afresh for each cube. Reuse the representative buffer as the
 # renaming table once all clauses have been mapped to representatives.
--> wassat_case_close(gate, parent, active, rows, assumptions, deadline, work)
+-> wassat_case_close(gate, parent, active, rows, assumptions, deadline, work, state, out)
   n = parent.size-1
   i = 1
   while i <= n
     parent[i] = i
+    state[5*(n+1)+i] = 0 if out != nil
     i += 1
-  state = i64[2]
+  state[0] = 0; state[1] = 0
+  guard = -assumptions[assumptions.size-1]
+  if out != nil
+    state[2] = 0; state[3] = 5; state[4] = 0
   assumptions.each -> (x) wassat_case_join(parent,x,1,state)
   previous = -1
   pass = 0
@@ -217,12 +315,21 @@ use bounded_query
     while i <= n && state[1] == 0
       wassat_case_step(gate,parent,i,state) if active.size == 0 || active[i] != 0
       i += 1
-  return true if state[1] != 0
-  i = 1
-  while i <= n
-    parent[i] = wassat_case_find(parent,i)
-    i += 1
-  count = wassat_case_reduce(gate,parent,active,rows,n)
+  count = -1
+  if state[1] == 0
+    i = 1
+    while i <= n
+      parent[i] = wassat_case_find(parent,i)
+      i += 1
+    count = wassat_case_reduce(gate,parent,active,rows,n,state)
+  if out != nil
+    wassat_case_prune(gate,state,5*(n+1))
+    wassat_case_replay(out,guard,state)
+    if count == -1
+      out.clause(guard)
+      return true
+    return wassat_case_prove(out,guard,rows,count,n,deadline,work)
+  return true if count == -1
   i = 1
   while i <= n
     parent[i] = 0
@@ -232,7 +339,7 @@ use bounded_query
 # With n = (!a & !b) and the unit !n, either a holds or !a and b
 # hold. First try to exclude a using its own definitions alone. Then
 # split b, retaining the additional unit assertion in every case.
--> wassat_gate_cases(f, deadline, work)
+-> wassat_gate_cases(f, deadline, work, out = nil)
   n = f["nvars"]; nc = f["flat_ncl"]
   return false if n < 4 || n > 16000000 || nc < 6 || nc > 4*n || work.size < 3 || clock_ms() >= deadline
   units = i32[3]
@@ -255,12 +362,17 @@ use bounded_query
     i -= 1
   parent = i32[n+1]
   rows = i32[3*(4*n).min(1500000)]
-  return false unless wassat_case_close(gate,parent,active,rows,[a],deadline,work)
+  # At most n-1 unions and one conflict per cube.
+  state = i64[out == nil ? 2 : 6*(n+1)]
+  return false unless wassat_case_close(gate,parent,active,rows,[a],deadline,work,state,out)
   all_gates = i8[0]
   i = 0
   while i < total
     return false if clock_ms() >= deadline
-    return false unless wassat_case_close(gate,parent,all_gates,rows,[-a,b,units[1],cases[i]],deadline,work)
+    return false unless wassat_case_close(gate,parent,all_gates,rows,[-a,b,units[1],cases[i]],deadline,work,state,out)
     i += 1
     work[1] = i
+  # With a excluded, b is forced. Falsifying every case propagates
+  # through the conjunction to contradict one of b's negative leaves.
+  out.clause() if out != nil
   clock_ms() < deadline

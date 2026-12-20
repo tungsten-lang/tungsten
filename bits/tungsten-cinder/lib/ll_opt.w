@@ -5268,7 +5268,7 @@ LL_IPA_SC = i64[4]
     blk.insts = blk.insts.slice(1, j - 1) + blk.insts.slice(after, blk.insts.size() - after)
   nil
 
--> ll_opt_function(fn_ir, inl_ctx, opt_cfg)
+-> ll_opt_function(fn_ir, inl_ctx, opt_cfg, defer_slots = false)
   cfg = opt_cfg != nil ? opt_cfg : CinderOptConfig.new(2)
 
   # 1. Mandatory `alwaysinline` (all levels) + Heuristic `-finline` (`-O1+`)
@@ -5334,5 +5334,10 @@ LL_IPA_SC = i64[4]
   if cfg.opt_level >= 2 && cfg.pass_enabled?("peephole")
     ll_fold_memory(fn_ir)
     ll_split_field_phis(fn_ir) if cfg.opt_level >= 3
-  ll_assign_stack_slots(fn_ir, cfg.opt_level >= 2 && cfg.pass_enabled?("reg-promote"))
+  # ARM64 can reserve a register for a hoisted TLS address during
+  # layout. Resolve any existing inline cache first as it takes priority.
+  if defer_slots && fn_ir.ic_sym_id < 0
+    fn_ir.val_slot = nil
+  else
+    ll_assign_stack_slots(fn_ir, cfg.opt_level >= 2 && cfg.pass_enabled?("reg-promote"))
   fn_ir

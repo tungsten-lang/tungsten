@@ -185,6 +185,41 @@ LLVM
       if rel == nil || obj.text_rel_sym[rel] != pair[1] || obj.text_rel_kind[rel] != CREL_A64_BRANCH26 || obj.text.read_u32_le(off) != 0x14000000
         raise "lost forwarding branch for [pair[0]]"
 
+# Both address instructions name the same TLS object. The fixed
+# register should not consume another register in the normal pool.
+-> check_pool_layout()
+  ir = <<~LLVM
+    @__cinder_rt.__w_rt_bigint_cache = external thread_local global [16 x i64]
+    declare ptr @llvm.threadlocal.address.p0(ptr)
+    define void @copy(ptr %out, i64 %n) {
+    entry:
+      br label %loop
+    loop:
+      %i = phi i64 [ 0, %entry ], [ %next, %body ]
+      %p = call ptr @llvm.threadlocal.address.p0(ptr @__cinder_rt.__w_rt_bigint_cache)
+      br label %body
+    body:
+      %q = call ptr @llvm.threadlocal.address.p0(ptr @__cinder_rt.__w_rt_bigint_cache)
+      %v = load i64, ptr %p
+      store i64 %v, ptr %q
+      store i64 %v, ptr %out
+      %next = add i64 %i, 1
+      %more = icmp ult i64 %next, %n
+      br i1 %more, label %loop, label %done
+    done:
+      ret void
+    }
+  LLVM
+  info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+  src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+  func = ll_parse_function(ir, src, info, info.fn_spans[0], true)
+  fc = LLA64FuncCompiler.new(func, info, true, CinderOptConfig.new(3))
+  fc.compute_layout()
+  slot = func.val_slot[func.val_map["p"]]
+  if slot != func.val_slot[func.val_map["q"]] || fc.slot_reg_g[slot] != R_X28 || func.slot_uses[slot] != 0
+    raise "cached TLS address competes with ordinary loop values"
+
+check_pool_layout()
 check_runtime_exports()
 check_runtime_imports()
 << "Cinder runtime import checks passed"

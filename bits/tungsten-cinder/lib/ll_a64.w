@@ -512,11 +512,17 @@ use ./par
 
     # In loops calling only the imported runtime helpers, reuse the inline
     # cache register for the TLS address. The pointed-to pool can change.
-    if pool_sid != nil && pool_values != nil && back_edge && !@has_returns_twice && !@fn_ir.is_preserve_most
+    if pool_sid == nil || !back_edge || @has_returns_twice || @fn_ir.is_preserve_most
+      pool_values = nil
+    # Make the fixed address known before coloring. Otherwise its
+    # unused live range can evict a real value from x19..x27.
+    if @fn_ir.val_slot == nil || pool_values != nil
+      promote = @opt_cfg.opt_level >= 2 && @opt_cfg.pass_enabled?("reg-promote")
+      ll_assign_stack_slots(@fn_ir, promote, pool_values)
+    if pool_values != nil
       @fn_ir.uses_ic = true
       @fn_ir.ic_sym_id = pool_sid
-    else
-      pool_values = nil
+      @slot_reg_g[@fn_ir.val_slot[pool_values[0]]] = R_X28
 
     # Check incoming stack parameters (`> 8` GPR or `> 8` FP params require FP-relative stack access)
     has_in_stack_params = false
@@ -741,19 +747,7 @@ use ./par
     asm_spill_bytes = (@has_inline_asm && @used_cs_g.size() > 0) ? 80 : 0
     @body_frame_bytes = ((@asm_spill_off + asm_spill_bytes + 15) / 16) * 16
 
-    # The TLS address is already in x28. Assign its SSA results a
-    # register-only home past the scalar slots for emission. Their old
-    # slots may be reused for unrelated values in the same function.
-    old_slots = nil
-    if pool_values != nil
-      old_slots = @fn_ir.val_slot
-      slots = old_slots.slice(0, old_slots.size())
-      home = @fn_ir.phi_stage_off
-      @slot_reg_g[home] = R_X28
-      pool_values.each ->(id)
-        slots[id] = home
-      @fn_ir.val_slot = slots
-    old_slots
+    nil
 
   -> slot_sp_off(val_id)
     @local_base + @fn_ir.val_slot[val_id]
@@ -4761,7 +4755,7 @@ use ./par
     if @do_simd && @opt_cfg.opt_level >= 3 && @fn_ir.n_params == 10 && @fn_ir.blocks.size() == 9
       row = LLA64DotRow.new(@fn_ir, @a)
       row.emit() if row.match?()
-    old_slots = compute_layout()
+    compute_layout()
     bi = 0
     while bi < @fn_ir.blocks.size()
       @blk_labels.push(@a.new_label())
@@ -4805,7 +4799,6 @@ use ./par
       emit_block(bi, blk)
     emit_phi_edge_thunks()
     emit_epilogue()
-    @fn_ir.val_slot = old_slots if old_slots != nil
     if !@a.patch_fixups()
       raise "Cinder LL->A64 fixup overflow in function " + @fn_ir.name
     @a
@@ -5038,7 +5031,7 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
         ts0 = clock
         fn_ir = ll_parse_function(src, src_ptr, mod_info, span, false)
         ts1 = clock
-        ll_opt_function(fn_ir, inl_ctx, cfg)
+        ll_opt_function(fn_ir, inl_ctx, cfg, is_macho)
         ts2 = clock
         fc = LLA64FuncCompiler.new(fn_ir, mod_info, is_macho, cfg, rodata)
         fa = fc.compile()
@@ -5047,7 +5040,7 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
         t_cg += clock - ts2
       else
         fn_ir = ll_parse_function(src, src_ptr, mod_info, span, false)
-        ll_opt_function(fn_ir, inl_ctx, cfg)
+        ll_opt_function(fn_ir, inl_ctx, cfg, is_macho)
         fc = LLA64FuncCompiler.new(fn_ir, mod_info, is_macho, cfg, rodata)
         fa = fc.compile()
       used2 = lla64_par_put_func(region, used, cap, span[1], fn_ir, fa, name_ids)
@@ -5235,7 +5228,7 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
     ts0 = clock
     fn_ir = ll_parse_function(src, src_ptr, mod_info, span, false)
     ts1 = clock
-    ll_opt_function(fn_ir, inl_ctx, cfg)
+    ll_opt_function(fn_ir, inl_ctx, cfg, is_macho)
     ts2 = clock
     fc = LLA64FuncCompiler.new(fn_ir, mod_info, is_macho, cfg, writer.rodata)
     fa = fc.compile()
@@ -5246,7 +5239,7 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
     prof_sec[2] = prof_sec[2] + (ts3 - ts2)
   else
     fn_ir = ll_parse_function(src, src_ptr, mod_info, span, false)
-    ll_opt_function(fn_ir, inl_ctx, cfg)
+    ll_opt_function(fn_ir, inl_ctx, cfg, is_macho)
     fc = LLA64FuncCompiler.new(fn_ir, mod_info, is_macho, cfg, writer.rodata)
     fa = fc.compile()
     lla64_emit_func_to_writer(writer, is_macho, fn_ir, fa, fn_offsets, ref_syms, ref_wl)

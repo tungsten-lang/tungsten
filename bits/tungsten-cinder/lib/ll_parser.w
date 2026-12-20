@@ -3904,9 +3904,9 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     slots[id] = slots[old]
   nil
 
-# A PHI reads its incoming value on the predecessor edge. If the last
-# instruction before an unconditional jump produces a value exclusively
-# for that edge, it needs a register only until the PHI copies run.
+# A PHI reads its input at the predecessor's jump. In a group of
+# parallel copies, several producers can be local to that edge. Keep
+# each live through the jump, including the other producers' writes.
 -> ll_local_phi_inputs(blocks, uses, pinned, last_use)
   blocks.each ->(block)
     block.phis.each ->(ph)
@@ -3916,10 +3916,17 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         insts = blocks[edge[0]].insts
         jump = insts.size() - 1
         next if jump < 1 || insts[jump].op != :br
-        producer = insts[jump - 1]
-        next if producer.dst != edge[2] || producer.ty != ph.ty
-        pinned[producer.dst] = false
-        last_use[producer.dst] = jump
+        # Bound the search per input and leave values spanning a
+        # clobber in their original, pinned slots.
+        at = jump - 1
+        while at >= 0
+          producer = insts[at]
+          if producer.dst == edge[2] && producer.ty == ph.ty
+            pinned[producer.dst] = false
+            last_use[producer.dst] = jump
+            break
+          break if block.phis.size() == 1 || jump - at >= 32 || producer.clobbers_scratch_regs?()
+          at -= 1
   nil
 
 # Compact linear-scan stack & virtual-slot allocator:
@@ -3927,7 +3934,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
 #   - Separates 64-bit integer/ptr vs 64-bit floating-point intra-block pool slots (`pool_slots_g` / `pool_slots_f`),
 #     tracking exact per-slot dynamic/static use counts so backends can promote the hottest scalar slots
 #     directly into hardware registers (`R_X19..R_X26` / `R_D8..R_D15` on ARM64, `RBX, R12..R14` on x86_64)!
--> ll_assign_stack_slots(fn_ir, coalesce_latches = false)
+-> ll_assign_stack_slots(fn_ir, coalesce_latches = false, fixed_values = nil)
   nv = fn_ir.n_vals
   blocks = fn_ir.blocks
   val_tys = fn_ir.val_tys
@@ -4201,6 +4208,16 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   slot_uses = {}      # byte_offset -> loop-weighted score (1 + w_uses)
   fast_slots = {}     # byte_offset -> caller-saved temporary index on ARM64
 
+  # All these SSA IDs denote the same address in a dedicated register.
+  # Give them a single home outside the coalescing and promotion pools.
+  if fixed_values != nil
+    fixed_values.each ->(id)
+      pinned[id] = true
+      slots[id] = cur_off
+    slot_is_fp[cur_off] = false
+    slot_uses[cur_off] = 0
+    cur_off += 8
+
   # 1. Assign pinned slots with exact SSA live-block disjointness coalescing (sequential loops share x19..x28!)
   # Live-block sets are bitsets, 32 blocks per word.
   coal_g_slots = []   # [slot_off, live_blks_bits]
@@ -4220,7 +4237,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   remaining_words = 2000 * 13
   vi = 0
   while vi < nv
-    if pinned[vi]
+    if pinned[vi] && slots[vi] < 0
       vt = val_tys[vi]
       sz = vt == LLTY_HFA4D ? 32 : ((vt == LLTY_I128 || vt == LLTY_V2I64 || vt == LLTY_OV64 || vt == LLTY_HFA2D) ? 16 : 8)
       if sz >= 16

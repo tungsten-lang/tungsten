@@ -636,6 +636,30 @@ chooses the number of coordinates. For an explicit witness, it respects
 the requested type. Use right-nested `relation.lex` with `relation.descending`
 for tuples of up to eight naturals.
 
+For a single natural rank, a reset needs a bound. If `p` drops and
+`q y ≤ N`, the rank `(N + 1) * p x + q x` works. The bound only needs
+to hold on that branch. It can also depend on the counters.
+
+```satori
+import ranking
++ reset_target (R : α → α → Prop) (p q : α → ℕ) (f : ℕ → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y = f (p y)) ∨ (p y = p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+```
+
+Here `f` can be nonmonotone. Since `p y < p x`, summing `f` from zero
+through `p x + q x` bounds the reset. The [ranking prelude](prelude/ranking.sat)
+proves this bound and supplies `relation.rank_of_resets` for resets
+bounded by any function of `p x + q x`. The proof uses the sum symbolically.
+
+`auto` can fold up to eight counters into one natural rank. Each reset
+can depend on the current counter's source value and on earlier counters
+at either endpoint. For simultaneous resets, `auto` follows bounds
+such as `q y ≤ f (r y)` and `r y ≤ g (p y)` in either order. A pointwise
+bound like `∀ x, q x ≤ N` also works. A circular bound such as
+`q y ≤ f (q y)` gives no such guarantee. For unrestricted resets, ask for a tuple or prove
+termination directly.
+
 If the hypotheses permit an infinite execution, `auto` may show a
 self-loop, a cycle, or a sequence of updates that can repeat forever.
 For example, the following run has a million steps per round.

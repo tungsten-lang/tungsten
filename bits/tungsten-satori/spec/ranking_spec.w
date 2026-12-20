@@ -16,6 +16,14 @@ if s.failures != 0
 # must not depend on that checker.
 arith = ["relation.terminates_of_rank", "relation.no_descent", "relation.descending_terminates",
          "relation.terminating_of_rank", "relation.terminating_of_lex_rank",
+         "relation.radix_mono", "relation.radix_size", "relation.radix_drop",
+         "relation.radix_fall", "relation.radix_weak", "relation.prefix_mono",
+         "relation.le_prefix", "relation.reset_size", "relation.reset_inner",
+         "relation.reset_outer", "relation.reset_drop", "relation.reset_fall",
+         "relation.reset_weak", "relation.rank_of_resets", "reset_parameter",
+         "reset_source", "reset_target", "reset_tail", "reset_coupled", "reset_triple",
+         "reset_height", "reset_reversed", "reset_limit", "reset_multi",
+         "reset_backtrack", "reset_tower",
          "relation.jump_budget", "relation.reserve_jump", "relation.rank_of_reserved_progress",
          "relation.rank_of_controlled_jumps", "cap_cycle", "cap_single", "cap_local", "cap_shift",
          "cap_nested", "cap_sum", "cap_equality", "cap_chain", "cap_rotate", "cap_fixed", "cap_compound",
@@ -180,6 +188,10 @@ bad.each -> (cmd)
     raise "ignored a pointwise premise in " + cmd.name
   if ["guard_unbounded_tail", "guard_missing_exit"].include?(cmd.name) && msg.include?("counterexample:")
     raise "a terminating relation may still lack a natural rank"
-if controls.size != 138
+  if cmd.name.starts_with?("reset_") && cmd.name != "reset_stationary" && msg.include?("counterexample:")
+    raise "an unbounded reset can terminate without a natural rank"
+  if cmd.name == "reset_stationary" && !msg.include?("self-loop")
+    raise "missing stationary reset loop"
+if controls.size != 144
   raise "missing negative controls for ranking functions"
 << "Dependent choice, infinite paths and ranking functions passed"

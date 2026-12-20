@@ -1005,3 +1005,52 @@ axiom pace : ∀ x y z, paced x y → paced y z → z < x
     (limit : ∀ x, p x ≤ N)
     (step : ∀ x y, R x y → (p y = p x + 1 ∧ q y ≤ q x + 41) ∨ (p y = p x ∧ q y < q x)) :
     ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
++ reset_parameter (R : α → α → Prop) (p q : α → ℕ) (N : ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y ≤ N) ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ reset_source (R : α → α → Prop) (p q : α → ℕ) (f : ℕ → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y ≤ f (p x)) ∨ (p y = p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ reset_target (R : α → α → Prop) (p q : α → ℕ) (f : ℕ → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y = f (p y)) ∨ (p y = p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ reset_tail (R : α → α → Prop) (p q : α → ℕ) (f : ℕ → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y ≤ f (q x)) ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ reset_coupled (R : α → α → Prop) (p q : α → ℕ) (f : ℕ → ℕ → ℕ → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y ≤ f (p y) (p x) (q x)) ∨
+      (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ reset_triple (R : α → α → Prop) (p q r : α → ℕ) (f g : ℕ → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y ≤ f (p x) ∧ r y ≤ g (q y)) ∨
+      (p y ≤ p x ∧ q y < q x ∧ r y ≤ f (r x)) ∨
+      (p y = p x ∧ q y = q x ∧ r y < r x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ reset_height (R : α → α → Prop) (p q : α → ℕ) (f : ℕ → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y ≤ f (p x + q x)) ∨
+      (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ reset_reversed (R : α → α → Prop) (p q : α → ℕ) (f : ℕ → ℕ)
+    (step : ∀ x y, R x y → (q y + 2 ≤ q x ∧ p x = p y) ∨
+      (f (p y) = q y ∧ p y + 1 = p x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ reset_limit (R : α → α → Prop) (p q : α → ℕ) (N : ℕ) (limit : ∀ x, q x ≤ N)
+    (step : ∀ x y, R x y → p y < p x ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ reset_multi (R : α → α → Prop) (p q : α → ℕ) (f g : ℕ → ℕ) (N : ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y ≤ f (p x)) ∨
+      (p y < p x ∧ q y < g (q x)) ∨ (p y < p x ∧ q y ≤ N) ∨
+      (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ reset_backtrack (R : α → α → Prop) (p q r : α → ℕ) (f : ℕ → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y < q x ∧ r y ≤ f (q x)) ∨
+      (p y ≤ p x ∧ q y ≤ q x ∧ r y < r x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ reset_tower (R : α → α → Prop) (p q r s : α → ℕ) (N : ℕ) (f g : ℕ → ℕ)
+    (step : ∀ x y, R x y →
+      (p y < p x ∧ q y ≤ N ∧ r y ≤ f (q y) ∧ s y ≤ g (r y)) ∨
+      (p y ≤ p x ∧ q y < q x ∧ r y ≤ f (q y) ∧ s y ≤ g (r y)) ∨
+      (p y ≤ p x ∧ q y ≤ q x ∧ r y < r x ∧ s y ≤ g (r y)) ∨
+      (p y ≤ p x ∧ q y ≤ q x ∧ r y ≤ r x ∧ s y < s x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto

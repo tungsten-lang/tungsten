@@ -1,0 +1,52 @@
+import confluence
+-- Neither direction, relation nor witness can be changed.
++ fork_alone (R : α → α → Prop) (x y z : α) (left : reachable R x y) (right : reachable R x z) :
+    ∃ u, reachable R y u ∧ reachable R z u := by auto
++ mixed_relations (R S : α → α → Prop) (y z a : α) (h : R y a) (k : S z a) :
+    relation.joinable R y z := by auto
++ different_targets (R : α → α → Prop) (y z a : α) (h : R y a) (k : R z a) :
+    ∃ u, reachable R y u ∧ reachable R z y := by auto
++ mixed_target (R S : α → α → Prop) (y z a : α) (h : R y a) (k : R z a) :
+    ∃ u, reachable R y u ∧ reachable S z u := by auto
++ wrong_origin (R : α → α → Prop) (x y z a : α) (conf : relation.confluent_at R a)
+    (left : reachable R x y) (right : reachable R x z) : relation.joinable R y z := by auto
++ disconnected (R : α → α → Prop) (x y z a : α) (conf : relation.confluent R)
+    (h : R x y) (k : R a z) : relation.joinable R y z := by auto
++ zigzag_alone (R : α → α → Prop) (y z a b c : α)
+    (l : R a y) (p : reachable R a b) (q : R c b) (r : R c z) :
+    ∃ u, reachable R y u ∧ reachable R z u := by auto
+
+-- A local join need not extend to arbitrary paths without termination.
++ local_alone (R : α → α → Prop) (peaks : ∀ a b c, R a b → R a c → ∃ u, reachable R b u ∧ reachable R c u) : relation.confluent R := by auto
++ weak_rank (R : α → α → Prop) (p : α → ℕ)
+    (down : ∀ a b, R a b → p b ≤ p a) (local : relation.locally_confluent R) :
+    relation.confluent R := by auto
++ long_local (R : α → α → Prop) (x y z : α) (local : relation.locally_confluent R)
+    (left : reachable R x y) (right : reachable R x z) : relation.joinable R y z := by auto
++ termination_alone (R : α → α → Prop) (x : α) (wf : relation.terminating R) :
+    ∃! y, reachable R x y ∧ ∀ z, ¬R y z := by auto
++ confluence_alone (R : α → α → Prop) (x : α) (conf : relation.confluent R) :
+    ∃! y, reachable R x y ∧ ∀ z, ¬R y z := by auto
++ wrong_stop (R : α → α → Prop) (x a : α) (local : relation.locally_confluent R)
+    (stop : ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))) :
+    ∃! y, reachable R x y ∧ ∀ z, ¬R y z := by auto
++ wrong_relation (R S : α → α → Prop) (x : α)
+    (wf : relation.terminating R) (local : relation.locally_confluent S) :
+    ∃! y, reachable R x y ∧ ∀ z, ¬R y z := by auto
+
+-- Never offer a model that ignores a premise or changes the goal.
++ extra_condition (R : α → α → Prop) (x y z : α) (p : α → Prop)
+    (l : R x y) (r : R x z) (h : p y) : relation.joinable R y z := by auto
++ nonvariable_start (R : α → α → Prop) (a b : α) (f : α → α) :
+    relation.joinable R (f a) b := by auto
++ witness_source (R : α → α → Prop) (x y z : α) (f : α → α) (l : R y x) (r : R z x) :
+    ∃ u, reachable R y u ∧ reachable R (f u) u := by auto
++ ranked_square (R : α → α → Prop) (y z : α)
+    (square : relation.diamond R) (wf : relation.terminating R) :
+    relation.joinable R y z := by auto
++ opposite_measure (R : α → α → Prop) (y z a : α) (p : α → ℕ)
+    (l : R y a) (up : ∀ x y, R x y → p x < p y) :
+    relation.joinable R y z := by auto
++ ranked_separate (R : α → α → Prop) (y z a : α) (p : α → ℕ)
+    (l : R y a) (down : ∀ x y, R x y → p y < p x) (local : relation.locally_confluent R) :
+    relation.joinable R y z := by auto

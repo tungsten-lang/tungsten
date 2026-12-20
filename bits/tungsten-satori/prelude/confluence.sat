@@ -1,0 +1,170 @@
+-- When paths from a common source can be continued to a common target.
+import ranking
+
+-> relation.joinable (R : α → α → Prop) (y z : α) : Prop :=
+  ∃ u, reachable R y u ∧ reachable R z u
+
+-> relation.confluent_at (R : α → α → Prop) (x : α) : Prop :=
+  ∀ y z, reachable R x y → reachable R x z → ∃ u, reachable R y u ∧ reachable R z u
+
+-> relation.confluent (R : α → α → Prop) : Prop :=
+  ∀ x, relation.confluent_at R x
+
+-> relation.locally_confluent (R : α → α → Prop) : Prop :=
+  ∀ x y z, R x y → R x z → ∃ u, reachable R y u ∧ reachable R z u
+
+-- Equal successors require no further step. Distinct successors
+-- must meet after one more edge on each side.
+-> relation.diamond (R : α → α → Prop) : Prop :=
+  ∀ x y z, R x y → R x z → y = z ∨ (∃ u, R y u ∧ R z u)
+
++ relation.local_intro (R : α → α → Prop)
+    (peaks : ∀ x y z, R x y → R x z → ∃ u, reachable R y u ∧ reachable R z u) :
+    relation.locally_confluent R := peaks
+
++ relation.diamond_intro (R : α → α → Prop)
+    (square : ∀ x y z, R x y → R x z → y = z ∨ (∃ u, R y u ∧ R z u)) :
+    relation.diamond R := square
+
++ relation.diamond_of_steps (R : α → α → Prop)
+    (square : ∀ x y z, R x y → R x z → ∃ u, R y u ∧ R z u) :
+    relation.diamond R
+  unfold relation.diamond
+  intro x y z xy xz
+  right; exact square x y z xy xz
+
++ relation.diamond_of_deterministic (R : α → α → Prop)
+    (det : ∀ x y z, R x y → R x z → y = z) : relation.diamond R
+  unfold relation.diamond
+  intro x y z xy xz
+  left; exact det x y z xy xz
+
+-- Newman's lemma needs termination only at the common source.
+-- Join the first two edges locally, then use induction below each
+-- successor to join the remaining paths.
++ relation.newman_at (R : α → α → Prop) (x : α) (local : relation.locally_confluent R)
+    (stop : ¬∃ f : ℕ → α, f 0 = x ∧ ∀ n, R (f n) (f (n + 1))) :
+    relation.confluent_at R x
+  unfold relation.locally_confluent at local
+  apply relation.induction R x stop (relation.confluent_at R)
+  intro a ih
+  unfold relation.confluent_at at ih
+  unfold relation.confluent_at
+  intro y z left right
+  obtain same | first := reachable.first R a y left
+  · rw [← same]
+    exact ⟨z, right, reachable.refl R z⟩
+  obtain same | second := reachable.first R a z right
+  · rw [← same]
+    exact ⟨y, reachable.refl R y, left⟩
+  obtain ⟨b, ab, bypath⟩ := first
+  obtain ⟨c, ac, cz⟩ := second
+  obtain ⟨d, bd, cd⟩ := local a b c ab ac
+  obtain ⟨e, ye, de⟩ := ih b ab y d bypath bd
+  obtain ⟨u, eu, zu⟩ := ih c ac e z (reachable.trans R c d e cd de) cz
+  exact ⟨u, reachable.trans R y e u ye eu, zu⟩
+
++ relation.newman (R : α → α → Prop) (local : relation.locally_confluent R)
+    (wf : relation.terminating R) : relation.confluent R
+  unfold relation.terminating at wf
+  unfold relation.confluent
+  intro x
+  exact relation.newman_at R x local (wf x)
+
+-- Slide one edge along an arbitrary path. The far side of the
+-- resulting diagram takes zero or one steps.
++ relation.strip (R : α → α → Prop) (square : relation.diamond R)
+    (x y z : α) (path : reachable R x y) (edge : R x z) :
+    ∃ u, (y = u ∨ R y u) ∧ reachable R z u
+  unfold relation.diamond at square
+  unfold reachable at path
+  apply path (fun b => ∃ u, (b = u ∨ R b u) ∧ reachable R z u)
+  · exact ⟨z, by right; exact edge, reachable.refl R z⟩
+  · intro a b ih ab
+    obtain ⟨c, step, zc⟩ := ih
+    obtain same | ac := step
+    · rw [← same] at zc
+      exact ⟨b, by left; rfl, reachable.step R z a b zc ab⟩
+    obtain same | next := square a b c ab ac
+    · exact ⟨c, by left; exact same, zc⟩
+    obtain ⟨d, bd, cd⟩ := next
+    exact ⟨d, by right; exact bd, reachable.step R z c d zc cd⟩
+
++ relation.confluent_of_diamond (R : α → α → Prop) (square : relation.diamond R) :
+    relation.confluent R
+  unfold relation.confluent relation.confluent_at
+  intro x y z left right
+  unfold reachable at left
+  apply left (fun a => ∃ u, reachable R a u ∧ reachable R z u)
+  · exact ⟨z, right, reachable.refl R z⟩
+  · intro a b ih ab
+    obtain ⟨c, ac, zc⟩ := ih
+    obtain ⟨d, step, bd⟩ := relation.strip R square a c b ac ab
+    obtain same | cd := step
+    · rw [same] at zc
+      exact ⟨d, bd, zc⟩
+    · exact ⟨d, bd, reachable.step R z c d zc cd⟩
+
++ relation.confluent_at_of_confluent (R : α → α → Prop) (x : α) (conf : relation.confluent R) :
+    relation.confluent_at R x
+  unfold relation.confluent at conf
+  exact conf x
+
++ relation.join (R : α → α → Prop) (x y z : α) (conf : relation.confluent_at R x)
+    (xy : reachable R x y) (xz : reachable R x z) :
+    ∃ u, reachable R y u ∧ reachable R z u
+  unfold relation.confluent_at at conf
+  exact conf y z xy xz
+
++ relation.local_join (R : α → α → Prop) (x y z : α) (local : relation.locally_confluent R)
+    (xy : R x y) (xz : R x z) : ∃ u, reachable R y u ∧ reachable R z u
+  unfold relation.locally_confluent at local
+  exact local x y z xy xz
+
++ relation.join_refl (R : α → α → Prop) (y : α) : ∃ u, reachable R y u ∧ reachable R y u :=
+  ⟨y, reachable.refl R y, reachable.refl R y⟩
+
+-- Extend a conversion one path at a time. Only the forward direction
+-- creates a new fork, so only that direction needs confluence.
++ relation.join_forward (R : α → α → Prop) (x y z : α) (conf : relation.confluent R)
+    (meet : ∃ u, reachable R x u ∧ reachable R y u) (yz : reachable R y z) :
+    ∃ u, reachable R x u ∧ reachable R z u
+  obtain ⟨u, xu, yu⟩ := meet
+  obtain ⟨v, uv, zv⟩ := relation.join R y u z (relation.confluent_at_of_confluent R y conf) yu yz
+  exact ⟨v, reachable.trans R x u v xu uv, zv⟩
+
++ relation.join_backward (R : α → α → Prop) (x y z : α)
+    (meet : ∃ u, reachable R x u ∧ reachable R y u) (zy : reachable R z y) :
+    ∃ u, reachable R x u ∧ reachable R z u
+  obtain ⟨u, xu, yu⟩ := meet
+  exact ⟨u, xu, reachable.trans R z y u zy yu⟩
+
++ relation.joinable_intro (R : α → α → Prop) (y z : α)
+    (meet : ∃ u, reachable R y u ∧ reachable R z u) : relation.joinable R y z := meet
+
++ reachable.from_terminal (R : α → α → Prop) (y z : α) (done : ∀ v, ¬R y v)
+    (path : reachable R y z) : y = z
+  obtain same | first := reachable.first R y z path
+  · exact same
+  · obtain ⟨v, step, tail⟩ := first
+    exact False.elim (done v step)
+
++ relation.terminal_eq (R : α → α → Prop) (x y z : α) (conf : relation.confluent_at R x)
+    (xy : reachable R x y) (xz : reachable R x z) (ey : ∀ v, ¬R y v) (ez : ∀ v, ¬R z v) :
+    y = z
+  obtain ⟨u, yu, zu⟩ := relation.join R x y z conf xy xz
+  rw [reachable.from_terminal R y u ey yu, reachable.from_terminal R z u ez zu]
+
++ reachable.unique_terminal_of_stop (R : α → α → Prop) (x : α) (conf : relation.confluent_at R x)
+    (stop : ¬∃ f : ℕ → α, f 0 = x ∧ ∀ n, R (f n) (f (n + 1))) :
+    ∃! y, reachable R x y ∧ ∀ z, ¬R y z
+  obtain ⟨y, path, done⟩ := reachable.terminal_of_stop R x stop
+  use y
+  constructor
+  · exact ⟨path, done⟩
+  · intro z h
+    exact relation.terminal_eq R x z y conf h.1 path h.2 done
+
++ reachable.unique_terminal (R : α → α → Prop) (x : α) (conf : relation.confluent_at R x)
+    (wf : relation.terminating R) : ∃! y, reachable R x y ∧ ∀ z, ¬R y z
+  exact reachable.unique_terminal_of_stop R x conf (relation.no_path R wf x)

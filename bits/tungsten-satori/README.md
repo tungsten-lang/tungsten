@@ -295,6 +295,7 @@ and proves the negation of the instantiated goal before reporting the model.
 | [`reachability`](prelude/reachability.sat) | Directed paths, closed sets separating vertices and a least fixed point for reachability. |
 | [`dependent_choice`](prelude/dependent_choice.sat) | Infinite paths, their greatest fixed point, and induction for terminating relations. |
 | [`ranking`](prelude/ranking.sat) | Ranking functions, termination, finite reachable sets, terminal states and König’s lemma. |
+| [`confluence`](prelude/confluence.sat) | Common descendants, diamonds, Newman’s lemma and unique normal forms. |
 
 For example, the two injections below determine a bijection. The proof
 uses a least fixed point to split the domain and chooses one partner for
@@ -913,6 +914,46 @@ branching, a root can have a separate branch of every positive finite
 length. Infinitely many states are then reachable, yet every path ends.
 The [negative examples](spec/ranking_failure.sat) check that a diagnostic
 about this model uses the right starting state and direction of travel.
+
+### Confluence and unique normal forms
+
+Two states are **joinable** if both can reach a common state.
+A relation is **confluent** if any two paths from the same start
+have joinable endpoints. With `import confluence`, `auto` accepts
+both `relation.joinable R y z` and the existential shown below.
+
+```satori
+import confluence
++ diamond_join (R : α → α → Prop) (x y z : α) (square : relation.diamond R)
+    (left : reachable R x y) (right : reachable R x z) :
+    ∃ u, reachable R y u ∧ reachable R z u := by auto
+
++ unique_normal_form (R : α → α → Prop) (x : α) (p : α → ℕ)
+    (drop : ∀ a b, R a b → p b < p a)
+    (local : relation.locally_confluent R) :
+    ∃! y, reachable R x y ∧ ∀ z, ¬R y z := by auto
+```
+
+The first proof uses the diamond property. Two immediate successors
+either coincide or each take one step to a common state. This works
+even with cycles. Local confluence allows arbitrary paths to that
+state. To extend it to longer forks, the second proof uses the
+decreasing measure and [Newman’s lemma](prelude/confluence.sat).
+Termination from the particular start also suffices for uniqueness.
+Neither proof requires finite branching.
+
+Search first looks for a common descendant in the given edges and
+paths. It minimizes the total number of facts used and treats a
+zero-step path as free. If necessary, it tries common ancestors with
+a proof of confluence at that ancestor. Global confluence also lets
+it follow a path that changes direction several times.
+
+With only positive edge and path hypotheses over a free relation,
+two disjoint forward closures give a counterexample. Additional
+premises can invalidate that graph. For supported confluence and
+termination hypotheses, the solver can instead exhibit two separate
+components. See the [proofs](spec/confluence.sat) and
+[negative controls](spec/confluence_failure.sat).
 
 ### Dimension-carrying types
 

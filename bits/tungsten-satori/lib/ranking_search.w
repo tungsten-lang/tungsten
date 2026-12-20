@@ -3,9 +3,19 @@
 -> ranking_reach(t)
   if is_const?(t.a, "set.finite")
     return dest_binop(t.b, "reachable")
+  if t.a.tag == :app
+    if is_const?(t.a.a, "relation.confluent_at")
+      return [t.a.b, t.b]
+    if t.a.a.tag == :app && is_const?(t.a.a.a, "relation.joinable")
+      return [t.a.a.b, t.a.b]
   if t.a.op != OP_EX || t.b.tag != :lam || binop_opcode(t.b.b) != OP_AND
     return nil
   path = t.b.b.a.b
+  if binop_opcode(path) == OP_AND
+    path = path.a.b
+  ranking_endpoint(path)
+
+-> ranking_endpoint(path)
   if path.tag != :app || path.b.tag != :bnd || path.b.idx != 0 || !tm_closed_bound?(path.a)
     return nil
   dest_binop(path.a, "reachable")
@@ -18,7 +28,7 @@
     return false
   if is_const?(t.a, "relation.terminating") || is_const?(t.a, "relation.finitely_branching")
     return true
-  if ranking_reach(t) != nil
+  if is_const?(t.a, "relation.confluent") || ranking_reach(t) != nil
     return true
   neg = t.a.op == OP_NOT
   ex = dest_unop_op(neg ? t.b : t, OP_EX)
@@ -87,6 +97,8 @@
 
   -> prove(goal, hints, diagnose = true)
     @diagnose = diagnose
+    @termination = nil
+    @checked_global = false
     @goal = goal
     @hints = hints
     @target = goal.concl
@@ -123,6 +135,9 @@
     context = (goal.hyps.map -> (h) @k.assume(h[1])) + hints
     @covers = context
     @injections = nil
+    if is_const?(@target.a, "relation.confluent")
+      proof = confluence(context, nil)
+      return proof != nil && tm_eq(proof.concl, @target) ? proof : nil
     if reach != nil
       proof = reachable_proof(context)
       return proof != nil && tm_eq(proof.concl, @target) ? proof : nil
@@ -531,10 +546,11 @@
     target = step.concl.a.b
     if dest_unop(target, "relation.terminating") == nil
       return nil
-    wf = context.find(-> (th) tm_eq(th.concl, target))
-    if wf == nil
-      wf = RankingSearch.new(@prover).prove(@goal.with_concl(target), @hints, diagnose)
-    wf == nil ? nil : apply_step(step, wf)
+    if @termination == nil || !tm_eq(@termination.concl, target)
+      @termination = context.find(-> (th) tm_eq(th.concl, target))
+      if @termination == nil
+        @termination = RankingSearch.new(@prover).prove(@goal.with_concl(target), @hints, diagnose)
+    @termination == nil ? nil : apply_step(step, @termination)
 
   # Cycles do not prevent finiteness. Try bounds on all reachable
   # endpoints or a finite range for every edge before asking for descent.
@@ -566,9 +582,188 @@
           return apply_step(apply_step(lift, finite), th)
     nil
 
+  # Apply a one-premise introduction rule to an exact hypothesis.
+  -> fork_rule(name, context)
+    step = rule(name, [@rel])
+    if step == nil || binop_opcode(step.concl) != OP_IMP
+      return nil
+    premise = context.find(-> (th) tm_eq(th.concl, step.concl.a.b))
+    premise == nil ? nil : @k.mp(step, premise)
+
+  -> local_peaks(context)
+    peaks = cover_fact("relation.locally_confluent", @rel)
+    peaks == nil ? fork_rule("relation.local_intro", context) : peaks
+
+  # One-step diamonds need no termination proof. General local
+  # confluence needs termination, but only at the source of the fork.
+  -> confluence(context, source)
+    if source != nil
+      point = rule("relation.confluent_at_of_confluent", [@rel, source])
+      if point == nil || binop_opcode(point.concl) != OP_IMP
+        return nil
+      known = context.find(-> (th) tm_eq(th.concl, point.concl.b))
+      if known != nil
+        return known
+      peaks = local_peaks(context)
+      if peaks != nil
+        local = apply_step(rule("relation.newman_at", [@rel, source]), peaks)
+        if local != nil && binop_opcode(local.concl) == OP_IMP
+          stop = context.find(-> (th) tm_eq(th.concl, local.concl.a.b))
+          if stop != nil
+            return apply_step(local, stop)
+    # Many ancestors can share the same failed global search.
+    if !@checked_global
+      @checked_global = true
+      @global_conf = global_confluence(context)
+    if @global_conf == nil || source == nil
+      return @global_conf
+    apply_step(point, @global_conf)
+
+  -> global_confluence(context)
+    conf = cover_fact("relation.confluent", @rel)
+    if conf != nil
+      return conf
+    square = cover_fact("relation.diamond", @rel)
+    if square == nil
+      ["relation.diamond_of_deterministic", "relation.diamond_intro", "relation.diamond_of_steps"].each -> (name)
+        square = fork_rule(name, context)
+        if square != nil
+          break
+    if square != nil
+      return apply_step(rule("relation.confluent_of_diamond", [@rel]), square)
+    peaks = local_peaks(context)
+    if peaks == nil
+      return nil
+    with_termination(apply_step(rule("relation.newman", [@rel]), peaks), context, false)
+
+  # Exhibit a finite model only for an exact join goal over a free
+  # relation and a free carrier. Every hypothesis must be accounted for.
+  -> separate_join(context, reach, y, z)
+    if !@diagnose || !@hints.empty?() || @rel.tag != :var || @x.ty.tag != :v || y.tag != :var || z.tag != :var
+      return
+    intro = rule("relation.joinable_intro", [@rel, y, z])
+    if intro == nil || binop_opcode(intro.concl) != OP_IMP ||
+        (!tm_eq(@target, intro.concl.a.b) && !tm_eq(@target, intro.concl.b))
+      return
+    edges = []
+    local = false
+    square = false
+    ordered = false
+    context.each -> (th)
+      p = th.concl
+      if p.tag == :app && p.a.tag == :app && (tm_eq(p.a.a, @rel) || tm_eq(p.a.a, reach))
+        if p.a.b.tag != :var || p.b.tag != :var
+          return
+        edges.push([p.a.b.name, p.b.name])
+      elsif relation_fact?(p, "relation.terminating")
+        ordered = true
+      elsif relation_fact?(p, "relation.confluent") || relation_fact?(p, "relation.locally_confluent") ||
+          fork_premise?("relation.local_intro", p)
+        local = true
+      elsif relation_fact?(p, "relation.diamond") || fork_premise?("relation.diamond_intro", p)
+        square = true
+      else
+        law = open_pair(p)
+        if law == nil || binop_opcode(law) != OP_IMP || binop_opcode(law.b) != OP_LT || law.b.b.tag != :app
+          return
+        rank = law.b.b.a
+        if rank.tag != :var
+          return
+        step = rule("relation.terminating_of_rank", [@rel, rank])
+        if step == nil || binop_opcode(step.concl) != OP_IMP || !tm_eq(step.concl.a.b, p)
+          return
+        ordered = true
+    # The two-loop model is not terminating. The strict order need
+    # not satisfy a one-step diamond. Decline this combination.
+    if square && ordered
+      return
+    model = separated_paths(edges, y.name, z.name, local || square || ordered, ordered)
+    if model != nil
+      @prover.fail("auto failed\n  counterexample: no common descendant, " + model)
+
+  -> relation_fact?(p, name)
+    arg = dest_unop(p, name)
+    arg != nil && tm_eq(arg, @rel)
+
+  -> fork_premise?(name, p)
+    step = rule(name, [@rel])
+    step != nil && binop_opcode(step.concl) == OP_IMP && tm_eq(step.concl.a.b, p)
+
+  -> join_paths(context, target)
+    # Both conjuncts must use the same relation and end at the
+    # existential witness. Neither start may depend on that witness.
+    ex = dest_unop_op(target, OP_EX)
+    if ex == nil || ex.tag != :lam || binop_opcode(ex.b) != OP_AND
+      return nil
+    left = ranking_endpoint(ex.b.a.b)
+    right = ranking_endpoint(ex.b.b)
+    if left == nil || right == nil || !tm_eq(left[0], @rel) || !tm_eq(right[0], @rel) || !tm_eq(left[1], @start)
+      return nil
+    y = left[1]
+    z = right[1]
+    reach = ex.b.a.b.a.a
+    paths = RelationPaths.new(@prover)
+    if !paths.prepare(@goal, @hints, reach, y, z)
+      return nil
+    meet = paths.meeting(@goal, @hints, y, z)
+    if meet != nil
+      return @k.exists_intro(target, meet[0], @k.conj(meet[1], meet[2]))
+    if @prover.auto_loaded_rule("relation.join") == nil
+      return nil
+    peak = paths.peak(y, z)
+    if peak != nil
+      local = local_peaks(context)
+      if local != nil
+        join = apply_step(rule("relation.local_join", [@rel, peak[0], y, z]), local)
+        return apply_step(apply_step(join, peak[1]), peak[2])
+    at = -> (w) confluence(context, w)
+    fork = paths.meeting(@goal, @hints, y, z, at)
+    if fork != nil
+      join = apply_step(rule("relation.join", [@rel, fork[0], y, z]), fork[3])
+      return apply_step(apply_step(join, fork[1]), fork[2])
+    # Check connectivity before asking for a global termination proof.
+    steps = @checked_global && @global_conf == nil ? nil : paths.zigzag(@goal, @hints, y, z)
+    conf = steps == nil ? nil : confluence(context, nil)
+    if conf == nil
+      separate_join(context, reach, y, z)
+      return nil
+    proof = rule("relation.join_refl", [@rel, y])
+    steps.each -> (step)
+      if proof == nil
+        return nil
+      args = [@rel, y, step[0], step[1]]
+      lift = step[3] ? rule("relation.join_backward", args) : apply_step(rule("relation.join_forward", args), conf)
+      proof = apply_step(apply_step(lift, proof), step[2])
+    proof
+
+  -> unique_terminal(context)
+    conf = confluence(context, @start)
+    if conf == nil
+      return nil
+    local = apply_step(rule("reachable.unique_terminal_of_stop", [@rel, @start]), conf)
+    if local != nil && binop_opcode(local.concl) == OP_IMP
+      stop = context.find(-> (th) tm_eq(th.concl, local.concl.a.b))
+      if stop != nil
+        return apply_step(local, stop)
+    global = apply_step(rule("reachable.unique_terminal", [@rel, @start]), conf)
+    with_termination(global, context, false)
+
   # At a fixed start, a local proof excluding infinite paths suffices.
   # A terminal state does not require a finite cover of successors.
   -> reachable_proof(context)
+    if @target.a.tag == :app
+      if is_const?(@target.a.a, "relation.confluent_at")
+        return confluence(context, @start)
+      intro = rule("relation.joinable_intro", [@rel, @start, @target.b])
+      if intro == nil || binop_opcode(intro.concl) != OP_IMP
+        return nil
+      proof = join_paths(context, intro.concl.a.b)
+      return proof == nil ? nil : apply_step(intro, proof)
+    if @target.a.op == OP_EX
+      if binop_opcode(@target.b.b.a.b) == OP_AND
+        return unique_terminal(context)
+      if ranking_endpoint(@target.b.b.b) != nil
+        return join_paths(context, @target)
     small = is_const?(@target.a, "set.finite")
     finite = nil
     if small
@@ -585,7 +780,7 @@
     local = rule(name + "_of_stop", [@rel, @start])
     if small
       local = apply_step(local, finite)
-    if local != nil
+    if local != nil && binop_opcode(local.concl) == OP_IMP
       stop = context.find(-> (th) tm_eq(th.concl, local.concl.a.b))
       if stop != nil
         return apply_step(local, stop)

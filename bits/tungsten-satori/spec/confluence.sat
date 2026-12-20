@@ -1,0 +1,73 @@
+import confluence
++ join_deep (R : α → α → Prop) (y z a b c d e : α)
+    (l : R y a) (m : R a b) (n : R b c) (r : R z d) (s : R d e) (t : R e c) :
+    ∃ u, reachable R y u ∧ reachable R z u := by auto
++ join_diamond (R : α → α → Prop) (x y z : α)
+    (square : ∀ a b c, R a b → R a c → b = c ∨ (∃ u, R b u ∧ R c u))
+    (left : reachable R x y) (right : reachable R x z) :
+    ∃ u, reachable R y u ∧ reachable R z u := by auto
++ join_deterministic (R : α → α → Prop) (x y z : α)
+    (det : ∀ a b c, R a b → R a c → b = c)
+    (left : reachable R x y) (right : reachable R x z) :
+    ∃ u, reachable R y u ∧ reachable R z u := by auto
++ join_newman (R : α → α → Prop) (x y z : α)
+    (wf : relation.terminating R) (peaks : ∀ a b c, R a b → R a c → ∃ u, reachable R b u ∧ reachable R c u)
+    (left : reachable R x y) (right : reachable R x z) :
+    ∃ u, reachable R y u ∧ reachable R z u := by auto
++ join_lex (R : α → α → Prop) (p q : α → ℕ) (x y z : α)
+    (down : ∀ a b, R a b → p b < p a ∨ (p b ≤ p a ∧ q b < q a))
+    (peaks : ∀ a b c, R a b → R a c → ∃ u, reachable R b u ∧ reachable R c u) (left : reachable R x y) (right : reachable R x z) :
+    ∃ u, reachable R y u ∧ reachable R z u := by auto
++ normal_unique (R : α → α → Prop) (x : α)
+    (wf : relation.terminating R) (peaks : ∀ a b c, R a b → R a c → ∃ u, reachable R b u ∧ reachable R c u) :
+    ∃! y, reachable R x y ∧ ∀ z, ¬R y z := by auto
+
+-- Direct witnesses, including a zero-length path, do not need confluence.
++ meet_cycle (R : α → α → Prop) (a b c d : α)
+    (links : R a c ∧ R c a) (rest : R b d ∧ reachable R d c) :
+    relation.joinable R a b := by auto
++ meet_endpoint (R : α → α → Prop) (a b c : α) (p : R b c) (q : R c a) :
+    relation.joinable R a b := by auto
++ meet_congr (R : α → α → Prop) (f : α → α) (y z a b : α)
+    (l : R y (f a)) (r : reachable R z (f b)) (eq : b = a) :
+    ∃ u, reachable R y u ∧ reachable R z u := by auto
++ meet_same (R : α → α → Prop) (a : α) : relation.joinable R a a := by auto
+
+-- Local and global evidence have different scopes.
++ confluence_by_steps (R : α → α → Prop)
+    (square : ∀ x y z, R x y → R x z → ∃ u, R y u ∧ R z u) :
+    relation.confluent R := by auto
++ confluence_by_rank (R : α → α → Prop) (p : α → ℕ)
+    (drop : ∀ x y, R x y → p y < p x) (local : relation.locally_confluent R) :
+    relation.confluent R := by auto
++ confluence_at_root (R : α → α → Prop) (x : α) (local : relation.locally_confluent R)
+    (stop : ¬∃ f : ℕ → α, f 0 = x ∧ ∀ n, R (f n) (f (n + 1))) :
+    relation.confluent_at R x := by auto
++ join_at_root (R : α → α → Prop) (x y z a b : α)
+    (conf : relation.confluent_at R x) (l : R x a ∧ R a y) (r : reachable R x b ∧ R b z) :
+    relation.joinable R y z := by auto
++ join_far_root (R : α → α → Prop) (x y z a b : α)
+    (conf : relation.confluent_at R x) (e : R x a) (short : R a y ∧ R a z) :
+    ∃ u, reachable R y u ∧ reachable R z u := by auto
++ join_one_step (R : α → α → Prop) (x y z : α)
+    (local : relation.locally_confluent R) (l : R x y) (r : R x z) :
+    relation.joinable R y z := by auto
++ normal_at_root (R : α → α → Prop) (x : α) (local : relation.locally_confluent R)
+    (stop : ¬∃ f : ℕ → α, f 0 = x ∧ ∀ n, R (f n) (f (n + 1))) :
+    ∃! y, reachable R x y ∧ ∀ z, ¬R y z := by auto
++ normal_rank (R : α → α → Prop) (x : α) (p : α → ℕ)
+    (drop : ∀ a b, R a b → p b < p a) (local : relation.locally_confluent R) :
+    ∃! y, reachable R x y ∧ ∀ z, ¬R y z := by auto
++ join_zigzag (R : α → α → Prop) (y z a b c : α) (conf : relation.confluent R)
+    (l : R a y) (p : reachable R a b) (q : R c b) (r : R c z) :
+    ∃ u, reachable R y u ∧ reachable R z u := by auto
++ join_zigzag_congr (R : α → α → Prop) (y z a b c d : α) (f : α → α)
+    (square : relation.diamond R) (l : R y a) (p : R (f b) a) (eq : c = b)
+    (q : reachable R (f c) d) (r : reachable R z d) :
+    relation.joinable R y z := by auto
++ join_local_congr (R : α → α → Prop) (x y z a b : α)
+    (local : relation.locally_confluent R) (l : R x y) (r : R a b) (h : x = a) (k : b = z) :
+    relation.joinable R y z := by auto
++ join_direct_before_descent (R : α → α → Prop) (x y z : α) (p : α → ℕ)
+    (local : relation.locally_confluent R) (drop : ∀ a b, R a b → p b < p a)
+    (left : R y x) (right : R z x) : relation.joinable R y z := by auto

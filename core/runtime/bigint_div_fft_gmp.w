@@ -3732,7 +3732,8 @@ on arm64
   # Normalize the low divisor word first so its cache lookup and
   # inverse calculation need not wait for the shifted dividend.
   # x2 is free after normalization. Load the secondary inverse there
-  # and copy it only on a hit. A miss can demote x12 and x1 directly.
+  # and copy it only on a hit. On a miss, reuse x2 for the new seed
+  # and demote x12 and x1 while the first multiply is in flight.
   # Keep both key/inverse pairs at +32 and +48 stable on alternating
   # hits. On a miss, demote the first pair and refine (3*d) XOR 2
   # from five correct bits to 64 with four Newton steps. Separate
@@ -3824,12 +3825,12 @@ on arm64
       lsr x11, x11, x16
       b 1b
     7:
-      stp x12, x1, [x3, #48]
-      add x1, x4, x4, lsl #1
-      eor x1, x1, #2
+      add x2, x4, x4, lsl #1
+      eor x2, x2, #2
       mov x14, #1
-      msub x13, x4, x1, x14
-      madd x1, x1, x13, x1
+      msub x13, x4, x2, x14
+      stp x12, x1, [x3, #48]
+      madd x1, x2, x13, x2
       mul x13, x13, x13
       madd x1, x1, x13, x1
       mul x13, x13, x13
@@ -3848,9 +3849,9 @@ on arm64
   # word seven. For even divisors only the dividend needs a ninth word.
   # Odd divisors fall through to the cache probe. Even divisors
   # rejoin the same probe after normalizing both operands.
-  # Load each key together with its inverse. Keep the selected inverse
-  # in x21 so the first hit jumps straight to the multiply. On a miss
-  # x3 still points to the pool and x1,x21 can move to the second slot.
+  # Load both key/inverse pairs before branching. A first-slot hit
+  # already has the inverse in x21. On a miss, x22 is free for the
+  # new seed while x1 and x21 still hold the pair to demote.
   # Store the first quotient word independently so a caller can
   # read it without waiting for the second multiply chain.
   # In the two longest rows, issue the low product with x13 alongside
@@ -3879,9 +3880,9 @@ on arm64
       tbz x4, #0, 2f
     1:
       ldp x1, x21, [x3, #32]
+      ldp x2, x22, [x3, #48]
       cmp x1, x4
       b.eq 4f
-      ldp x2, x22, [x3, #48]
       cmp x2, x4
       b.ne 7f
       mov x21, x22
@@ -4017,12 +4018,12 @@ on arm64
       ldr x19, [sp], #32
       ret
     7:
+      add x22, x4, x4, lsl #1
+      eor x22, x22, #2
       stp x1, x21, [x3, #48]
-      add x1, x4, x4, lsl #1
-      eor x1, x1, #2
       mov x21, #1
-      msub x2, x4, x1, x21
-      madd x1, x1, x2, x1
+      msub x2, x4, x22, x21
+      madd x1, x22, x2, x22
       mul x2, x2, x2
       madd x1, x1, x2, x1
       mul x2, x2, x2
@@ -9535,7 +9536,9 @@ fn __bdiv_exact_solve2(aa, bb, low) (i64 i64 i64) i64
   mid = raw_load_u64(aa, 24)
   q0 = __bdiv_exact_shift(raw_load_u64(aa, 16), mid, shift) * inv
   r1 = __bdiv_exact_shift(mid, raw_load_u64(aa, 32), shift)
-  qhi = (r1 - __bdiv_mulhi_u64(q0, d0v) - q0 * __rt_lshr64(hi, shift)) * inv
+  # The multiply-subtract can run alongside the high multiply.
+  carry = __bdiv_mulhi_u64(q0, d0v)
+  qhi = (r1 - q0 * __rt_lshr64(hi, shift) - carry) * inv
   raw_store_u64(pair, 16, q0)
   raw_store_u64(pair, 24, qhi)
   return __bdiv_exact_finish(pair, 2, qhi)

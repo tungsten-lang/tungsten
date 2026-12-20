@@ -126,6 +126,15 @@ word = (1 << 64) - 6
     [(radix >> 1) + 5, radix - 5, radix + 5].each ->(quotient)
       check("exact width [limbs] [shift] [quotient]", (divisor * quotient).divexact(divisor), quotient)
 
+# A dense low quotient word produces both a carry from the low
+# product and a nonzero cross product after normalization.
+shift = 0
+while shift < 64
+  d = (5 << 125) + (23 << 64) - (1 << shift)
+  q = (7 << 125) - (5 << 64) - 11
+  check("two-word carry [shift]", (d * q).divexact(d), q)
+  shift += 1
+
 # Exercise every normalization shift with nonzero bits in all
 # three divisor limbs and a carry from the fourth numerator limb.
 shift = 0

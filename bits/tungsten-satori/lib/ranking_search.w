@@ -30,6 +30,8 @@
     return true
   if is_const?(t.a, "relation.confluent") || ranking_reach(t) != nil
     return true
+  if binop_opcode(t) == OP_EQ || normalization_separation(t) != nil || normalization_relation(t) != nil
+    return true
   neg = t.a.op == OP_NOT
   ex = dest_unop_op(neg ? t.b : t, OP_EX)
   if ex == nil || ex.tag != :lam || !ex.ty.fun?()
@@ -102,7 +104,17 @@
     @goal = goal
     @hints = hints
     @target = goal.concl
-    @witness = dest_unop_op(@target, OP_EX)
+    @normal = nil
+    separation = normalization_separation(@target)
+    if binop_opcode(@target) == OP_EQ || separation != nil
+      if @prover.auto_loaded_rule("relation.terminal_of_join") == nil || goal.hyps.size + hints.size > 32
+        return nil
+      context = (goal.hyps.map -> (h) @k.assume(h[1])) + hints
+      normal = NormalizationSearch.new(self, @prover, goal, hints, context, diagnose)
+      proof = @target.a.op == OP_NOT ? normal.separate(@target, separation) : normal.equality(@target.a.b, @target.b)
+      return proof != nil && tm_eq(proof.concl, @target) ? proof : nil
+    normal_rel = normalization_relation(@target)
+    @witness = normal_rel == nil ? dest_unop_op(@target, OP_EX) : nil
     @start = nil
     @orders = nil
     @length = nil
@@ -115,7 +127,9 @@
     if @witness != nil
       ty = @witness.ty.dom
     else
-      if reach != nil
+      if normal_rel != nil
+        @rel = normal_rel
+      elsif reach != nil
         @rel = reach[0]
         @start = reach[1]
       elsif infinite || @target.a.op == OP_NOT
@@ -135,6 +149,12 @@
     context = (goal.hyps.map -> (h) @k.assume(h[1])) + hints
     @covers = context
     @injections = nil
+    if (normal_rel != nil || reach != nil || is_const?(@target.a, "relation.confluent")) &&
+        @prover.auto_loaded_rule("relation.normalizer_intro") != nil
+      @normal = NormalizationSearch.new(self, @prover, goal, hints, context, diagnose)
+    if normal_rel != nil
+      proof = @normal == nil ? nil : @normal.prove(@rel, @target)
+      return proof != nil && tm_eq(proof.concl, @target) ? proof : nil
     if is_const?(@target.a, "relation.confluent")
       proof = confluence(context, nil)
       return proof != nil && tm_eq(proof.concl, @target) ? proof : nil
@@ -631,6 +651,10 @@
           break
     if square != nil
       return apply_step(rule("relation.confluent_of_diamond", [@rel]), square)
+    if @normal != nil
+      proof = @normal.confluent(@rel)
+      if proof != nil
+        return proof
     peaks = local_peaks(context)
     if peaks == nil
       return nil
@@ -645,6 +669,10 @@
     if intro == nil || binop_opcode(intro.concl) != OP_IMP ||
         (!tm_eq(@target, intro.concl.a.b) && !tm_eq(@target, intro.concl.b))
       return
+    if @normal != nil
+      @normal.maps().each -> (pair)
+        if tm_eq(pair[0], @rel)
+          @normal.countermodel(pair, y, z, false)
     edges = []
     local = false
     square = false
@@ -716,6 +744,10 @@
       if local != nil
         join = apply_step(rule("relation.local_join", [@rel, peak[0], y, z]), local)
         return apply_step(apply_step(join, peak[1]), peak[2])
+    if @normal != nil
+      proof = @normal.join(@rel, y, z)
+      if proof != nil
+        return proof
     at = -> (w) confluence(context, w)
     fork = paths.meeting(@goal, @hints, y, z, at)
     if fork != nil
@@ -745,6 +777,10 @@
       stop = context.find(-> (th) tm_eq(th.concl, local.concl.a.b))
       if stop != nil
         return apply_step(local, stop)
+    if @normal != nil
+      weak = @normal.weak(@rel)
+      if weak != nil
+        return apply_step(apply_step(rule("relation.unique_of_weak", [@rel, @start]), conf), weak)
     global = apply_step(rule("reachable.unique_terminal", [@rel, @start]), conf)
     with_termination(global, context, false)
 
@@ -784,6 +820,10 @@
       stop = context.find(-> (th) tm_eq(th.concl, local.concl.a.b))
       if stop != nil
         return apply_step(local, stop)
+    if @normal != nil && name == "reachable.terminal"
+      weak = @normal.weak(@rel)
+      if weak != nil
+        return apply_step(rule("relation.terminal_of_weak", [@rel, @start]), weak)
     step = rule(name, [@rel, @start])
     if small
       step = apply_step(step, finite)

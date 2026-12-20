@@ -32,6 +32,7 @@ use proposition_implications
 use predicate_logic
 use relation_paths
 use ranking_run
+use normalization_search
 use ranking_search
 use satbridge
 use transfer

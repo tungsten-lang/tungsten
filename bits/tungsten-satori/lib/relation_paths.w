@@ -299,7 +299,7 @@
 # With only positive path facts, put exactly those edges in R. Two
 # disjoint forward closures disprove a join. For confluence laws, close
 # the two colors in both directions so that no edge crosses the cut.
--> separated_paths(edges, y, z, both, ordered)
+-> separated_paths(edges, y, z, both, ordered, projection = nil)
   if y == z
     return nil
   height = {y => 0, z => 0}
@@ -338,6 +338,8 @@
   # interpreted by height. Equal heights denote the same state there.
   rest = height.keys.select(-> (v) !left.has_key?(v))
   cut = "A = {" + left.keys.sort.join(", ") + "}, B = {" + rest.sort.join(", ") + "}"
+  if projection != nil
+    return "A and B each loop and step to distinct sinks, " + projection + " maps each side to its sink, " + cut
   if !ordered
     return "only self-loops at A and B, " + cut
   labels = height.keys.sort.map(-> (v) v + "=" + height[v].to_s)

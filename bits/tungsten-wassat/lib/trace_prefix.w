@@ -52,6 +52,7 @@ use trace_cone
           if p != 0 && p == g[-2*v+(j >> 1)]
             a = g[-2*u+1-(j & 1)]
             b = g[-2*v+1-(j >> 1)]
+            st[2] = c if st.size > 2
             l = wassat_tp_and(g,table,st,c,0-a,false)
             r = wassat_tp_and(g,table,st,d,0-b,false)
             t = wassat_tp_and(g,table,st,0-l,0-r,false)
@@ -102,6 +103,10 @@ use trace_cone
     a = b
     b = t
   rep[a.abs] = a > 0 ? b : 0-b
+  # In proof mode record each root link before path compression.
+  if st.size > 2
+    off = 3+3*st[0]
+    st[off] = a; st[off+1] = b; st[off+2] = st[2]
   st[0] += 1
   0
 
@@ -143,7 +148,10 @@ use trace_cone
     c = wassat_tp_root(rep,v+1)
     wassat_tp_join(rep,st,a,c*b) if c.abs == 1
     wassat_tp_join(rep,st,c,a*b) if a.abs == 1 || b.abs == 1
-    wassat_tp_join(rep,st,c,a == b ? 1 : -1) if a.abs == b.abs
+    if a.abs == b.abs
+      st[2] = a if st.size > 2
+      wassat_tp_join(rep,st,c,a == b ? 1 : -1)
+      st[2] = 0 if st.size > 2
   0
 
 -> wassat_tp_close(g,base,n,rep,st,deadline) (i32[] i64 i64 i32[] i64[] i64) bool
@@ -195,7 +203,7 @@ use trace_cone
     j += 1
   buckets
 
--> wassat_tp_pins(g,base,n,checks,seen,deadline,owner)
+-> wassat_tp_pins(g,base,n,checks,seen,deadline,owner,proof = nil)
   buckets = wassat_tp_shared(g,base,n,checks,seen,deadline,owner)
   return nil if buckets == nil || buckets[0].size < 2
   first = wassat_query_i32(owner,n+1)
@@ -213,7 +221,7 @@ use trace_cone
       first[b] = first[j] if first[b] == 0 || first[b] > first[j]
     j -= 1
   rep = wassat_query_i32(owner,n+2)
-  st = wassat_query_i64(owner,2)
+  st = wassat_query_i64(owner,proof == nil ? 2 : 3*(n+2))
   pins = wassat_query_i32(owner,base)
   j = 1
   while j <= n+1
@@ -221,9 +229,11 @@ use trace_cone
     j += 1
   k = 0
   while k < checks.size
+    before = st[0]
     buckets[k].each -> (x)
       wassat_tp_join(rep,st,wassat_tp_shift(x),1)
     return nil unless wassat_tp_close(g,base,n,rep,st,deadline)
+    proof.links(k,st,before) if proof != nil
     j = 1
     while j < base
       # Freeze this substitution. A later check can never change an
@@ -279,7 +289,7 @@ use trace_cone
   nil
 
 + WassatPrefixProjection
-  -> new(@g,@base,@n,@pins,@sizes,@width,@out,@table,@st,@ids)
+  -> new(@g,@base,@n,@pins,@sizes,@width,@out,@table,@st,@ids,@proof = nil)
     @st[0] = @base
     @cache = {}
     @cuts = 0
@@ -357,8 +367,15 @@ use trace_cone
       result = 1
       i = 0
       while i < xs.size
-        result = both(result,same(emit(xs[i],depth+1),emit(ys[i],depth+1)))
+        bit = same(emit(xs[i],depth+1),emit(ys[i],depth+1))
+        if @proof != nil && @st[1] == 0
+          @proof.sync(@out,@st[0])
+          @proof.leaf(xs[i],ys[i],bit)
+        result = both(result,bit)
         i += 1
+    if @proof != nil && @st[1] == 0
+      @proof.sync(@out,@st[0])
+      @proof.compare(xs,ys,branch,result)
     @cache[key] = result if @cache.size < 120000
     result
 
@@ -372,7 +389,9 @@ use trace_cone
         a = wassat_tp_equal(@g,v,0)
         return 0 if a == 0 || a.abs >= @base
         xs.push(a)
-        ys.push(wassat_tp_equal(@g,v,1))
+        y = wassat_tp_equal(@g,v,1)
+        ys.push(y)
+        @proof.match_bit(a,y,v) if @proof != nil
       else
         todo.push(@g[2*v+1])
         todo.push(@g[2*v])
@@ -394,10 +413,13 @@ use trace_cone
         a = emit(@g[2*v],depth+1)
         b = emit(@g[2*v+1],depth+1)
         z = both(a,b)
+      if @proof != nil && @st[1] == 0
+        @proof.sync(@out,@st[0])
+        @proof.bind(v,z)
       @ids[v] = z
     wassat_tp_edge(@ids,x)
 
--> wassat_tp_refute(g,base,n,outputs,deadline,owner)
+-> wassat_tp_refute(g,base,n,outputs,deadline,owner,proof = nil)
   live = wassat_query_i32(owner,n+1)
   live[1] = 1
   outputs.each -> (v)
@@ -424,10 +446,17 @@ use trace_cone
     j += 1
   clauses.push([1])
   shared = nil
-  if env("WASSAT_TRACE_UNITS") == "1"
+  if proof != nil || env("WASSAT_TRACE_UNITS") == "1"
     shared = wassat_tp_shared(g,base+1,n,outputs,wassat_query_i32(owner,2*n+2),deadline,owner)
   wassat_prof_note("trace_prefix vars=[nv] clauses=[clauses.size] checks=[outputs.size]")
-  solver = Wassat.new(nv,clauses,WASSAT_PROOF_NONE)
+  solver = Wassat.new(nv,clauses,proof == nil ? WASSAT_PROOF_NONE : WASSAT_PROOF_DRAT)
+  if proof != nil
+    # Long clauses in this graph can dominate both the temporary
+    # segment and its replay. Shrink them before logging and sharing.
+    solver.enable_kissat_search
+    solver.enable_chrono
+    solver.enable_shrink
+    proof.start(solver,live,n,nv,outputs)
   solver.disable_walk
   solver.disable_inprocess
   i = 0
@@ -438,7 +467,9 @@ use trace_cone
     # At a slice boundary, keep the current trail until the check changes.
     if shared != nil && installed < i
       shared[i].each -> (x)
-        z = solver.install_pruning_clause([wassat_tp_edge(live,x)],false,true)
+        unit = wassat_tp_edge(live,x)
+        solver.drat_log_unit(unit) if proof != nil
+        z = solver.install_pruning_clause([unit],false,true)
       installed = i
     v = wassat_tp_edge(live,outputs[i])
     r = solver.solve_assuming_budget([v],200000)
@@ -448,19 +479,23 @@ use trace_cone
       i += 1
     elsif r["status"] != 0 || r["conflicts"] <= conflicts
       break
+    proof.transfer(solver,i == outputs.size) if proof != nil
     conflicts = r["conflicts"]
     wassat_prof_note("trace_prefix proved=[i] lit=[v] conflicts=[conflicts]")
+  solver.close_proof_sinks if proof != nil
   z = solver.release_arenas
   i == outputs.size
 
--> wassat_tp_query(f,n,deadline,owner)
+-> wassat_tp_query(f,n,deadline,owner,proof = nil)
   raw = wassat_query_i32(owner,2*n+2)
-  base = wassat_trace_read(f,n,raw,wassat_query_i8(owner,n+1),deadline,true)
+  mode = wassat_query_i8(owner,n+1)
+  base = wassat_trace_read(f,n,raw,mode,deadline,true)
   return false if base == 0
   cap = 1
   while cap < 4*n+2
     cap *= 2
-  st = wassat_query_i64(owner,2)
+  st = wassat_query_i64(owner,proof == nil ? 2 : 3)
+  proof.begin_graph(n,base) if proof != nil
   g = wassat_query_i32(owner,4*n+2)
   table = wassat_query_i32(owner,cap)
   ids = wassat_query_i32(owner,n+1)
@@ -474,6 +509,9 @@ use trace_cone
     b = wassat_tp_edge(ids,raw[2*v+1])
     ids[v] = wassat_tp_factor(g,table,st,a,b)
     return false if st[1] != 0
+    if proof != nil
+      proof.gate(g,st,v,ids[v],mode[v])
+      st[2] = 0
     v += 1
   m = st[0]
   seen = wassat_query_i32(owner,2*m+2)
@@ -490,28 +528,31 @@ use trace_cone
   width = wassat_tp_width(g,base,m,sizes)
   wassat_prof_note("trace_prefix inputs=[base-1] gates=[m-base+1] checks=[checks.size] width=[width]")
   return false if width == 0
-  pins = wassat_tp_pins(g,base,m,checks,seen,deadline,owner)
+  proof.suffixes(m,checks) if proof != nil
+  pins = wassat_tp_pins(g,base,m,checks,seen,deadline,owner,proof)
   return false if pins == nil
   out = wassat_query_i32(owner,4*n+2)
-  proj = WassatPrefixProjection.new(g,base,m,pins,sizes,width,out,wassat_query_i32(owner,cap),st,wassat_query_i32(owner,m+1))
+  proj = WassatPrefixProjection.new(g,base,m,pins,sizes,width,out,wassat_query_i32(owner,cap),st,wassat_query_i32(owner,m+1),proof)
   outputs = []
   i = 0
   while i < checks.size
+    proof.stage(i) if proof != nil
     outputs.push(proj.emit(checks[i],0))
     return false if st[1] != 0 || clock_ms() >= deadline
+    proof.link(checks[i],outputs[i]) if proof != nil
     i += 1
   wassat_prof_note("trace_prefix cuts=[proj.cuts] mapped=[st[0]]")
   return false if proj.cuts < 8
-  wassat_tp_refute(out,base,st[0],outputs,deadline,owner)
+  wassat_tp_refute(out,base,st[0],outputs,deadline,owner,proof)
 
--> wassat_trace_prefix(f,deadline)
+-> wassat_trace_prefix(f,deadline,proof = nil)
   return false unless f.has_key?("flat_ncl")
   n = f["nvars"]
   return false if n < 4 || n > 1000000 || f["flat_ncl"] > 3*n || clock_ms() >= deadline
   owner = wassat_query_storage()
   proved = false
   begin
-    proved = wassat_tp_query(f,n,deadline,owner)
+    proved = wassat_tp_query(f,n,deadline,owner,proof)
   ensure
     z = wassat_query_destroy(owner)
   proved

@@ -9,6 +9,10 @@ use projected_drat
   -> new(@out,nv,@deadline)
     @one = nv+1; @zero = 0-@one; @last = @one
 
+  -> fresh
+    @last += 1
+    @last
+
   -> at(row,k)
     return @one if k <= 0
     k > row.size ? @zero : row[k-1]
@@ -32,13 +36,21 @@ use projected_drat
     width = reuse.size if reuse != nil && reuse.size > width
     while k <= width
       if reuse == nil
-        @last += 1; z = @last
+        z = fresh
         next_row.push(z)
       else
         z = at(reuse,k)
       mux(z,x,at(row,k),at(row,k-1),split)
       k += 1
     next_row
+
+  # With x fixed, adjacent mux outputs inherit the previous ordering.
+  -> ordered(row,x)
+    j = 1
+    while j < row.size
+      @out.clause(0-row[j],row[j-1],x)
+      @out.clause(0-row[j],row[j-1])
+      j += 1
 
   -> equal(x,y,split = nil)
     return if x == y

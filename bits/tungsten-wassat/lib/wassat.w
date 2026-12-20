@@ -85,6 +85,7 @@ use mixed_trace
 use sum_trace
 use trace_cone
 use trace_prefix
+use trace_drat
 use float_words
 use chain_tables
 use synthesis_bound
@@ -144,6 +145,7 @@ use signed_hall
 use matching_parity
 use adder_conservation
 use adder_drat
+use sum_drat
 use knight_tour
 use path_cover
 use preprocess
@@ -202,6 +204,7 @@ use channel_cover
 use reconfiguration_cut
 use capacity_drat
 use quota_cover
+use quota_drat
 use lut_congruence
 use cover_split
 
@@ -226,6 +229,7 @@ use cover_split
     ["--branch-drat", "write a propagation tree in DRAT"],
     ["--bva-drat", "prove a bounded variable addition reduction in DRAT"],
     ["--byte-drat", "reprove byte equivalences in DRAT"],
+    ["--trace-drat", "prove ordered checks with shared word comparisons in DRAT"],
     ["--cases-drat", "prove a cover of ordered gate cases in DRAT"],
     ["--circuit-drat", "prove exhaustive rejection of small circuit inputs in DRAT"],
     ["--closure-drat", "prove gate congruence and search its quotient in DRAT"],
@@ -261,6 +265,8 @@ use cover_split
     ["--roster-drat", "prove a roster bound in DRAT"],
     ["--rotation-drat", "prove a cyclic flip count in DRAT"],
     ["--slot-drat", "prove an all-different search in DRAT"],
+    ["--quota-drat", "prove weighted coverage bounds in DRAT"],
+    ["--sum-drat", "prove bounds on paired binary counts in DRAT"],
     ["--independent-drat", "prove a conflict graph bound on a count automaton in DRAT"],
     ["--tables-drat", "prove forced valuations from linked triples in DRAT"],
     ["--threshold-drat", "prove ordered threshold bounds over disjoint cliques in DRAT"],
@@ -612,6 +618,7 @@ use cover_split
   return wassat_assertion_split(formula, deadline, i64[6], false, writer) if mode == "--assertions"
   return wassat_branch_drat(formula, writer, deadline) if mode == "--branch-drat"
   return WassatClosureDRAT.new(writer,formula["nvars"],deadline).prove(formula) if mode == "--closure-drat"
+  return wassat_trace_prefix(formula,deadline,WassatTraceDRAT.new(writer)) if mode == "--trace-drat"
   return wassat_gate_cases(formula,deadline,i64[3],writer) if mode == "--cases-drat"
   if mode == "--circuit-drat"
     plan = wassat_small_circuit_plan(formula)
@@ -628,6 +635,12 @@ use cover_split
   return WassatCoverDRAT.new(formula, writer, deadline).prove if mode == "--cover-drat"
   return WassatCrossingDRAT.new(formula, writer, deadline).prove if mode == "--crossing-drat"
   return wassat_slot_refute(formula,deadline,i64[4],WassatSlotDRAT.new(formula,writer,deadline)) if mode == "--slot-drat"
+  if mode == "--quota-drat"
+    proof = WassatQuotaDRAT.new(writer,formula["nvars"],deadline)
+    return wassat_quota_refute(formula,deadline,i64[64],i64[3],proof)
+  if mode == "--sum-drat"
+    proof = WassatSumDRAT.new(writer,formula["nvars"],deadline)
+    return wassat_sum_refute(formula,deadline,i64[3],proof)
   return WassatIndependentDRAT.new(formula,writer,deadline).prove if mode == "--independent-drat"
   return WassatThresholdDRAT.new(formula,writer,deadline).prove if mode == "--threshold-drat"
   return wassat_mux_drat(formula, writer, deadline) if mode == "--mux-drat"
@@ -682,6 +695,7 @@ use cover_split
       limit = WASSAT_TENSOR_MAX_VARS if args[2] == "--rank-drat"
       limit = 8000000 if args[2] == "--mixed-drat"
       limit = 16000000 if args[2] == "--cases-drat"
+      limit = 5000000 if args[2] == "--quota-drat"
       limit = 4000000 if args[2] == "--tables-drat"
       limit = 2000000 if args[2] == "--resolution-drat"
       if kind == "demand tree"
@@ -701,6 +715,7 @@ use cover_split
       elsif formula["nvars"] <= limit
         part = wassat_reserve_output(dest, input, kind) unless args[2] == "--aig" || args[2] == "--roster-drat"
         width = formula["nvars"]
+        width = 32 if args[2] == "--sum-drat" && width < 32
         # Even a small word circuit can introduce the full start table.
         width = WASSAT_REACH_PROOF_EXTRA if args[2] == "--reach-drat" && width < WASSAT_REACH_PROOF_EXTRA
         writer = WassatProjectedDRAT.new(tmp, part, width)

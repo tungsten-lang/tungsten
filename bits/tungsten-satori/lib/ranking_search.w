@@ -139,6 +139,10 @@
         @prover.auto_add_fact(facts, @k.disch(p.a.b, body))
       elsif @orders == nil && (dest_unop_op(p, OP_ALL) != nil || binop_opcode(p) == OP_IMP)
         longer.push([th, p])
+    # An eight-way scalar descent can constrain all eight counters
+    # in every arm. Allow eight extra syntax nodes per reset expression.
+    if @witness != nil && @orders == nil
+      nodes[0] += 8 * 8 * 8
     if !facts.all?(-> (th) @prover.auto_small_term?(th.concl, nodes))
       return nil
     # Check a cycle only if every hypothesis supplied a transition
@@ -559,16 +563,20 @@
   # Express an upper bound as f(counter). A free state left over after
   # abstracting the counter would let the jump vary at fixed height.
   -> abstract_counter(t, counter, v)
-    if tm_eq(t, counter)
-      return v
-    if !tm_free_in?(@x, t)
+    abstract_counters(t, [counter], [v])
+
+  -> abstract_counters(t, counters, vars)
+    counters.each_with_index -> (c, i)
+      if tm_eq(t, c)
+        return vars[i]
+    if !tm_free_in?(@x, t) && !tm_free_in?(@y, t)
       return t
     if t.tag != :app
       return nil
-    a = abstract_counter(t.a, counter, v)
+    a = abstract_counters(t.a, counters, vars)
     if a == nil
       return nil
-    b = abstract_counter(t.b, counter, v)
+    b = abstract_counters(t.b, counters, vars)
     b == nil ? nil : mk_app_raw(a, b)
 
   # Search outward from this length, visiting each term once. An
@@ -3055,6 +3063,211 @@
           fallback = [term, proofs]
     fallback
 
+  # The size inequalities telescope to sum(counters) ≤ p. For an
+  # earlier target use that same chain at y and append p y < p x.
+  # All other summands are nonnegative, including the new source q.
+  -> reset_inside(i, inputs, height, sizes, drop)
+    n = sizes.size + 1
+    if i == 2 * n
+      used = [rule("zero_le.nat", [height.a.b])]
+    else
+      start = i < n ? 0 : n
+      used = i < n ? sizes.dup : sizes.map(-> (th) @k.inst(th, [[@x, @y]])) + [drop]
+      used.push(rule("zero_le.nat", [height.b]))
+      j = start
+      while j < start + n
+        if j != i
+          used.push(rule("zero_le.nat", [inputs[j]]))
+        j += 1
+    if used.include?(nil)
+      return nil
+    goal = @prover.mk_cmp_tm("≤", ty_nat, inputs[i], height)
+    replay(goal, used, Array.new(used.size, Q_ONE))
+
+  # From a ≤ f b and b ≤ n infer a ≤ prefix_sum f n. Use the
+  # checked bound on b even when f is not monotone.
+  -> reset_through(cap, f, inside)
+    step = apply_step(rule("relation.le_prefix", [f, inside.concl.a.b, inside.concl.b]), inside)
+    if step == nil
+      return nil
+    step = @d.beta_norm_thm(step)
+    join = rule("le_trans.nat", [cap.concl.a.b, cap.concl.b, step.concl.b])
+    apply_step(apply_step(join, cap), step)
+
+  -> prefix_sum(f, n)
+    sum = @k.mk_const("relation.prefix_sum", ty_funs([ty_fun(ty_nat, ty_nat), ty_nat], ty_nat))
+    mk_apps(sum, [f, n])
+
+  # Eliminate one argument at a time by summing over its finite range.
+  # The other arguments stay fixed in each application of le_prefix, so
+  # even a nonmonotone, multivariate bound needs no extra hypotheses.
+  -> reset_bound(cap, body, inputs, vars, v, height, sizes, drop)
+    subst = {v.vkey => height}
+    vars.each_with_index -> (w, i) subst[w.vkey] = inputs[i]
+    vars.each_with_index -> (w, i)
+      if !tm_free_in?(w, body)
+        next
+      inside = reset_inside(i, inputs, height, sizes, drop)
+      if inside == nil
+        return nil
+      f = mk_lam(w, body)
+      cap = reset_through(cap, tm_subst(f, subst), inside)
+      if cap == nil
+        return nil
+      body = prefix_sum(f, v)
+    [body, cap]
+
+  # Try to express the cap using just the bounded coordinates. When
+  # q' ≤ f r' and r' also resets, follow its own bound first. Visit
+  # each argument once so circular estimates cannot support each other.
+  -> reset_chain(post, candidates, inputs, vars, seen)
+    if !tm_set_add?(seen, post)
+      return nil
+    candidates.each -> (th)
+      t = th.concl
+      if binop_opcode(t) == OP_EQ && tm_eq(t.b, post)
+        th = @k.sym(th)
+        t = th.concl
+      rhs = t.b
+      if !tm_eq(offset(t.a.b)[0], post) || internal_state?(rhs) || !@prover.auto_small_term?(rhs, [128])
+        next
+      cap = replay(@prover.mk_cmp_tm("≤", ty_nat, post, rhs), [th], [Q_ONE])
+      if cap == nil
+        next
+      body = abstract_counters(rhs, inputs, vars)
+      if body != nil
+        return [body, cap]
+      if rhs.tag != :app || type_of(rhs.b) != TY_NAT_SINGLETON || tm_free_in?(@x, rhs.a) || tm_free_in?(@y, rhs.a)
+        next
+      limit = reset_chain(rhs.b, candidates, inputs, vars, seen)
+      if limit != nil
+        cap = reset_through(cap, rhs.a, limit[1])
+        if cap != nil
+          return [prefix_sum(rhs.a, limit[0]), cap]
+    nil
+
+  # Extend a proved prefix p with q. On strict branches q can reset.
+  # Sum the distinct caps to get one state-independent function of p+q,
+  # or use the cheaper mixed-radix formula when every cap is constant.
+  -> fold_reset(branches, live, counters, sizes, prefix, tail)
+    p = prefix[0]
+    q = tail[0]
+    post = tm_subst(q, {@x.vkey => @y})
+    height = binary("+", p, q)
+    inputs = counters + counters.map(-> (t) tm_subst(t, {@x.vkey => @y})) + [q]
+    # Reuse fresh names across branches and candidate orders. The
+    # variables are all abstracted away before the next fold.
+    while @reset_vars.size <= inputs.size
+      @reset_vars.push(@prover.auto_fresh(@goal, @hints, [@x, @y] + @reset_vars, ty_nat))
+    v = @reset_vars[0]
+    vars = arr_sub(@reset_vars, 1, inputs.size)
+    caps = Array.new(@leaves.size)
+    total = nil
+    seen = {}
+    branches.each -> (b)
+      if live.include?(b)
+        next
+      candidates = @leaves[b]
+      if @caps.has_key?(q.h)
+        candidates = candidates + @caps[q.h].map(-> (th) @k.inst(th, [[@x, @y]]))
+      limit = reset_chain(post, candidates, [height] + inputs, [v] + vars, {})
+      if limit == nil
+        return nil
+      bound = reset_bound(limit[1], limit[0], inputs, vars, v, height, sizes, prefix[1][b])
+      if bound == nil
+        return nil
+      caps[b] = bound[1]
+      if tm_set_add?(seen, bound[0])
+        total = total == nil ? bound[0] : binary("+", total, bound[0])
+    dynamic = tm_free_in?(v, total)
+    family = dynamic ? "relation.reset_" : "relation.radix_"
+    param = dynamic ? mk_lam(v, total) : total
+    size = rule(family + "size", [param, p, q])
+    if size == nil || !@prover.auto_small_term?(size.concl.b, [1024])
+      return nil
+    args = [param, p, q, tm_subst(p, {@x.vkey => @y}), post]
+    goal = @prover.mk_cmp_tm("≤", ty_nat, post, tm_subst(total, {v.vkey => height}))
+    proofs = Array.new(@leaves.size)
+    branches.each -> (b)
+      if caps[b] != nil
+        kind = "drop"
+        th = prove_bound(goal, [caps[b]])
+        if th == nil
+          return nil
+      else
+        th = tail[1][b]
+        kind = binop_opcode(th.concl) == OP_LT ? "fall" : "weak"
+      step = apply_step(rule(family + kind, args), prefix[1][b])
+      proofs[b] = apply_step(step, th)
+      if proofs[b] == nil
+        return nil
+    [size.concl.b, proofs, size]
+
+  # A reset expression such as f (p x) can occupy a column before
+  # the last counter is seen. On overflow, the only useful columns
+  # for this search are those with a strict update somewhere.
+  -> reset_columns(branches)
+    columns = []
+    branches.each -> (b)
+      @leaves[b].each -> (th)
+        t = th.concl
+        op = binop_opcode(t)
+        rev = op == OP_EQ && tm_free_in?(@x, t.a.b)
+        lhs = offset(rev ? t.b : t.a.b)
+        rhs = offset(rev ? t.a.b : t.b)
+        if lhs[1] + (op == OP_LT ? 1 : 0) > rhs[1] && mode_counter?(rhs[0], @x, @y) &&
+            tm_eq(lhs[0], tm_subst(rhs[0], {@x.vkey => @y}))
+          remember(columns, rhs[0])
+    columns
+
+  -> scalar_reset(branches)
+    saved = @single
+    budget = @budget
+    if @single.size == 8
+      columns = reset_columns(branches)
+      if columns.any?(-> (t) !saved.any?(-> (u) tm_eq(t, u)))
+        @single = columns
+        translations
+    @reset_vars = []
+    stage = reset_stage(branches, branches, [], [], nil, [64])
+    @budget = budget
+    if @single != saved
+      @single = saved
+      translations
+    stage
+
+  # A lexicographic tuple alone need not admit a natural rank. Explore
+  # only coordinates that settle at least one remaining branch and
+  # replay the cap on every previously settled branch before recursing.
+  -> reset_stage(branches, live, counters, sizes, prefix, fuel)
+    n = @single.size
+    @single.each_with_index -> (q, j)
+      if fuel[0] <= 0
+        return nil
+      if live.any?(-> (b) @sources[b * n + j] == 0 || @deltas[b * n + j] > 0)
+        next
+      rest = live.select(-> (b) @deltas[b * n + j] == 0)
+      if rest.size == live.size
+        next
+      fuel[0] -= 1
+      weights = Array.new(n, 0)
+      weights[j] = 1
+      stage = certify(weights, live, true)
+      if stage == nil
+        next
+      more = sizes
+      if prefix != nil
+        stage = fold_reset(branches, live, counters, sizes, prefix, stage)
+        if stage == nil
+          next
+        more = sizes + [stage[2]]
+      if rest.empty?()
+        return stage
+      result = reset_stage(branches, rest, counters + [q], more, stage, fuel)
+      if result != nil
+        return result
+    nil
+
   # Try an unbounded execution only when every premise belongs to
   # this transition and the state type can contain an infinite run.
   -> check_run(branches)
@@ -3113,7 +3326,9 @@
       if stage == nil
         if @plain_updates && !@complete
           check_counter_cycle(branches)
-        if !@plain_updates && @retry_arithmetic
+        if @witness != nil && @orders == nil && branches.size > 1 && !@plain_updates
+          stage = scalar_reset(branches)
+        if stage == nil && !@plain_updates && @retry_arithmetic
           stage = affine_stage(branches, partial)
         if stage == nil
           check_run(branches)

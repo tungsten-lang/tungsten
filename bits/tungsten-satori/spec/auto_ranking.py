@@ -441,7 +441,7 @@ def active_cases():
     # ones. Add different offsets to keep the active values distinct.
     changes = (-38, -1, 0, 1, 37)
     for n, high, a, b in product(range(2, 5), (True, False), changes, changes):
-        groups = (tuple("pqrs"[:n]), tuple("uvwz"[:n]))
+        groups = (tuple("pqrstuvw"[:n]), tuple("uvwz"[:n]))
         shifts = {name: 7 * i for i, name in enumerate(groups[0] + groups[1])}
         updates = []
         for i, delta in enumerate((a, b)):
@@ -661,6 +661,61 @@ def threshold_cases():
         yield f"(R : α → α → Prop) (p q : α → ℕ) (h : ∀ x y, R x y → {law}) : {goal}", jump > limit
 
 
+def bounded_resets():
+    # A strict lexicographic step has finitely many successor tuples.
+    # Once the earlier targets are fixed, each reset has a finite bound.
+    # Induction on tuples thus gives a finite longest path from each one.
+    # A weak final arm instead permits the all-zero self-loop.
+    for n, arg, reverse, shifted, strict in product(
+            range(2, 9), ("parameter", "previous", "target", "self", "both"), (False, True),
+            (False, True), (False, True)):
+        counters = "pqrstuvw"[:n]
+        params = "(N : ℕ)" if arg == "parameter" else "(f : ℕ → ℕ)"
+        arms = []
+        for i, pivot in enumerate(counters):
+            tests = [f"{c} x = {c} y" if shifted else f"{c} y ≤ {c} x" for c in counters[:i]]
+            if i == n - 1 and not strict:
+                tests.append(f"{pivot} y ≤ {pivot} x")
+            else:
+                tests.append(f"{pivot} y + 2 ≤ {pivot} x" if shifted else f"{pivot} y < {pivot} x")
+            for j in range(i + 1, n):
+                prev, c = counters[j - 1:j + 1]
+                cap = {"parameter": "N", "previous": f"f ({prev} x)", "target": f"f ({prev} y)",
+                       "self": f"f ({c} x)", "both": f"f ({prev} y + {c} x)"}[arg]
+                tests.append(f"{cap} = {c} y" if shifted else f"{c} y ≤ {cap}")
+            arms.append(f"({' ∧ '.join(tests)})")
+        if reverse:
+            arms.reverse()
+        yield (f"(R : α → α → Prop) ({' '.join(counters)} : α → ℕ) {params} "
+               f"(step : ∀ x y, R x y → {' ∨ '.join(arms)}) : "
+               "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"), strict
+
+
+def reset_dependencies():
+    # Each inner target on the first arm depends on one of p, q, r, s.
+    # If all paths reach p, every source has finitely many successor
+    # tuples. Otherwise take f = identity. Drop p from 1 to 0 and put
+    # arbitrary N on a cycle and zero elsewhere. The earliest counter
+    # on that cycle can count down N steps, setting later targets to 0.
+    # This rules out a natural rank even though every arm is lexicographic.
+    for parents in product("pqrs", repeat=3):
+        edges = dict(zip("qrs", parents))
+        bounded = {"p"}
+        for _ in edges:
+            bounded.update(c for c, dep in edges.items() if dep in bounded)
+        arms = []
+        for i, pivot in enumerate("pqrs"):
+            tests = [f"{c} y = {c} x" for c in "pqrs"[:i]]
+            tests.append(f"{pivot} y < {pivot} x")
+            for c in "pqrs"[i + 1:]:
+                dep = pivot if i else edges[c]
+                tests.append(f"{c} y ≤ f ({dep} y)")
+            arms.append(f"({' ∧ '.join(tests)})")
+        yield (f"(R : α → α → Prop) (p q r s : α → ℕ) (f : ℕ → ℕ) "
+               f"(step : ∀ x y, R x y → {' ∨ '.join(arms)}) : "
+               "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"), len(bounded) == 4
+
+
 def guarded_resets():
     # Each arm decreases its own counter and may reset the other.
     # An infinite path must visit both arms infinitely often. Conversely,
@@ -848,7 +903,7 @@ def main():
         examples.append((claim, valid))
     run_count = len(examples)
     zero_loops = set()
-    for claim, valid in chain(path_rankings(), window_cases()):
+    for claim, valid in chain(path_rankings(), window_cases(), bounded_resets()):
         if not valid:
             zero_loops.add(len(examples))
         examples.append((claim, valid))
@@ -872,6 +927,11 @@ def main():
         if not valid:
             stride_loops[len(examples)] = spec
         examples.append((claim, valid))
+    unbounded = set()
+    for claim, valid in reset_dependencies():
+        if not valid:
+            unbounded.add(len(examples))
+        examples.append((claim, valid))
     source = "import ranking\n" + "".join(f"+ row{i} {claim} := by auto\n"
                                          for i, (claim, _) in enumerate(examples))
     with tempfile.TemporaryDirectory() as folder:
@@ -892,6 +952,8 @@ def main():
         if valid:
             continue
         msg = messages.get(i, "")
+        if i in unbounded and "counterexample:" in msg:
+            raise SystemExit(f"unbounded path lengths do not imply an infinite run for row{i}")
         if i in flag_cycles:
             check_flag_cycle(msg, flag_cycles[i])
         elif i < run_count:
@@ -899,7 +961,7 @@ def main():
         elif i in zero_loops and "self-loop with all counters constantly zero" not in msg:
             raise SystemExit(f"missing zero loop for row{i} {claim}")
     print(f"{sum(not valid for _, valid in examples[:run_count])} repeatable executions verified")
-    print(f"{len(zero_loops)} constant-zero path loops verified")
+    print(f"{len(zero_loops)} constant-zero path and reset loops verified")
     for i, bounds in expected_cycles.items():
         check_cycle(messages.get(i, ""), bounds)
     for i, spec in active_cycles.items():
@@ -911,7 +973,8 @@ def main():
     print(f"{len(stride_loops)} common self-loops verified across strides")
     print(f"{len(chain_loops)} loops with local witnesses verified")
     print(f"{len(expected_cycles) + len(active_cycles)} reported mode cycles verified")
-    print(f"{len(proofs)} rankings proved, {len(rejected)} repeatable transitions rejected")
+    print(f"{len(proofs)} rankings proved, {len(rejected) - len(unbounded)} repeatable transitions rejected, "
+          f"{len(unbounded)} unbounded resets rejected")
 
 
 if __name__ == "__main__":

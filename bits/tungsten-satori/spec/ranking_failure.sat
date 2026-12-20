@@ -543,3 +543,25 @@ import ranking
 + guard_limit_moving (R : α → α → Prop) (p q : α → ℕ)
     (limit : ∀ x, p x ≤ q x)
     (step : ∀ x y, R x y → p x < p y ∧ q x < q y) : relation.terminating R := by auto
+
+-- Lexicographic descent alone need not give a natural rank. The
+-- successor's inner counter can be arbitrarily large at fixed source.
++ reset_uncapped (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → p y < p x ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ reset_circular (R : α → α → Prop) (p q : α → ℕ) (f : ℕ → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y ≤ f (q y)) ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ reset_external (R : α → α → Prop) (p q r : α → ℕ) (f : ℕ → ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y ≤ f (r y)) ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ reset_private (R : α → α → Prop) (p q : α → ℕ)
+    (step : ∀ x y, R x y → (∃ N, p y < p x ∧ q y ≤ N) ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ reset_partial (R : α → α → Prop) (p q : α → ℕ) (N : ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y ≤ N) ∨ p y + 2 ≤ p x ∨
+      (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ reset_stationary (R : α → α → Prop) (p q : α → ℕ) (N : ℕ)
+    (step : ∀ x y, R x y → (p y < p x ∧ q y ≤ N) ∨ (p y ≤ p x ∧ q y ≤ q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto

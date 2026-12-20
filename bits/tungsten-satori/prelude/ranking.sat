@@ -373,25 +373,146 @@ import omega_bounds
   have le := nat.least_le (P y) (h y) (h x - 1) (spec y).2 stop
   omega [pos x, pos y]
 
+-- With a uniform reset bound the two counters fit in mixed radix.
++ relation.radix_mono (N a p : ℕ) (le : a ≤ p) : N * a ≤ N * p
+  induction N with k ih
+  · omega
+  · rw [succ_eq_add_one.nat]
+    omega
+
++ relation.radix_size (N p q : ℕ) : p + q ≤ (N + 1) * p + q := by omega [zero_le.nat (N * p)]
+
++ relation.radix_drop (N p q a b : ℕ) (down : a < p) (cap : b ≤ N) :
+    (N + 1) * a + b < (N + 1) * p + q
+  have step := relation.radix_mono N (a + 1) p (by omega)
+  omega
+
++ relation.radix_fall (N p q a b : ℕ) (weak : a ≤ p) (down : b < q) :
+    (N + 1) * a + b < (N + 1) * p + q := by omega [relation.radix_mono N a p weak]
+
++ relation.radix_weak (N p q a b : ℕ) (weak : a ≤ p) (stay : b ≤ q) :
+    (N + 1) * a + b ≤ (N + 1) * p + q := by omega [relation.radix_mono N a p weak]
+
+-- Every value on a finite initial segment is at most the sum over
+-- the segment. No monotonicity of the reset function is required.
+-> relation.prefix_sum (f : ℕ → ℕ) : ℕ → ℕ
+  | 0 => f 0
+  | n + 1 => relation.prefix_sum f n + f (n + 1)
+
++ relation.prefix_step (f : ℕ → ℕ) (n : ℕ) :
+    relation.prefix_sum f (n + 1) = relation.prefix_sum f n + f (n + 1) := by rfl
+
++ relation.prefix_mono (f : ℕ → ℕ) (m n : ℕ) (h : m ≤ n) :
+    relation.prefix_sum f m ≤ relation.prefix_sum f n
+  induction n with n ih
+  · have e : m = 0 := by omega
+    rw [e]
+    exact le_refl.nat _
+  · rw [succ_eq_add_one.nat] at h ⊢
+    by_cases e : m = n + 1
+    · rw [e]
+      exact le_refl.nat _
+    · have prev := ih (by omega)
+      rw [relation.prefix_step]
+      omega
+
++ relation.le_prefix (f : ℕ → ℕ) (m n : ℕ) (h : m ≤ n) :
+    f m ≤ relation.prefix_sum f n
+  have own : f m ≤ relation.prefix_sum f m
+    induction m with i ih
+    · have e : relation.prefix_sum f 0 = f 0 := by rfl
+      rw [e]
+      exact le_refl.nat _
+    · rw [succ_eq_add_one.nat, relation.prefix_step]
+      omega
+  exact le_trans.nat _ _ _ own (relation.prefix_mono f m n h)
+
+-- A drop of the outer counter pays for arbitrarily many new units
+-- of the inner one, provided the reset has a bound at this height.
+-> relation.reset_rank (f : ℕ → ℕ) : ℕ → ℕ → ℕ
+  | 0 => fun q => q
+  | p + 1 => fun q => relation.reset_rank f p (q + 1 + relation.prefix_sum f (p + 1 + q))
+
++ relation.reset_zero (f : ℕ → ℕ) (q : ℕ) : relation.reset_rank f 0 q = q := by rfl
++ relation.reset_succ (f : ℕ → ℕ) (p q : ℕ) :
+    relation.reset_rank f (p + 1) q =
+      relation.reset_rank f p (q + 1 + relation.prefix_sum f (p + 1 + q)) := by rfl
+
++ relation.reset_size (f : ℕ → ℕ) (p : ℕ) : ∀ q, p + q ≤ relation.reset_rank f p q
+  induction p with q i ih q
+  · rw [relation.reset_zero]
+    omega
+  · rw [succ_eq_add_one.nat, relation.reset_succ]
+    have prev := ih (q + 1 + relation.prefix_sum f (i + 1 + q))
+    omega
+
++ relation.reset_inner (f : ℕ → ℕ) (p : ℕ) :
+    ∀ a b, a < b → relation.reset_rank f p a < relation.reset_rank f p b
+  induction p with a b h i ih a b h
+  · rw [relation.reset_zero, relation.reset_zero]
+    exact h
+  · rw [succ_eq_add_one.nat, relation.reset_succ, relation.reset_succ]
+    apply ih
+    have mono := relation.prefix_mono f (i + 1 + a) (i + 1 + b) (by omega)
+    omega
+
++ relation.reset_outer (f : ℕ → ℕ) (p q a : ℕ) (h : a ≤ p) :
+    relation.reset_rank f a q ≤ relation.reset_rank f p q
+  induction p with i ih
+  · have e : a = 0 := by omega
+    rw [e]
+    exact le_refl.nat _
+  · rw [succ_eq_add_one.nat] at h ⊢
+    by_cases e : a = i + 1
+    · rw [e]
+      exact le_refl.nat _
+    · have prev := ih (by omega)
+      rw [relation.reset_succ]
+      have up := relation.reset_inner f i q (q + 1 + relation.prefix_sum f (i + 1 + q)) (by omega)
+      omega
+
++ relation.reset_drop (f : ℕ → ℕ) (p q a b : ℕ) (down : a < p) (cap : b ≤ f (p + q)) :
+    relation.reset_rank f a b < relation.reset_rank f p q
+  have e : p = p - 1 + 1 := by omega
+  have outer := relation.reset_outer f (p - 1) b a (by omega)
+  have room := relation.le_prefix f (p + q) (p + q) (le_refl.nat _)
+  have inner := relation.reset_inner f (p - 1) b (q + 1 + relation.prefix_sum f (p + q)) (by omega)
+  have step := relation.reset_succ f (p - 1) q
+  rw [← e] at step
+  omega
+
++ relation.reset_fall (f : ℕ → ℕ) (p q a b : ℕ) (weak : a ≤ p) (down : b < q) :
+    relation.reset_rank f a b < relation.reset_rank f p q
+  have outer := relation.reset_outer f p b a weak
+  have inner := relation.reset_inner f p b q down
+  omega
+
++ relation.reset_weak (f : ℕ → ℕ) (p q a b : ℕ) (weak : a ≤ p) (stay : b ≤ q) :
+    relation.reset_rank f a b ≤ relation.reset_rank f p q
+  by_cases h : b < q
+  · have down := relation.reset_fall f p q a b weak h
+    omega
+  · have e : b = q := by omega
+    rw [e]
+    exact relation.reset_outer f p q a weak
+
++ relation.rank_of_resets (R : α → α → Prop) (p q : α → ℕ) (f : ℕ → ℕ)
+    (step : ∀ x y, R x y →
+      (p y < p x ∧ q y ≤ f (p x + q x)) ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x
+  use fun x => relation.reset_rank f (p x) (q x)
+  intro x y edge
+  obtain reset | fall := step x y edge
+  · exact relation.reset_drop f (p x) (q x) (p y) (q y) reset.1 reset.2
+  · exact relation.reset_fall f (p x) (q x) (p y) (q y) fall.1 fall.2
+
 -- A jump can be arbitrarily long globally. On each finite range of
 -- source counter values, even a nonmonotone budget has a common bound.
 + relation.jump_budget (f : ℕ → ℕ) (b : ℕ) :
     ∃ M, ∀ i, i ≤ b → f i ≤ M
-  induction b with b ih
-  · use f 0
-    intro i hi
-    have e : i = 0 := by omega
-    rw [e]
-    exact le_refl.nat _
-  · obtain ⟨M, bound⟩ := ih
-    use M + f (b + 1)
-    intro i hi
-    rw [succ_eq_add_one.nat] at hi
-    by_cases e : i = b + 1
-    · rw [e]
-      omega
-    · have prev := bound i (by omega)
-      omega
+  use relation.prefix_sum f b
+  intro i hi
+  exact relation.le_prefix f i b hi
 
 -- Reserve n more edges after taking a jump of length k x. The
 -- starting length N is uniform over all states with p x ≤ b.

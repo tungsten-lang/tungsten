@@ -95,6 +95,8 @@ arith = ["relation.terminates_of_rank", "relation.no_descent", "relation.descend
          "branch_given", "branch_pointwise", "branch_lists", "branch_limit",
          "branch_combined", "branch_simulation", "branch_stream", "branch_stream_unique",
          "branch_stream_steps", "branch_stream_long",
+         "fiber_bounded", "fiber_nested", "fiber_injective", "fiber_union", "fiber_hidden",
+         "fiber_jump", "fiber_radius", "fiber_chain", "fiber_stream", "fiber_stream_steps", "fiber_pair",
          "le_min_iff.nat", "max_le_iff.nat", "lt_min_iff.nat", "max_lt_iff.nat",
          "min_lt_iff.nat", "min_le_iff.nat", "lt_max_iff.nat", "le_max_iff.nat"]
 checked = {}
@@ -156,6 +158,11 @@ bad.each -> (cmd)
   if individual.include?(cmd.name)
     if !msg.include?("counterexample: cycle") || msg.include?(", counters)")
       raise "missing individual counter values in " + cmd.name
+  if cmd.name == "fiber_constant_codes"
+    if !msg.include?("no natural rank") || !msg.include?("other codes = 0, code lists = \[0]")
+      raise "missing constant code model"
+  elsif cmd.name.starts_with?("fiber_") && (msg.include?("no natural rank") || msg.include?("counterexample:"))
+    raise "ignored a constraint in " + cmd.name
   if cmd.name.starts_with?("branch_")
     arms = ["branch_only_wf", "branch_predecessors", "branch_arm_reverse"].include?(cmd.name)
     if msg.include?("counterexample:") || msg.include?("no natural rank") != arms
@@ -217,6 +224,6 @@ bad.each -> (cmd)
       raise "missing unbounded finite paths for " + cmd.name
   if ["bound_extra", "bound_jump_extra", "bound_scoped"].include?(cmd.name) && msg.include?("no natural rank")
     raise "ignored a premise in " + cmd.name
-if controls.size != 168
+if controls.size != 183
   raise "missing negative controls for ranking functions"
 << "Dependent choice, infinite paths and ranking functions passed"

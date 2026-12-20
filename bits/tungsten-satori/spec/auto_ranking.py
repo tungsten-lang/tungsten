@@ -778,6 +778,41 @@ def branch_covers():
                    "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"), not escapes
 
 
+def indexed_choices():
+    # The disjoint finite arms from branch_covers can be numbered by ℕ.
+    # Give each state s its number, k s = number s + 1, and [number s].
+    # For a destination-dependent guard take i = number y. Then g and
+    # out can decode i to y and [y]. The last two rows allow any y,
+    # even with i = number x, by taking h y i = y and own y = [y].
+    indices = ["i < k {}", "i ∈ labels {}", "i = number {}"]
+    rows = [("y = f x", "direct"), ("y ∈ states x", "direct"),
+            ("y = g x i", "indexed"), ("g x i = y", "indexed"), ("y ∈ out i", "indexed"),
+            ("y = h y i", "free"), ("y ∈ own y", "free")]
+    rank = "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"
+    for src, guard, (row, kind) in product("xy", indices, rows):
+        finite = kind == "direct" or (kind == "indexed" and src == "x")
+        bound = guard.format(src)
+        for body in [f"{bound} ∧ {row}", f"{row} ∧ {bound}",
+                     f"({bound} ∧ {row}) ∨ (i ≤ k x ∧ y = g x i)"]:
+            yield (f"(R : α → α → Prop) (k number : α → ℕ) (labels : α → list ℕ) "
+                   f"(g h : α → ℕ → α) (f : α → α) (states own : α → list α) (out : ℕ → list α) "
+                   f"(wf : relation.terminating R) (law : ∀ x y, R x y → ∃ i, {body}) : {rank}"), finite
+
+
+
+def code_covers():
+    rank = "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"
+    # An unconstrained code can be constant zero on all arms. Taking
+    # q x = 0 and out x = [0] then satisfies every test on that code.
+    tests = ["{} y ≤ q x", "{} y ∈ out x", "{} y = q x", "q x = {} y"]
+    for a, b, op, c, d in product(tests, tests, "∧∨", (False, True), (False, True)):
+        inj = "".join(f"(inj_{name} : function.injective {name}) " for name, ok in [("c", c), ("d", d)] if ok)
+        law = f"{a.format('c')} {op} {b.format('d')}"
+        finite = (c or d) if op == "∧" else (c and d)
+        yield (f"(R : α → α → Prop) (q c d : α → ℕ) (out : α → list ℕ) {inj}"
+               f"(wf : relation.terminating R) (law : ∀ x y, R x y → {law}) : {rank}"), finite
+
+
 def check_height(message, spec):
     edges, kind = spec
     match = re.fullmatch(
@@ -1022,6 +1057,16 @@ def main():
         if not valid:
             uncovered.add(len(examples))
         examples.append((claim, valid))
+    missing_cover = set()
+    for claim, valid in indexed_choices():
+        if not valid:
+            missing_cover.add(len(examples))
+        examples.append((claim, valid))
+    constant_codes = set()
+    for claim, valid in code_covers():
+        if not valid:
+            constant_codes.add(len(examples))
+        examples.append((claim, valid))
     unbounded = {}
     for claim, valid, spec in chain(reset_dependencies(), joint_bounds()):
         if not valid:
@@ -1047,6 +1092,14 @@ def main():
         if valid:
             continue
         msg = messages.get(i, "")
+        if i in missing_cover and ("counterexample:" in msg or "no natural rank" in msg):
+            raise SystemExit(f"unsupported model for row{i} {claim}")
+        if i in constant_codes:
+            model = ("no natural rank in this model: A → B(n,n), B(n,k+1) → B(n,k) for k < n, "
+                     "state maps = parent (parent of A = A), state lists = singleton, "
+                     "injective codes = distinct state numbers, other codes = 0, code lists = [0]")
+            if msg.strip() != model:
+                raise SystemExit(f"missing constant code model for row{i} {claim}: {msg}")
         if i in uncovered:
             model = ("no natural rank in this model: A → B(n,n), B(n,k+1) → B(n,k) for k < n, "
                      "state maps = parent (parent of A = A), list maps = singleton")
@@ -1074,7 +1127,9 @@ def main():
     print(f"{len(chain_loops)} loops with local witnesses verified")
     print(f"{len(expected_cycles) + len(active_cycles)} reported mode cycles verified")
     print(f"{len(uncovered)} unbounded families of finite paths verified")
-    repeatable = len(rejected) - len(unbounded) - len(uncovered)
+    print(f"{len(missing_cover)} insufficient index constraints rejected")
+    print(f"{len(constant_codes)} constant code models verified")
+    repeatable = len(rejected) - len(unbounded) - len(uncovered) - len(missing_cover) - len(constant_codes)
     print(f"{len(proofs)} rankings proved, {repeatable} repeatable transitions rejected, "
           f"{len(unbounded)} unbounded resets or jumps rejected")
 

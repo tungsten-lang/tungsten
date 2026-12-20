@@ -2,6 +2,7 @@
 -- candidates that fail the predicate.
 import set
 import nat
+import function
 
 -> set.finite (P : set α) : Prop := ∃ xs : list α, ∀ y, P y → y ∈ xs
 
@@ -88,3 +89,92 @@ import nat
   apply set.finite_mono (fun y => y < n) (fun y => y ≤ n)
   · intro y lt; omega
   · exact set.finite_le n
+
+-- A finite family of finite sets has finite union. The covering
+-- list can contain unused indices, so we bound all rows in the list.
++ set.finite_bind (I : set β) (Q : β → set α) (small : set.finite I)
+    (rows : ∀ i, set.finite (Q i)) :
+    set.finite (fun y => ∃ i, I i ∧ Q i y)
+  unfold set.finite at small
+  obtain ⟨xs, cover⟩ := small
+  have lists : ∀ is : list β, set.finite (fun y => ∃ i ∈ is, Q i y)
+    intro is
+    induction is with a tail ih
+    · unfold set.finite
+      use ([] : list α)
+      intro y h
+      obtain ⟨i, mem, hi⟩ := h
+      have bad : False := mem
+      exact False.elim bad
+    · apply set.finite_mono (fun y => ∃ i ∈ a :: tail, Q i y)
+        (fun y => Q a y ∨ (∃ i ∈ tail, Q i y))
+      · intro y h
+        obtain ⟨i, mem, hi⟩ := h
+        have choices : i = a ∨ i ∈ tail := mem
+        obtain eq | rest := choices
+        · rw [eq] at hi
+          left; exact hi
+        · right; exact ⟨i, rest, hi⟩
+      · exact set.finite_or (Q a) (fun y => ∃ i ∈ tail, Q i y) (rows a) ih
+  apply set.finite_mono (fun y => ∃ i, I i ∧ Q i y) (fun y => ∃ i ∈ xs, Q i y)
+  · intro y h
+    obtain ⟨i, mem, hi⟩ := h
+    exact ⟨i, cover i mem, hi⟩
+  · exact lists xs
+
++ set.finite_apply (P : set α) (h : set.finite P) : set.finite (fun y => P y)
+  exact h
+
++ set.finite_exists (I : set β) (Q : β → set α)
+    (small : set.finite I) (bound : ∀ i y, Q i y → I i) (rows : ∀ i, set.finite (Q i)) :
+    set.finite (fun y => ∃ i, Q i y)
+  apply set.finite_mono (fun y => ∃ i, Q i y) (fun y => ∃ i, I i ∧ Q i y)
+  · intro y h
+    obtain ⟨i, hi⟩ := h
+    exact ⟨i, bound i y hi, hi⟩
+  · exact set.finite_bind I Q small rows
+
+-- If the destination has a cover of its own, the hidden index
+-- need not be bounded.
++ set.finite_project (P : set α) (Q : β → set α)
+    (small : set.finite P) (bound : ∀ i y, Q i y → P y) :
+    set.finite (fun y => ∃ i, Q i y)
+  apply set.finite_mono (fun y => ∃ i, Q i y) P
+  · intro y h
+    obtain ⟨i, hi⟩ := h
+    exact bound i y hi
+  · exact small
+
++ set.finite_exists_or (P Q : β → set α)
+    (left : set.finite (fun y => ∃ i, P i y)) (right : set.finite (fun y => ∃ i, Q i y)) :
+    set.finite (fun y => ∃ i, P i y ∨ Q i y)
+  apply set.finite_mono (fun y => ∃ i, P i y ∨ Q i y) (fun y => (∃ i, P i y) ∨ (∃ i, Q i y))
+  · intro y h
+    obtain ⟨i, hi⟩ := h
+    obtain a | b := hi
+    · left; exact ⟨i, a⟩
+    · right; exact ⟨i, b⟩
+  · exact set.finite_or (fun y => ∃ i, P i y) (fun y => ∃ i, Q i y) left right
+
+@[auto] + set.finite_image (f : α → β) (A : set α) (small : set.finite A) :
+    set.finite (set.image f A)
+  unfold set.image
+  exact set.finite_bind A (fun x y => f x = y) small (fun x => set.finite_eq_rev (f x))
+
++ set.finite_pullback (f : α → β) (B : set β) (inj : function.injective f) (small : set.finite B) :
+    set.finite (fun y => B (f y))
+  have rows : ∀ i, set.finite (fun y => f y = i)
+    intro i
+    apply set.finite_unique (fun y => f y = i)
+    intro y z hy hz
+    unfold function.injective at inj
+    apply inj y z
+    rw [hy, hz]
+  apply set.finite_mono (fun y => B (f y)) (fun y => ∃ i, B i ∧ f y = i)
+  · intro y h; exact ⟨f y, h, rfl⟩
+  · exact set.finite_bind B (fun i y => f y = i) small rows
+
+@[auto] + set.finite_preimage (f : α → β) (B : set β) (inj : function.injective f) (small : set.finite B) :
+    set.finite (set.preimage f B)
+  unfold set.preimage
+  exact set.finite_pullback f B inj small

@@ -180,48 +180,167 @@
         return nil
     path_search(context, longer, nodes, facts)
 
+  # Project an index bound out of a conjunction. Its proof must not
+  # depend on the destination. A bound such as i < k y is circular.
+  -> finite_index(h, i, y, fuel)
+    if fuel[0] <= 0
+      return nil
+    t = h.concl
+    if !tm_free_in?(i, t)
+      return nil
+    if !tm_free_in?(y, t)
+      small = finite_destinations(t, i, fuel)
+      return small == nil ? nil : [small, h]
+    if binop_opcode(t) != OP_AND
+      return nil
+    fuel[0] -= 1
+    left = finite_index(@k.conj1(h), i, y, fuel)
+    left == nil ? finite_index(@k.conj2(h), i, y, fuel) : left
+
+  # The index can have a different type from the destination. Bound
+  # it first, then allow each row to depend on the current index.
+  -> finite_exists(body, i, y, fuel)
+    if fuel[0] <= 0
+      return nil
+    if binop_opcode(body) == OP_OR
+      fuel[0] -= 1
+      a = finite_exists(body.a.b, i, y, fuel)
+      if a == nil
+        return nil
+      b = finite_exists(body.b, i, y, fuel)
+      if b == nil
+        return nil
+      args = [mk_lams([i, y], body.a.b), mk_lams([i, y], body.b)]
+      return apply_step(apply_step(rule("set.finite_exists_or", args), a), b)
+    h = @k.assume(body)
+    index = finite_index(h, i, y, fuel)
+    if index == nil
+      direct = finite_index(h, y, i, fuel)
+      if direct == nil
+        return nil
+      bound = @k.gen(i, @k.gen(y, @k.disch(body, direct[1])))
+      args = [mk_lam(y, direct[1].concl), mk_lams([i, y], body)]
+      return apply_step(apply_step(rule("set.finite_project", args), direct[0]), bound)
+    row = finite_destinations(body, y, fuel)
+    if row == nil
+      return nil
+    bound = @k.gen(i, @k.gen(y, @k.disch(body, index[1])))
+    args = [mk_lam(i, index[1].concl), mk_lams([i, y], body)]
+    step = apply_step(rule("set.finite_exists", args), index[0])
+    apply_step(apply_step(step, bound), @k.gen(i, row))
+
+  -> cover_fact(name, term)
+    @covers.find -> (th)
+      p = dest_unop(th.concl, name)
+      p != nil && tm_eq(p, term)
+
+  # Most arithmetic laws mention many counters and no injectivity
+  # evidence. Collect those hypotheses once, on the first lookup.
+  -> injection(f)
+    if @injections == nil
+      @injections = @covers.select(-> (th) dest_unop(th.concl, "function.injective") != nil)
+    if @injections.empty?()
+      return nil
+    @injections.find(-> (th) tm_eq(th.concl.b, f))
+
+  # A fixed number of steps preserves finite branching, even when
+  # the length varies with the source or a previous index.
+  -> finite_row(p)
+    known = cover_fact("set.finite", p)
+    if known != nil
+      return apply_step(rule("set.finite_apply", [p]), known)
+    if p.tag != :app
+      return nil
+    rel = p.a
+    proof = cover_fact("relation.finitely_branching", rel)
+    if proof == nil
+      steps = dest_binop(rel, "relation.steps")
+      if steps != nil
+        base = cover_fact("relation.finitely_branching", steps[0])
+        if base != nil
+          proof = apply_step(rule("relation.branching_steps", steps), base)
+    if proof != nil
+      return apply_step(rule("relation.branching_at", [rel, p.b]), proof)
+    @covers.each -> (th)
+      q = dest_unop_op(th.concl, OP_ALL)
+      if q == nil || q.tag != :lam || !ty_eq(q.ty, type_of(p.b))
+        next
+      family = dest_unop(q.b, "set.finite")
+      if family != nil && tm_eq(tm_instantiate(family, p.b, 0), p)
+        return apply_step(rule("set.finite_apply", [p]), @k.spec(p.b, th))
+    nil
+
+  # For an injective code, a finite cover of codes also bounds the
+  # states. The right hand bound must be independent of the state.
+  -> finite_atom(t, v, op)
+    a = t.a.b
+    b = t.b
+    rev = op == OP_EQ && (tm_eq(b, v) || (b.tag == :app && tm_eq(b.b, v)))
+    if rev
+      a = t.b
+      b = t.a.b
+    inj = nil
+    if !tm_eq(a, v)
+      if a.tag != :app || !tm_eq(a.b, v)
+        return nil
+      inj = injection(a.a)
+      if inj == nil
+        return nil
+    if tm_free_in?(v, b)
+      return nil
+    if op == OP_EQ
+      small = rule(rev ? "set.finite_eq_rev" : "set.finite_eq", [b])
+    elsif is_const?(t.a.a, "mem")
+      small = rule("set.finite_list", [b])
+    elsif (op == OP_LT || op == OP_LE) && type_of(a) == TY_NAT_SINGLETON
+      small = rule(op == OP_LT ? "set.finite_lt" : "set.finite_le", [b])
+    else
+      return nil
+    if inj == nil || small == nil
+      return small
+    lift = rule("set.finite_pullback", [a.a, small.concl.b])
+    apply_step(apply_step(lift, inj), small)
+
   # Prove finiteness of the possible destinations of a step. Every
   # alternative needs a cover, but either conjunct can restrict y.
-  -> finite_destinations(t, fuel)
+  -> finite_destinations(t, v, fuel)
     if fuel[0] <= 0
       return nil
     fuel[0] -= 1
     op = binop_opcode(t)
     if op == OP_AND || op == OP_OR
-      a = finite_destinations(t.a.b, fuel)
+      a = finite_destinations(t.a.b, v, fuel)
       if op == OP_OR && a == nil
         return nil
       b = nil
       if op == OP_OR || a == nil
-        b = finite_destinations(t.b, fuel)
+        b = finite_destinations(t.b, v, fuel)
         if b == nil
           return nil
-      args = [mk_lam(@y, t.a.b), mk_lam(@y, t.b)]
+      args = [mk_lam(v, t.a.b), mk_lam(v, t.b)]
       if op == OP_AND
         if a != nil
           return apply_step(rule("set.finite_and_left", args), a)
         return apply_step(rule("set.finite_and_right", args), b)
       return apply_step(apply_step(rule("set.finite_or", args), a), b)
-    if t.tag != :app || t.a.tag != :app
+    ex = dest_unop_op(t, OP_EX)
+    if ex != nil && ex.tag == :lam
+      i = @prover.auto_fresh(@goal, @hints, [@x, @y, v, ex], ex.ty)
+      return finite_exists(tm_instantiate(ex.b, i, 0), i, v, fuel)
+    if t.tag != :app
       return nil
-    if op == OP_EQ && tm_eq(t.b, @y) && !tm_free_in?(@y, t.a.b)
-      return rule("set.finite_eq_rev", [t.a.b])
-    if !tm_eq(t.a.b, @y) || tm_free_in?(@y, t.b)
-      return nil
-    if op == OP_EQ
-      return rule("set.finite_eq", [t.b])
-    if is_const?(t.a.a, "mem")
-      return rule("set.finite_list", [t.b])
-    if (op == OP_LT || op == OP_LE) && @y.ty == TY_NAT_SINGLETON
-      return rule(op == OP_LT ? "set.finite_lt" : "set.finite_le", [t.b])
-    nil
+    if tm_eq(t.b, v) && op != OP_EQ && !tm_free_in?(v, t.a)
+      return finite_row(t.a)
+    t.a.tag == :app ? finite_atom(t, v, op) : nil
 
   # Match the cover to this relation, with the same ordered endpoints.
   # In particular, finite predecessor lists give no successor bound.
   -> branching(rel, context)
+    @covers = context
+    @injections = nil
     edge = mk_apps(rel, [@x, @y])
     if rel.tag == :lam
-      finite = finite_destinations(@d.beta_norm_term(edge), [64])
+      finite = finite_destinations(@d.beta_norm_term(edge), @y, [64])
       if finite != nil
         return apply_step(rule("relation.branching_intro", [rel]), @k.gen(@x, finite))
     context.each -> (th)
@@ -246,7 +365,7 @@
       elsif dest_unop_op(pair, OP_ALL) != nil
         proof = apply_step(rule("relation.branching_unique", [rel]), th)
       elsif binop_opcode(pair) == OP_IMP && tm_eq(pair.a.b, edge)
-        finite = finite_destinations(pair.b, [64])
+        finite = finite_destinations(pair.b, @y, [64])
         if finite != nil
           mono = rule("set.finite_mono", [mk_app(rel, @x), mk_lam(@y, pair.b)])
           fiber = apply_step(apply_step(mono, @k.spec(@x, th)), finite)
@@ -255,6 +374,14 @@
       if proof != nil
         return proof
     nil
+
+  # The disjoint arms form a countable set. Give each required
+  # injection a distinct number per state and all other codes zero.
+  -> arm_zero?(t)
+    if t.tag == :lit
+      return t.val == 0 && type_of(t) == TY_NAT_SINGLETON
+    t.tag == :app && t.a.tag == :var && (tm_eq(t.b, @x) || tm_eq(t.b, @y)) &&
+      type_of(t) == TY_NAT_SINGLETON && injection(t.a) == nil
 
   # A root with a separate arm of each positive finite length gives a
   # terminating relation with no natural rank. Interpret every free
@@ -273,6 +400,12 @@
       return false
     a = t.a.b
     b = t.b
+    if arm_zero?(a)
+      @arm_codes = true
+      if op == OP_EQ || op == OP_LE
+        return arm_zero?(b)
+      return is_const?(t.a.a, "mem") && b.tag == :app && b.a.tag == :var &&
+        (tm_eq(b.b, @x) || tm_eq(b.b, @y))
     if op == OP_EQ && tm_eq(b, @x)
       b = a
       a = @x
@@ -289,14 +422,22 @@
     if wf == nil
       return
     fuel = [128]
+    @arm_codes = false
     context.each -> (th)
       if th == wf
+        next
+      code = dest_unop(th.concl, "function.injective")
+      if code != nil && code.tag == :var && ty_eq(code.ty, ty_fun(@x.ty, ty_nat))
+        @arm_codes = true
         next
       p = open_pair(th.concl)
       if p == nil || binop_opcode(p) != OP_IMP || !tm_eq(p.a.b, @edge) || !arm_law?(p.b, fuel)
         return
-    @prover.fail("auto failed\n  no natural rank in this model: A → B(n,n), B(n,k+1) → B(n,k) for k < n, " +
-      "state maps = parent (parent of A = A), list maps = singleton")
+    maps = "state maps = parent (parent of A = A), list maps = singleton"
+    if @arm_codes
+      maps = "state maps = parent (parent of A = A), state lists = singleton, " +
+        "injective codes = distinct state numbers, other codes = 0, code lists = \[0]"
+    @prover.fail("auto failed\n  no natural rank in this model: A → B(n,n), B(n,k+1) → B(n,k) for k < n, " + maps)
 
   # Once branching is finite, any termination proof is enough. Ask
   # the ordinary termination engine once, without the scalar constraint.

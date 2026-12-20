@@ -284,7 +284,7 @@ and proves the negation of the instantiated goal before reporting the model.
 
 | Import | Additional lemmas |
 | --- | --- |
-| [`finite_set`](prelude/finite_set.sat) | Finite list covers for predicates, including unions, intersections and bounded naturals. |
+| [`finite_set`](prelude/finite_set.sat) | Finite list covers, indexed unions, images and preimages under injective maps. |
 | [`set_algebra`](prelude/set_algebra.sat) | Rewrites for unions, complements, differences, images and preimages. Injectivity suffices for images to preserve intersections. |
 | [`set_indexed`](prelude/set_indexed.sat) | Indexed unions and intersections, their bounds, De Morgan's laws and complete distributivity. |
 | [`quantifiers`](prelude/quantifiers.sat) | Monotonicity, congruence, binder exchange and bounded quantifier laws. |
@@ -828,6 +828,43 @@ of every positive finite length. In the diagnostic `A → B(n,n)`,
 each branch continues down to `B(n,0)`. All paths end, but a natural
 rank for `A` would have to exceed every `n`. Satori reports this model
 only when it can check all the premises under the same interpretation.
+
+### Indexed choices and finite paths
+
+The list of successors can be implicit. For example, choose a label
+from a list and then choose an integer up to the limit for that label.
+Both choices have finite ranges even if the limits vary arbitrarily.
+
+```satori
+import ranking
++ fiber_nested (R : α → α → Prop) (states : α → list β) (k : β → ℕ) (g : β → ℕ → α)
+    (wf : relation.terminating R)
+    (law : ∀ x y, R x y → ∃ z ∈ states x, ∃ i, i ≤ k z ∧ g z i = y) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
++ fiber_radius (R S : α → α → Prop) (k : α → ℕ) (fs : relation.finitely_branching S)
+    (law : ∀ x y, R x y → ∃ n, n ≤ k x ∧ relation.steps S n x y) :
+    relation.finitely_branching R := by auto
+```
+
+The first proof uses `set.finite_bind`, which says that a finite union
+of finite sets is finite. The search checks the index bound separately
+from the possible destinations for each index. An index bound like
+`i ≤ k y` depends on the destination itself, so it cannot justify this
+step. If the destination already has an independent finite cover,
+the index can be unrestricted.
+
+The second proof uses `relation.branching_steps`. From a given state
+a finitely branching relation has finitely many endpoints at each
+fixed distance. A finite range of distances therefore gives another
+finite cover. Allowing all distances can yield infinitely many endpoints.
+
+`auto` can also transfer a bound such as `code y < k x` back to the state
+`y` when given `function.injective code`. Without injectivity a code
+may send every state to zero. The disjoint branches above then give a
+counterexample to a natural rank even though the codes are bounded.
+See [the examples and controls](spec/ranking_failure.sat) for cases where
+additional hypotheses prevent the solver from reporting that model.
 
 ### Dimension-carrying types
 

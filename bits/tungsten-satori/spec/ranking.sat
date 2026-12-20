@@ -1182,3 +1182,65 @@ axiom pace : ∀ x y z, paced x y → paced y z → z < x
     ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
 + branch_inline (g h : α → α) :
     relation.finitely_branching (fun x y => y = g x ∨ y = h x) := by auto
+
++ fiber_bounded (R : α → α → Prop) (g : α → ℕ → α) (k : α → ℕ)
+    (wf : relation.terminating R) (law : ∀ x y, R x y → ∃ i, i < k x ∧ y = g x i) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ fiber_nested (R : α → α → Prop) (states : α → list β) (k : β → ℕ) (g : β → ℕ → α)
+    (wf : relation.terminating R)
+    (law : ∀ x y, R x y → ∃ z ∈ states x, ∃ i, i ≤ k z ∧ g z i = y) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ fiber_injective (R : α → α → Prop) (code : α → ℕ) (k : α → ℕ)
+    (wf : relation.terminating R) (inj : function.injective code) (law : ∀ x y, R x y → code y < k x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ fiber_composition (S T : α → α → Prop)
+    (fs : relation.finitely_branching S) (ft : relation.finitely_branching T) :
+    relation.finitely_branching (fun x y => ∃ z, S x z ∧ T z y) := by auto
++ fiber_steps (S : α → α → Prop) (n : ℕ) (fs : relation.finitely_branching S) :
+    relation.finitely_branching (relation.steps S n) := by auto
++ fiber_image (A : set α) (g : α → β) (ha : set.finite A) :
+    set.finite (set.image g A) := by auto
++ fiber_preimage (B : set β) (g : α → β) (hb : set.finite B) (hg : function.injective g) :
+    set.finite (set.preimage g B) := by auto
++ fiber_union (R : α → α → Prop) (g h : α → ℕ → α) (k l : α → ℕ)
+    (wf : relation.terminating R)
+    (law : ∀ x y, R x y → ∃ i, (i < k x ∧ y = g x i) ∨ (y = h x i ∧ i ≤ l x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ fiber_hidden (R : α → α → Prop) (out : α → list α) (P : α → β → Prop)
+    (wf : relation.terminating R) (law : ∀ x y, R x y → ∃ i, P y i ∧ y ∈ out x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ fiber_set (R : α → α → Prop) (g : α → β → α) (I : set β)
+    (finite : set.finite I) (law : ∀ x y, R x y → ∃ i ∈ I, y = g x i) :
+    relation.finitely_branching R := by auto
++ fiber_params (R : α → α → Prop) (g : α → β → α) (I : α → set β)
+    (finite : ∀ x, set.finite (I x)) (law : ∀ x y, R x y → ∃ i ∈ I x, y = g x i) :
+    relation.finitely_branching R := by auto
++ fiber_codes (R : α → α → Prop) (c : α → β) (out : α → list β)
+    (inj : function.injective c) (law : ∀ x y, R x y → c y ∈ out x) :
+    relation.finitely_branching R := by auto
++ fiber_reverse (R : α → α → Prop) (c : α → β) (g : α → β)
+    (inj : function.injective c) (law : ∀ x y, R x y → g x = c y) :
+    relation.finitely_branching R := by auto
++ fiber_jump (R S : α → α → Prop) (k : α → ℕ) (fs : relation.finitely_branching S)
+    (wf : relation.terminating R) (law : ∀ x y, R x y → relation.steps S (k x) x y) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ fiber_radius (R S : α → α → Prop) (k : α → ℕ) (fs : relation.finitely_branching S)
+    (law : ∀ x y, R x y → ∃ n, n ≤ k x ∧ relation.steps S n x y) :
+    relation.finitely_branching R := by auto
++ fiber_chain (R S T : α → α → Prop) (p q : α → ℕ)
+    (fs : relation.finitely_branching S) (ft : relation.finitely_branching T)
+    (law : ∀ x y, R x y → ∃ z, S x z ∧ T z y)
+    (down : ∀ x y, R x y → p y < p x ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ fiber_stream (R : α → α → Prop) (a : α) (f : α → ℕ → α) (k : α → ℕ)
+    (law : ∀ x y, R x y → ∃ i, f x i = y ∧ i ≤ k x) (paths : ∀ n, relation.has_path R n a) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ fiber_stream_steps (R S : α → α → Prop) (a : α) (k : α → ℕ)
+    (fs : relation.finitely_branching S) (law : ∀ x y, R x y → ∃ n, relation.steps S n x y ∧ n ≤ k x)
+    (paths : ∀ n, ∃ y, relation.steps R n a y) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ fiber_inline (I : α → list β) (g : β → α) :
+    relation.finitely_branching (fun x y => ∃ i ∈ I x, y = g i) := by auto
++ fiber_pair (R : α → α → Prop) (f : ℕ → β → α) (k : α → ℕ) (xs : ℕ → list β)
+    (law : ∀ x y, R x y → ∃ i, i ≤ k x ∧ (∃ j ∈ xs i, y = f i j)) :
+    relation.finitely_branching R := by auto

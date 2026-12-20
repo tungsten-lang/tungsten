@@ -644,3 +644,51 @@ import ranking
 + branch_arm_concrete (R : ℕ → ℕ → Prop) (f : ℕ → ℕ)
     (wf : relation.terminating R) (cover : ∀ x y, R x y → x = f y) :
     ∃ m : ℕ → ℕ, ∀ x y, R x y → m y < m x := by auto
+
++ fiber_circular (R : α → α → Prop) (g : ℕ → α) (k : α → ℕ)
+    (wf : relation.terminating R) (law : ∀ x y, R x y → ∃ i, i < k y ∧ y = g i) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ fiber_missing (R : α → α → Prop) (g : ℕ → α) (k : α → ℕ)
+    (wf : relation.terminating R) (law : ∀ x y, R x y → ∃ i, (i ≤ k x ∧ y = g i) ∨ y = g (i + 1)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ fiber_no_row (R : α → α → Prop) (k : α → ℕ) (P : ℕ → α → Prop)
+    (law : ∀ x y, R x y → ∃ i, i ≤ k x ∧ P i y) :
+    relation.finitely_branching R := by auto
++ fiber_wrong_code (R : α → α → Prop) (c d : α → ℕ) (k : α → ℕ)
+    (inj : function.injective d) (law : ∀ x y, R x y → c y ≤ k x) :
+    relation.finitely_branching R := by auto
++ fiber_code_self (R : α → α → Prop) (c : α → ℕ)
+    (inj : function.injective c) (law : ∀ x y, R x y → c y ≤ c y) :
+    relation.finitely_branching R := by auto
++ fiber_noninjective (R : α → α → Prop) (c : α → β) (g : α → β)
+    (wf : relation.terminating R) (law : ∀ x y, R x y → g x = c y) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ fiber_wrong_source (R S : α → α → Prop) (fs : relation.finitely_branching S)
+    (law : ∀ x y, R x y → ∃ i, S y i ∧ i = y) :
+    relation.finitely_branching R := by auto
++ fiber_any_length (R S : α → α → Prop) (fs : relation.finitely_branching S)
+    (law : ∀ x y, R x y → ∃ i, relation.steps S i x y) :
+    relation.finitely_branching R := by auto
++ fiber_bad_radius (R S : α → α → Prop) (fs : relation.finitely_branching S) (k : α → ℕ)
+    (law : ∀ x y, R x y → relation.steps S (k y) x y) :
+    relation.finitely_branching R := by auto
++ fiber_wrong_set (R : α → α → Prop) (g : β → α) (I J : set β)
+    (finite : set.finite I) (law : ∀ x y, R x y → ∃ i ∈ J, y = g i) :
+    relation.finitely_branching R := by auto
++ fiber_bad_stream (R : α → α → Prop) (a : α) (f : α → ℕ → α) (k : α → ℕ)
+    (law : ∀ x y, R x y → ∃ i, f x i = y ∧ i ≤ k y) (paths : ∀ n, relation.has_path R n a) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ fiber_bad_preimage (B : set β) (g : α → β) (small : set.finite B) :
+    set.finite (set.preimage g B) := by auto
++ fiber_constant_codes (R : α → α → Prop) (c d : α → ℕ) (xs : α → list ℕ)
+    (wf : relation.terminating R) (inj : function.injective d)
+    (law : ∀ x y, R x y → d y ≤ c x ∨ c y ∈ xs x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ fiber_injective_source (R : α → α → Prop) (c d : α → ℕ)
+    (wf : relation.terminating R) (inj : function.injective d)
+    (law : ∀ x y, R x y → c y = d x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ fiber_code_extra (R : α → α → Prop) (c d : α → ℕ)
+    (wf : relation.terminating R) (law : ∀ x y, R x y → c y ≤ d x)
+    (extra : ∀ x, 0 < c x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto

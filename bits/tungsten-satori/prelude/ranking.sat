@@ -547,6 +547,27 @@ import finite_set
   intro x
   exact ⟨states, fun y _ => all y⟩
 
++ relation.branching_at (R : α → α → Prop) (x : α) (finite : relation.finitely_branching R) :
+    set.finite (fun y => R x y)
+  unfold relation.finitely_branching at finite
+  exact set.finite_apply (R x) (finite x)
+
++ relation.branching_steps (R : α → α → Prop) (n : ℕ) (finite : relation.finitely_branching R) :
+    relation.finitely_branching (relation.steps R n)
+  induction n with n ih
+  · apply relation.branching_intro
+    intro x
+    exact set.finite_eq_rev x
+  · apply relation.branching_intro
+    intro x
+    rw [succ_eq_add_one.nat]
+    apply set.finite_mono (relation.steps R (n + 1) x) (fun y => ∃ z, R x z ∧ relation.steps R n z y)
+    · intro y h
+      rw [relation.steps_succ] at h
+      exact h
+    · unfold relation.finitely_branching at finite ih
+      exact set.finite_bind (R x) (relation.steps R n) (finite x) ih
+
 + relation.path_prefix (R : α → α → Prop) (x : α) (m n : ℕ)
     (le : m ≤ n) (path : relation.has_path R n x) : relation.has_path R m x
   unfold relation.has_path at path

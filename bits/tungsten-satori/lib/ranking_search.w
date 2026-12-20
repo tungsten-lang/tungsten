@@ -1,3 +1,15 @@
+# Extract the relation and the fixed start of a reachability goal.
+# The terminal witness must be the endpoint, never part of the start.
+-> ranking_reach(t)
+  if is_const?(t.a, "set.finite")
+    return dest_binop(t.b, "reachable")
+  if t.a.op != OP_EX || t.b.tag != :lam || binop_opcode(t.b.b) != OP_AND
+    return nil
+  path = t.b.b.a.b
+  if path.tag != :app || path.b.tag != :bnd || path.b.idx != 0 || !tm_closed_bound?(path.a)
+    return nil
+  dest_binop(path.a, "reachable")
+
 # Finite search for a decreasing natural-valued expression. Discovery
 # only suggests terms. Each edge must prove the actual ranking inequality
 # in the kernel, including every alternative of a disjunctive transition.
@@ -5,6 +17,8 @@
   if t.tag != :app
     return false
   if is_const?(t.a, "relation.terminating") || is_const?(t.a, "relation.finitely_branching")
+    return true
+  if ranking_reach(t) != nil
     return true
   neg = t.a.op == OP_NOT
   ex = dest_unop_op(neg ? t.b : t, OP_EX)
@@ -71,7 +85,8 @@
       suffixes.push(order)
     suffixes
 
-  -> prove(goal, hints)
+  -> prove(goal, hints, diagnose = true)
+    @diagnose = diagnose
     @goal = goal
     @hints = hints
     @target = goal.concl
@@ -81,13 +96,20 @@
     @length = nil
     @law = nil
     @choices = []
-    infinite = @witness != nil && binop_opcode(@witness.b) == OP_AND
-    if infinite
+    reach = ranking_reach(@target)
+    infinite = reach == nil && @witness != nil && binop_opcode(@witness.b) == OP_AND
+    if infinite || reach != nil
       @witness = nil
     if @witness != nil
       ty = @witness.ty.dom
     else
-      @rel = infinite ? path_relation(@target) : (@target.a.op == OP_NOT ? path_relation(@target.b) : @target.b)
+      if reach != nil
+        @rel = reach[0]
+        @start = reach[1]
+      elsif infinite || @target.a.op == OP_NOT
+        @rel = path_relation(infinite ? @target : @target.b)
+      else
+        @rel = @target.b
       if @rel == nil || !type_of(@rel).fun?()
         return nil
       ty = type_of(@rel).dom
@@ -98,6 +120,16 @@
       return nil
     @x = @prover.auto_fresh(goal, hints, [], ty)
     @y = @prover.auto_fresh(goal, hints, [@x], ty)
+    context = (goal.hyps.map -> (h) @k.assume(h[1])) + hints
+    @covers = context
+    @injections = nil
+    if reach != nil
+      proof = reachable_proof(context)
+      return proof != nil && tm_eq(proof.concl, @target) ? proof : nil
+    if infinite
+      return infinite_path(context)
+    if is_const?(@target.a, "relation.finitely_branching")
+      return branching(@rel, context)
     if @witness != nil
       r = @prover.auto_fresh(goal, hints, [@x, @y], @witness.ty)
       p = open_pair(tm_instantiate(@witness.b, r, 0))
@@ -117,12 +149,6 @@
     if conv != nil
       step = @k.eq_mp(conv, step)
     facts.push(step)
-    # A local transition law must apply to this same ordered pair.
-    context = (goal.hyps.map -> (h) @k.assume(h[1])) + hints
-    if infinite
-      return infinite_path(context)
-    if is_const?(@target.a, "relation.finitely_branching")
-      return branching(@rel, context)
     if @witness != nil && @orders == nil
       proof = finite_rank(context)
       if proof != nil && tm_eq(proof.concl, @target)
@@ -132,7 +158,7 @@
       proof = structural_proof(goal, context, hints)
       if proof != nil
         return proof
-    local_edges = @start == nil && hints.empty?() && !context.empty?() &&
+    local_edges = @diagnose && @start == nil && hints.empty?() && !context.empty?() &&
       @edge.tag == :app && @edge.a.tag == :app && @edge.a.a.tag == :var &&
       tm_eq(@edge.a.b, @x) && tm_eq(@edge.b, @y)
     @isolated = local_edges && context.size == 1
@@ -333,11 +359,18 @@
       return finite_row(t.a)
     t.a.tag == :app ? finite_atom(t, v, op) : nil
 
+  -> covered_row(predicate, condition, law, source = nil)
+    small = finite_destinations(condition, @y, [64])
+    if small == nil
+      return nil
+    if source != nil
+      law = @k.spec(source, law)
+    mono = rule("set.finite_mono", [predicate, mk_lam(@y, condition)])
+    apply_step(apply_step(mono, law), small)
+
   # Match the cover to this relation, with the same ordered endpoints.
   # In particular, finite predecessor lists give no successor bound.
   -> branching(rel, context)
-    @covers = context
-    @injections = nil
     edge = mk_apps(rel, [@x, @y])
     if rel.tag == :lam
       finite = finite_destinations(@d.beta_norm_term(edge), @y, [64])
@@ -346,8 +379,12 @@
     context.each -> (th)
       t = th.concl
       known = dest_unop(t, "relation.finitely_branching")
-      if known != nil && tm_eq(known, rel)
-        return th
+      if known != nil
+        if tm_eq(known, rel)
+          return th
+        base = dest_unop(known, "reachable")
+        if base != nil && tm_eq(base, rel)
+          return apply_step(rule("relation.branching_of_reachable", [rel]), th)
       q = dest_unop_op(t, OP_ALL)
       if q == nil || q.tag != :lam || !ty_eq(q.ty, @x.ty)
         next
@@ -358,6 +395,12 @@
           proof = apply_step(rule("relation.branching_lists", [rel]), th)
         elsif dest_unop(q.b, "set.finite") != nil
           proof = apply_step(rule("relation.branching_intro", [rel]), th)
+          rows = q.b.b
+          base = rows.tag == :app ? dest_unop(rows.a, "reachable") : nil
+          if proof == nil && base != nil && tm_eq(base, rel)
+            all = apply_step(rule("relation.branching_intro", [rows.a]), th)
+            if all != nil
+              proof = apply_step(rule("relation.branching_of_reachable", [rel]), all)
         else
           mem = dest_binop(tm_instantiate(q.b, @x, 0), "mem")
           if mem != nil && tm_eq(mem[0], @x) && !tm_free_in?(@x, mem[1])
@@ -365,14 +408,17 @@
       elsif dest_unop_op(pair, OP_ALL) != nil
         proof = apply_step(rule("relation.branching_unique", [rel]), th)
       elsif binop_opcode(pair) == OP_IMP && tm_eq(pair.a.b, edge)
-        finite = finite_destinations(pair.b, @y, [64])
-        if finite != nil
-          mono = rule("set.finite_mono", [mk_app(rel, @x), mk_lam(@y, pair.b)])
-          fiber = apply_step(apply_step(mono, @k.spec(@x, th)), finite)
-          if fiber != nil
-            proof = apply_step(rule("relation.branching_intro", [rel]), @k.gen(@x, fiber))
+        fiber = covered_row(mk_app(rel, @x), pair.b, th, @x)
+        if fiber != nil
+          proof = apply_step(rule("relation.branching_intro", [rel]), @k.gen(@x, fiber))
       if proof != nil
         return proof
+    base = dest_unop(rel, "reachable")
+    if base != nil
+      finite = branching(base, context)
+      if finite != nil
+        step = apply_step(rule("relation.branching_reachable", [base]), finite)
+        return with_termination(step, context, false)
     nil
 
   # The disjoint arms form a countable set. Give each required
@@ -415,29 +461,52 @@
       return tm_eq(a, @x) && tm_eq(b.b, @y)
     is_const?(t.a.a, "mem") && tm_eq(a, @y) && tm_eq(b.b, @y)
 
-  -> check_unbounded_arms(rel, context)
-    if rel.tag != :var || @x.ty.tag != :v || !@hints.empty?()
+  # Use the same model for three distinct obstructions. The root has
+  # infinitely many reachable states, no infinite path and no finite
+  # bound on path lengths. Require the actual starting state and the
+  # exact path goal before interpreting the root as that state.
+  -> check_unbounded_arms(rel, context, kind)
+    if !@diagnose || rel.tag != :var || @x.ty.tag != :v || !@hints.empty?()
       return
-    wf = context.find(-> (th) th.concl.tag == :app && is_const?(th.concl.a, "relation.terminating") && tm_eq(th.concl.b, rel))
-    if wf == nil
+    if kind != :rank && @start.tag != :var
       return
+    if kind == :path
+      lemma = rule("reachable.infinite_path", [rel, @start])
+      if lemma == nil || binop_opcode(lemma.concl) != OP_IMP
+        return
+      rest = lemma.concl.b
+      if binop_opcode(rest) != OP_IMP || !tm_eq(rest.b, @target)
+        return
+      premise = context.find(-> (th) tm_eq(th.concl, rest.a.b))
+    else
+      premise = context.find -> (th)
+        r = dest_unop(th.concl, "relation.terminating")
+        r != nil && tm_eq(r, rel)
+    if premise == nil
+      return
+    edge = mk_apps(rel, [@x, @y])
     fuel = [128]
     @arm_codes = false
     context.each -> (th)
-      if th == wf
+      if th == premise
         next
       code = dest_unop(th.concl, "function.injective")
       if code != nil && code.tag == :var && ty_eq(code.ty, ty_fun(@x.ty, ty_nat))
         @arm_codes = true
         next
       p = open_pair(th.concl)
-      if p == nil || binop_opcode(p) != OP_IMP || !tm_eq(p.a.b, @edge) || !arm_law?(p.b, fuel)
+      if p == nil || binop_opcode(p) != OP_IMP || !tm_eq(p.a.b, edge) || !arm_law?(p.b, fuel)
         return
     maps = "state maps = parent (parent of A = A), list maps = singleton"
     if @arm_codes
       maps = "state maps = parent (parent of A = A), state lists = singleton, " +
         "injective codes = distinct state numbers, other codes = 0, code lists = \[0]"
-    @prover.fail("auto failed\n  no natural rank in this model: A → B(n,n), B(n,k+1) → B(n,k) for k < n, " + maps)
+    reason = "no natural rank in this model"
+    if kind == :closure
+      reason = "counterexample: infinitely many reachable states from A"
+    elsif kind == :path
+      reason = "counterexample: every path from A ends"
+    @prover.fail("auto failed\n  " + reason + ": A → B(n,n), B(n,k+1) → B(n,k) for k < n, " + maps)
 
   # Once branching is finite, any termination proof is enough. Ask
   # the ordinary termination engine once, without the scalar constraint.
@@ -449,22 +518,89 @@
       return nil
     finite = branching(rel, context)
     if finite == nil
-      check_unbounded_arms(rel, context)
+      check_unbounded_arms(rel, context, :rank)
       return nil
     step = apply_step(rule("relation.rank_of_finitely_branching", [rel]), finite)
-    if step == nil
+    with_termination(step, context, true)
+
+  # A failed termination subgoal says nothing about finiteness of
+  # the reachable set. In particular, a self-loop has finite closure.
+  -> with_termination(step, context, diagnose)
+    if step == nil || binop_opcode(step.concl) != OP_IMP
       return nil
     target = step.concl.a.b
+    if dest_unop(target, "relation.terminating") == nil
+      return nil
     wf = context.find(-> (th) tm_eq(th.concl, target))
     if wf == nil
-      wf = RankingSearch.new(@prover).prove(@goal.with_concl(target), @hints)
+      wf = RankingSearch.new(@prover).prove(@goal.with_concl(target), @hints, diagnose)
     wf == nil ? nil : apply_step(step, wf)
+
+  # Cycles do not prevent finiteness. Try bounds on all reachable
+  # endpoints or a finite range for every edge before asking for descent.
+  -> reachable_cover(context)
+    if @x.ty == TY_NAT_SINGLETON
+      weak = rule("reachable.finite_of_nonincrease", [@rel, @start])
+      if weak != nil
+        step = context.find(-> (th) tm_eq(th.concl, weak.concl.a.b))
+        if step != nil
+          return apply_step(weak, step)
+    path = mk_app(@target.b, @y)
+    edge = mk_apps(@rel, [@x, @y])
+    context.each -> (th)
+      q = dest_unop_op(th.concl, OP_ALL)
+      if q == nil || q.tag != :lam || !ty_eq(q.ty, @y.ty)
+        next
+      body = tm_instantiate(q.b, @y, 0)
+      if binop_opcode(body) == OP_IMP && tm_eq(body.a.b, path)
+        proof = covered_row(@target.b, body.b, th)
+        if proof != nil
+          return proof
+      elsif dest_unop_op(q.b, OP_ALL) != nil
+        pair = open_pair(th.concl)
+        if pair == nil || binop_opcode(pair) != OP_IMP || !tm_eq(pair.a.b, edge) || tm_free_in?(@x, pair.b)
+          next
+        finite = finite_destinations(pair.b, @y, [64])
+        if finite != nil
+          lift = rule("reachable.finite_of_range", [@rel, @start, mk_lam(@y, pair.b)])
+          return apply_step(apply_step(lift, finite), th)
+    nil
+
+  # At a fixed start, a local proof excluding infinite paths suffices.
+  # A terminal state does not require a finite cover of successors.
+  -> reachable_proof(context)
+    small = is_const?(@target.a, "set.finite")
+    finite = nil
+    if small
+      cover = reachable_cover(context)
+      if cover != nil
+        return cover
+      finite = branching(@rel, context)
+      if finite == nil
+        check_unbounded_arms(@rel, context, :closure)
+        return nil
+    name = small ? "reachable.finite" : "reachable.terminal"
+    if !small && dest_unop_op(@target.b.b.b, OP_NOT) != nil
+      name = "reachable.sink"
+    local = rule(name + "_of_stop", [@rel, @start])
+    if small
+      local = apply_step(local, finite)
+    if local != nil
+      stop = context.find(-> (th) tm_eq(th.concl, local.concl.a.b))
+      if stop != nil
+        return apply_step(local, stop)
+    step = rule(name, [@rel, @start])
+    if small
+      step = apply_step(step, finite)
+    with_termination(step, context, false)
 
   -> infinite_path(context)
     finite = branching(@rel, context)
     if finite == nil
+      check_unbounded_arms(@rel, context, :path)
       return nil
-    ["relation.koenig", "relation.koenig_steps", "relation.koenig_of_long_paths"].each -> (name)
+    ["relation.koenig", "relation.koenig_steps", "relation.koenig_of_long_paths",
+     "reachable.infinite_path", "reachable.escape"].each -> (name)
       step = apply_step(rule(name, [@rel, @start]), finite)
       if step != nil
         paths = context.find(-> (th) tm_eq(th.concl, step.concl.a.b))
@@ -611,7 +747,7 @@
       if !facts.empty?()
         # Check all one-step and chain laws together on the universal
         # relation. Unmatched premises must disable this diagnostic.
-        if !rules.empty?() && @rel.tag == :var && @start == nil && @hints.empty?() &&
+        if @diagnose && !rules.empty?() && @rel.tag == :var && @start == nil && @hints.empty?() &&
             rules.size + facts.size == context.size && rules.all?(-> (th) loop_model?(th.concl.b, nil)) &&
             facts.all?(-> (th) loop_model?(th.concl, nil))
           zero_loop()

@@ -778,7 +778,21 @@ def branch_covers():
                    "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"), not escapes
 
 
-def indexed_choices():
+def choice_goal(args, law, goal):
+    premise = "(wf : relation.terminating R)"
+    if goal == "rank":
+        conclusion = "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"
+    elif goal == "closure":
+        premise = f"(a : α) {premise}"
+        conclusion = "set.finite (reachable R a)"
+    else:
+        assert goal == "path"
+        premise = "(a : α) (many : ¬set.finite (reachable R a))"
+        conclusion = "∃ walk : ℕ → α, walk 0 = a ∧ ∀ n, R (walk n) (walk (n + 1))"
+    return f"(R : α → α → Prop) {args} {premise} (law : ∀ x y, R x y → {law}) : {conclusion}"
+
+
+def indexed_choices(goal="rank"):
     # The disjoint finite arms from branch_covers can be numbered by ℕ.
     # Give each state s its number, k s = number s + 1, and [number s].
     # For a destination-dependent guard take i = number y. Then g and
@@ -788,20 +802,17 @@ def indexed_choices():
     rows = [("y = f x", "direct"), ("y ∈ states x", "direct"),
             ("y = g x i", "indexed"), ("g x i = y", "indexed"), ("y ∈ out i", "indexed"),
             ("y = h y i", "free"), ("y ∈ own y", "free")]
-    rank = "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"
     for src, guard, (row, kind) in product("xy", indices, rows):
         finite = kind == "direct" or (kind == "indexed" and src == "x")
         bound = guard.format(src)
         for body in [f"{bound} ∧ {row}", f"{row} ∧ {bound}",
                      f"({bound} ∧ {row}) ∨ (i ≤ k x ∧ y = g x i)"]:
-            yield (f"(R : α → α → Prop) (k number : α → ℕ) (labels : α → list ℕ) "
-                   f"(g h : α → ℕ → α) (f : α → α) (states own : α → list α) (out : ℕ → list α) "
-                   f"(wf : relation.terminating R) (law : ∀ x y, R x y → ∃ i, {body}) : {rank}"), finite
+            args = ("(k number : α → ℕ) (labels : α → list ℕ) (g h : α → ℕ → α) "
+                    "(f : α → α) (states own : α → list α) (out : ℕ → list α)")
+            yield choice_goal(args, f"∃ i, {body}", goal), finite
 
 
-
-def code_covers():
-    rank = "∃ m : α → ℕ, ∀ x y, R x y → m y < m x"
+def code_covers(goal="rank"):
     # An unconstrained code can be constant zero on all arms. Taking
     # q x = 0 and out x = [0] then satisfies every test on that code.
     tests = ["{} y ≤ q x", "{} y ∈ out x", "{} y = q x", "q x = {} y"]
@@ -809,8 +820,20 @@ def code_covers():
         inj = "".join(f"(inj_{name} : function.injective {name}) " for name, ok in [("c", c), ("d", d)] if ok)
         law = f"{a.format('c')} {op} {b.format('d')}"
         finite = (c or d) if op == "∧" else (c and d)
-        yield (f"(R : α → α → Prop) (q c d : α → ℕ) (out : α → list ℕ) {inj}"
-               f"(wf : relation.terminating R) (law : ∀ x y, R x y → {law}) : {rank}"), finite
+        args = f"(q c d : α → ℕ) (out : α → list ℕ) {inj}".rstrip()
+        yield choice_goal(args, law, goal), finite
+
+
+def closure_cases():
+    # With enough evidence for finite branching, termination makes
+    # the reachable set finite. Conversely, infinitely many reachable
+    # vertices force an infinite path. The same disjoint finite arms
+    # rooted at a refute both implications when the evidence is weak.
+    for goal in ("closure", "path"):
+        for claim, valid in indexed_choices(goal):
+            yield claim, valid, None
+        for claim, valid in code_covers(goal):
+            yield claim, valid, goal
 
 
 def check_height(message, spec):
@@ -1072,6 +1095,12 @@ def main():
         if not valid:
             unbounded[len(examples)] = spec
         examples.append((claim, valid))
+    rank_count = len(examples)
+    reach_models = {}
+    for claim, valid, kind in closure_cases():
+        if not valid and kind:
+            reach_models[len(examples)] = kind
+        examples.append((claim, valid))
     source = "import ranking\n" + "".join(f"+ row{i} {claim} := by auto\n"
                                          for i, (claim, _) in enumerate(examples))
     with tempfile.TemporaryDirectory() as folder:
@@ -1092,6 +1121,16 @@ def main():
         if valid:
             continue
         msg = messages.get(i, "")
+        if i in reach_models:
+            reason = ("infinitely many reachable states from A" if reach_models[i] == "closure"
+                      else "every path from A ends")
+            expected = (f"counterexample: {reason}: A → B(n,n), B(n,k+1) → B(n,k) for k < n, "
+                        "state maps = parent (parent of A = A), state lists = singleton, "
+                        "injective codes = distinct state numbers, other codes = 0, code lists = [0]")
+            if msg.strip() != expected:
+                raise SystemExit(f"wrong reachability model for row{i} {claim}: {msg}")
+        elif i >= rank_count and ("counterexample:" in msg or "no natural rank" in msg):
+            raise SystemExit(f"unsupported reachability model for row{i} {claim}")
         if i in missing_cover and ("counterexample:" in msg or "no natural rank" in msg):
             raise SystemExit(f"unsupported model for row{i} {claim}")
         if i in constant_codes:
@@ -1129,8 +1168,11 @@ def main():
     print(f"{len(uncovered)} unbounded families of finite paths verified")
     print(f"{len(missing_cover)} insufficient index constraints rejected")
     print(f"{len(constant_codes)} constant code models verified")
-    repeatable = len(rejected) - len(unbounded) - len(uncovered) - len(missing_cover) - len(constant_codes)
-    print(f"{len(proofs)} rankings proved, {repeatable} repeatable transitions rejected, "
+    proved = sum(valid for _, valid in examples[rank_count:])
+    failed = len(examples) - rank_count - proved
+    print(f"{proved} reachable-set and path goals proved, {failed} rejected, {len(reach_models)} models verified")
+    repeatable = len(rejected) - failed - len(unbounded) - len(uncovered) - len(missing_cover) - len(constant_codes)
+    print(f"{len(proofs) - proved} rankings proved, {repeatable} repeatable transitions rejected, "
           f"{len(unbounded)} unbounded resets or jumps rejected")
 
 

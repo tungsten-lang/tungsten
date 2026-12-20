@@ -3,6 +3,7 @@
 import dependent_choice
 import omega_bounds
 import finite_set
+import graph
 
 -- A point with the flag set can step to any ordinary point. An
 -- ordinary point can only follow R and can never return to the top.
@@ -567,6 +568,146 @@ import finite_set
       exact h
     · unfold relation.finitely_branching at finite ih
       exact set.finite_bind (R x) (relation.steps R n) (finite x) ih
+
+-- Split a nonempty path at the first edge. Reachability itself
+-- is defined by closure under appending an edge at the other end.
++ reachable.first (R : α → α → Prop) (x y : α) (h : reachable R x y) :
+    x = y ∨ (∃ z, R x z ∧ reachable R z y)
+  unfold reachable at h
+  apply h (fun b => x = b ∨ (∃ z, R x z ∧ reachable R z b))
+  · left; rfl
+  · intro a b prefix edge
+    right
+    obtain same | path := prefix
+    · rw [← same] at edge
+      exact ⟨b, edge, reachable.refl R b⟩
+    · obtain ⟨z, first, tail⟩ := path
+      exact ⟨z, first, reachable.step R z a b tail edge⟩
+
++ reachable.finite_of_closed (R : α → α → Prop) (x : α) (P : set α)
+    (small : set.finite P) (start : P x) (step : ∀ a b, P a → R a b → P b) :
+    set.finite (reachable R x)
+  apply set.finite_mono (reachable R x) P
+  · intro y h
+    unfold reachable at h
+    exact h P start step
+  · exact small
+
+-- The source may lie outside the finite range of the edges.
++ reachable.finite_of_range (R : α → α → Prop) (a : α) (P : set α)
+    (small : set.finite P) (cover : ∀ x y, R x y → P y) :
+    set.finite (reachable R a)
+  apply reachable.finite_of_closed R a (fun y => a = y ∨ P y)
+  · exact set.finite_or (fun y => a = y) P (set.finite_eq_rev a) small
+  · left; rfl
+  · intro x y before edge
+    right; exact cover x y edge
+
++ reachable.finite_of_list (R : α → α → Prop) (a : α) (xs : list α)
+    (cover : ∀ y, reachable R a y → y ∈ xs) : set.finite (reachable R a)
+  unfold set.finite
+  exact ⟨xs, cover⟩
+
++ reachable.finite_of_closed_list (R : α → α → Prop) (a : α) (xs : list α)
+    (start : a ∈ xs) (step : ∀ x y, x ∈ xs → R x y → y ∈ xs) :
+    set.finite (reachable R a)
+  exact reachable.finite_of_closed R a (fun y => y ∈ xs) (set.finite_list xs) start step
+
+-- A bounded invariant works even for a relation with cycles.
++ reachable.finite_of_code (R : α → α → Prop) (a : α) (c : α → ℕ)
+    (inj : function.injective c) (weak : ∀ x y, R x y → c y ≤ c x) :
+    set.finite (reachable R a)
+  apply reachable.finite_of_closed R a (fun y => c y ≤ c a)
+  · exact set.finite_pullback c (fun i => i ≤ c a) inj (set.finite_le (c a))
+  · exact le_refl.nat _
+  · intro x y bound edge
+    exact le_trans.nat (c y) (c x) (c a) (weak x y edge) bound
+
++ reachable.finite_of_nonincrease (R : ℕ → ℕ → Prop) (a : ℕ)
+    (weak : ∀ x y, R x y → y ≤ x) : set.finite (reachable R a)
+  exact reachable.finite_of_code R a function.id function.injective_id weak
+
++ reachable.finite_of_stop (R : α → α → Prop) (a : α) (finite : relation.finitely_branching R)
+    (stop : ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))) :
+    set.finite (reachable R a)
+  apply relation.induction R a stop (fun x => set.finite (reachable R x))
+  intro x ih
+  unfold relation.finitely_branching at finite
+  have rest := set.finite_bind_on (R x) (reachable R) (finite x) ih
+  apply set.finite_mono (reachable R x) (fun y => x = y ∨ (∃ z, R x z ∧ reachable R z y))
+  · exact reachable.first R x
+  · exact set.finite_or (fun y => x = y) (fun y => ∃ z, R x z ∧ reachable R z y) (set.finite_eq_rev x) rest
+
++ reachable.finite (R : α → α → Prop) (a : α) (finite : relation.finitely_branching R)
+    (wf : relation.terminating R) : set.finite (reachable R a)
+  unfold relation.terminating at wf
+  exact reachable.finite_of_stop R a finite (wf a)
+
++ relation.branching_reachable (R : α → α → Prop) (finite : relation.finitely_branching R)
+    (wf : relation.terminating R) : relation.finitely_branching (reachable R)
+  apply relation.branching_intro
+  intro x
+  exact reachable.finite R x finite wf
+
++ relation.branching_of_reachable (R : α → α → Prop)
+    (finite : relation.finitely_branching (reachable R)) : relation.finitely_branching R
+  unfold relation.finitely_branching at finite
+  apply relation.branching_intro
+  intro x
+  exact set.finite_mono (R x) (reachable R x) (reachable.of_edge R x) (finite x)
+
++ reachable.infinite_path (R : α → α → Prop) (a : α) (finite : relation.finitely_branching R)
+    (many : ¬set.finite (reachable R a)) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))
+  by_contra stop
+  exact many (reachable.finite_of_stop R a finite stop)
+
++ reachable.escape (R : α → α → Prop) (a : α) (finite : relation.finitely_branching R)
+    (many : ∀ xs : list α, ∃ y, reachable R a y ∧ y ∉ xs) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))
+  apply reachable.infinite_path R a finite
+  intro small
+  unfold set.finite at small
+  obtain ⟨xs, cover⟩ := small
+  obtain ⟨y, path, outside⟩ := many xs
+  exact outside (cover y path)
+
+-- A terminal state needs termination only from this start, even
+-- when the set of immediate successors is infinite.
++ reachable.terminal_of_stop (R : α → α → Prop) (a : α)
+    (stop : ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))) :
+    ∃ y, reachable R a y ∧ ∀ z, ¬R y z
+  apply relation.induction R a stop (fun x => ∃ y, reachable R x y ∧ ∀ z, ¬R y z)
+  intro x ih
+  by_cases next : ∃ z, R x z
+  · obtain ⟨z, edge⟩ := next
+    obtain ⟨y, path, done⟩ := ih z edge
+    exact ⟨y, reachable.trans R x z y (reachable.of_edge R x z edge) path, done⟩
+  · use x
+    constructor
+    · exact reachable.refl R x
+    · intro z edge; exact next ⟨z, edge⟩
+
++ reachable.terminal (R : α → α → Prop) (a : α) (wf : relation.terminating R) :
+    ∃ y, reachable R a y ∧ ∀ z, ¬R y z
+  unfold relation.terminating at wf
+  exact reachable.terminal_of_stop R a (wf a)
+
++ reachable.sink_of_stop (R : α → α → Prop) (a : α)
+    (stop : ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))) :
+    ∃ y, reachable R a y ∧ ¬∃ z, R y z
+  obtain ⟨y, path, done⟩ := reachable.terminal_of_stop R a stop
+  use y
+  constructor
+  · exact path
+  · intro h
+    obtain ⟨z, edge⟩ := h
+    exact done z edge
+
++ reachable.sink (R : α → α → Prop) (a : α) (wf : relation.terminating R) :
+    ∃ y, reachable R a y ∧ ¬∃ z, R y z
+  unfold relation.terminating at wf
+  exact reachable.sink_of_stop R a (wf a)
 
 + relation.path_prefix (R : α → α → Prop) (x : α) (m n : ℕ)
     (le : m ≤ n) (path : relation.has_path R n x) : relation.has_path R m x

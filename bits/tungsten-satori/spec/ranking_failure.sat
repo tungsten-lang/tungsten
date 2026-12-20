@@ -692,3 +692,77 @@ import ranking
     (wf : relation.terminating R) (law : ∀ x y, R x y → c y ≤ d x)
     (extra : ∀ x, 0 < c x) :
     ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
++ closure_only_fin (R : α → α → Prop) (a : α) (fin : relation.finitely_branching R) :
+    set.finite (reachable R a) := by auto
++ closure_only_wf (R : α → α → Prop) (a : α) (wf : relation.terminating R) :
+    set.finite (reachable R a) := by auto
++ closure_wrong_rel (R S : α → α → Prop) (a : α)
+    (fin : relation.finitely_branching S) (wf : relation.terminating R) :
+    set.finite (reachable R a) := by auto
++ closure_wrong_stop (R : α → α → Prop) (a b : α) (fin : relation.finitely_branching R)
+    (stop : ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))) :
+    set.finite (reachable R b) := by auto
++ closure_missing_start (R : α → α → Prop) (a : α) (S : set α) (fin : set.finite S)
+    (step : ∀ x y, S x → R x y → S y) :
+    set.finite (reachable R a) := by auto
++ closure_incoming (R : α → α → Prop) (a : α) (P : set α)
+    (fin : set.finite P) (start : P a) (step : ∀ x y, P y → R x y → P x) :
+    set.finite (reachable R a) := by auto
++ closure_infinite_star (R : α → α → Prop) (a : α) (many : ¬set.finite (reachable R a)) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ closure_infinite_elsewhere (R : α → α → Prop) (a b : α)
+    (many : ¬set.finite (reachable R b)) (fin : relation.finitely_branching R) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ closure_no_terminal (R : α → α → Prop) (a : α) (fin : set.finite (reachable R a)) :
+    ∃ y, reachable R a y ∧ ∀ z, ¬R y z := by auto
++ closure_wrong_target (R S : α → α → Prop) (a : α) (wf : relation.terminating R) :
+    ∃ y, reachable R a y ∧ ∀ z, ¬S y z := by auto
++ closure_backward (R : α → α → Prop) (a : α) (wf : relation.terminating R) :
+    ∃ y, reachable R y a ∧ ∀ z, ¬R y z := by auto
++ closure_rank_one (R : α → α → Prop) (a : α)
+    (fin : set.finite (reachable R a)) (wf : relation.terminating R) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ closure_from_local (R : α → α → Prop) (a : α)
+    (fin : relation.finitely_branching R) (stop : ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))) :
+    relation.finitely_branching (reachable R) := by auto
++ closure_loop (R : α → α → Prop) (a : α) (g : α → α)
+    (law : ∀ x y, R x y → y = g x) :
+    set.finite (reachable R a) := by auto
++ closure_bad_code (R : α → α → Prop) (a : α) (c : α → ℕ)
+    (step : ∀ x y, R x y → c y ≤ c x) :
+    set.finite (reachable R a) := by auto
++ closure_growing (R : ℕ → ℕ → Prop) (a : ℕ)
+    (step : ∀ x y, R x y → x ≤ y) :
+    set.finite (reachable R a) := by auto
++ closure_list_back (R : α → α → Prop) (a : α) (xs : list α)
+    (start : a ∈ xs) (step : ∀ x y, y ∈ xs → R x y → x ∈ xs) :
+    set.finite (reachable R a) := by auto
++ closure_no_sink (R : α → α → Prop) (a : α) (wf : relation.terminating R) :
+    ∃ y, reachable R a y ∧ ¬∃ z, R z y := by auto
++ closure_wrong_root (R : α → α → Prop) (a b : α) (xs : list α)
+    (cover : ∀ y, reachable R b y → y ∈ xs) :
+    set.finite (reachable R a) := by auto
++ closure_wrong_rows (R S : α → α → Prop) (wf : relation.terminating R)
+    (fin : ∀ x, set.finite (reachable S x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ closure_family (R : α → α → Prop) (S : α → α → α → Prop)
+    (wf : relation.terminating R) (fin : ∀ x, set.finite (reachable (S x) x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ closure_weak_terminal (R : α → α → Prop) (a : α) (p : α → ℕ)
+    (weak : ∀ x y, R x y → p y ≤ p x) :
+    ∃ y, reachable R a y ∧ ∀ z, ¬R y z := by auto
++ closure_extra (R : α → α → Prop) (a : α) (c : α → ℕ) (wf : relation.terminating R)
+    (law : ∀ x y, R x y → c y ≤ c x) (pos : ∀ y, 0 < c y) :
+    set.finite (reachable R a) := by auto
++ closure_fixed_root (R : α → α → Prop) (a : α) (f : α → α) (wf : relation.terminating R) :
+    set.finite (reachable R (f a)) := by auto
++ closure_other_path (R : α → α → Prop) (a b : α)
+    (many : ¬set.finite (reachable R b)) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ closure_reversed_path (R : α → α → Prop) (a : α)
+    (many : ¬set.finite (reachable R a)) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f (n + 1)) (f n) := by auto
++ closure_code_star (R : α → α → Prop) (a : α) (c : α → ℕ)
+    (many : ¬set.finite (reachable R a)) (law : ∀ x y, R x y → c y ≤ c x) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto

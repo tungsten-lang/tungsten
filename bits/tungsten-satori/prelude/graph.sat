@@ -1,6 +1,7 @@
 -- Finite simple graphs on vertices 0..n-1 (import graph). A graph is a
 -- symmetric irreflexive adjacency predicate; everything is decidable on
 -- literal graphs, so `decide` and `sat` apply to concrete instances.
+import list
 
 -> simple (n : ℕ) (adj : ℕ → ℕ → Prop) : Prop :=
   ∀ u < n, ∀ v < n, (adj u v ↔ adj v u) ∧ ¬ adj u u

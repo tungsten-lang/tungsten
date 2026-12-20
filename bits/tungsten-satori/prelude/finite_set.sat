@@ -122,6 +122,25 @@ import function
     exact ⟨i, cover i mem, hi⟩
   · exact lists xs
 
+-- Only rows at actual indices need to be finite. A list covering
+-- I may also contain indices whose rows are infinite.
++ set.finite_bind_on (I : set β) (Q : β → set α) (small : set.finite I)
+    (rows : ∀ i, I i → set.finite (Q i)) :
+    set.finite (fun y => ∃ i, I i ∧ Q i y)
+  have restricted : ∀ i, set.finite (fun y => I i ∧ Q i y)
+    intro i
+    by_cases h : I i
+    · exact set.finite_and_right (fun _ => I i) (Q i) (rows i h)
+    · unfold set.finite
+      use ([] : list α)
+      intro y pair
+      exact False.elim (h pair.1)
+  apply set.finite_mono (fun y => ∃ i, I i ∧ Q i y) (fun y => ∃ i, I i ∧ (I i ∧ Q i y))
+  · intro y h
+    obtain ⟨i, mem, hi⟩ := h
+    exact ⟨i, mem, mem, hi⟩
+  · exact set.finite_bind I (fun i y => I i ∧ Q i y) small restricted
+
 + set.finite_apply (P : set α) (h : set.finite P) : set.finite (fun y => P y)
   exact h
 

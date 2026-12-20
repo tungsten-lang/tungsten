@@ -294,7 +294,7 @@ and proves the negation of the instantiated goal before reporting the model.
 | [`cardinality`](prelude/cardinality.sat) | Cantor's diagonal argument, Lawvere's fixed-point theorem and Cantor–Schröder–Bernstein. |
 | [`reachability`](prelude/reachability.sat) | Directed paths, closed sets separating vertices and a least fixed point for reachability. |
 | [`dependent_choice`](prelude/dependent_choice.sat) | Infinite paths, their greatest fixed point, and induction for terminating relations. |
-| [`ranking`](prelude/ranking.sat) | Automatic ranking functions, lexicographic termination, König’s lemma and limits on ranking into a fixed terminating relation. |
+| [`ranking`](prelude/ranking.sat) | Ranking functions, termination, finite reachable sets, terminal states and König’s lemma. |
 
 For example, the two injections below determine a bijection. The proof
 uses a least fixed point to split the domain and chooses one partner for
@@ -865,6 +865,54 @@ may send every state to zero. The disjoint branches above then give a
 counterexample to a natural rank even though the codes are bounded.
 See [the examples and controls](spec/ranking_failure.sat) for cases where
 additional hypotheses prevent the solver from reporting that model.
+
+### Reachable states and termination
+
+`reachable R a y` includes the zero-step path from `a` to itself.
+If each state has finitely many successors and every path from `a`
+ends, only finitely many states are reachable from `a`. If all you
+need is a reachable state with no outgoing edge, termination alone
+suffices. These two examples use the same lexicographic descent.
+
+```satori
+import ranking
++ closure_lex (R : α → α → Prop) (a : α) (out : α → list α) (p q : α → ℕ)
+    (cover : ∀ x y, R x y → y ∈ out x)
+    (drop : ∀ x y, R x y → p y < p x ∨ (p y ≤ p x ∧ q y < q x)) :
+    set.finite (reachable R a) := by auto
+
++ closure_terminal_lex (R : α → α → Prop) (a : α) (p q : α → ℕ)
+    (drop : ∀ x y, R x y → p y < p x ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ y, reachable R a y ∧ ∀ z, ¬R y z := by auto
+```
+
+The first proof uses induction over the terminating relation. For a
+state `x`, the reachable states consist of `x` and the union of the
+sets reachable from its successors. The [finite-set lemma](prelude/finite_set.sat)
+`set.finite_bind_on` needs a finiteness proof only for actual successors.
+Extra entries in a covering list can have infinitely many descendants.
+
+A cycle can still have a finite reachable set. In this case `auto` can
+use a finite invariant containing the start and closed under steps.
+It also recognizes a nonincreasing natural-valued measure when the
+measure is injective. A counterexample to termination alone cannot
+refute either kind of bound.
+
+Conversely, if every finite list misses a reachable state and branching
+is finite, there is an infinite path from the start.
+
+```satori
++ closure_escape (R : α → α → Prop) (a : α) (out : α → list α)
+    (many : ∀ xs : list α, ∃ y, reachable R a y ∧ y ∉ xs)
+    (cover : ∀ x y, R x y → y ∈ out x) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
+```
+
+The hypothesis `¬set.finite (reachable R a)` also works. Without finite
+branching, a root can have a separate branch of every positive finite
+length. Infinitely many states are then reachable, yet every path ends.
+The [negative examples](spec/ranking_failure.sat) check that a diagnostic
+about this model uses the right starting state and direction of travel.
 
 ### Dimension-carrying types
 

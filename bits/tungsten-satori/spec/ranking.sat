@@ -1244,3 +1244,76 @@ axiom pace : ∀ x y z, paced x y → paced y z → z < x
 + fiber_pair (R : α → α → Prop) (f : ℕ → β → α) (k : α → ℕ) (xs : ℕ → list β)
     (law : ∀ x y, R x y → ∃ i, i ≤ k x ∧ (∃ j ∈ xs i, y = f i j)) :
     relation.finitely_branching R := by auto
+
++ closure_finite (R : α → α → Prop) (a : α)
+    (fin : relation.finitely_branching R) (wf : relation.terminating R) :
+    set.finite (reachable R a) := by auto
++ closure_lex (R : α → α → Prop) (a : α) (out : α → list α) (p q : α → ℕ)
+    (cover : ∀ x y, R x y → y ∈ out x)
+    (drop : ∀ x y, R x y → p y < p x ∨ (p y ≤ p x ∧ q y < q x)) :
+    set.finite (reachable R a) := by auto
++ closure_all (R : α → α → Prop) (g : α → α)
+    (wf : relation.terminating R) (cover : ∀ x y, R x y → y = g x) :
+    relation.finitely_branching (reachable R) := by auto
++ closure_stream (R : α → α → Prop) (a : α)
+    (fin : relation.finitely_branching R) (many : ¬set.finite (reachable R a)) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ closure_normal (R : α → α → Prop) (a : α) (wf : relation.terminating R) :
+    ∃ y, reachable R a y ∧ ∀ z, ¬R y z := by auto
++ closure_closed (R : α → α → Prop) (a : α) (P : set α)
+    (fin : set.finite P) (start : P a) (step : ∀ x y, P x → R x y → P y) :
+    set.finite (reachable R a) := by auto
++ closure_local (R : α → α → Prop) (a : α) (fin : relation.finitely_branching R)
+    (stop : ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))) :
+    set.finite (reachable R a) := by auto
++ closure_unique (R : α → α → Prop) (a : α)
+    (det : ∀ x y z, R x y → R x z → y = z) (wf : relation.terminating R) :
+    set.finite (reachable R a) := by auto
++ closure_indexed (R : α → α → Prop) (a : α) (g : α → ℕ → α) (k p : α → ℕ)
+    (cover : ∀ x y, R x y → ∃ i, i ≤ k x ∧ y = g x i)
+    (decrease : ∀ x y, R x y → p y < p x) :
+    set.finite (reachable R a) := by auto
++ closure_local_terminal (R : α → α → Prop) (a : α)
+    (stop : ¬∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1))) :
+    ∃ y, reachable R a y ∧ ∀ z, ¬R y z := by auto
++ closure_terminal_lex (R : α → α → Prop) (a : α) (p q : α → ℕ)
+    (drop : ∀ x y, R x y → p y < p x ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ y, reachable R a y ∧ ∀ z, ¬R y z := by auto
++ closure_normal_not (R : α → α → Prop) (a : α) (wf : relation.terminating R) :
+    ∃ y, reachable R a y ∧ ¬∃ z, R y z := by auto
++ closure_nodes (R : α → α → Prop) (a : α) (P : list α)
+    (start : a ∈ P) (step : ∀ x y, x ∈ P → R x y → y ∈ P) :
+    set.finite (reachable R a) := by auto
++ closure_list (R : α → α → Prop) (a : α) (P : list α)
+    (cover : ∀ y, reachable R a y → y ∈ P) :
+    set.finite (reachable R a) := by auto
++ closure_bounded (R : ℕ → ℕ → Prop) (a : ℕ)
+    (step : ∀ x y, R x y → y ≤ x) :
+    set.finite (reachable R a) := by auto
++ closure_escape (R : α → α → Prop) (a : α) (out : α → list α)
+    (many : ∀ xs : list α, ∃ y, reachable R a y ∧ y ∉ xs)
+    (cover : ∀ x y, R x y → y ∈ out x) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ closure_det_path (R : α → α → Prop) (a : α) (g : α → α)
+    (many : ¬ set.finite (reachable R a)) (cover : ∀ x y, R x y → y = g x) :
+    ∃ f : ℕ → α, f 0 = a ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ closure_reverse (R : α → α → Prop) (fin : relation.finitely_branching (reachable R)) :
+    relation.finitely_branching R := by auto
++ closure_rank (R : α → α → Prop)
+    (fin : relation.finitely_branching (reachable R)) (wf : relation.terminating R) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ closure_rank_rows (R : α → α → Prop)
+    (fin : ∀ x, set.finite (reachable R x)) (wf : relation.terminating R) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ closure_code (R : α → α → Prop) (a : α) (c : α → ℕ)
+    (inj : function.injective c) (step : ∀ x y, R x y → c y ≤ c x) :
+    set.finite (reachable R a) := by auto
++ closure_sink (R : α → α → Prop) (a : α) (p : α → ℕ)
+    (step : ∀ x y, R x y → p y < p x) :
+    ∃ y, reachable R a y ∧ ¬∃ z, R y z := by auto
++ closure_range (R : α → α → Prop) (a : α) (xs : list α) (b : α)
+    (edges : ∀ x y, R x y → y = b ∨ y ∈ xs) :
+    set.finite (reachable R a) := by auto
++ closure_measure (R : α → α → Prop) (a : α) (c : α → ℕ) (N : ℕ)
+    (inj : function.injective c) (bound : ∀ y, reachable R a y → c y ≤ N) :
+    set.finite (reachable R a) := by auto

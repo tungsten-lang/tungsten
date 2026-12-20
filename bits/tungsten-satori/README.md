@@ -654,11 +654,29 @@ bounded by any function of `p x + q x`. The proof uses the sum symbolically.
 
 `auto` can fold up to eight counters into one natural rank. Each reset
 can depend on the current counter's source value and on earlier counters
-at either endpoint. For simultaneous resets, `auto` follows bounds
-such as `q y ≤ f (r y)` and `r y ≤ g (p y)` in either order. A pointwise
-bound like `∀ x, q x ≤ N` also works. A circular bound such as
-`q y ≤ f (q y)` gives no such guarantee. For unrestricted resets, ask for a tuple or prove
-termination directly.
+at either endpoint. Simultaneous resets can share inputs.
+
+```satori
++ bound_joint (R : α → α → Prop) (p q r s : α → ℕ) (f : ℕ → ℕ → ℕ)
+    (step : ∀ x y, R x y →
+      (p y < p x ∧ q y ≤ f (r y) (s y) ∧ r y ≤ p y ∧ s y ≤ q x) ∨
+      (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+```
+
+Here both inputs of `f` range over finite sets. The prelude theorem
+`relation.bound_via` bounds one argument at a time by a finite sum.
+Repeated occurrences of an input share one sum. Pointwise bounds like
+`∀ x, r x ≤ N` and bounds on a local existential witness also work.
+The search follows up to 24 relevant intermediate bounds per expression.
+A cycle like `q y ≤ f (q y)` needs an independent bound.
+
+For unrestricted resets, ask for a tuple or prove termination directly.
+A diagnostic beginning with `no natural rank in this model` describes
+a relation where `A` can step to any `B(n)`, and `B(n+1)` steps to `B(n)`.
+All paths end, yet the rank at `A` would have to exceed every natural
+number. The diagnostic gives the values of the counters at each state.
+It describes one interpretation of the hypotheses.
 
 If the hypotheses permit an infinite execution, `auto` may show a
 self-loop, a cycle, or a sequence of updates that can repeat forever.
@@ -751,7 +769,9 @@ the same reasoning bounds its length using `g`. Together they lower
 For each jump, `auto` looks for a bound in terms of its **source**
 counter. It accepts a constant cap, a length such as `f (p x) + 1`,
 or pointwise inequalities such as `k x ≤ l x ∧ l x < f (p x)`.
-It also adds bounds for sums of lengths. A bound on an unrelated
+The same search handles a jump of length `f (k x) (l x)` when both
+arguments have bounds in terms of the source counter. For example,
+`k x ≤ g (l x)` and `l x ≤ p x` suffice. A bound on an unrelated
 counter can still allow arbitrarily long paths from a single state.
 See [jumps_without_rank](spec/ranking.sat).
 

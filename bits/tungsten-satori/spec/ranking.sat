@@ -1054,3 +1054,77 @@ axiom pace : ∀ x y z, paced x y → paced y z → z < x
       (p y ≤ p x ∧ q y ≤ q x ∧ r y < r x ∧ s y ≤ g (r y)) ∨
       (p y ≤ p x ∧ q y ≤ q x ∧ r y ≤ r x ∧ s y < s x)) :
     ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
+
++ bound_joint (R : α → α → Prop) (p q r s : α → ℕ) (f : ℕ → ℕ → ℕ)
+    (step : ∀ x y, R x y →
+      (p y < p x ∧ q y ≤ f (r y) (s y) ∧ r y ≤ p y ∧ s y ≤ q x) ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_nested (R : α → α → Prop) (p q r : α → ℕ) (f g : ℕ → ℕ)
+    (step : ∀ x y, R x y →
+      (p y < p x ∧ q y ≤ f (g (r y) + p x) ∧ r y ≤ q x) ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_diamond (R : α → α → Prop) (p q r s t : α → ℕ) (f : ℕ → ℕ → ℕ) (g : ℕ → ℕ)
+    (step : ∀ x y, R x y →
+      (p y < p x ∧ q y ≤ f (r y) (s y) ∧ r y ≤ g (t y) ∧
+       s y ≤ f (t y) (p y) ∧ t y ≤ q x) ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_mixed (R : α → α → Prop) (p q r : α → ℕ) (f : ℕ → ℕ → ℕ)
+    (step : ∀ x y, R x y →
+      (p y < p x ∧ f (p y) (r x) = q y ∧ r x < q x) ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_global (R : α → α → Prop) (p q r : α → ℕ) (f : ℕ → ℕ) (N : ℕ)
+    (limit : ∀ x, r x ≤ N)
+    (step : ∀ x y, R x y →
+      (p y < p x ∧ q y ≤ f (r y)) ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_local (R : α → α → Prop) (p q : α → ℕ) (f : ℕ → ℕ)
+    (step : ∀ x y, R x y →
+      (p y < p x ∧ (∃ k : ℕ, q y ≤ f k ∧ k ≤ p x)) ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_jump_nested (R : α → α → Prop) (p k l : α → ℕ) (f g : ℕ → ℕ)
+    (budget : ∀ x, k x ≤ f (l x) ∧ l x ≤ g (p x))
+    (down : ∀ x y, relation.steps R (k x) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_jump_pair (R : α → α → Prop) (p k l : α → ℕ) (f : ℕ → ℕ → ℕ)
+    (budget : ∀ x, k x ≤ p x ∧ l x < p x + 3)
+    (down : ∀ x y, relation.steps R (f (k x) (l x)) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_jump_product (R : α → α → Prop) (p k l : α → ℕ) (f g : ℕ → ℕ)
+    (budget : ∀ x, k x ≤ f (p x) ∧ l x ≤ g (k x))
+    (down : ∀ x y, relation.steps R (k x * l x + 1) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_jump_cycle (R : α → α → Prop) (p q k l : α → ℕ) (f g : ℕ → ℕ)
+    (budget : ∀ x, k x ≤ f (l x) ∧ l x ≤ g (p x))
+    (down : ∀ x y, relation.steps R (k x) x y → q y ≤ p x + 5)
+    (back : ∀ x y, relation.steps R (g (q x)) x y → p y + 6 ≤ q x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_exit (R : α → α → Prop) (p q r s : α → ℕ) (f : ℕ → ℕ → ℕ)
+    (step : ∀ x y, R x y →
+      (p y < p x ∧ q y ≤ f (r y) (s y) ∧ r y ≤ s y ∧
+       s y ≤ r y ∧ s y ≤ p x) ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_repeated (R : α → α → Prop) (p q r : α → ℕ) (f : ℕ → ℕ → ℕ)
+    (step : ∀ x y, R x y →
+      (p y < p x ∧ q y ≤ f (r y) (r y) ∧ r y + 2 ≤ q x) ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_local_pair (R : α → α → Prop) (p q : α → ℕ) (f : ℕ → ℕ → ℕ)
+    (step : ∀ x y, R x y →
+      (p y < p x ∧ (∃ u v : ℕ, q y ≤ f u v ∧ u ≤ v ∧ v < p x)) ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_source_shift (R : α → α → Prop) (p q r : α → ℕ) (f : ℕ → ℕ) (N : ℕ)
+    (limit : ∀ x, r x + 3 ≤ N)
+    (step : ∀ x y, R x y →
+      (p y < p x ∧ q y ≤ f (r y)) ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_jump_alias (R : α → α → Prop) (p k l : α → ℕ) (f : ℕ → ℕ)
+    (budget : ∀ x, k x ≤ f (l x) ∧ l x + 2 ≤ p x + 3)
+    (down : ∀ x y, relation.steps R (k x) x y → p y < p x) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_natural (R : α → α → Prop) (p q r : α → ℕ) (f : ℕ → ℕ → ℕ)
+    (step : ∀ x y, R x y →
+      (p y < p x ∧ (∃ w : ℕ, q y ≤ f w (r x) ∧ w ≤ r x ∧ r x ≤ p y)) ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
++ bound_reverse_shift (R : α → α → Prop) (p q r : α → ℕ) (f : ℕ → ℕ → ℕ)
+    (step : ∀ x y, R x y →
+      (p y < p x ∧ f (r y) (p y) = q y + 1 ∧ r y ≤ q x) ∨ (p y ≤ p x ∧ q y < q x)) :
+    ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto

@@ -205,6 +205,23 @@
     sub = goal.with_concl(mk_app(head, @rel))
     termination_goal(@prover.auto_hint_proof(sub, rules, hints, [8, 1], []))
 
+  # Check the whole context. A bound may only rule out a scalar
+  # witness, and an extra premise might invalidate the interpretation.
+  -> check_unbounded_jump(direct, context)
+    if @witness == nil || @orders != nil || direct.size != 1 || direct[0][2].size != 1 || context.size != 2
+      return
+    context.each -> (th)
+      q = dest_unop_op(th.concl, OP_ALL)
+      if q == nil || q.tag != :lam || !ty_eq(q.ty, @x.ty) || dest_unop_op(q.b, OP_ALL) != nil
+        next
+      guard = tm_instantiate(q.b, @x, 0)
+      if !@prover.auto_small_term?(guard, [640]) || !@prover.auto_small_term?(direct[0][2][0].concl, [640])
+        return
+      run = RankingRun.new(@x, @y, direct[0][2][0].concl)
+      result = run.unbounded_paths(direct[0][1], guard)
+      if result != nil
+        @prover.fail("auto failed\n  no natural rank in this model: " + result)
+
   # Group bounds by path length. A direct steps premise can use a
   # symbolic length. An explicit chain is bounded by the branch limit.
   -> path_search(context, longer, nodes, single)
@@ -240,6 +257,7 @@
       @prover.auto_add_fact(group[2], @k.mp(@k.spec(@y, @k.spec(@x, th)), @k.assume(edge)))
     if !direct.empty?() && @rel.tag == :var && @start == nil && @hints.empty?()
       check_stride_loop(single, direct, context)
+      check_unbounded_jump(direct, context)
     # Keep each one-step consequence conditional on the exact edge
     # it was derived from. This also preserves guards and named hints.
     rules = []
@@ -555,7 +573,15 @@
         index_bound(@k.sym(th), bounds)
 
   -> index_bound(th, bounds)
-    h = th.concl.a.b.h
+    lhs = th.concl.a.b
+    h = lhs.h
+    # A cap on k + c also bounds k. Keep the exact entry for the
+    # direct path, and verify the weaker inequality at replay.
+    base = offset(lhs)[0].h
+    if base != h
+      if !bounds.has_key?(base)
+        bounds[base] = []
+      bounds[base].push(th)
     if !bounds.has_key?(h)
       bounds[h] = []
     bounds[h].push(th)
@@ -569,7 +595,7 @@
     counters.each_with_index -> (c, i)
       if tm_eq(t, c)
         return vars[i]
-    if !tm_free_in?(@x, t) && !tm_free_in?(@y, t)
+    if !tm_free_in?(@x, t) && !tm_free_in?(@y, t) && !internal_state?(t)
       return t
     if t.tag != :app
       return nil
@@ -578,6 +604,118 @@
       return nil
     b = abstract_counters(t.b, counters, vars)
     b == nil ? nil : mk_app_raw(a, b)
+
+  # Work backwards from the expression we need to bound. An unrelated
+  # estimate must not consume a slot or require a proof at the target.
+  -> bound_candidates(target, branch, inputs)
+    local = {}
+    if branch != nil
+      @leaves[branch].each -> (th)
+        index_bound(th, local)
+        if binop_opcode(th.concl) == OP_EQ
+          index_bound(@k.sym(th), local)
+    facts = []
+    todo = [target]
+    seen = {}
+    inputs.each -> (t) tm_set_add?(seen, t)
+    while !todo.empty?()
+      t = todo.pop
+      if !tm_set_add?(seen, t)
+        next
+      if t.tag == :app
+        todo.push(t.a)
+        todo.push(t.b)
+      if type_of(t) != TY_NAT_SINGLETON
+        next
+      candidates = local[t.h] || []
+      if !@caps.empty?()
+        # Only pointwise facts can be specialized at the other endpoint.
+        if branch != nil && tm_free_in?(@y, t)
+          src = tm_subst(t, {@y.vkey => @x})
+          if @caps.has_key?(src.h)
+            candidates = candidates + @caps[src.h].map(-> (th) @k.inst(th, [[@x, @y]]))
+        elsif @caps.has_key?(t.h)
+          candidates = candidates + @caps[t.h]
+      candidates.each -> (th)
+        lhs = th.concl.a.b
+        if (tm_eq(lhs, t) || tm_eq(offset(lhs)[0], t)) && @prover.auto_small_term?(th.concl.b, [128])
+          facts.push([t, th])
+          todo.push(th.concl.b)
+    facts.reverse
+
+  # Extend the known inputs only when the entire right side is
+  # expressible in them. This gives a topological order even with
+  # shared dependencies and alternative estimates on the same term.
+  -> composed_bound(cap, inputs, vars, branch)
+    target = cap.concl.b
+    body = abstract_counters(target, inputs, vars)
+    if body != nil
+      return [body, cap]
+    facts = bound_candidates(target, branch, inputs)
+    terms = inputs.dup
+    names = vars.dup
+    links = []
+    while body == nil
+      count = links.size
+      facts.each -> (row)
+        lhs = row[0]
+        th = row[1]
+        if abstract_counters(lhs, terms, names) != nil
+          next
+        rhs = abstract_counters(th.concl.b, terms, names)
+        if rhs == nil
+          next
+        w = @prover.auto_fresh(@goal, @hints, [@x, @y] + names, ty_nat)
+        terms.push(lhs)
+        names.push(w)
+        links.push([lhs, w, rhs, th])
+        body = abstract_counters(target, terms, names)
+        if body != nil
+          break
+        if links.size >= 24
+          return nil
+      if links.size == count
+        return nil
+    # Eliminate dependents before their inputs. All occurrences of
+    # the same intermediate share one sum, including inside functions
+    # already abstracted by an earlier elimination.
+    subst = {}
+    names.each_with_index -> (w, i) subst[w.vkey] = terms[i]
+    links.reverse.each -> (link)
+      w = link[1]
+      if !tm_free_in?(w, body)
+        next
+      goal = @prover.mk_cmp_tm("≤", ty_nat, link[0], link[3].concl.b)
+      inside = replay(goal, [link[3]], [Q_ONE])
+      if inside == nil
+        return nil
+      result = eliminate_input(cap, body, w, subst, inside, link[2])
+      if result == nil
+        return nil
+      body = result[0]
+      cap = result[1]
+    [body, cap]
+
+  # Carry the symbolic bound and its instance at the actual state
+  # together. For a bare input, transitivity avoids summing the identity.
+  -> eliminate_input(cap, body, w, subst, inside, limit)
+    a = cap.concl.a.b
+    b = inside.concl.a.b
+    n = inside.concl.b
+    if tm_eq(w, body)
+      step = rule("le_trans.nat", [a, b, n])
+      body = limit
+    else
+      f = mk_lam(w, body)
+      step = rule("relation.bound_via", [tm_subst(f, subst), a, b, n])
+      if step == nil
+        return nil
+      sum = @k.mk_const("relation.prefix_sum", ty_funs([ty_fun(ty_nat, ty_nat), ty_nat], ty_nat))
+      body = mk_apps(sum, [f, limit])
+    if !@prover.auto_small_term?(body, [512])
+      return nil
+    proof = apply_step(apply_step(step, cap), inside)
+    proof == nil ? nil : [body, proof]
 
   # Search outward from this length, visiting each term once. An
   # estimate cycle alone cannot justify a bound. Replay a whole chain
@@ -617,12 +755,14 @@
       return nil
     v = @prover.auto_fresh(@goal, @hints, [@x, @y], ty_nat)
     bound = length_bound(length, counter, v)
-    if bound == nil
+    if bound != nil
+      body = abstract_counter(bound.concl.b, counter, v)
+      return body == nil ? nil : [mk_lam(v, body), @k.gen(@x, bound)]
+    start = rule("le_refl.nat", [length])
+    if start == nil
       return nil
-    body = abstract_counter(bound.concl.b, counter, v)
-    if body == nil
-      return nil
-    [mk_lam(v, body), @k.gen(@x, bound)]
+    limit = composed_bound(start, [counter], [v], nil)
+    limit == nil ? nil : [mk_lam(v, limit[0]), @k.gen(@x, limit[1])]
 
   -> path_states(count)
     states = [@x]
@@ -3084,20 +3224,6 @@
     goal = @prover.mk_cmp_tm("≤", ty_nat, inputs[i], height)
     replay(goal, used, Array.new(used.size, Q_ONE))
 
-  # From a ≤ f b and b ≤ n infer a ≤ prefix_sum f n. Use the
-  # checked bound on b even when f is not monotone.
-  -> reset_through(cap, f, inside)
-    step = apply_step(rule("relation.le_prefix", [f, inside.concl.a.b, inside.concl.b]), inside)
-    if step == nil
-      return nil
-    step = @d.beta_norm_thm(step)
-    join = rule("le_trans.nat", [cap.concl.a.b, cap.concl.b, step.concl.b])
-    apply_step(apply_step(join, cap), step)
-
-  -> prefix_sum(f, n)
-    sum = @k.mk_const("relation.prefix_sum", ty_funs([ty_fun(ty_nat, ty_nat), ty_nat], ty_nat))
-    mk_apps(sum, [f, n])
-
   # Eliminate one argument at a time by summing over its finite range.
   # The other arguments stay fixed in each application of le_prefix, so
   # even a nonmonotone, multivariate bound needs no extra hypotheses.
@@ -3110,40 +3236,26 @@
       inside = reset_inside(i, inputs, height, sizes, drop)
       if inside == nil
         return nil
-      f = mk_lam(w, body)
-      cap = reset_through(cap, tm_subst(f, subst), inside)
-      if cap == nil
+      result = eliminate_input(cap, body, w, subst, inside, v)
+      if result == nil
         return nil
-      body = prefix_sum(f, v)
+      body = result[0]
+      cap = result[1]
     [body, cap]
 
-  # Try to express the cap using just the bounded coordinates. When
-  # q' ≤ f r' and r' also resets, follow its own bound first. Visit
-  # each argument once so circular estimates cannot support each other.
-  -> reset_chain(post, candidates, inputs, vars, seen)
-    if !tm_set_add?(seen, post)
-      return nil
+  -> reset_cap(post, candidates, inputs, vars, branch)
     candidates.each -> (th)
       t = th.concl
-      if binop_opcode(t) == OP_EQ && tm_eq(t.b, post)
+      if binop_opcode(t) == OP_EQ && tm_eq(offset(t.b)[0], post)
         th = @k.sym(th)
         t = th.concl
-      rhs = t.b
-      if !tm_eq(offset(t.a.b)[0], post) || internal_state?(rhs) || !@prover.auto_small_term?(rhs, [128])
+      if !tm_eq(offset(t.a.b)[0], post) || !@prover.auto_small_term?(t.b, [128])
         next
-      cap = replay(@prover.mk_cmp_tm("≤", ty_nat, post, rhs), [th], [Q_ONE])
-      if cap == nil
-        next
-      body = abstract_counters(rhs, inputs, vars)
-      if body != nil
-        return [body, cap]
-      if rhs.tag != :app || type_of(rhs.b) != TY_NAT_SINGLETON || tm_free_in?(@x, rhs.a) || tm_free_in?(@y, rhs.a)
-        next
-      limit = reset_chain(rhs.b, candidates, inputs, vars, seen)
-      if limit != nil
-        cap = reset_through(cap, rhs.a, limit[1])
-        if cap != nil
-          return [prefix_sum(rhs.a, limit[0]), cap]
+      cap = replay(@prover.mk_cmp_tm("≤", ty_nat, post, t.b), [th], [Q_ONE])
+      if cap != nil
+        limit = composed_bound(cap, inputs, vars, branch)
+        if limit != nil
+          return limit
     nil
 
   # Extend a proved prefix p with q. On strict branches q can reset.
@@ -3170,7 +3282,7 @@
       candidates = @leaves[b]
       if @caps.has_key?(q.h)
         candidates = candidates + @caps[q.h].map(-> (th) @k.inst(th, [[@x, @y]]))
-      limit = reset_chain(post, candidates, [height] + inputs, [v] + vars, {})
+      limit = reset_cap(post, candidates, [height] + inputs, [v] + vars, b)
       if limit == nil
         return nil
       bound = reset_bound(limit[1], limit[0], inputs, vars, v, height, sizes, prefix[1][b])
@@ -3326,8 +3438,13 @@
       if stage == nil
         if @plain_updates && !@complete
           check_counter_cycle(branches)
-        if @witness != nil && @orders == nil && branches.size > 1 && !@plain_updates
-          stage = scalar_reset(branches)
+        if @witness != nil && @orders == nil && branches.size > 1
+          if !@plain_updates
+            stage = scalar_reset(branches)
+          if stage == nil && @law != nil && @length == nil
+            result = RankingRun.new(@x, @y, @law).unbounded_paths()
+            if result != nil
+              @prover.fail("auto failed\n  no natural rank in this model: " + result)
         if stage == nil && !@plain_updates && @retry_arithmetic
           stage = affine_stage(branches, partial)
         if stage == nil

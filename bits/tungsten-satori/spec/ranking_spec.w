@@ -24,6 +24,11 @@ arith = ["relation.terminates_of_rank", "relation.no_descent", "relation.descend
          "reset_source", "reset_target", "reset_tail", "reset_coupled", "reset_triple",
          "reset_height", "reset_reversed", "reset_limit", "reset_multi",
          "reset_backtrack", "reset_tower",
+         "relation.bound_via", "bound_joint", "bound_nested", "bound_diamond",
+         "bound_mixed", "bound_global", "bound_local", "bound_jump_nested",
+         "bound_jump_pair", "bound_jump_product", "bound_jump_cycle", "bound_exit",
+         "bound_repeated", "bound_local_pair", "bound_source_shift", "bound_jump_alias",
+         "bound_natural", "bound_reverse_shift",
          "relation.jump_budget", "relation.reserve_jump", "relation.rank_of_reserved_progress",
          "relation.rank_of_controlled_jumps", "cap_cycle", "cap_single", "cap_local", "cap_shift",
          "cap_nested", "cap_sum", "cap_equality", "cap_chain", "cap_rotate", "cap_fixed", "cap_compound",
@@ -192,6 +197,13 @@ bad.each -> (cmd)
     raise "an unbounded reset can terminate without a natural rank"
   if cmd.name == "reset_stationary" && !msg.include?("self-loop")
     raise "missing stationary reset loop"
-if controls.size != 144
+  if cmd.name.starts_with?("bound_") && msg.include?("counterexample:")
+    raise "incomplete bounds do not prove an infinite execution"
+  if ["reset_uncapped", "bound_free", "bound_circular", "bound_jump_missing", "bound_leak"].include?(cmd.name)
+    if !msg.include?("no natural rank in this model: A → B(n), B(n+1) → B(n)")
+      raise "missing unbounded finite paths for " + cmd.name
+  if ["bound_extra", "bound_jump_extra", "bound_scoped"].include?(cmd.name) && msg.include?("no natural rank")
+    raise "ignored a premise in " + cmd.name
+if controls.size != 153
   raise "missing negative controls for ranking functions"
 << "Dependent choice, infinite paths and ranking functions passed"

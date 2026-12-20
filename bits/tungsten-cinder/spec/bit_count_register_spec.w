@@ -259,15 +259,23 @@ use ../lib/cinder
 
 # Both edge inputs must survive until the parallel copies. A call
 # between their definitions disqualifies only the earlier result.
--> check_parallel_inputs(ir, crosses_call)
+-> check_parallel_inputs(ir, reserve, crosses_call)
   info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
   src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
   func = ll_parse_function(ir, src, info, info.fn_spans[0], false)
-  ll_assign_stack_slots(func, true)
+  # Model a reserved address with one fixed input. This keeps the JIT
+  # fixture independent of the host TLS resolver.
+  fixed = reserve ? [func.val_map["which"]] : nil
+  ll_assign_stack_slots(func, true, fixed)
   a = func.val_slot[func.val_map["a"]]
   b = func.val_slot[func.val_map["b"]]
-  if a == b || func.fast_slots[b] == nil || (func.fast_slots[a] == nil) != crosses_call
+  if a == b || func.fast_slots[b] == nil || (func.fast_slots[a] != nil) != (reserve && !crosses_call)
     raise "wrong allocation for simultaneous PHI inputs"
+  if reserve && !crosses_call && cinder_host_arch() == "arm64"
+    cc = LLA64FuncCompiler.new(func, info, true, CinderOptConfig.new(3))
+    fp = cinder_jit_emit_buf(cc.compile().buf)
+    if fp == 0 || cinder_raw_call2(fp, 6, 0) != 56 || cinder_raw_call2(fp, 6, 1) != 20
+      raise "lost a parallel PHI input"
 
 -> check_parallel_copies()
   ir = <<~LLVM
@@ -287,13 +295,9 @@ use ../lib/cinder
       ret i64 %r
     }
   LLVM
-  check_parallel_inputs(ir, false)
-  check_parallel_inputs(ir.gsub("%b = add", "call void @barrier()\n  %b = add"), true)
-  if cinder_host_arch() == "arm64"
-    obj = cinder_compile_ll_a64(ir, true, CinderOptConfig.new(3))
-    fp = cinder_jit_emit_buf(obj.text)
-    if fp == 0 || cinder_raw_call2(fp, 6, 0) != 56 || cinder_raw_call2(fp, 6, 1) != 20
-      raise "lost a parallel PHI input"
+  check_parallel_inputs(ir, false, false)
+  check_parallel_inputs(ir, true, false)
+  check_parallel_inputs(ir.gsub("%b = add", "call void @barrier()\n  %b = add"), true, true)
 
 check_parallel_copies()
 check_loop_calls()

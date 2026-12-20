@@ -3907,7 +3907,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
 # A PHI reads its input at the predecessor's jump. In a group of
 # parallel copies, several producers can be local to that edge. Keep
 # each live through the jump, including the other producers' writes.
--> ll_local_phi_inputs(blocks, uses, pinned, last_use)
+-> ll_local_phi_inputs(blocks, uses, pinned, last_use, scan_limit)
   blocks.each ->(block)
     block.phis.each ->(ph)
       next if ph.ty != LLTY_I64 && ph.ty != LLTY_F32 && ph.ty != LLTY_F64
@@ -3925,7 +3925,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
             pinned[producer.dst] = false
             last_use[producer.dst] = jump
             break
-          break if block.phis.size() == 1 || jump - at >= 32 || producer.clobbers_scratch_regs?()
+          break if block.phis.size() == 1 || jump - at >= scan_limit || producer.clobbers_scratch_regs?()
           at -= 1
   nil
 
@@ -4199,7 +4199,9 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     bi += 1
 
   if coalesce_latches && !fn_ir.has_returns_twice && max_phis_in_blk > 0
-    ll_local_phi_inputs(blocks, uses, pinned, last_use)
+    # A fixed register takes one callee-save away from the loop. Look
+    # further back for scratch candidates only under that pressure.
+    ll_local_phi_inputs(blocks, uses, pinned, last_use, fixed_values == nil ? 1 : 32)
   fn_ir.uses_ic = (ic_sid >= 0 && ic_live)
   fn_ir.val_uses = uses
   slots = Array.new(nv, -1)

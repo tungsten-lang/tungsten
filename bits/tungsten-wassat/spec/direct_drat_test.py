@@ -272,6 +272,109 @@ def ramsey(open_case):
             for sign in (1, -1) for triple in combinations(vertices, 3)]
 
 
+def circuit(open_case):
+    # Two opposite orders compute the same parity across two batches.
+    rows = []
+    z = 7
+    for order in (range(1, 8), range(7, 0, -1)):
+        x = order[0]
+        for y in order[1:]:
+            z += 1
+            rows.extend([[-z, x, y], [-z, -x, -y], [z, -x, y], [z, x, -y]])
+            x = z
+    return rows + [[13], [19 if open_case else -19]]
+
+
+def closure_fixture(open_case, kind):
+    # Two full covers force opposite values on gates with identical
+    # inputs. Dropping one pattern lets both outputs be false.
+    rows = []
+    for z in range(4, 12):
+        if kind == "xor":
+            rows.extend([[-z, 1, 2], [-z, -1, -2], [z, -1, 2], [z, 1, -2]])
+        elif kind == "mux":
+            rows.extend([[-1, -2, z], [-1, 2, -z], [1, -3, z], [1, 3, -z]])
+        else:
+            rows.extend([[-1, -2, z], [1, -z], [2, -z]])
+    for signs in product((1, -1), repeat=3):
+        if not open_case or signs != (1, 1, 1):
+            rows.append([4] + [x*v for x, v in zip(signs, (12, 13, 14))])
+        rows.append([-5] + [x*v for x, v in zip(signs, (15, 16, 17))])
+    return rows
+
+
+def closure(open_case):
+    return closure_fixture(open_case, "and")
+
+
+def mux_closure(open_case):
+    return closure_fixture(open_case, "mux")
+
+
+def xor_closure(open_case):
+    return closure_fixture(open_case, "xor")
+
+
+def cases(open_case):
+    # The assertion on wire seven excludes both branches of wire six.
+    return [[1], [-2, 2, 4], [-4, 2], [-4, -2], [2, 3, 5], [-5, -2], [-5, -3],
+            [5, -1, 6], [-6, -5], [-6, 1], [2, 3, 7], [-7, -2], [-7, -3],
+            [-2 if open_case else 7], [4, 6, 8], [-8, -4], [-8, -6], [-8]]
+
+
+def projected_cases(open_case):
+    # The first branch excludes every pair of values on wires 2 and 3
+    # and needs a CDCL proof after substitution. The second requires
+    # a false factor of the asserted gate 13.
+    rows = [[1]]
+
+    def conjunction(v, a, b):
+        rows.extend([[-a, -b, v], [-v, a], [-v, b]])
+
+    for v, (a, b) in enumerate(((2, 3), (2, -3), (-2, 3), (2 if open_case else -2, -3)), 6):
+        conjunction(v, a, b)
+    conjunction(10, -6, -7)
+    conjunction(11, -8, -9)
+    conjunction(12, 10, 11)
+    conjunction(13, -4, -5)
+    conjunction(14, -13, 1)
+    rows.append([13])
+    conjunction(15, -12, -14)
+    return rows + [[-15]]
+
+
+def tables(open_case, complete=False):
+    # A chain per forbidden tuple, followed by a constraint on bit one.
+    rows = []
+    link = 7
+    for mask in range(32):
+        if mask == (4 if open_case else (-1 if complete else 31)):
+            continue
+        a, b, c, d, e = [-v if mask & (1 << (v-1)) else v for v in range(1, 6)]
+        rows.extend([[a, b, link], [-link, c, link+1], [-link-1, d, e]])
+        link += 2
+    return rows + [[-1, 6], [-1, -6]]
+
+
+def full_tables(open_case):
+    return tables(open_case, complete=True)
+
+
+def resolution(open_case, complete=False):
+    # All three copies share their auxiliary literal for each mask.
+    rows = []
+    for mask in range(64 if complete and not open_case else 63):
+        link = 19+mask
+        for start in (1, 7, 13):
+            xs = [-(start+i) if mask & (1 << i) else start+i for i in range(6)]
+            rows.extend([xs[:3] + [link], [-link] + xs[3:]])
+    return rows if open_case or complete else rows + [list(range(-18, 0))]
+
+
+def full_resolution(open_case):
+    return resolution(open_case, complete=True)
+
+
 def overlap(open_case):
     return [[-1, -2], [-3, -4], [1, 3], [1, 4], [2, 3]] + ([] if open_case else [[2, 4]])
 
@@ -283,7 +386,10 @@ def exercise(binary, checker, folder, fixture, arm=None):
         env["WASSAT_DRAT_ARM"] = arm
         cmd = [binary, cnf, "--sequential", "--drat", proof]
     else:
-        name = "matching" if fixture is balance else fixture.__name__
+        modes = {balance: "matching", projected_cases: "cases",
+                 full_resolution: "resolution", full_tables: "tables",
+                 mux_closure: "closure", xor_closure: "closure"}
+        name = modes.get(fixture, fixture.__name__)
         cmd = [binary, "certify", cnf, f"--{name}-drat", proof]
     for opened in (False, True):
         rows = fixture(opened)
@@ -307,7 +413,9 @@ if __name__ == "__main__":
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="wassat-drat-") as tmp:
         fixtures = (matching, hall, slot, window, mux, threshold, residue, resource, balance,
-                    twins, block, mixed, bdd, overlap, ramsey, path, independent, mycielski, obligation, teacher)
+                    tables, full_tables, resolution, full_resolution, cases, projected_cases,
+                    twins, block, mixed, bdd, circuit, closure, mux_closure, xor_closure,
+                    overlap, ramsey, path, independent, mycielski, obligation, teacher)
         for fixture in fixtures:
             exercise(args.wassat.resolve(), args.drat_trim.resolve(), Path(tmp), fixture)
         for mode in ("light", "heavy"):

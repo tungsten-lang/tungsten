@@ -17,17 +17,18 @@ OUTCOMES = ("generated", "unknown", "timeout", "write_limit", "resource_stop", "
 EVIDENCE = ("mode", "env", "solver_sha256", "input_sha256", "wall_s", "proof_bytes",
             "proof_sha256", "checker", "checker_sha256", "check_s")
 FIELDS = ("instanceid", "name", "status", "attempts", *OUTCOMES, *EVIDENCE)
-CHECKERS = {"drat-trim", "dsr-trim", "check_extensions", "check_extensions --blocked"}
+CHECKERS = {"drat-trim", "dsr-trim", "check_extensions", "check_extensions --blocked", "check_extensions --guards"}
 MODES = {"drat", "comparisons", "aig", "assertions"} | {
     name + "-drat" for name in (
-        "bdd", "block", "branch", "bva", "cover", "hall", "independent", "latin", "matching", "mixed", "mux",
+        "bdd", "block", "branch", "bva", "cases", "circuit", "closure", "cover", "hall", "independent", "latin", "matching", "mixed", "mux",
         "mycielski", "naked", "obligation", "order", "overlap", "path", "teacher", "twins",
-        "quotient", "ramsey", "rank", "residue", "resource", "rotation", "slot", "threshold", "window"
+        "quotient", "ramsey", "rank", "residue", "resolution", "resource", "rotation", "slot", "tables", "threshold", "window"
     )
 }
 ENV = {
     "drat": {"WASSAT_LONG_SEARCH": {"1"}, "WASSAT_DRAT_ARM": {"light", "heavy"},
              "WASSAT_BVE_MARGIN": {"8"}},
+    "closure-drat": {"WASSAT_BVE_MARGIN": {"8"}},
     "comparisons": {"WASSAT_SAVED_POS": {"0"}},
 }
 

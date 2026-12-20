@@ -1,11 +1,12 @@
-"""Exercise input-pivot RAT and its rejection paths in the forward checker."""
+"""Exercise input-pivot RAT, guarded RUP and prefix RUP in the forward checker."""
+from itertools import product
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 
 
-class BlockedClauseTest(unittest.TestCase):
+class ForwardCheckerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         temp = tempfile.TemporaryDirectory()
@@ -29,6 +30,52 @@ class BlockedClauseTest(unittest.TestCase):
         self.assertEqual("s VERIFIED UNSAT" in r.stdout, valid, r)
         if not valid:
             self.assertIn("unproved clause", r.stderr, r)
+
+    def guarded(self, additions, valid):
+        cnf = self.directory / "input.cnf"
+        proof = self.directory / "proof.drat"
+        # The first four clauses require a split on wire one. Wire
+        # three controls the sign of four via the last two clauses.
+        cnf.write_text("p cnf 8 7\n1 2 0\n1 -2 0\n-1 2 0\n-1 -2 0\n"
+                       "3 4 0\n-3 -4 0\n6 7 8 0\n")
+        proof.write_text(additions + "1 0\n0\n")
+        r = subprocess.run([self.binary, cnf, proof, "--guards"],
+                           capture_output=True, text=True, timeout=10)
+        self.assertEqual(r.returncode == 0, valid, r)
+        self.assertEqual("s VERIFIED UNSAT" in r.stdout, valid, r)
+
+    def test_guard_changes_restore_the_root(self):
+        self.guarded("3 4 0\n-3 -4 0\n", True)
+        self.guarded("3 4 0\n4 0\n", False)
+        self.guarded("3 4 0\n3 0\n", False)
+        self.guarded("3 4 0\n-3 4 0\n", False)
+
+    def test_local_binary_does_not_escape_the_guard(self):
+        # Under -6, the ternary becomes a binary. It cannot justify
+        # that binary after the guard is gone.
+        self.guarded("6 7 8 0\n7 8 0\n", False)
+        self.guarded("6 7 8 0\n7 8 6 0\n", True)
+
+    def test_guarded_projection_checks_every_premise(self):
+        marker = "c wassat projection\n"
+        self.guarded(marker + "3 1 0\n3 -1 0\n3 0\n", True)
+        self.guarded(marker + "3 5 0\n", False)
+        self.guarded("3 4 0\n" + marker + "3 4 5 0\n4 5 0\n", False)
+        self.guarded("3 9 0\n", False)
+
+    def test_prefix_uses_only_previously_proved_subsets(self):
+        cnf = self.directory / "input.cnf"
+        proof = self.directory / "proof.drat"
+        # A fourth variable forces a conflict for every assignment to
+        # the first three. Omitting the second branch leaves it free.
+        rows = product((1, -1), (2, -2), (3, -3), (4, -4))
+        cnf.write_text("p cnf 4 16\n" + "".join(" ".join(map(str, r)) + " 0\n" for r in rows))
+        for second in ("1 2 0\n", ""):
+            proof.write_text("c wassat prefix\n1 2 3 0\n" + second +
+                             "1 3 0\n1 0\n2 3 0\n2 0\n3 0\n0\n")
+            r = subprocess.run([self.binary, cnf, proof], capture_output=True, text=True, timeout=10)
+            self.assertEqual(r.returncode == 0, bool(second), r)
+            self.assertEqual("s VERIFIED UNSAT" in r.stdout, bool(second), r)
 
     def test_opposite_resolvents_are_tautologies(self):
         self.replay(["-3 -4"], ["3 4"], True)

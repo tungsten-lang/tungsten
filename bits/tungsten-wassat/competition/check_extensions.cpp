@@ -1,6 +1,7 @@
 // Forward checker for addition-only ASCII DRAT. We accept RUP anywhere,
 // and RAT on the newest extension variable. With --blocked we also index
 // all original literals to check blocked clauses on input pivots.
+// --guards accepts RUP only, caching a shared first literal between steps.
 #include <algorithm>
 #include <charconv>
 #include <cstdlib>
@@ -15,6 +16,7 @@ namespace {
 using namespace std;
 using Row = vector<int>;
 constexpr int limit = 8000000;
+constexpr int gate_limit = 16000000; // maximum ordered circuit size
 
 void require(bool ok, const char* why) {
     if (!ok) throw runtime_error(why);
@@ -32,7 +34,7 @@ struct Database {
 
     void reserve(int v) {
         if (v >= int(value.size())) {
-            size_t n = min(limit+1, max(v+1, int(value.size())*2));
+            size_t n = max(v+1, min(limit+1, int(value.size())*2));
             value.resize(n);
             lists.resize(2*n);
         }
@@ -112,7 +114,7 @@ struct Database {
     }
     // Discard root-false literals permanently. The RAT test below uses
     // the original, unsimplified clauses, including satisfied ones.
-    void add(Row& row) {
+    void add(Row& row, bool temporary = false) {
         if (conflict) return;
         size_t n = 0;
         for (int x : row) {
@@ -124,8 +126,10 @@ struct Database {
             conflict = !n || !push(row[0]) || !propagate(mark);
             return;
         }
+        // Even a temporary binary needs an offset so both watches
+        // can be discarded before the assumption is withdrawn.
         int off = -1;
-        if (n > 2) {
+        if (n > 2 || temporary) {
             require(data.size()+n < 2000000000, "clause store full");
             data.push_back(tick);
             off = int(data.size());
@@ -325,13 +329,61 @@ struct Checker {
         return true;
     }
 
+    // Every RUP check in a block assumes -guard. Retain precisely that
+    // assumption and its consequences. A unit ending a block is tested
+    // before backtracking and then installed at the unconditional root.
+    bool guards = false;
+    size_t root = 0, saved_data = 0;
+    bool root_conflict = false;
+    void backtrack() {
+        if (!guard) return;
+        // Local clauses were simplified under -guard. Forget them
+        // (including relocated watches) before changing branches.
+        if (db.data.size() != saved_data) {
+            for (auto& ws : db.lists) {
+                ws.erase(remove_if(ws.begin(), ws.end(), [&](Database::Watch w) {
+                    return w.offset > int(saved_data);
+                }), ws.end());
+            }
+            db.data.resize(saved_data);
+        }
+        while (db.trail.size() > root) {
+            db.value[abs(db.trail.back())] = 0;
+            db.trail.pop_back();
+        }
+        db.conflict = root_conflict;
+        branch.reset();
+        guard = 0;
+    }
+    void guarded(Row& row) {
+        int first = row.empty() ? 0 : row.front();
+        if (guard != first) backtrack();
+        if (!guard && row.size() > 1) {
+            guard = first;
+            root = db.trail.size();
+            saved_data = db.data.size();
+            root_conflict = db.conflict;
+            db.conflict = root_conflict || !db.push(-guard) || !db.propagate(root);
+        }
+        // A projection cache contains only previously checked rows.
+        // It has no assumptions. A cache miss always checks the full
+        // formula under the shared assumption above.
+        require((branch && branch->rup(row)) || db.rup(row), "failed guarded RUP");
+        if (branch) {
+            Row copy(row);
+            branch->add(copy);
+        }
+        if (row.size() <= 1) backtrack();
+        db.add(row, guard != 0);
+    }
+
     void consume(Row& row, bool proof) {
         if (proof) ++steps;
         if (proof && prefix) return check_prefix(row);
         int hi = largest;
         for (int x : row) hi = max(hi, abs(x));
         if (hi > largest) {
-            require(proof, "variable outside DIMACS header");
+            require(proof && !guards, "variable outside DIMACS header");
             largest = hi;
             recent[0].clear();
             recent[1].clear();
@@ -352,7 +404,8 @@ struct Checker {
             if (abs(x) == largest) side = x;
         }
         row.resize(n);
-        if (!proof && !prefix && !blocked) remember(row);
+        if (proof && guards) return guarded(row);
+        if (!proof && !prefix && !blocked && !guards) remember(row);
         if (proof && !(blocked && is_blocked(row)) && !check(row)) {
             cerr << "unproved clause";
             for (int x : row) cerr << " " << x;
@@ -369,6 +422,7 @@ struct Checker {
         require(bool(in), "cannot open input");
         bool progress = proof && getenv("WASSAT_CHECK_PROGRESS");
         string line;
+        const int maximum = guards ? gate_limit : limit;
         int count = -1;
         bool done = false;
         Row row;
@@ -386,9 +440,13 @@ struct Checker {
                 return x;
             };
             space();
+            if (proof && guards && line == "c wassat projection") {
+                branch = make_unique<Database>();
+                branch->reserve(original);
+            }
             // An optional DRAT comment lets a producer switch to the
             // restricted check after the initial extension definitions.
-            if (proof && !prefix && line == "c wassat prefix") {
+            if (proof && !guards && !prefix && line == "c wassat prefix") {
                 db.separate(original);
                 prefix = true;
             }
@@ -400,7 +458,7 @@ struct Checker {
                 original = largest = number();
                 count = number();
                 space();
-                require(p == end && largest >= 1 && largest <= limit && count >= 0, "bad header");
+                require(p == end && largest >= 1 && largest <= maximum && count >= 0, "bad header");
                 db.reserve(original);
                 continue;
             }
@@ -408,7 +466,7 @@ struct Checker {
                 int x = number();
                 space();
                 if (x) {
-                    require(x >= -limit && x <= limit && row.size() < 1000000, "invalid literal");
+                    require(x >= -maximum && x <= maximum && row.size() < 1000000, "invalid literal");
                     row.push_back(x);
                     continue;
                 }
@@ -436,8 +494,9 @@ int main(int argc, char** argv) {
     try {
         checker.prefix = argc == 4 && string(argv[3]) == "--prefix";
         checker.blocked = argc == 4 && string(argv[3]) == "--blocked";
-        require(argc == 3 || checker.prefix || checker.blocked,
-                "usage: check_extensions CNF PROOF [--prefix|--blocked]");
+        checker.guards = argc == 4 && string(argv[3]) == "--guards";
+        require(argc == 3 || checker.prefix || checker.blocked || checker.guards,
+                "usage: check_extensions CNF PROOF [--prefix|--blocked|--guards]");
         checker.read(argv[1], false);
         checker.read(argv[2], true);
         cout << "s VERIFIED UNSAT (" << checker.steps << " additions, "

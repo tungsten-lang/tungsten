@@ -12,8 +12,8 @@ use projected_drat
       @size += 1; @renumber[v] = @size
     x < 0 ? 0-@renumber[v] : @renumber[v]
 
-  -> add(row)
-    @writer.row(row)
+  -> add(row, guard = 0)
+    @writer.row(row,guard)
     @rows.push(row.map -> (x) wire(x))
 
   -> probe

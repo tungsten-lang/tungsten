@@ -1,62 +1,85 @@
 # SC2025 direct DRAT generation
 
-Wassat generated **165 independently verified proofs out of 216**
+Wassat generated **179 independently verified proofs out of 216**
 under 5,000 seconds per input. The longest successful generation was
-`b19_1` at 661.28 seconds. The proofs total 16.48 GB before compression.
+`b19_1` at 661.28 seconds. The proofs total 27.73 GB before compression.
 The successful set includes all 59 inputs previously recorded as Wassat
-DRAT and 106 whose earlier evidence took another form. The longest combined
+DRAT and 120 whose earlier evidence took another form. The longest combined
 generation and replay time was 3,948.22 seconds for
 `oski15a01b39s_opt`.
 
 The [ledger](sc2025-direct-drat.csv) covers each of the 216 UNSAT inputs
 from the [standalone run](sc2025-standalone.md) exactly once. The earlier
 399 decisions came from one fixed configuration. The proof ledger combines
-392 attempts with proof modes selected per input. The verified proofs came
-from 26 release builds.
+419 attempts with proof modes selected per input. The verified proofs came
+from 33 release builds.
 
-## Progress since `cfa61a6b9`
+## Progress since `9d72d0826`
 
-The second pass preserved all 139 earlier proofs and added **26 of the
-remaining 77**. It recorded 37 further attempts across 28 inputs. The slowest
-new generation took 356.67 seconds on
-`shuffling-1-s1769330284-of-bench-sat04-422.used-as.sat04-561`.
-The longest combined time among the new proofs was 1,337.30 seconds
-for the Latin square, including 1,239.39 seconds of replay.
+The third pass preserved all 165 earlier proofs and added **14 of the
+remaining 51**. It recorded 27 further attempts across 16 inputs.
+The slowest new generation took 329.86 seconds.
 
-Two inputs tried this pass still lack proofs. Wassat returned unknown on
-`stb_664_50.apx_2_DC-ST` with a bounded search trace. The proof for
-`2018D_VexRiscv-regch0-20-p1_step` hit the 1,550 MiB output cap. The
-other 49 unresolved inputs were outside this pass.
+The longest combined time for a new proof was 1,618.99 seconds
+for `oisc-subrv-and-nested-12`, including 1,446.56 seconds of replay.
+
+| New proof | Mode | Generation (s) | Replay (s) |
+| --- | --- | ---: | ---: |
+| `lec_mult_CvW_11x10` | `--circuit-drat` | 0.33 | 21.96 |
+| `veer_axi_yosyshq_appnote_123_veer_axi-p06_transition` | `--closure-drat` | 1.27 | 67.54 |
+| `ncc_none_2_17_4_3_0_0_435991723` | `--resolution-drat` | 2.36 | 5.10 |
+| `ramsey_3_6_19.normalised` | `--ramsey-drat` | 7.16 | 201.23 |
+| `ramsey_3_6_18.normalised` | `--ramsey-drat` | 7.85 | 182.47 |
+| `ncc_none_21015_5_3_3_0_0_11` | `--tables-drat` | 7.88 | 2.22 |
+| `oisc-subrv-sll-nested-8` | `--cases-drat` | 18.94 | 84.36 |
+| `bob12s09-opt` | `--drat` | 36.40 | 37.23 |
+| `pj2013_k9` | `--closure-drat` | 50.58 | 9.97 |
+| `UR-15-10p0` | `--drat` | 67.92 | 153.10 |
+| `oisc-subrv-and-nested-11` | `--cases-drat` | 114.86 | 1,199.95 |
+| `oisc-subrv-and-nested-12` | `--cases-drat` | 172.43 | 1,446.56 |
+| `brocard_problem_large` | `--closure-drat` | 223.05 | 72.00 |
+| `contest04-lksat-n1100-m7545-k4-l4-s310659001.sat05-524.reshuffled-07` | `--drat` | 329.86 | 332.30 |
+
+The first search on `pj2013_k9` timed out after 640 seconds. Proving
+gate equivalences first let Wassat finish that input in 50.58 seconds.
+The first two attempts on `oisc-subrv-sll-nested-8` hit output caps.
+Following only the substitutions needed for conflicts or the final
+search kept the successful proof below 650 MB.
+
+On `lec_mult_CvW_11x10`, the prefix checker could not replay the first
+proof. Omitting inputs forced true by earlier clauses cut the proof from
+131.1 MB to 60.8 MB. The checker verified all 2,097,152 steps of that
+smaller proof. We stopped the fallback replay of the first proof.
+
+Two inputs tried this pass still lack verified proofs. Both hit local
+output caps. On `linked_list_swap_contents_safety_unwind50`, two
+experimental search modes reached 96 and 150 MiB. On
+`aaai10-planning-ipc5-pathways-17-step20`, the limit was 300 MiB.
+The other 35 unresolved inputs were outside this pass. Two short
+preprocessing profiles on `veer_axi` are outside the ledger.
 
 | Result | Inputs |
 | --- | ---: |
-| Verified against original DIMACS | 165 |
+| Verified against original DIMACS | 179 |
 | Generated without successful replay | 0 |
-| Tried without an eligible proof | 48 |
+| Tried without an eligible proof | 34 |
 | No completed trial | 3 |
 
 Two inputs were deferred under host load and resource limits, including
 the 44.9-million-variable `pj2002_k500`. The Bivium input was excluded.
-The 48 unsuccessful inputs include short exploratory trials, declines
+The 34 unsuccessful inputs include short exploratory trials, declines
 and resource limits. These results leave open how many more would finish
 with a full 5,000 seconds each.
 
 | Proof path | Added this pass | Verified overall |
 | --- | ---: | ---: |
-| `--drat` | 4 | 43 |
-| `--mixed-drat` | 4 | 4 |
-| `--independent-drat` | 3 | 3 |
-| `--bdd-drat` | 2 | 2 |
-| `--block-drat` | 2 | 2 |
-| `--ramsey-drat` | 2 | 2 |
-| `--teacher-drat` | 2 | 2 |
-| `--naked-drat` | 1 | 5 |
-| `--latin-drat` | 1 | 1 |
-| `--mycielski-drat` | 1 | 1 |
-| `--obligation-drat` | 1 | 1 |
-| `--overlap-drat` | 1 | 1 |
-| `--path-drat` | 1 | 1 |
-| `--twins-drat` | 1 | 1 |
+| `--drat` | 3 | 46 |
+| `--cases-drat` | 3 | 3 |
+| `--closure-drat` | 3 | 3 |
+| `--ramsey-drat` | 2 | 4 |
+| `--circuit-drat` | 1 | 1 |
+| `--resolution-drat` | 1 | 1 |
+| `--tables-drat` | 1 | 1 |
 | `--resource-drat` | 0 | 19 |
 | `--comparisons` | 0 | 12 |
 | `--matching-drat` | 0 | 11 |
@@ -66,14 +89,26 @@ with a full 5,000 seconds each.
 | `--slot-drat` | 0 | 7 |
 | `--residue-drat` | 0 | 6 |
 | `--mux-drat` | 0 | 5 |
+| `--naked-drat` | 0 | 5 |
+| `--mixed-drat` | 0 | 4 |
+| `--independent-drat` | 0 | 3 |
 | `--quotient-drat` | 0 | 3 |
 | `--threshold-drat` | 0 | 3 |
+| `--bdd-drat` | 0 | 2 |
+| `--block-drat` | 0 | 2 |
 | `--bva-drat` | 0 | 2 |
+| `--teacher-drat` | 0 | 2 |
 | `--branch-drat` | 0 | 1 |
 | `--cover-drat` | 0 | 1 |
+| `--latin-drat` | 0 | 1 |
+| `--mycielski-drat` | 0 | 1 |
+| `--obligation-drat` | 0 | 1 |
+| `--overlap-drat` | 0 | 1 |
+| `--path-drat` | 0 | 1 |
 | `--rank-drat` | 0 | 1 |
 | `--rotation-drat` | 0 | 1 |
-| **Total** | **26** | **165** |
+| `--twins-drat` | 0 | 1 |
+| **Total** | **14** | **179** |
 
 ## What counts
 
@@ -94,8 +129,15 @@ with a full 5,000 seconds each.
   extension variable. Its optional `--blocked` mode also accepts an input
   pivot when every resolvent on it is tautological. It indexes every
   opposite occurrence before simplification, including proof additions.
-  The forward checker verified 104 proofs (2 with `--blocked`),
-  `drat-trim` verified 50 and `dsr-trim` verified 11.
+  The optional prefix check retains propagation along a depth-first
+  traversal, checking each clause before using it to force a literal.
+  The `--guards` mode checks RUP on original variables only. It reuses
+  propagation under a common assumption and can try a smaller database
+  of already checked clauses before falling back to the full formula.
+  It accepts up to 16 million input variables. The newest build discards
+  temporary clauses and watches when the branch assumption changes.
+  The forward checker verified 112 proofs (2 with `--blocked` and 3 with `--guards`),
+  `drat-trim` verified 53 and `dsr-trim` verified 14.
 * A row counts at most once. Times describe one successful generation
   and its replay. They exclude unsuccessful trials. The attempts columns
   count every completed generation trial, including retries. Wall times
@@ -161,11 +203,29 @@ Git. A later build may take a different search path.
 gzip -dc "$proofs/$instanceid.drat.gz" > proof.drat
 case "$checker" in
   "check_extensions --blocked") check_extensions input.cnf proof.drat --blocked ;;
+  "check_extensions --guards") check_extensions input.cnf proof.drat --guards ;;
   *) "$checker" input.cnf proof.drat ;;
 esac
 ```
 
 ## Proof construction
+
+* `--circuit-drat` checks every input assignment of a small circuit in
+  batches of 64. For each subset of inputs set to false, it writes a
+  clause containing those inputs. Earlier clauses force the other inputs
+  true, so propagation through the gates suffices to check each step.
+* `--tables-drat` resolves linked triples, proves the surviving bits
+  by splitting on the other coordinates, and lifts a proof of the
+  remaining constraints. `--resolution-drat` handles shared links by
+  enumerating the assignments excluded by each resolution cover.
+* `--closure-drat` records how gate outputs become equivalent. It proves
+  both implications, splitting on selectors and parity inputs when
+  necessary. Wassat then writes the simplified clauses and continues
+  the proof through preprocessing and CDCL search on those clauses.
+* `--cases-drat` splits an ordered circuit on a disjunction and proves
+  the substitutions needed in each branch. Every local clause includes
+  the negation of the branch assumption. Once all branches fail, unit
+  propagation closes the original assertion.
 
 * `--mixed-drat` completes one-sided gate definitions with blocked clauses
   before proving the circuit equivalences. `--bdd-drat` names decision
@@ -188,8 +248,9 @@ esac
 * `--block-drat` derives parity constraints on the selected columns of
   disjoint blocks. `--twins-drat` groups signed alternatives with identical
   conflicts, proves their exclusions and closes the search branches.
-* `--ramsey-drat` conditionally exchanges vertices to sort one neighborhood.
-  It derives every affected clique clause on both branches of each exchange.
+* `--ramsey-drat` sorts up to four neighborhoods. It exchanges vertices
+  only when their earlier edges agree and derives every affected clique
+  clause on the new wires.
   `--mycielski-drat` recolors vertices using their shadows and proves that
   the reserved colors cannot fit in the original palette.
 * `--naked-drat` follows longer chains of forced Sudoku placements.

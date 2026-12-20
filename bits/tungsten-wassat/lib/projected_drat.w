@@ -33,7 +33,7 @@ use solver
   result
 
 + WassatProjectedDRAT
-  ro :segment
+  ro :path, :segment
   ro :closed
 
   -> new(@path, @segment, nv)
@@ -102,6 +102,28 @@ use solver
       @clause[n] = xs[i]; i += 1; n += 1
     emit(n)
 
+  # The caller has established that fixing these variables makes
+  # the negated clause inconsistent by propagation. Resolve the
+  # two children at every branch, ending with the requested clause.
+  -> exclude_all(xs,i,clause)
+    if i < xs.size
+      exclude_all(xs,i+1,clause+[xs[i]])
+      exclude_all(xs,i+1,clause+[0-xs[i]])
+    self.row(clause)
+
+  # Visit the subsets of false inputs in postorder. Every skipped
+  # input is forced true by a previous clause containing just that
+  # input and a subset of this prefix. The resulting complete input
+  # propagates through all gates to a failed assertion.
+  -> exclude_inputs(inputs,n,deadline,i = 0,depth = 0)
+    return false if i < 12 && clock_ms() >= deadline
+    while i < n
+      @clause[depth] = inputs[i]
+      i += 1
+      return false unless exclude_inputs(inputs,n,deadline,i,depth+1)
+    emit(depth)
+    true
+
   # Consume a private query's scratch row before the mapping is released.
   -> mapped_row(xs, n, prefix = nil)
     base = prefix == nil ? 0 : prefix.size
@@ -138,6 +160,12 @@ use solver
     @guard = guard
     @second = second
     raise "cannot initialize projected DRAT" unless write_file(@segment, "")
+
+  # A forward checker can try the following small set of projected
+  # premises first. This comment changes no DRAT inference.
+  -> start_projection
+    flush
+    raise "cannot start projected query" unless wassat_append_text(@path,"c wassat projection\n")
 
   -> start_prefix
     flush

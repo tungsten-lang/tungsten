@@ -70,21 +70,49 @@ def resource(open_case):
     return [[-x if x % 3 == 0 else x for x in row] for row in rows]
 
 
-def slot(open_case):
+def slot(open_case, n=4):
+    # Each slot has a binary selector for its row. On every branch
+    # of row one, the next column is unavailable to every other row.
     rows = []
-    for s in range(4):
-        x, y = 17 + 2*s, 18 + 2*s
-        rows.extend([[-x, -s-1], [-y, -s-1]] + [[-x, -y, -s-1]]*5 + [[25]])
-    for i in range(4):
-        base = 4*i + 1
-        rows.append(list(range(base, base+4)))
+    width = (n-1).bit_length()
+    top = n*n+width*n
+    for s in range(n):
+        pins = [n*n+width*s+k+1 for k in range(width)]
+        rows.extend([[-v, -s-1] for v in pins])
+        rows.extend([[-v for v in pins]+[-s-1]]*5+[[top+1]])
+    for i in range(n):
+        base = n*i+1
+        rows.append(list(range(base, base+n)))
         if i:
-            for s in range(4):
+            for s in range(n):
                 if not open_case:
-                    rows.append([-s-1, -base-(s+1)%4])
-                for k in range(2):
-                    pin = 17 + 2*s + k
+                    rows.append([-s-1, -base-(s+1)%n])
+                for k in range(width):
+                    pin = n*n + width*s + k + 1
                     rows.append([-base-s, pin if i & (1 << k) else -pin])
+    return rows
+
+
+def shared_slots(open_case):
+    return slot(open_case, 16)
+
+
+def tight_slots(open_case):
+    # After the first choice, thirteen rows have only thirteen slots.
+    # Matching forces the two outsiders into the two remaining slots.
+    # Vary the outsiders so the proof has to select different row sets.
+    n = 16
+    rows = slot(True, n)
+    for s in range(n):
+        a, b = 1 + s % (n-2), n-1
+        x, y = (s+1) % n, (s+2) % n
+        for i in range(1, n):
+            if i not in (a, b):
+                rows.append([-s-1, -n*i-x-1])
+            if i != a:
+                rows.append([-s-1, -n*i-y-1])
+        if not open_case:
+            rows.append([-s-1, -n*a-y-1, -n*b-x-1])
     return rows
 
 
@@ -272,6 +300,40 @@ def ramsey(open_case):
             for sign in (1, -1) for triple in combinations(vertices, 3)]
 
 
+def adder(open_case):
+    # Two reductions of the same four products. One starts with
+    # two half adders, the other starts with a full adder.
+    rows = []
+    n = 16
+
+    def both(x, y):
+        nonlocal n
+        n += 1
+        rows.extend([[n, -x, -y], [-n, x], [-n, y]])
+        return n
+
+    def half(x, y):
+        return -both(-both(x, -y), -both(-x, y)), both(x, y)
+
+    def full(x, y, z):
+        s, c = half(x, y)
+        t, d = half(s, z)
+        return t, -both(-c, -d)
+
+    a, b, c, d = (both(i, i+1) for i in range(1, 9, 2))
+    x, p = half(a, b)
+    y, q = half(c, d)
+    _, r = half(x, y)
+    first, _ = full(p, q, r)
+    a, b, c, d = (both(i, i+1) for i in range(9, 17, 2))
+    x, p = full(a, b, c)
+    _, q = half(x, d)
+    second, _ = half(p, q)
+    for i in range(1, 9):
+        rows.extend([[i, -i-8], [-i, i+8]])
+    return rows + [[first], [second if open_case else -second]]
+
+
 def circuit(open_case):
     # Two opposite orders compute the same parity across two batches.
     rows = []
@@ -386,7 +448,7 @@ def exercise(binary, checker, folder, fixture, arm=None):
         env["WASSAT_DRAT_ARM"] = arm
         cmd = [binary, cnf, "--sequential", "--drat", proof]
     else:
-        modes = {balance: "matching", projected_cases: "cases",
+        modes = {balance: "matching", shared_slots: "slot", tight_slots: "slot", projected_cases: "cases",
                  full_resolution: "resolution", full_tables: "tables",
                  mux_closure: "closure", xor_closure: "closure"}
         name = modes.get(fixture, fixture.__name__)
@@ -412,12 +474,12 @@ if __name__ == "__main__":
     parser.add_argument("drat_trim", type=Path)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="wassat-drat-") as tmp:
-        fixtures = (matching, hall, slot, window, mux, threshold, residue, resource, balance,
+        fixtures = (matching, hall, slot, shared_slots, tight_slots, window, mux, threshold, residue, resource, balance,
                     tables, full_tables, resolution, full_resolution, cases, projected_cases,
-                    twins, block, mixed, bdd, circuit, closure, mux_closure, xor_closure,
+                    twins, block, mixed, bdd, adder, circuit, closure, mux_closure, xor_closure,
                     overlap, ramsey, path, independent, mycielski, obligation, teacher)
         for fixture in fixtures:
             exercise(args.wassat.resolve(), args.drat_trim.resolve(), Path(tmp), fixture)
-        for mode in ("light", "heavy"):
+        for mode in ("scout", "light", "heavy"):
             exercise(args.wassat.resolve(), args.drat_trim.resolve(), Path(tmp), hall, mode)
-    print(f"{len(fixtures)+2} verified DRAT proofs and {len(fixtures)+2} open controls")
+    print(f"{len(fixtures)+3} verified DRAT proofs and {len(fixtures)+3} open controls")

@@ -21,7 +21,8 @@ wassat certify shifts.cnf --roster-drat shifts.drat
 wassat certify puzzle.cnf --naked-drat puzzle.drat
 wassat certify square.cnf --latin-drat square.drat
 wassat certify graph.cnf --regular-drat graph.drat
-c++ -O3 -std=c++17 competition/check_extensions.cpp -o check_extensions
+wassat certify miter.cnf --adder-drat miter.drat
+c++ -O3 -std=c++17 -pthread competition/check_extensions.cpp -o check_extensions
 ./check_extensions shifts.cnf shifts.drat
 ```
 

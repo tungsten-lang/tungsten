@@ -143,6 +143,7 @@ use matching_balance
 use signed_hall
 use matching_parity
 use adder_conservation
+use adder_drat
 use knight_tour
 use path_cover
 use preprocess
@@ -216,6 +217,7 @@ use cover_split
 # Single-invocation DRAT recipes shared by help and argument validation.
 -> wassat_drat_modes
   [
+    ["--adder-drat", "prove weighted adder conservation in DRAT"],
     ["--aig", "prove AND gate rewrites in DRAT"],
     ["--assertions", "lift disjunctive cases into DRAT"],
     ["--bdd-drat", "prove ordered gate contradictions by decision diagrams in DRAT"],
@@ -604,6 +606,9 @@ use cover_split
   return WassatReachDRAT.new(formula,writer,deadline).prove if mode == "--reach-drat"
   return wassat_transition_drat(formula, writer, deadline) if mode == "--transition-drat"
   return wassat_aig_miter_unsat?(formula, writer) if mode == "--aig"
+  if mode == "--adder-drat"
+    proof = WassatAdderDRAT.new(writer,formula["nvars"],deadline)
+    return WassatAdderConservation.new(i64[2],deadline).run(formula,proof) == -1
   return wassat_assertion_split(formula, deadline, i64[6], false, writer) if mode == "--assertions"
   return wassat_branch_drat(formula, writer, deadline) if mode == "--branch-drat"
   return WassatClosureDRAT.new(writer,formula["nvars"],deadline).prove(formula) if mode == "--closure-drat"
@@ -952,12 +957,12 @@ use cover_split
   if table_search && env("WASSAT_SMALL_CIRCUIT") != "0"
     table_search = false if wassat_small_circuit_plan(formula) != nil
   long_staged = false
-  # Reproduce a single preprocessed portfolio arm with one continuous
+  # Reproduce one portfolio arm with one continuous
   # proof from the original clauses. No sharing or speculative rewrites.
   drat_arm = nil
-  if proof_mode == WASSAT_PROOF_DRAT && !flat32_raw
+  if proof_mode == WASSAT_PROOF_DRAT && (!flat32_raw || env("WASSAT_DRAT_ARM") == "scout")
     drat_arm = env("WASSAT_DRAT_ARM")
-    raise "WASSAT_DRAT_ARM must be light or heavy" unless drat_arm == nil || drat_arm == "light" || drat_arm == "heavy"
+    raise "WASSAT_DRAT_ARM must be scout, light or heavy" unless drat_arm == nil || drat_arm == "scout" || drat_arm == "light" || drat_arm == "heavy"
   if config_started != 0
     z = wassat_prof("config.shape", config_started)
     z = wassat_prof_note("config.shape scanned_clauses=[formula["flat_ncl"]] cached=[formula.has_key?("shape_hdr") ? 1 : 0]")
@@ -3765,6 +3770,8 @@ use cover_split
           if r2 == 0
             exit(prc == 20 ? 20 : 10)
           probe_p = nil
+  elsif drat_arm == "scout"
+    art = wassat_raw_artifact(formula,formula["nvars"])
   elsif drat_arm != nil && (formula["flat_ncl"] <= drat_pre_limit || env("WASSAT_PRE_MAX_CLAUSES") == nil)
     pre = WassatPreprocess.new(formula["nvars"], [], proof_mode, formula)
     pre.enable_flat_proof_output
@@ -3913,6 +3920,9 @@ use cover_split
       s.enable_chrono if art["raw"] == true
       s.simplify_raw if config.force_simplify? && s != scout_solver
       tprof = wassat_prof("cli.from_flat", tprof)
+    elsif drat_arm == "scout"
+      s = Wassat.new(formula["nvars"], [], proof_mode, 0, true)
+      s.load_flat(art,false,true)
     elsif drat_arm != nil && art["raw"] != true
       heavy = drat_arm == "heavy"
       s = Wassat.new(formula["nvars"], [], proof_mode, 0, true)
@@ -3977,13 +3987,19 @@ use cover_split
     s.wrat_header_written unless wrat_stream == nil
 
     solve_cap = final_budget
-    if proof_mode == WASSAT_PROOF_DRAT && art["raw"] == true && art["arena_consumed"] != true && (config.force_simplify? || (solve_cap == 0 && formula["flat_ncl"] <= 2000000))
+    if proof_mode == WASSAT_PROOF_DRAT && drat_arm != "scout" && art["raw"] == true && art["arena_consumed"] != true && (config.force_simplify? || (solve_cap == 0 && formula["flat_ncl"] <= 2000000))
       s.simplify_raw_mode(1)
     # solve_budget takes additional work, including when resuming the scout.
     # final_budget already excludes its completed conflicts.
     if proof_mode == WASSAT_PROOF_DRAT && drat_arm == nil && !long_staged && !flat32_raw && !wassat_sequential? && wassat_cone_enabled?
       cone_joint = wassat_cone_parallel_solve(s, formula, solve_cap)
-    if companion != nil
+    if drat_arm == "scout"
+      cap = solve_cap > 0 ? solve_cap.min(512) : 512
+      result = wassat_scout_slice(s,formula["nvars"],art,i64[2],cap,0,true)
+      if result["status"] == 0 && (solve_cap == 0 || result["conflicts"] < solve_cap)
+        s.enable_chrono
+        result = s.solve_budget(solve_cap == 0 ? 0 : solve_cap-result["conflicts"])
+    elsif companion != nil
       result = wassat_staged_pair(s, companion)
     elsif cone_joint == nil
       drat_par = nil
@@ -4062,7 +4078,7 @@ use cover_split
     rtext = wassat_result_text(result)
     wassat_status(quiet, rtext.slice(0, rtext.size - 1))
   wassat_status(quiet, "c mode: [wassat_mode_of(options)]")
-  if drat_arm != nil && art["raw"] != true
+  if drat_arm == "scout" || (drat_arm != nil && art["raw"] != true)
     wassat_status(quiet, "c lane: drat_[drat_arm]")
   elsif long_staged
     wassat_status(quiet, table_search ? "c lane: staged_tables" : "c lane: staged_elimination")

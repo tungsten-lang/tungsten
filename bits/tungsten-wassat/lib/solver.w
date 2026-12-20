@@ -5753,7 +5753,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
     fref = art["formula_ref"]
     art["fcl"].size > 0 || (fref.has_key?("offs_sentinel") && fref["offs_sentinel"] == true)
 
-  -> load_flat(art, lean = false)
+  -> load_flat(art, lean = false, scout = false)
     raise "flat artifact was consumed by a solver; reuse that solver" if art["arena_consumed"] == true
     @config = art["config"]
     @lookahead = @config.lookahead_candidates
@@ -5779,7 +5779,8 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
     # The measured default covers ordinary raw loading. Explicit overrides
     # also exercise lean and preprocessed loaders for controlled checks.
     watch_extra = 0 if (lean || art["raw"] != true) && env("WASSAT_WATCH_EXTRA") == nil
-    kprofile = !lean && (@kwant || (@proof_mode == WASSAT_PROOF_NONE ? @config.use_kissat_search : (@proof_mode == WASSAT_PROOF_DRAT && @config.use_proof_kissat_search)))
+    fast_policy = @proof_mode == WASSAT_PROOF_NONE || scout
+    kprofile = !lean && (@kwant || (fast_policy ? @config.use_kissat_search : (@proof_mode == WASSAT_PROOF_DRAT && @config.use_proof_kissat_search)))
     sncl = art["fncl"]
     raise "clause count exceeds signed 32-bit packed representation" if sncl > WASSAT_MAX_CLAUSE_INDEX + 1
     # size the arena and tables for the live clauses plus learning headroom
@@ -5937,7 +5938,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
       while u_r < pm[5]
         @runits.push(units[u_r])
         u_r += 1
-    if @proof_mode != WASSAT_PROOF_NONE
+    if !fast_policy
       if @proof_mode == WASSAT_PROOF_DRAT
         @use_target = @config.use_proof_target_phases
         @use_chrono = @config.use_proof_chrono

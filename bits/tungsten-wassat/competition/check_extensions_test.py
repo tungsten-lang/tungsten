@@ -13,7 +13,7 @@ class ForwardCheckerTest(unittest.TestCase):
         cls.addClassCleanup(temp.cleanup)
         cls.directory = Path(temp.name)
         cls.binary = cls.directory / "checker"
-        subprocess.run(["c++", "-std=c++17", Path(__file__).with_name("check_extensions.cpp"),
+        subprocess.run(["c++", "-std=c++17", "-pthread", Path(__file__).with_name("check_extensions.cpp"),
                         "-o", cls.binary], check=True)
 
     def replay(self, extra, additions, valid, blocked=True):
@@ -31,7 +31,7 @@ class ForwardCheckerTest(unittest.TestCase):
         if not valid:
             self.assertIn("unproved clause", r.stderr, r)
 
-    def guarded(self, additions, valid):
+    def guarded(self, additions, valid, mode="--guards"):
         cnf = self.directory / "input.cnf"
         proof = self.directory / "proof.drat"
         # The first four clauses require a split on wire one. Wire
@@ -39,7 +39,7 @@ class ForwardCheckerTest(unittest.TestCase):
         cnf.write_text("p cnf 8 7\n1 2 0\n1 -2 0\n-1 2 0\n-1 -2 0\n"
                        "3 4 0\n-3 -4 0\n6 7 8 0\n")
         proof.write_text(additions + "1 0\n0\n")
-        r = subprocess.run([self.binary, cnf, proof, "--guards"],
+        r = subprocess.run([self.binary, cnf, proof, mode],
                            capture_output=True, text=True, timeout=10)
         self.assertEqual(r.returncode == 0, valid, r)
         self.assertEqual("s VERIFIED UNSAT" in r.stdout, valid, r)
@@ -63,6 +63,27 @@ class ForwardCheckerTest(unittest.TestCase):
         self.guarded("3 4 0\n" + marker + "3 4 5 0\n4 5 0\n", False)
         self.guarded("3 9 0\n", False)
 
+    def test_projection_cannot_transfer_an_assumption(self):
+        for mode in ("--guards", "--guards=3"):
+            start = "6 7 8 0\nc wassat projection\n6 7 8 0\n"
+            self.guarded(start + "7 8 6 0\n", True, mode)
+            self.guarded(start + "7 8 0\n", False, mode)
+            self.guarded(start + "6 7 0\n", False, mode)
+
+    def test_workers_prove_their_own_unit_before_transferring_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cnf, proof = Path(tmp) / "test.cnf", Path(tmp) / "test.drat"
+            cnf.write_text("p cnf 8 8\n1 2 0\n1 -2 0\n-1 2 0\n-1 -2 0\n"
+                           "3 4 0\n3 -4 0\n-3 5 6 0\n-3 5 -6 0\n")
+            for pos in range(4):
+                rows = ["3 0", "5 0", "1 0", "0"]
+                if pos < 3:
+                    rows[pos] = "8 0"
+                proof.write_text("c wassat projection\n".join(x + "\n" for x in rows))
+                result = subprocess.run([self.binary, cnf, proof, "--guards=3"],
+                                        text=True, capture_output=True, timeout=10)
+                self.assertEqual(result.returncode == 0, pos == 3, result)
+
     def test_prefix_uses_only_previously_proved_subsets(self):
         cnf = self.directory / "input.cnf"
         proof = self.directory / "proof.drat"
@@ -76,6 +97,18 @@ class ForwardCheckerTest(unittest.TestCase):
             r = subprocess.run([self.binary, cnf, proof], capture_output=True, text=True, timeout=10)
             self.assertEqual(r.returncode == 0, bool(second), r)
             self.assertEqual("s VERIFIED UNSAT" in r.stdout, bool(second), r)
+
+    def test_tree_keeps_mixed_definitions_but_checks_each_branch(self):
+        cnf = self.directory / "input.cnf"
+        proof = self.directory / "proof.drat"
+        cnf.write_text("p cnf 2 4\n1 2 0\n-1 2 0\n1 -2 0\n-1 -2 0\n")
+        # The two branches split on an extension equated to variable 1.
+        # With only one implication, the other branch cannot propagate.
+        for converse in ("3 -1 0\n", ""):
+            proof.write_text("-3 1 0\n" + converse + "c wassat tree\n3 0\n0\n")
+            r = subprocess.run([self.binary, cnf, proof], capture_output=True, text=True, timeout=10)
+            self.assertEqual(r.returncode == 0, bool(converse), r)
+            self.assertEqual("s VERIFIED UNSAT" in r.stdout, bool(converse), r)
 
     def test_opposite_resolvents_are_tautologies(self):
         self.replay(["-3 -4"], ["3 4"], True)

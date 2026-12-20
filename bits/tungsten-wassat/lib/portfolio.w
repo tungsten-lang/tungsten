@@ -1799,22 +1799,9 @@ WASSAT_XOR_GRACE_NEAR_ROWS = 16
 WASSAT_SCOUT_PROP_BASE = 2000000
 WASSAT_SCOUT_PROP_PER_CLAUSE = 2
 
-# The bounded CDCL scout, as an arm. It is the same search the coordinator used
-# to run inline: its own solver over the same artifact, stopped by conflict cap
-# (and, off the raw path, by wall clock). It runs beside the lucky arm so that
-# neither pays for the other — a lucky win stops it through the shared cell,
-# and a lucky miss leaves its trajectory bit-identical to the serial one.
-#
-# `out` is its private channel for the boxed result: the coordinator reports
-# conflicts, decisions and propagations from it.
--> wassat_scout_arm_body(nv, art, stop, cap, wall, raw, simplify, out,
-                         budget_state = nil, budget_limit = 0,
-                         budget_slot = 0)
-  s = Wassat.from_flat(nv, art, 0)
-  s.set_stop_cell(stop)
-  if budget_state != nil
-    s.set_shared_conflict_budget(budget_state, budget_limit, budget_slot)
-  s.simplify_raw if simplify
+# Run on the caller's solver so a proof-producing search can use
+# the same bounded opening and then resume with an intact trail.
+-> wassat_scout_slice(s,nv,art,stop,cap,wall,raw)
   t0 = ccall("__w_clock_ms")
   spr = nil
   if raw && art["fncl"] >= 5000000 && env("WASSAT_LUCKY") != "0"
@@ -1839,6 +1826,25 @@ WASSAT_SCOUT_PROP_PER_CLAUSE = 2
     slice = rem < 512 ? rem : 512
     spr = s.solve_budget(slice)
   s.set_prop_stop(0)
+  spr
+
+# The bounded CDCL scout, as an arm. It is the same search the coordinator used
+# to run inline: its own solver over the same artifact, stopped by conflict cap
+# (and, off the raw path, by wall clock). It runs beside the lucky arm so that
+# neither pays for the other — a lucky win stops it through the shared cell,
+# and a lucky miss leaves its trajectory bit-identical to the serial one.
+#
+# `out` is its private channel for the boxed result: the coordinator reports
+# conflicts, decisions and propagations from it.
+-> wassat_scout_arm_body(nv, art, stop, cap, wall, raw, simplify, out,
+                         budget_state = nil, budget_limit = 0,
+                         budget_slot = 0)
+  s = Wassat.from_flat(nv, art, 0)
+  s.set_stop_cell(stop)
+  if budget_state != nil
+    s.set_shared_conflict_budget(budget_state, budget_limit, budget_slot)
+  s.simplify_raw if simplify
+  spr = wassat_scout_slice(s,nv,art,stop,cap,wall,raw)
   out.push(spr)
   # Keep the live solver beside the detached result. A scout miss has already
   # paid construction, propagation, conflicts, learned clauses and heuristic

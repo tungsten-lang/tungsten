@@ -3,7 +3,8 @@
 # identities expose half/full adders; counted rewrites preserve a weighted
 # integer sum. Equal initial sums and unique lower bit positions force the
 # selected output bits equal, contradicting their unit clauses.
-# This does not emit DRAT: proof modes must use the ordinary solver.
+# The optional certificate path replays the selected operations on
+# the original wires, retaining the weight of each consumed term.
 use atomic_stop
 use cnf
 
@@ -319,7 +320,7 @@ use cnf
       @wd[ra] = db - da - difference
     true
 
-  -> run(formula)
+  -> run(formula, proof = nil)
     @nv = formula["nvars"]
     nc = formula["flat_ncl"]
     return 0 if @nv < 4 || @nv > 10000 || nc < 8 || nc > 40000 || stopped?
@@ -494,6 +495,7 @@ use cnf
     # be inferred from names or from any proposed multiplier bit layout.
     # Begin with exactly one copy of each common primary-input product.
     available = i32[131072]
+    products = []
     lowest = rank
     v = 2
     while v <= limit
@@ -506,6 +508,7 @@ use cnf
           available[32768 + v] = 1
           available[98304 + v] = 1
           @meta[9] += 1
+          products.push([v,@potential]) if proof != nil
           lowest = @potential if @potential < lowest
       v += 1
     rank -= lowest
@@ -573,6 +576,24 @@ use cnf
       return 0 unless found
       side += 1
     return 0 if stopped? || required[0] == required[1]
+    if proof != nil
+      wires = i32[65536]
+      v = 1
+      while v <= @nv
+        c = root(comp,v)
+        side = c == components[0] ? 0 : 1
+        if c == components[side]
+          wires[side*32768+abs(expr[v])] = expr[v] < 0 ? 0-v : v
+        v += 1
+      additions = []
+      oi = 0
+      while oi < count
+        if used[oi] == 1
+          at = 7*oi
+          weight(ops[at+5])
+          additions.push([ops[at],@potential-lowest,at])
+        oi += 1
+      return 0 unless proof.prove(wires,products,lowest,rank,ops,additions,units,gate,ga,gb)
     @meta[0] = -1
     -1
 

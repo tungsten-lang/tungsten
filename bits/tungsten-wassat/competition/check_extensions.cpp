@@ -6,6 +6,7 @@
 #include <charconv>
 #include <cstdlib>
 #include <fstream>
+#include <future>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -37,6 +38,7 @@ struct Database {
             size_t n = max(v+1, min(limit+1, int(value.size())*2));
             value.resize(n);
             lists.resize(2*n);
+            if (!cold.empty()) cold.resize(lists.size());
         }
     }
     int get(int x) const { return x < 0 ? -value[-x] : value[x]; }
@@ -333,6 +335,11 @@ struct Checker {
     // assumption and its consequences. A unit ending a block is tested
     // before backtracking and then installed at the unconditional root.
     bool guards = false;
+    Row projected, local;
+    int variables = 0, worker = 0, workers = 1;
+    size_t units = 0;
+
+    bool assigned() const { return units % workers == size_t(worker); }
     size_t root = 0, saved_data = 0;
     bool root_conflict = false;
     void backtrack() {
@@ -365,14 +372,24 @@ struct Checker {
             root_conflict = db.conflict;
             db.conflict = root_conflict || !db.push(-guard) || !db.propagate(root);
         }
-        // A projection cache contains only previously checked rows.
-        // It has no assumptions. A cache miss always checks the full
-        // formula under the shared assumption above.
-        require((branch && branch->rup(row)) || db.rup(row), "failed guarded RUP");
+        // A projection may mention only a small fraction of the
+        // input wires. Rename them injectively in a smaller database. Drop
+        // the guard only while its negation is assumed. Backtracking
+        // discards the whole cache, including all simplified clauses.
         if (branch) {
-            Row copy(row);
-            branch->add(copy);
+            local.clear();
+            for (size_t i = guard ? 1 : 0; i < row.size(); ++i) {
+                int x = row[i];
+                int& v = projected[abs(x)];
+                if (!v) v = ++variables;
+                local.push_back(x < 0 ? -v : v);
+            }
+            branch->reserve(variables);
+            if (++branch->tick % 4096 == 0 && variables <= 65536)
+                branch->prioritize(1, branch->tick-8192);
         }
+        require((branch && branch->rup(local)) || db.rup(row), "failed guarded RUP");
+        if (branch) branch->add(local);
         if (row.size() <= 1) backtrack();
         db.add(row, guard != 0);
     }
@@ -404,7 +421,21 @@ struct Checker {
             if (abs(x) == largest) side = x;
         }
         row.resize(n);
-        if (proof && guards) return guarded(row);
+        if (proof && guards) {
+            // Each unit ends a block, including the proof of that unit.
+            // Only units survive backtracking. A worker can therefore
+            // check its blocks given just the earlier units. The other
+            // workers must independently prove all those premises, in
+            // the same strictly forward dependency order.
+            bool unit = row.size() == 1;
+            if (assigned()) guarded(row);
+            else if (unit) db.add(row);
+            if (unit) {
+                branch.reset();
+                ++units;
+            }
+            return;
+        }
         if (!proof && !prefix && !blocked && !guards) remember(row);
         if (proof && !(blocked && is_blocked(row)) && !check(row)) {
             cerr << "unproved clause";
@@ -440,14 +471,18 @@ struct Checker {
                 return x;
             };
             space();
-            if (proof && guards && line == "c wassat projection") {
+            if (proof && guards && assigned() && line == "c wassat projection") {
                 branch = make_unique<Database>();
-                branch->reserve(original);
+                projected.assign(original+1, 0);
+                variables = 0;
             }
             // An optional DRAT comment lets a producer switch to the
             // restricted check after the initial extension definitions.
-            if (proof && !guards && !prefix && line == "c wassat prefix") {
-                db.separate(original);
+            if (proof && !guards && !prefix &&
+                (line == "c wassat prefix" || line == "c wassat tree")) {
+                // A slot tree still propagates between input hits and
+                // count extensions. A projected prefix needs only one side.
+                if (line == "c wassat prefix") db.separate(original);
                 prefix = true;
             }
             if (p == end || *p == 'c') continue;
@@ -477,8 +512,12 @@ struct Checker {
                     require(count > 0, "extra input clause");
                     --count;
                 }
-                consume(row,proof);
-                if (progress && steps % 50000 == 0)
+                try {
+                    consume(row,proof);
+                } catch (const exception& e) {
+                    throw runtime_error("step " + to_string(steps) + ": " + e.what());
+                }
+                if (progress && steps % 50000 == 0 && (workers == 1 || assigned()))
                     cerr << "c checked " << steps << " additions\n";
                 row.clear();
             }
@@ -490,19 +529,33 @@ struct Checker {
 }
 
 int main(int argc, char** argv) {
-    Checker checker;
     try {
+        Checker checker;
         checker.prefix = argc == 4 && string(argv[3]) == "--prefix";
         checker.blocked = argc == 4 && string(argv[3]) == "--blocked";
-        checker.guards = argc == 4 && string(argv[3]) == "--guards";
+        if (argc == 4 && string(argv[3]) == "--guards=3") checker.workers = 3;
+        checker.guards = argc == 4 && (string(argv[3]) == "--guards" || checker.workers > 1);
         require(argc == 3 || checker.prefix || checker.blocked || checker.guards,
-                "usage: check_extensions CNF PROOF [--prefix|--blocked|--guards]");
+                "usage: check_extensions CNF PROOF [--prefix|--blocked|--guards[=3]]");
+        vector<future<size_t>> jobs;
+        for (int i = 1; i < checker.workers; ++i) {
+            jobs.push_back(async(launch::async, [argv, i, count = checker.workers]() {
+                Checker part;
+                part.guards = true;
+                part.worker = i;
+                part.workers = count;
+                part.read(argv[1], false);
+                part.read(argv[2], true);
+                return part.steps;
+            }));
+        }
         checker.read(argv[1], false);
         checker.read(argv[2], true);
+        for (auto& job : jobs) require(job.get() == checker.steps, "inconsistent proof size");
         cout << "s VERIFIED UNSAT (" << checker.steps << " additions, "
              << checker.rat << " RAT)\n";
     } catch (const exception& e) {
-        cerr << "step " << checker.steps << ": " << e.what() << "\n";
+        cerr << e.what() << "\n";
         return 1;
     }
 }

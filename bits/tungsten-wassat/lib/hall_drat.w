@@ -8,6 +8,7 @@ use projected_drat
 
   -> new(@out,@last,@one,@deadline,@guard = nil)
     @zero = 0-@one
+    @expose = false
 
   # Only row lower bounds depend on the decisions. The definitions
   # and the implications between prefix counters are unconditional.
@@ -30,7 +31,7 @@ use projected_drat
 
   # A prefix with i positions cannot have i+1 occupants. No output
   # counter is needed at the root, where this alone is the goal.
-  -> step(a,b,old,x,y,need,i)
+  -> step(a,b,old,x,y,need,i,occupied)
     # A column absent from both children changes no prefix count.
     return old if x == @zero && y == @zero
     row = []; k = 1
@@ -41,6 +42,9 @@ use projected_drat
         @out.clause(z,-prev); @out.clause(z,-prior,-x); @out.clause(z,-prior,-y)
         @out.clause(-z,prev,prior)
         @out.row([0-z,prev,x,y])
+        # If this position must supply a hit, also propagate that
+        # fact to the disjunction over all selected rows.
+        @out.clause(0-z,prev,occupied) if @expose && need == @matrix.size
         row.push(z); k += 1
     low = need-(@span-i)
     low = 1 if low < 1
@@ -79,11 +83,18 @@ use projected_drat
           @out.clause(0-hit,0-x) if hit != @zero
           j += 1
         @out.clause(-x,-y)
-      bits.push(either(x,y))
-      counts.push(step(a[1][i+1],b[1][i+1],counts[i],x,y,stop-start,i+1))
+      occupied = either(x,y)
+      bits.push(occupied)
+      counts.push(step(a[1][i+1],b[1][i+1],counts[i],x,y,stop-start,i+1,occupied))
       i += 1
     require_bit(at(counts[@span],stop-start))
     [bits,counts]
+
+  -> occupancy(matrix)
+    @expose = true
+    @matrix = matrix; @span = matrix[0].size
+    result = merge(0,matrix.size)
+    result == nil ? nil : result[0]
 
   -> count(matrix)
     @matrix = matrix; @span = matrix[0].size

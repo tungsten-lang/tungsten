@@ -23,7 +23,7 @@ MODES = {"drat", "comparisons", "aig", "assertions"} | {
     name + "-drat" for name in (
         "adder", "bdd", "block", "branch", "bva", "cases", "circuit", "closure", "cover", "hall", "independent", "latin", "matching", "mixed", "mux",
         "mycielski", "naked", "obligation", "order", "overlap", "path", "teacher", "twins",
-        "quotient", "ramsey", "rank", "residue", "resolution", "resource", "rotation", "slot", "tables", "threshold", "window"
+        "quota", "quotient", "ramsey", "rank", "residue", "resolution", "resource", "rotation", "slot", "sum", "tables", "threshold", "trace", "window"
     )
 }
 ENV = {

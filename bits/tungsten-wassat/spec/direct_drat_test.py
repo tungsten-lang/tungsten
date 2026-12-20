@@ -300,6 +300,39 @@ def ramsey(open_case):
             for sign in (1, -1) for triple in combinations(vertices, 3)]
 
 
+def sum_counts(open_case):
+    rows = []
+    for x in (1, 5):
+        y, a, b = x + 1, x + 2, x + 3
+        rows.extend([[-a, x, y], [b, -x], [a, -b, y], [-a, -b, x], [a, b, -y]])
+    rows.extend([[1, 2], [1, -2], [5, 6], [5, -6], [-1, -2], [-5, -6]])
+    return rows + [[9, -3, -4]] + ([] if open_case else [[-9, -7]])
+
+
+def quota(open_case):
+    # Select one item covering two rows. Only the open case has an overlap.
+    rows = []
+    for offset, group in ((4, (1, 2)), (8, (2, 4) if open_case else (3, 4))):
+        for x in range(1, 5):
+            y = x + offset
+            rows.extend([[-x, y if x in group else -y], [x, -y]])
+    root = 13
+    for xs, k in (([-1, -2, -3, -4], 3), ([1, 2, 3, 4], 1),
+                  ([-5, -6, -7, -8], 3), ([-9, -10, -11, -12], 3)):
+        rows.append([root, -xs[0]])
+        rows.extend([[-root-j] for j in range(1, k)])
+        for x in xs[1:-1]:
+            head = root + k
+            rows.extend([[head, -x], [-root, head]])
+            for j in range(1, k):
+                rows.extend([[-x, -root-j+1, head+j], [-root-j, head+j]])
+            rows.append([-x, -head+1])
+            root = head
+        root += k
+        rows.append([-xs[-1], -root+1])
+    return rows
+
+
 def adder(open_case):
     # Two reductions of the same four products. One starts with
     # two half adders, the other starts with a full adder.
@@ -377,6 +410,43 @@ def xor_closure(open_case):
     return closure_fixture(open_case, "xor")
 
 
+def trace(open_case, factored=False):
+    rows = []
+    n = 26
+
+    def both(a, b):
+        nonlocal n
+        n += 1
+        rows.extend([[-n, a], [-n, b], [n, -a, -b]])
+        return n
+
+    env = both(1, 2)
+    for j in range(8):
+        enable = j + 11
+        for k in range(8):
+            x = k + 3
+            if factored:
+                hi = both(2, k + 19)
+                lo = both(2, both(-1, k + 19))
+                y = both(-both(enable, -hi), -both(-enable, -lo))
+            else:
+                y = both(enable, k + 19)
+            eq = both(-both(x, -y), -both(-x, y))
+            word = both(word, eq) if k else eq
+        one = both(3, enable if open_case and j == 3 else -enable)
+        two = both(4, -enable)
+        check = both(both(env, word), -both(-one, -two))
+        root = both(root, -check) if j else -check
+    return rows + [[-root]]
+
+
+def factored_trace(open_case):
+    # Asserting the disjunction only needs the negative direction
+    # of the final AND. The other gates retain both polarities.
+    rows = trace(open_case, factored=True)
+    return rows[:-4] + rows[-2:]
+
+
 def cases(open_case):
     # The assertion on wire seven excludes both branches of wire six.
     return [[1], [-2, 2, 4], [-4, 2], [-4, -2], [2, 3, 5], [-5, -2], [-5, -3],
@@ -449,7 +519,8 @@ def exercise(binary, checker, folder, fixture, arm=None):
         cmd = [binary, cnf, "--sequential", "--drat", proof]
     else:
         modes = {balance: "matching", shared_slots: "slot", tight_slots: "slot", projected_cases: "cases",
-                 full_resolution: "resolution", full_tables: "tables",
+                 full_resolution: "resolution", full_tables: "tables", sum_counts: "sum",
+                 factored_trace: "trace",
                  mux_closure: "closure", xor_closure: "closure"}
         name = modes.get(fixture, fixture.__name__)
         cmd = [binary, "certify", cnf, f"--{name}-drat", proof]
@@ -475,8 +546,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="wassat-drat-") as tmp:
         fixtures = (matching, hall, slot, shared_slots, tight_slots, window, mux, threshold, residue, resource, balance,
-                    tables, full_tables, resolution, full_resolution, cases, projected_cases,
-                    twins, block, mixed, bdd, adder, circuit, closure, mux_closure, xor_closure,
+                    tables, full_tables, resolution, full_resolution, trace, factored_trace, cases, projected_cases,
+                    twins, block, mixed, bdd, adder, sum_counts, quota, circuit, closure, mux_closure, xor_closure,
                     overlap, ramsey, path, independent, mycielski, obligation, teacher)
         for fixture in fixtures:
             exercise(args.wassat.resolve(), args.drat_trim.resolve(), Path(tmp), fixture)

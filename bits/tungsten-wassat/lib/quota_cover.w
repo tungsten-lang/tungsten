@@ -263,7 +263,7 @@ WASSAT_QUOTA_FRONT_MS = 400
     pass += 1
   false
 
--> wassat_quota_refute(formula, deadline, weights, work)
+-> wassat_quota_refute(formula, deadline, weights, work, proof = nil)
   nv = formula["nvars"]; nc = formula["flat_ncl"]
   return false if nv < 4 || nv > 5000000 || nc < 4 || nc > 10000000 || formula["flat_lits_bits"] == 32
   return false if clock_ms() >= deadline || weights.size < 64 || work.size < 3
@@ -275,7 +275,8 @@ WASSAT_QUOTA_FRONT_MS = 400
   ok = wassat_quota_decode(formula["flat_lits"],formula["flat_offs"],formula["flat_lens"],
     nv,nc,aliases,roots,bounds,sizes,inputs,m,i64[4])
   return false if ok != 1 || wassat_quota_reduce(aliases,bounds,sizes,inputs,masks,need,m) != 1
-  wassat_quota_bound(masks,need,m[0],m[3],m[4],weights,work,deadline)
+  return false unless wassat_quota_bound(masks,need,m[0],m[3],m[4],weights,work,deadline)
+  proof == nil || proof.prove(aliases,roots,bounds,sizes,inputs,masks,need,m,weights)
 
 -> wassat_quota_rand(rng, limit) (i64[] i64) i64
   rng[0] = (rng[0] * 48271) % 2147483647

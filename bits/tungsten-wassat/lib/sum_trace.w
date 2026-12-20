@@ -208,6 +208,7 @@ use cnf
           c = @link[c]-1
         j += 1
       if identity
+        @proof.identity(@vars,@size,@weight,@coef) if @proof != nil
         j = 0
         while j < @size
           v = @vars[j]
@@ -226,6 +227,7 @@ use cnf
   # can be set. Charge the one-unit saving only when we can consume
   # one occurrence of each term from the combined objective.
   -> combine(bound, scale, other) (i64 i64 i64) bool
+    @proof.combine(scale,other) if @proof != nil
     left = i8[@n+1]
     total = @old_size*other
     i = 0
@@ -257,6 +259,7 @@ use cnf
             left[a] -= 1
             left[b] -= 1
             left[v] -= 1
+            @proof.charge(a,b,v) if @proof != nil
             total -= 1
             break
         c = @link[c]-1
@@ -277,11 +280,13 @@ use cnf
       return false unless remember(base+i)
       @weight[base+i] = 1 << (width-i-1)
       i += 1
+    @proof.start_word(base,width,bound) if @proof != nil
     at = start
     while @nonunit > 0
       return false if clock_ms() >= @deadline
       at = step(at)
       return false if at < 0
+    @proof.finish_word if @proof != nil
     if @old_size > 0
       return true if combine(bound,2,1) || combine(bound,1,2)
     @old_bound = bound
@@ -295,7 +300,7 @@ use cnf
       i += 1
     false
 
-  -> refute
+  -> refute(@proof = nil)
     return false unless index_rows
     i = 0
     while i < @nc
@@ -316,7 +321,7 @@ use cnf
         base += 1
     false
 
--> wassat_sum_refute(f, deadline, work)
+-> wassat_sum_refute(f, deadline, work, proof = nil)
   n = f["nvars"]; nc = f["flat_ncl"]
   return false if n < 4 || n > 2000000 || nc > 10000000 || f["flat_lits_bits"] == 32
   return false if work.size < 3 || clock_ms() >= deadline
@@ -330,4 +335,5 @@ use cnf
     i += 1
   return false if i == nc.min(256)
   sums = WassatSumTrace.new(n,nc,ls,cs,cl,deadline,work)
-  sums.refute
+  return false unless sums.refute(proof)
+  proof == nil || proof.prove

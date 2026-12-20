@@ -1,107 +1,99 @@
 # SC2025 direct DRAT generation
 
-Wassat generated **189 independently verified proofs out of 216**
+Wassat generated **192 independently verified proofs out of 216**
 under 5,000 seconds per input. The longest successful generation was
-`2018D_VexRiscv-regch0-20-p1_step` at 1,429.98 seconds. The proofs total 40.77 GB before compression.
+`2018D_VexRiscv-regch0-20-p1_step` at 1,429.98 seconds. The proofs total 42.02 GB before compression.
 The successful set includes all 59 inputs previously recorded as Wassat
-DRAT and 130 whose earlier evidence took another form. The longest combined
+DRAT and 133 whose earlier evidence took another form. The longest combined
 generation and replay time was 3,948.22 seconds for
 `oski15a01b39s_opt`.
 
 The [ledger](sc2025-direct-drat.csv) covers each of the 216 UNSAT inputs
 from the [standalone run](sc2025-standalone.md) exactly once. The earlier
 399 decisions came from one fixed configuration. The proof ledger combines
-433 attempts with proof modes selected per input. The verified proofs came
-from 38 release builds.
+441 attempts with proof modes selected per input. The verified proofs came
+from 41 release builds.
 
-## Progress since `b36b188fa`
+## Progress since `b7dd69b6e`
 
-The fourth pass preserved all 179 earlier proofs and added **10 of the
-remaining 37**. It recorded 14 further attempts across 10 inputs.
-The slowest new generation took 1,429.98 seconds.
-
-The longest combined time for a new proof was 2,548.11 seconds
-for `oisc-subrv-and-nested-15`, including 1,534.25 seconds of replay.
+The fifth pass preserved all 189 earlier proofs and added **3 of the
+remaining 27**. It recorded 8 further attempts across 4 inputs.
+The longest combined time for a new proof was 3,705.88 seconds
+for `g2-hwmcc15deep-oski15a10b10s-k20`, including independent replay.
 
 | New proof | Mode | Generation (s) | Replay (s) |
 | --- | --- | ---: | ---: |
-| `multiplier_15bits__miter_23` | `--adder-drat` | 0.21 | 0.86 |
-| `multiplier_16bits__miter_22` | `--adder-drat` | 0.24 | 1.02 |
-| `bp4_CB_CSO_LP_FPBEQ_FPBLE.normalised` | `--slot-drat` | 2.15 | 288.90 |
-| `linked_list_swap_contents_safety_unwind50` | `--drat` | 6.96 | 13.05 |
-| `bp4_CB_LP_FPBLE.normalised` | `--slot-drat` | 31.99 | 1,112.40 |
-| `aaai10-planning-ipc5-pathways-17-step20` | `--drat` | 74.38 | 126.22 |
-| `g2-T49.2.0` | `--drat` | 402.74 | 23.87 |
-| `oisc-subrv-and-nested-15` | `--cases-drat` | 1,013.86 | 1,534.25 |
-| `valves-gates-1-k617-unsat.shuffled-as.sat03-412` | `--drat` | 1,427.92 | 833.41 |
-| `2018D_VexRiscv-regch0-20-p1_step` | `--drat` | 1,429.98 | 295.81 |
+| `spg_300_300` | `--sum-drat` | 0.325 | 3.476 |
+| `baseballcover12with25_and5positions` | `--quota-drat` | 0.353 | 6.493 |
+| `g2-hwmcc15deep-oski15a10b10s-k20` | `--trace-drat` | 689.088 | 3,016.794 |
 
-Both multiplier proofs also passed `dsr-trim` in 12.25 and 19.04 seconds.
-Their supplemental `drat-trim` runs hit a 220-second cap. The table lists
-the original successful checks. All times are wall seconds.
+Each row shows one verified run. All times are wall seconds.
 
-The raw scout opening kept the linked-list proof below 7 MB after an
-earlier 240 MiB attempt ran out of space. Increasing the output cap on
-the planning input gave the heavy preprocessing path room to finish.
+* `spg_300_300` needs two counts of at least 210. A local exclusion
+  forbids three events from occurring together. By counting one state
+  twice and the other once, Wassat derives an upper bound strictly
+  below the required 630. The checker accepted 1,591,281 additions.
+* `baseballcover12with25_and5positions` needs 321 weighted hits. The
+  25 highest player scores sum to 320. The proof derives both sides
+  from the input counters in 4,380,321 additions. The first timed
+  trial hit a type error in weight scaling. Both trials are recorded.
 
-The two slot problems share all-different constraints. Wassat first
-reused a separate counter for each distinct set of rows. On the larger
-input the search needed 170,980 counts over 2,553 sets after initial
-filtering. A single counter selected by the search path handled all of
-them. Proving exclusions in groups reduced that proof from 700 MB to
-253 MB. We stopped the earlier, slower replays for both slot problems.
-Diagnostic runs on smaller inputs are outside the ledger.
+The resource monitor stopped the first two `SAT_dat.k100-24_1_rule_2`
+trials. The second reached the disk reserve after 1,726 seconds.
+The third used learned-clause shrinking and stopped at a higher disk
+reserve after 390 seconds to leave room for the other hardware proof.
+None produced a complete direct proof.
 
-The case proof for `oisc-subrv-and-nested-15` contains 193,039,605
-additions. We stopped two serial replay attempts to check the same
-proof in parallel against the original input.
+For `g2-hwmcc15deep-oski15a10b10s-k20`, we stopped the first proof
+attempt as its intermediate file grew past 1 GB in 83 seconds.
+The revised writer translates one segment at a time. A diagnostic
+with a 425 MiB per-file limit completed ten of the 18 checks before
+the writer reached its limit. We then enabled chronological backtracking
+and clause shrinking for the projected search. Wassat finished all 18
+checks in one invocation. The independent checker verified 12,083,039
+additions, including 4,750,176 RAT steps.
 
-The retry on `g2-T49.2.0` completed with the memory monitor active.
-Its earlier attempt was stopped to keep the host responsive. On the
-valves input, `drat-trim` checked the archived proof in 833.41 seconds.
-We stopped a slower replay of the same proof with `dsr-trim`.
-The VexRiscv proof exceeded the earlier 1,550 MiB output limit. After
-generation with a larger limit, the memory monitor stopped two concurrent
-replays. A single `drat-trim` process verified the archived proof.
-
-The other 27 unresolved inputs from the previous pass were outside
-this pass. The output limits, timeouts and skipped trials below describe
-the cumulative record across all passes.
+This pass tried 4 of the 27 previously unresolved inputs. The
+other 23 retained their previous records. Small diagnostic runs
+and fixture tests are outside the timing ledger. The following totals
+cover all five passes.
 
 | Result | Inputs |
 | --- | ---: |
-| Verified against original DIMACS | 189 |
+| Verified against original DIMACS | 192 |
 | Generated without successful replay | 0 |
-| Tried without an eligible proof | 24 |
-| No completed trial | 3 |
+| Tried without an eligible proof | 22 |
+| No completed trial | 2 |
 
-Two inputs were deferred under host load and resource limits, including
-the 44.9-million-variable `pj2002_k500`. The Bivium input was excluded.
-The 24 unsuccessful inputs include short exploratory trials, declines
-and resource limits. These results leave open how many more would finish
-with a full 5,000 seconds each.
+The 44.9-million-variable `pj2002_k500` was deferred for resource
+reasons. The Bivium input was excluded. The 22 unsuccessful inputs include
+short exploratory trials, declines and resource limits. Some inputs
+have yet to run for a full 5,000 seconds.
 
 | Proof path | Added this pass | Verified overall |
 | --- | ---: | ---: |
-| `--drat` | 5 | 51 |
-| `--slot-drat` | 2 | 9 |
-| `--adder-drat` | 2 | 2 |
-| `--cases-drat` | 1 | 4 |
+| `--quota-drat` | 1 | 1 |
+| `--sum-drat` | 1 | 1 |
+| `--trace-drat` | 1 | 1 |
+| `--drat` | 0 | 51 |
 | `--resource-drat` | 0 | 19 |
 | `--comparisons` | 0 | 12 |
 | `--matching-drat` | 0 | 11 |
 | `--hall-drat` | 0 | 9 |
+| `--slot-drat` | 0 | 9 |
 | `--window-drat` | 0 | 8 |
 | `--order-drat` | 0 | 7 |
 | `--residue-drat` | 0 | 6 |
 | `--mux-drat` | 0 | 5 |
 | `--naked-drat` | 0 | 5 |
+| `--cases-drat` | 0 | 4 |
 | `--mixed-drat` | 0 | 4 |
 | `--ramsey-drat` | 0 | 4 |
 | `--closure-drat` | 0 | 3 |
 | `--independent-drat` | 0 | 3 |
 | `--quotient-drat` | 0 | 3 |
 | `--threshold-drat` | 0 | 3 |
+| `--adder-drat` | 0 | 2 |
 | `--bdd-drat` | 0 | 2 |
 | `--block-drat` | 0 | 2 |
 | `--bva-drat` | 0 | 2 |
@@ -119,7 +111,7 @@ with a full 5,000 seconds each.
 | `--rotation-drat` | 0 | 1 |
 | `--tables-drat` | 0 | 1 |
 | `--twins-drat` | 0 | 1 |
-| **Total** | **10** | **189** |
+| **Total** | **3** | **192** |
 
 ## What counts
 
@@ -153,7 +145,7 @@ with a full 5,000 seconds each.
   its assigned blocks through the terminating unit or empty clause. Only
   earlier units can transfer between blocks. Acceptance requires all
   three checks to succeed. Allow memory for three copies of the database.
-  The forward checker verified 117 proofs (2 with `--blocked`,
+  The forward checker verified 120 proofs (2 with `--blocked`,
   3 with `--guards` and 1 with `--guards=3`),
   `drat-trim` verified 56 and `dsr-trim` verified 16.
 * A row counts at most once. Times describe one successful generation
@@ -228,6 +220,24 @@ esac
 ```
 
 ## Proof construction
+
+* `--sum-drat` proves each local adder identity by enumerating its
+  inputs and resolving the remaining bits. It introduces thresholds
+  for binary counts and combines the two trees from the leaves up.
+  A resolved triple saves one unit. Each occurrence is consumed once.
+  Discarding unmatched terms at large subtrees weakens the bound, so
+  the final bound must still contradict the two lower limits.
+* `--quota-drat` rounds the weights found by the coverage solver and
+  checks the gap again using integer arithmetic. Prefix counters track
+  eligible hits and their weighted sum. Each selector contributes at
+  most the kth largest score plus any excess above that score. Charging
+  every excess and at most k base scores gives the upper bound.
+* `--trace-drat` introduces full AND gates for the implications
+  licensed by an ordered circuit. Each suffix of checks guards its
+  own input equalities. Wassat pushes word comparisons through banks
+  of multiplexers and proves equivalence one bit at a time. It
+  reuses one solver across the projected checks, shrinks learned clauses
+  and translates each proof segment back to the extension variables.
 
 * `--adder-drat` starts from identical products and compares a pair of
   reductions column by column. It proves that adjacent swaps and each

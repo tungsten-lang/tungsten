@@ -296,6 +296,7 @@ and proves the negation of the instantiated goal before reporting the model.
 | [`dependent_choice`](prelude/dependent_choice.sat) | Infinite paths, their greatest fixed point, and induction for terminating relations. |
 | [`ranking`](prelude/ranking.sat) | Ranking functions, termination, finite reachable sets, terminal states and König’s lemma. |
 | [`confluence`](prelude/confluence.sat) | Common descendants, diamonds, Newman’s lemma and unique normal forms. |
+| [`normalization`](prelude/normalization.sat) | Invariants, canonical representatives, weak normalization and separation of states. |
 
 For example, the two injections below determine a bijection. The proof
 uses a least fixed point to split the domain and chooses one partner for
@@ -954,6 +955,48 @@ premises can invalidate that graph. For supported confluence and
 termination hypotheses, the solver can instead exhibit two separate
 components. See the [proofs](spec/confluence.sat) and
 [negative controls](spec/confluence_failure.sat).
+
+### Invariants and normal forms
+
+If every step preserves a value, so does every path. This works for
+values of any type. Two states with different values cannot reach a
+common state. For the converse, it suffices that the value is itself
+a state reachable from the input.
+
+```satori
+import normalization
++ loop_safe (R : α → α → Prop) (f : α → α)
+    (land : ∀ x, reachable R x (f x)) (keep : ∀ x y, R x y → f x = f y) :
+    relation.confluent R := by auto
+
++ same_result (R : α → α → Prop) (f : α → α) (x y : α)
+    (norm : relation.normalizer R f) (path : reachable R x y)
+    (done : ∀ z, ¬R y z) : f x = y := by auto
+
++ different_results (R : α → α → Prop) (code : α → β) (x y : α)
+    (keep : ∀ a b, R a b → code a = code b) (apart : code x ≠ code y) :
+    ¬relation.joinable R x y := by auto
+```
+
+The first two hypotheses together define `relation.canonical R f`.
+Such a function is idempotent and two states are joinable exactly
+when their representatives agree. A `relation.normalizer R f` also
+returns terminal states. For example, a state with a self-loop and
+one edge to a sink has a normal form even though the self-loop can
+run forever.
+
+The [normalization prelude](prelude/normalization.sat) proves that
+a normalizer exists exactly when the relation is confluent and each
+state has a path to some terminal state (`relation.weakly_normalizing`).
+An ordinary termination proof, including a synthesized rank, supplies
+the second condition. Unique terminal descendants at every start also
+suffice to prove confluence.
+
+`auto` combines invariant equalities from steps, paths and joins with
+the equations already in scope. It can use a disequality under another
+function to prove separation. The [examples](spec/normalization.sat)
+and [controls](spec/normalization_failure.sat) illustrate where each
+hypothesis is needed.
 
 ### Dimension-carrying types
 

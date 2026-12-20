@@ -1,0 +1,57 @@
+import normalization
+-- A cycle with a constant representative need not have a terminal state.
++ canon_not_weak (R : α → α → Prop) (f : α → α)
+    (canon : relation.canonical R f) : relation.weakly_normalizing R := by auto
++ canon_not_normalizer (R : α → α → Prop) (f : α → α)
+    (canon : relation.canonical R f) : relation.normalizer R f := by auto
++ canon_not_unique (R : α → α → Prop) (f : α → α) (x : α)
+    (canon : relation.canonical R f) : ∃! y, reachable R x y ∧ ∀ z, ¬R y z := by auto
++ weak_not_terminating (R : α → α → Prop)
+    (weak : relation.weakly_normalizing R) : relation.terminating R := by auto
++ norm_not_terminating (R : α → α → Prop) (f : α → α)
+    (norm : relation.normalizer R f) : relation.terminating R := by auto
++ weak_not_unique (R : α → α → Prop) (x : α) (weak : relation.weakly_normalizing R) :
+    ∃! y, reachable R x y ∧ ∀ z, ¬R y z := by auto
++ weak_local (R : α → α → Prop) (weak : relation.weakly_normalizing R)
+    (local : relation.locally_confluent R) : relation.confluent R := by auto
++ wrong_path (R : α → α → Prop) (f : α → α)
+    (land : ∀ x, reachable R (f x) x) (keep : ∀ x y, R x y → f x = f y) :
+    relation.confluent R := by auto
++ wrong_maps (R : α → α → Prop) (f g : α → α)
+    (land : ∀ x, reachable R x (f x)) (keep : ∀ x y, R x y → g x = g y) :
+    relation.confluent R := by auto
++ wrong_done (R : α → α → Prop) (f g : α → α)
+    (canon : relation.canonical R f) (done : ∀ x z, ¬R (g x) z) :
+    relation.normalizer R f := by auto
+
+-- Invariance gives only one direction of the joinability criterion.
++ equal_codes (R : α → α → Prop) (f : α → β) (x y : α)
+    (keep : ∀ a b, R a b → f a = f b) (same : f x = f y) : relation.joinable R x y := by auto
++ inv_separated (R : α → α → Prop) (f : α → β) (x y a b : α)
+    (keep : ∀ a b, R a b → f a = f b) (left : R x a) (right : reachable R y b) :
+    f x = f y := by auto
++ wrong_relation (R S : α → α → Prop) (f : α → β) (x y : α)
+    (keep : ∀ a b, S a b → f a = f b) (h : reachable R x y) : f x = f y := by auto
++ wrong_fn (R : α → α → Prop) (f g : α → β) (x y : α)
+    (keep : ∀ a b, R a b → f a = f b) (h : reachable R x y) : g x = g y := by auto
++ no_map (R : α → α → Prop) (f : α → α) (x y : α)
+    (land : ∀ x, reachable R x (f x)) (apart : f x ≠ f y) : ¬relation.joinable R x y := by auto
++ apart_other (R : α → α → Prop) (f : α → β) (x y a : α)
+    (keep : ∀ a b, R a b → f a = f b) (apart : f x ≠ f a) : ¬relation.joinable R x y := by auto
++ wrong_ends (R : α → α → Prop) (f : α → β) (x y : α)
+    (keep : ∀ a b, R a b → f a = f b) (apart : f x ≠ f y) :
+    ¬∃ u, reachable R x u ∧ reachable R x u := by auto
++ missing_terminal (R : α → α → Prop) (x y : α)
+    (hx : ∀ u, ¬R x u) (h : relation.joinable R x y) : x = y := by auto
++ wrong_terminal (R S : α → α → Prop) (x y : α)
+    (hx : ∀ u, ¬R x u) (hy : ∀ u, ¬S y u) (h : relation.joinable R x y) : x = y := by auto
++ not_fixed (R : α → α → Prop) (f : α → α) (x y : α)
+    (norm : relation.normalizer R f) (h : R x y) : f x = y := by auto
++ inv_extra (R : α → α → Prop) (f : α → β) (x y : α)
+    (keep : ∀ a b, R a b → f a = f b) (p : α → Prop) (extra : p x) :
+    f x = f y := by auto
++ inv_mixed_relations (R S : α → α → Prop) (f : α → β) (x y z : α)
+    (keep : ∀ a b, R a b → f a = f b) (l : R x z) (r : S z y) : f x = f y := by auto
++ inv_unrelated_goal (R : α → α → Prop) (f : α → β) (x y a b : α)
+    (keep : ∀ u v, R u v → f u = f v) (other : f a ≠ f b) (h : R x a) :
+    ¬relation.joinable R x y := by auto

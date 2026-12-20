@@ -1,0 +1,173 @@
+-- A canonical representative need not be terminal. Even on a cyclic
+-- graph it decides joinability when it is reachable and invariant.
+import confluence
+
+-> relation.canonical (R : α → α → Prop) (f : α → α) : Prop :=
+  (∀ x, reachable R x (f x)) ∧ (∀ x y, R x y → f x = f y)
+
+-> relation.normalizer (R : α → α → Prop) (f : α → α) : Prop :=
+  relation.canonical R f ∧ ∀ x z, ¬R (f x) z
+
+-> relation.weakly_normalizing (R : α → α → Prop) : Prop :=
+  ∀ x, ∃ y, reachable R x y ∧ ∀ z, ¬R y z
+
++ reachable.preserve (R : α → α → Prop) (f : α → β)
+    (keep : ∀ a b, R a b → f a = f b) : ∀ x y, reachable R x y → f x = f y
+  intro x y path
+  unfold reachable at path
+  apply path (fun v => f x = f v)
+  · rfl
+  · intro a b ih ab
+    rw [← keep a b ab]
+    exact ih
+
++ relation.invariant_eq (R : α → α → Prop) (f : α → β) (x y : α)
+    (keep : ∀ a b, R a b → f a = f b) (join : relation.joinable R x y) : f x = f y
+  unfold relation.joinable at join
+  obtain ⟨z, xz, yz⟩ := join
+  rw [reachable.preserve R f keep x z xz, reachable.preserve R f keep y z yz]
+
++ relation.separate (R : α → α → Prop) (f : α → β) (x y : α)
+    (keep : ∀ a b, R a b → f a = f b) (apart : ¬(f x = f y)) : ¬relation.joinable R x y
+  intro join
+  exact apart (relation.invariant_eq R f x y keep join)
+
++ relation.separate_paths (R : α → α → Prop) (x y : α) (apart : ¬relation.joinable R x y) :
+    ¬∃ u, reachable R x u ∧ reachable R y u := apart
+
++ relation.canonical_intro (R : α → α → Prop) (f : α → α)
+    (land : ∀ x, reachable R x (f x)) (keep : ∀ a b, R a b → f a = f b) :
+    relation.canonical R f := ⟨land, keep⟩
+
++ relation.normalizer_intro (R : α → α → Prop) (f : α → α)
+    (canon : relation.canonical R f) (done : ∀ x z, ¬R (f x) z) :
+    relation.normalizer R f := ⟨canon, done⟩
+
++ relation.canonical_of_normalizer (R : α → α → Prop) (f : α → α)
+    (norm : relation.normalizer R f) : relation.canonical R f := norm.1
+
++ relation.canonical_land (R : α → α → Prop) (f : α → α) (canon : relation.canonical R f) :
+    ∀ x, reachable R x (f x) := canon.1
+
++ relation.canonical_keep (R : α → α → Prop) (f : α → α) (canon : relation.canonical R f) :
+    ∀ x y, R x y → f x = f y := canon.2
+
++ relation.canonical_fixed (R : α → α → Prop) (f : α → α) (x : α)
+    (canon : relation.canonical R f) (done : ∀ u, ¬R x u) : f x = x
+  have h := reachable.from_terminal R x (f x) done (canon.1 x)
+  exact h.symm
+
++ relation.canonical_idempotent (R : α → α → Prop) (f : α → α) (x : α)
+    (canon : relation.canonical R f) : f (f x) = f x
+  have h := reachable.preserve R f canon.2 x (f x) (canon.1 x)
+  exact h.symm
+
++ relation.join_of_equal (R : α → α → Prop) (f : α → α) (x y : α)
+    (land : ∀ a, reachable R a (f a)) (same : f x = f y) :
+    ∃ u, reachable R x u ∧ reachable R y u
+  use f y
+  constructor
+  · rw [← same]
+    exact land x
+  · exact land y
+
++ relation.joinable_iff (R : α → α → Prop) (f : α → α) (x y : α)
+    (canon : relation.canonical R f) : relation.joinable R x y ↔ f x = f y
+  constructor
+  · exact relation.invariant_eq R f x y canon.2
+  · intro same
+    exact relation.join_of_equal R f x y canon.1 same
+
++ relation.confluent_of_canonical (R : α → α → Prop) (f : α → α)
+    (canon : relation.canonical R f) : relation.confluent R
+  unfold relation.confluent relation.confluent_at
+  intro x y z xy xz
+  apply relation.join_of_equal R f y z canon.1
+  rw [← reachable.preserve R f canon.2 x y xy, ← reachable.preserve R f canon.2 x z xz]
+
++ relation.terminal_of_join (R : α → α → Prop) (x y : α)
+    (tx : ∀ u, ¬R x u) (ty : ∀ u, ¬R y u) (join : relation.joinable R x y) : x = y
+  unfold relation.joinable at join
+  obtain ⟨z, xz, yz⟩ := join
+  rw [reachable.from_terminal R x z tx xz, reachable.from_terminal R y z ty yz]
+
++ relation.weak_intro (R : α → α → Prop) (every : ∀ x, ∃ y, reachable R x y ∧ ∀ z, ¬R y z) :
+    relation.weakly_normalizing R := every
+
++ relation.weak_of_terminating (R : α → α → Prop) (wf : relation.terminating R) :
+    relation.weakly_normalizing R
+  unfold relation.weakly_normalizing
+  intro x
+  exact reachable.terminal R x wf
+
++ relation.weak_of_normalizer (R : α → α → Prop) (f : α → α) (norm : relation.normalizer R f) :
+    relation.weakly_normalizing R
+  unfold relation.weakly_normalizing
+  intro x
+  exact ⟨f x, norm.1.1 x, norm.2 x⟩
+
++ relation.terminal_of_weak (R : α → α → Prop) (x : α) (weak : relation.weakly_normalizing R) :
+    ∃ y, reachable R x y ∧ ∀ z, ¬R y z
+  unfold relation.weakly_normalizing at weak
+  exact weak x
+
++ relation.unique_of_weak (R : α → α → Prop) (x : α) (conf : relation.confluent_at R x)
+    (weak : relation.weakly_normalizing R) : ∃! y, reachable R x y ∧ ∀ z, ¬R y z
+  obtain ⟨y, xy, ty⟩ := relation.terminal_of_weak R x weak
+  use y
+  constructor
+  · exact ⟨xy, ty⟩
+  · intro z h
+    exact relation.terminal_eq R x z y conf h.1 xy h.2 ty
+
+-- Choose any terminal descendant. Confluence ensures that the choice
+-- at a successor agrees with the choice at the original state.
++ relation.normalizer_exists (R : α → α → Prop) (conf : relation.confluent R)
+    (weak : relation.weakly_normalizing R) : ∃ f, relation.normalizer R f
+  unfold relation.weakly_normalizing at weak
+  choose f spec using weak
+  use f
+  apply relation.normalizer_intro
+  · apply relation.canonical_intro
+    · intro x
+      exact (spec x).1
+    · intro x y xy
+      apply relation.terminal_eq R x (f x) (f y) (relation.confluent_at_of_confluent R x conf)
+      · exact (spec x).1
+      · exact reachable.trans R x y (f y) (reachable.of_edge R x y xy) (spec y).1
+      · exact (spec x).2
+      · exact (spec y).2
+  · intro x
+    exact (spec x).2
+
++ relation.normalizer_iff (R : α → α → Prop) :
+    (∃ f, relation.normalizer R f) ↔ relation.confluent R ∧ relation.weakly_normalizing R
+  constructor
+  · intro h
+    obtain ⟨f, norm⟩ := h
+    exact ⟨relation.confluent_of_canonical R f norm.1, relation.weak_of_normalizer R f norm⟩
+  · intro h
+    exact relation.normalizer_exists R h.1 h.2
+
++ relation.weak_of_unique (R : α → α → Prop)
+    (every : ∀ x, ∃! y, reachable R x y ∧ ∀ z, ¬R y z) : relation.weakly_normalizing R
+  unfold relation.weakly_normalizing
+  intro x
+  obtain ⟨y, hy, uniq⟩ := every x
+  exact ⟨y, hy⟩
+
++ relation.confluent_of_unique (R : α → α → Prop)
+    (every : ∀ x, ∃! y, reachable R x y ∧ ∀ z, ¬R y z) : relation.confluent R
+  unfold relation.confluent relation.confluent_at
+  intro x y z xy xz
+  obtain ⟨u, hu, uniq⟩ := every x
+  obtain ⟨v, hv, uv⟩ := every y
+  obtain ⟨w, hw, uw⟩ := every z
+  have vu := uniq v ⟨reachable.trans R x y v xy hv.1, hv.2⟩
+  have wu := uniq w ⟨reachable.trans R x z w xz hw.1, hw.2⟩
+  use u
+  constructor
+  · rw [← vu]
+    exact hv.1
+  · rw [← wu]
+    exact hw.1

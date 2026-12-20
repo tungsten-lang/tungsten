@@ -1,0 +1,88 @@
+import normalization
++ n_confluent (R : α → α → Prop) (f : α → α)
+    (land : ∀ x, reachable R x (f x)) (keep : ∀ x y, R x y → f x = f y) :
+    relation.confluent R := by auto
++ n_join (R : α → α → Prop) (f : α → α) (x y : α)
+    (land : ∀ x, reachable R x (f x)) (same : f x = f y) :
+    relation.joinable R x y := by auto
++ n_unique (R : α → α → Prop) (f : α → α) (a : α)
+    (land : ∀ x, reachable R x (f x)) (keep : ∀ x y, R x y → f x = f y)
+    (done : ∀ x z, ¬R (f x) z) :
+    ∃! y, reachable R a y ∧ ∀ z, ¬R y z := by auto
++ n_weak (R : α → α → Prop) (a : α) (conf : relation.confluent R)
+    (every : ∀ x, ∃ y, reachable R x y ∧ ∀ z, ¬R y z) :
+    ∃! y, reachable R a y ∧ ∀ z, ¬R y z := by auto
++ n_characterize (R : α → α → Prop)
+    (every : ∀ x, ∃! y, reachable R x y ∧ ∀ z, ¬R y z) :
+    relation.confluent R := by auto
++ n_invariant (R : α → α → Prop) (f : α → β) (x y a b : α)
+    (keep : ∀ x y, R x y → f x = f y)
+    (h : reachable R x a) (k : R b a) (e : reachable R b y) :
+    f x = f y := by auto
++ n_distinct (R : α → α → Prop) (f : α → β) (x y : α)
+    (keep : ∀ x y, R x y → f x = f y) (apart : ¬(f x = f y)) :
+    ¬relation.joinable R x y := by auto
++ n_terminal (R : α → α → Prop) (x y a : α) (conf : relation.confluent R)
+    (l : reachable R a x) (r : reachable R a y)
+    (hx : ∀ u, ¬R x u) (hy : ∀ u, ¬R y u) : x = y := by auto
++ inv_path (R : α → α → Prop) (f : α → β) (x y : α)
+    (keep : ∀ x y, R x y → f x = f y) (h : reachable R x y) : f x = f y := by auto
++ inv_join (R : α → α → Prop) (f : α → β) (x y : α)
+    (keep : ∀ x y, R x y → f x = f y) (h : relation.joinable R x y) : f x = f y := by auto
++ inv_rev (R : α → α → Prop) (f : α → β) (x y : α)
+    (keep : ∀ x y, R x y → f x = f y) (h : reachable R y x) : f x = f y := by auto
++ inv_idem (R : α → α → Prop) (f : α → α) (x : α)
+    (canon : relation.canonical R f) : f (f x) = f x := by auto
++ inv_named (R : α → α → Prop) (f : α → α) (x y : α)
+    (canon : relation.canonical R f) (h : reachable R x y) : f x = f y := by auto
++ nf_exist (R : α → α → Prop)
+    (conf : relation.confluent R) (weak : relation.weakly_normalizing R) :
+    ∃ f, relation.normalizer R f := by auto
++ nf_fixed (R : α → α → Prop) (f : α → α) (x y z : α)
+    (canon : relation.canonical R f) (l : R x z) (r : reachable R z y)
+    (done : ∀ u, ¬R y u) : f x = y := by auto
++ nf_fixed_rev (R : α → α → Prop) (f : α → α) (x y : α)
+    (norm : relation.normalizer R f) (l : reachable R x y) (done : ∀ u, ¬R y u) :
+    y = f x := by auto
++ nf_terminal (R : α → α → Prop) (f : α → α) (x : α)
+    (norm : relation.normalizer R f) : ∃ y, reachable R x y ∧ ∀ z, ¬R y z := by auto
++ nf_of_rank (R : α → α → Prop) (p : α → ℕ)
+    (drop : ∀ x y, R x y → p y < p x) (local : relation.locally_confluent R) :
+    ∃ f, relation.normalizer R f := by auto
++ nf_of_unique (R : α → α → Prop)
+    (every : ∀ x, ∃! y, reachable R x y ∧ ∀ z, ¬R y z) :
+    ∃ f, relation.normalizer R f := by auto
++ nf_named (R : α → α → Prop) (f : α → α)
+    (land : ∀ x, reachable R x (f x)) (keep : ∀ x y, R x y → f x = f y)
+    (done : ∀ x z, ¬R (f x) z) : relation.normalizer R f := by auto
++ nf_weak (R : α → α → Prop) (f : α → α)
+    (norm : relation.normalizer R f) : relation.weakly_normalizing R := by auto
++ nf_proof (R : α → α → Prop) (f : α → α) (x y a b : α)
+    (norm : relation.normalizer R f) (left : R a x) (mixed : R a b) (right : R y b) :
+    ∃ u, reachable R x u ∧ reachable R y u := by auto
++ nf_join_rev (R : α → α → Prop) (f : α → α) (x y : α)
+    (norm : relation.normalizer R f) (same : f y = f x) : relation.joinable R x y := by auto
++ nf_apart (R : α → α → Prop) (f : α → α) (x y : α)
+    (canon : relation.canonical R f) (apart : f x ≠ f y) : ¬relation.joinable R x y := by auto
++ inv_mixed (R S : α → α → Prop) (f g : α → β) (x y a b : α) (u : α → α)
+    (other : ∀ a b, S a b → g a = g b) (keep : ∀ a b, R a b → f a = f b)
+    (l : R x (u a)) (r : reachable R y (u b)) (eq : a = b) : f x = f y := by auto
++ inv_apart_path (R : α → α → Prop) (f : α → β) (x y a b : α)
+    (keep : ∀ a b, R a b → f a = f b) (l : R a x) (r : reachable R y b)
+    (apart : f b ≠ f a) : ¬relation.joinable R x y := by auto
++ inv_no_meet (R : α → α → Prop) (f : α → β) (x y : α)
+    (keep : ∀ a b, R a b → f a = f b) (apart : f x ≠ f y) :
+    ¬∃ u, reachable R x u ∧ reachable R y u := by auto
++ nf_eq_rank (R : α → α → Prop) (x y a : α) (p : α → ℕ)
+    (drop : ∀ u v, R u v → p v < p u) (local : relation.locally_confluent R)
+    (l : reachable R a x) (r : reachable R a y)
+    (hx : ∀ u, ¬R x u) (hy : ∀ u, ¬R y u) : x = y := by auto
++ inv_labels (R : α → α → Prop) (f : α → β) (x y a b : α)
+    (keep : ∀ a b, R a b → f a = f b) (l : R a x) (r : reachable R y b)
+    (bridge : f a = f b) : f x = f y := by auto
++ inv_nested_labels (R : α → α → Prop) (f : α → β) (g : β → γ) (x y a b : α)
+    (keep : ∀ a b, R a b → f a = f b) (l : R x a) (r : reachable R b y)
+    (apart : g (f a) ≠ g (f b)) : ¬relation.joinable R x y := by auto
++ nf_labels (R : α → α → Prop) (f : α → α) (x y a b : α)
+    (norm : relation.normalizer R f) (l : R a x) (r : reachable R y b)
+    (bridge : f a = f b) : relation.joinable R x y := by auto

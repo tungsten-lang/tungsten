@@ -1091,7 +1091,9 @@ fn __gc_free_one_dead_raw(ep, ib, kind) (i64, i64, i64) i64
     am = WArrayMetaView.at(ep)
     fl = am$flags ## i64
     sl = am$slots ## i64
-    if (fl & 8) != 0 && sl != 0
+    if (fl & 68) == 68
+      ccall_nobox("w_rt_array_release_shared", ep)
+    elsif (fl & 8) != 0 && sl != 0
       ab = (__gc_storage_bits(am$ebits ## i64) * (am$cap ## i64) + 7) >> 3
       aligned_b = (ab + 16383) & -16384
       munmap(sl, aligned_b)

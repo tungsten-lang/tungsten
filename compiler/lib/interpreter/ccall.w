@@ -987,6 +987,10 @@
       return ccall("w_array_wolfsort", args[1])
     when "w_array_ipnsort"
       return ccall("w_array_ipnsort", args[1])
+    when "w_array_dup"
+      return ccall("w_array_dup", args[1])
+    when "w_array_expose"
+      return ccall("w_array_expose", args[1])
     when "w_array_fill"
       return ccall("w_array_fill", args[1], args[2])
     when "w_array_view"

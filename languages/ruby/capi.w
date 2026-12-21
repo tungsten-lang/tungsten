@@ -591,10 +591,9 @@ fn rb_extension_callback_address(dummy) (i64) i64
     rows = []
     i = trace.depth - 1
     if i >= 0 && frame.method != nil
-      loc = trace.frame(i)
-      loc.ivars["label"] = frame.method.name
-      loc.ivars["base_label"] = frame.method.name
-      locations.push(loc)
+      info = trace.metadata(i, false)
+      native = RbTraceMetadata.new(info.path, info.lineno, frame.method.name, nil, nil, 0, info.absolute_path, nil)
+      locations.push(RbTraceLocation.new(trace.location, native))
       rows.push([frame.receiver, frame.method.owner, nil, nil])
     while i >= 0
       caller = trace.caller_at(i)

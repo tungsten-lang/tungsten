@@ -189,17 +189,29 @@ WIRE can allocate array literals directly and read their elements at
 constant indices. Native helpers handle simple constructors and readers,
 string literals, concatenation, appends, character and byte counts,
 emptiness and decimal conversion. [Loop analysis](WIRE.md#removing-repeated-work-in-a-loop)
-can replace intermediate objects with their fields, compute unchanged
-string queries once and batch repeated appends when no other operation
-can observe the intermediate strings. The compiler uses observed callback
+can replace intermediate objects with their fields and store one or
+two fields inline on retained objects. It can batch repeated appends
+even when the loop checks byte counts, character lengths or emptiness
+between writes to the same string. The compiler uses observed callback
 frequency and the work remaining in `Integer#times` to leave some short
 loops in bytecode. An otherwise native loop can inline a single call to
 one or two short integer helpers, even when a branch selects the receiver.
 These helpers can use generated readers, read or update integer fields,
 branch on comparisons and return early. They can also inline up to three
 further levels of [guarded Ruby calls](WIRE.md#guarded-nested-method-calls)
-on the same receiver or a delegate. Recursion and unsupported operations
-keep the Ruby call path.
+on the same receiver or a delegate. These methods can use guarded
+Integer primitives such as `abs` and `odd?`. A loop can cache up to
+four versions for changing receiver pairs. WIRE can also buffer
+short-lived array and hash literals and stage element lengths for
+read-only loops. Hot numeric `while` loops can inline a yielded block
+and write back its captured integers on return. WIRE can also compile
+several `times` and `each` loops in one caller, inline short iterator
+wrappers and [share array storage](WIRE.md#sharing-array-storage)
+from the first copy of an eligible array. A read-only copy inside a
+loop can avoid allocation. WIRE can allocate retained copies in
+batches and compile a caller that produces, updates and reads them.
+See the [YJIT comparison](WIRE.md#native-array-headers-and-copy-callers).
+Recursion and unsupported operations keep the Ruby call path.
 The [dynamic call benchmarks](WIRE.md#dynamic-field-access-and-short-batches)
 measure the cost of dispatch and late compilation. Other dynamic calls
 can use a two-target cache or run a stretch of bytecode inside the loop
@@ -208,8 +220,14 @@ These callbacks share the Ruby frame and preserve completed side effects
 on a guard failure. Use `call_loops` and `callbacks` to measure that path.
 Integer hash loops can read and update existing entries directly.
 Warm direct calls can read the caller's argument slots.
-Repeated calls from eligible `Integer#times` blocks
-can use the same path. Use `TUNGSTEN_RUBY_WIRE=stats` to see native
+Repeated [ordinary blocks](WIRE.md#block-invocation) can enter bytecode
+without calling a compiled method. WIRE can compile conditional integer
+transforms and reductions with several captured locals, including a nested
+`yield` or `Proc#call` with a guarded target. Native iterators can also
+append to an array, replace indexed elements or run `map!`. They publish
+the writes only after all guards succeed.
+For `Integer#times` reductions, WIRE can reuse an invariant integer
+result if the callee is read-only and every intermediate sum fits. Use `TUNGSTEN_RUBY_WIRE=stats` to see native
 returns, fallback, block compilation, index builds, lookup reuse and rollback.
 The [WIRE benchmark](WIRE.md) covers fully compiled callers, conditional
 entries, alternating loops, early exits, loop results, local writeback,

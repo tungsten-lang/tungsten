@@ -305,7 +305,8 @@ fn jsr_set_shape(v, s) (i64 i64) i64
 
 # ---- arrays (core WArrays marked as JS arrays in the spare header byte) ----
 
-# The JS array flags byte (WArray._pad[0]) when v is an Array, else 0.
+# JS owns the low nibble of WArray._pad[0]. The upper bits describe
+# native ownership and must never be interpreted as JS array flags.
 fn jsr_aflags(v) (i64) i64
   ll <<~IR
     %t = and i64 %v, u0xFFFF000000000000
@@ -316,21 +317,21 @@ fn jsr_aflags(v) (i64) i64
     %q = inttoptr i64 %p to ptr
     %a = getelementptr i8, ptr %q, i64 2
     %k = load i8, ptr %a, align 2
-    %r = zext i8 %k to i64
+    %flags = and i8 %k, 15
+    %r = zext i8 %flags to i64
     ret i64 %r
   no:
     ret i64 0
   IR
 
 fn jsr_set_aflags(v, f) (i64 i64) i64
-  ll <<~IR
-    %p = and i64 %v, 140737488355312
-    %q = inttoptr i64 %p to ptr
-    %a = getelementptr i8, ptr %q, i64 2
-    %b = trunc i64 %f to i8
-    store i8 %b, ptr %a, align 2
-    ret i64 0
-  IR
+  # JS stores can write directly to slots. Detach a native snapshot
+  # before exposing it to those writers.
+  p = v & 140737488355312
+  if (raw_load_u8(p, 0) & 68) == 68
+    ccall_nobox("w_array_expose", v)
+  raw_store_u8(p, 2, (raw_load_u8(p, 2) & 240) | (f & 15))
+  0
 
 # Element i of a polymorphic Array when 0 <= i < size, else JSR_SLOW.
 fn jsr_aget(v, i) (i64 i64) i64

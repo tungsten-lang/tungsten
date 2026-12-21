@@ -23,6 +23,467 @@ def check(name, source, compiled: 1, calls: 1, misses: 0, rejected: 0, steps: 0,
   puts "PASS #{name}"
 end
 
+check("two private recursive methods with distinct arities", <<~'RUBY', compiled: 2, calls: 4, recursive: 2, threshold: 1)
+  def seq(n)
+    return n if n < 2
+    seq(n-1) + seq(n-2)
+  end
+  def accum(n, total)
+    return total if n <= 0
+    accum(n-1, n+total)
+  end
+  p [seq(14), accum(21,33), seq(11), accum(5,-3)]
+RUBY
+
+check("recursive send honors alias, subclass, singleton and redefinition", <<~'RUBY', compiled: 2, calls: 2, misses: 4, recursive: 2, threshold: 1)
+  class Parent
+    def count(n)
+      return 0 if n < 1
+      count(n-1) + 1
+    end
+    alias saved count
+  end
+  class Child < Parent
+    def count(n); n + 20; end
+  end
+  x = Parent.new
+  p [x.count(7), Child.new.saved(5)]
+  def x.count(n); n + 8; end
+  p [x.saved(7), Parent.new.saved(6)]
+  class Parent; def count(n); 31; end; end
+  p Parent.new.saved(5)
+RUBY
+
+check("failed recursive arithmetic restores Ruby backtrace", <<~'RUBY', calls: 2, misses: 4, recursive: 1, threshold: 1)
+  def divide(n, d)
+    return 8 / d if n < 1
+    divide(n-1, d) + n
+  end
+  p divide(5,1)
+  begin
+    divide(3,0)
+  rescue ZeroDivisionError => e
+    p [e.class, e.backtrace_locations.take(4).map(&:base_label)]
+  end
+  p divide(5,2)
+RUBY
+
+check("recursive comparison respects nonintegers and operator replacement", <<~'RUBY', calls: 3, misses: 7, recursive: 1, threshold: 1)
+  def sum(n)
+    return n if n < 1
+    n + sum(n-1)
+  end
+  p [sum(3), sum(5.0), sum(0), sum(4)]
+  class Integer
+    def <(x); true; end
+  end
+  p sum(9)
+RUBY
+
+check("recursive product retries overflow in bytecode", <<~'RUBY', calls: 3, misses: 6, recursive: 1, threshold: 1)
+  def product(n)
+    return 1 if n <= 1
+    n * product(n-1)
+  end
+  p [product(10), product(19), product(5)]
+RUBY
+
+check("recursive depth limit resumes in bytecode", <<~'RUBY', calls: 2, misses: 2, recursive: 1, threshold: 1)
+  def staircase(n)
+    return n if n < 1
+    staircase(n - 1) + 1
+  end
+  p [staircase(130), staircase(4)]
+RUBY
+
+check("recursive caller inspection stays in bytecode", <<~'RUBY', compiled: 0, calls: 0, threshold: 1)
+  def capture(n)
+    return caller_locations(1, 3) if n == 0
+    capture(n - 1)
+  end
+  p capture(6).map(&:base_label)
+RUBY
+
+check("inline conditional locals reset on each call", <<~'RUBY', calls: 4, inlined: 2)
+  def fallback(a,b,assign)
+    x = a + b if assign
+    y = a - b if assign
+    (x || 13) + (y || 19)
+  end
+  def calculate(n)
+    total = 0
+    i = 0
+    while i < n
+      total += fallback(i, 1, i % 3 == 0)
+      total += fallback(i, 0, false)
+      i += 1
+    end
+    total
+  end
+  [3, 30, 5, 1, 0, 100].each { |n| p calculate(n) }
+RUBY
+
+check("conditional zero is truthy and boxed flags can change", <<~'RUBY', calls: 6, regions: 0)
+  def flag_sum(n, yes)
+    i = 0
+    total = 0
+    while i < n
+      val = i - 1 if yes
+      total += val || 7
+      i += 1
+    end
+    total
+  end
+  [true, false, true, nil, 0, 1, true, false].each { |b| p flag_sum(17, b) }
+RUBY
+
+check("an escaping raise restores the inlined helper and all earlier writes", <<~'RUBY', threshold: 1, calls: 2, misses: 1, inlined: 1)
+  def check(i, limit)
+    raise ArgumentError, "stop" if i == limit
+    i
+  end
+  def scan(a, limit)
+    i = total = 0
+    while i < a.size
+      a[i] = a[i] + 1
+      total += check(i, limit)
+      i += 1
+    end
+    total
+  end
+  a = [1,2,3,4]
+  p scan(a, -1)
+  begin
+    scan(a, 2)
+  rescue ArgumentError => e
+    p [e.message, e.backtrace_locations.first(2).map(&:base_label), a]
+  end
+  p scan(a, 6), a
+RUBY
+
+check("nested raise edges preserve the pending assignment and branch in rescue", <<~'RUBY', calls: 3, protected_loops: 1, rescue_edges: 2, inlined: 2)
+  def negative(i)
+    raise ArgumentError, "negative" if i < 0
+    fail "zero" if i == 0
+    i
+  end
+  def check(i)
+    negative(i) + 2
+  end
+  def total(i, n)
+    s = 0
+    while i < n
+      begin
+        s += check(i)
+      rescue ArgumentError
+        s -= i < -2 ? 3 : 1
+      rescue
+        s += 9
+      else
+        s += 1
+      end
+      i += 1
+    end
+    s
+  end
+  [-7, 0, 1, -9, 2].each { |i| p total(i, 5) }
+RUBY
+
+check("protected integer division and modulo retry with the original registers", <<~'RUBY', threshold: 1, calls: 3, protected_loops: 1, rescue_edges: 2)
+  def ratio(i, d)
+    i / d
+  end
+  def total(n)
+    s = 0
+    i = -n
+    while i < n
+      d = i
+      begin
+        s += ratio(11, d)
+      rescue ZeroDivisionError
+        d = 2
+        retry
+      end
+      begin
+        s += 13 % i
+      rescue ZeroDivisionError
+        s -= 1
+      end
+      i += 1
+    end
+    s
+  end
+  p total(0), total(3), total(12)
+RUBY
+
+check("native rescue revalidates constant identity, custom match and raise dispatch", <<~'RUBY', threshold: 1, calls: 2, misses: 3, protected_loops: 1, rescue_edges: 1)
+  class Saved < StandardError; end
+  Selected = Saved
+  def scan(n)
+    s = 0
+    while n > 0
+      begin
+        raise Saved, "bad", [] if n < 3
+        s += n
+      rescue Selected
+        s -= 1
+      rescue StandardError
+        s += 10
+      end
+      n -= 1
+    end
+    s
+  end
+  p scan(5)
+  Selected = RuntimeError
+  p scan(5)
+  Selected = Saved
+  p scan(5)
+  def Saved.===(e)
+    $matches += 1
+    false
+  end
+  $matches = 0
+  p scan(5), $matches
+  def raise(k, msg, trace)
+    $matches += 20
+  end
+  p scan(5), $matches
+RUBY
+
+check("a rescue guard checks the helper receiver, its lexical class and factory", <<~'RUBY', threshold: 1, calls: 2, misses: 3, protected_loops: 1, rescue_edges: 1)
+  class Fault < StandardError; end
+  class Input
+    Error = Fault
+    def read(i)
+      fail Error, "bad" if i < 2
+      i
+    end
+  end
+  def scan(obj)
+    s = i = 0
+    while i < 4
+      begin
+        s += obj.read(i)
+      rescue Fault
+        s -= 1
+      end
+      i += 1
+    end
+    s
+  end
+  a = Input.new
+  b = Input.new
+  p scan(a)
+  def a.fail(k, msg); 12; end
+  p scan(a), scan(b)
+  def Fault.exception(s)
+    $hits += 1
+    super(s)
+  end
+  $hits = 0
+  p scan(b), $hits
+  def b.read(i); 42; end
+  p scan(b)
+RUBY
+
+check("an observable rescue retains a fresh exception, cause and original backtrace", <<~'RUBY', threshold: 1, calls: 0, compiled: 0, rejected: 1, rescue_edges: 0)
+  def check(i)
+    raise ArgumentError, "bad" if i < 2
+    i
+  end
+  def save(out)
+    i = 0
+    while i < 3
+      begin
+        check(i)
+      rescue ArgumentError => e
+        out << [e, $!, e.cause, $@.first]
+      end
+      i += 1
+    end
+  end
+  begin
+    raise "outer"
+  rescue => outer
+    a = []
+    save(a)
+    p a[0][0].equal?(a[1][0]), a.map { |e, current, cause, first| [e.equal?(current), cause.equal?(outer), first == e.backtrace.first, e.backtrace_locations.first.base_label] }
+    p $!.equal?(outer)
+  end
+RUBY
+
+check("independent raises and modified copies preserve trace identities across GC", <<~'RUBY', compiled: 0, calls: 0)
+  def saved
+    raise ArgumentError, "oops"
+  rescue => e
+    e
+  end
+  a, b, c = Array.new(3) { saved }
+  copy = a.dup
+  changed = a.exception("changed")
+  copy.set_backtrace(["replacement"])
+  GC.start
+  p a.backtrace.equal?(changed.backtrace), a.backtrace_locations.equal?(copy.backtrace_locations)
+  p copy.backtrace, changed.message
+  a.backtrace.first << "edited"
+  a.backtrace_locations.first.instance_variable_set(:@tag, 1)
+  b.backtrace.pop
+  p b.backtrace.first == c.backtrace.first, a.backtrace.first == c.backtrace.first
+  p b.backtrace_locations.first.instance_variables, b.backtrace.size + 1 == c.backtrace.size
+  p a.backtrace_locations.first.to_s == c.backtrace.first
+RUBY
+
+check("trace readers honor singleton methods installed after the first read", <<~'RUBY', compiled: 0, calls: 0)
+  def observe(error)
+    [error.backtrace.first, error.backtrace.last, error.backtrace_locations.first.label]
+  end
+  begin
+    raise "bad"
+  rescue => e
+    p observe(e)
+    lines = e.backtrace
+    loc = e.backtrace_locations.first
+    def lines.first
+      "top"
+    end
+    def lines.last
+      "bottom"
+    end
+    def loc.label
+      "location"
+    end
+    p observe(e)
+    def e.backtrace
+      ["rewritten"]
+    end
+    p observe(e)
+  end
+RUBY
+
+check("alternating sites and eval keep their own lines and lexical labels", <<~'RUBY', compiled: 0, calls: 0)
+  def fault_at(x)
+    raise ArgumentError, "one" if x
+    raise ArgumentError, "two"
+  rescue => e
+    e
+  end
+  def issue
+    [true, false, true, false].map { |x| fault_at(x) }
+  end
+  list = issue
+  GC.start
+  p list.map { |e| [e.message, e.backtrace, e.backtrace_locations.map(&:lineno)] }
+  def capture
+    yield
+  rescue => e
+    e
+  end
+  errors = ["a", "b"].map { |file| capture { eval('raise "bad"', binding, file, 47) } }
+  p errors.map { |e| [e.backtrace.first, e.backtrace_locations.first.absolute_path] }
+RUBY
+
+check("a protected side exit replays earlier handler writes exactly once", <<~'RUBY', threshold: 1, calls: 2, misses: 1, protected_loops: 1, rescue_edges: 1)
+  class Accumulator
+    attr_reader :s
+    def initialize
+      @s = 0
+    end
+    def add(n)
+      i = 0
+      while i < 5
+        begin
+          raise RangeError, "low" if i < 2
+          @s += n
+        rescue RangeError
+          @s += 1
+        end
+        i += 1
+      end
+      @s
+    end
+  end
+  a = Accumulator.new
+  p a.add(3), a.add(3), a.add(1 << 46), a.s
+RUBY
+
+
+check("exception factory and match guards follow edits", <<~'RUBY', compiled: 0, calls: 0)
+  class MyError < StandardError; end
+  def test
+    raise MyError, "wow"
+  rescue MyError => e
+    [1,e.message]
+  rescue StandardError => e
+    [2,e.message]
+  end
+  p test
+  class MyError
+    def initialize(text)
+      super("new-" + text)
+    end
+  end
+  p test
+  class MyError
+    def self.===(x); false; end
+  end
+  p test
+  class MyError
+    def self.new(text)
+      RuntimeError.new("custom-" + text)
+    end
+  end
+  p test
+  class MyError
+    def self.exception(text)
+      TypeError.new("made-" + text)
+    end
+  end
+  p test
+  class Guard
+    def act
+      fail RuntimeError, "replaced"
+    rescue StandardError
+      3
+    end
+  end
+  g = Guard.new
+  p g.act
+  def g.fail(k,m); 28; end
+  p g.act
+RUBY
+
+check("ensure handles direct raises, handler raises and returns", <<~'RUBY', compiled: 0, calls: 0)
+  def guarded(x, notes)
+    begin
+      notes << :body
+      return 19 if x == 2
+      raise ArgumentError, "bad" if x < 0
+      17
+    rescue ArgumentError => e
+      notes << e.message
+      raise if x < -1
+      31
+    else
+      notes << :else
+      raise TypeError, "else" if x == 1
+      37
+    ensure
+      notes << $!.class
+      return 41 if x == -3
+      raise KeyError, "final" if x == -4
+    end
+  end
+  [-4,-3,-2,-1,0,1,2].each do |i|
+    a = []
+    begin
+      p [guarded(i,a), a, $!]
+    rescue => e
+      p [e.class, e.cause.class, a]
+    end
+  end
+RUBY
+
 check("fused math and a direct bytecode caller", <<~'RUBY', calls: 3)
   def series(n, key)
     i = 0
@@ -2891,11 +3352,23 @@ check("native creation remains correct during guest GC", <<~'RUBY', calls: 2, na
   p [node.value, node.prev.value, node.prev.prev.value]
 RUBY
 
-check("hash literal density avoids code generation", <<~'RUBY', threshold: nil, compiled: 0, rejected: 1, calls: 0, avoided: 1)
+check("constant-key hash literals materialize once on exit", <<~'RUBY', threshold: nil, calls: 3, literal_buffers: 1, callbacks: 0)
   def hashes(n)
     i = 0
     while i < n
       t = {0 => i}
+      i += 1
+    end
+    t
+  end
+  5.times { p hashes(256) }
+RUBY
+
+check("dynamic hash literal density avoids code generation", <<~'RUBY', threshold: nil, compiled: 0, rejected: 1, calls: 0, avoided: 1)
+  def hashes(n)
+    i = 0
+    while i < n
+      t = {i => i}
       i += 1
     end
     t
@@ -3841,4 +4314,2037 @@ check("nested return types", NESTED_LOOP + <<~'RUBY', calls: 2, leaf_nested: 2, 
   end
   a, b = Predicate.new, Predicate.new
   [1, 2, 6, 10].each { |n| p walk(a, b, n) }
+RUBY
+
+check("nested integer primitives and redefinition", NESTED_LOOP + <<~'RUBY', calls: 2, misses: 1, integer_methods: 2, callbacks: 0)
+  class Distance
+    def adjust(i)
+      step(i - 4)
+    end
+    def step(d)
+      d.odd? ? d.abs : d
+    end
+  end
+  a, b = Distance.new, Distance.new
+  4.times { p walk(a, b, 7) }
+  class Integer
+    def abs = 100
+  end
+  p walk(a, b, 7)
+RUBY
+
+check("minimum inline integer exits before committing the failing send", NESTED_LOOP + <<~'RUBY', calls: 1, misses: 1, integer_methods: 1)
+  class Step
+    attr_accessor :x, :count
+    def adjust(i)
+      @count += 1
+      (@x - i).magnitude
+    end
+  end
+  a, b = Step.new, Step.new
+  a.x = b.x = 5
+  a.count = b.count = 0
+  3.times { p walk(a, b, 4) }
+  a.x = -(1 << 47) + 2
+  p [walk(a, b, 4), a.count, b.count]
+RUBY
+
+check("integer predicates, successor and predecessor", NESTED_LOOP + <<~'RUBY', calls: 2, integer_methods: 4, callbacks: 0)
+  class Rise
+    def adjust(i)
+      i.even? ? i.succ : i.pred
+    end
+  end
+  class Sign
+    def adjust(i)
+      (i - 4).negative? ? i.pred : i.succ
+    end
+  end
+  a, b = Rise.new, Sign.new
+  4.times { p walk(a, b, 10) }
+RUBY
+
+check("cache a second pair of targets and return to the first", NESTED_LOOP + <<~'RUBY', compiled: 2, calls: 5, misses: 3, leaf_targets: 4, callbacks: 0)
+  class Up
+    def adjust(i) = i + 1
+  end
+  class Down
+    def adjust(i) = i - 1
+  end
+  a, b, c, d = Up.new, Up.new, Down.new, Down.new
+  3.times { p walk(a, b, 5) }
+  5.times { p walk(c, d, 5) }
+  p walk(a, b, 5)
+  p walk(c, d, 5)
+RUBY
+
+check("project sizes with mutation, Unicode and custom receivers", <<~'RUBY', calls: 3, misses: 3, size_vectors: 1)
+  def sizes(n, items)
+    i = sum = 0
+    while i < n
+      sum += items[i % 3].size
+      i += 1
+    end
+    sum
+  end
+  a = [[1], {a: 1}, "é"]
+  3.times { p sizes(6, a) }
+  a[0] << 3
+  a[1][:b] = 2
+  a[2] << "λ"
+  p sizes(7, a)
+  s = "abc"
+  def s.size = 42
+  p sizes(3, [s, [], {}])
+  p sizes(3, [3, [], {}])
+  p sizes(0, [])
+  class String
+    def size = 17
+  end
+  p sizes(3, a)
+RUBY
+
+check("preserve an item used after its length", <<~'RUBY', calls: 1, callbacks: 3, size_vectors: 0)
+  def last(xs)
+    i = sum = 0
+    while i < 3
+      x = xs[i]
+      sum += x.length
+      i += 1
+    end
+    [x, sum]
+  end
+  3.times { p last(["a", "bb", "ccc"]) }
+RUBY
+
+check("buffer a hash with repeated keys, absent reads and boxed values", <<~'RUBY', calls: 3, literal_buffers: 1, callbacks: 0)
+  def tables(n, token)
+    i = s = 0
+    while i < n
+      t = {2 => i, 1 => token, 2 => i + 1}
+      s += t[2] + t.size
+      absent = t[3]
+      i += 1
+    end
+    [t, s, absent]
+  end
+  token = Object.new
+  4.times do
+    table, sum, missing = tables(6, token)
+    p [table.keys, table[1].equal?(token), table[2], sum, missing]
+  end
+  p tables(0, token)
+RUBY
+
+check("buffered hash survives a later arithmetic side exit", <<~'RUBY', calls: 1, misses: 1, literal_buffers: 1)
+  def carry(n, start)
+    i = sum = 0
+    while i < n
+      t = {0 => start, 1 => i}
+      start += 1
+      sum += t[0] + t[1]
+      i += 1
+    end
+    [t, sum]
+  end
+  3.times { p carry(3, 1) }
+  p carry(3, (1 << 47) - 2)
+RUBY
+
+check("buffered arrays refresh on conditional visits only", <<~'RUBY', calls: 4, literal_buffers: 1)
+  def sample(n)
+    i = s = 0
+    while i < n
+      s += i
+      point = [i, s] if (i & 3) == 2
+      i += 1
+    end
+    point
+  end
+  [7, 8, 9, 2, 0, 5].each { |n| p sample(n) }
+RUBY
+
+check("changing Hash lookup invalidates a buffered read", <<~'RUBY', calls: 1, misses: 1, literal_buffers: 1)
+  def work(n)
+    i = s = 0
+    while i < n
+      t = {0 => i}
+      s += t[0]
+      i += 1
+    end
+    s
+  end
+  3.times { p work(6) }
+  class Hash
+    def [](key) = 49
+  end
+  p work(6)
+RUBY
+
+check("a live boolean survives the test and later reads", <<~'RUBY', calls: 2, callbacks: 0)
+  class Adjust
+    def adjust(i) = i + 2
+  end
+  def inspect_test(n, a, b)
+    i = s = 0
+    while i < n
+      flag = (i & 1) == 0
+      obj = flag ? a : b
+      s += obj.adjust(i)
+      s += 3 if flag
+      i += 1
+    end
+    [s, flag]
+  end
+  a, b = Adjust.new, Adjust.new
+  [3, 5, 7, 8].each { |n| p inspect_test(n, a, b) }
+RUBY
+
+check("a dynamic mask can exit before the conditional", <<~'RUBY', calls: 1, misses: 1, literal_buffers: 1)
+  def choose(n, mask)
+    i = 0
+    while i < n
+      pair = [i, i + 1] if (i & mask) == 2
+      i += 1
+    end
+    pair
+  end
+  class Mask
+    def coerce(i)
+      [i, 3]
+    end
+  end
+  3.times { p choose(8, 3) }
+  p choose(8, Mask.new)
+RUBY
+
+check("table aliases keep distinct identities", <<~'RUBY', literal_buffers: 0)
+  def retain(n)
+    i = 0
+    current = nil
+    while i < n
+      before = current
+      current = {1 => i}
+      i += 1
+    end
+    [before, current]
+  end
+  3.times { p retain(4) }
+RUBY
+
+check("bound the number of receiver specializations", NESTED_LOOP + <<~'RUBY', compiled: 4, calls: 6, misses: 13, leaf_targets: 8)
+  class One
+    def adjust(i) = i + 1
+  end
+  class Two
+    def adjust(i) = i + 2
+  end
+  class Three
+    def adjust(i) = i + 3
+  end
+  class Four
+    def adjust(i) = i + 4
+  end
+  class Five
+    def adjust(i) = i + 5
+  end
+  a = One.new
+  3.times { p walk(a, One.new, 5) }
+  [Two, Three, Four, Five].each do |klass|
+    4.times { p walk(klass.new, klass.new, 5) }
+  end
+  2.times { p walk(a, One.new, 5) }
+RUBY
+
+check("observe byte counts before and after conditional appends", <<~'RUBY', calls: 3, misses: 1, native_text: 3, batched: 1)
+  def counts(n, s, part)
+    i = sum = 0
+    while i < n
+      sum += s.bytesize
+      s << part if (i & 1) == 0
+      sum += s.bytesize
+      i += 1
+    end
+    [sum, s]
+  end
+  3.times { p counts(7, +"é", "🦊") }
+  p counts(0, +"x", "ab")
+  p counts(5, +"", "")
+  s = +"x"
+  p counts(5, s, s)
+RUBY
+
+check("flush observed appends on promotion and recheck bytesize", <<~'RUBY', calls: 1, misses: 2, batched: 1)
+  def record(s, total)
+    i = 0
+    while i < 6
+      s << "é"
+      total += s.bytesize
+      i += 1
+    end
+    [s, total]
+  end
+  3.times { p record(+"", 0) }
+  p record(+"", (1 << 47) - 10)
+  class String
+    def bytesize = 90
+  end
+  p record(+"", 0)
+RUBY
+
+check("retained objects preserve field identity, order and references", <<~'RUBY', calls: 2, compact_new: 1, scalar: 0)
+  class Link
+    attr_reader :item, :prev, :unknown
+    attr_writer :item
+    def initialize(prev, unused, item)
+      @item = item
+      @prev = prev
+    end
+    def head = @item
+  end
+  def chain(items)
+    i = 0
+    node = nil
+    while i < 4
+      node = Link.new(node, false, items)
+      i += 1
+    end
+    node
+  end
+  items = [Object.new]
+  4.times do
+    node = chain(items)
+    GC.start
+    p [node.head.equal?(items), node.prev.item.equal?(items), node.unknown, node.prev.prev.prev.prev]
+    node.item = nil
+    p [node.item, node.instance_variable_defined?(:@item), node.instance_variables.sort]
+    other = node.prev.dup
+    p [other.item.equal?(items), other.prev.equal?(node.prev.prev)]
+    node.remove_instance_variable(:@item)
+    p [node.instance_variable_defined?(:@item), node.head]
+  end
+RUBY
+
+check("duplicate assignments to a compact field keep the final value", <<~'RUBY', calls: 1, compact_new: 1)
+  class Item
+    attr_reader :x
+    def initialize(initial, last)
+      @x = initial
+      @x = last
+    end
+  end
+  def make(n)
+    i = 0
+    while i < n
+      item = Item.new(i, nil)
+      i += 1
+    end
+    item
+  end
+  3.times do
+    item = make(5)
+    p [item.x, item.instance_variables, item.instance_variable_defined?(:@x)]
+  end
+RUBY
+
+check("observe character and byte lengths across each append", <<~'RUBY', calls: 4, observed: 1, callbacks: 0)
+  def append(n, s, part)
+    i = sum = 0
+    while i < n
+      sum += 5 if s.empty?
+      sum += s.size
+      s << part
+      sum += s.bytesize + s.length
+      i += 1
+    end
+    [s, sum]
+  end
+  3.times { p append(5, +"", "abc") }
+  p append(4, +"é", "文🐟")
+  p append(3, +"a".b, "é".b)
+  p append(0, +"", "")
+RUBY
+
+check("do not add character counts across broken UTF-8 boundaries", <<~'RUBY', calls: 1, misses: 1, observed: 1)
+  def joined(s, part)
+    i = sum = 0
+    while i < 3
+      s << part
+      sum += s.length
+      i += 1
+    end
+    [s.bytesize, sum]
+  end
+  3.times { p joined(+"", "x") }
+  p joined(+"\xC3", "\xA9")
+RUBY
+
+check("conditional appends preserve skipped frozen writes and length overrides", <<~'RUBY', calls: 1, misses: 2, observed: 1)
+  def letters(n, s)
+    i = sum = 0
+    while i < n
+      s << "文" if i > 0
+      sum += s.length
+      i += 1
+    end
+    [s, sum]
+  end
+  3.times { p letters(5, +"a") }
+  p letters(1, "x".freeze)
+  class String
+    def length = 11
+  end
+  p letters(3, +"a")
+RUBY
+
+check("unary plus respects identity, singleton methods and redefinition", <<~'RUBY', compiled: 0, calls: 0)
+  def mutable(text)
+    +text
+  end
+  a = +"a"
+  p [mutable(a).equal?(a), mutable("".freeze).frozen?]
+  def a.+@ = :singleton
+  p [mutable(a), +a]
+  class String
+    def +@ = :changed
+  end
+  p [mutable("x"), +"y"]
+RUBY
+
+check("a conditional reader keeps the selected object on exit", <<~'RUBY', calls: 2, misses: 1, receiver_choices: 1)
+  class A
+    attr_reader :field
+    def initialize(n)
+      @field = n
+    end
+  end
+  class B
+    def initialize(n)
+      @other = n
+    end
+    def field = @other
+  end
+  def visit(n, a, b, sum)
+    i = 0
+    while i < n
+      item = (i & 1) == 0 ? b : a
+      sum += item.field
+      i += 1
+    end
+    [item.equal?(a), item.equal?(b), sum]
+  end
+  a = A.new(2)
+  b = B.new(5)
+  3.times { p visit(7, a, b, 0) }
+  p visit(4, a, b, 1)
+  p visit(4, a, b, (1 << 47) - 6)
+RUBY
+
+check("a third possible receiver must retain its send guard", <<~'RUBY', calls: 1, misses: 1, receiver_choices: 0)
+  class Metric
+    attr_reader :value
+    def initialize(n)
+      @value = n
+    end
+  end
+  def total(n, a, b, fallback)
+    i = s = 0
+    while i < n
+      obj = (i & 1) == 0 ? a : b
+      obj = fallback if i == 3
+      s += obj.value
+      i += 1
+    end
+    s
+  end
+  a = Metric.new(5)
+  b = Metric.new(7)
+  3.times { p total(3, a, b, nil) }
+  p total(5, a, b, Metric.new(99))
+RUBY
+
+check("character counts expire after mutation, snapshots and encoding changes", <<~'RUBY', calls: 2, observed: 1)
+  def build(n, s, chunk)
+    i = sum = 0
+    while i < n
+      s << chunk
+      sum += s.length
+      i += 1
+    end
+    sum + s.length
+  end
+  4.times do
+    text = +""
+    p build(5, text, "λ")
+    p [text.length, text.bytesize]
+    text.force_encoding("ASCII-8BIT")
+    p text.size
+    text.force_encoding("UTF-8")
+    text << "🎵"
+    copy = text.dup
+    text.replace("ok")
+    p [copy.size, copy.bytesize, text.size]
+  end
+RUBY
+
+check("character counts flush at the last committed append on overflow", <<~'RUBY', calls: 1, misses: 1, observed: 1)
+  def grow(s, sum)
+    i = 0
+    while i < 5
+      s << "λ"
+      sum += s.length
+      i += 1
+    end
+    [s.length, s, sum]
+  end
+  3.times { p grow(+"", 1) }
+  p grow(+"", (1 << 47) - 2)
+RUBY
+
+check("invariant times calls share an integer result", <<~'RUBY', calls: 7, blocks: 1, folded: 5)
+  def total(n)
+    i = s = 0
+    while i < n
+      s += i
+      i += 1
+    end
+    s
+  end
+  sum = 5
+  n = 4
+  p 9.times { sum += total(n) }
+  p [sum, n]
+RUBY
+
+check("changing captures and promoted sums do not fold", <<~'RUBY', calls: 10, folded: 0)
+  def bump(x)
+    i = 0
+    while i < 1
+      x += 1
+      i += 1
+    end
+    x
+  end
+  s = 0
+  6.times { s += bump(s) }
+  p s
+  s = (1 << 47) - 4
+  6.times { s += bump(1) }
+  p s
+RUBY
+
+check("times never reuses a field writer", <<~'RUBY', calls: 6, folded: 0)
+  class Counter
+    def advance(n)
+      i = 0
+      while i < n
+        @x += 1
+        i += 1
+      end
+      @x
+    end
+    def run
+      @x = s = 0
+      8.times { s += advance(2) }
+      [s, @x]
+    end
+  end
+  p Counter.new.run
+RUBY
+
+check("promoted yields keep locals and fall back on argument changes", <<~'RUBY', calls: 6, yields: 3)
+  def step(n)
+    i = 0
+    while i < 1
+      n += 1
+      i += 1
+    end
+    n
+  end
+  def feed
+    6.times { |i| yield(i) }
+    yield(10, 20)
+    yield
+  end
+  out = []
+  feed { |i| a = step(i || 0); out << [a, i] }
+  p out
+RUBY
+
+check("a zero-argument yield can leave native code on a guard", <<~'RUBY', calls: 2, misses: 1, yields: 2)
+  def adjust(x)
+    i = 0
+    while i < 1
+      x += 2
+      i += 1
+    end
+    x
+  end
+  def feed
+    p yield
+    p yield
+    p yield
+  end
+  x = 1
+  2.times { adjust(x) }
+  feed { x = adjust(x); x = 0.5 if x == 5; x }
+RUBY
+
+check("sparse leaf branches preserve overflow and the last effect", <<~'RUBY', calls: 2, misses: 1, leaf_sends: 1, bounded: 1)
+  def visit(x)
+    $last = x
+    x + 1
+  end
+  def run(n, mask, s)
+    i = 0
+    while i < n
+      if (i & mask) == 0
+        s += visit(i)
+      else
+        s += i + 1
+      end
+      i += 1
+    end
+    s
+  end
+  p [run(3, 1, 0), run(3, 1, 0), run(37, 7, 0), $last]
+  p [run(9, 3, (1 << 47) - 3), $last, run(-1, 0, 8), $last]
+RUBY
+
+check("a changing loop bound keeps backedge guards", <<~'RUBY', leaf_sends: 1, bounded: 0)
+  def visit(x)
+    $last = x
+    x + 1
+  end
+  def run(n)
+    s = i = 0
+    while i < n
+      if (i & 3) == 0
+        s += visit(i)
+        n -= 1
+      end
+      i += 1
+    end
+    s
+  end
+  3.times { p [run(32), $last] }
+RUBY
+
+check("guest GC follows retained links across collections", <<~'RUBY', calls: 3, compact_new: 1, scalar: 0)
+  class Link
+    attr_reader :prev, :n
+    def initialize(n, prev)
+      @prev = prev
+      @n = n
+    end
+  end
+  def chain(n)
+    last = nil
+    i = 0
+    while i < n
+      last = Link.new(i, last)
+      i += 1
+    end
+    last
+  end
+  2.times { chain(5) }
+  GC.disable
+  a = chain(20)
+  GC.enable
+  GC.start
+  b = chain(8)
+  GC.start
+  GC.start
+  p [a.prev.n, b.prev.prev.n, chain(5).n, a.prev.prev.n]
+RUBY
+
+check("promoted iterator relays a lexical yield with the right frame", <<~'RUBY', calls: 5, misses: 1, blocks: 1, yields: 5)
+  def divide(n)
+    i = 0
+    while i < 1
+      i += 1
+    end
+    60 / n
+  end
+  def total
+    result = 0
+    9.times { |n| result += yield(n) }
+    result
+  rescue ZeroDivisionError => error
+    [result, error.backtrace_locations.map(&:label).include?("block in total")]
+  end
+  p total { |n| divide(7 - n) }
+RUBY
+
+check("ordinary times shares instructions but starts with fresh captures", <<~'RUBY', compiled: 0, calls: 0, block_kernels: 1, block_iterations: 768, block_hits: 2)
+  def accumulate(start)
+    256.times { |i| start += (i * 3 - 5) & 31 }
+    start
+  end
+  p [accumulate(12), accumulate(-8), accumulate(0)]
+RUBY
+
+check("array block retries a mixed element from the original sum", <<~'RUBY', compiled: 0, calls: 0, block_iterations: 512, block_misses: 1)
+  def collect_values(xs)
+    total = 3
+    value = xs.each { |x| total += x * 2 }
+    [total, value.equal?(xs)]
+  end
+  xs = (0...256).to_a
+  p collect_values(xs)
+  xs[189] = 0.25
+  p collect_values(xs)
+  xs[189] = -7
+  p collect_values(xs)
+RUBY
+
+check("a native block retries promoted products without double writes", <<~'RUBY', compiled: 0, calls: 0, block_misses: 1)
+  sum = (1 << 47) - 100
+  p 256.times { |i| sum += i * 2 }
+  p sum
+RUBY
+
+check("a block divide failure exposes only completed iterations", <<~'RUBY', compiled: 0, calls: 0, block_misses: 1)
+  sum = 15
+  begin
+    300.times { |i| sum += 100 / (117 - i) }
+  rescue ZeroDivisionError => error
+    p [sum, error.backtrace_locations.map(&:label).include?("block in <main>")]
+  end
+RUBY
+
+check("inline a simple lexical yield and guard a different body", <<~'RUBY', compiled: 0, calls: 0, block_iterations: 512)
+  def accumulate
+    s = 10
+    256.times { |i| s += yield(i) }
+    s
+  end
+  def run
+    accumulate { |i| i * 2 - 1 }
+  end
+  p [run, accumulate { |i| i + 77 }, run]
+RUBY
+
+check("guard Proc call lookup including a singleton replacement", <<~'RUBY', compiled: 0, calls: 0, block_iterations: 256)
+  def accumulate(fn)
+    s = 0
+    256.times { |i| s += fn.call(i) }
+    s
+  end
+  fn = proc { |i| i + 2 }
+  p accumulate(fn)
+  def fn.call(i)
+    i + 123
+  end
+  p accumulate(fn)
+RUBY
+
+check("a changing nested capture cannot be hoisted", <<~'RUBY', compiled: 0, calls: 0, block_iterations: 0)
+  def accumulate
+    total = 0
+    256.times { |i| total += yield(i) }
+    total
+  end
+  weight = 1
+  value = accumulate { |i| weight += 1; i * weight }
+  p [weight, value]
+RUBY
+
+check("yielding methods keep their block separate from blockless calls", <<~'RUBY', compiled: 0, calls: 0, yield_methods: 2)
+  def feed(n)
+    i = sum = 0
+    while i < n
+      sum += yield(i)
+      i += 1
+    end
+    [i, sum]
+  end
+  p feed(25) { |i| i * 2 }
+  begin
+    feed(1)
+  rescue LocalJumpError
+    p :no_block
+  end
+  p feed(30) { |i| break :stop if i == 17; i }
+RUBY
+
+check("ordinary Proc promotion preserves arity and captured assignments", <<~'RUBY', compiled: 0, calls: 0, block_entries: 13)
+  total = 0
+  increment = proc { |i| total += i || 1 }
+  n = 0
+  while n < 20
+    increment.call(n)
+    n += 1
+  end
+  p [total, increment.call, increment.call(2, 3), total]
+RUBY
+
+check("array iteration observes mutation, fresh locals and break", <<~'RUBY', compiled: 0, calls: 0, block_iterations: 0)
+  xs = (0...40).to_a
+  out = []
+  xs.each do |x|
+    a = 3 if x == 0
+    xs << 40 if x == 39
+    out << [x, a] if x == 0 || x > 38
+  end
+  p [out, xs.each { |x| break x if x == 21 }]
+RUBY
+
+check("reentrant proc activations share offsets but keep separate locals", <<~'RUBY', compiled: 0, calls: 0)
+  walk = nil
+  walk = proc do |n|
+    local = n * 2
+    next_value = n > 0 ? walk.call(n - 1) : 0
+    local + next_value
+  end
+  p [walk.call(16), walk.call(20)]
+RUBY
+
+check("scalar yields recheck integer operators after method changes", <<~'RUBY', compiled: 0, calls: 0)
+  def apply(n)
+    i = 0
+    out = []
+    while i < n
+      out << yield(i)
+      i += 1
+    end
+    out.last
+  end
+  def run
+    apply(18) { |i| i * 3 }
+  end
+  p run
+  class Integer
+    def *(other)
+      99
+    end
+  end
+  p run
+RUBY
+
+check("a map guard discards its entire private output", <<~'RUBY', compiled: 0, calls: 0, block_iterations: 600, block_misses: 1)
+  def transform(xs)
+    ys = xs.map { |i| (i - 2) * 9 }
+    [ys.size, ys.first, ys[211], ys.last, xs[211]]
+  end
+  xs = (1..300).to_a
+  p transform(xs)
+  xs[211] = 0.25
+  p transform(xs)
+  xs[211] = -5
+  p transform(xs)
+RUBY
+
+check("inlined block helpers cannot conceal a replacement", <<~'RUBY', calls: 258, block_iterations: 256, folded: 255)
+  def total(n)
+    i = s = 0
+    while i < n
+      s += i
+      i += 1
+    end
+    s
+  end
+  def run
+    sum = 0
+    256.times { |i| sum += yield(i) }
+    sum
+  end
+  def work
+    run { |i| total(3) + i }
+  end
+  4.times { total(3) }
+  p work
+  def total(n)
+    99
+  end
+  p work
+RUBY
+
+check("lambda arity, destructuring and nonlocal exits stay observable", <<~'RUBY', compiled: 0, calls: 0, block_kernels: 0)
+  sum = 0
+  Array.new(300, [3, 2]).each { |x, y| sum += x - y }
+  p sum
+  p 100.times { |i| next if i < 50; break :done }
+  fn = ->(i) { i * 4 }
+  p 100.times(&fn)
+  begin
+    fn.call
+  rescue ArgumentError
+    p :wrong_arity
+  end
+RUBY
+
+check("scalar guard exits restore the operator, block and yield site", <<~'RUBY', compiled: 0, calls: 0, yield_methods: 2)
+  def apply(n)
+    i = total = 0
+    while i < n
+      total += yield(i)
+      i += 1
+    end
+    total
+  end
+  def labels
+    apply(24) { |x| 10 / (16 - x) }
+  rescue ZeroDivisionError => e
+    e.backtrace_locations.first(4).map { |loc| [loc.label, loc.base_label, loc.lineno] }
+  end
+  p [labels, labels]
+RUBY
+
+check("nested branches join live locals and preserve both accumulators", <<~'RUBY', compiled: 0, calls: 0, block_branches: 600, block_multi: 600)
+  def work(xs, weight)
+    a = b = 0
+    xs.each do |i|
+      term = i < 17 ? i * weight : i - 3
+      if (i & 3) == 0
+        a += term
+      elsif i > 129
+        b += a
+      else
+        b -= term
+      end
+    end
+    [a, b, weight]
+  end
+  xs = (0...300).to_a
+  p [work(xs, 2), work(xs.reverse, -3)]
+RUBY
+
+check("a branch skips the failing arm and treats integer zero as true", <<~'RUBY', compiled: 0, calls: 0, block_branches: 300)
+  sum = 0
+  300.times do |i|
+    v = i == 9 ? 0 : 27 / (i - 9)
+    sum += v if (i & 7)
+  end
+  p sum
+RUBY
+
+check("a conditional local cannot carry a stale value between iterations", <<~'RUBY', compiled: 0, calls: 0, block_iterations: 0)
+  sum = 0
+  300.times do |i|
+    part = i if i < 5
+    sum += part || 2
+  end
+  p sum
+RUBY
+
+check("conditional nested yields use the current inner body", <<~'RUBY', compiled: 0, calls: 0, block_branches: 300)
+  def reduce
+    sum = 0
+    300.times { |i| sum += yield(i) }
+    sum
+  end
+  p reduce { |i| i < 100 ? i * 3 : i - 1 }
+  p reduce { |i| i * 4 }
+RUBY
+
+check("conditional array append and two locals commit together", <<~'RUBY', compiled: 0, calls: 0, block_branches: 300, block_multi: 300, block_writes: 150)
+  out = [10, 20, 30]
+  out.shift
+  same = out
+  sum = count = 0
+  300.times do |i|
+    if (i & 1) == 0
+      sum += i
+      count += 1
+      out << sum
+    end
+  end
+  p [sum, count, out.equal?(same), same.length, same.first, same[5], same.last]
+RUBY
+
+check("a mixed element retries all captured writes and appends exactly once", <<~'RUBY', compiled: 0, calls: 0, block_misses: 1, block_writes: 300)
+  def collect_values(xs, out)
+    sum = count = 0
+    xs.each do |i|
+      sum += i
+      count += 1
+      out.push(sum)
+    end
+    [sum, count, out.size, out[175], out.last]
+  end
+  xs = (0...300).to_a
+  p collect_values(xs, [])
+  xs[172] = 0.5
+  p collect_values(xs, [9])
+RUBY
+
+check("a late exception publishes the precise Ruby prefix", <<~'RUBY', compiled: 0, calls: 0, block_misses: 1, block_writes: 0)
+  a = b = 0
+  out = [3]
+  begin
+    300.times do |i|
+      a += i
+      out.append(a)
+      b += 100 / (201 - i)
+    end
+  rescue ZeroDivisionError
+    p [a, b, out.length, out[1], out.last]
+  end
+RUBY
+
+check("overflow in a second accumulator retries from both original values", <<~'RUBY', compiled: 0, calls: 0, block_misses: 1, block_multi: 0)
+  x = 0
+  y = (1 << 47) - 8000
+  300.times do |i|
+    x += i
+    y += x
+  end
+  p [x, y]
+RUBY
+
+check("repeated negative indexed stores keep untouched references", <<~'RUBY', compiled: 0, calls: 0, block_writes: 300)
+  marker = Object.new
+  out = Array.new(26, marker)
+  out.shift
+  xs = (0...300).to_a
+  xs.each { |x| out[-1 - (x % 13)] = x * 3 }
+  p [out.length, out.first.equal?(marker), out[11].equal?(marker), out[12], out[-1]]
+RUBY
+
+check("an indexed store requiring growth falls back before any changes", <<~'RUBY', compiled: 0, calls: 0, block_misses: 1, block_writes: 0)
+  out = Array.new(220, -1)
+  sum = 0
+  300.times do |i|
+    sum += i
+    out[i] = sum
+  end
+  p [out.length, out[100], out[220], out.last, sum]
+RUBY
+
+check("an aliased iterator reads its own writes in Ruby order", <<~'RUBY', compiled: 0, calls: 0, block_iterations: 0)
+  xs = (0...300).to_a
+  xs.each { |i| xs[-1] = i * 2 }
+  p [xs.size, xs[-1]]
+RUBY
+
+check("a singleton override invalidates an already compiled array writer", <<~'RUBY', compiled: 0, calls: 0, block_writes: 600)
+  def fill(out)
+    300.times { |i| out << i * 2 }
+    [out.length, out.first, out.last]
+  end
+  out = []
+  p fill(out)
+  def out.<<(x)
+    push(x + 1)
+  end
+  p fill(out)
+  p fill([7])
+RUBY
+
+check("frozen and subclassed arrays run their actual writer", <<~'RUBY', compiled: 0, calls: 0, block_writes: 0)
+  class Special < Array
+    def push(x)
+      super(x + 7)
+    end
+  end
+  def fill(out)
+    300.times { |i| out.push(i) if i > 15 }
+    [out.size, out.first, out.last]
+  end
+  p fill(Special.new)
+  begin
+    fill([1].freeze)
+  rescue FrozenError
+    p :frozen
+  end
+RUBY
+
+check("in-place map preserves identity and retries a bad element once", <<~'RUBY', compiled: 0, calls: 0, block_writes: 300, block_misses: 1)
+  def change(xs)
+    same = xs.map! { |i| i < 200 ? i + 3 : i * 2 }
+    [xs.equal?(same), xs.first, xs[192], xs.last]
+  end
+  xs = (0...300).to_a
+  p change(xs)
+  xs[192] = 2.5
+  p change(xs)
+RUBY
+
+check("map! exposes completed elements on a divide error", <<~'RUBY', compiled: 0, calls: 0, block_misses: 1, block_writes: 0)
+  xs = (0...300).to_a
+  begin
+    xs.collect! { |i| 40 / (180 - i) }
+  rescue ZeroDivisionError
+    p [xs[0], xs[179], xs[180], xs[181], xs.size]
+  end
+RUBY
+
+check("a float in a bitwise guard raises after exactly the completed writes", <<~'RUBY', compiled: 0, calls: 0, block_misses: 1)
+  xs = (0...300).to_a
+  xs[191] = 0.5
+  out = []
+  begin
+    xs.each { |x| out << x if (x & 1) == 0 }
+  rescue NoMethodError => error
+    p [error.name, out.size, out.first, out.last]
+  end
+  [:&, :|, :^].each do |op|
+    begin
+      p 1.5.send(op, 3)
+    rescue NoMethodError => e
+      p e.name
+    end
+  end
+RUBY
+
+check("bulk array initialization retains aliases and Ruby block semantics", <<~'RUBY', compiled: 0, calls: 0)
+  marker = []
+  out = Array.new(300, marker)
+  out[10] << 7
+  p [out.size, out[0].equal?(marker), out.last]
+  out.send(:initialize, 135, false)
+  p [out.size, out[41], out[-1]]
+  out.send(:initialize, 199)
+  p [out.size, out[0], out.last]
+  p Array.new(128) { |i| i + 2 }[-1]
+RUBY
+
+check("yielding while specializes by block and reloads each invocation", <<~'RUBY', compiled: 0, calls: 0, yield_kernels: 2, yield_hits: 5)
+  def walk(n)
+    i = s = 0
+    while i < n
+      s += yield(i)
+      i += 1
+    end
+    s
+  end
+  def run(n, bias)
+    count = 0
+    r = walk(n) { |i| count += 1; i < 80 ? bias + i : i - 1 }
+    [count, r, walk(n) { |i| i * 2 }]
+  end
+  p [run(300, 7), run(400, 5), run(0, 11)]
+RUBY
+
+check("two yield sites share captures across branches", <<~'RUBY', compiled: 0, calls: 0, yield_hits: 2)
+  def walk(n)
+    i = s = 0
+    while i < n
+      s += i < 10 ? yield(i) : yield(i - 2)
+      i += 1
+    end
+    s
+  end
+  def run(n)
+    total = count = 0
+    r = walk(n) { |i| total += i; count += 1; total - count }
+    [total, count, r]
+  end
+  p [run(300), run(330), run(8)]
+RUBY
+
+check("tail while returns nil and accepts a zero argument yield", <<~'RUBY', compiled: 0, calls: 0, yield_hits: 2)
+  def tick(n)
+    i = 0
+    while i < n
+      yield
+      i += 1
+    end
+  end
+  def run(n)
+    s = 12
+    r = tick(n) { s += 2 }
+    [r, s]
+  end
+  p [run(256), run(0), run(301)]
+RUBY
+
+check("floating point yielding loop with an early method return", <<~'RUBY', compiled: 0, calls: 0, yield_hits: 2)
+  def walk(n, x)
+    i = 0
+    while i < n
+      return x if i == 280
+      x = yield(x)
+      i += 1
+    end
+    x
+  end
+  def run(n, start)
+    walk(n, start) { |x| x + 0.5 }
+  end
+  p [run(300, 1.25), run(301, 2.0), run(5, -1.0)]
+RUBY
+
+check("a failing yield restores both captures before replay and preserves the stack", <<~'RUBY', compiled: 0, calls: 0, yield_hits: 1, yield_misses: 1)
+  def walk(n)
+    i = s = 0
+    while i < n
+      s += yield(i)
+      i += 1
+    end
+    s
+  end
+  def run(d)
+    sum = calls = 0
+    r = walk(300) { |i| sum += i; calls += 1; 100 / (d - i) }
+    [sum, calls, r]
+  rescue ZeroDivisionError => e
+    [sum, calls, e.backtrace_locations.first(3).map { |x| [x.label, x.lineno] }]
+  end
+  p [run(400), run(117), run(405)]
+RUBY
+
+check("capture overflow and changed types side exit once", <<~'RUBY', compiled: 0, calls: 0, yield_hits: 1, yield_misses: 2)
+  def walk(n)
+    i = 0
+    while i < n
+      yield(i)
+      i += 1
+    end
+    i
+  end
+  def run(x)
+    walk(300) { |i| x += i }
+    x
+  end
+  p [run(1), run(2), run((1 << 47) - 20), run(1.5)]
+RUBY
+
+check("a short yielding loop waits for actual work", <<~'RUBY', compiled: 0, calls: 0, yield_hits: 1)
+  def walk(n)
+    i = s = 0
+    while i < n
+      s += yield(i)
+      i += 1
+    end
+    s
+  end
+  def run(n)
+    walk(n) { 1 }
+  end
+  p [run(0), run(128), run(128), run(10)]
+  begin
+    walk(10)
+  rescue LocalJumpError
+    p :missing
+  end
+RUBY
+
+check("observable yield blocks and break stay in Ruby", <<~'RUBY', compiled: 0, calls: 0, yield_kernels: 0)
+  def walk(n)
+    i = 0
+    while i < n
+      yield(i)
+      i += 1
+    end
+    i
+  end
+  def run(xs)
+    walk(300) { |i| xs << i }
+  end
+  xs = []
+  p [run(xs), run(xs), xs.length, xs[300], walk(300) { |i| break :enough if i == 20 }]
+RUBY
+
+check("direct entry respects new receiver methods and captures", <<~'RUBY', compiled: 0, calls: 0, block_direct: 1)
+  def run(xs, start)
+    xs.each { |i| start += i }
+    start
+  end
+  xs = (0...300).to_a
+  p [run(xs, 2), run(xs, 3)]
+  def xs.each
+    yield 9
+  end
+  p run(xs, 4)
+RUBY
+
+check("direct entry yields to tracing after warmup", <<~'RUBY', compiled: 0, calls: 0, block_direct: 1)
+  def run(n)
+    s = 0
+    n.times { |i| s += i }
+    s
+  end
+  p [run(300), run(300)]
+  events = 0
+  trace = TracePoint.new(:b_call) { events += 1 }
+  trace.enable
+  result = run(32)
+  trace.disable
+  p [events, result]
+RUBY
+
+check("reused integer scratch does not escape through append or map!", <<~'RUBY', compiled: 0, calls: 0, buffer_hits: 3, block_direct: 2)
+  def collect_values(n)
+    out = [99]
+    n.times { |i| out << i + 2 if i > 2 }
+    out
+  end
+  def update(a)
+    a.map! { |x| x + 42 }
+  end
+  a = collect_values(600)
+  b = update((0...300).to_a)
+  c = collect_values(80)
+  d = update((0...270).to_a)
+  p [a.length, a.first, a.last, b.first, b.last, c.length, c.last, d.first, d.last]
+RUBY
+
+check("indexed snapshots and shifted shallow copies retain object identity", <<~'RUBY', compiled: 0, calls: 0, bulk_copies: 1, storage_transfers: 1, shared_copies: 2, detachments: 1)
+  a = Array.new(330, [])
+  a.shift(10)
+  a.instance_variable_set(:@x, 17)
+  b = a.dup
+  c = a.freeze.clone
+  300.times { |i| b[i] = i * 2 if i > 10 }
+  b << :tail
+  GC.start
+  b[0] << 17
+  p [a.size, b.size, b[0].equal?(a[0]), b[11], a[11], c[-1], c.frozen?, b.instance_variable_get(:@x)]
+RUBY
+
+check("Array.new continues to honor an overridden initializer", <<~'RUBY', compiled: 0, calls: 0)
+  p Array.new(300, false).last
+  class Array
+    def initialize(n, marker)
+      self << marker << n
+    end
+  end
+  p Array.new(300, :custom)
+RUBY
+
+check("direct times folds a warmed helper from the first term and rechecks lookup", <<~'RUBY', calls: 126, folded: 123, block_direct: 1)
+  def total(n)
+    i = s = 0
+    while i < n
+      s += i
+      i += 1
+    end
+    s
+  end
+  def run(n)
+    sum = 5
+    count = 64.times { sum += total(n) }
+    [count, sum]
+  end
+  p [run(4), run(7)]
+  def total(n)
+    n - 1
+  end
+  p run(9)
+RUBY
+
+check("shared copies isolate the source, siblings and shallow elements", <<~'RUBY', compiled: 0, calls: 0, shared_copies: 4, bulk_copies: 0, storage_transfers: 2, detachments: 3)
+  x = []
+  a = Array.new(300, x)
+  a.instance_variable_set(:@tag, 21)
+  b = a.dup
+  c = b.dup
+  d = a.freeze.clone
+  b[12] = 90
+  c[0] << 15
+  c << 17
+  p [b[12], a[12], c[12], d[12], c.size, d.size, d.frozen?, b.instance_variable_get(:@tag)]
+  GC.start
+  e = b.dup
+  b[0] = 42
+  p [e[0].equal?(x), e[12], d[0].equal?(x)]
+RUBY
+
+check("shared backing preserves identity and handles shifted arrays", <<~'RUBY', compiled: 0, calls: 0, shared_copies: 3, bulk_copies: 0, storage_transfers: 2, detachments: 2)
+  a = (0...320).to_a
+  a.shift
+  a[72] = x = []
+  b = a.dup
+  a[72] = y = []
+  c = a.dup
+  d = c.dup
+  c[72] = 5
+  p [a[0], b[0], c[0], d[0], b[72].equal?(x), d[72].equal?(y), c[72], d[-1]]
+RUBY
+
+check("copies made during a mutating map preserve each intermediate state", <<~'RUBY', compiled: 0, calls: 0, shared_copies: 4)
+  a = (0...300).to_a
+  b = a.dup
+  seen = []
+  b.map! do |i|
+    seen << b.dup if i == 0 || i == 5 || i == 299
+    i + 33
+  end
+  seen[1].fill(-7, 1, 3)
+  p [a, b, *seen].map { |v| [v.size, v[0], v[2], v[5], v[299]] }
+RUBY
+
+check("shared copies detach before native map, index and append commits", <<~'RUBY', compiled: 0, calls: 0, shared_copies: 3, detachments: 3, block_writes: 900)
+  a = (0...300).to_a
+  b = a.dup
+  c = b.dup
+  d = b.dup
+  b.map! { |x| x + 7 }
+  300.times { |i| c[i] = 2 * i }
+  300.times { |i| d << i + 1 }
+  p [a, b, c, d].map { |v| [v.size, v[0], v[33], v.last] }
+RUBY
+
+check("a compiled while writer detaches only the updated copy", <<~'RUBY', shared_copies: 2, detachments: 1)
+  def change(a)
+    i = 0
+    while i < a.size
+      a[i] = i + 7
+      i += 1
+    end
+    i
+  end
+  a = (0...300).to_a
+  b = a.dup
+  c = a.dup
+  2.times { change([1,2]) }
+  p [change(b), a.last, b.last, c.last]
+RUBY
+
+check("dup handles changed method lookup and subclasses", <<~'RUBY', compiled: 0, calls: 0, shared_copies: 1)
+  class Special < Array; end
+  a = (0...300).to_a
+  b = a.dup
+  def a.dup
+    :changed
+  end
+  p [a.dup, b.last, Special.new(300, 9).dup.class]
+RUBY
+
+check("nested iterators isolate shadowed parameters and snapshot bounds", <<~'RUBY', compiled: 0, calls: 0, iterator_kernels: 1, iterator_sites: 3, iterator_calls: 5)
+  def run(n, xs)
+    total = 0
+    4.times do |i|
+      n.times { |i| total += i + 1 }
+      xs.each { |x| total += x + i }
+      n -= 1
+    end
+    total
+  end
+  12.times { |i| p run(i - 2, [i, 2, 3]) }
+RUBY
+
+check("inlined wrappers revalidate lookup across definitions and replacements", <<~'RUBY', compiled: 0, calls: 0, iterator_wrappers: 1, iterator_misses: 1)
+  def inner(n)
+    t = 0
+    n.times { |i| t += i + 1 }
+    t
+  end
+  def repeat(n)
+    s = 0
+    5.times { |j| s += inner(n + j) }
+    s
+  end
+  9.times { |i| p repeat(i) }
+  def unrelated; 0; end
+  p repeat(5)
+  def inner(n); 7; end
+  p repeat(5)
+RUBY
+
+check("compiled caller checks receiver class and overridden each", <<~'RUBY', compiled: 0, calls: 0, iterator_wrappers: 1, iterator_misses: 2)
+  class A
+    def subtotal(n)
+      t = 0
+      n.times { |i| t += i }
+      t
+    end
+    def run(xs)
+      s = 0
+      xs.each { |i| s += subtotal(i) }
+      s
+    end
+  end
+  class B < A
+    def subtotal(n); n + 5; end
+  end
+  a = A.new
+  xs = [4,6,8]
+  8.times { p a.run(xs) }
+  p B.new.run(xs)
+  def xs.each; yield 7; end
+  p a.run(xs)
+RUBY
+
+check("caller inlines a yielding while without retaining old captures", <<~'RUBY', compiled: 0, calls: 0, iterator_wrappers: 1, iterator_calls: 4)
+  def walk(n)
+    i = s = 0
+    while i < n
+      s += yield(i)
+      i += 1
+    end
+    s
+  end
+  def run(n, b)
+    s = 0
+    3.times { |j| s += walk(n) { |i| i + b + j } }
+    s
+  end
+  11.times { |i| p run(i, i + 3) }
+RUBY
+
+check("while caller inlines two different iterator helpers", <<~'RUBY', calls: 3, iterator_sites: 4, iterator_wrappers: 2, iterator_misses: 0)
+  def sum(n)
+    t = 0
+    n.times { |i| t += i }
+    t
+  end
+  def product(a)
+    t = 1
+    a.each { |x| t *= x }
+    t
+  end
+  def caller(n, xs)
+    i = s = 0
+    while i < n
+      s += sum(i) + product(xs)
+      i += 1
+    end
+    s
+  end
+  5.times { |i| p caller(12 + i, [1,2,3]) }
+RUBY
+
+check("a failed second iterator restarts with fresh locals and Ruby frames", <<~'RUBY', compiled: 0, calls: 0, iterator_calls: 2, iterator_misses: 2)
+  def run(xs)
+    sum = 0
+    12.times { |i| sum += i }
+    xs.each { |x| sum += 60 / x }
+    sum
+  end
+  8.times { p run([1,2,3]) }
+  p run([1,2,3.0])
+  begin
+    run([2,3,0])
+  rescue ZeroDivisionError => e
+    p e.backtrace_locations.first(4).map { |loc| [loc.label, loc.lineno] }
+  end
+  p run([4,5,6])
+RUBY
+
+check("caller compilation leaves side effects and nonlocal exits in Ruby", <<~'RUBY', compiled: 0, calls: 0, iterator_kernels: 0)
+  def run(xs)
+    total = 0
+    3.times { |i| xs << i }
+    xs.each { |i| break if i > 1; total += i }
+    total
+  end
+  items = []
+  10.times { p run(items) }
+  p items
+RUBY
+
+check("warmed iterator callers yield to tracing", <<~'RUBY', compiled: 0, calls: 0, iterator_calls: 1)
+  def run(n)
+    sum = 0
+    n.times { |i| sum += i + 1 }
+    sum
+  end
+  8.times { run(12) }
+  events = 0
+  trace = TracePoint.new(:b_call) { events += 1 }
+  trace.enable
+  result = run(5)
+  trace.disable
+  p [result, events]
+RUBY
+
+check("copy policy probes sharing again after a burst of writes", <<~'RUBY', compiled: 0, calls: 0, shared_copies: 66, detachments: 64, eager_copies: 256)
+  a = (0...300).to_a
+  64.times do |i|
+    b = a.dup
+    b[0] = i
+  end
+  256.times { a.dup }
+  c = a.dup
+  d = a.dup
+  p [a[0], c[0], c.equal?(d), d[-1]]
+RUBY
+
+check("array and integer iterator frame owners preserve the base label", <<~'RUBY', compiled: 0, calls: 0)
+  1.times do
+    [1].each do
+      p caller_locations(1, 3).map { |loc| [loc.label, loc.base_label] }
+    end
+  end
+RUBY
+
+check("large copies transfer storage even after a range read", <<~'RUBY', compiled: 0, calls: 0, storage_transfers: 1, bulk_copies: 0, shared_copies: 3, detachments: 2)
+  a = Array.new(70_000, 3)
+  a[1] = 4
+  a[-1] = 8
+  head = a.first(2)
+  tail = a.last(2)
+  part = a[1, 2]
+  b = a.dup
+  c = b.dup
+  a[1] = 5
+  b[-1] = 9
+  GC.start
+  d = c.dup
+  p [head, tail, part, a[1], b[1], c[-1], d[1], d[-1], d.size]
+RUBY
+
+check("evicted owners stay live through sibling views and collection", <<~'RUBY', compiled: 0, calls: 0, storage_transfers: 5, shared_copies: 10, bulk_copies: 0, detachments: 5)
+  copies = []
+  5.times do |i|
+    a = Array.new(303, [i])
+    a.shift
+    copies << a.dup
+  end
+  a = nil
+  GC.start
+  copies.each do |b|
+    c = b.dup
+    b[0] = :changed
+    p [c[0], c[-1].equal?(b[-1]), c.size]
+  end
+RUBY
+
+check("inline storage is promoted once and detaches on either side", <<~'RUBY', compiled: 0, calls: 0, bulk_copies: 2, storage_transfers: 0, shared_copies: 3, detachments: 2)
+  a = Array[*(0...301).to_a]
+  a.shift
+  b = a.dup
+  c = b.clone
+  d = a.dup
+  a[1] = -1
+  b[2] = -2
+  p [a[1], b[1], c[2], d[2], c.size, d.last]
+RUBY
+
+check("index coercion can share storage immediately before a write", <<~'RUBY', compiled: 0, calls: 0, storage_transfers: 2, shared_copies: 2, detachments: 2)
+  a = (0...303).to_a
+  copies = []
+  key = Object.new
+  key.define_singleton_method(:to_int) { copies << a.dup; 1 }
+  a[key] = 12
+  a.slice!(key)
+  p [a[1], copies[0][1], copies[1][1], copies[1].size]
+RUBY
+
+check("compaction detaches after a filter block publishes a copy", <<~'RUBY', compiled: 0, calls: 0, shared_copies: 1, detachments: 1)
+  a = (0...300).to_a
+  saved = nil
+  a.delete_if do |i|
+    saved = a.dup if i == 1
+    i == 0
+  end
+  p [a.first, saved.first, saved.last, saved.size]
+RUBY
+
+check("a shuffle generator can write to a dup during the first draw", <<~'RUBY', compiled: 0, calls: 0, shared_copies: 1, detachments: 2)
+  a = (0...300).to_a
+  saved = nil
+  rng = Object.new
+  rng.define_singleton_method(:rand) do |n|
+    if n == 300
+      saved = a.dup
+      saved[1] = :changed
+    end
+    0
+  end
+  a.shuffle!(random: rng)
+  p [a.first, a.last, saved.first, saved[1], saved.last]
+RUBY
+
+check("dup lookup is invalidated when Array changes under a warm caller", <<~'RUBY', compiled: 0, calls: 0, shared_copies: 2, storage_transfers: 1)
+  def copy(a)
+    a.dup
+  end
+  a = Array.new(300, 5)
+  p [copy(a).length, copy(a).last]
+  class Array
+    def dup
+      :changed
+    end
+  end
+  p copy(a)
+RUBY
+
+check("a read-only block can discard the dup header", <<~'RUBY', compiled: 0, calls: 0, virtual_copies: 96, shared_copies: 0)
+  def total(source)
+    sum = 2
+    48.times do
+      copy = source.dup
+      sum += copy[1] + copy.length + copy[-1]
+    end
+    sum
+  end
+  a = (0...320).to_a
+  a.shift
+  p total(a)
+  a[1] = -12
+  a << 4096
+  p total(a.freeze)
+RUBY
+
+check("a dup assigned into a capture must materialize", <<~'RUBY', compiled: 0, calls: 0, virtual_copies: 0, shared_copies: 32)
+  a = Array.new(300, 7)
+  copy = nil
+  sum = 0
+  32.times do
+    copy = a.dup
+    sum += copy[-1]
+  end
+  copy[0] = 5
+  p [sum, a.first, copy.first, a.equal?(copy)]
+RUBY
+
+check("guarded reads retry without publishing a partial sum", <<~'RUBY', compiled: 0, calls: 0, row_reads: 32, block_misses: 3)
+  def read(rows)
+    total = 0
+    rows.each { |a| total += a[0] + a[-1] }
+    total
+  end
+  rows = Array.new(32, [2, 3])
+  p read(rows)
+  rows[21] = [2, 0.5]
+  p read(rows)
+  rows[21] = [2**60, 1]
+  p read(rows)
+  rows[21] = {0 => 5, -1 => 7}
+  p read(rows)
+RUBY
+
+check("a nested array reader respects per-row dispatch and shifted starts", <<~'RUBY', compiled: 0, calls: 0, row_reads: 32)
+  def read(rows)
+    total = 0
+    rows.each { |a| total += a.length + a[0] }
+    total
+  end
+  a = [7, 9, 12]
+  a.shift
+  rows = Array.new(32, a)
+  p read(rows)
+  def a.length
+    10
+  end
+  p read(rows)
+  class Row < Array
+    def [](i)
+      17
+    end
+  end
+  p read(Array.new(32, Row.new(4)))
+RUBY
+
+check("retained copies have independent headers in insertion order", <<~'RUBY', compiled: 0, calls: 0, batch_copies: 128, copy_batches: 2)
+  def interleave(left, right)
+    result = [:start]
+    32.times do
+      result << left.dup
+      result << right.dup
+    end
+    result
+  end
+  a = Array.new(300, [])
+  b = Array.new(300, 9)
+  z = interleave(a, b)
+  z[1][0] << :x
+  z[2][0] = :written
+  z[3].shift
+  p [z.first, z.size, a[0], b[0], z[1].size, z[3].size, z[4][0], z[1].equal?(z[3])]
+  z = interleave(b, a)
+  p [z[1][0], z[2][0], z[-1].equal?(a)]
+RUBY
+
+check("a late override rejects a copy batch before the first append", <<~'RUBY', compiled: 0, calls: 0, batch_copies: 32)
+  def duplicate(rows)
+    out = []
+    rows.each { |row| out << row.dup }
+    out
+  end
+  rows = Array.new(32, Array.new(300, 1))
+  p duplicate(rows).size
+  last = Array.new(300, 3)
+  def last.dup
+    :changed
+  end
+  rows[31] = last
+  out = duplicate(rows)
+  p [out.size, out.last]
+RUBY
+
+check("an aliased append target grows between duplicates", <<~'RUBY', compiled: 0, calls: 0, batch_copies: 0)
+  a = Array.new(256, nil)
+  32.times { a << a.dup }
+  p [a.size, a[256].size, a[-1].size, a[-1][256].equal?(a[256])]
+RUBY
+
+check("copy batches recheck receiver methods and ivars", <<~'RUBY', compiled: 0, calls: 0, batch_copies: 32)
+  def collect(a)
+    out = []
+    32.times { out << a.dup }
+    out
+  end
+  a = Array.new(256, 0)
+  p collect(a).length
+  a.instance_variable_set(:@x, 9)
+  p collect(a).last.instance_variable_get(:@x)
+  class Array
+    def dup
+      12
+    end
+  end
+  p collect(a).first
+RUBY
+
+check("column writes detach shared rows and preserve repeated receiver order", <<~'RUBY', compiled: 0, calls: 0, row_writes: 64, batch_copies: 32)
+  def write(rows)
+    32.times { |i| rows[i][1] = i + 5 }
+  end
+  a = Array.new(300, 8)
+  rows = []
+  32.times { rows << a.dup }
+  p [write(rows), a[1], rows[0][1], rows[-1][1]]
+  write(Array.new(32, a))
+  p [a[1], rows[0][1]]
+RUBY
+
+check("late frozen rows and overrides preserve Ruby write order", <<~'RUBY', compiled: 0, calls: 0, row_writes: 32)
+  def write(rows)
+    32.times { |i| rows[i][0] = i + 1 }
+  end
+  rows = Array.new(32) { [0] }
+  write(rows)
+  rows[14] = [0].freeze
+  rows[15] = [-1]
+  begin
+    write(rows)
+  rescue FrozenError
+    p [rows[13], rows[14], rows[15]]
+  end
+  a = [0]
+  def a.[]=(k, v)
+    self << v
+  end
+  rows[14] = a
+  write(rows)
+  p [rows[14], rows[15]]
+RUBY
+
+check("a warmed read-only copy caller rechecks count, types and lookup", <<~'RUBY', compiled: 0, calls: 0, iterator_calls: 3, virtual_copies: 320)
+  def read(xs, count)
+    sum = 7
+    count.times do
+      copy = xs.dup
+      sum += copy[-1] + copy.size
+    end
+    sum
+  end
+  xs = Array.new(256, 4)
+  10.times { p read(xs, 32) }
+  p read(xs, -1)
+  xs[-1] = 1.5
+  p read(xs, 3)
+  def xs.dup
+    [5]
+  end
+  p read(xs, 2)
+RUBY
+
+check("a warmed copy producer preserves fresh arrays and overridden append", <<~'RUBY', compiled: 0, calls: 0, iterator_calls: 3, batch_copies: 320)
+  def produce(xs, n)
+    out = []
+    n.times { out << xs.dup }
+    out
+  end
+  xs = Array.new(320, 8)
+  10.times { p produce(xs, 32).length }
+  class Array
+    def <<(x)
+      push(:intercepted)
+    end
+  end
+  p produce(xs, 3)
+RUBY
+
+check("a warmed column writer preserves a partial prefix on error", <<~'RUBY', compiled: 0, calls: 0, row_writes: 32)
+  def store(rows, width)
+    32.times { |i| rows[i][1] = 120 / (width - i) }
+  end
+  rows = Array.new(32) { [0, 0] }
+  store(rows, 50)
+  begin
+    store(rows, 18)
+  rescue ZeroDivisionError
+    p [rows[17][1], rows[18][1], rows[19][1]]
+  end
+RUBY
+
+check("native view batches preserve identity, shifted starts and sibling isolation", <<~'RUBY', compiled: 0, calls: 0, header_batches: 2, native_headers: 64)
+  a = (0..300).to_a
+  b = (300..600).to_a
+  a.shift
+  b.shift
+  out = [:prefix]
+  32.times { out << a.dup; out << b.dup }
+  out[1][0] = -42
+  a[0] = 73
+  b.shift
+  p [out[0], out.size, out[1][0], out[2][0], out[3][0], out[-1][-1], out[2].equal?(out[4])]
+RUBY
+
+check("a compiled copy caller specializes the written prefix", <<~'RUBY', compiled: 2, calls: 0, copy_loops: 2, copy_runs: 7, private_copies: 58)
+  def siblings(src, n)
+    result = []
+    n.times { result << src.dup }
+    result
+  end
+  def total(xs, n, changes)
+    rows = siblings(xs, n)
+    changes.times { |i| rows[i][1] = 2 * i + 5 }
+    s = xs[1]
+    rows.each { |row| s += row[1] + row[-1] }
+    s
+  end
+  a = (0..300).to_a
+  a.shift
+  7.times { p total(a, 32, 8) }
+  [0, 8, 1, 17, 32, 0, 0].each { |k| p total(a, 32, k) }
+  p [a[0], a[1], a[-1]]
+RUBY
+
+check("a compiled producer rechecks a replaced helper and array dispatch", <<~'RUBY', compiled: 1, calls: 0, copy_runs: 3)
+  def siblings(src)
+    result = []
+    32.times { result.push(src.dup) }
+    result
+  end
+  def read(src)
+    rows = siblings(src)
+    s = 5
+    rows.each { |v| s += v[0] + v[-1] }
+    s
+  end
+  a = Array.new(300, 2)
+  10.times { p read(a) }
+  def a.dup
+    [8, 5]
+  end
+  p read(a)
+  def siblings(src)
+    [[54, 4]]
+  end
+  p read(a)
+RUBY
+
+check("compiled copies from multiple sources respect guards on every input", <<~'RUBY', compiled: 1, calls: 0, copy_runs: 4)
+  def sum(left, right)
+    rows = []
+    16.times { rows << left.dup; rows << right.dup }
+    s = 5
+    rows.each { |row| s += row.length + row[-1] }
+    s
+  end
+  a = Array.new(300, 3)
+  b = Array.new(301, 4)
+  10.times { p sum(a, b) }
+  p sum(a, a)
+  p sum(a, [6])
+  b[-1] = 0.5
+  p sum(a, b)
+  b[-1] = 2 ** 50
+  p sum(a, b)
+  def b.dup
+    [42]
+  end
+  p sum(a, b)
+RUBY
+
+check("a compiled row producer resolves owners again after a late override", <<~'RUBY', compiled: 1, calls: 0, copy_runs: 3)
+  def read(inputs)
+    rows = []
+    inputs.each { |x| rows << x.dup }
+    total = 0
+    rows.each { |row| total += row[1] }
+    total
+  end
+  a = Array.new(16) { |i| Array.new(300, i) }
+  10.times { p read(a) }
+  def a.last_override
+    42
+  end
+  p read(a)
+  b = a.dup
+  last = b.last
+  def last.dup
+    [42, -5]
+  end
+  p read(b)
+RUBY
+
+check("a failed private write can replay a raising block", <<~'RUBY', compiled: 1, calls: 0, copy_runs: 3)
+  def sum(src, changes)
+    rows = []
+    32.times { rows << src.dup }
+    changes.times { |i| rows[i][1] = 100 / (11 - i) }
+    s = 0
+    rows.each { |row| s += row[1] }
+    s
+  end
+  a = Array.new(300, 9).freeze
+  10.times { p sum(a, 8) }
+  begin
+    sum(a, 16)
+  rescue ZeroDivisionError
+    p [:failed, a[1]]
+  end
+RUBY
+
+
+check("lookup cache tracks class and module changes across call sites", <<~'RUBY', compiled: 0, calls: 0)
+  class Parent
+    def initialize; @n = 2; end
+    def original; @n; end
+    def method_missing(name, *args); :missing; end
+  end
+  class Child < Parent; end
+  x = Child.new
+  p [x.original, x.original, x.extra, x.extra, x.respond_to?(:extra)]
+  class Parent
+    def initialize; @n = 4; end
+    def extra; 10; end
+    alias old original
+    def original; @n + 1; end
+  end
+  p [x.original, x.old, x.extra, x.respond_to?(:extra), Child.new.original]
+  module Added
+    def extra; 11; end
+  end
+  class Child
+    include Added
+    def extra; 12; end
+  end
+  p x.extra
+  class Child; remove_method :extra; end
+  p x.extra
+  module First
+    def extra; 13; end
+  end
+  class Child; prepend First; end
+  p [x.extra, x.is_a?(Added), x.is_a?(First), x.is_a?(Parent)]
+  def x.extra; 14; end
+  p [x.extra, Child.new.extra]
+  class Child; undef_method :original; end
+  p [x.original, x.respond_to?(:original)]
+  class Parent
+    def live; 17; end
+  end
+  p [x.respond_to?(:live), x.live]
+  class Parent; private :live; end
+  p [x.respond_to?(:live), x.respond_to?(:live,true), x.send(:live)]
+  class Parent; public :live; end
+  p [x.respond_to?(:live), x.live]
+  class Parent; def self.live; 19; end; end
+  p [Child.live, Child.new.live]
+  class Parent; def self.live; 20; end; end
+  p [Child.live, Child.new.live]
+  module Ext; def more; 35; end; end
+  p x.more
+  x.extend Ext
+  p [x.more, Child.new.more, x.is_a?(Ext)]
+  class Child; define_method(:live) { 44 }; end
+  p [x.live, x.send("live")]
+  module Ref
+    refine Parent do
+      def old; 52; end
+    end
+  end
+  def before_ref(o); o.old; end
+  p before_ref(x)
+  using Ref
+  p [x.old, before_ref(x)]
 RUBY

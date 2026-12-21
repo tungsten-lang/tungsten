@@ -1,3 +1,6 @@
+# Plain raises share the immutable layout, never the guest string.
+RB_EXCEPTION_MESSAGE_KEYS = ["__message__"]
+
 # Use the host C library for localized system messages. Copy its borrowed
 # bytes before invoking guest code or crossing a thread boundary.
 -> rb_error_text(number) (i64) i64
@@ -37,6 +40,8 @@
 
   -> new(@vm, @trace)
     @backtrace_limit = -1
+    @plain_class = nil
+    @plain_epoch = -1
     cls = @vm.c_exception
     detail = ->(exc, args, kw, blk) detailed_message(exc, args, kw)
     full = ->(exc, args, kw, blk) full_message(exc, args, kw)
@@ -232,34 +237,52 @@
     exc.cause = cause
 
   -> capture_trace(exc, interrupted = false)
-    if exc.backtrace == nil
-      locations = @trace.read("caller_locations", [0], nil)
-      if interrupted && locations.size > 0 && @trace.leaf != nil
-        locations[0].ivars["label"] = @trace.leaf
-      exc.locations = locations
-      lines = []
-      locations.each ->(loc) lines.push(@trace.render(loc))
-      exc.backtrace = lines
+    exc.trace_data = @trace.snapshot(interrupted) if !exc.has_trace?
 
   -> set_trace(exc, value)
     value = [value] if value.is_a?(RbString)
-    if value == nil
-      exc.backtrace = nil
-      exc.locations = nil
-      return nil
+    return exc.replace_lines(nil) if value == nil
     message = "backtrace must be an Array of String or an Array of Thread::Backtrace::Location"
     @vm.raise_exc("TypeError", message) if !value.is_a?(Array)
-    locs = value.size > 0 && value[0].is_a?(RbObject) && value[0].klass == @trace.location
-    lines = []
+    locs = value.size > 0 && value[0].is_a?(RbTraceLocation)
+    if locs
+      lines = []
+      locations = []
     value.each ->(item)
       if locs
-        @vm.raise_exc("TypeError", message) if !item.is_a?(RbObject) || item.klass != @trace.location
+        @vm.raise_exc("TypeError", message) if !item.is_a?(RbTraceLocation)
+        locations.push(item.copy_location())
         lines.push(@trace.render(item))
       else
         @vm.raise_exc("TypeError", message) if !item.is_a?(RbString)
-    exc.backtrace = locs ? lines : value
-    exc.locations = locs ? value : nil
-    exc.backtrace
+    return exc.replace_lines(value) if !locs
+    exc.trace_data = RbTraceViews.new(lines, locations)
+    lines
+
+  # A default StandardError with a string message needs no callback.
+  # Recheck the factory and initializer after any method edit.
+  -> plain_constructor?(klass)
+    if @plain_epoch == @vm.method_epoch && @plain_class == klass
+      return true
+    return false if !klass.is_a?(RbClass) || !klass.subclass_of?(@vm.c_standard_error)
+    return false if @vm.lookup_method_on(klass, "exception") != nil
+    return false if klass.lookup_method("initialize") != nil
+    # construct supplies additional fields for these families.
+    return false if klass.subclass_of?(@vm.constants["SystemCallError"]) || klass.subclass_of?(@vm.constants["NameError"])
+    return false if klass.subclass_of?(@vm.constants["FrozenError"]) || klass.subclass_of?(@vm.constants["KeyError"])
+    @plain_class = klass
+    @plain_epoch = @vm.method_epoch
+    true
+
+  -> plain_exception(klass, message)
+    exc = RbException.new(klass.name, message.data, klass)
+    exc.init_fields(RB_EXCEPTION_MESSAGE_KEYS, message, nil)
+
+  -> plain_raise(klass, message, previous)
+    exc = plain_exception(klass, message)
+    attach(exc, previous) if previous != nil
+    exc.trace_data = @trace.snapshot(false)
+    exc
 
   -> prepare(args, kw, env, previous, capture = true)
     if kw.size > 0
@@ -279,13 +302,17 @@
         klass = candidate.is_a?(RbClass) && candidate.subclass_of?(@vm.c_exception)
         if !klass && !candidate.is_a?(RbException) && @vm.lookup_method_on(candidate, "exception") == nil
           @vm.raise_exc("TypeError", "exception class/object expected")
-        params = args.size > 1 ? [args[1]] : []
-        exc = @vm.call_method(candidate, "exception", params, RB_EMPTY_KW, nil, env)
+        if klass && args.size > 1 && args[1].is_a?(RbString) && !@vm.tracing &&
+           (env == nil || env.activated == nil) && plain_constructor?(candidate)
+          exc = plain_exception(candidate, args[1])
+        else
+          params = args.size > 1 ? [args[1]] : []
+          exc = @vm.call_method(candidate, "exception", params, RB_EMPTY_KW, nil, env)
         @vm.raise_exc("TypeError", "exception object expected") if !exc.is_a?(RbException)
       set_trace(exc, args[2]) if args.size == 3
     if kw.has_key?("cause")
-      attach(exc, kw["cause"]) if kw["cause"] != nil || exc.backtrace == nil
-    elsif exc.cause == nil && exc.backtrace == nil
+      attach(exc, kw["cause"]) if kw["cause"] != nil || !exc.has_trace?
+    elsif exc.cause == nil && !exc.has_trace?
       attach(exc, previous)
     capture_trace(exc) if capture
     exc
@@ -312,8 +339,7 @@
       return [true, exc] if args.size == 0 || args[0] == exc
       other = RbException.new(exc.exc_class, exc.message, exc.klass)
       other.ivars = exc.ivars.dup()
-      other.backtrace = exc.backtrace
-      other.locations = exc.locations
+      other.trace_data = exc.trace_views()
       other.cause = exc.cause
       initialize_exception(other, args, env)
       return [true, other]
@@ -329,7 +355,7 @@
     when "cause" then return [true, exc.cause]
     when "message" then return [true, @vm.call_method(exc, "to_s", [], RB_EMPTY_KW, nil, env)]
     when "to_s"
-      msg = exc.ivars["__message__"]
+      msg = exc.read_field("__message__")
       return [true, msg] if msg.is_a?(RbString)
       return [true, RbString.new(exc.message)] if msg == nil
       return [true, @vm.call_method(msg, "to_s", [], RB_EMPTY_KW, nil, env)]

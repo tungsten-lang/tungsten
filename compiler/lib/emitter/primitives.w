@@ -1259,10 +1259,13 @@
   # W_ARRAY_PTR_MASK: strip tag + reserved flag bits (3-0).
   out << "  %base = and i64 %arr, 281474976710640\n"
   out << "  %p = inttoptr i64 %base to ptr\n"
-  out << "  %ebp = getelementptr i8, ptr %p, i64 1\n"
-  out << "  %eb = load i8, ptr %ebp, align 1" + invariant_load_suffix() + "\n"
-  out << "  %is65 = icmp eq i8 %eb, 65\n"
-  out << "  br i1 %is65, label %rng, label %slow, !prof !31411\n"
+  # One little-endian load checks ebits (65) and excludes views,
+  # shared storage and frozen arrays (flags & 36). Unlike ebits alone
+  # the combined header can change across calls and is not invariant.
+  out << "  %header = load i16, ptr %p, align 2" + tbaa_header_suffix() + "\n"
+  out << "  %layout = and i16 %header, 65316\n"  # 0xff24
+  out << "  %writable = icmp eq i16 %layout, 16640\n"  # 0x4100
+  out << "  br i1 %writable, label %rng, label %slow, !prof !31411\n"
   out << "rng:\n"
   # start/slots load before the bounds branch — same reorder rationale as
   # __w_array_get_i64_fast above (unconditional once kind-checked; hoistable).

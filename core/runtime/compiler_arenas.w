@@ -2275,7 +2275,7 @@ fn w_ast_store_linearize(root) (i64) i64
               elsif fk == 1
                 ptr_store_u64(new_bodies, (fdst + cur_idx) << 3, nv_box)
               elsif fk == 2
-                am2 = WArrayMetaView.at(fptr)
+                am2 = WArrayMetaView.at(__arr_writable(fptr))
                 ptr_store_u64(am2$slots ## i64, ((am2$start ## i64) + cur_idx) << 3, nv_box)
               elsif fk == 3
                 ptr_store_u64(WHashMetaView.at(fptr)$values ## i64, cur_idx << 3, nv_box)
@@ -2320,7 +2320,7 @@ fn w_ast_store_linearize(root) (i64) i64
                 elsif fk == 1
                   ptr_store_u64(new_bodies, (fdst + cur_idx) << 3, nb_box)
                 elsif fk == 2
-                  am2 = WArrayMetaView.at(fptr)
+                  am2 = WArrayMetaView.at(__arr_writable(fptr))
                   ptr_store_u64(am2$slots ## i64, ((am2$start ## i64) + cur_idx) << 3, nb_box)
                 elsif fk == 3
                   ptr_store_u64(WHashMetaView.at(fptr)$values ## i64, cur_idx << 3, nb_box)
@@ -3492,7 +3492,7 @@ fn __is_pct_temp_str?(v) (i64) bool
 fn __wire_temp_collect_val(val, out_arr, sym_val) (i64, i64, i64) bool
   if val == 0
     return true
-  am = WArrayMetaView.at(__wv_arr_ptr(out_arr))
+  am = WArrayMetaView.at(__arr_writable(__wv_arr_ptr(out_arr)))
   if __wv_is_wire_seq?(val)
     soff = __wire_seq_checked_off(val)
     if soff == 0

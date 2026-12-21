@@ -2994,6 +2994,15 @@ describe "Cinder module-local JIT calls" ->
       callers.push(fp)
     expect(cinder_raw_call1(callers[0], 5)).to eq(15)
 
+    # A private replacement resolves its own calls and leaves both
+    # previously published entries untouched.
+    private_mod = wire_parse_text(src.gsub("DELTA", "40"))
+    private_mod.functions.each ->(f) f.abi = :wvalue_ret_i64
+    private_code = wire_link_module(private_mod, CinderOptConfig.new(0), false)
+    expect(cinder_raw_call1(private_code["local_caller"][0], 5)).to eq(45)
+    expect(wire_lookup_jit_sym("local_caller")).to eq(callers[1])
+    expect(cinder_raw_call1(wire_lookup_jit_sym("local_later"), 5)).to eq(25)
+
     # An unresolved external in a replacement leaves the previous module live.
     broken = wire_parse_text(src.gsub("DELTA", "30").gsub("@local_later", "@missing_cinder_spec_func"))
     broken.functions.each ->(f) f.abi = :wvalue_ret_i64

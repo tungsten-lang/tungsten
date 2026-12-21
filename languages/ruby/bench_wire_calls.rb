@@ -281,7 +281,8 @@ class NestedWrite < Offset
   end
 end
 
-# Integer#abs has no Ruby bytecode body. Keep a callback control.
+# Integer#abs has no Ruby bytecode body. Exercise the guarded primitive
+# on the second arm while retaining the original workload name.
 class AbsoluteStep < Indirect
   def step
     @delta.abs
@@ -424,3 +425,420 @@ end
 measure("linked", 1_997) { linked(1_000) }
 measure("changing", 55_000) { changing(10_000, "14", "-3") }
 measure("observed", 65_792) { observed(256, +"", "ab") }
+
+# Observe both sides of a multibyte append. A byte and character count
+# have different increments. Returning the final length also checks the
+# materialized string after the last iteration.
+def growing(n, text, chunk)
+  i = total = 0
+  while i < n
+    total += text.length
+    text << chunk
+    total += text.bytesize
+    i += 1
+  end
+  total + text.length
+end
+
+measure("growing", 197_376) { growing(256, +"", "éλ") }
+
+# Additional controls for direct runs with bench_runtime.rb. The
+# standard --calls comparison keeps its original list of workloads.
+def tiny_sum(n)
+  i = s = 0
+  while i < n
+    s += i
+    i += 1
+  end
+  s
+end
+
+def small_batch(n)
+  s = 0
+  256.times { s += tiny_sum(n) }
+  s
+end
+
+def small_yields
+  s = 0
+  128.times { |i| s += yield(i) }
+  s
+end
+
+def short_driver(obj, n)
+  total = i = 0
+  while i < n
+    total += obj.adjust(i)
+    i += 1
+  end
+  total
+end
+
+def short_batch(obj)
+  s = 0
+  128.times { s += short_driver(obj, 4) }
+  s
+end
+
+measure("short_times", 1536) { small_batch(4) }
+measure("short_yields", 8896) { small_yields { |i| tiny_sum(4) + i } }
+measure("short_fields", 2304) { short_batch(Offset.new(3)) }
+
+def transient(n)
+  i = 0
+  last = nil
+  while i < n
+    last = WirePoint.new(i, last)
+    last = nil if (i & 15) == 15
+    i += 1
+  end
+  last.x
+end
+
+measure("transient", 2046) { transient(2047) }
+
+# A short run rarely includes a sweep. Keep the entire
+# allocation and an explicit full guest collection inside the timer.
+measure("collect_links", 31_997) do
+  sum = linked(16_000)
+  GC.start
+  sum
+end
+
+# No calls to hot numeric methods. Each block receives a changing value.
+def times_capture
+  sum = 0
+  1024.times { |i| sum += i + 1 }
+  sum
+end
+
+def each_capture(xs)
+  sum = 0
+  xs.each { |i| sum += i + 1 }
+  sum
+end
+
+def via_times
+  sum = 0
+  1024.times { |i| sum += yield(i) }
+  sum
+end
+
+def via_while(n)
+  i = sum = 0
+  while i < n
+    sum += yield(i)
+    i += 1
+  end
+  sum
+end
+
+def via_proc(fn)
+  sum = 0
+  1024.times { |i| sum += fn.call(i) }
+  sum
+end
+
+def mapped(xs)
+  ys = xs.map { |i| i + 1 }
+  ys[0] + ys[64] + ys[1023]
+end
+
+xs = (0...1024).to_a
+bump = proc { |i| i + 1 }
+measure("times_capture", 524_800) { times_capture }
+measure("each_capture", 524_800) { each_capture(xs) }
+measure("yield_times", 524_800) { via_times { |i| i + 1 } }
+measure("yield_while", 524_800) { via_while(1024) { |i| i + 1 } }
+measure("proc_call", 524_800) { via_proc(bump) }
+measure("mapped", 1090) { mapped(xs) }
+
+def conditional_capture(xs)
+  sum = 0
+  xs.each do |x|
+    part = x + 1
+    sum += part if (x & 3) == 0
+  end
+  sum
+end
+
+def mutating_block(xs)
+  result = []
+  xs.each { |x| result << x + 1 }
+  result[0] + result[64] + result[1023]
+end
+
+def two_captures(n)
+  sum = count = 0
+  n.times do |i|
+    sum += i
+    count += 1
+  end
+  sum + count
+end
+
+measure("branch_capture", 130_816) { conditional_capture(xs) }
+measure("block_push", 1090) { mutating_block(xs) }
+measure("two_captures", 524_800) { two_captures(1024) }
+
+# Exercise branch joins and array writeback together, including views
+# of the result held by the caller. Each entry processes 1,024 elements.
+def split_sum(xs)
+  a = b = 0
+  xs.each do |i|
+    value = i < 100 ? i * 3 : i - 10
+    if (i & 1) == 0
+      a += value
+    else
+      b += value
+    end
+  end
+  a * 2 + b
+end
+
+def selected_push(xs)
+  out = [7]
+  sum = count = 0
+  xs.each do |x|
+    if (x & 3) == 0
+      sum += x
+      count += 1
+      out << sum
+    end
+  end
+  out[64] + out[-1] + count + sum
+end
+
+def reverse_writes(xs)
+  out = Array.new(1024, 0)
+  xs.each { |i| out[-1 - i] = i * 2 + 1 }
+  out[0] + out[100] + out[1023]
+end
+
+def branch_map_inplace(xs)
+  result = xs.dup
+  result.map! { |i| i < 256 ? i * 3 : i + 2 }
+  result[0] + result[125] + result[1023]
+end
+
+measure("split_sum", 786348) { split_sum(xs) }
+measure("selected_push", 269440) { selected_push(xs) }
+measure("reverse_writes", 3895) { reverse_writes(xs) }
+measure("branch_map_inplace", 1400) { branch_map_inplace(xs) }
+
+# Reuse one block body across calls, forcing entry and setup to matter.
+def batch_sum(n)
+  total = 0
+  n.times { |i| total += i + 1 }
+  total
+end
+
+def batch_each(values)
+  total = 0
+  values.each { |x| total += x + 1 }
+  total
+end
+
+def batch_push(values, dest)
+  values.each { |x| dest << x + 1 }
+  dest[-1]
+end
+
+def repeated_entries(n)
+  sum = 0
+  32.times { sum += batch_sum(n) }
+  sum
+end
+
+def repeated_each(values)
+  sum = 0
+  32.times { sum += batch_each(values) }
+  sum
+end
+
+def repeated_yields(n)
+  sum = 0
+  32.times { sum += via_while(n) { |i| i + 1 } }
+  sum
+end
+
+def weighted_loop(n, bias)
+  via_while(n) { |i| i < 512 ? i + bias : i - 1 }
+end
+
+# Keep even a fast bulk copy above the process clock resolution.
+def fill_buffers
+  total = 0
+  16.times do
+    a = Array.new(1024, 3)
+    total += a.length + a[-1]
+  end
+  total
+end
+
+def copy_buffers(values)
+  total = 0
+  128.times do
+    a = values.dup
+    total += a.length + a[-1]
+  end
+  total
+end
+
+small = (0...32).to_a
+measure("enter_times", 16_896) { repeated_entries(32) }
+measure("enter_each", 16_896) { repeated_each(small) }
+measure("enter_yield", 16_896) { repeated_yields(32) }
+measure("weighted_yield", 525_824) { weighted_loop(1024, 5) }
+measure("fill_buffer", 16_432) { fill_buffers }
+measure("dup_buffer", 262_016) { copy_buffers(xs) }
+measure("append_buffer", 1024) { batch_push(xs, []) }
+
+# Two iterator sites per trip, using literal blocks or calls to wrappers.
+# Keep the same arithmetic in each pair of for-each and while callers.
+def mixed_direct(n, values, repeats)
+  sum = 0
+  repeats.times do |j|
+    n.times { |i| sum += i + j }
+    values.each { |x| sum += x + 1 }
+  end
+  sum
+end
+
+def mixed_wrappers(n, values, repeats)
+  sum = 0
+  repeats.times do |j|
+    sum += batch_sum(n)
+    sum += batch_each(values)
+    sum += j
+  end
+  sum
+end
+
+def mixed_while(n, values, repeats)
+  sum = 0
+  i = 0
+  while i < repeats
+    sum += batch_sum(n)
+    sum += batch_each(values)
+    sum += i
+    i += 1
+  end
+  sum
+end
+
+def changing_iters(n, values, repeats)
+  s = 0
+  j = 0
+  while j < repeats
+    n.times { |i| s += i + j }
+    values.each { |x| s += x + 1 }
+    j += 1
+  end
+  s
+end
+
+measure("mixed_direct", 48_640) { mixed_direct(32, small, 32) }
+measure("mixed_wrappers", 34_288) { mixed_wrappers(32, small, 32) }
+measure("mixed_while", 34_288) { mixed_while(32, small, 32) }
+measure("changing_iters", 48_640) { changing_iters(32, small, 32) }
+
+def retained_copies(values, count)
+  copies = []
+  count.times { copies << values.dup }
+  copies
+end
+
+# Keep the siblings live across both copy and mutation. Distinguish
+# read-only sharing from sparse and universal first writes.
+def fork_buffers(values, count, changes)
+  copies = retained_copies(values, count)
+  changes.times { |i| copies[i][0] = i + 1 }
+  total = values[0]
+  copies.each { |a| total += a[0] + a[-1] }
+  total
+end
+
+measure("retain_buffers", 65_472) { fork_buffers(xs, 64, 0) }
+measure("sparse_buffers", 65_508) { fork_buffers(xs, 64, 8) }
+measure("write_buffers", 67_552) { fork_buffers(xs, 64, 64) }
+
+# The source arrays are allocated before timing. Retain every copy and
+# read both ends. Alternating sources expose single-snapshot reuse.
+def alternate_copies(left, right)
+  siblings = []
+  16.times do
+    siblings << left.dup
+    siblings << right.dup
+  end
+  sum = 0
+  siblings.each { |a| sum += a.length + a[0] + a[-1] }
+  sum
+end
+
+[256, 4096, 65_536].each do |size|
+  left = Array.new(size, 3)
+  right = Array.new(size, 5)
+  measure("retain_#{size}", 195) { fork_buffers(left, 32, 0) }
+  measure("alternate_#{size}", 32 * (size + 8)) { alternate_copies(left, right) }
+end
+
+# Each invocation visits 16 previously unduplicated sources. Build them
+# outside the timer and vary the first element across adjacent arrays.
+def first_copies(inputs)
+  siblings = []
+  inputs.each { |a| siblings << a.dup }
+  total = 0
+  siblings.each { |a| total += a[0] + a[-1] }
+  total
+end
+
+[256, 4096].each do |size|
+  name = "first_#{size}"
+  next unless ARGV.empty? || ARGV.include?(name)
+  batches = Array.new(WARMUP + ROUNDS) { Array.new(16) { |i| Array.new(size, i) } }
+  measure(name, 240) { first_copies(batches.pop) }
+end
+
+# Longer samples separate timer resolution from CRuby dispatch.
+def repeat_copy_measurement(values, retain, repeat)
+  total = 0
+  if retain
+    repeat.times { total += fork_buffers(values, 64, 0) }
+  else
+    repeat.times { total += copy_buffers(values) }
+  end
+  total
+end
+measure("long_dup", 262_016 * 32) { repeat_copy_measurement(xs, false, 32) }
+measure("long_retain", 65_472 * 32) { repeat_copy_measurement(xs, true, 32) }
+
+# Observe the producer's return value after timing. This also exercises
+# the independent method entry when no outer reduction can be fused.
+def returned_copies(values, repeat)
+  rows = nil
+  repeat.times { rows = retained_copies(values, 64) }
+  rows
+end
+
+if ARGV.empty? || ARGV.include?("long_return")
+  (WARMUP + ROUNDS).times do |i|
+    start = now_ns
+    rows = returned_copies(xs, 32)
+    elapsed = now_ns - start
+    raise "headers" if rows[0].equal?(rows[-1]) || rows[1].equal?(xs)
+    rows[0][0] = -1
+    result = rows.length + rows[0][0] + rows[1][0] + rows[-1][-1] + xs[0]
+    raise "long_return" unless result == 1086 && elapsed > 0
+    puts ["long_return", result, elapsed].join("\t") if i >= WARMUP
+  end
+end
+
+def repeat_copy_writes(values, changes, repeat)
+  sum = 0
+  repeat.times { sum += fork_buffers(values, 64, changes) }
+  sum
+end
+
+measure("long_sparse", 65_508 * 16) { repeat_copy_writes(xs, 8, 16) }
+measure("long_write", 67_552 * 8) { repeat_copy_writes(xs, 64, 8) }

@@ -552,6 +552,28 @@ fn w_rt_array_has_views(parent) (i64) i64
   pthread_mutex_unlock(st_addr + 688)
   res
 
+# Return the first unoccupied entry. The caller publishes count only
+# after filling the reserved range under the same lock.
+fn __view_reserve_locked(node, extra) (i64, i64) i64
+  if node == 0
+    return 0
+  nd = WViewNodeView.at(node)
+  cnt = nd$count ## i64
+  cap = nd$cap ## i64
+  need = cnt + extra
+  if need > 0x7FFF_FFFF
+    return 0
+  if need > cap
+    ncap = cap > 0 ? (cap << 1) : 4
+    if ncap < need || ncap > 0x7FFF_FFFF
+      ncap = need
+    nents = realloc(nd$entries ## i64, ncap << 4) ## i64
+    if nents == 0
+      return 0
+    nd$entries = nents ## u64
+    nd$cap = ncap ## i32
+  (nd$entries ## i64) + (cnt << 4)
+
 fn w_register_view(parent_in, view) (i64, i64) i64
   Tungsten.export!("w_register_view", "void")
   if !__wv_is_array?(parent_in) || !__wv_is_array?(view)
@@ -566,24 +588,16 @@ fn w_register_view(parent_in, view) (i64, i64) i64
     if root != 0
       parent = root
   nd_addr = __view_find_or_create_locked(st_addr, parent)
-  if nd_addr != 0
+  entry = __view_reserve_locked(nd_addr, 1)
+  if entry != 0
     nd = WViewNodeView.at(nd_addr)
     cnt = nd$count ## i64
-    cap = nd$cap ## i64
-    if cnt >= cap
-      ncap = cap > 0 ? (cap << 1) : 4
-      nents = realloc(nd$entries ## i64, ncap << 4) ## i64
-      if nents == 0
-        pthread_mutex_unlock(st_addr + 688)
-        return 0
-      nd$entries = nents ## u64
-      nd$cap = ncap ## i32
     byte_diff = 0 ## i64
     if __wv_is_array?(parent)
       pa = WArrayMetaView.at(__wv_arr_ptr(parent))
       va = WArrayMetaView.at(__wv_arr_ptr(view))
       byte_diff = (va$slots ## i64) - (pa$slots ## i64)
-    ev = WViewEntryView.at((nd$entries ## i64) + (cnt << 4))
+    ev = WViewEntryView.at(entry)
     ev$view_wv = view ## u64
     ev$elem_offset = byte_diff
     nd$count = (cnt + 1) ## i32
@@ -714,12 +728,169 @@ fn w_rt_gc_prune_views() i64
   pthread_mutex_unlock(st_addr + 688)
   0
 
+# Boxed external arrays with bit 4 set have space for an owner pointer
+# after the 24-byte WArray header. Only allocate the count on first share.
+# The low nibble belongs to JS. Bit 7 excludes escaped mutable pointers.
+fn __arr_cow_word(ap) (i64) i64
+  Tungsten.alwaysinline!
+  ptr_load_u64(ap, 24) ## i64
+
+# Low 32 bits are owners. The upper two 16-bit fields count attempts
+# and write detachments. Only writes contribute to the policy, never GC.
+# Do not drop a writer's reference until it has finished reading the slots.
+fn __arr_release_backing(ap, written) (i64, bool) i64
+  Tungsten.inline!
+  slots = WArrayMetaView.at(ap)$slots ## i64
+  delta = written ? 0x0000_FFFF_FFFF_FFFF : -1
+  word = __arr_cow_word(ap)
+  old = raw_atomic_fetch_add_u64(word, delta ## u64)
+  if (old & 0xFFFF_FFFF) == 1
+    free(word)
+    free(slots)
+  0
+
+fn w_rt_array_release_shared(ap) (i64) i64
+  Tungsten.export!("w_rt_array_release_shared")
+  __arr_release_backing(ap, false)
+
+fn __arr_cow_detach(ap) (i64) i64
+  Tungsten.noinline!
+  am = WArrayMetaView.at(ap)
+  word = __arr_cow_word(ap)
+  if (raw_atomic_load_u64(word) & 0xFFFF_FFFF) == 1
+    free(word)
+  else
+    cap = am$cap ## i64
+    start = am$start ## i64
+    n = am$size ## i64
+    data = malloc(cap << 3) ## i64
+    if n > 0
+      memcpy(data, (am$slots ## i64) + (start << 3), n << 3)
+    __arr_release_backing(ap, true)
+    am$slots = data ## u64
+    am$start = 0
+  ptr_store_u64(ap, 24, 0 ## u64)
+  am$flags = ((am$flags & 160) | 2) ## u8
+  0
+
+fn __arr_writable(ap) (i64) i64
+  Tungsten.alwaysinline!
+  if (raw_load_u8(ap, 0) & 68) == 68
+    __arr_cow_detach(ap)
+  ap
+
+# A mutable pointer can outlive the call exposing it. Set the escape
+# bit on boxed arrays to keep subsequent duplicates eager.
+fn w_array_expose(arr) (i64) i64
+  Tungsten.export!("w_array_expose")
+  am = WArrayMetaView.at(__arr_writable(__as_array_checked(arr)))
+  if am$ebits == 65
+    am$encoding_id = am$encoding_id | 128
+    # A pointer obtained from a slice can outlive its view registration.
+    if (am$flags & 4) != 0
+      st = __arr_state()
+      pthread_mutex_lock(st + 688)
+      root = __view_find_root_locked(st, arr)
+      if root != 0 && __wv_is_array?(root)
+        owner = WArrayMetaView.at(__wv_arr_ptr(root))
+        owner$encoding_id = owner$encoding_id | 128
+      pthread_mutex_unlock(st + 688)
+  arr
+
+# An older compiler without guarded stores calls this eager entry.
+# Boxed values can be copied directly. The range copier handles unpacking
+# typed values into a normal, mutable array.
+fn w_array_dup(arr) (i64) i64
+  Tungsten.export!("w_array_dup")
+  src = WArrayMetaView.at(__as_array_checked(arr))
+  n = src$size ## i64
+  if n == 0
+    return w_array_new_empty()
+  if src$ebits != 65
+    return w_array_copy_range(arr, __wv_box_int(0), __wv_box_int(n), 2)
+  result = w_array_new_inline_uninit_sized(65, n)
+  memcpy(__wv_arr_ptr(result) + 24, (src$slots ## i64) + ((src$start ## i64) << 3), n << 3)
+  result
+
+# For moderate buffers sample eight shared copies per backing. Six or
+# more write detachments trigger up to 24 eager copies before resampling.
+# Larger arrays benefit from sharing even on the write-heavy benchmark.
+fn __arr_try_share(word, n) (i64, i64) bool
+  Tungsten.inline!
+  if n > 512
+    raw_atomic_fetch_add_u64(word, 1 ## u64)
+    return true
+  state = raw_atomic_load_u64(word)
+  attempts = (state >> 32) & 0xFFFF
+  if attempts >= 8
+    if attempts < 32 && (state >> 48) >= 6
+      raw_atomic_fetch_add_u64(word, 0x1_0000_0000 ## u64)
+      return false
+    # A racing collector or another owner may have changed the count.
+    # Losing this reset only delays sampling until the next duplication.
+    raw_atomic_cas_u64(word, state, state & 0xFFFF_FFFF)
+  raw_atomic_fetch_add_u64(word, 0x1_0000_0001 ## u64)
+  true
+
+fn w_array_dup_cow(arr) (i64) i64
+  Tungsten.export!("w_array_dup_cow")
+  ap = __as_array_checked(arr)
+  src = WArrayMetaView.at(ap)
+  n = src$size ## i64
+  if n < 256 || src$ebits != 65 || src$start != 0
+    return w_array_dup(arr)
+  flags = src$flags ## i64
+  layout = flags & 95
+  slots = src$slots ## i64
+  word = 0 ## i64
+  if layout == 68
+    word = __arr_cow_word(ap)
+    if !__arr_try_share(word, n)
+      return w_array_dup(arr)
+  elsif layout == 2 && src$encoding_id == 16
+    # Only the transition from private to shared must be serialized
+    # with registration of write-through views.
+    st = __arr_state()
+    pthread_mutex_lock(st + 688)
+    views = __view_find_locked(st, arr)
+    if views != 0 && WViewNodeView.at(views)$count > 0
+      pthread_mutex_unlock(st + 688)
+      return w_array_dup(arr)
+    if (src$flags & 68) == 68
+      word = __arr_cow_word(ap)
+      raw_atomic_fetch_add_u64(word, 0x1_0000_0001 ## u64)
+    else
+      word = malloc(8) ## i64
+      raw_atomic_store_u64(word, 0x1_0000_0002 ## u64)
+      ptr_store_u64(ap, 24, word ## u64)
+      src$flags = ((flags & 160) | 68) ## u8
+    pthread_mutex_unlock(st + 688)
+  else
+    return w_array_dup(arr)
+  vp = malloc(32) ## i64
+  copy = WArrayMetaView.at(vp)
+  copy$flags = 68
+  copy$ebits = 65
+  copy$encoding_id = 16
+  copy$gc_flags = 0
+  copy$start = 0
+  copy$size = n ## i32
+  copy$cap = n ## i32
+  copy$slots = slots ## u64
+  ptr_store_u64(vp, 24, word ## u64)
+  __rt_gc_notify(2, vp, 32)
+  __box_arr_ptr(vp)
+
 fn w_rt_array_park_free(v) (i64) i64
   Tungsten.export!("w_rt_array_park_free", "void")
   ap = __wv_arr_ptr(v)
   am = WArrayMetaView.at(ap)
   fl = am$flags ## i64
   if (am$gc_flags & 1) != 0 || (fl & 177) != 0
+    return 0
+  if (fl & 68) == 68
+    w_rt_array_release_shared(ap)
+    free(ap)
     return 0
   if w_rt_array_has_views(v) != 0
     return 0
@@ -760,7 +931,7 @@ fn __arr_try_park_reuse(ebits, alloc_c, bytes, zero_init, init_size) (i64, i64, 
       if zero_init
         memset(pam$slots ## i64, 0, bytes)
       pam$flags = (pam$flags & 64) | 2
-      pam$encoding_id = 0
+      pam$encoding_id = ebits == 65 ? (pam$encoding_id & 16) : 0
       pam$gc_flags = 0
       pam$start = 0
       pam$size = init_size ## i32
@@ -796,18 +967,19 @@ fn __arr_alloc_impl(ebits, cap, zero_init, init_size) (i64, i64, bool, i64) i64
     am$slots = (ap + 24) ## u64
     __rt_gc_notify(2, ap, 24 + bytes)
     return __box_arr_ptr(ap)
-  ap = malloc(24) ## i64
+  extra = ebits == 65 ? 8 : 0
+  ap = malloc(24 + extra) ## i64
   slots = (zero_init ? calloc(1, bytes) : malloc(bytes)) ## i64
   am = WArrayMetaView.at(ap)
   am$flags = 2
   am$ebits = ebits ## i8
-  am$encoding_id = 0
+  am$encoding_id = ebits == 65 ? 16 : 0
   am$gc_flags = 0
   am$start = 0
   am$size = init_size ## i32
   am$cap = alloc_c ## i32
   am$slots = slots ## u64
-  __rt_gc_notify(2, ap, 24 + bytes)
+  __rt_gc_notify(2, ap, 24 + extra + bytes)
   __box_arr_ptr(ap)
 
 fn w_array_new(element_bits, cap) (i64, i64) i64
@@ -1118,13 +1290,15 @@ fn w_array_view(arr, lo_v, len_v) (i64, i64, i64) i64
     return 0
   if lo + ln > sz
     ln = sz - lo
+  __arr_writable(ap)
   eb = am$ebits ## i64
   sb = __ebits_storage_bits(eb)
   vp = malloc(24) ## i64
   vm = WArrayMetaView.at(vp)
   vm$flags = 4 | (am$flags & 32)
   vm$ebits = eb ## i8
-  vm$encoding_id = am$encoding_id
+  # This view has a 24-byte header even if the parent has a longer one.
+  vm$encoding_id = eb == 65 ? (am$encoding_id & 239) : am$encoding_id
   vm$gc_flags = 0
   if sb >= 8
     bpe = sb >> 3
@@ -1141,6 +1315,71 @@ fn w_array_view(arr, lo_v, len_v) (i64, i64, i64) i64
   res = __box_arr_ptr(vp)
   w_register_view(arr, res)
   res
+
+# Materialize full-length boxed views into reserved slots. All allocations
+# (and possible GC safepoints) precede the single registry lock. The owner
+# and destination stay live until publication. A strided destination lets
+# a caller interleave independent sources without reordering its result.
+fn w_array_fill_views(parent, dest, first, step, count) (i64, i64, i64, i64, i64) i64
+  Tungsten.export!("w_array_fill_views")
+  if parent == dest || !__wv_is_array?(parent) || !__wv_is_array?(dest)
+    return 0
+  src = WArrayMetaView.at(__arr_writable(__wv_arr_ptr(parent)))
+  out = WArrayMetaView.at(__wv_arr_ptr(dest))
+  if src$ebits != 65 || out$ebits != 65 || (out$flags & 36) != 0
+    return 0
+  limit = out$size ## i64
+  if first < 0 || first >= limit || step < 1 || step > 0x7FFF_FFFF || count < 1 || count > limit
+    return 0
+  if first + step * (count - 1) >= limit
+    return 0
+  n = src$size ## i64
+  flags = 4 | (src$flags & 32)
+  base = (src$slots ## i64) + ((src$start ## i64) << 3)
+  slots = (out$slots ## i64) + (((out$start ## i64) + first) << 3)
+  stride = step << 3
+  i = 0 ## i64
+  while i < count
+    vp = malloc(24) ## i64
+    view = WArrayMetaView.at(vp)
+    view$flags = flags ## u8
+    view$ebits = 65
+    view$encoding_id = 0
+    view$gc_flags = 0
+    view$start = 0
+    view$size = n ## i32
+    view$cap = n ## i32
+    view$slots = base ## u64
+    __rt_gc_notify(2, vp, 24)
+    ptr_store_u64(slots + i * stride, __box_arr_ptr(vp) ## u64)
+    i += 1
+  st_addr = __arr_state()
+  pthread_mutex_lock(st_addr + 688)
+  raw_atomic_store_u64(st_addr + 512, 1 ## u64)
+  root = parent
+  if (src$flags & 4) != 0
+    found = __view_find_root_locked(st_addr, parent)
+    if found != 0
+      root = found
+  node = __view_find_or_create_locked(st_addr, root)
+  entries = __view_reserve_locked(node, count)
+  if entries == 0
+    pthread_mutex_unlock(st_addr + 688)
+    w_raise_cstr_msg("RuntimeError: cannot register array views")
+    return 0
+  offset = 0 ## i64
+  if __wv_is_array?(root)
+    offset = base - (WArrayMetaView.at(__wv_arr_ptr(root))$slots ## i64)
+  i = 0 ## i64
+  while i < count
+    ev = WViewEntryView.at(entries + (i << 4))
+    ev$view_wv = ptr_load_u64(slots + i * stride)
+    ev$elem_offset = offset
+    i += 1
+  nd = WViewNodeView.at(node)
+  nd$count = ((nd$count ## i64) + count) ## i32
+  pthread_mutex_unlock(st_addr + 688)
+  count
 
 fn __utf8_cp_step(p, rem) (i64, i64) i64
   Tungsten.alwaysinline!
@@ -1303,12 +1542,12 @@ fn w_array_size(arr) (i64) i64
 fn w_array_data_ptr(arr_wval) (i64) i64
   Tungsten.export!("w_array_data_ptr")
   Tungsten.alwaysinline!
-  WArrayMetaView.at(__wv_arr_ptr(arr_wval))$slots ## i64
+  WArrayMetaView.at(__wv_arr_ptr(w_array_expose(arr_wval)))$slots ## i64
 
 fn w_typed_array_data_ptr(arr_wval) (i64) i64
   Tungsten.export!("w_typed_array_data_ptr")
   Tungsten.alwaysinline!
-  WArrayMetaView.at(__wv_arr_ptr(arr_wval))$slots ## i64
+  WArrayMetaView.at(__wv_arr_ptr(w_array_expose(arr_wval)))$slots ## i64
 
 fn w_u8_live_data_ptr(arr_wval) (i64) i64
   Tungsten.export!("w_u8_live_data_ptr")
@@ -1353,10 +1592,15 @@ fn __arr_detach_or_grow(arr, ap, min_cap) (i64, i64, i64) i64
         __slots_store_raw(nslots, i, eb, __slots_load_raw_i64(old_slots, st_i + i, eb))
         i += 1
   old_flags = am$flags ## i64
-  if (old_flags & 4) != 0
+  if (old_flags & 68) == 68
+    __arr_release_backing(ap, true)
+  elsif (old_flags & 4) != 0
     __view_unregister(arr)
   elsif (old_flags & 78) == 2 && w_rt_array_has_views(arr) == 0
     free(old_slots)
+  # A former inline buffer can reuse its first slot for the owner pointer.
+  if eb == 65 && (old_flags & 68) == 64 && old_slots == ap + 24 && am$cap > 0
+    am$encoding_id = am$encoding_id | 16
   am$slots = nslots ## u64
   am$start = 0
   am$cap = ncap ## i32
@@ -1369,6 +1613,7 @@ fn w_array_fill(arr, val) (i64, i64) i64
   am = WArrayMetaView.at(ap)
   if (am$flags & 32) != 0
     w_raise_cstr_msg("FrozenError: can't modify frozen Array")
+  __arr_writable(ap)
   sz = am$size ## i64
   if sz <= 0
     return arr
@@ -1534,6 +1779,7 @@ fn w_array_set_i64(arr, idx_in, val) (i64, i64, i64) i64
     ptr_store_u64(sl, (st_i + i) << 3, val ## u64)
     am$size = (i + 1) ## i32
     return val
+  __arr_writable(ap)
   __slots_store_wv(am$slots ## i64, (am$start ## i64) + i, eb, val)
 
 fn w_array_set(arr, index, val) (i64, i64, i64) i64
@@ -1551,7 +1797,7 @@ fn w_array_idxset(arr, index, val) (i64, i64, i64) i64
 fn w_array_set_unchecked(arr, i, raw_val) (i64, i64, i64) i64
   Tungsten.export!("w_array_set_unchecked", "void")
   Tungsten.alwaysinline!
-  am = WArrayMetaView.at(__wv_arr_ptr(arr))
+  am = WArrayMetaView.at(__arr_writable(__wv_arr_ptr(arr)))
   __slots_store_raw(am$slots ## i64, (am$start ## i64) + i, am$ebits ## i64, raw_val)
 
 fn w_array_get_unchecked_raw(arr, i) (i64, i64) i64

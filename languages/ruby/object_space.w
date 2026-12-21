@@ -101,7 +101,20 @@
         obj.members.entries.each ->(pair) add(pair[0])
       if obj.is_a?(RbException)
         add(obj.cause)
-        add(obj.backtrace)
+        # A collection must not force lazy exception backtraces.
+        views = obj.trace_data
+        if views.is_a?(RbTraceViews)
+          lines = views.lines
+          locations = views.locations
+          locations = locations.result if locations.is_a?(RbSharedLocations)
+          add(lines) if lines.is_a?(Array)
+          add(locations) if locations.is_a?(Array)
+      if obj.inline_keys != nil
+        # Both slots contain ordinary Ruby values, including any arrays.
+        add(obj.first_value)
+        add(obj.second_value)
+        @objects.push(obj)
+        return nil
     elsif obj.is_a?(RbProc)
       add(obj.self_obj)
       add(obj.env)
@@ -206,9 +219,9 @@ RB_SPACE_METHODS = "memsize_of reachable_objects_from trace_object_allocations t
 RB_GC_METHODS = "start garbage_collect enable disable auto_compact auto_compact= stress stress= stat latest_gc_info count total_time measure_total_time measure_total_time=".split(" ")
 RB_GC_PROFILER_METHODS = "clear result report enable disable enabled? total_time".split(" ")
 
-# An index of guest allocations for ObjectSpace. Entries are released by
-# the guest sweep, leaving the backing objects to Tungsten's allocator.
-# This is per VM. A Ruby program must not turn off the host's collector.
+# Per-VM guest allocation accounting. Retain no extra host roots just
+# for statistics. Weak tables and tracing records keep their own entries
+# until the guest sweep. Guest GC settings never change the host collector.
 + RbObjectSpace
   ro :profiler, :weak_map, :weak_key_map, :tracing
   rw :extended
@@ -239,8 +252,9 @@ RB_GC_PROFILER_METHODS = "clear result report enable disable enabled? total_time
     @major = 0
     @allocated = 0
     @freed = 0
-    @slots = []
-    @free = []
+    @available = 0
+    @epoch = 1
+    @live_count = 0
     @threshold = 16384
     @collecting = false
 
@@ -254,19 +268,19 @@ RB_GC_PROFILER_METHODS = "clear result report enable disable enabled? total_time
     @freed += count
 
   -> track(obj, env)
-    if !@disabled && !@collecting && (rb_truthy?(@stress) || (@slots.size >= @threshold && @free.size == 0))
+    if !@disabled && !@collecting && (rb_truthy?(@stress) || (@live_count >= @threshold && @live_count == @available))
       collect(env, true, false)
     record(obj, env.call_site, env) if @tracing && env != nil
+    value = obj ## RbObject
+    value.heap_epoch = @epoch
+    @live_count += 1
+    @available = @live_count if @live_count > @available
     @allocated += 1
-    if @free.size == 0
-      @slots.push(obj)
-    else
-      i = @free.pop()
-      @slots[i] = obj
     obj
 
   -> collect(env, full, compact)
     return nil if @collecting
+    @vm.wire.clear_copy_storage() if @vm.wire != nil
     @collecting = true
     begin
       start = clock()
@@ -274,20 +288,25 @@ RB_GC_PROFILER_METHODS = "clear result report enable disable enabled? total_time
       graph.tables.each ->(table) table.sweep(graph.seen)
       if @locations.size > 0
         @locations.keys.each ->(id) @locations.delete(id) if !graph.seen.has_key?(id)
-      i = 0
-      while i < @slots.size
-        obj = @slots[i]
-        if obj != nil && !graph.seen.has_key?(wvalue_bits(obj) ## int)
-          @slots[i] = nil
-          @free.push(i)
-          @freed += 1
+      # Only tracked objects in the current generation count. The
+      # guest graph already visited each survivor once. Advance its
+      # stamp instead of retaining and probing a list of dead objects.
+      objects = graph.objects ## array
+      epoch = @epoch
+      fresh = epoch + 1
+      kept = 0 ## i64
+      i = 0 ## i64
+      while i < objects.size
+        obj = objects[i]
+        if obj.is_a?(RbObject) && obj.heap_epoch == epoch
+          obj.heap_epoch = fresh
+          kept += 1
         i += 1
-      if compact || (@compact && full)
-        live = []
-        @slots.each ->(item) live.push(item) if item != nil
-        @slots = live
-        @free = []
-      @threshold = (@slots.size - @free.size) * 2 + 16384
+      @epoch = fresh
+      @freed += @live_count - kept
+      @live_count = kept
+      @available = kept if compact || (@compact && full)
+      @threshold = kept * 2 + 16384
       @count += 1
       @last_full = full
       @major += 1 if full
@@ -295,7 +314,7 @@ RB_GC_PROFILER_METHODS = "clear result report enable disable enabled? total_time
       @total += (duration * 1000000000).to_i if @measuring
       if @profiling
         @profile += duration
-        @events.push(@count.to_s + " " + duration.to_s + " " + (@slots.size - @free.size).to_s)
+        @events.push(@count.to_s + " " + duration.to_s + " " + @live_count.to_s)
     ensure
       @collecting = false
     nil
@@ -395,7 +414,7 @@ RB_GC_PROFILER_METHODS = "clear result report enable disable enabled? total_time
     report_values(values, key)
 
   -> stat(key)
-    values = {"malloc_increase_bytes" => @external, "count" => @count, "major_gc_count" => @major, "minor_gc_count" => @count - @major, "total_allocated_objects" => @allocated, "total_freed_objects" => @freed, "heap_free_slots" => @free.size, "heap_available_slots" => @slots.size, "heap_live_slots" => @slots.size - @free.size, "time" => @total / 1000000}
+    values = {"malloc_increase_bytes" => @external, "count" => @count, "major_gc_count" => @major, "minor_gc_count" => @count - @major, "total_allocated_objects" => @allocated, "total_freed_objects" => @freed, "heap_free_slots" => @available - @live_count, "heap_available_slots" => @available, "heap_live_slots" => @live_count, "time" => @total / 1000000}
     report_values(values, key)
 
   -> report_values(values, key)

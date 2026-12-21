@@ -90,14 +90,54 @@ use regexp
 # ---- Control-flow signals (thrown via Tungsten exceptions for clean stack unwinding) ----
 
 + RbSignal
-  ro :kind, :val, :target_id, :exc
-  rw :trace_site, :traced
+  ro :kind, :val, :target_id
+  rw :trace_site, :traced, :exc
 
   -> new(@kind, @val = nil, @target_id = 0, @exc = nil, @trace_site = nil)
     @traced = false
 
   -> to_s
     @exc != nil ? ("Ruby " + @exc.inspect) : ("RbSignal(" + @kind.to_s + ")")
+
+# The fault PC is private to one invocation, even across host throws.
+# Only uninterrupted direct calls borrow the cursor. A frame needs at
+# most one private signal, allocated on the first transfer through it.
++ RbRescueCursor
+  rw :pc
+  ro :fp, :signal
+
+  -> new(@code, @env, @fp)
+    @pc = 0
+    @signal = nil
+
+  # A nil payload means redirect? already chose the handler. A real
+  # exception has its own identity and can escape independently. If a
+  # signal escapes, its frame has finished and will never reuse it.
+  -> carry(exc)
+    if @signal == nil
+      @signal = RbSignal.new(:raise, nil, 0, exc)
+    else
+      @signal.exc = exc
+    @signal
+
+  # In the VM, admit a single non-calling assignment followed by the
+  # handler exit. Check the operand in the catching frame before dropping
+  # the trace. More general handlers need WIRE's full control-flow proof.
+  -> redirect?(vm, klass, stack, basic)
+    region = @code.rescue_table[@pc]
+    return false if region == nil || !klass.is_a?(RbClass) || !vm.wire_enabled?(@env) || vm.space.tracing
+    return false if region.handlers.size == 1 && region.handlers[0].slot >= 0
+    handler = region.unbound_handler(vm, klass, @env)
+    return false if handler == nil || handler.stop - handler.first > 2
+    words = @code.instructions ## i64[]
+    offset = handler.first * 4
+    op = words[offset]
+    if op == RB_OP_ADD_IMM || op == RB_OP_SUB_IMM
+      return false if !basic || !stack[@fp + words[offset + 2]].is_a?(Integer)
+    elsif op != RB_OP_INT && op != RB_OP_MOV && op != RB_OP_NIL && op != RB_OP_BOOL && op != RB_OP_JMP
+      return false
+    @pc = handler.first
+    true
 
 # Return the width of a well-formed UTF-8 scalar, or 0 at a broken byte.
 -> rb_utf8_width(s, i)
@@ -242,6 +282,7 @@ use regexp
     bytes.size
 
   -> append_bytes(bytes)
+    @pending_utf8_length = nil
     if @pending == nil
       @pending = StringBuffer()
       @pending << @data
@@ -249,11 +290,21 @@ use regexp
     @pending << bytes
     self
 
+  # WIRE has already counted the complete UTF-8 characters. The count
+  # belongs only to this pending buffer. Reading or replacing the bytes
+  # detaches it, and a subsequent append invalidates the count.
+  -> append_measured(bytes, length)
+    append_bytes(bytes)
+    @pending_utf8_length = length if @encoding == RB_ENC_UTF8
+    self
+
   -> single_byte?
     @encoding == RB_ENC_BINARY || (@encoding.ascii_compatible?() && data().ascii?())
 
   # Broken input still occupies a character position for indexing.
   -> char_length
+    if @pending != nil && @pending_utf8_length != nil && @encoding == RB_ENC_UTF8
+      return @pending_utf8_length
     bytes = data() ## string
     return bytes.size if single_byte?()
     pos = 0
@@ -298,6 +349,9 @@ use regexp
       @ivars.each ->(k, v) copy.ivars[k] = v
     copy.packed_refs = @packed_refs
     copy
+
+  -> unary_plus
+    @frozen || @chilled != nil ? dup() : self
 
   -> freeze
     @chilled = nil
@@ -1075,11 +1129,13 @@ RB_POSIX_CLASSES = "alnum alpha ascii blank cntrl digit graph lower print punct 
 
 + RbMethod
   rw :attr_ivar
+  rw :iterator_hits, :iterator_code
   ro :name, :params, :body, :def_env, :owner, :native_fn
-  rw :checked_block, :callee, :activated, :origin, :bytecode, :bc_tried, :is_closure, :definition, :builtin_name, :undefined, :visibility, :source_node
+  rw :yield_code, :checked_block, :callee, :activated, :origin, :bytecode, :bc_tried, :is_closure, :definition, :builtin_name, :undefined, :visibility, :source_node
 
   -> new(@name, @params, @body, @def_env, @owner = nil, @native_fn = nil, @is_closure = false)
     @callee = @name
+    @iterator_hits = 0
     @checked_block = false
     @bytecode = nil
     @bc_tried = false
@@ -1109,12 +1165,13 @@ RB_POSIX_CLASSES = "alnum alpha ascii blank cntrl digit graph lower print punct 
 
 + RbProc
   ro :params, :body, :env, :self_obj, :is_lambda, :native_fn, :def_frame_id
-  rw :break_id, :activated, :bytecode, :bc_tried, :symbol_name, :bound_method, :site
+  rw :block_hits, :batch_missed, :break_id, :activated, :bytecode, :bc_tried, :symbol_name, :bound_method, :site
   rw :klass, :definition, :adapter, :frozen
 
   -> new(@params, @body, @env, @self_obj, @is_lambda = false, @native_fn = nil, @def_frame_id = 0)
     @bytecode = nil
     @bc_tried = false
+    @block_hits = 0
     @activated = @env == nil ? nil : @env.activated
     @symbol_name = nil
     @bound_method = nil
@@ -1157,8 +1214,19 @@ RB_POSIX_CLASSES = "alnum alpha ascii blank cntrl digit graph lower print punct 
     @includes = []
     @singleton_cls = nil
 
+  # Membership needs neither an ordered ancestor list nor deduplication.
+  # add_feature rejects cycles when changing the module graph.
   -> subclass_of?(other)
-    ancestors().include?(other)
+    return true if wvalue_bits(self) == wvalue_bits(other)
+    i = 0
+    while i < @prepends.size
+      return true if @prepends[i].subclass_of?(other)
+      i += 1
+    i = 0
+    while i < @includes.size
+      return true if @includes[i].subclass_of?(other)
+      i += 1
+    false
 
   -> ancestors
     out = []
@@ -1173,6 +1241,9 @@ RB_POSIX_CLASSES = "alnum alpha ascii blank cntrl digit graph lower print punct 
             seen.push(a)
             out.push(a)
     out
+
+  -> read_field(name)
+    @ivars[name]
 
   -> refinement_for(target)
     i = 0
@@ -1247,6 +1318,9 @@ RB_POSIX_CLASSES = "alnum alpha ascii blank cntrl digit graph lower print punct 
     @is_data_class = @superclass != nil && @superclass.is_data_class
     @keyword_init = @superclass == nil ? nil : @superclass.keyword_init
 
+  -> subclass_of?(other)
+    super(other) || (@superclass != nil && @superclass.subclass_of?(other))
+
   -> ancestors
     out = super()
     if @superclass != nil
@@ -1276,13 +1350,48 @@ RB_POSIX_CLASSES = "alnum alpha ascii blank cntrl digit graph lower print punct 
     nil
 
 + RbObject
-  rw :time_value, :members, :method_key, :random_state
-  rw :klass, :ivars, :singleton_cls, :frozen
+  rw :time_value, :members, :method_key, :random_state, :heap_epoch
+  rw :klass, :singleton_cls, :frozen
+  ro :inline_keys, :first_value, :second_value
 
   -> new(@klass)
-    @ivars = {}
     @singleton_cls = nil
     @frozen = false
+
+  # A small assignment constructor can share its immutable field names
+  # across instances. Keep values on the object until Ruby needs the
+  # mutable table. Missing fields and fields containing nil are distinct.
+  -> init_fields(keys, first, second)
+    @inline_keys = keys
+    @first_value = first
+    @second_value = second
+    self
+
+  -> read_field(name)
+    keys = @inline_keys ## array
+    if keys != nil
+      return @first_value if keys[0] == name
+      return @second_value if keys.size == 2 && keys[1] == name
+      return nil
+    return nil if @ivars == nil
+    fields = @ivars ## hash
+    fields[name]
+
+  -> ivars
+    return @ivars if @ivars != nil
+    fields = {}
+    keys = @inline_keys ## array
+    if keys != nil
+      fields[keys[0]] = @first_value
+      fields[keys[1]] = @second_value if keys.size == 2
+    self.ivars = fields
+    fields
+
+  -> ivars=(fields)
+    @inline_keys = nil
+    @first_value = nil
+    @second_value = nil
+    @ivars = fields
 
   -> to_s
     "#<" + @klass.name + ":0x" + (wvalue_bits(self) & 0xffffffffffff).to_s(16) + ">"
@@ -1292,7 +1401,7 @@ RB_POSIX_CLASSES = "alnum alpha ascii blank cntrl digit graph lower print punct 
 
   -> inspect_d(depth, selection = nil)
     return "#<" + @klass.name + ":...>" if depth > 5
-    return to_s() if @ivars.size == 0
+    return to_s() if ivars().size == 0
     ks = selection == nil ? @ivars.keys : selection
     parts = []
     i = 0
@@ -1321,14 +1430,45 @@ RB_POSIX_CLASSES = "alnum alpha ascii blank cntrl digit graph lower print punct 
   -> inspect
     "#<Binding>"
 
+# Backtrace metadata is fixed at capture and independent of any
+# guest instance variables added to the location later.
++ RbTraceLocation < RbObject
+  ro :metadata
+
+  -> new(klass, @metadata)
+    super(klass)
+
+  -> copy_location
+    RbTraceLocation.new(@klass, @metadata)
+
 + RbException < RbObject
-  rw :exc_class, :message, :backtrace, :locations, :cause
+  rw :exc_class, :message, :trace_data, :cause
 
   -> new(@exc_class, @message = "", klass = nil)
     super(klass)
-    @backtrace = nil
-    @locations = nil
+    @trace_data = nil
     @cause = nil
+
+  -> has_trace?
+    @trace_data != nil && (!@trace_data.is_a?(RbTraceViews) || @trace_data.lines != nil)
+
+  -> trace_views
+    if @trace_data.is_a?(RbTraceSnapshot)
+      @trace_data = RbTraceViews.new(@trace_data, @trace_data)
+    @trace_data
+
+  -> replace_lines(lines)
+    if @trace_data.is_a?(RbTraceViews)
+      @trace_data = @trace_data.with_lines(lines)
+    elsif @trace_data != nil || lines != nil
+      @trace_data = RbTraceViews.new(lines, @trace_data)
+    lines
+
+  -> backtrace
+    @trace_data == nil ? nil : trace_views().strings()
+
+  -> locations
+    @trace_data == nil ? nil : trace_views().objects()
 
   -> to_s
     @message.size > 0 ? @message : @exc_class
@@ -1356,10 +1496,10 @@ RB_POSIX_CLASSES = "alnum alpha ascii blank cntrl digit graph lower print punct 
 
 + RbEnv
   rw :cvar_cref, :trace_body, :trace_proc, :trace_label, :eval_source, :real_path
-  ro :slots, :registers
+  ro :slots, :registers, :register_base
   rw :break_id, :activated, :vars, :parent, :self_obj, :block, :frame_id, :cref, :def_target, :match_cell, :call_site, :visibility
 
-  -> new(@parent = nil, @self_obj = nil, @block = nil, @frame_id = 0, @cref = nil, @def_target = nil)
+  -> new(@parent = nil, @self_obj = nil, @block = nil, @frame_id = 0, @cref = nil, @def_target = nil, inherit = false)
     @break_id = 0
     @vars = {}
     @activated = @parent == nil ? nil : @parent.activated
@@ -1372,14 +1512,16 @@ RB_POSIX_CLASSES = "alnum alpha ascii blank cntrl digit graph lower print punct 
     @eval_source = @parent != nil && @parent.eval_source
     @real_path = @parent == nil ? nil : @parent.real_path
     @call_site = nil
-    @visibility = ["public"]
-    @match_cell = [nil]
+    @visibility = inherit ? @parent.visibility : ["public"]
+    @match_cell = inherit ? @parent.match_cell : [nil]
 
   # eval shares existing slots but declares new variables in its own scope.
   -> eval_scope
     scope = RbEnv.new(self, @self_obj, @block, @frame_id, @cref, @def_target)
     scope.break_id = @break_id
     scope.match_cell = @match_cell
+    # An eval scope contributes locals but no lexical block level.
+    scope.trace_label = :eval
     scope.visibility = @visibility.dup()
     scope
 
@@ -1399,22 +1541,36 @@ RB_POSIX_CLASSES = "alnum alpha ascii blank cntrl digit graph lower print punct 
 
   # While main runs as bytecode, TOPLEVEL_BINDING still refers to its
   # live locals, even when it is inspected from a required file.
-  -> bind_registers(names, registers, base)
-    @slots = {}
+  # The name-to-offset map is immutable. Only the register base and
+  # values belong to this invocation, including during recursive yields.
+  -> bind_registers(code, registers, base)
+    bc = code ## RbBytecode
+    names = bc.local_names ## array
+    if bc.local_slots == nil
+      slots = {}
+      i = 0
+      while i < names.size
+        slots[names[i]] = i
+        i += 1
+      bc.local_slots = slots
+    @slots = bc.local_slots
     @registers = registers
+    @register_base = base
     i = 0
     while i < names.size
-      @slots[names[i]] = base + i
       @vars[names[i]] = nil if !@vars.has_key?(names[i])
       i += 1
 
-  -> release_registers
-    @slots.each ->(name, index) @vars[name] = @registers[index]
+  -> release_registers(names)
+    i = 0
+    while i < names.size
+      @vars[names[i]] = @registers[@register_base + i]
+      i += 1
     @slots = nil
     @registers = nil
 
   -> get(nm)
-    return @registers[@slots[nm]] if @slots != nil && @slots.has_key?(nm)
+    return @registers[@register_base + @slots[nm]] if @slots != nil && @slots.has_key?(nm)
     return @vars[nm] if @vars.has_key?(nm)
     return @parent.get(nm) if @parent != nil
     nil
@@ -1424,7 +1580,7 @@ RB_POSIX_CLASSES = "alnum alpha ascii blank cntrl digit graph lower print punct 
     e = self
     while e != nil
       if e.vars.has_key?(nm)
-        e.registers[e.slots[nm]] = val if e.slots != nil && e.slots.has_key?(nm)
+        e.registers[e.register_base + e.slots[nm]] = val if e.slots != nil && e.slots.has_key?(nm)
         e.vars[nm] = val
         return val
       e = e.parent
@@ -1966,6 +2122,7 @@ RB_HOST_PLATFORM = [nil]
     @max_steps = 0
     @call_depth = 0
     @method_epoch = 1
+    @array_dup_epoch = 0
     @integer_epoch = 0
     @wire = nil
     @wire_batch = nil
@@ -2091,6 +2248,8 @@ RB_HOST_PLATFORM = [nil]
     @c_object.constants["ENV"] = @c_env_obj
     @constants["ENV"] = @c_env_obj
     @environment = RbEnvironment.new(self, @c_env_obj, @encodings)
+    # Install after bootstrap, which populates method tables directly.
+    @lookup_cache = Array.new(256 * 4, nil)
 
   # Callbacks are methods so overrides, super and unbound calls all pass
   # through the same feature installation path.
@@ -2134,7 +2293,7 @@ RB_HOST_PLATFORM = [nil]
       owner = target
     raise_exc("FrozenError", "can't modify frozen module") if owner.frozen
     pre = name == "prepend_features"
-    if mod.ancestors().include?(owner)
+    if mod.subclass_of?(owner)
       raise_exc("ArgumentError", pre ? "cyclic prepend detected" : "cyclic include detected")
     chain = owner.ancestors()
     if pre
@@ -2732,6 +2891,14 @@ RB_HOST_PLATFORM = [nil]
   -> source_path(file)
     file == @main_filename && @main_path != nil ? @main_path : file
 
+  # Builtin frames can lack a lexical environment. Reuse the path
+  # resolved when loading the script, even after a chdir or unlink.
+  -> trace_path(file)
+    return @top_env.real_path if file == @main_filename && @top_env.real_path != nil
+    path = source_path(file)
+    canonical = File.realpath(path)
+    canonical == nil ? File.expand_path(path) : canonical
+
   -> eval_file(path, is_main = false, wrap = nil, source = nil)
     full = File.expand_path(path)
     @loader.missing(path) if !File.exists?(full)
@@ -3237,8 +3404,7 @@ RB_HOST_PLATFORM = [nil]
       # Implicit zero-arg method call on self!
       call_at(n, env.self_obj, n.a, [], RB_EMPTY_KW, nil, env)
     when :ivar
-      o = env.self_obj
-      ivars_for(o)[n.a]
+      read_ivar(env.self_obj, n.a)
     when :cvar
       class_var(cvar_scope(env), "class_variable_get", n.a)
     when :gvar
@@ -3303,7 +3469,7 @@ RB_HOST_PLATFORM = [nil]
         return cur_v if op == "&&=" && !rb_truthy?(cur_v)
         rhs = eval_node(n.c, env)
         if op != "||=" && op != "&&="
-          rhs = eval_binop(op.slice(0, op.size - 1), cur_v, rhs, env)
+          rhs = eval_binop(op.slice(0, op.size - 1), cur_v, rhs, env, false, n)
         return @names.assign(base, t.b, rhs, t)
       if t.is_a?(RbNode) && (t.kind == :call || t.kind == :safe_nav)
         recv = t.a == nil ? env.self_obj : eval_node(t.a, env)
@@ -3323,7 +3489,7 @@ RB_HOST_PLATFORM = [nil]
             return nv
           rhs = eval_node(n.c, env)
           bop = op.slice(0, op.size - 1)
-          res = eval_binop(bop, cur_v, rhs, env)
+          res = eval_binop(bop, cur_v, rhs, env, false, n)
           call_method(recv, "[]=", idx_args + [res], RB_EMPTY_KW, nil, env)
           return res
         else
@@ -3340,7 +3506,7 @@ RB_HOST_PLATFORM = [nil]
             return nv
           rhs = eval_node(n.c, env)
           bop = op.slice(0, op.size - 1)
-          res = eval_binop(bop, cur_v, rhs, env)
+          res = eval_binop(bop, cur_v, rhs, env, false, n)
           call_method(recv, t.b + "=", [res], RB_EMPTY_KW, nil, env)
           return res
       if op == "||="
@@ -3354,7 +3520,7 @@ RB_HOST_PLATFORM = [nil]
       cur_v = read_assign_target(n.b, env)
       rhs = eval_node(n.c, env)
       bop = op.slice(0, op.size - 1)
-      res = eval_binop(bop, cur_v, rhs, env)
+      res = eval_binop(bop, cur_v, rhs, env, false, n)
       assign_target(n.b, res, env)
     when :multi_assign
       # Ruby evaluates LHS receivers left-to-right BEFORE evaluating RHS!
@@ -3382,6 +3548,8 @@ RB_HOST_PLATFORM = [nil]
         return RbComplex.new(rb_num_sub(0, v.real), rb_num_sub(0, v.imag)) if v.is_a?(RbComplex)
       if n.a == "+@"
         return v if v.is_a?(Integer) || v.is_a?(Float) || v.is_a?(RbRational) || v.is_a?(RbComplex)
+        if v.is_a?(RbString) && !@tracing && env.activated == nil && wire_string?(v) && cached_lookup(@c_string, "+@") == nil
+          return v.unary_plus()
       if n.a == "~" && v.is_a?(Integer)
         return -1 - v
       call_method(v, n.a, [], {}, nil, env)
@@ -3397,7 +3565,7 @@ RB_HOST_PLATFORM = [nil]
           return md.begin_pos(0)
         l.named_groups.each ->(gnm, gi) env.set(gnm, nil)
         return nil
-      result = eval_binop(n.a, l, r, env)
+      result = eval_binop(n.a, l, r, env, false, n)
       @space.record(result, n, env) if @space.tracing && n.a == "+" && (result.is_a?(RbString) || result.is_a?(Array))
       result
     when :if
@@ -3574,7 +3742,16 @@ RB_HOST_PLATFORM = [nil]
       raise_exc("LocalJumpError", "no block given (yield)") if env.block == nil
       yargs = eval_pos_args(n.a, env)
       ykw = eval_call_kw(n.b, yargs, env, n.a)
-      call_proc(env.block, yargs, ykw)
+      @trace.enter(n, "yield", env)
+      begin
+        if @wire != nil && yargs.size <= 1 && ykw.size == 0
+          return yield_block(env.block, yargs)
+        call_proc(env.block, yargs, ykw)
+      rescue signal
+        @errors.capture_trace(signal.exc) if signal.is_a?(RbSignal) && signal.kind == :raise
+        raise signal
+      ensure
+        @trace.leave()
     when :defined
       eval_defined(n.a, env)
     when :alias
@@ -3685,8 +3862,25 @@ RB_HOST_PLATFORM = [nil]
       recv = n.a == nil ? env.self_obj : eval_node(n.a, env)
       return nil if n.kind == :safe_nav && recv == nil
       spec = n.c
+      if @wire != nil && spec[3] != nil && spec[0].size == 0 && spec[1].size == 0 &&
+         spec[2] == nil && @call_depth < 249 && !@tracing
+        direct = @wire.literal(self, recv, n.b, spec[3], env)
+        if direct != nil
+          return direct if !direct.is_a?(RbBytecode)
+          bn = spec[3]
+          blk = RbProc.new(bn.a, bn.b, env, env.self_obj, false, nil, env.frame_id)
+          blk.site = bn
+          blk.bytecode = direct
+          blk.bc_tried = true
+          blk.batch_missed = true
+          return call_at(n, recv, n.b, [], RB_EMPTY_KW, blk, env, true)
       has_fwd = false
-      spec[0].each ->(an) has_fwd = true if an.is_a?(RbNode) && an.kind == :arg_forward
+      pos = spec[0] ## array
+      index = 0
+      while index < pos.size
+        an = pos[index]
+        has_fwd = true if an.is_a?(RbNode) && an.kind == :arg_forward
+        index += 1
       args = eval_pos_args(spec[0], env)
       kw = eval_call_kw(spec[1], args, env, spec[0])
       if has_fwd && env.has?("__fwd_kw__")
@@ -4016,7 +4210,9 @@ RB_HOST_PLATFORM = [nil]
 
   -> eval_pos_args(arg_nodes, env)
     out = []
-    arg_nodes.each ->(an)
+    i = 0
+    while i < arg_nodes.size
+      an = arg_nodes[i]
       if an.is_a?(RbNode) && an.kind == :splat
         splat_values(eval_node(an.a, env), env).each ->(x) out.push(x)
       elsif an.is_a?(RbNode) && an.kind == :arg_forward
@@ -4025,6 +4221,7 @@ RB_HOST_PLATFORM = [nil]
         fa.each ->(x) out.push(x)
       else
         out.push(eval_node(an, env))
+      i += 1
     out
 
   -> pre_eval_mlhs(lhs, env)
@@ -4348,7 +4545,7 @@ RB_HOST_PLATFORM = [nil]
       elsif p0 == "self"
         cur = env.self_obj
       elsif p0.starts_with?("@")
-        cur = ivars_for(env.self_obj)[p0]
+        cur = read_ivar(env.self_obj, p0)
       elsif p0.size > 0 && p0.byte_at(0) >= 65 && p0.byte_at(0) <= 90
         cur = resolve_const(p0, env)
       else
@@ -4368,7 +4565,7 @@ RB_HOST_PLATFORM = [nil]
     method = lexical_method(receiver, name, env)
     if method != nil
       return !method.undefined && (implicit || method.visibility == "public")
-    if @kernel_private.include?(name) && implicit && class_of(receiver).ancestors().include?(@c_kernel)
+    if @kernel_private.include?(name) && implicit && class_of(receiver).subclass_of?(@c_kernel)
       return true
     return true if has_builtin_method?(receiver, name)
     hook = lookup_method_on(receiver, "respond_to_missing?")
@@ -4629,10 +4826,10 @@ RB_HOST_PLATFORM = [nil]
   -> kind_of_module?(obj, mod)
     # Higher-order singleton classes are created lazily.
     if obj.is_a?(RbClass) && mod.is_a?(RbClass) && mod.attached != nil
-      return singleton_class_of(obj).ancestors().include?(mod)
+      return singleton_class_of(obj).subclass_of?(mod)
     root = lookup_class(obj)
     root = @c_class if root == obj && obj.is_a?(RbClass)
-    root.ancestors().include?(mod)
+    root.subclass_of?(mod)
 
   -> eval_case_eq(pat, val, env)
     if pat.is_a?(RbModule) && lexical_method(pat, "===", env) != nil
@@ -4684,13 +4881,15 @@ RB_HOST_PLATFORM = [nil]
     raise_exc("RangeError", "shift width too big") if n > 0x7FFFFFFF
     value << n
 
-  -> eval_binop(op, l, r, env, builtin = false)
+  -> eval_binop(op, l, r, env, builtin = false, site = nil)
     if !builtin && env != nil && env.activated != nil
       refined = @refinements.find(lookup_class(l), op, env.activated)
       return invoke_rb_method(refined, l, [r], RB_EMPTY_KW, nil) if refined != nil
-    if !builtin && ((l.is_a?(Integer) && @c_integer.lookup_method(op) != nil) || (l.is_a?(Float) && @c_float.lookup_method(op) != nil))
+    if !builtin && ((l.is_a?(Integer) && cached_lookup(@c_integer, op) != nil) || (l.is_a?(Float) && cached_lookup(@c_float, op) != nil))
       return call_method(l, op, [r], RB_EMPTY_KW, nil, env)
     if !builtin && l.is_a?(RbString) && lookup_method_on(l, op) != nil
+      return call_method(l, op, [r], RB_EMPTY_KW, nil, env)
+    if !builtin && op == "<<" && l.is_a?(Array) && lookup_method_on(l, op) != nil
       return call_method(l, op, [r], RB_EMPTY_KW, nil, env)
     if l.is_a?(RbObject) && lookup_method_on(l, op) != nil
       return call_method(l, op, [r], RB_EMPTY_KW, nil, env)
@@ -4699,7 +4898,7 @@ RB_HOST_PLATFORM = [nil]
       return l.equal_range?(r, false, self) if l.is_a?(RbRange)
       if l.is_a?(RbString) && r.is_a?(RbObject) && lookup_method_on(r, "to_str") != nil
         return rb_truthy?(call_method(r, "==", [l], RB_EMPTY_KW, nil, env))
-      if l.is_a?(RbObject) && class_of(l).ancestors().include?(@c_comparable)
+      if l.is_a?(RbObject) && class_of(l).subclass_of?(@c_comparable)
         return call_method(l, "==", [r], RB_EMPTY_KW, nil, env)
       if l.is_a?(RbComplex) && r.is_a?(RbObject) && @complex_methods.real?(r, env)
         return rb_eq?(l.imag, 0) && rb_truthy?(eval_binop("==", l.real, r, env))
@@ -4742,9 +4941,11 @@ RB_HOST_PLATFORM = [nil]
       when "+" then return rb_num_add(l, r)
       when "-" then return rb_num_sub(l, r)
       when "*" then return rb_num_mul(l, r)
-      when "/" then return rb_num_div(l, r)
-      when "%"
-        return rb_int_mod(l, r) if l.is_a?(Integer) && r.is_a?(Integer)
+      when "/", "%"
+        if l.is_a?(Integer) && r.is_a?(Integer)
+          integer_zero_division(nil, nil, env, site, op) if r == 0 && site != nil
+          return op == "/" ? rb_int_div(l, r) : rb_int_mod(l, r)
+        return rb_num_div(l, r) if op == "/"
         return rb_div_parts(l, r)[1] if !l.is_a?(Float) && !r.is_a?(Float) && rb_step_number?(l) && rb_step_number?(r)
         return rb_float_mod(rb_to_f(l), rb_to_f(r), false)
       when "**" then return rb_num_pow(l, r)
@@ -4752,9 +4953,11 @@ RB_HOST_PLATFORM = [nil]
         order = rb_cmp(l, r)
         return false if order == nil
         return op == "<" ? order < 0 : (op == "<=" ? order <= 0 : (op == ">" ? order > 0 : order >= 0))
-      when "&" then return l & r
-      when "|" then return l | r
-      when "^" then return l ^ r
+      # A mixed block can leave native code here. A non-integer
+      # receiver must use Ruby lookup, including method_missing.
+      when "&" then return l & r if l.is_a?(Integer)
+      when "|" then return l | r if l.is_a?(Integer)
+      when "^" then return l ^ r if l.is_a?(Integer)
 
     # String & Array operators
     if l.is_a?(RbString)
@@ -4956,11 +5159,10 @@ RB_HOST_PLATFORM = [nil]
   -> proc_scope(procedure, fid, task_entry)
     pr = procedure ## RbProc
     outer = pr.env ## RbEnv
-    penv = RbEnv.new(outer, pr.self_obj, outer.block, fid, outer.cref, outer.def_target)
+    penv = RbEnv.new(outer, pr.self_obj, outer.block, fid, outer.cref, outer.def_target, !task_entry)
     penv.break_id = pr.break_id if !pr.is_lambda
     penv.activated = pr.activated
-    penv.match_cell = outer.match_cell if !task_entry
-    penv.visibility = outer.visibility
+    penv.visibility = outer.visibility if task_entry
     penv.trace_body = pr.definition
     penv.trace_proc = pr
     penv
@@ -4977,6 +5179,19 @@ RB_HOST_PLATFORM = [nil]
       return pr.native_fn.invoke(with_keyword_hash(args, kw), kw, blk)
     return pr.native_fn.call(args, kw) if pr.native_fn != nil
     raise_exc("SystemStackError", "stack level too deep") if @call_depth >= 250
+    # Ordinary blocks need not call a hot method to become hot themselves.
+    # Complex argument binding, lambdas and task roots stay on the AST.
+    if @wire != nil && !task_entry && !pr.is_lambda && blk == nil && kw.size == 0 &&
+       args.size <= 1 && pr.params.size == args.size && !packed_keywords?(args)
+      if !pr.bc_tried
+        pr.block_hits += 1
+        warm_block(pr) if pr.block_hits >= 8
+      if pr.bytecode != nil && !pr.bytecode.needs_scope && pr.activated == nil && wire_enabled?(pr.env)
+        @wire.block_entries += 1
+        if args.size == 1
+          value = @wire.block_value(self, pr.bytecode, args[0])
+          return value if value != nil
+        return exec_bytecode(pr.bytecode, pr.self_obj, args.size == 0 ? nil : args[0], pr)
     @call_depth += 1
     fid = pr.def_frame_id
     if pr.is_lambda
@@ -5025,22 +5240,42 @@ RB_HOST_PLATFORM = [nil]
 
   # One yielded value, no argument destructuring or non-local jumps.
   # An ordinary times block can ignore its index.
-  -> iteration_bytecode(blk, allow_zero = false)
+  -> iteration_bytecode(blk, promoted = false)
     return nil if @tracing || @coverage.running || blk == nil || blk.body == nil || @max_steps > 0
-    return nil if blk.params.size != 1 && !(allow_zero && blk.params.size == 0)
+    return nil if blk.params.size != 1 && !(promoted && blk.params.size == 0)
     if !blk.bc_tried
       blk.bc_tried = true
-      blk.bytecode = rb_compile_block_bytecode(blk)
+      if @wire != nil && blk.activated == nil && blk.native_fn == nil
+        blk.bytecode = @wire.block_code(blk, promoted && blk.env.block != nil)
+      else
+        blk.bytecode = rb_compile_block_bytecode(blk)
     blk.bytecode
 
-  -> times_bytecode(procedure)
+  -> warm_block(procedure)
     blk = procedure ## RbProc
     return nil if blk.is_lambda || blk.adapter != nil || blk.bound_method != nil || blk.symbol_name != nil
-    return nil if blk.env == nil || !wire_enabled?(blk.env)
+    return nil if blk.env == nil || blk.activated != nil || !wire_enabled?(blk.env)
     bc = iteration_bytecode(blk, true) ## RbBytecode
     return nil if bc == nil || bc.needs_scope
-    @wire.blocks += 1
     bc
+
+  # A native call can promote a simple yield before the ordinary
+  # invocation threshold. Both paths keep the lexical block frame.
+  -> yield_block(procedure, args)
+    pr = procedure ## RbProc
+    return call_proc(pr, args) if pr.params == nil || pr.params.size != args.size || packed_keywords?(args)
+    if pr.bytecode != nil && @call_depth < 250
+      code = warm_block(pr)
+      if code != nil
+        @wire.yields += 1
+        if args.size == 1
+          value = @wire.block_value(self, code, args[0])
+          return value if value != nil
+        return exec_bytecode(code, pr.self_obj, args.size == 0 ? nil : args[0], pr)
+    calls = @wire.calls
+    result = call_proc(pr, args)
+    warm_block(pr) if !pr.bc_tried && @wire.calls > calls
+    result
 
   -> run_times(recv, blk, context)
     # Watch through the callee's warmup window. A tiny loop can
@@ -5049,7 +5284,14 @@ RB_HOST_PLATFORM = [nil]
     pr = blk ## RbProc
     calls = batch != nil && recv > 1 ? @wire.calls : nil
     limit = calls != nil ? @wire.warmup_limit : 0
-    code = nil
+    code = calls != nil && recv >= 32 ? warm_block(pr) : nil
+    if calls != nil && recv >= 8 && recv < 32 && pr.params != nil && pr.params.size == 0 && @call_depth < 249
+      short = warm_block(pr)
+      if short != nil && short.copy_plan != nil && !pr.batch_missed && @wire.copy_batch?(self, short, pr.env, recv, nil)
+        return [true, recv]
+    if code != nil
+      @wire.blocks += 1
+      return [true, recv] if !pr.batch_missed && @call_depth < 249 && @wire.block_batch?(self, code, pr.env, 0, recv)
     i = 0
     while i < recv
       if @max_steps > 0
@@ -5059,7 +5301,14 @@ RB_HOST_PLATFORM = [nil]
         batch.left = recv - i if batch != nil
         if calls != nil && i > 0
           if @wire.calls > calls
-            code = times_bytecode(pr)
+            if code == nil
+              code = warm_block(pr)
+              @wire.blocks += 1 if code != nil
+            if code != nil && wire_enabled?(pr.env)
+              if @call_depth < 249 && recv - i >= 32 && @wire.block_batch?(self, code, pr.env, i, recv)
+                return [true, recv]
+              if @call_depth < 250 && recv - i > 1 && @wire.reduce_times?(self, code, pr.env, pr.self_obj, recv - i)
+                return [true, recv]
             calls = nil
           elsif i == limit
             calls = nil
@@ -5089,10 +5338,9 @@ RB_HOST_PLATFORM = [nil]
     @stack_top = limit
     fp
 
-  # A bytecode chain cannot handle a Ruby non-local exit. The compiler
-  # leaves rescue and ensure to the AST. Save the unwind point once per
-  # entry from the AST or a builtin, including reentrant calls.
-  -> exec_bytecode(code, recv, args, block = nil)
+  # Rescue regions handle raises within bytecode. Other nonlocal exits
+  # unwind to the entry from the AST or a builtin, including reentry.
+  -> exec_bytecode(code, recv, args, block = nil, method_env = nil)
     bc = code ## RbBytecode
     fp = reserve_registers(bc.frame_size) ## i64
     stk = @reg_stack ## array
@@ -5101,7 +5349,8 @@ RB_HOST_PLATFORM = [nil]
     names = bc.local_names ## array
     is_top = bc.def_env == nil && block == nil
     env = is_top ? @top_env : bc.def_env
-    env = bytecode_scope(bc, recv) if !is_top && bc.needs_scope
+    env = bytecode_scope(bc, recv) if !is_top && bc.needs_scope && method_env == nil
+    env = method_env if method_env != nil
     arity = bc.arity ## i64
     i = 0 ## i64
     if block != nil
@@ -5116,19 +5365,36 @@ RB_HOST_PLATFORM = [nil]
       while i < arity
         stk[fp + i] = values[i]
         i += 1
+    # A whole native method can return before local initialization and
+    # unwind setup. On a miss go straight to bytecode, without retrying.
+    direct = block == nil && @wire != nil && bc.wire_direct && wire_enabled?(env)
+    if direct
+      native = @wire.invoke(self, bc, recv, fp)
+      if native != nil
+        @stack_top = fp
+        return native
     while i < names.size
       stk[fp + i] = is_top ? env.vars[names[i]] : nil
       i += 1
+    # Guest GC scans the entire active register window. A cold frame
+    # may have left references above this frame's named locals.
+    limit = bc.frame_size ## i64
+    while i < limit
+      stk[fp + i] = nil
+      i += 1
     # A block's locals must remain visible to local_variables and to
     # observers that start tracing during the yield.
-    expose = is_top || (block != nil && names.size > 0)
-    env.bind_registers(names, stk, fp) if expose
+    expose = is_top || ((block != nil || method_env != nil) && names.size > 0)
+    env.bind_registers(bc, stk, fp) if expose
     @call_depth += 1 if block != nil
     begin
       if block == nil
-        run_method_frame(bc, recv, fp, env)
+        if direct
+          bc.rescue_table == nil ? dispatch_frame(bc, recv, fp, env, nil, 0, nil, false) : run_table(bc, recv, fp, env, false)
+        else
+          run_method_frame(bc, recv, fp, env, false)
       else
-        result = run_frame(bc, recv, fp, env, nil)
+        result = dispatch_frame(bc, recv, fp, env, nil, 0, nil, false)
         @tracepoints.emit("b_return", pr.site, env, result) if @tracing
         result
     rescue signal
@@ -5138,16 +5404,34 @@ RB_HOST_PLATFORM = [nil]
     ensure
       @stack_top = fp
       trace.unwind_to(depth) if trace.depth > depth
-      env.release_registers() if expose
+      env.release_registers(names) if expose
       @call_depth -= 1 if block != nil
 
   # Normal returns retire one frame. On a signal exec_bytecode captures
   # the entire call chain before restoring the register and trace depths.
-  -> run_direct(code, recv, stack, offset, site, caller, caller_code)
+  # Native callbacks are outside the chain of direct register frames.
+  -> run_direct(code, recv, offset, site, caller)
+    result = enter_direct(code, recv, offset, site, caller, nil, true)
+    raise result if result.is_a?(RbSignal)
+    result
+
+  -> enter_direct(code, recv, offset, site, caller, caller_code, propagate)
     bc = code ## RbBytecode
-    stk = stack ## array
-    fp = reserve_registers(bc.frame_size) ## i64
+    stk = @reg_stack ## array
     start = offset ## i64
+    fp = @stack_top ## i64
+    limit = bc.frame_size ## i64
+    top = fp + limit
+    raise_exc("SystemStackError", "stack level too deep") if top > stk.size
+    # The caller has already checked tracing, coverage and the lookup
+    # epoch. Only bypass a frame if neither instruction can call Ruby.
+    if bc.return_guard && @basic_integer_ops && wvalue_bits(@integer_epoch) == wvalue_bits(@method_epoch) &&
+       !@scheduling && !@signals.armed
+      words = bc.instructions ## i64[]
+      value = stk[start + words[1]]
+      if value.is_a?(Integer) && (words[0] == RB_OP_JGE_IMM ? value < words[2] : value <= words[2])
+        return stk[start + words[5]]
+    @stack_top = top
     # A compiled method starting at PC zero reads only its arguments.
     # Account for its stack budget, but borrow the caller's argument slots
     # until a guard needs a real Ruby frame and backtrace.
@@ -5159,17 +5443,17 @@ RB_HOST_PLATFORM = [nil]
         return native
     trace = @trace ## RbBacktrace
     trace.enter_frame(site, bc.callee, caller, caller_code)
-    arity = bc.arity ## i64
-    i = 0 ## i64
-    while i < arity
-      stk[fp + i] = stk[start + i]
-      i += 1
-    names = bc.local_names ## array
-    while i < names.size
-      stk[fp + i] = nil
-      i += 1
-    env = bc.needs_scope ? bytecode_scope(bc, recv) : bc.def_env
-    result = direct ? run_frame(bc, recv, fp, env, nil) : run_method_frame(bc, recv, fp, env)
+    rb_prepare_registers(stk, fp, start, bc.arity, limit)
+    scoped = bc.needs_scope
+    env = scoped ? bytecode_scope(bc, recv) : bc.def_env
+    if direct || @wire == nil || bc.wire_hits < 0
+      if !scoped || bc.rescue_table == nil
+        # Never redirect through an ensure or an inner rescue.
+        result = dispatch_frame(bc, recv, fp, env, nil, 0, nil, scoped ? true : propagate)
+      else
+        result = run_table(bc, recv, fp, env, true)
+    else
+      result = run_method_frame(bc, recv, fp, env, true)
     trace.leave()
     @stack_top = fp
     result
@@ -5214,7 +5498,8 @@ RB_HOST_PLATFORM = [nil]
       return false if @array_classes.has_key?(rb_array_key(receiver))
       flag = 1
     else
-      return false if @singleton_map.has_key?(wvalue_bits(receiver) ## int)
+      # Avoid boxing a tagged address for a lookup in an empty table.
+      return false if @singleton_map.size > 0 && @singleton_map.has_key?(wvalue_bits(receiver) ## int)
       if wvalue_bits(owner) == wvalue_bits(@c_string)
         str = receiver ## RbString
         klass = str.klass
@@ -5242,6 +5527,21 @@ RB_HOST_PLATFORM = [nil]
     return false if writes && @frozen_arrays.has_key?(key)
     true
 
+  # $LOAD_PATH has a singleton class even in a fresh VM. Native code
+  # compares each row with it. If other arrays acquired classes,
+  # check their identities before entering the loop.
+  -> plain_array_rows?(items)
+    return true if @array_classes.size == 1 && @array_classes.has_key?(rb_array_key(@load_path))
+    rows = items ## array
+    i = 0
+    while i < rows.size
+      return false if @array_classes.has_key?(rb_array_key(rows[i]))
+      i += 1
+    true
+
+  -> plain_array_copies?
+    @extra_ivars.size == 0 && @finalizers.pending.size == 0 && !@space.tracing && builtin_array_dup?()
+
   -> wire_string?(value)
     str = value ## RbString
     singletons = @singleton_map ## hash
@@ -5265,7 +5565,7 @@ RB_HOST_PLATFORM = [nil]
 
   # Blocks and producers enter run_frame directly. Keep the optional
   # compiler out of the bytecode dispatch loop and its register allocation.
-  -> run_method_frame(code, recv, fp, env)
+  -> run_method_frame(code, recv, fp, env, propagate)
     bc = code ## RbBytecode
     if @wire != nil && bc.wire_hits >= 0 && bc.def_env != nil && wire_enabled?(env)
       entry = bc.wire_entry
@@ -5276,7 +5576,8 @@ RB_HOST_PLATFORM = [nil]
         return native if native != nil
       return run_regions(bc, recv, fp, env, entry) if bc.wire_partial
       return run_frame(bc, recv, fp, env, nil, entry) if entry > 0
-    run_frame(bc, recv, fp, env, nil)
+    return run_table(bc, recv, fp, env, propagate) if bc.needs_scope && bc.rescue_table != nil
+    dispatch_frame(bc, recv, fp, env, nil, 0, nil, propagate)
 
   # Regions are disjoint and ordered. A prefix can return, reach an
   # entry or branch over several entries. After a miss the VM starts
@@ -5306,20 +5607,155 @@ RB_HOST_PLATFORM = [nil]
 
   # The integer fast path bypasses call_at. Materialize the operation
   # and its caller only on failure, including after a native side exit.
-  -> bytecode_zero_division(code, recv, env, site, op)
-    name = op == RB_OP_DIV ? "/" : "%"
-    if code.def_env != nil && env == code.def_env
+  -> integer_zero_division(code, recv, env, site, name)
+    if code != nil && code.def_env != nil && env == code.def_env
       @trace.enter_frame(site, name, recv, code)
     else
       @trace.enter(site, name, env)
-    @trace.enter(site, nil)
+    primitive = RbEnv.new()
+    primitive.vars["__super_owner__"] = @c_integer
+    primitive.vars["__super_name__"] = name
+    @trace.enter(site, nil, primitive)
     begin
       raise_exc("ZeroDivisionError", "divided by 0")
     ensure
       @trace.leave()
       @trace.leave()
 
+  # One host boundary per uninterrupted run, even for a loop containing
+  # many protected expressions. No interval search on normal dispatch.
+  -> run_table(bc, recv, fp, env, propagate)
+    cursor = RbRescueCursor.new(bc, env, fp)
+    top = @stack_top
+    depth = @trace.depth
+    first = 0
+    while true
+      begin
+        outcome = dispatch_frame(bc, recv, fp, env, nil, first, nil, cursor)
+        return outcome if !outcome.is_a?(RbSignal)
+      rescue signal
+        raise signal if !signal.is_a?(RbSignal) || signal.kind != :raise
+        @errors.capture_trace(signal.exc)
+        @stack_top = top
+        @trace.unwind_to(depth)
+        outcome = signal
+      region = bc.rescue_table[cursor.pc]
+      if region != nil && outcome.kind == :raise
+        outcome = dispatch_rescue(bc, recv, fp, env, region, outcome)
+        cursor.signal.exc = nil if cursor.signal != nil && outcome != cursor.signal
+        if outcome == :retry
+          first = region.first
+          next
+        return outcome[0] if outcome.is_a?(Array)
+        if outcome.is_a?(Integer)
+          first = outcome
+          next
+      return outcome if propagate
+      raise outcome
+
+  -> dispatch_rescue(bc, recv, fp, env, region, signal)
+    exc = signal.exc
+    if exc.klass == nil
+      exc.klass = exception_class(exc.exc_class)
+      @errors.attach(exc, @last_exc)
+    previous = @last_exc
+    @last_exc = exc
+    begin
+      run_handler(bc, recv, fp, env, region, signal)
+    ensure
+      @last_exc = previous
+
+  # Only the protected interval catches a raise. Lookup, handler and
+  # else code can raise into an enclosing interval. Direct calls share
+  # the register stack, so reset both stacks before invoking Ruby again.
+  -> run_protected(bc, recv, fp, env, region)
+    top = @stack_top
+    depth = @trace.depth
+    while true
+      begin
+        outcome = dispatch_frame(bc, recv, fp, env, nil, region.first, region.stop, true)
+        return outcome if !outcome.is_a?(RbSignal)
+      rescue signal
+        raise signal if !signal.is_a?(RbSignal) || signal.kind != :raise
+        @errors.capture_trace(signal.exc)
+        @stack_top = top
+        @trace.unwind_to(depth)
+        outcome = signal
+      raise outcome if outcome.kind != :raise
+      result = dispatch_rescue(bc, recv, fp, env, region, outcome)
+      return result if result != :retry
+
+  # A normal ensure preserves the pending exit. A return, jump or
+  # exception in the cleanup itself supersedes it. Keep $! visible
+  # during cleanup even for exceptions raised in a handler or else.
+  -> run_ensured(bc, recv, fp, env, region)
+    top = @stack_top
+    depth = @trace.depth
+    begin
+      outcome = run_protected(bc, recv, fp, env, region)
+      if region.otherwise != nil && outcome == region.otherwise
+        outcome = dispatch_frame(bc, recv, fp, env, nil, region.otherwise, region.cleanup, true)
+    rescue signal
+      raise signal if !signal.is_a?(RbSignal)
+      @errors.capture_trace(signal.exc) if signal.kind == :raise
+      @stack_top = top
+      @trace.unwind_to(depth)
+      outcome = signal
+    previous = @last_exc
+    @last_exc = outcome.exc if outcome.is_a?(RbSignal) && outcome.kind == :raise
+    begin
+      final = dispatch_frame(bc, recv, fp, env, nil, region.cleanup, region.after, true)
+    ensure
+      @last_exc = previous
+    final == :completed ? outcome : final
+
+  -> run_handler(bc, recv, fp, env, region, signal)
+    exc = signal.exc
+    handlers = region.handlers
+    index = 0
+    while index < handlers.size
+      handler = handlers[index]
+      index += 1
+      names = handler.names
+      matched = names.size == 0 && exc.klass.subclass_of?(@c_standard_error)
+      i = 0
+      while i < names.size && !matched
+        klass = resolve_const(names[i], env)
+        raise_exc("TypeError", "class or module required for rescue clause") if !klass.is_a?(RbModule)
+        # Constant resolution is dynamic. Only cache the absence of a
+        # custom === on the actual module selected this time.
+        if handler.default_match?(self, klass, env)
+          matched = kind_of_module?(exc, klass)
+        else
+          matched = rb_truthy?(call_method(klass, "===", [exc], RB_EMPTY_KW, nil, env))
+        i += 1
+      if matched
+        @reg_stack[fp + handler.slot] = exc if handler.slot >= 0
+        @tracepoints.emit("rescue", handler.site, env, exc) if @tracing
+        return dispatch_frame(bc, recv, fp, env, nil, handler.first, handler.stop, true)
+    signal
+
+  # Preserve the original raise site while preparing the exception.
+  # Direct frames carry this internal signal back as a result. Only
+  # crossing out of a protected chain needs a host-language throw.
+  -> protected_raise(site, name, args, env)
+    previous = env.call_site
+    env.call_site = site
+    @trace.enter(site, name, env)
+    begin
+      exc = @errors.prepare(args, RB_EMPTY_KW, env, @last_exc)
+      RbSignal.new(:raise, nil, 0, exc)
+    ensure
+      @trace.leave()
+      env.call_site = previous
+
+  # Direct register calls and rescue ranges can propagate a pending
+  # signal as a result. Convert it to a host throw only on exceptional
+  # exits at the AST, block, producer or native continuation boundary.
   -> run_frame(code, recv, fp, env, producer, first = 0, stop = nil)
+    dispatch_frame(code, recv, fp, env, producer, first, stop, false)
+
+  -> dispatch_frame(code, recv, fp, env, producer, first, stop, propagate)
     bc = code ## RbBytecode
     fp_i = fp ## i64
     stk = (producer == nil ? @reg_stack : producer.registers) ## array
@@ -5347,7 +5783,12 @@ RB_HOST_PLATFORM = [nil]
     # from the two-target cache on the WIRE path.
     profile = bc.wire_profile
     profile = nil if profile != nil && (stop != nil || bc.wire_partial || bc.wire_work >= RB_WIRE_HOT_TRIPS)
+    cursor = propagate ## RbRescueCursor
+    has_table = wvalue_bits(propagate) != wvalue_bits(true) && wvalue_bits(propagate) != wvalue_bits(false) &&
+                cursor.fp == fp
+    relay = propagate ? propagate : true
     while pc < nops
+      cursor.pc = pc if has_table
       polling = signals.armed || @scheduling
       @tasks.tick() if polling
       # Calls and task switches can reopen Integer between instructions.
@@ -5366,13 +5807,29 @@ RB_HOST_PLATFORM = [nil]
       b = instructions[word + 2] ## i64
       c = instructions[word + 3] ## i64
       case op
+      when RB_OP_PROTECT
+        region = bc.rescues[a] ## RbRescueRegion
+        if region.cleanup == nil
+          outcome = run_protected(bc, recv, fp, env, region)
+        else
+          outcome = run_ensured(bc, recv, fp, env, region)
+        if outcome.is_a?(RbSignal)
+          return outcome if propagate
+          raise outcome
+        if outcome.is_a?(Array)
+          return stop == nil ? outcome[0] : outcome
+        pc = outcome ## i64
+      when RB_OP_END_ENSURE
+        return :completed
+      when RB_OP_RETRY
+        return :retry
       when RB_OP_RET
         # A bounded run otherwise returns the next PC. Wrap even a
         # Ruby nil or integer so it cannot be mistaken for that PC.
         return [stk[fp_i + a]] if stop != nil
         # The batch estimate uses both completed warmup calls, even
         # when the first already crossed the work threshold.
-        if backedges > 0 && @wire != nil && bc.wire_hits >= 0 &&
+        if backedges > 0 && @wire != nil && (bc.wire_hits >= 0 || bc.yield_variants != nil) &&
            (bc.wire_work < RB_WIRE_HOT_TRIPS || (bc.simple_loop && bc.wire_hits == 2))
           bc.wire_work += backedges
         return stk[fp_i + a]
@@ -5385,12 +5842,36 @@ RB_HOST_PLATFORM = [nil]
         captured.set(names[b], stk[fp_i + a])
         pc += 1
       when RB_OP_YIELD
+        # A promoted lexical yield already has its sole argument in
+        # the register window. Do not allocate an array on every trip.
+        if producer == nil && c == 1 && @call_depth < 250
+          pr = env.block ## RbProc
+          item = stk[fp_i + b]
+          if pr != nil && pr.bytecode != nil && pr.bytecode.arity == 1 && !pr.is_lambda &&
+             pr.activated == nil && !pr.bytecode.needs_scope && wire_enabled?(pr.env) &&
+             !(item.is_a?(RbHash) && item.keyword_args)
+            @wire.yields += 1
+            value = @wire.block_value(self, pr.bytecode, item)
+            if value == nil
+              # The scalar kernel cannot observe a caller. On fallback
+              # expose the yield site, just like a call from the AST.
+              @trace.enter(sites[pc], "yield", env)
+              value = exec_bytecode(pr.bytecode, pr.self_obj, item, pr)
+              @trace.leave()
+            stk[fp_i + a] = value
+            pc += 1
+            next
         items = []
         k = 0
         while k < c
           items.push(stk[fp_i + b + k])
           k += 1
-        return producer.suspend(pc + 1, a, items, false)
+        return producer.suspend(pc + 1, a, items, false) if producer != nil
+        raise_exc("LocalJumpError", "no block given (yield)") if env.block == nil
+        @trace.enter(sites[pc], "yield", env)
+        stk[fp_i + a] = yield_block(env.block, items)
+        @trace.leave()
+        pc += 1
       when RB_OP_MOV
         stk[fp_i + a] = stk[fp_i + b]
         pc += 1
@@ -5457,10 +5938,15 @@ RB_HOST_PLATFORM = [nil]
         v1 = stk[fp_i + b]
         v2 = stk[fp_i + c]
         if v1.is_a?(Integer) && @basic_integer_ops && v2.is_a?(Integer)
-          bytecode_zero_division(bc, recv, env, sites[pc], op) if v2 == 0
+          if v2 == 0
+            if propagate.is_a?(RbRescueCursor) && cursor.redirect?(self, @constants["ZeroDivisionError"], stk, true)
+              return cursor.carry(nil) if !has_table
+              pc = cursor.pc
+              next
+            integer_zero_division(bc, recv, env, sites[pc], op == RB_OP_DIV ? "/" : "%")
           stk[fp_i + a] = op == RB_OP_DIV ? rb_int_div(v1, v2) : rb_int_mod(v1, v2)
         else
-          stk[fp_i + a] = eval_binop(op == RB_OP_DIV ? "/" : "%", v1, v2, env)
+          stk[fp_i + a] = eval_binop(op == RB_OP_DIV ? "/" : "%", v1, v2, env, false, sites[pc])
         pc += 1
       when RB_OP_ADD_IMM, RB_OP_ADD_BRANCH
         v1 = stk[fp_i + b]
@@ -5559,7 +6045,11 @@ RB_HOST_PLATFORM = [nil]
         pc += 1
       when RB_OP_POS
         v1 = stk[fp_i + b]
-        stk[fp_i + a] = call_method(v1, "+@", [], RB_EMPTY_KW, nil, env)
+        if v1.is_a?(RbString) && builtin_at(bc, pc, v1, @c_string, "+@", env)
+          str = v1 ## RbString
+          stk[fp_i + a] = str.unary_plus()
+        else
+          stk[fp_i + a] = call_method(v1, "+@", [], RB_EMPTY_KW, nil, env)
         pc += 1
       when RB_OP_NEG
         v1 = stk[fp_i + b]
@@ -5598,7 +6088,12 @@ RB_HOST_PLATFORM = [nil]
           right = stk[fp_i + c]
         if producer != nil && producer.yielder != nil && left == producer.yielder
           return producer.suspend(pc + 1, a, [right], true)
-        if writer
+        if @wire != nil && left.is_a?(Array) && builtin_at(bc, pc, left, @c_array, "<<", env)
+          check_array_mutable(left)
+          ary = left ## array
+          ary.push(right)
+          stk[fp_i + a] = left
+        elsif writer
           str = left ## RbString
           str.check_mut!
           stk[fp_i + a] = append_string(str, right, false, env)
@@ -5681,6 +6176,15 @@ RB_HOST_PLATFORM = [nil]
           base = fp_i + c
           argc = aux[pc] ## i64
 
+        # A plain dup has no Ruby callback or visible iterator frame.
+        # Keep the inline cache below dedicated to method targets.
+        if explicit && name == "dup" && argc == 0 && @wire != nil && producer == nil &&
+           receiver.is_a?(Array) && receiver.size >= 256 && wire_enabled?(env) && !@space.tracing &&
+           wire_array?(rb_array_key(receiver), false) && builtin_array_dup?()
+          stk[fp_i + a] = duplicate_plain_array(receiver)
+          pc += 1
+          next
+
         # Recheck dynamic state on every hit. A call can enable tracing,
         # start coverage, reopen a class or add a singleton method.
         target = nil
@@ -5706,11 +6210,58 @@ RB_HOST_PLATFORM = [nil]
           last = stk[base + argc - 1]
           target = nil if !last.is_a?(Integer) && last.is_a?(RbHash) && last.keyword_args
         if target.is_a?(RbMethod)
-          stk[fp_i + a] = ivars_for(receiver)[target.attr_ivar]
+          stk[fp_i + a] = read_ivar(receiver, target.attr_ivar)
         elsif target != nil
           deferred = wvalue_bits(env) == wvalue_bits(bc.def_env)
-          stk[fp_i + a] = run_direct(target, receiver, stk, base, sites[pc], deferred ? recv : env, deferred ? bc : nil)
+          value = enter_direct(target, receiver, base, sites[pc], deferred ? recv : env, deferred ? bc : nil,
+                               relay)
+          if !value.is_a?(Integer) && value.is_a?(RbSignal)
+            if has_table && wvalue_bits(value) == wvalue_bits(cursor.signal) && value.exc == nil
+              pc = cursor.pc
+              next
+            return value if propagate
+            raise value
+          stk[fp_i + a] = value
         else
+          # Trace readers allocate their own Ruby views but cannot
+          # call Ruby once lookup has ruled out an override. A negative
+          # direct-target cache alone would also admit complex methods.
+          if explicit && argc == 0 && producer == nil && !@tracing && !coverage.running && !space.tracing
+            if receiver.is_a?(RbException) && (name == "backtrace" || name == "backtrace_locations") &&
+               lexical_method(receiver, name, env) == nil
+              error = receiver ## RbException
+              stk[fp_i + a] = name == "backtrace" ? error.backtrace : error.locations
+              pc += 1
+              next
+            if receiver.is_a?(Array) && (name == "first" || name == "last") && lexical_method(receiver, name, env) == nil
+              array = receiver ## array
+              stk[fp_i + a] = array.size == 0 ? nil : array[name == "first" ? 0 : array.size - 1]
+              pc += 1
+              next
+            if receiver.is_a?(RbTraceLocation) && lexical_method(receiver, name, env) == nil
+              pair = @trace.dispatch(receiver, name)
+              if pair[0]
+                stk[fp_i + a] = pair[1]
+                pc += 1
+                next
+          raising = !explicit && (name == "raise" || name == "fail") && !@tracing &&
+                    !coverage.running && lexical_method(receiver, name, env) == nil
+          if raising && argc == 2 && env.activated == nil && stk[base + 1].is_a?(RbString) &&
+             @errors.plain_constructor?(stk[base])
+            if propagate.is_a?(RbRescueCursor) && cursor.redirect?(self, stk[base], stk, @basic_integer_ops)
+              return cursor.carry(nil) if !has_table
+              pc = cursor.pc
+              next
+            # The arguments already occupy adjacent registers. Preserve
+            # the call site without allocating an argument array or scope.
+            deferred = wvalue_bits(env) == wvalue_bits(bc.def_env)
+            @trace.enter_frame(sites[pc], name, deferred ? recv : env, deferred ? bc : nil)
+            exc = @errors.plain_raise(stk[base], stk[base + 1], @last_exc)
+            @trace.leave()
+            return cursor.carry(exc) if propagate.is_a?(RbRescueCursor)
+            signal = RbSignal.new(:raise, nil, 0, exc)
+            return signal if propagate
+            raise signal
           args = []
           k = 0
           while k < argc
@@ -5720,6 +6271,10 @@ RB_HOST_PLATFORM = [nil]
             raise_exc("ArgumentError", "wrong number of arguments") if name == "<<" && argc != 1
             return producer.suspend(pc + 1, a, args, name == "<<")
           env = bytecode_scope(bc, recv) if env == bc.def_env && bc.def_env != nil
+          if raising
+            signal = protected_raise(sites[pc], name, args, env)
+            return signal if propagate
+            raise signal
           stk[fp_i + a] = call_at(sites[pc], receiver, name, args, RB_EMPTY_KW, nil, env)
         pc += 1
       when RB_OP_HASH_NEW
@@ -5770,8 +6325,7 @@ RB_HOST_PLATFORM = [nil]
           call_method(arr, '[]=', [idx, val], RB_EMPTY_KW, nil, env)
         pc += 1
       when RB_OP_IVAR_GET
-        fields = ivars_for(recv, false) ## hash
-        stk[fp_i + a] = fields[names[b]]
+        stk[fp_i + a] = read_ivar(recv, names[b])
         pc += 1
       when RB_OP_IVAR_SET
         write_ivar(recv, names[a], stk[fp_i + b], sites[pc], env, bc)
@@ -5846,7 +6400,27 @@ RB_HOST_PLATFORM = [nil]
       code = method_bytecode(m)
       if code != nil && args.size == code.arity && !packed_keywords?(args)
         return exec_bytecode(code, recv, args)
+      if code == nil && @wire != nil && m.iterator_code != false && args.size == m.params.size &&
+         @call_depth < 240 && !packed_keywords?(args) && wire_enabled?(m.def_env)
+        m.iterator_hits += 1
+        if m.iterator_hits >= 8
+          result = @wire.iterator_entry(self, m, recv, args)
+          return result if result != nil
     raise_exc("SystemStackError", "stack level too deep") if @call_depth >= 250
+    # Pure yielding loops need no Ruby activation on a native hit.
+    # A guard failure runs the original method with its lexical block.
+    yielding = nil
+    if @wire != nil && blk != nil && kw.size == 0 && args.size == m.params.size &&
+       !m.is_closure && !packed_keywords?(args) && wire_enabled?(m.def_env)
+      if m.yield_code == nil
+        compiled = rb_compile_method_bytecode(m, false, true)
+        m.yield_code = compiled == nil ? false : compiled
+      yielding = m.yield_code
+      if yielding
+        @wire.yield_methods += 1
+        if yielding.yield_variants != nil && yielding.wire_work >= 256 && @call_depth < 249
+          value = @wire.invoke_yield(self, yielding, blk, args)
+          return value == :nil_value ? nil : value if value != nil
     @call_depth += 1
     @next_frame_id += 1
     fid = @next_frame_id
@@ -5867,10 +6441,13 @@ RB_HOST_PLATFORM = [nil]
         args = with_keyword_hash(args, kw)
         args[args.size - 1].ruby2_kw = true
         kw = RB_EMPTY_KW
-      bind_params(m.params, args, kw, blk, menv, m.def_env, true)
-      hoist_locals(m.body, menv)
-      @tracepoints.emit("call", m.source_node, menv) if @tracing
-      res = m.is_closure ? eval_method_block(m.body, menv) : eval_stmts(m.body, menv)
+      if yielding
+        res = exec_bytecode(yielding, recv, args, nil, menv)
+      else
+        bind_params(m.params, args, kw, blk, menv, m.def_env, true)
+        hoist_locals(m.body, menv)
+        @tracepoints.emit("call", m.source_node, menv) if @tracing
+        res = m.is_closure ? eval_method_block(m.body, menv) : eval_stmts(m.body, menv)
       @tracepoints.emit("return", m.source_node, menv, res) if @tracing
       @active_frames.delete(fid)
       @call_depth -= 1
@@ -5885,10 +6462,30 @@ RB_HOST_PLATFORM = [nil]
         return sig.val
       raise sig
 
+  # Cache only the ordinary ancestor walk. Singleton selection, refinements,
+  # visibility and method_missing still run in their original contexts.
+  # A matching epoch, class and name validate even a nil result. The bits
+  # select a slot only, so a collision or a new string can at most miss.
+  -> cached_lookup(klass, name)
+    slots = @lookup_cache ## array
+    return klass.lookup_method(name) if slots == nil
+    owner = wvalue_bits(klass) ## i64
+    selector = wvalue_bits(name) ## i64
+    index = (owner >> 4) ^ (owner >> 12) ^ (selector >> 4) ^ (selector >> 12) ^ (selector >> 20)
+    i = ((index & 255) << 2) ## i64
+    if wvalue_bits(slots[i]) == owner && wvalue_bits(slots[i + 1]) == wvalue_bits(@method_epoch) && slots[i + 2] == name
+      return slots[i + 3]
+    method = klass.lookup_method(name)
+    slots[i] = klass
+    slots[i + 1] = @method_epoch
+    slots[i + 2] = name
+    slots[i + 3] = method
+    method
+
   -> lookup_method_on(recv, nm)
     # Ordinary instances keep their singleton class directly on the object.
     if recv.is_a?(RbObject) && recv.singleton_cls == nil && recv.klass != nil
-      return recv.klass.lookup_method(nm)
+      return cached_lookup(recv.klass, nm)
     if recv.is_a?(RbClass)
       cur = recv
       while cur != nil
@@ -5896,7 +6493,7 @@ RB_HOST_PLATFORM = [nil]
           sm = cur.singleton_cls.lookup_method(nm)
           return sm if sm != nil
         cur = cur.superclass
-      return @c_class.lookup_method(nm)
+      return cached_lookup(@c_class, nm)
     if (recv.is_a?(RbObject) || recv.is_a?(RbModule)) && recv.singleton_cls != nil
       sm = recv.singleton_cls.lookup_method(nm)
       return sm if sm != nil
@@ -5905,7 +6502,7 @@ RB_HOST_PLATFORM = [nil]
       if @singleton_map.has_key?(oid)
         sm = @singleton_map[oid].lookup_method(nm)
         return sm if sm != nil
-    class_of(recv).lookup_method(nm)
+    cached_lookup(class_of(recv), nm)
 
   # Main Ruby method dispatch: user-defined methods -> builtin stdlib -> Tungsten bridge -> method_missing
   -> inherited_visibility(owner, name, original, kind)
@@ -5987,7 +6584,7 @@ RB_HOST_PLATFORM = [nil]
       if site.kind == :call && site.a != nil && site.a.kind != :self && site.b == nm
         method = lexical_method(recv, nm, env)
         if method != nil && method.visibility != "public"
-          if method.visibility != "protected" || !class_of(env.self_obj).ancestors().include?(method.owner)
+          if method.visibility != "protected" || !class_of(env.self_obj).subclass_of?(method.owner)
             return public_call(recv, nm, args, kw, blk, env)
         # Reuse the visibility lookup, including a miss for builtin calls.
         return dispatch_resolved(method, recv, nm, args, kw, blk, env)
@@ -6030,6 +6627,19 @@ RB_HOST_PLATFORM = [nil]
     call_builtin(recv, nm, args, kw, blk, env)
 
   -> call_builtin(recv, nm, args, kw, blk, env)
+    if @wire != nil && nm == "dup" && blk == nil && args.size == 0 && kw.size == 0 &&
+       recv.is_a?(Array) && recv.size >= 256 && wire_enabled?(env) && !@space.tracing &&
+       wire_array?(rb_array_key(recv), false)
+      return duplicate_plain_array(recv)
+
+    # Dispatch has already ruled out an override of Array.new. Only a
+    # plain fill with the builtin initializer can skip the empty array.
+    if @wire != nil && nm == "new" && wvalue_bits(recv) == wvalue_bits(@c_array) &&
+       blk == nil && kw.size == 0 && (args.size == 1 || args.size == 2) &&
+       args[0].is_a?(Integer) && args[0] >= 32 && args[0] <= RB_WIRE_BUDGET &&
+       !@space.tracing && wire_enabled?(env) && cached_lookup(@c_array, "initialize") == nil
+      return Array.new(args[0], args.size == 2 ? args[1] : nil)
+
     # 2. Direct Tungsten interop module `Tungsten.<fn>(*args)` / `Tungsten.call(:fn, *args)`!
     if recv == @c_tungsten && bridge_method?(nm)
       return dispatch_tungsten_bridge(nm, args, kw, blk)
@@ -6039,7 +6649,13 @@ RB_HOST_PLATFORM = [nil]
       # Native iterators have a frame of their own between a yielded
       # block and its Ruby caller.
       site = env == nil ? nil : env.call_site
-      @trace.enter(site, nm) if site != nil
+      if site != nil
+        owner = nil
+        if nm == "times" && recv.is_a?(Integer)
+          owner = @c_integer
+        elsif recv.is_a?(Array) && nm in ("each" "each_index" "reverse_each" "map" "map!" "collect" "collect!")
+          owner = @c_array
+        @trace.enter(site, owner != nil && nm == "collect" ? "map" : nm, nil, owner)
       begin
         res = dispatch_builtin(recv, nm, args, kw, blk, env)
         return res[1] if res[0]
@@ -6054,12 +6670,12 @@ RB_HOST_PLATFORM = [nil]
         @finalizers.copy(recv, res[1]) if nm == "dup" || nm == "clone"
         return res[1]
 
-    if RB_ENUM_METHODS.include?(nm) && lookup_class(recv).ancestors().include?(@c_enumerable)
+    if RB_ENUM_METHODS.include?(nm) && lookup_class(recv).subclass_of?(@c_enumerable)
       return RbEnumerable.new(self, recv, nm, args, kw, blk, env).run(@lazy)
 
     # 3c. Comparable module fallback for any class that includes Comparable and defines #<=>
-    if class_of(recv).ancestors().include?(@c_comparable) &&
-       (nm == "<" || nm == "<=" || nm == ">" || nm == ">=" || nm == "==" || nm == "between?" || nm == "clamp")
+    if (nm == "<" || nm == "<=" || nm == ">" || nm == ">=" || nm == "==" || nm == "between?" || nm == "clamp") &&
+       class_of(recv).subclass_of?(@c_comparable)
       return comparable_clamp(recv, args, env) if nm == "clamp"
       raise_exc("ArgumentError", "wrong number of arguments") if args.size != (nm == "between?" ? 2 : 1)
       return comparable_equal?(recv, args[0], env) if nm == "=="
@@ -6149,6 +6765,7 @@ RB_HOST_PLATFORM = [nil]
     sup = args.size > 0 ? args[0] : @c_object
     check_superclass(sup)
     cls.init_parent(sup)
+    @method_epoch += 1
     if lookup_method_on(sup, "inherited") != nil
       call_method(sup, "inherited", [cls], RB_EMPTY_KW, nil, env)
     if blk != nil
@@ -6211,7 +6828,7 @@ RB_HOST_PLATFORM = [nil]
         source = class_of(source) if pr.klass == @c_method
         source = @c_kernel if pr.ivars["__name__"] == "instance_of?"
         original = alias_target(source, pr.ivars["__name__"], env)
-      if original == nil || (original.owner.is_a?(RbClass) && !owner.ancestors().include?(original.owner))
+      if original == nil || (original.owner.is_a?(RbClass) && !owner.subclass_of?(original.owner))
         if original != nil && original.owner.attached != nil
           raise_exc("TypeError", "can't bind singleton method to a different class")
         raise_exc("TypeError", "bind argument must be a subclass of " + (original == nil ? "the method owner" : original.owner.name))
@@ -6248,9 +6865,9 @@ RB_HOST_PLATFORM = [nil]
     # methods exist, including methods mixed in by Enumerable.
     sample = owner.attached == nil ? @main_obj : owner.attached
     sample = nil if owner == @c_nil_class
-    enumerable = RB_ENUM_METHODS.include?(name) && owner.ancestors().include?(@c_enumerable)
-    private_native = (name == "initialize" || @basic_private.include?(name)) && owner.ancestors().include?(@c_basic_object)
-    private_native = private_native || @kernel_private.include?(name) && owner.ancestors().include?(@c_kernel)
+    enumerable = RB_ENUM_METHODS.include?(name) && owner.subclass_of?(@c_enumerable)
+    private_native = (name == "initialize" || @basic_private.include?(name)) && owner.subclass_of?(@c_basic_object)
+    private_native = private_native || @kernel_private.include?(name) && owner.subclass_of?(@c_kernel)
     if !private_native && !enumerable && !has_builtin_method?(sample, name) && builtin_arity(owner, name) == nil
       return alias_target(owner.superclass, name, env) if owner.is_a?(RbClass) && owner.superclass != nil
       return nil
@@ -6344,7 +6961,8 @@ RB_HOST_PLATFORM = [nil]
     return 0 if name == "to_s" || name == "inspect" || name == "class" || name == "object_id"
     return 1 if name == "<=>" && (klass == @c_integer || klass == @c_float || klass == @c_array || klass == @c_string)
     if klass == @c_integer || klass == @c_float
-      return 1 if "+ - * / % ** < <= > >= == != === & | ^ << >>".split(" ").include?(name)
+      return 1 if "+ - * / % ** < <= > >= == != ===".split(" ").include?(name)
+      return 1 if klass == @c_integer && name in ("&" "|" "^" "<<" ">>")
       return 0 if name == "+@" || name == "-@"
     return -1 if klass == @c_array && name == "count"
     if klass == @c_string || klass == @c_array || klass == @c_hash
@@ -6410,7 +7028,7 @@ RB_HOST_PLATFORM = [nil]
     en
 
   -> initialize_instance(obj, args, kw, blk, env)
-    im = class_of(obj).lookup_method("initialize")
+    im = cached_lookup(class_of(obj), "initialize")
     if im == nil && (args.size > 0 || kw.size > 0)
       count = args.size + (kw.size == 0 ? 0 : 1)
       raise_exc("ArgumentError", "wrong number of arguments (given " + count.to_s + ", expected 0)")
@@ -6494,7 +7112,7 @@ RB_HOST_PLATFORM = [nil]
       return [true, RbBinarySearch.new(self, recv, nm, blk).run()]
     if nm == '[]' && recv.is_a?(RbClass) && recv.subclass_of?(@c_set)
       return [true, @sets.from_values(recv, args)]
-    if nm == "to_set" && lookup_class(recv).ancestors().include?(@c_enumerable)
+    if nm == "to_set" && lookup_class(recv).subclass_of?(@c_enumerable)
       klass = @c_set
       constructor = [recv]
       if args.size > 0
@@ -6502,7 +7120,7 @@ RB_HOST_PLATFORM = [nil]
         klass = args[0]
         constructor += args.slice(1, args.size - 1)
       return [true, call_method(klass, "new", constructor, kw, blk, env)]
-    if (nm == "chain" && lookup_class(recv).ancestors().include?(@c_enumerable)) || (nm == "+" && recv.is_a?(RbEnumerator))
+    if (nm == "chain" && lookup_class(recv).subclass_of?(@c_enumerable)) || (nm == "+" && recv.is_a?(RbEnumerator))
       raise_exc("ArgumentError", "wrong number of arguments") if nm == "+" && args.size != 1
       return [true, composition(@c_chain, "chain", [recv] + args)]
     if recv == @c_enumerator && nm == "produce"
@@ -6577,6 +7195,9 @@ RB_HOST_PLATFORM = [nil]
         return [true, recv.superclass]
       return [true, initialize_class(recv, args, blk, env)] if nm == "initialize"
       if nm == "allocate" || nm == "new"
+        if recv == @trace.location
+          return [false, nil] if nm == "new"
+          raise_exc("TypeError", "allocator undefined for " + recv.name)
         raise_exc("TypeError", "can't instantiate uninitialized class") if !recv.initialized
         raise_exc("TypeError", "can't create instance of singleton class") if recv.attached != nil
         # Only the generic Class#new path below can set this flag.
@@ -6645,7 +7266,9 @@ RB_HOST_PLATFORM = [nil]
         return [true, try_array(args[0], env)]
       return [true, @errors.tty?()] if nm == "to_tty?" && recv.subclass_of?(@c_exception)
       if nm == "exception" && recv.subclass_of?(@c_exception)
-        return [true, call_method(recv, "new", args, kw, blk, env)]
+        # The inherited Exception.exception calls initialize directly,
+        # even if the subclass has its own singleton new.
+        return [true, @errors.construct(recv, args, kw, blk, env)]
       if (nm == "new" || nm == "[]") && recv.struct_members != nil
         return [true, @records.construct(recv, args, kw, blk, env)]
       if (nm == "new" && recv.subclass_of?(@c_struct)) || (nm == "define" && recv == @c_data)
@@ -6675,7 +7298,7 @@ RB_HOST_PLATFORM = [nil]
           return [true, blk] if class_of(blk) == recv
           proc = @callables.copy(blk, false, RB_EMPTY_KW)
           proc.klass = recv
-          init = recv.lookup_method("initialize")
+          init = cached_lookup(recv, "initialize")
           invoke_rb_method(init, proc, args, kw, blk) if init != nil
           return [true, proc]
         if recv.subclass_of?(@c_string)
@@ -6871,7 +7494,7 @@ RB_HOST_PLATFORM = [nil]
         method = recv.lookup_method(name) if method == nil
         if method != nil && method.visibility != "public" && nm == "public_instance_method"
           raise_exc("NameError", "method " + name + " is " + method.visibility)
-        native = recv.ancestors().include?(@c_kernel) && (RB_KERNEL_PUBLIC.include?(name) || (nm == "instance_method" && @kernel_private.include?(name)))
+        native = recv.subclass_of?(@c_kernel) && (RB_KERNEL_PUBLIC.include?(name) || (nm == "instance_method" && @kernel_private.include?(name)))
         if (method != nil && method.undefined) || (method == nil && !native && builtin_arity(recv, name) == nil)
           @names.name_error(recv, name, "undefined method " + name + " for " + recv.name)
         return [true, method_object(@c_unbound_method, recv, name, method)]
@@ -6929,12 +7552,12 @@ RB_HOST_PLATFORM = [nil]
             if !visible.has_key?(key)
               visible[key] = true
               out.push(RbSym.new(key)) if !method.undefined && method.visibility == kind
-        if nm == "private_instance_methods" && (recv == @c_module || (inc_inh && recv.ancestors().include?(@c_module)))
+        if nm == "private_instance_methods" && (recv == @c_module || (inc_inh && recv.subclass_of?(@c_module)))
           "const_added private protected public module_function remove_const append_features prepend_features extend_object included extended prepended method_added method_removed method_undefined".split(" ").each ->(key)
             out.push(RbSym.new(key)) if !visible.has_key?(key) && !(recv == @c_class && key == "module_function")
-        if nm == "private_instance_methods" && (recv == @c_math || (inc_inh && recv.ancestors().include?(@c_math)))
+        if nm == "private_instance_methods" && (recv == @c_math || (inc_inh && recv.subclass_of?(@c_math)))
           RB_MATH_FUNCTIONS.each ->(name) out.push(RbSym.new(name))
-        if nm == "private_instance_methods" && (recv == @c_kernel || (inc_inh && recv.ancestors().include?(@c_kernel)))
+        if nm == "private_instance_methods" && (recv == @c_kernel || (inc_inh && recv.subclass_of?(@c_kernel)))
           @kernel_private.each ->(selector)
             out.push(RbSym.new(selector)) if !visible.has_key?(selector)
         if nm == "private_instance_methods" && (recv == @c_basic_object || (inc_inh && recv.is_a?(RbClass)))
@@ -6976,7 +7599,7 @@ RB_HOST_PLATFORM = [nil]
         return [true, recv]
       if nm == "include?"
         raise_exc("TypeError", "expected Module") if !args[0].is_a?(RbModule) || args[0].is_a?(RbClass)
-        return [true, recv.ancestors().include?(args[0]) && recv != args[0]]
+        return [true, recv.subclass_of?(args[0]) && recv != args[0]]
       if nm == "<" || nm == "<=" || nm == ">" || nm == ">=" || nm == "<=>"
         o = args[0]
         if !o.is_a?(RbModule)
@@ -6985,10 +7608,10 @@ RB_HOST_PLATFORM = [nil]
         if recv == o
           return [true, 0] if nm == "<=>"
           return [true, nm == "<=" || nm == ">="]
-        if recv.ancestors().include?(o)
+        if recv.subclass_of?(o)
           return [true, -1] if nm == "<=>"
           return [true, nm == "<" || nm == "<="]
-        if o.ancestors().include?(recv)
+        if o.subclass_of?(recv)
           return [true, 1] if nm == "<=>"
           return [true, nm == ">" || nm == ">="]
         return [true, nil]
@@ -7148,7 +7771,7 @@ RB_HOST_PLATFORM = [nil]
         owner = reflected_owner(target, name, bound, true)
         if owner.is_a?(RbClass) && owner.attached != nil && args[0].is_a?(RbModule)
           singleton_class_of(args[0])
-        if owner.is_a?(RbClass) && !lookup_class(args[0]).ancestors().include?(owner) && !class_of(args[0]).ancestors().include?(owner)
+        if owner.is_a?(RbClass) && !lookup_class(args[0]).subclass_of?(owner) && !class_of(args[0]).subclass_of?(owner)
           raise_exc("TypeError", "bind argument must be an instance of " + target.name)
         obj = method_object(@c_method, args[0], name, bound)
         return [true, obj] if nm == "bind"
@@ -7175,7 +7798,7 @@ RB_HOST_PLATFORM = [nil]
         proc.bound_method = recv
         proc.site = bound.source_node if bound != nil
         return [true, proc]
-    if recv.is_a?(RbObject) && recv.klass == @trace.location
+    if recv.is_a?(RbTraceLocation)
       location_result = @trace.dispatch(recv, nm)
       return location_result if location_result[0]
     if recv.is_a?(RbObject) && recv.klass == @tasks.group_class
@@ -7709,7 +8332,8 @@ RB_HOST_PLATFORM = [nil]
       return [true, eval_binop("%", recv, args[0], env)]
     if recv.is_a?(Integer) && (nm == "<<" || nm == ">>")
       return [true, integer_shift(recv, args[0], nm == "<<", env)]
-    if nm == "+" || nm == "-" || nm == "*" || nm == "/" || nm == "%" || nm == "**" || nm == "&" || nm == "|" || nm == "^"
+    if nm == "+" || nm == "-" || nm == "*" || nm == "/" || nm == "%" || nm == "**" ||
+       (recv.is_a?(Integer) && (nm == "&" || nm == "|" || nm == "^"))
       raise_exc("ArgumentError", "wrong number of arguments") if args.size != 1
       arg = args[0]
       if arg.is_a?(Integer) || arg.is_a?(Float) || arg.is_a?(RbRational) || arg.is_a?(RbComplex)
@@ -8266,7 +8890,7 @@ RB_HOST_PLATFORM = [nil]
         call_method(copy, hook, [recv], kw, nil, env) if lookup_method_on(copy, hook) != nil
         copy.freeze() if nm == "clone" && (kw["freeze"] == nil ? recv.frozen : kw["freeze"] == true)
         return [true, copy]
-      when "+@" then return [true, recv.frozen || recv.chilled != nil ? recv.dup() : recv]
+      when "+@" then return [true, recv.unary_plus()]
       when "-@", "dedup" then return [true, intern_string(recv)]
       when "<=>"
         other = args[0]
@@ -8559,6 +9183,8 @@ RB_HOST_PLATFORM = [nil]
 
   -> make_array(cls, nm, args, kw, blk, env)
     raise_exc("ArgumentError", "wrong number of arguments") if nm == "allocate" && args.size > 0
+    if @wire != nil && nm == '[]' && cls == @c_array && args.size >= 32 && !@space.tracing && wire_enabled?(env)
+      return @wire.copy_array(args)
     a = []
     if cls != @c_array
       @array_classes[rb_array_key(a)] = [a, cls]
@@ -8608,6 +9234,7 @@ RB_HOST_PLATFORM = [nil]
       other = try_array(args[0], env)
       if other != nil
         return a if wvalue_bits(a) == wvalue_bits(other)
+        detach_shared_array(a)
         a.clear()
         other.each ->(v) a.push(v)
         return a
@@ -8616,7 +9243,15 @@ RB_HOST_PLATFORM = [nil]
     raise_exc("ArgumentError", "array size too big") if count > RB_FIXNUM_MAX
     default = args.size == 2 ? args[1] : nil
     builtin_warning("block supersedes default value argument", env) if args.size == 2 && blk != nil
+    detach_shared_array(a)
     a.clear()
+    # A preallocated indexed destination has no per-element Ruby work.
+    # Grow once and repeat the same object reference, as Array.new does.
+    if blk == nil && @wire != nil && count >= 32 && count <= RB_WIRE_BUDGET && wire_enabled?(env)
+      ary = a ## array
+      ary[count - 1] = nil
+      ary.fill(default) if default != nil
+      return a
     i = 0
     while i < count
       v = blk == nil ? default : call_proc(blk, [i])
@@ -8648,6 +9283,32 @@ RB_HOST_PLATFORM = [nil]
   -> check_array_mutable(arr)
     if @frozen_arrays.has_key?(rb_array_key(arr))
       check_ivar_write(arr)
+    detach_shared_array(arr)
+
+  # Conversion, comparison and block calls can publish a new copy
+  # between a Ruby mutability check and the actual host write.
+  -> detach_shared_array(arr)
+    @wire.detach_array(arr) if @wire != nil && (raw_load_u8(rb_array_key(arr) & -16, 0) & 4) != 0
+
+  # A send site can alternate between Array and user-defined receivers.
+  # Keep the successful builtin lookup separate from its Ruby method IC.
+  -> builtin_array_dup?
+    return true if wvalue_bits(@array_dup_epoch) == wvalue_bits(@method_epoch)
+    return false if @c_array.lookup_method("dup") != nil
+    @array_dup_epoch = @method_epoch
+    true
+
+  -> duplicate_plain_array(recv)
+    copy = @wire.duplicate_array(recv)
+    copy_array_ivars(recv, copy)
+    @finalizers.copy(recv, copy) if @finalizers.pending.size > 0
+    copy
+
+  -> copy_array_ivars(recv, copy)
+    return nil if @extra_ivars.size == 0
+    vars = ivars_for(recv)
+    if vars.size > 0
+      vars.each ->(key, val) write_ivar(copy, key, val)
 
   -> dispatch_array(recv, nm, args, kw, blk, env)
     # --- Array ---
@@ -8671,8 +9332,11 @@ RB_HOST_PLATFORM = [nil]
       when "deconstruct", "to_ary" then return [true, recv]
       when "to_a" then return [true, class_of(recv) == @c_array ? recv : recv.dup()]
       when "dup", "clone"
-        cp = make_array(class_of(recv), '[]', recv, kw, nil, env)
-        ivars_for(recv).each ->(key, val) write_ivar(cp, key, val)
+        if @wire != nil && recv.size >= 256 && !@space.tracing && wire_enabled?(env) && wire_array?(rb_array_key(recv), false)
+          cp = @wire.duplicate_array(recv)
+        else
+          cp = make_array(class_of(recv), '[]', recv, kw, nil, env)
+        copy_array_ivars(recv, cp)
         if nm == "clone"
           sc = @singleton_map[wvalue_bits(recv) ## int]
           if sc != nil
@@ -8723,13 +9387,13 @@ RB_HOST_PLATFORM = [nil]
         return [true, recv.size == 0 ? nil : recv[0]] if args.size == 0
         nf = rb_to_long(args[0], env)
         raise_exc("ArgumentError", "negative array size") if nf < 0
-        return [true, recv.slice(0, nf > recv.size ? recv.size : nf).dup()]
+        return [true, @arrays.copy_range(recv, 0, nf > recv.size ? recv.size : nf)]
       when "last"
         return [true, recv.size == 0 ? nil : recv[recv.size - 1]] if args.size == 0
         nl = rb_to_long(args[0], env)
         raise_exc("ArgumentError", "negative array size") if nl < 0
         k = nl > recv.size ? recv.size : nl
-        return [true, recv.slice(recv.size - k, k).dup()]
+        return [true, @arrays.copy_range(recv, recv.size - k, k)]
       when "push", "append"
         args.each ->(a) recv.push(a)
         return [true, recv]
@@ -8755,6 +9419,7 @@ RB_HOST_PLATFORM = [nil]
       when "replace"
         other = rb_to_ary(args[0], env)
         cp = other.dup
+        detach_shared_array(recv)
         recv.clear
         cp.each ->(x) recv.push(x)
         return [true, recv]
@@ -8837,6 +9502,21 @@ RB_HOST_PLATFORM = [nil]
       when "each", "each_index", "reverse_each"
         @arrays.arity(args, 0, 0)
         return [true, RbEnumerator.new(nil, recv, nm, args)] if blk == nil
+        if @wire != nil && nm == "each" && recv.size >= 32 && @call_depth < 249
+          code = warm_block(blk)
+          if code != nil && code.arity == 1
+            return [true, recv] if !blk.batch_missed && @wire.block_batch?(self, code, blk.env, 0, recv.size, recv)
+            # Mutation can change both the next value and the loop bound.
+            i = 0
+            while i < recv.size
+              item = recv[i]
+              if wire_enabled?(blk.env) && !(item.is_a?(RbHash) && item.keyword_args)
+                @wire.block_entries += 1
+                exec_bytecode(code, blk.self_obj, item, blk)
+              else
+                call_proc(blk, [item])
+              i += 1
+            return [true, recv]
         if nm == "reverse_each"
           i = recv.size
           while i > 0
@@ -8874,18 +9554,24 @@ RB_HOST_PLATFORM = [nil]
     recv = receiver ## array
     inplace = nm.ends_with?("!")
     check_array_mutable(recv) if inplace
-    mapping = nm == "map" || nm == "collect" || nm == "filter_map"
+    mapping = inplace || nm == "map" || nm == "collect" || nm == "filter_map"
     filter_map = nm == "filter_map"
     reject = nm == "reject"
     out = []
     bc = iteration_bytecode(blk) ## RbBytecode
+    if @wire != nil && bc != nil && mapping && !blk.is_lambda && !blk.batch_missed && recv.size >= 256 &&
+       @call_depth < 250 && wire_enabled?(blk.env)
+      mapped = @wire.block_map(self, bc, recv, inplace)
+      return [true, mapped] if mapped != nil
     trace = @trace ## RbBacktrace
     depth = trace.depth
     stk = @reg_stack ## array
     if bc != nil && recv.size > 0
-      names = bc.local_names ## array
+      limit = bc.frame_size ## i64
       block_self = blk.self_obj
-      scope = bc.block_env
+      # Reuse one lexical block scope across the iteration. A nested
+      # call can capture this block even with no local variables.
+      scope = proc_scope(blk, blk.def_frame_id, false)
       fp = reserve_registers(bc.frame_size) ## i64
     else
       bc = nil
@@ -8898,10 +9584,10 @@ RB_HOST_PLATFORM = [nil]
         else
           stk[fp] = x
           j = 1 ## i64
-          while j < names.size
+          while j < limit
             stk[fp + j] = nil
             j += 1
-          value = run_frame(bc, block_self, fp, scope, nil)
+          value = dispatch_frame(bc, block_self, fp, scope, nil, 0, nil, false)
         if inplace
           check_array_mutable(recv)
           while recv.size <= i
@@ -9500,7 +10186,7 @@ RB_HOST_PLATFORM = [nil]
       target_env.visibility = old_visibility
 
   -> dispatch_kernel_object(recv, nm, args, kw, blk, env)
-    if nm == "spawn" && (recv == @c_process || recv == @c_kernel || class_of(recv).ancestors().include?(@c_kernel))
+    if nm == "spawn" && (recv == @c_process || recv == @c_kernel || class_of(recv).subclass_of?(@c_kernel))
       return [true, @processes.launch(args, kw, env)]
     if @stream_output && (nm == "system" || nm == "exec" || nm == "`")
       return [true, @processes.run(nm, args, kw, env)]
@@ -9514,12 +10200,12 @@ RB_HOST_PLATFORM = [nil]
         # the resolved visibility even when its implementation is native.
         method = lexical_method(recv, nm, env)
         if method == nil || method.builtin_name != nm || method.visibility == "private"
-          return [false, nil] if nm == "select" && lookup_class(recv).ancestors().include?(@c_enumerable)
+          return [false, nil] if nm == "select" && lookup_class(recv).subclass_of?(@c_enumerable)
           return [true, missing_method(recv, nm, "private method '" + nm + "' called for " + rb_inspect(recv))]
     # --- Kernel / Object universal methods ---
     case nm
     when "rand", "srand"
-      return [false, nil] if !class_of(recv).ancestors().include?(@c_kernel)
+      return [false, nil] if !class_of(recv).subclass_of?(@c_kernel)
       return [true, @randoms.dispatch(nil, nm, args, env)]
     when "to_enum", "enum_for"
       name = args.size == 0 ? "each" : rb_to_s(args[0])
@@ -9594,7 +10280,7 @@ RB_HOST_PLATFORM = [nil]
         raise_exc("TypeError", "no implicit conversion of Integer into String")
       return [true, @files.attach(@c_file, nm, args, kw, blk, env)]
     when "select"
-      return [false, nil] if lookup_class(recv).ancestors().include?(@c_enumerable)
+      return [false, nil] if lookup_class(recv).subclass_of?(@c_enumerable)
       return [true, RbIOWait.new(self, @files, env).select(args)]
     when "test" then return [true, @files.test(args, env)]
     when "pp"
@@ -9842,6 +10528,7 @@ RB_HOST_PLATFORM = [nil]
       @coverage.register(ast, code.data, fnm, line, true) if @coverage.running
       return [true, eval_node(ast, ienv)]
     when "dup", "clone"
+      raise_exc("TypeError", "allocator undefined for " + recv.klass.name) if recv.is_a?(RbTraceLocation)
       flag = kw["freeze"]
       if flag != nil && flag != true && flag != false
         raise_exc("ArgumentError", "unexpected value for freeze: " + class_of(flag).name)
@@ -9870,8 +10557,7 @@ RB_HOST_PLATFORM = [nil]
       if recv.is_a?(RbObject)
         if recv.is_a?(RbException)
           copy = RbException.new(recv.exc_class, recv.message, recv.klass)
-          copy.backtrace = recv.backtrace
-          copy.locations = recv.locations
+          copy.trace_data = recv.trace_views()
           copy.cause = recv.cause
         else
           copy = RbObject.new(recv.klass)
@@ -9982,10 +10668,10 @@ RB_HOST_PLATFORM = [nil]
       found = lexical_method(recv, tn, env)
       if found != nil
         return [true, true] if !found.undefined && (found.visibility == "public" || inc_all)
-      elsif @kernel_private.include?(tn) && class_of(recv).ancestors().include?(@c_kernel)
+      elsif @kernel_private.include?(tn) && class_of(recv).subclass_of?(@c_kernel)
         if inc_all || (recv.is_a?(RbModule) && has_builtin_method?(recv, tn))
           return [true, true]
-        if tn == "select" && lookup_class(recv).ancestors().include?(@c_enumerable)
+        if tn == "select" && lookup_class(recv).subclass_of?(@c_enumerable)
           return [true, true]
         if (tn == "binding" && recv.is_a?(RbProc)) || (tn == "eval" && recv.is_a?(RbBinding))
           return [true, true]
@@ -10013,7 +10699,7 @@ RB_HOST_PLATFORM = [nil]
         raise_exc("NameError", "undefined singleton method " + name) if !own || method.undefined
       if method != nil && method.visibility != "public" && nm == "public_method"
         raise_exc("NameError", "method " + name + " is " + method.visibility)
-      private_native = nm == "method" && @kernel_private.include?(name) && class_of(recv).ancestors().include?(@c_kernel)
+      private_native = nm == "method" && @kernel_private.include?(name) && class_of(recv).subclass_of?(@c_kernel)
       if method == nil && !private_native && !has_builtin_method?(recv, name)
         fallback = lookup_method_on(recv, "respond_to_missing?")
         if fallback == nil || !rb_truthy?(invoke_rb_method(fallback, recv, [RbSym.new(name), nm == "method"], RB_EMPTY_KW, nil))
@@ -10061,17 +10747,17 @@ RB_HOST_PLATFORM = [nil]
       return [true, eval_case_eq(recv, args[0], env)]
     when "=="
       return [true, eval_binop("==", recv, args[0], env, true)] if rb_step_number?(recv) || recv.is_a?(RbComplex)
-      return [false, nil] if recv.is_a?(RbObject) && class_of(recv).ancestors().include?(@c_comparable)
+      return [false, nil] if recv.is_a?(RbObject) && class_of(recv).subclass_of?(@c_comparable)
       return [true, rb_eq?(recv, args[0])]
     when "!~"
-      return [false, nil] if !class_of(recv).ancestors().include?(@c_kernel)
+      return [false, nil] if !class_of(recv).subclass_of?(@c_kernel)
       return [true, !rb_truthy?(call_method(recv, "=~", args, RB_EMPTY_KW, nil, env))]
     when "!" then return [true, !rb_truthy?(recv)]
     when "!=" then return [true, !rb_truthy?(eval_binop("==", recv, args[0], env))]
     when "eql?" then return [true, rb_eql?(recv, args[0])]
     when "equal?" then return [true, rb_identical?(recv, args[0])]
     when "hash"
-      return [false, nil] if recv.is_a?(RbObject) && !lookup_class(recv).ancestors().include?(@c_kernel)
+      return [false, nil] if recv.is_a?(RbObject) && !lookup_class(recv).subclass_of?(@c_kernel)
       return [true, rb_hash_code(recv, nil, self, false)]
     when "autoload", "autoload?"
       return [true, @names.dispatch(autoload_scope(env), nm, args, env)]
@@ -10097,6 +10783,13 @@ RB_HOST_PLATFORM = [nil]
       pair = [receiver, {}]
       @extra_ivars[key] = pair
     pair[1]
+
+  -> read_ivar(receiver, name)
+    if receiver.is_a?(RbObject)
+      obj = receiver ## RbObject
+      return obj.read_field(name)
+    fields = ivars_for(receiver) ## hash
+    fields[name]
 
   -> ivar_frozen?(receiver)
     if receiver.is_a?(RbObject)
@@ -10159,7 +10852,7 @@ RB_HOST_PLATFORM = [nil]
     ivar = "@" + an
     getter_fn = ->(r, aa, kk, bb)
       raise_exc("ArgumentError", "wrong number of arguments (given " + aa.size.to_s + ", expected 0)") if aa.size > 0
-      ivars_for(r)[ivar]
+      read_ivar(r, ivar)
     m = RbMethod.new(an, [], nil, nil, owner, getter_fn)
     m.attr_ivar = ivar
     m
@@ -10226,7 +10919,7 @@ RB_HOST_PLATFORM = [nil]
     return true if recv.is_a?(RbString) && (nm == "dump" || nm == "delete!" || nm == "tr!" || nm == "tr_s" || nm == "tr_s!" || nm == "squeeze!")
     return true if (recv == @c_random && random_class_method?(nm)) || (recv == @c_kernel && (nm == "rand" || nm == "srand"))
     return true if recv == nil && (nm == "rationalize" || nm == "to_c" || nm == "to_r" || nm == "to_a" || nm == "to_i" || nm == "to_f" || nm == "to_h")
-    return lookup_class(recv).ancestors().include?(@c_kernel) if nm == "hash" && recv.is_a?(RbObject)
+    return lookup_class(recv).subclass_of?(@c_kernel) if nm == "hash" && recv.is_a?(RbObject)
     return true if nm == "define_singleton_method" || nm == "hash" || nm == "method" || nm == "public_method" || nm == "to_enum" || nm == "enum_for"
     return true if recv.is_a?(RbObject) && recv.klass == @c_yielder && (nm == "yield" || nm == "<<" || nm == "to_proc")
     if recv.is_a?(RbEnumerator) && builtin_arity(@c_enumerator, nm) != nil
@@ -10238,7 +10931,7 @@ RB_HOST_PLATFORM = [nil]
     return true if recv == @c_kernel && @kernel_private.include?(nm) && !nm.starts_with?("initialize_") && nm != "respond_to_missing?"
     return true if nm == "__method__" || nm == "__callee__"
     return true if recv == @c_hash && (nm == "try_convert" || nm == '[]')
-    return true if RB_KERNEL_PUBLIC.include?(nm) && class_of(recv).ancestors().include?(@c_kernel)
+    return true if RB_KERNEL_PUBLIC.include?(nm) && class_of(recv).subclass_of?(@c_kernel)
     return true if nm == "class" || nm == "is_a?" || nm == "kind_of?" || nm == "instance_of?" || nm == "nil?" || nm == "to_s" || nm == "inspect" || nm == "respond_to?" || nm == "send" || nm == "public_send" || nm == "__send__" || nm == "dup" || nm == "clone" || nm == "freeze" || nm == "frozen?" || nm == "eql?" || nm == "equal?" || nm == "==" || nm == "!=" || nm == "===" || nm == "!" || nm == "object_id" || nm == "__id__" || nm == "singleton_class" || nm == "tap" || nm == "then" || nm == "yield_self" || nm == "itself" || nm == "extend" || nm == "instance_eval" || nm == "instance_exec" || nm == "instance_variables" || nm == "instance_variable_defined?" || nm == "instance_variable_get" || nm == "instance_variable_set" || nm == "remove_instance_variable"
     return true if recv.is_a?(RbBinding) && (nm == "eval" || nm == "irb")
     if recv.is_a?(RbClass)
@@ -10280,9 +10973,9 @@ RB_HOST_PLATFORM = [nil]
     if recv.is_a?(RbException)
       return true if nm == "message" || nm == "backtrace" || nm == "cause" || nm == "full_message" || nm == "exception" || nm == "set_backtrace"
     return true if recv == @c_env_obj && RB_ENV_METHODS.include?(nm)
-    if class_of(recv).ancestors().include?(@c_comparable)
+    if class_of(recv).subclass_of?(@c_comparable)
       return true if nm == "<" || nm == "<=" || nm == ">" || nm == ">=" || nm == "==" || nm == "between?" || nm == "clamp"
-    return true if (nm == "to_set" || nm == "chain" || RB_ENUM_METHODS.include?(nm)) && lookup_class(recv).ancestors().include?(@c_enumerable)
+    return true if (nm == "to_set" || nm == "chain" || RB_ENUM_METHODS.include?(nm)) && lookup_class(recv).subclass_of?(@c_enumerable)
     false
 
   -> rb_flatten_into(arr, out, depth, seen = nil)

@@ -270,6 +270,7 @@ RB_MT_MASK = 0xffffffff
         idx = draw(generator, n, env)
         @vm.raise_exc("RuntimeError", "modified during shuffle") if out.size != len
         n -= 1
+        @vm.detach_shared_array(out) if op == "shuffle!"
         tmp = out[n]
         out[n] = out[idx]
         out[idx] = tmp

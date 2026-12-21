@@ -1,8 +1,7 @@
 # Ruby methods -> Cinder WIRE -> native code. Specialized code makes no
 # Ruby calls and can roll back a whole region. Loops requiring Ruby
 # services use wire_calls.w and resume from the last committed PC.
-use ../../bits/tungsten-cinder/lib/wire_a64
-use ../../bits/tungsten-cinder/lib/wire_x64
+use ../../bits/tungsten-cinder/lib/wire_module
 
 -> rb_wire_type(value)
   return :i64 if value.is_a?(Integer) && !value.is_a?(BigInt)
@@ -47,7 +46,7 @@ use ../../bits/tungsten-cinder/lib/wire_x64
     if @parent != nil
       obj = @parent.resolve(recv, stack, start)
       return nil if !rb_wire_object?(obj)
-      return obj.ivars[@name]
+      return obj.read_field(@name)
     @index < 0 ? recv : stack[start + @index]
 
 + RbWireField
@@ -85,6 +84,28 @@ use ../../bits/tungsten-cinder/lib/wire_x64
     @klass = klass
     @epoch = vm.method_epoch
     true
+
+# A raise in an inlined callee resolves the exception class there, but
+# matches rescue clauses in the caller. Only fold a transfer if neither
+# operation can invoke Ruby. Constant writes need not bump method_epoch.
++ RbWireRescue
+  ro :source
+  rw :handler
+
+  -> new(@source, @name, @constant, @scope, @region, @catch_scope)
+    @handler = nil
+
+  -> resolve(vm, receiver)
+    return nil if vm.space.tracing
+    if @name == nil
+      klass = vm.constants["ZeroDivisionError"]
+      return nil if !klass.is_a?(RbClass)
+      return @region.unbound_handler(vm, klass, @catch_scope)
+    return nil if !rb_wire_object?(receiver) || @scope.activated != nil
+    return nil if vm.lexical_method(receiver, @name, @scope) != nil
+    klass = @constant == nil ? vm.constants["RuntimeError"] : vm.names.lexical(@constant, @scope, true)
+    return nil if !vm.errors.plain_constructor?(klass)
+    @region.unbound_handler(vm, klass, @catch_scope)
 
 # Normalize the immutable bytecode without expanding fused instruction pairs.
 # The second instruction is already present and can itself be a jump target.
@@ -165,9 +186,13 @@ use ../../bits/tungsten-cinder/lib/wire_x64
     return :resume if @kind == :resume
     return :jump if @kind == :jump
     return :boxed if @kind == :boxed
+    return :bool if @kind == :flag
+    return :optional_int if @kind == :unset
     return @literal if @kind == :source
     return rb_wire_type(@literal) if @kind == :literal
     l = state[@left]
+    if @kind == :recur
+      return l == :i64 && (@right < 0 || state[@right] == :i64) ? :i64 : nil
     return l == @literal ? l : nil if @kind == :check_source || @kind == :put
     if @kind == :size || @kind == :get || @kind == :set
       return nil if l != :ivec && l != :fvec && !rb_wire_hash_type?(l)
@@ -183,6 +208,7 @@ use ../../bits/tungsten-cinder/lib/wire_x64
     r = @right < 0 ? :i64 : state[@right]
     return nil if r != :i64 && r != :f64
     case @kind
+    when :zero_divisor then l == :i64 && r == :i64 ? :bool : nil
     when :lt, :le, :gt, :ge, :eq, :ne then :bool
     when :band, :bor, :bxor, :mod then l == :i64 && r == :i64 ? :i64 : nil
     else l == :f64 || r == :f64 ? :f64 : :i64
@@ -454,10 +480,11 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
     out
 
 + RbWireCompiler
+  ro :rescue_guards
   ro :helpers, :writes, :indexed, :hash_writes, :hashed, :reused, :counted, :fields, :stack_need
-  ro :register_args, :outputs, :origins, :width, :boxed_outputs
+  ro :register_args, :outputs, :origins, :width, :boxed_outputs, :size_input, :recursive
 
-  -> new(@vm, @bc, @types, @recv, @stack, @start, @region)
+  -> new(@vm, @bc, @types, @recv, @stack, @start, @region, @yield_plan = nil)
     @outputs = nil
     @boxed_outputs = 0
     @origins = []
@@ -465,13 +492,17 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
     @stack_need = 0
     @ops = []
     @helpers = []
+    @rescue_guards = nil
+    @protected_region = nil
     @inline_loops = {}
     @writes = false
     @hash_writes = false
     @hashed = 0
     @reused = 0
     @indexed = 0
-    @width = @bc.frame_size
+    @prefix = @yield_plan == nil ? 0 : @yield_plan.names.size
+    @width = @bc.frame_size + @prefix
+    @recursive = @bc.wire_recursive ? @bc : nil
     @straight = true
     @work = []
 
@@ -498,7 +529,7 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
       # fresh object. Never speculate about a conditional first write.
       input = !writing || !@straight
       if input
-        v = obj.ivars[name]
+        v = obj.read_field(name)
         ty = rb_wire_type(v)
         ty = RbWireSource.new(-1, source, name) if rb_wire_object?(v)
       else
@@ -544,7 +575,7 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
       return false if !field(source, callee.attr_ivar, true, args)
       append(RbWireOp.new(:mov, dst, args))
       return true
-    return false if callee.nops > 24 || callee.nops == 0 || callee.wire_entry != 0
+    return false if callee.rescues != nil || callee.nops > 24 || callee.nops == 0 || callee.wire_entry != 0
     child = @width
     @width += callee.frame_size
     return false if @width > 64
@@ -556,6 +587,48 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
       i += 1
     expand_body(callee, source, child, depth + 1, need, dst)
 
+  # Resolve the target against the outermost offsets. A helper's
+  # exceptional edge bypasses its return and the pending assignment.
+  -> rescue_edge(guard, kind, left = -1, right = -1)
+    guard.handler = guard.resolve(@vm, guard.source.resolve(@recv, @stack, @start))
+    return false if guard.handler == nil
+    @rescue_guards = [] if @rescue_guards == nil
+    @rescue_guards.push(guard)
+    jump = RbWireOp.new(kind, -1, left, right, nil, guard.handler.first)
+    @root_branches.push(jump)
+    append(jump)
+    true
+
+  # Recognize only contiguous temporary arguments for raise/fail.
+  # Skipped PCs have no offsets, so any branch into the middle rejects
+  # the compilation. The exceptional edge belongs to the outer method
+  # even when the call was inlined through several register windows.
+  -> expand_raise(code, owner, pc)
+    words = code.instructions ## i64[]
+    reg = words[4 * pc + 1]
+    return nil if reg < code.local_names.size
+    pos = pc
+    constant = nil
+    if words[4 * pc] == RB_OP_CONST_GET
+      constant = code.names[words[4 * pc + 2]]
+      pos += 1
+    return nil if pos >= code.nops || words[4 * pos] != RB_OP_STR_LIT || words[4 * pos + 1] != reg + pos - pc
+    pos += 1
+    if constant != nil && pos < code.nops && words[4 * pos] == RB_OP_ARRAY_NEW
+      return nil if words[4 * pos + 1] != reg + 2 || words[4 * pos + 3] != 0
+      pos += 1
+    return nil if pos >= code.nops || words[4 * pos] != RB_OP_CALL_SELF || words[4 * pos + 3] != reg
+    name = code.names[words[4 * pos + 2]]
+    return nil if (name != "raise" && name != "fail") || code.aux[pos] != pos - pc
+    if @protected_region == nil
+      # A whole-method miss reconstructs the exact stack before the
+      # escaping call. It may invoke an override instead of raising.
+      append(RbWireOp.new(:resume, -1))
+      return pos + 1
+    guard = RbWireRescue.new(owner, name, constant, code.def_env, @protected_region, @bc.def_env)
+    return nil if !rescue_edge(guard, :jump)
+    pos + 1
+
   # Branch targets in each method are local bytecode PCs. Resolve just
   # this expansion's jumps after its nested calls have settled their own
   # offsets. An inlined return joins the caller at the end of this body.
@@ -565,6 +638,16 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
     stop = partial ? @region.stop : code.nops
     offsets = Array.new(stop + 1, nil)
     branches = []
+    @root_branches = branches if depth == 0 && code.rescue_table != nil
+    # A new invocation of an inline helper starts with nil locals, even
+    # inside a loop. Backedges within the helper skip this initialization.
+    if depth > 0 && @region == nil && @yield_plan == nil
+      i = code.arity
+      while i < code.local_names.size
+        append(RbWireOp.new(:unset, base + i))
+        i += 1
+    words = code.instructions ## i64[]
+    whole = @region == nil && @yield_plan == nil && @recursive == nil && @bc.wire_entry == 0
     pc = first
     while pc < stop
       offsets[pc] = @ops.size
@@ -574,6 +657,24 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
         append(RbWireOp.new(:resume, -1, -1, -1, pc))
         pc = @region.exits[pc]
         next
+      if whole
+        @protected_region = code.rescue_table[pc] if depth == 0 && code.rescue_table != nil
+        op = words[pc * 4]
+        if op == RB_OP_RETRY
+          ins = RbWireOp.new(:jump, -1, -1, -1, nil, words[pc * 4 + 1])
+          branches.push(ins)
+          append(ins)
+          pc += 1
+          next
+        if @protected_region != nil && (op == RB_OP_DIV || op == RB_OP_MOD)
+          # If the handler cannot be folded the usual division guard
+          # restarts bytecode on zero. Float division never takes this edge.
+          guard = RbWireRescue.new(owner, nil, nil, code.def_env, @protected_region, @bc.def_env)
+          rescue_edge(guard, :zero_divisor, base + words[pc * 4 + 2], base + words[pc * 4 + 3])
+        if op == RB_OP_CONST_GET || op == RB_OP_STR_LIT
+          pc = expand_raise(code, owner, pc)
+          return false if pc == nil
+          next
       if !expand(code, owner, pc, base, depth, stack_need, dst, branches)
         return false
       return false if @ops.size > 192
@@ -595,6 +696,43 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
     op = words[i]
     a = words[i + 1]
     b = words[i + 2]
+    if @recursive != nil
+      # Only pure, direct self recursion can restart from the original
+      # arguments after a miss. No callbacks or observable writes.
+      if op == RB_OP_CALL_SELF
+        return false if code.names[b] != code.name || code.aux[pc] != code.arity
+        arg = words[i + 3]
+        append(RbWireOp.new(:recur, a, arg, code.arity == 2 ? arg + 1 : -1))
+        return true
+      if op == RB_OP_SEND || op == RB_OP_SELF || op == RB_OP_IVAR_GET || op == RB_OP_IVAR_SET
+        return false
+    if @yield_plan != nil
+      # Only register arithmetic can run without the method and block
+      # activations. No sends, access to self, or observable stores.
+      if op == RB_OP_YIELD
+        body = @yield_plan.body
+        return false if depth != 0 || words[i + 3] < body.arity
+        child = @width
+        @width += body.frame_size
+        return false if @width > 64
+        append(RbWireOp.new(:mov, child, base + b)) if body.arity == 1
+        return expand_body(body, nil, child, 1, 0, base + a)
+      if op == RB_OP_ENV_GET || op == RB_OP_ENV_SET
+        return false if depth != 1
+        index = @yield_plan.indexes[code.names[b]]
+        return false if index == nil
+        if op == RB_OP_ENV_SET
+          @yield_plan.writes[index] = true
+          append(RbWireOp.new(:put, index, base + a, -1, :i64))
+        else
+          append(RbWireOp.new(:mov, base + a, index))
+        return true
+      if op == RB_OP_NIL && depth == 0 && pc == code.nops - 2 && @yield_plan.returns_nil
+        # A successful nil return needs a nonzero boxed success word.
+        append(RbWireOp.new(:literal, base + a, -1, -1, 0))
+        return true
+      if op == RB_OP_CALL_SELF || op == RB_OP_SEND || op == RB_OP_SELF || op == RB_OP_IVAR_GET || op == RB_OP_IVAR_SET
+        return false
     if op == RB_OP_CALL_SELF || op == RB_OP_SEND
       return inline_call(code, owner, pc, base, op == RB_OP_SEND, depth, stack_need)
     if op == RB_OP_IVAR_GET
@@ -604,6 +742,13 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
     if op == RB_OP_SELF
       append(RbWireOp.new(:source, base + a, -1, -1, owner))
       return true
+    if @region == nil && @yield_plan == nil
+      if op == RB_OP_BOOL
+        append(RbWireOp.new(:flag, base + a, -1, -1, b))
+        return true
+      if op == RB_OP_NIL
+        append(RbWireOp.new(:unset, base + a))
+        return true
     if @region != nil
       if op == RB_OP_NIL || op == RB_OP_BOOL || (op == RB_OP_CONST && rb_wire_type(code.consts[b]) == nil)
         # The constant pool owns object literals for this code's lifetime.
@@ -612,6 +757,7 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
         return true
     ins = RbWireOp.decode(code, pc)
     return false if ins == nil
+    return false if @recursive != nil && ins.target >= 0 && ins.target <= pc
     return false if depth == 0 && @region != nil && ins.kind == :ret
     @inline_loops[@ops.size] = true if depth > 0 && ins.kind == :jump && ins.target > pc
     ins.relocate(base) if base > 0
@@ -679,13 +825,44 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
         @types[i] = :boxed
       i += 1
 
+  # A read-only array used exclusively for items[index].size can be
+  # staged as an array of lengths. The index and its bounds check stay
+  # in the loop. Neither the receiver copy nor the item may escape.
+  -> project_sizes(pc)
+    get = @ops[pc - 1]
+    size = @ops[pc]
+    locals = @bc.local_names.size
+    return false if get.kind != :get || get.dst < locals || size.left != get.dst || @leaders[pc]
+    src = get.left
+    from = pc - 1
+    while src >= locals && from > 0
+      return false if @leaders[from]
+      from -= 1
+      op = @ops[from]
+      return false if op.target >= 0
+      if op.dst == src
+        return false if op.kind != :mov || op.left >= locals
+        src = op.left
+    return false if src >= @types.size || @types[src] != :ivec
+    i = 0
+    while i < @ops.size
+      op = @ops[i]
+      return false if op.kind == :set || op.dst == src
+      return false if op.reads?(src) && (i != from || op.right == src)
+      return false if op.reads?(get.left) && (i != pc - 1 || op.right == get.left)
+      return false if op.reads?(get.dst) && i != pc
+      i += 1
+    @size_input = src
+    @ops[pc] = RbWireOp.new(:mov, size.dst, get.dst)
+    true
+
   -> prepare
     @hints = Array.new(64, nil)
     i = 0
     while i < @types.size
       @hints[i] = @types[i]
       i += 1
-    return false if !expand_body(@bc, RbWireSource.new(-1), 0, 0, 0, -1)
+    return false if @width > 64 || !expand_body(@bc, RbWireSource.new(-1), @prefix, 0, 0, -1)
     return false if @ops.size == 0 || @ops.size > 192
     @ops = RbWireUnroller.new(@ops).expand(@inline_loops) if @inline_loops.size > 0
     n = @ops.size
@@ -701,6 +878,10 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
         return false if ins.target >= n
         @leaders[ins.target] = true
         @leaders[pc + 1] = true if pc + 1 < n
+      pc += 1
+    pc = 1
+    while pc < n
+      break if @ops[pc].kind == :size && project_sizes(pc)
       pc += 1
     region_inputs() if @region != nil
     true
@@ -718,6 +899,8 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
     while i < prev.size
       if prev[i] != nil && prev[i] != state[i]
         joined = @region != nil && state[i] != nil ? :boxed : nil
+        if (prev[i] == :i64 && state[i] == :optional_int) || (prev[i] == :optional_int && state[i] == :i64)
+          joined = :optional_int
         if prev[i] != joined
           prev[i] = joined
           changed = true
@@ -731,6 +914,12 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
     while i < @types.size
       initial[i] = @types[i]
       i += 1
+    # Only named locals start as Ruby nil. Unlike inlined helpers,
+    # loop-carried locals must keep their value across the backedge.
+    if @region == nil && @yield_plan == nil && @bc.local_names != nil
+      while i < @bc.local_names.size
+        initial[i] = :optional_int if region_input?(i)
+        i += 1
     @fields.each ->(f)
       initial[f.reg] = f.ty if f.input
     @leaders[0] = true
@@ -746,11 +935,20 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
         return false
       ty = ins.result_type(state)
       return false if ty == nil
+      return false if @recursive != nil && ty == :f64
       if ins.kind == :ret || ins.kind == :resume
-        has_return = true
+        has_return = true if ins.kind == :ret || @region != nil
         next
       state[ins.dst] = ty if ins.dst >= 0
-      merge(ins.target, state) if ins.target >= 0
+      if ins.kind == :test && state[ins.left] == :optional_int
+        # On the truthy edge the tested value is an integer, including
+        # zero. The false edge still needs a fallback before arithmetic.
+        truthy = state.dup()
+        truthy[ins.left] = :i64
+        merge(ins.target, ins.invert ? state : truthy)
+        state = truthy if ins.invert
+      elsif ins.target >= 0
+        merge(ins.target, state)
       if ins.kind != :jump
         return false if pc + 1 >= n
         merge(pc + 1, state)
@@ -852,6 +1050,7 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
   -> binary(ins, x, y, floating)
     kind = ins.kind
     case kind
+    when :zero_divisor then @wf.emit_cmp(:icmp_i64, :eq, y, @wf.emit_const_i64(0))
     when :lt then @wf.emit_cmp(floating ? :fcmp_f64 : :icmp_i64, floating ? :olt : :slt, x, y)
     when :le then @wf.emit_cmp(floating ? :fcmp_f64 : :icmp_i64, floating ? :ole : :sle, x, y)
     when :gt then @wf.emit_cmp(floating ? :fcmp_f64 : :icmp_i64, floating ? :ogt : :sgt, x, y)
@@ -874,16 +1073,19 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
       result = @wf.emit_bin(:mul_i64, x, y)
       ins.safe ? result : checked(result)
 
+  -> checked_index(array, pos)
+    n = @wf.emit_arr_len(array)
+    negative = @wf.emit_cmp(:icmp_i64, :slt, pos, @wf.emit_const_i64(0))
+    pos = @wf.emit_sel(:select_i64, negative, @wf.emit_bin(:add_i64, pos, n), pos, :i64)
+    guard(@wf.emit_cmp(:icmp_i64, :ult, pos, n))
+    pos
+
   # Read-only methods use the actual WArray including its slice offset.
   # A writer instead sees a private, fully type-checked numeric buffer.
   -> array_access(ins, state, array)
     return @wf.emit_arr_len(array) if ins.kind == :size
     pos = @wf.emit_load_slot(slot(ins.right, :i64))
-    if !ins.safe
-      n = @wf.emit_arr_len(array)
-      negative = @wf.emit_cmp(:icmp_i64, :slt, pos, @wf.emit_const_i64(0))
-      pos = @wf.emit_sel(:select_i64, negative, @wf.emit_bin(:add_i64, pos, n), pos, :i64)
-      guard(@wf.emit_cmp(:icmp_i64, :ult, pos, n))
+    pos = checked_index(array, pos) if !ins.safe
     fp = state[ins.left] == :fvec
     bits = @writes && fp ? -64 : 64
     ptr = @wf.emit_arr_ptr(array, bits)
@@ -906,6 +1108,9 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
   -> int_value(raw)
     tag = @wf.emit_bin(:lshr_i64, raw, @wf.emit_const_i64(48))
     guard(@wf.emit_cmp(:icmp_i64, :eq, tag, @wf.emit_const_i64(65530)))
+    integer_payload(raw)
+
+  -> integer_payload(raw)
     shift = @wf.emit_const_i64(16)
     @wf.emit_bin(:ashr_i64, @wf.emit_bin(:shl_i64, raw, shift), shift)
 
@@ -1088,19 +1293,57 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
       return @wf.emit_sel(:select_i64, v, yes, no, :i64)
     v
 
+  # The last two parameters carry remaining guest depth and shared work
+  # fuel. A failed child propagates its sentinel before any further math.
+  -> recursive_call(args)
+    depth = @recursive.arity
+    guard(@wf.emit_cmp(:icmp_i64, :sgt, depth, @wf.emit_const_i64(0)))
+    # Apply the same guarded argument return as the register VM. The
+    # depth check still counts the elided frame against Ruby's stack.
+    if @recursive.return_guard
+      words = @recursive.instructions ## i64[]
+      cmp = words[0] == RB_OP_JGE_IMM ? :slt : :sle
+      done = block()
+      descend = block()
+      result = @wf.new_slot(:i64)
+      @wf.emit_store_slot(result, args[words[5]])
+      base = @wf.emit_cmp(:icmp_i64, cmp, args[words[1]], @wf.emit_const_i64(words[2]))
+      @wf.emit_cond_br(base, done, descend)
+      @wf.set_block(descend)
+    args.push(@wf.emit_bin(:sub_i64, depth, @wf.emit_const_i64(1)))
+    args.push(depth + 1)
+    child = @wf.emit_call_c(@wf.name, args, :i64)
+    guard(@wf.emit_cmp(:icmp_i64, :ne, child, @wf.emit_const_i64(RB_WIRE_MAG)))
+    return child if !@recursive.return_guard
+    @wf.emit_store_slot(result, child)
+    @wf.emit_br(done)
+    @wf.set_block(done)
+    @wf.emit_load_slot(result)
+
   -> value(ins, state, ty)
     return @remainder if ins.paired && ins.kind == :mod
+    # All integer results have passed the signed 48-bit range guard.
+    # Reserve the first out-of-range value for nil in this representation.
+    return @wf.emit_const_i64(RB_WIRE_MAG) if ins.kind == :unset
+    return @wf.emit_const_i64(ins.literal) if ins.kind == :flag
     return @wf.emit_const_i64(wvalue_bits(ins.literal) ## i64) if ins.kind == :boxed
     if ins.kind == :literal
       return ty == :f64 ? @wf.emit_const_f64(ins.literal) : @wf.emit_const_i64(ins.literal)
     lt = state[ins.left]
     if ins.kind == :test && lt != :bool
+      if lt == :optional_int
+        raw = @wf.emit_load_slot(slot(ins.left, lt))
+        return @wf.emit_cmp(:icmp_i64, :ne, raw, @wf.emit_const_i64(RB_WIRE_MAG))
       return @wf.emit_const_i64(1) if lt != :boxed && !lt.is_a?(RbWireSource)
       raw = @wf.emit_load_slot(slot(ins.left, :boxed))
       present = @wf.emit_cmp(:icmp_i64, :ne, raw, @wf.emit_const_i64(wvalue_bits(nil) ## i64))
       truth = @wf.emit_cmp(:icmp_i64, :ne, raw, @wf.emit_const_i64(wvalue_bits(false) ## i64))
       return @wf.emit_bin(:and_i64, present, truth)
     x = @wf.emit_load_slot(slot(ins.left, lt))
+    if ins.kind == :recur
+      args = [x]
+      args.push(@wf.emit_load_slot(slot(ins.right, :i64))) if ins.right >= 0
+      return recursive_call(args)
     return x if ins.kind == :mov || ins.kind == :put || ins.kind == :test || ins.kind == :ret
     return hash_access(ins, x, lt) if rb_wire_hash_type?(lt)
     return array_access(ins, state, x) if ins.kind == :get || ins.kind == :set || ins.kind == :size
@@ -1134,6 +1377,9 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
       left = @wf.emit_bin(:sub_i64, @wf.emit_load_slot(@fuel), @wf.emit_const_i64(1))
       @wf.emit_store_slot(@fuel, left)
       guard(@wf.emit_cmp(:icmp_i64, :sgt, left, @wf.emit_const_i64(0)))
+    if ins.kind == :resume && @region == nil
+      @wf.emit_br(@miss)
+      return nil
     if ins.kind == :jump
       @wf.emit_br(@blocks[ins.target])
       return nil
@@ -1159,7 +1405,12 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
         result = box_int(@wf.emit_const_i64(ins.literal))
       else
         v = checked(v) if @counted != nil && @counted.deferred == ins.left
-        result = ty == :f64 ? box_float(v) : box_int(v)
+        result = @recursive != nil ? v : (ty == :f64 ? box_float(v) : box_int(v))
+        if @yield_plan != nil
+          # Stage captures after the last possible guard, before RET.
+          @yield_plan.writes.each ->(index, _)
+            word = box_int(@wf.emit_load_slot(slot(index, :i64)))
+            @wf.emit_ta_set(@ip, @wf.emit_const_i64(index), word, 64)
       @fields.each ->(f)
         if f.written
           output = @wf.emit_load_slot(slot(f.reg, f.ty))
@@ -1184,11 +1435,13 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
 
   -> lower
     return nil if !prepare() || !analyze()
+    if @recursive != nil
+      return lower_recursive()
     plan = RbWireLoop.new(@ops, @states, @width)
     @counted = plan.prove() ? plan : nil
     # Scalar methods need no host staging. Check boxed arguments in
     # native code, directly in the VM's read-only register window.
-    @register_args = @outputs == nil && @helpers.size == 0 && @fields.size == 0
+    @register_args = @outputs == nil && @helpers.size == 0 && @fields.size == 0 && @rescue_guards == nil
     @types.each ->(ty)
       @register_args = false if ty != :i64 && ty != :f64
     params = @register_args ? ["stack", "start"] : ["ints", "floats"]
@@ -1220,6 +1473,28 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
     if @counted == nil
       @fuel = @wf.new_slot(:i64)
       @wf.emit_store_slot(@fuel, @wf.emit_const_i64(RB_WIRE_BUDGET))
+    emit_body(0)
+
+  -> lower_recursive
+    n = @recursive.arity
+    params = n == 1 ? ["arg", "depth", "fuel"] : ["arg", "second", "depth", "fuel"]
+    @wf = WireFunc.new("ruby_recursive", params, Array.new(n + 2, :i64), Array.new(n + 2, 0), :i64, :raw)
+    @miss = @wf.new_block("fallback")
+    counter = @wf.emit_arr_ptr(n + 1, 64)
+    zero = @wf.emit_const_i64(0)
+    left = @wf.emit_ta_get(counter, zero, 64)
+    guard(@wf.emit_cmp(:icmp_i64, :sgt, left, zero))
+    @wf.emit_ta_set(counter, zero, @wf.emit_bin(:sub_i64, left, @wf.emit_const_i64(1)), 64)
+    @wf.emit_store_slot(slot(0, :i64), 0)
+    @wf.emit_store_slot(slot(1, :i64), 1) if n == 2
+    emit_body(RB_WIRE_MAG)
+
+  -> emit_body(failure)
+    i = @types.size
+    while i < @width
+      if @states[0][i] == :optional_int
+        @wf.emit_store_slot(slot(i, :i64), @wf.emit_const_i64(RB_WIRE_MAG))
+      i += 1
     pc = 0
     while pc < @ops.size
       @blocks[pc] = block() if @leaders[pc] && @states[pc] != nil
@@ -1227,7 +1502,7 @@ fn rb_wire_distinct_buckets(entries, n, cap) (w64[] i64 i64) bool
     @numbers = Array.new(@width, nil) if @hashed > 0
     @wf.emit_br(@blocks[0])
     @wf.set_block(@miss)
-    @wf.emit_ret(@wf.emit_const_i64(0))
+    @wf.emit_ret(@wf.emit_const_i64(failure))
     pc = 0
     while pc < @ops.size
       if @states[pc] != nil
@@ -1324,7 +1599,12 @@ fn rb_wire_undo_hash(entries, buf) (w64[] i64[]) i64
   i
 
 + RbWireCode
-  -> new(@address, types, compiler, @jit)
+  ro :iterator_guard
+  -> new(@address, types, compiler, @jit, @iterator_guard = nil)
+    @recursive = compiler.recursive
+    if @recursive != nil
+      @budget = i64[1]
+      return nil
     @register_args = compiler.register_args
     return nil if @register_args
     # Source paths are already recorded on fields and helper sites. The
@@ -1335,8 +1615,10 @@ fn rb_wire_undo_hash(entries, buf) (w64[] i64[]) i64
     @origins = compiler.origins
     @base = compiler.width + 1
     @helpers = compiler.helpers
+    @rescue_guards = compiler.rescue_guards
     @writes = compiler.writes
     @hash_writes = compiler.hash_writes
+    @size_input = compiler.size_input
     @stack_need = compiler.stack_need
     n = @types.size + 1
     n = @fields.last.reg + 2 if @fields.size > 0
@@ -1344,6 +1626,18 @@ fn rb_wire_undo_hash(entries, buf) (w64[] i64[]) i64
     @ints = i64[n]
     @floats = f64[n]
     @scratch = Array.new(n, nil)
+
+  # A direct native entry has no Ruby callbacks. Only read-only ones
+  # can share a result across iterations with identical inputs.
+  -> repeatable?(available)
+    return false if @recursive != nil
+    return true if @register_args
+    return false if @writes || @hash_writes || @stack_need > available
+    i = 0
+    while i < @fields.size
+      return false if @fields[i].written
+      i += 1
+    true
 
   # Writers need a single journal or scratch buffer per object. Aliased
   # readers must use the same index so neither can replace the other's.
@@ -1369,6 +1663,33 @@ fn rb_wire_undo_hash(entries, buf) (w64[] i64[]) i64
       buf = fp ? f64[n] : i64[n]
       scratch[index] = buf
     fp ? rb_wire_stage_float(ary, buf, n) : rb_wire_stage_int(ary, buf, n)
+
+  # Refresh on every invocation, including after mutation of an element.
+  # Bound speculative work on arrays a loop may barely touch.
+  -> stage_sizes(vm, index, items)
+    ary = items ## array
+    return false if ary.size > 256
+    buf = @scratch[index]
+    if buf == nil || buf.size != ary.size
+      buf = Array.new(ary.size, 0)
+      @scratch[index] = buf
+    i = 0
+    while i < ary.size
+      item = ary[i]
+      if item.is_a?(Array)
+        return false if !vm.wire_array?(rb_array_key(item), false)
+        buf[i] = item.size
+      elsif item.is_a?(RbHash)
+        return false if !@jit.hashes_ok || !vm.wire_hash?(item, false)
+        buf[i] = item.size
+      elsif item.is_a?(RbString)
+        return false if !vm.wire_string?(item) || vm.c_string.lookup_method("size") != nil || vm.c_string.lookup_method("length") != nil
+        return false if item.byte_size() > 4096
+        buf[i] = item.char_length()
+      else
+        return false
+      i += 1
+    true
 
   # A zero mask denotes consecutive keys. A negative mask holds the
   # negated span of a direct-address table. Positive masks are probes.
@@ -1464,7 +1785,7 @@ fn rb_wire_undo_hash(entries, buf) (w64[] i64[]) i64
       i += 1
       h.set(buf[RB_WIRE_KEYS + 4 * i], buf[RB_WIRE_VALUES + 4 * i])
 
-  -> finish_collections(registers, offset, success)
+  -> finish_collections(jit, registers, offset, success)
     stack = registers ## array
     start = offset ## i64
     types = @types ## array
@@ -1476,6 +1797,7 @@ fn rb_wire_undo_hash(entries, buf) (w64[] i64[]) i64
         finish_hash(i, stack[start + i], success) if @hash_writes
       elsif success && buf != nil
         ary = stack[start + i] ## array
+        jit.detach_array(ary)
         n = ary.size ## i64
         if types[i] == :ivec
           rb_wire_commit_int(ary, buf, n)
@@ -1483,10 +1805,32 @@ fn rb_wire_undo_hash(entries, buf) (w64[] i64[]) i64
           rb_wire_commit_float(ary, buf, n)
       i += 1
 
-  -> run(machine, recv, offset)
+  -> run_recursive(vm, recv, stack, start)
+    bc = @recursive ## RbBytecode
+    # The same method body can run under an alias or on a subclass whose
+    # recursive send resolves elsewhere. Recheck the actual dispatch.
+    return nil if wvalue_bits(vm.direct_target(recv, bc.name, bc.arity, false)) != wvalue_bits(bc)
+    a = stack[start]
+    return nil if rb_wire_type(a) != :i64
+    remaining = (stack.size - vm.stack_top) / bc.frame_size
+    remaining = 128 if remaining > 128
+    @budget[0] = RB_WIRE_BUDGET
+    counter = wvalue_bits(@budget) ## i64
+    if bc.arity == 1
+      raw = cinder_raw_call3(@address, a, remaining, counter)
+    else
+      b = stack[start + 1]
+      return nil if rb_wire_type(b) != :i64
+      raw = cinder_raw_call4(@address, a, b, remaining, counter)
+    raw == RB_WIRE_MAG ? nil : raw
+
+  -> run(machine, recv, offset, inputs = nil)
     vm = machine ## RbVM
-    stack = vm.reg_stack ## array
+    if @iterator_guard != nil
+      return nil if !@iterator_guard.valid?(vm, recv)
+    stack = (inputs == nil ? vm.reg_stack : inputs) ## array
     start = offset ## i64
+    return run_recursive(vm, recv, stack, start) if @recursive != nil
     if @register_args
       return wvalue_from_bits(cinder_raw_call2(@address, wvalue_bits(stack) ## i64, start))
     types = @types ## array
@@ -1501,6 +1845,13 @@ fn rb_wire_undo_hash(entries, buf) (w64[] i64[]) i64
       source = helper.source ## RbWireSource
       return nil if !helper.matches?(vm, source.resolve(recv, stack, start))
       j += 1
+    if @rescue_guards != nil
+      j = 0
+      while j < @rescue_guards.size
+        guard = @rescue_guards[j] ## RbWireRescue
+        receiver = guard.source.resolve(recv, stack, start)
+        return nil if guard.resolve(vm, receiver) != guard.handler
+        j += 1
     ints = @ints ## i64[]
     floats = @floats ## f64[]
     j = 0
@@ -1510,8 +1861,7 @@ fn rb_wire_undo_hash(entries, buf) (w64[] i64[]) i64
       obj = source.resolve(recv, stack, start)
       return nil if !rb_wire_object?(obj) || (field.written && obj.frozen)
       if field.input
-        vars = obj.ivars ## hash
-        val = vars[field.name]
+        val = vm.read_ivar(obj, field.name)
         if field.ty != :i64 && field.ty != :f64
           return nil if !rb_wire_object?(val)
         else
@@ -1551,7 +1901,10 @@ fn rb_wire_undo_hash(entries, buf) (w64[] i64[]) i64
         return nil if !jit.arrays_ok || ((wvalue_bits(v) >> 48) & 65535) != 65524
         key = rb_array_key(v)
         return nil if !vm.wire_array?(key, @writes) || raw_load_u8(key & -16, 1) != 65
-        if @writes
+        if @size_input == i
+          return nil if !stage_sizes(vm, i, v)
+          v = scratch[i]
+        elsif @writes
           return nil if !stage(stack, start, i, v, ty == :fvec)
           v = scratch[i]
         ints[i] = wvalue_bits(v) ## i64
@@ -1562,7 +1915,7 @@ fn rb_wire_undo_hash(entries, buf) (w64[] i64[]) i64
       ints[@base + j] = wvalue_bits(source.resolve(recv, stack, start)) ## i64
       j += 1
     result = wvalue_from_bits(cinder_raw_call2(@address, wvalue_bits(ints) ## i64, wvalue_bits(floats) ## i64))
-    finish_collections(stack, start, result != nil) if @writes || @hash_writes
+    finish_collections(jit, stack, start, result != nil) if @writes || @hash_writes
     return nil if result == nil
     j = 0
     while j < fields.size
@@ -1585,13 +1938,25 @@ fn rb_wire_undo_hash(entries, buf) (w64[] i64[]) i64
     result
 
 use wire_calls
+use wire_blocks
+use wire_iterators
+
+# copy_owner already checked the boxed WArray layout. Compare the first
+# live slot without dispatching through Array#raw_ptr for every owner.
+fn rb_wire_first_slot(ptr) (i64) i64
+  Tungsten.inline!
+  (ptr_load_u64(ptr + 16) ## i64) + ((raw_load_u32(ptr, 4) ## i64) << 3)
 
 + RbWireJit
   ro :compiled, :calls, :misses, :rejected, :arrays_ok, :hashes_ok, :warmup_limit
-  rw :indexes, :restored, :blocks, :callbacks, :direct_sends, :constructors
+  rw :block_entries, :yield_methods
+  rw :indexes, :restored, :blocks, :yields, :callbacks, :direct_sends, :constructors
 
   -> new(@threshold = 0)
     @compiled = 0
+    @recursive_methods = 0
+    @protected_loops = 0
+    @rescue_edges = 0
     @encoder_options = nil
     @warmup_limit = @threshold > 0 ? @threshold : RB_WIRE_WARM_CALLS
     @delayed = 0
@@ -1613,6 +1978,49 @@ use wire_calls
     @fields = 0
     @counted = 0
     @blocks = 0
+    @yields = 0
+    @folded = 0
+    @block_cache = {}
+    @block_hits = 0
+    @block_entries = 0
+    @block_kernels = 0
+    @block_iterations = 0
+    @block_misses = 0
+    @block_values = 0
+    @block_branches = 0
+    @block_multi = 0
+    @block_writes = 0
+    @block_direct = 0
+    @buffer_hits = 0
+    @bulk_copies = 0
+    @shared_copies = 0
+    @detachments = 0
+    @copy_storage = nil
+    @other_storage = nil
+    @storage_transfers = 0
+    @copy_batches = 0
+    @batch_copies = 0
+    @copy_loops = 0
+    @copy_runs = 0
+    @private_copies = 0
+    @header_batches = 0
+    @native_headers = 0
+    @row_reads = 0
+    @row_writes = 0
+    @virtual_copies = 0
+    @share_window = 0
+    @write_window = 0
+    @eager_left = 0
+    @eager_copies = 0
+    @iterator_kernels = 0
+    @iterator_sites = 0
+    @iterator_wrappers = 0
+    @iterator_calls = 0
+    @iterator_misses = 0
+    @yield_methods = 0
+    @yield_kernels = 0
+    @yield_hits = 0
+    @yield_misses = 0
     @regions = 0
     @region_calls = 0
     @early_exits = 0
@@ -1635,8 +2043,105 @@ use wire_calls
     @leaf_targets = 0
     @leaf_branches = 0
     @leaf_nested = 0
+    @integer_calls = 0
+    @bounded = 0
+    @receiver_choices = 0
+    @compact = 0
+    @observed = 0
+    @size_vectors = 0
+    @literal_buffers = 0
     @allocations = 0
     @array_reads = 0
+
+  # Cache instructions, never an invocation's scope. A local name
+  # absent from one binding may be captured in another (e.g. eval).
+  -> cached_block(body, params, scope, relay)
+    entry = @block_cache[rb_array_key(body)]
+    return nil if entry == nil || wvalue_bits(entry[0]) != wvalue_bits(body) ||
+                  wvalue_bits(entry[1]) != wvalue_bits(params) || entry[2] != relay
+    env = scope ## RbEnv
+    guards = entry[4] ## array
+    i = 0
+    while i < guards.size
+      return nil if env.has?(guards[i]) != guards[i + 1]
+      i += 2
+    entry[3]
+
+  -> block_code(procedure, relay)
+    pr = procedure ## RbProc
+    cached = cached_block(pr.body, pr.params, pr.env, relay)
+    if cached != nil
+      @block_hits += 1
+      return cached
+    bc = rb_compile_block_bytecode(pr, relay)
+    if bc != nil
+      bc.copy_plan = RbWireCopyPlan.scan(bc) if bc.profile_sends && bc.names.include?("dup")
+      @block_cache = {} if @block_cache.size >= 256
+      guards = []
+      bc.outer_names.each ->(name, present)
+        guards.push(name)
+        guards.push(present)
+      @block_cache[rb_array_key(pr.body)] = [pr.body, pr.params, relay, bc, guards]
+    bc
+
+  # An installed numeric kernel cannot see the literal Proc, a caller
+  # frame or a break target. On a miss return the bytecode so the VM can
+  # materialize them and run the block once through the ordinary path.
+  -> literal(machine, recv, name, node, scope)
+    vm = machine ## RbVM
+    env = scope ## RbEnv
+    times = name == "times"
+    mapping = !times && name != "each"
+    if times
+      return nil if !recv.is_a?(Integer) || recv < 8 || recv > RB_WIRE_BUDGET || vm.c_integer.lookup_method(name) != nil
+      n = recv
+    else
+      return nil if mapping && !(name in ("map" "collect" "map!" "collect!" "filter_map"))
+      return nil if !recv.is_a?(Array) || recv.size < (mapping ? 256 : 8) || vm.c_array.lookup_method(name) != nil
+      n = recv.size
+      return nil if !vm.wire_array?(rb_array_key(recv), name == "map!" || name == "collect!")
+    return nil if !vm.wire_enabled?(env) || vm.space.tracing
+    code = cached_block(node.b, node.a, env, !mapping && env.block != nil)
+    return nil if code == nil
+    bc = code ## RbBytecode
+    if !mapping && bc.copy_plan != nil
+      return nil if !copy_batch?(vm, bc, env, n, times ? nil : recv)
+      @block_hits += 1
+      @block_direct += 1
+      return recv
+    if !mapping && n < 32
+      # Short loops first promote through call_proc. Only enter the
+      # guarded row paths here, leaving small numeric loops alone.
+      return nil if bc.arity != 1 || bc.needs_scope
+      if bc.block_plan == nil
+        plan = RbWireBlockPlan.scan(bc)
+        bc.block_plan = plan == nil ? false : plan
+      return nil if !bc.block_plan || (times ? bc.block_plan.column == nil : !bc.block_plan.rows)
+      return nil if !block_batch?(vm, bc, env, 0, n, times ? nil : recv)
+      @block_hits += 1
+      @block_direct += 1
+      return recv
+    if times && bc.arity == 0 && !(bc.block_plan && bc.block_plan.source != nil)
+      # A warmed invariant helper can supply the first term too.
+      return nil if bc.needs_scope || !reduce_times?(vm, bc, env, env.self_obj, n)
+      @blocks += 1
+      @block_hits += 1
+      @block_direct += 1
+      return recv
+    if mapping
+      return nil if !bc.block_map
+      @block_hits += 1
+      result = block_map(vm, bc, recv, name == "map!" || name == "collect!")
+      return bc if result == nil
+      @block_direct += 1
+      return result
+    plan = bc.block_plan
+    return nil if !plan || !(times ? plan.address : plan.array_address)
+    @block_hits += 1
+    return bc if !block_batch?(vm, bc, env, 0, n, times ? nil : recv)
+    @blocks += 1 if times
+    @block_direct += 1
+    recv
 
   -> basic?(integer_cls, float_cls)
     ops = ["+", "-", "*", "/", "%", "-@", "<", "<=", ">", ">=", "==", "!=", "&", "|", "^"]
@@ -1646,10 +2151,603 @@ use wire_calls
       i += 1
     true
 
-  -> compile(vm, bc, recv, stack, start, region)
+  -> encode(wf, arch, recursive = false)
+    # Tier 1 emits separate Float operations with no fast-math passes.
+    if arch == "arm64"
+      # These scalar operations require only baseline ARM64. Resolving
+      # the host CPU would probe for optional bit-count and fused FP
+      # instructions that this tier doesn't emit.
+      if @encoder_options == nil
+        @encoder_options = cinder_opt_for_tier(1)
+        @encoder_options.bound_cpu = cinder_named_cpu(arch, "generic")
+    if recursive
+      options = arch == "arm64" ? @encoder_options : cinder_opt_for_tier(1)
+      unit = WireModule.new("ruby")
+      unit.add_func(wf)
+      result = wire_link_module(unit, options, false)[wf.name]
+    elsif arch == "arm64"
+      result = WireA64Compiler.new(wf, 1, @encoder_options).compile()
+    else
+      result = WireX64Compiler.new(wf, 1).compile()
+    return nil if result[0] == 0
+    @bytes += result[1]
+    result
+
+  -> encode_block(wf, whole_method = false)
+    return nil if wf == nil || @compiled + @block_kernels >= 128
+    arch = cinder_host_arch()
+    return nil if arch != "arm64" && arch != "x86_64"
+    result = encode(wf, arch)
+    return nil if result == nil
+    if whole_method
+      @compiled += 1
+    else
+      @block_kernels += 1
+    result[0]
+
+  -> invoke_yield(machine, code, procedure, args)
+    vm = machine ## RbVM
+    bc = code ## RbBytecode
+    body = vm.warm_block(procedure)
+    return nil if body == nil || vm.stack_top + bc.frame_size + body.frame_size > vm.reg_stack.size
+    refresh(vm) if @epoch != vm.method_epoch
+    return nil if !@block_basic
+    variants = bc.yield_variants ## array
+    i = 0
+    while i < variants.size
+      entry = variants[i] ## RbWireYieldPlan
+      break if wvalue_bits(entry.body) == wvalue_bits(body)
+      i += 1
+    if i == variants.size
+      return nil if i >= 4
+      # An unusual argument on a cold call must not poison this site.
+      j = 0
+      while j < args.size
+        return nil if rb_wire_type(args[j]) == nil
+        j += 1
+      entry = RbWireYieldPlan.new(bc, body)
+      entry.address = encode_block(entry.lower(vm, bc, args))
+      @yield_kernels += 1 if entry.address != nil
+      variants.push(entry)
+    return nil if entry.address == nil
+    result = entry.run(procedure.env, args)
+    if result == nil
+      @yield_misses += 1
+    else
+      @yield_hits += 1
+    result
+
+  # Integer transforms need neither a copied argument vector nor a
+  # materialized binding. A zero return asks for normal block execution.
+  -> block_value(machine, code, item)
+    bc = code ## RbBytecode
+    vm = machine ## RbVM
+    return nil if bc.block_scalar == false || rb_wire_type(item) != :i64 || vm.stack_top + bc.frame_size > vm.reg_stack.size
+    refresh(vm) if @epoch != vm.method_epoch
+    return nil if !@block_basic
+    if bc.block_scalar == nil
+      return nil if bc.arity != 1 || bc.profile_sends
+      compiler = RbWireBlockCompiler.new(bc, nil, nil)
+      address = encode_block(compiler.lower(false))
+      bc.block_scalar = address == nil ? false : address
+      return nil if address == nil
+    value = wvalue_from_bits(cinder_raw_call1(bc.block_scalar, item))
+    @block_values += 1 if value != nil
+    value
+
+  -> boxed_array?(vm, items, writes = false)
+    return false if ((wvalue_bits(items) >> 48) & 65535) != 65524
+    key = rb_array_key(items)
+    vm.wire_array?(key, writes) && raw_load_u8(key & -16, 1) == 65
+
+  # Only non-escaping buffers whose elements are always immediate
+  # integers can be reused. Avoid pinning a large one-off allocation.
+  -> integer_buffer(n)
+    if @block_buffer != nil && @block_buffer.size >= n
+      @buffer_hits += 1
+      return @block_buffer
+    buffer = Array.new(n, nil)
+    @block_buffer = buffer if n <= 65536
+    buffer
+
+  # The host range copier knows about shifted starts and borrowed views.
+  # Keep indexed snapshots separate from integer_buffer. They can contain
+  # guest objects in the untouched positions.
+  -> copy_array(items)
+    @bulk_copies += 1
+    ccall("w_array_copy_range", items, 0, items.size, true)
+
+  # Both the source and its duplicates must detach on a write. Transfer
+  # the external allocation to a private host array without moving any
+  # slots. Keep the allocation base (including a shifted prefix) on the
+  # owner so the host collector frees the correct pointer exactly once.
+  # WArray offsets and flags are defined in runtime/runtime.h.
+  -> share_storage(src, ptr, flags, n)
+    return nil if (ccall_nobox("w_rt_array_has_views", wvalue_bits(src)) & 0xffffffff) != 0
+    if (flags & 64) == 0
+      base = ptr_load_u64(ptr + 16) ## i64
+      storage = wvalue_from_bits(ccall_nobox("w_array_view_raw", base, 65 ## i64, 0 ## i64))
+      owner = rb_array_key(storage) & -16
+      ptr_store_u32(owner + 4, raw_load_u32(ptr, 4))
+      ptr_store_u32(owner + 8, n ## u32)
+      ptr_store_u32(owner + 12, raw_load_u32(ptr, 12))
+      raw_store_u8(owner, 0, (raw_load_u8(owner, 0) & 128) | 2)
+    else
+      # Inline slots belong to the header itself. Promote them once.
+      storage = copy_array(src)
+      ptr_store_u32(ptr + 4, 0 ## u32)
+      ptr_store_u32(ptr + 12, n ## u32)
+      ptr_store_u64(ptr + 16, (storage ## array).raw_ptr() ## u64)
+    # Preserve the GC's no-pool bit. Register the original as a view
+    # too, so no Ruby-side table is responsible for storage lifetime.
+    raw_store_u8(ptr, 0, (flags & 128) | 4)
+    ccall_nobox("w_register_view", wvalue_bits(storage), wvalue_bits(src))
+    @storage_transfers += 1 if (flags & 64) == 0
+    storage
+
+  -> duplicate_array(items)
+    src = items ## array
+    n = src.size
+    ptr = rb_array_key(src) & -16
+    flags = raw_load_u8(ptr, 0)
+    kind = flags & 127
+    if n < 256 || raw_load_u8(ptr, 1) != 65 || (kind != 2 && kind != 66 && kind != 4)
+      return copy_array(src)
+    # Allocating a view and then immediately detaching it costs more
+    # than an eager copy. Periodically sample again after a write burst.
+    if @share_window >= 64
+      @eager_left = 256 if @write_window >= 48
+      @share_window = 0
+      @write_window = 0
+    if @eager_left > 0
+      @eager_left -= 1
+      @eager_copies += 1
+      return copy_array(src)
+    storage = copy_owner(src, ptr, flags, n)
+    return copy_array(src) if storage == nil
+    @shared_copies += 1
+    @share_window += 1
+    ccall("w_array_view", storage, 0, n)
+
+  -> copy_owner(items, ptr, flags, n)
+    src = items ## array
+    kind = flags & 127
+    return nil if kind != 2 && kind != 66 && kind != 4
+    if kind == 4
+      # Avoid the registry's reverse lookup on a hot backing. A live
+      # owner pins these slots, so their address cannot be recycled.
+      storage = @copy_storage ## array
+      slots = rb_wire_first_slot(ptr)
+      if storage == nil || storage.size != n || slots != rb_wire_first_slot(rb_array_key(storage) & -16)
+        storage = @other_storage ## array
+        # After eviction or collection the host resolves a view's root.
+        storage = src if storage == nil || storage.size != n || slots != rb_wire_first_slot(rb_array_key(storage) & -16)
+    else
+      storage = share_storage(src, ptr, flags, n)
+      return nil if storage == nil
+      # Cache by allocated capacity, not length. A shifted array can
+      # retain a much larger buffer. Bound the two entries to 1 MiB.
+      if raw_load_u32(rb_array_key(storage) & -16, 12) <= 65536
+        @other_storage = @copy_storage
+        @copy_storage = storage
+    storage
+
+  -> clear_copy_storage
+    @copy_storage = nil
+    @other_storage = nil
+
+  # Preflight the entire block before touching the output. A rejected
+  # later source must not cause an earlier append to be repeated.
+  -> copy_batch?(machine, code, scope, count, items)
+    vm = machine ## RbVM
+    bc = code ## RbBytecode
+    plan = bc.copy_plan ## RbWireCopyPlan
+    env = scope ## RbEnv
+    sources = plan.sources ## array
+    if count < 1 || count > RB_WIRE_BUDGET / sources.size || !vm.plain_array_copies?()
+      return false
+    return false if vm.stack_top + bc.frame_size > vm.reg_stack.size
+    dest = env.get(plan.output)
+    return false if !boxed_array?(vm, dest, true) || vm.c_array.lookup_method(plan.writer) != nil
+    out = dest ## array
+    return false if out.size + count * sources.size > 2147483647
+    if items != nil
+      return false if bc.arity != 1 || !sources.include?(:item) || wvalue_bits(items) == wvalue_bits(out) || !boxed_array?(vm, items)
+    inputs = []
+    i = 0
+    while i < sources.size
+      if sources[i] == :item
+        return false if items == nil
+        rows = items ## array
+        j = 0
+        while j < count
+          src = rows[j]
+          return false if !boxed_array?(vm, src) || src.size < 256 || wvalue_bits(src) == wvalue_bits(out)
+          j += 1
+        inputs.push(nil)
+      else
+        src = env.get(sources[i])
+        return false if !boxed_array?(vm, src) || src.size < 256 || wvalue_bits(src) == wvalue_bits(out)
+        inputs.push(src)
+      i += 1
+    append_copies(out, inputs, count, items)
+
+  -> run_copy_read(address, n, initial, src)
+    raw = wvalue_bits(src) ## i64
+    result = wvalue_from_bits(cinder_raw_call4(address, 0, n, initial, raw))
+    if result != nil
+      @virtual_copies += n
+      @block_iterations += n
+    result
+
+  -> record_shares(total)
+    @shared_copies += total
+    @share_window += total
+    if @share_window > 64
+      @write_window = 0
+      @share_window = 1 + (@share_window - 1) % 64
+
+  # A returning, single-source producer needs only the result and the
+  # owner. Avoid constructing source and owner vectors on this path.
+  -> repeat_views(src, n)
+    return nil if @eager_left > 0 || @write_window >= 48
+    ptr = rb_array_key(src) & -16
+    storage = copy_owner(src, ptr, raw_load_u8(ptr, 0), src.size)
+    return nil if storage == nil
+    rows = Array.new(n, nil)
+    made = ccall_nobox("w_array_fill_views", wvalue_bits(storage), wvalue_bits(rows), 0 ## i64, 1 ## i64, n ## i64)
+    return nil if made == 0
+    @copy_batches += 1
+    @batch_copies += n
+    @header_batches += 1
+    @native_headers += n
+    record_shares(n)
+    rows
+
+  -> append_copies(dest, sources, count, items)
+    out = dest ## array
+    inputs = sources ## array
+    # A repeated source needs one ownership lookup. Leave adaptive
+    # policy transitions and previously aliased buffers to duplicate_array.
+    total = count * sources.size
+    shared = items == nil && @eager_left == 0 && @write_window < 48
+    if shared
+      owners = []
+      i = 0
+      while i < inputs.size
+        src = inputs[i]
+        ptr = rb_array_key(src) & -16
+        owner = copy_owner(src, ptr, raw_load_u8(ptr, 0), src.size)
+        if owner == nil
+          shared = false
+          break
+        owners.push(owner)
+        i += 1
+    detach_array(out)
+    start = out.size ## i64
+    stop = start + (total ## i64)
+    out[stop - 1] = nil
+    at = start
+    if shared
+      j = 0
+      while j < owners.size
+        owner = owners[j]
+        made = ccall_nobox("w_array_fill_views", wvalue_bits(owner), wvalue_bits(out),
+                           (start + j) ## i64, owners.size ## i64, count ## i64)
+        if made == 0
+          # Nonstandard output layout. The host declined before writing.
+          at = start + j
+          while at < stop
+            out[at] = ccall("w_array_view", owner, 0, owner.size)
+            at += owners.size
+        else
+          @header_batches += 1
+          @native_headers += count
+        j += 1
+      record_shares(total)
+    else
+      i = 0
+      while i < count
+        j = 0
+        while j < inputs.size
+          src = inputs[j]
+          out[at] = duplicate_array(src == nil ? items[i] : src)
+          at += 1
+          j += 1
+        i += 1
+    @copy_batches += 1
+    @batch_copies += total
+    true
+
+  # A view (WArray flag 4) aliases its owner on ordinary element writes.
+  # Growth detaches it via the host allocator and unregisters the view.
+  # Restore the length before returning to Ruby, preserving array identity.
+  -> detach_array(items)
+    return nil if @shared_copies == 0
+    ptr = rb_array_key(items) & -16
+    return nil if (raw_load_u8(ptr, 0) & 4) == 0 || raw_load_u8(ptr, 1) != 65
+    ccall("w_array_push", items, nil)
+    ccall("w_array_pop", items)
+    @detachments += 1
+    @write_window += 1 if @share_window > 0
+
+  # The boxed scratch buffer is private and contains only live values.
+  # Grow through the host setter so borrowed and shifted arrays detach
+  # correctly. Resolve the live slot addresses only after any growth.
+  -> commit_array(receiver, buffer, count, append)
+    return nil if count == 0
+    detach_array(receiver)
+    dest = receiver ## array
+    src = buffer ## array
+    offset = 0
+    if append
+      offset = dest.size
+      dest[offset + count - 1] = nil
+    raw_memcpy(dest.raw_ptr() + offset * 8, src.raw_ptr(), count * 8)
+
+  # Map writes only to a private result. Never publish a partially
+  # filled array, including when an integer promotes partway through.
+  -> block_map(machine, code, items, inplace)
+    vm = machine ## RbVM
+    bc = code ## RbBytecode
+    n = items.size
+    return nil if n > RB_WIRE_BUDGET || bc.block_map == false || !boxed_array?(vm, items, inplace)
+    return nil if vm.stack_top + bc.frame_size > vm.reg_stack.size || vm.space.tracing
+    refresh(vm) if @epoch != vm.method_epoch
+    return nil if !@block_basic
+    if bc.block_map == nil
+      compiler = RbWireBlockCompiler.new(bc, nil, nil)
+      address = encode_block(compiler.lower(true))
+      bc.block_map = address == nil ? false : address
+      return nil if address == nil
+    output = inplace ? integer_buffer(n) : Array.new(n, nil)
+    return nil if !boxed_array?(vm, output)
+    ok = cinder_raw_call4(bc.block_map, wvalue_bits(items) ## i64, n, wvalue_bits(output) ## i64, 0)
+    if ok == 0
+      @block_misses += 1
+      return nil
+    @block_iterations += n
+    if inplace
+      commit_array(items, output, n, false)
+      @block_writes += n
+      return items
+    output
+
+  # Guard all inputs before entering native code. On a miss Ruby can
+  # retry the entire range with the original array and lexical binding.
+  -> block_batch?(machine, code, scope, first, limit, items = nil)
+    vm = machine ## RbVM
+    bc = code ## RbBytecode
+    env = scope ## RbEnv
+    return false if bc.block_plan == false || limit <= first || limit > RB_WIRE_BUDGET
+    if bc.copy_plan != nil
+      return first == 0 && copy_batch?(vm, bc, env, limit, items)
+    return false if bc.arity != 1 && (items != nil || !bc.profile_sends)
+    if bc.block_plan == nil
+      candidate = RbWireBlockPlan.scan(bc)
+      bc.block_plan = candidate == nil ? false : candidate
+      return false if candidate == nil
+    plan = bc.block_plan ## RbWireBlockPlan
+    array = items != nil
+    if plan.column != nil
+      return false if array || first != 0
+      refresh(vm) if @epoch != vm.method_epoch
+      return false if !@arrays_ok
+    if plan.rows || plan.source != nil
+      return false if array != plan.rows || vm.space.tracing || first != 0
+      refresh(vm) if @epoch != vm.method_epoch
+      return false if !@arrays_ok || !@block_basic
+      if plan.rows
+        return false if !vm.plain_array_rows?(items) || bc.arity != 1
+      else
+        src = env.get(plan.source)
+        return false if !vm.plain_array_copies?() || !boxed_array?(vm, src) || src.size < 256
+    address = array ? plan.array_address : plan.address
+    return false if address == false
+    available = vm.reg_stack.size - vm.stack_top - bc.frame_size
+    return false if available < 0
+    if plan.single
+      total = env.get(plan.captures[0])
+      return false if rb_wire_type(total) != :i64
+    else
+      state = plan.captures.size > 0 ? [] : nil
+      j = 0
+      while j < plan.captures.size
+        v = env.get(plan.captures[j])
+        return false if rb_wire_type(v) != :i64
+        state.push(v)
+        j += 1
+    return false if array && !boxed_array?(vm, items)
+    if plan.writer != nil
+      dest = env.get(plan.output)
+      return false if vm.space.tracing || !boxed_array?(vm, dest, true) || vm.lookup_method_on(dest, plan.writer) != nil
+      return false if array && wvalue_bits(items) == wvalue_bits(dest)
+      if plan.column != nil
+        # Preflight before committing anything. Rows may be repeated,
+        # but cannot overwrite the vector used to find subsequent rows.
+        rows = dest ## array
+        return false if limit > rows.size
+        j = 0
+        while j < limit
+          row = rows[j]
+          return false if !boxed_array?(vm, row, true) || wvalue_bits(row) == wvalue_bits(rows) || plan.column >= row.size
+          j += 1
+      indexed = plan.writer == "[]=" && plan.column == nil
+      return false if indexed && (dest.size == 0 || dest.size > RB_WIRE_BUDGET)
+      return false if !indexed && dest.size + limit - first > 2147483647
+    refresh(vm) if @epoch != vm.method_epoch
+    return false if !@block_basic
+    inner = nil
+    if plan.relay || plan.callable != nil
+      nested = plan.relay ? env.block : env.get(plan.callable)
+      return false if !nested.is_a?(RbProc) || nested.params.size != 1
+      return false if !plan.relay && vm.lookup_method_on(nested, "call") != nil
+      inner = vm.warm_block(nested)
+      return false if inner == nil || (plan.inner != nil && wvalue_bits(plan.inner) != wvalue_bits(inner))
+      available -= inner.frame_size
+      return false if available < 0
+    if address == nil
+      plan.work += limit - first
+      return false if plan.work < 256 && !plan.rows && plan.source == nil && plan.column == nil
+      compiler = RbWireBlockCompiler.new(bc, inner, plan)
+      address = encode_block(compiler.lower(array))
+      if array
+        plan.array_address = address == nil ? false : address
+      else
+        plan.address = address == nil ? false : address
+      return false if address == nil
+      plan.install(compiler, inner)
+    invariant = 0
+    if plan.helper != nil
+      args = plan.arguments
+      target = vm.direct_target(nested.self_obj, plan.helper, args.size, false)
+      return false if target == nil || !target.wire_direct || !vm.wire_enabled?(target.def_env)
+      available -= target.frame_size
+      native = target.wire_code ## RbWireCode
+      return false if available < 0 || !native.repeatable?(available)
+      start = vm.stack_top ## i64
+      stack = vm.reg_stack ## array
+      i = 0
+      while i < args.size
+        stack[start + i] = args[i]
+        i += 1
+      invariant = native.run(vm, nested.self_obj, start)
+      return false if rb_wire_type(invariant) != :i64
+    if plan.writer != nil
+      # Indexed stores may skip or revisit positions. Preserve untouched
+      # elements. Appends need space for at most one value per trip.
+      buffer = indexed ? copy_array(dest) : integer_buffer(limit - first)
+      return false if !boxed_array?(vm, buffer)
+    source = array ? (wvalue_bits(items) ## i64) : first
+    input = plan.single ? total : (wvalue_bits(state) ## i64)
+    aux = plan.writer == nil ? invariant : (wvalue_bits(buffer) ## i64)
+    aux = (wvalue_bits(src) ## i64) if plan.source != nil
+    aux = (wvalue_bits(vm.load_path) ## i64) if plan.rows
+    result = wvalue_from_bits(cinder_raw_call4(address, source, limit, input, aux))
+    if result == nil
+      @block_misses += 1
+      return false
+    if plan.writer != nil && result > 0
+      if plan.column != nil
+        values = buffer ## array
+        col = plan.column ## i64
+        j = 0
+        while j < result
+          row = rows[j] ## array
+          detach_array(row)
+          row[col] = values[j]
+          j += 1
+        @row_writes += result
+      else
+        commit_array(dest, buffer, indexed ? dest.size : result, !indexed)
+      @block_writes += result
+    if plan.single
+      env.set(plan.captures[0], result)
+    else
+      j = 0
+      while j < plan.captures.size
+        name = plan.captures[j]
+        env.set(name, state[j]) if plan.writes.has_key?(name)
+        j += 1
+    @row_reads += limit - first if plan.rows
+    @virtual_copies += limit - first if plan.source != nil
+    @block_branches += limit - first if plan.branched
+    @block_multi += limit - first if plan.writes.size > 1
+    @block_iterations += limit - first
+    if plan.helper != nil
+      @calls += limit - first
+      @folded += limit - first - 1
+    true
+
+  # A method with literal iterator blocks has no ordinary bytecode
+  # entry. Use its boxed argument vector directly on a native hit.
+  -> iterator_entry(machine, method, recv, args)
+    m = method ## RbMethod
+    vm = machine ## RbVM
+    code = m.iterator_code
+    if code == nil
+      refresh(vm) if @epoch != vm.method_epoch
+      types = []
+      i = 0
+      while i < args.size
+        ty = args[i].is_a?(Array) ? :ivec : rb_wire_type(args[i])
+        return nil if ty != :i64 && ty != :ivec
+        types.push(ty)
+        i += 1
+      code = RbWireCopyCaller.bind(m, @block_cache)
+      code = RbWireCopyLoop.bind(vm, m, recv, @block_cache) if code == nil
+      code = compile_iterators(vm, m, recv, args, 0, types) if code == nil
+      m.iterator_code = code == nil ? false : code
+      return nil if code == nil
+    return nil if args.size > 0 && raw_load_u8(rb_array_key(args) & -16, 1) != 65
+    result = code.run(vm, recv, 0, args)
+    if result == nil
+      @iterator_misses += 1
+    else
+      @iterator_calls += 1
+    result
+
+  -> compile_copy_loop(body, width, seed, seed_owner, update)
+    code = nil
+    if update != nil
+      code = RbWireCopyLoop.block_code(@block_cache, update[0], "times")
+      return nil if code == nil || code.block_plan == nil
+      plan = code.block_plan
+      return false if !plan || plan.column == nil || plan.output != update[1] || plan.captures.size > 0
+    compiler = RbWireBlockCompiler.new(body, nil, body.block_plan)
+    address = encode_block(compiler.lower_copies(width, seed, seed_owner, code), true)
+    return false if address == nil
+    @copy_loops += 1
+    address
+
+  -> run_copy_loop(address, owners, n, changes)
+    total = n * owners.size
+    rows = Array.new(total, nil)
+    result = wvalue_from_bits(cinder_raw_call4(address, wvalue_bits(rows), wvalue_bits(owners), n, changes))
+    return nil if result == nil
+    @copy_runs += 1
+    @copy_batches += 1
+    @batch_copies += total
+    @row_reads += total
+    @row_writes += changes
+    @block_iterations += total + changes
+    if total > changes
+      @header_batches += owners.size
+      @native_headers += total - changes
+      record_shares(total - changes)
+    if changes > 0
+      @bulk_copies += changes
+      @private_copies += changes
+      @block_writes += changes
+    result
+
+  -> iterator_basic?(vm)
+    refresh(vm) if @epoch != vm.method_epoch
+    @block_basic
+
+  -> compile_iterators(machine, m, recv, stack, start, types, whole_method = false)
+    vm = machine ## RbVM
+    return nil if !@block_basic || @compiled + @block_kernels >= 128
+    i = 0
+    while i < types.size
+      return nil if types[i] != :i64 && types[i] != :ivec
+      i += 1
+    expansion = RbWireIterators.new(vm, recv)
+    bc = expansion.lower(m)
+    return nil if bc == nil
+    compiler = RbWireCompiler.new(vm, bc, types, recv, stack, start, nil)
+    address = encode_block(compiler.lower(), whole_method)
+    return nil if address == nil
+    @iterator_kernels += 1
+    @iterator_sites += expansion.sites
+    @iterator_wrappers += expansion.wrappers
+    guard = RbWireIteratorGuard.new(vm, recv, expansion)
+    RbWireCode.new(address, types, compiler, self, guard)
+
+  -> compile(vm, bc, recv, stack, start, region, leaf_only = false)
     # Cinder retains executable code in a slab for the process lifetime.
     size = region != nil ? region.stop - region.first : bc.nops
-    return nil if @compiled >= 128 || size > 192 || bc.frame_size > 64
+    return nil if @compiled + @block_kernels >= 128 || size > 192 || bc.frame_size > 64
     arch = cinder_host_arch()
     return nil if arch != "arm64" && arch != "x86_64"
     types = []
@@ -1658,6 +2756,10 @@ use wire_calls
     while i < inputs
       arg = stack[start + i]
       ty = rb_wire_type(arg)
+      # Boxed flags may change truthiness at the next invocation. Only
+      # copies and truth tests accept this type in a whole method.
+      if region == nil && i < bc.arity && (arg == nil || arg == true || arg == false)
+        ty = :boxed
       ty = RbWireSource.new(i) if rb_wire_object?(arg)
       if arg.is_a?(RbHash) && arg.size > RB_WIRE_HASH_CAP
         return nil if region == nil
@@ -1679,36 +2781,34 @@ use wire_calls
       types.push(ty)
       i += 1
     compiler = RbWireCompiler.new(vm, bc, types, recv, stack, start, region)
-    wf = compiler.lower()
+    wf = leaf_only ? nil : compiler.lower()
+    if wf == nil && region == nil && bc.wire_entry == 0 && bc.iterator_source != nil
+      return compile_iterators(vm, bc.iterator_source, recv, stack, start, types, true)
     calls = nil
     if wf == nil && region != nil
       calls = RbWireCallCompiler.new(bc, region, vm, stack, start, recv)
       wf = calls.lower()
+      return nil if leaf_only && calls.leaf == nil
       @avoided += 1 if calls.avoided
     return nil if wf == nil
-    # Tier 1 emits separate Float operations with no fast-math passes.
-    if arch == "arm64"
-      # These scalar operations require only baseline ARM64. Resolving
-      # the host CPU would probe for optional bit-count and fused FP
-      # instructions that this tier doesn't emit.
-      if @encoder_options == nil
-        @encoder_options = cinder_opt_for_tier(1)
-        @encoder_options.bound_cpu = cinder_named_cpu(arch, "generic")
-      encoder = WireA64Compiler.new(wf, 1, @encoder_options)
-    else
-      encoder = WireX64Compiler.new(wf, 1)
-    result = encoder.compile()
-    return nil if result[0] == 0
+    result = encode(wf, arch, bc.wire_recursive)
+    return nil if result == nil
     @compiled += 1
+    @recursive_methods += 1 if bc.wire_recursive
     @regions += 1 if region != nil
     @value_loops += 1 if region != nil && region.valued
-    @bytes += result[1]
     if calls != nil
+      @literal_buffers += 1 if calls.collection != nil
+      @compact += calls.native.compact
+      @receiver_choices += 1 if calls.choice != nil
+      @bounded += 1 if calls.bounded
+      @observed += 1 if calls.values.observed
       if calls.leaf != nil
         @leaf_sends += 1
         @leaf_targets += calls.leaf.targets.size
         @leaf_branches += calls.leaf.branches
         @leaf_nested += calls.leaf.nested
+        @integer_calls += calls.leaf.integer_methods.size
         @fields += calls.leaf.fields.size
       @call_loops += 1 if calls.spans > 0
       @allocations += calls.allocations
@@ -1721,6 +2821,9 @@ use wire_calls
       @keyed += calls.values.keyed.size
       @batched += 1 if calls.values.append != nil
       return RbWireCallCode.new(result[0], calls)
+    @protected_loops += 1 if bc.rescue_table != nil
+    @rescue_edges += compiler.rescue_guards.size if compiler.rescue_guards != nil
+    @size_vectors += 1 if compiler.size_input != nil
     @boxed_locals += compiler.boxed_outputs
     @indexed += compiler.indexed
     @hashed += compiler.hashed
@@ -1732,6 +2835,8 @@ use wire_calls
 
   -> refresh(vm)
     @basic = basic?(vm.c_integer, vm.c_float)
+    @block_basic = @basic && vm.c_integer.lookup_method("!") == nil && vm.c_nil_class.lookup_method("!") == nil &&
+                   vm.c_true_class.lookup_method("!") == nil && vm.c_false_class.lookup_method("!") == nil
     cls = vm.c_array
     @arrays_ok = cls.lookup_method("[]") == nil && cls.lookup_method("[]=") == nil &&
                  cls.lookup_method("size") == nil && cls.lookup_method("length") == nil
@@ -1741,6 +2846,35 @@ use wire_calls
                  cls.lookup_method("default") == nil && vm.c_integer.lookup_method("hash") == nil &&
                  vm.c_integer.lookup_method("eql?") == nil
     @epoch = vm.method_epoch
+
+  # Only a target lookup can get here. A negative PC is a side exit
+  # from executed code and must never retry the region. Keep the last
+  # matching variant first. Limit cold compilation to three more attempts,
+  # one per four unsatisfied lookups, even for megamorphic callers.
+  -> other_target(vm, bc, recv, start, region, env)
+    versions = region.alternatives
+    if versions != nil
+      i = 0
+      while i < versions.size
+        code = versions[i] ## RbWireCallCode
+        pc = code.run(vm, bc, recv, start, env, self)
+        if pc != :target_miss
+          versions[i] = region.code
+          region.code = code
+          return pc
+        i += 1
+    return nil if region.target_misses >= 12
+    region.target_misses += 1
+    return nil if region.target_misses % 4 != 0
+    code = compile(vm, bc, recv, vm.reg_stack, start, region, true)
+    return nil if code == nil
+    if versions == nil
+      versions = []
+      region.alternatives = versions
+    versions.push(region.code)
+    region.code = code
+    pc = code.run(vm, bc, recv, start, env, self)
+    pc == :target_miss ? nil : pc
 
   # Compile only a path that Ruby actually reached. A different arm
   # can still compile if this region has unsupported instructions.
@@ -1762,6 +2896,7 @@ use wire_calls
     if region.code.is_a?(RbWireCallCode)
       loop_code = region.code ## RbWireCallCode
       pc = loop_code.run(vm, bc, recv, start, env, self)
+      pc = other_target(vm, bc, recv, start, region, env) if pc == :target_miss
       if pc != nil && pc < 0
         @misses += 1
         return -1 - pc
@@ -1793,20 +2928,94 @@ use wire_calls
     @late += 1
     true
 
+  # Fold an invariant integer reduction in a promoted times block.
+  # Require the entire body: load capture, load invariant args, self
+  # call, add, store capture, return. Nothing may observe partial sums.
+  -> reduce_times?(machine, block, scope, receiver, count)
+    bc = block ## RbBytecode
+    vm = machine ## RbVM
+    return false if @epoch != vm.method_epoch || !@basic || bc.local_names.size != 0 || bc.nops < 6
+    words = bc.instructions ## i64[]
+    last = (bc.nops - 5) * 4
+    return false if words[0] != RB_OP_ENV_GET || words[last] != RB_OP_CALL_SELF
+    sum = words[1]
+    name = bc.names[words[2]]
+    return false if words[last + 4] != RB_OP_ADD || words[last + 5] != sum ||
+                    words[last + 6] != sum || words[last + 7] != words[last + 1]
+    return false if words[last + 8] != RB_OP_ENV_SET || words[last + 9] != sum ||
+                    bc.names[words[last + 10]] != name || words[last + 12] != RB_OP_MOV || words[last + 16] != RB_OP_RET
+    argc = bc.aux[bc.nops - 5]
+    return false if bc.nops != argc + 6 || words[last + 1] == sum
+    env = scope ## RbEnv
+    total = env.get(name)
+    return false if rb_wire_type(total) != :i64 || rb_wire_type(count) != :i64
+    target = vm.direct_target(receiver, bc.names[words[last + 2]], argc, false) ## RbBytecode
+    return false if target == nil || !target.wire_direct || !vm.wire_enabled?(target.def_env)
+    native = target.wire_code ## RbWireCode
+    stack = vm.reg_stack ## array
+    start = vm.stack_top ## i64
+    available = stack.size - start - bc.frame_size - target.frame_size
+    return false if available < 0 || !native.repeatable?(available)
+    i = 0
+    while i < argc
+      pc = 4 + 4 * i
+      return false if words[pc + 1] != words[last + 3] + i || words[pc + 1] == sum
+      if words[pc] == RB_OP_ENV_GET
+        key = bc.names[words[pc + 2]]
+        return false if key == name
+        stack[start + i] = env.get(key)
+      elsif words[pc] == RB_OP_INT
+        stack[start + i] = words[pc + 2]
+      else
+        return false
+      i += 1
+    if argc > 0
+      arg = stack[start + argc - 1]
+      return false if arg.is_a?(RbHash) && arg.keyword_args
+    step = native.run(vm, receiver, start)
+    return false if rb_wire_type(step) != :i64
+    # With a constant step the sum is monotone. Bound both the
+    # multiplication and every addition before committing anything.
+    return false if step == -RB_WIRE_MAG || total == -RB_WIRE_MAG
+    return false if step.abs() > (RB_WIRE_MAG - 1 - total.abs()) / count
+    env.set(name, total + count * step)
+    @calls += count
+    @folded += count - 1
+    true
+
+  # A backedge can encompass an entire iterator. Once an inner helper
+  # has graduated, its caller need not wait for 512 outer iterations.
+  -> warm_iterator?(vm, bc, recv)
+    return false if bc.iterator_source == nil || bc.wire_entry != 0 || bc.wire_hits != 3
+    words = bc.instructions ## i64[]
+    pc = 0
+    while pc < bc.nops
+      if words[4 * pc] == RB_OP_CALL_SELF
+        target = vm.lookup_method_on(recv, bc.names[words[4 * pc + 2]])
+        return true if target != nil && target.iterator_code
+      pc += 1
+    false
+
   -> invoke(machine, bytecode, recv, start)
     vm = machine ## RbVM
     bc = bytecode ## RbBytecode
     code = bc.wire_code
     if code == nil
+      if bc.wire_recursive
+        return nil if rb_wire_type(vm.reg_stack[start]) != :i64
+        return nil if bc.arity == 2 && rb_wire_type(vm.reg_stack[start + 1]) != :i64
       bc.wire_hits += 1
       if @threshold > 0
         return nil if bc.wire_hits < @threshold
+      elsif bc.wire_recursive
+        return nil if bc.wire_hits < RB_WIRE_WARM_CALLS
       else
         bc.wire_profile = i64[bc.nops] if bc.wire_hits == 1 && bc.profile_sends
         return nil if bc.wire_hits < 3
         # A rarely taken branch may skip every loop. Wait for real
         # work, but let a frequently called small loop graduate too.
-        if bc.wire_work == 0 || (bc.wire_work < RB_WIRE_HOT_TRIPS && bc.wire_hits < RB_WIRE_WARM_CALLS) ||
+        if bc.wire_work == 0 || (bc.wire_work < RB_WIRE_HOT_TRIPS && bc.wire_hits < RB_WIRE_WARM_CALLS &&
+           !warm_iterator?(vm, bc, recv)) ||
            late_in_batch?(bc, vm.wire_batch)
           @delayed += 1
           return nil
@@ -1829,9 +3038,14 @@ use wire_calls
       bc.wire_code = code
       # Whether the caller's argument window is enough is fixed at
       # installation. A partial caller always owns a continuation frame.
-      bc.wire_direct = bc.wire_entry == 0 && !bc.wire_partial && !bc.needs_scope
+      bc.wire_direct = bc.wire_entry == 0 && !bc.wire_partial && (!bc.needs_scope || bc.rescue_table != nil)
     native = code ## RbWireCode
     result = native.run(vm, recv, start)
+    if bc.iterator_source != nil && native.iterator_guard != nil
+      if result == nil
+        @iterator_misses += 1
+      else
+        @iterator_calls += 1
     if result == nil
       @misses += 1
     else
@@ -1841,6 +3055,8 @@ use wire_calls
   -> report
     counts = "ruby-wire compiled=" + @compiled.to_s + " calls=" + @calls.to_s + " misses=" + @misses.to_s
     counts += " rejected=" + @rejected.to_s + " bytes=" + @bytes.to_s + " indexed=" + @indexed.to_s
+    counts += " recursive=" + @recursive_methods.to_s
+    counts += " protected_loops=" + @protected_loops.to_s + " rescue_edges=" + @rescue_edges.to_s
     counts += " inlined=" + @inlined.to_s + " counted=" + @counted.to_s + " fields=" + @fields.to_s
     counts += " hashed=" + @hashed.to_s + " reused=" + @reused.to_s + " indexes=" + @indexes.to_s
     counts += " restored=" + @restored.to_s + " blocks=" + @blocks.to_s
@@ -1857,5 +3073,24 @@ use wire_calls
     counts += " leaf_sends=" + @leaf_sends.to_s + " leaf_targets=" + @leaf_targets.to_s
     counts += " leaf_branches=" + @leaf_branches.to_s
     counts += " leaf_nested=" + @leaf_nested.to_s
+    counts += " integer_methods=" + @integer_calls.to_s + " size_vectors=" + @size_vectors.to_s
+    counts += " literal_buffers=" + @literal_buffers.to_s
+    counts += " compact_new=" + @compact.to_s + " receiver_choices=" + @receiver_choices.to_s
+    counts += " bounded=" + @bounded.to_s
+    counts += " observed=" + @observed.to_s + " folded=" + @folded.to_s + " yields=" + @yields.to_s
+    counts += " block_entries=" + @block_entries.to_s + " block_hits=" + @block_hits.to_s + " yield_methods=" + @yield_methods.to_s
+    counts += " block_kernels=" + @block_kernels.to_s + " block_iterations=" + @block_iterations.to_s
+    counts += " block_misses=" + @block_misses.to_s + " block_values=" + @block_values.to_s
+    counts += " block_branches=" + @block_branches.to_s + " block_multi=" + @block_multi.to_s + " block_writes=" + @block_writes.to_s
+    counts += " yield_kernels=" + @yield_kernels.to_s + " yield_hits=" + @yield_hits.to_s + " yield_misses=" + @yield_misses.to_s
+    counts += " block_direct=" + @block_direct.to_s + " buffer_hits=" + @buffer_hits.to_s + " bulk_copies=" + @bulk_copies.to_s
+    counts += " copy_batches=" + @copy_batches.to_s + " batch_copies=" + @batch_copies.to_s
+    counts += " copy_loops=" + @copy_loops.to_s + " copy_runs=" + @copy_runs.to_s + " private_copies=" + @private_copies.to_s
+    counts += " header_batches=" + @header_batches.to_s + " native_headers=" + @native_headers.to_s
+    counts += " row_reads=" + @row_reads.to_s + " row_writes=" + @row_writes.to_s + " virtual_copies=" + @virtual_copies.to_s
+    counts += " storage_transfers=" + @storage_transfers.to_s
+    counts += " shared_copies=" + @shared_copies.to_s + " detachments=" + @detachments.to_s + " eager_copies=" + @eager_copies.to_s
+    counts += " iterator_kernels=" + @iterator_kernels.to_s + " iterator_sites=" + @iterator_sites.to_s
+    counts += " iterator_wrappers=" + @iterator_wrappers.to_s + " iterator_calls=" + @iterator_calls.to_s + " iterator_misses=" + @iterator_misses.to_s
     counts += " late=" + @late.to_s
     ccall("w_eputs", counts + " avoided=" + @avoided.to_s)

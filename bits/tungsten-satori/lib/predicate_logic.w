@@ -4,7 +4,7 @@
 PREDICATE_DEFS = ["subset", "set.inter", "set.union", "set.diff", "set.compl",
                   "set.empty", "set.univ", "set.iunion", "set.iinter", "set.singleton", "set.preimage",
                   "set.image", "set.range", "function.id", "function.comp",
-                  "function.left_inverse", "function.surjective"]
+                  "function.left_inverse", "function.surjective", "function.injective", "function.bijective"]
 
 -> function_equation?(t)
   binop_opcode(t) == OP_EQ && type_of(t.a.b).fun?()
@@ -356,9 +356,15 @@ PREDICATE_DEFS = ["subset", "set.inter", "set.union", "set.diff", "set.compl",
         if proof == nil || !hyps_has?(proof.hyps, body)
           return proof
         return @k.choose(w, th, proof)
+    if binop_opcode(t) == OP_IMP && binop_opcode(t.a.b) == OP_EQ && binop_opcode(t.b) == OP_EQ
+      proof = cancel_images(t.b, @k.assume(t.a.b), facts)
+      if proof != nil
+        return @k.disch(t.a.b, proof)
     ex = dest_unop_op(t, OP_EX)
     if ex != nil && ex.tag == :lam
-      proof = dual_selection(t, ex, facts, params)
+      proof = preimage_chain(t, ex, facts, params)
+      if proof == nil
+        proof = dual_selection(t, ex, facts, params)
       if proof == nil
         proof = uniform_selection(t, ex, facts, params)
       if proof == nil && ex.ty.fun?()
@@ -376,6 +382,83 @@ PREDICATE_DEFS = ["subset", "set.inter", "set.union", "set.diff", "set.compl",
       return nil
     @branches -= 1
     leaf(t, facts, params)
+
+  # Specialize injectivity at the two actual arguments of an equality.
+  # Picking points by type alone misses g x and g y for endomorphisms.
+  -> cancel_images(target, eq, facts)
+    left = eq.concl.a.b
+    right = eq.concl.b
+    fuel = 16
+    while left.tag == :app && right.tag == :app && tm_eq(left.a, right.a) && fuel > 0
+      expected = @k.eq_tm(left.b, right.b)
+      rule = nil
+      facts.each -> (h)
+        q = dest_unop_op(h.concl, OP_ALL)
+        if q == nil || q.tag != :lam || !ty_eq(q.ty, type_of(left.b))
+          next
+        r = dest_unop_op(q.b, OP_ALL)
+        if r == nil || r.tag != :lam || !ty_eq(r.ty, q.ty) || binop_opcode(r.b) != OP_IMP
+          next
+        fuel -= 1
+        inst = @k.spec(right.b, @k.spec(left.b, h))
+        if tm_eq(inst.concl.a.b, eq.concl) && tm_eq(inst.concl.b, expected)
+          rule = inst
+          break
+        if fuel <= 0
+          break
+      if rule == nil
+        return nil
+      eq = @k.mp(rule, eq)
+      if tm_eq(expected, target)
+        return eq
+      left = left.b
+      right = right.b
+    nil
+
+  # For ∃ x, f (g x) = y, obtain an inverse image of y under f first,
+  # then one of that witness under g. Each witness is scoped by choose.
+  -> preimage_chain(t, ex, facts, params)
+    if binop_opcode(ex.b) != OP_EQ || ex.b.a.b.tag != :app
+      return nil
+    goal = Goal.new([], [], t)
+    x = @prover.auto_fresh(goal, facts, params, ex.ty)
+    body = tm_instantiate(ex.b, x, 0)
+    term = body.a.b
+    value = body.b
+    if tm_free_in?(x, value)
+      return nil
+    steps = []
+    avoid = params + [x]
+    while term.tag == :app && steps.size < 8
+      if tm_free_in?(x, term.a)
+        return nil
+      w = @prover.auto_fresh(goal, facts, avoid, type_of(term.b))
+      expected = @k.eq_tm(mk_app(term.a, w), value)
+      found = nil
+      facts.each -> (th)
+        q = dest_unop_op(th.concl, OP_ALL)
+        if q == nil || q.tag != :lam || !ty_eq(q.ty, type_of(value)) || dest_unop_op(q.b, OP_EX) == nil
+          next
+        inst = @k.spec(value, th)
+        witness = inst.concl.b
+        if witness.tag == :lam && ty_eq(witness.ty, w.ty) && tm_eq(tm_instantiate(witness.b, w, 0), expected)
+          found = inst
+          break
+      if found == nil
+        return nil
+      steps.push([w, found, @k.assume(expected)])
+      avoid.push(w)
+      value = w
+      term = term.b
+    if !tm_eq(term, x) || steps.empty?()
+      return nil
+    eq = @k.refl(value)
+    steps.reverse.each -> (step)
+      link = step[2]
+      eq = @k.trans(@d.ap_term(link.concl.a.b.a, eq), link)
+    proof = @k.exists_intro(t, value, eq)
+    steps.reverse.each -> (step) proof = @k.choose(step[0], step[1], proof)
+    proof
 
   # Reverse function choice when the goal itself supplies a specification
   # ∃ f, ∀ x, P x (f x). Prove each local ∃ y, P x y, then check that

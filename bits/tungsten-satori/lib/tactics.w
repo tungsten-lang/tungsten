@@ -104,12 +104,13 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
 # These conversions depend only on the terms and the fixed session definitions.
 # Nested rule applications and diagnostic probes can reuse their kernel proofs.
 + ApplicationConversions
-  ro :definitions, :aliases, :rules
+  ro :definitions, :aliases, :rules, :applications
 
   -> new
     @definitions = Array.new(64)
     @aliases = Array.new(64)
     @rules = {}
+    @applications = Array.new(64)
 
 # A hypothetical function and the kernel proof of its specification
 # after substitution of the actual choice term.
@@ -1810,6 +1811,10 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
         if exposed != nil
           return instantiate_to(goal, exposed, all_args, target, allow_open, hints, match_result, deferred_rw_by, hyp_names)
       if found < 0
+        if match_result
+          # The search loop discards failed matches. Pretty-print only
+          # when applying a theorem requested by the author.
+          fail("auto: rule did not match")
         fail("cannot match " + tm_show(cur) + " with goal " + tm_show(target))
       steps = arr_sub(steps, 0, found)
       if (allow_open || has_hole || deferred_by.size > 0) && mt.tm.size < pvars.size && (goal.hyps.size > 0 || hints.size > 0)
@@ -8122,6 +8127,59 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
         return nil
     th
 
+  -> auto_collect_abs(t, values)
+    if t.tag != :app || values.size > 3
+      return
+    if t.a.op == OP_ABS && type_of(t.b).name == "real" && !values.any?(-> (x) tm_eq(x, t.b))
+      values.push(t.b)
+    auto_collect_abs(t.a, values)
+    auto_collect_abs(t.b, values)
+
+  # Linearize at most three distinct absolute values. Repeated occurrences
+  # share a sign case. Both branches must prove exactly the same statement.
+  -> auto_abs_cases(goal, hints)
+    if @session.theorems["abs_cases.real"] == nil || goal.hyps.size + hints.size > 12 ||
+        !auto_small_term?(goal.concl, [96]) || !cmp_rel?(goal.concl)
+      return nil
+    values = []
+    auto_collect_abs(goal.concl, values)
+    if values.empty?() || values.size > 3
+      return nil
+    cases = auto_loaded_rule("abs_cases.real")
+    if cases == nil
+      return nil
+    begin
+      splits = values.map -> (x) @k.spec(x, cases)
+      auto_abs_branch(goal, hints, splits, 0)
+    rescue open_case
+      nil
+
+  -> auto_abs_branch(goal, facts, splits, i)
+    if i < splits.size
+      split = splits[i]
+      if binop_opcode(split.concl) != OP_OR
+        fail("abs: expected a case split")
+      arms = [split.concl.a.b, split.concl.b].map -> (p)
+        branch = @k.assume(p)
+        auto_abs_branch(goal, facts + [@k.conj1(branch), @k.conj2(branch)], splits, i+1)
+      return @k.disj_cases(split, arms[0], arms[1])
+    t = goal.concl
+    if binop_opcode(t) == OP_EQ && type_of(t.b) == TY_BOOL_SINGLETON
+      a = auto_abs_leaf(goal.with_concl(t.a.b), facts + auto_abs_premises(t.b))
+      b = auto_abs_leaf(goal.with_concl(t.b), facts + auto_abs_premises(t.a.b))
+      return @k.deduct_antisym(a, b)
+    auto_abs_leaf(goal, facts)
+
+  -> auto_abs_premises(t)
+    th = @k.assume(t)
+    binop_opcode(t) == OP_AND ? [@k.conj1(th), @k.conj2(th)] : [th]
+
+  -> auto_abs_leaf(goal, facts)
+    t = goal.concl
+    if binop_opcode(t) == OP_AND
+      return @k.conj(linarith_proof(goal.with_concl(t.a.b), facts), linarith_proof(goal.with_concl(t.b), facts))
+    linarith_proof(goal, facts)
+
   -> auto_abs_bounds(th)
     cmp = dest_cmp_rel(th.concl)
     if cmp == nil || (cmp[0] != "≤" && cmp[0] != "<")
@@ -12140,6 +12198,27 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
     worker.registered_search = true
     worker.auto_hint_proof(goal, [rule], facts, [12, 2], [])
 
+  # Registered rules, premise selection and failure diagnostics can try the
+  # same application. Reuse only the instantiation for the identical goal
+  # and theorem. Each search still discharges its own premises with its fuel.
+  -> auto_application(goal, hint, hints)
+    if !hints.empty?()
+      return instantiate_to(goal, hint, [], goal.concl, true, hints, true)
+    cache = application_conversions.applications
+    slot = (goal.concl.h ^ hint.concl.h) & 63
+    entry = cache[slot]
+    if entry != nil && entry[0] == goal && entry[1] == hint
+      if entry[2] == nil
+        fail("auto: rule did not match")
+      return entry[2]
+    begin
+      applied = instantiate_to(goal, hint, [], goal.concl, true, hints, true)
+    rescue mismatch
+      cache[slot] = [goal, hint, nil]
+      raise mismatch
+    cache[slot] = [goal, hint, applied]
+    applied
+
   # Candidate premises are solved in detached
   # proof states; a failed candidate cannot refine or solve the caller's goal.
   -> auto_hint_proof(goal, candidates, hints, budget, seen, pending = nil)
@@ -12175,7 +12254,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
         begin
           if pending != nil
             pending.push([hint, nil])
-          applied = instantiate_to(goal, hint, [], goal.concl, true, hints, true)
+          applied = auto_application(goal, hint, hints)
           if pending != nil
             pending.last[1] = applied
           result = applied[0]
@@ -12656,7 +12735,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       body = body.b.b
     if dest_binop(body, "⇒") == nil
       return nil
-    instantiate_to(goal, hint, [], goal.concl, true, hints, true)
+    auto_application(goal, hint, hints)
 
   -> rule_feedback(goal, candidates, hints, fuel, numeric = nil, missing_limit = 128)
     candidates.each -> (hint)
@@ -13360,8 +13439,18 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
     if th != nil
       return close(g, th)
     target = g.goal.concl
+    if seen.empty?() && (target.search_ops & TERM_FINITE_SUM) == 0 && (dest_unop_op(target, OP_ALL) != nil ||
+        (binop_opcode(target) == OP_EQ && !numeric_type?(type_of(target.b))))
+      # Preserve a quantified accumulator in the induction hypothesis.
+      th = StructuralInduction.new(self).prove(g.goal, hints)
+      if th != nil
+        return close(g, th)
     if seen.empty?() && (target.search_ops & TERM_FINITE_SUM) != 0 && spine_head(target).op == OP_NONE
       th = auto_sum_induction(g.goal, hints)
+      if th != nil
+        return close(g, fit(g, th))
+    if seen.empty?() && dest_binop(target, "tends_to") != nil
+      th = TailSearch.new(self).limit(g.goal, hints)
       if th != nil
         return close(g, fit(g, th))
     if seen.empty?() && !@session.auto_rules.empty?() && target.tag == :app && !g.goal.hyps.empty?()
@@ -13399,6 +13488,11 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
     sides = @k.dest_eq(g.goal.concl)
     if sides != nil && !tm_eq(sides[0], sides[1])
       if seen.empty?() && (g.goal.concl.search_ops & TERM_FINITE_SUM) != 0
+        if dest_binop(sides[0], "sum_below") != nil && dest_binop(sides[1], "sum_below") != nil &&
+            !tm_eq(sides[0].a.b, sides[1].a.b) && g.goal.hyps.size + hints.size <= 12
+          summed = TailSearch.new(self).equal_sums(sides[0], sides[1], hyp_thms(g.goal) + hints)
+          if summed != nil
+            return close(g, fit(g, summed))
         summed = auto_sum_ring(sides[0], sides[1])
         if summed != nil
           return close(g, summed)
@@ -13512,6 +13606,10 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
           budget[0] -= 1
     pq = dest_binop(c, "∧")
     if pq != nil || (dest_binop(c, "=") != nil && type_of(dest_binop(c, "=")[0]).name == "bool")
+      if pq == nil && seen.empty?()
+        th = auto_abs_cases(g.goal, hints)
+        if th != nil
+          return close(g, fit(g, th))
       refs = tac_constructor(g)
       refs.each -> (r)
         # Each conjunct is a disjoint subtree of the stated goal. Reserve
@@ -13721,6 +13819,14 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       if proof != nil
         return close(g, fit(g, proof))
     if seen.size == 0
+      proof = auto_abs_cases(g.goal, hints)
+      if proof != nil
+        return close(g, fit(g, proof))
+      # Keep finite sum congruence and its established dependencies first.
+      if sides != nil && (numeric_type?(type_of(target.b)) || (target.search_ops & TERM_FINITE_SUM) != 0)
+        proof = StructuralInduction.new(self).prove(g.goal, hints)
+        if proof != nil
+          return close(g, proof)
       proof = auto_quantified_bound(g.goal, hints)
       if proof != nil
         return close(g, fit(g, proof))

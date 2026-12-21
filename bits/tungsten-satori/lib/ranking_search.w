@@ -28,7 +28,7 @@
     return false
   if is_const?(t.a, "relation.terminating") || is_const?(t.a, "relation.finitely_branching")
     return true
-  if is_const?(t.a, "relation.confluent") || ranking_reach(t) != nil
+  if is_const?(t.a, "relation.confluent") || ranking_reach(t) != nil || counted_request(t) != nil
     return true
   if binop_opcode(t) == OP_EQ || descent_goal?(t) || normalization_separation(t) != nil || normalization_relation(t) != nil
     return true
@@ -105,6 +105,12 @@
     @hints = hints
     @target = goal.concl
     @normal = nil
+    request = counted_request(@target)
+    if request != nil
+      if @prover.auto_loaded_rule("relation.steps_concat") == nil || goal.hyps.size + hints.size > 128
+        return nil
+      proof = CountedPaths.new(self, @prover).prove(goal, hints, request, diagnose)
+      return proof != nil && tm_eq(proof.concl, @target) ? proof : nil
     separation = normalization_separation(@target)
     length_goal = descent_goal?(@target)
     if binop_opcode(@target) == OP_EQ || separation != nil || length_goal

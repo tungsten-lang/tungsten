@@ -1,0 +1,78 @@
+-- Finite paths with a specified number of edges. No termination
+-- or confluence assumption is needed.
+import ranking
+
++ relation.steps_extend (R : α → α → Prop) (n : ℕ) :
+    ∀ x y z, relation.steps R n x y → R y z → relation.steps R (n + 1) x z
+  induction n with x y z path edge n ih x y z path edge
+  · rw [relation.steps_zero] at path
+    rw [path, relation.steps_succ]
+    exact ⟨z, edge, by rw [relation.steps_zero]⟩
+  · rw [succ_eq_add_one.nat, relation.steps_succ] at path
+    obtain ⟨a, first, tail⟩ := path
+    rw [succ_eq_add_one.nat, relation.steps_succ]
+    exact ⟨a, first, ih a y z tail edge⟩
+
++ reachable.length (R : α → α → Prop) (x y : α) (path : reachable R x y) :
+    ∃ n, relation.steps R n x y
+  unfold reachable at path
+  apply path (fun z => ∃ n, relation.steps R n x z)
+  · exact ⟨0, by rw [relation.steps_zero]⟩
+  · intro a b ih ab
+    obtain ⟨n, steps⟩ := ih
+    exact ⟨n + 1, relation.steps_extend R n x a b steps ab⟩
+
++ relation.steps_reachable (R : α → α → Prop) (n : ℕ) :
+    ∀ x y, relation.steps R n x y → reachable R x y
+  induction n with x y path n ih x y path
+  · rw [relation.steps_zero] at path
+    rw [path]
+    exact reachable.refl R y
+  · rw [succ_eq_add_one.nat, relation.steps_succ] at path
+    obtain ⟨a, first, tail⟩ := path
+    exact reachable.trans R x a y (reachable.of_edge R x a first) (ih a y tail)
+
++ relation.steps_empty (R : α → α → Prop) (x : α) : relation.steps R 0 x x
+  rw [relation.steps_zero]
+
++ relation.steps_edge (R : α → α → Prop) (x y : α) (edge : R x y) :
+    relation.steps R 1 x y
+  exact (relation.steps_one R x y).mpr edge
+
++ relation.steps_concat (R : α → α → Prop) (m n : ℕ) (x y z : α)
+    (a : relation.steps R m x y) (b : relation.steps R n y z) :
+    relation.steps R (m + n) x z
+  exact (relation.steps_add R m n x z).mpr ⟨y, a, b⟩
+
++ relation.steps_split (R : α → α → Prop) (m n : ℕ) (x y : α)
+    (path : relation.steps R (m + n) x y) :
+    ∃ z, relation.steps R m x z ∧ relation.steps R n z y
+  exact (relation.steps_add R m n x y).mp path
+
++ relation.steps_path (R : α → α → Prop) (n : ℕ) (x y : α)
+    (path : relation.steps R n x y) : relation.has_path R n x
+  unfold relation.has_path
+  exact ⟨y, path⟩
+
++ relation.path_take (R : α → α → Prop) (m n : ℕ) (x : α)
+    (path : relation.has_path R (m + n) x) : relation.has_path R m x
+  unfold relation.has_path at path
+  obtain ⟨y, steps⟩ := path
+  obtain ⟨z, a, b⟩ := relation.steps_split R m n x y steps
+  exact relation.steps_path R m x z a
+
++ relation.path_endpoint (R : α → α → Prop) (n : ℕ) (x : α)
+    (path : relation.has_path R n x) : ∃ y, relation.steps R n x y
+  unfold relation.has_path at path
+  exact path
+
+-- A closed walk can be traversed an arbitrary number of times.
++ relation.steps_repeat (R : α → α → Prop) (m k : ℕ) (x : α)
+    (loop : relation.steps R m x x) : relation.steps R (m * k) x x
+  induction k with k ih
+  · rw [mul_zero.nat]
+    exact relation.steps_empty R x
+  · rw [succ_eq_add_one.nat]
+    have count : m * (k + 1) = m * k + m := by ring
+    rw [count]
+    exact relation.steps_concat R (m * k) m x x x ih loop

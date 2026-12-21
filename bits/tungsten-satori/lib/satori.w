@@ -31,6 +31,7 @@ use proposition_clauses
 use proposition_implications
 use predicate_logic
 use relation_paths
+use counted_paths
 use ranking_run
 use normalization_search
 use descent_search

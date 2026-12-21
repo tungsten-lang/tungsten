@@ -45,6 +45,23 @@ s.run_source("+ collision : walk 1 0 = " + HASH_MOD.to_s + " := by decide\n")
 # Overlapping recursive calls visit a triangular number of states.
 s.run_source("-> paths : ℕ → ℕ → ℕ\n  | 0, x => 1\n  | i + 1, x => paths i x + paths i (x + 1)\n")
 paths = s.k.mk_const("paths", ty_funs([ty_nat, ty_nat], ty_nat))
+# Applying or reifying a deep chain must stop before exhausting the
+# host stack. The evaluator can be used again after either failure.
+huge = mk_app(paths, mk_nat(1000000))
+# The definition eta-expands the last argument. Drop it to exercise
+# reification of the underlying nat_rec closure itself.
+partial = KEval.new(s.k).eval(huge).b.a
+[partial, mk_app(huge, mk_nat(0))].each -> (term)
+  evaluator = KEval.new(s.k)
+  message = ""
+  begin
+    evaluator.eval(term)
+  rescue e
+    message = e.to_s
+  if !message.include?("recursion depth exhausted")
+    raise "missing recursion guard: " + message
+  if !tm_eq(evaluator.eval(mk_apps(paths, [mk_nat(2), mk_nat(0)])), mk_nat(4))
+    raise "recursion budget did not recover"
 work = []
 [6, 10].each -> (depth)
   term = mk_apps(paths, [mk_nat(depth), mk_nat(0)])

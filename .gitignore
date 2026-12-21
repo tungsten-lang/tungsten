@@ -24,6 +24,7 @@ Gemfile.lock
 _yardoc
 
 # Compiler build artifacts
+/cache/*.twc
 stages/compiler/test/fixtures/*.ll
 stages/compiler/test/fixtures/add
 stages/compiler/test/fixtures/arithmetic

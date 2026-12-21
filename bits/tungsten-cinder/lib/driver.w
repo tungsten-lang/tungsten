@@ -160,10 +160,14 @@ G_CINDER_LINK_MEMO = {}
     sh -= 4
   sb.to_s()
 
+fn cinder_fnv64_seed(n) (i64) u64
+  (0xCBF29CE484222325 ## u64) ^ (n ## u64)
+
 fn cinder_fnv64_raw(p, n) (i64, i64) u64
-  h = 0xCBF29CE484222325 ## u64
+  cinder_fnv64_update(p, n, cinder_fnv64_seed(n))
+
+fn cinder_fnv64_update(p, n, h) (i64 i64 u64) u64
   prime = 0x100000001B3 ## u64
-  h = h ^ (n ## u64)
   i = 0 ## i64
   while i + 8 <= n
     w = raw_load_u64(p, i)
@@ -183,9 +187,24 @@ fn cinder_fnv64_raw(p, n) (i64, i64) u64
   cinder_u64_hex(h)
 
 -> cinder_hash_file_content(path)
-  bb = cinder_read_raw_file_buf(path)
-  return "missing" if bb == nil
-  h = cinder_fnv64_raw(bb.raw_ptr() ## i64, bb.len ## i64)
+  file = cinder_open_raw_file(path)
+  return "missing" if file == nil
+  fp = file[0]; size = file[1]
+  # Hash the compiler images a chunk at a time. Only the last read may
+  # have a partial word, so the fingerprint is identical to a single read.
+  chunk = size < 65536 ? size : 65536
+  bb = ByteBuf.new(chunk)
+  h = cinder_fnv64_seed(size ## i64) ## u64
+  left = size
+  while left > 0
+    n = left < chunk ? left : chunk
+    got = cinder_buf_call4(CINDER_STDIO_PTRS[6], bb.raw_ptr(), 1, n, fp)
+    if got != n
+      cinder_buf_call1(CINDER_STDIO_PTRS[3], fp)
+      return "missing"
+    h = cinder_fnv64_update(bb.raw_ptr() ## i64, n ## i64, h)
+    left -= n
+  cinder_buf_call1(CINDER_STDIO_PTRS[3], fp)
   cinder_u64_hex(h)
 
 -> cinder_stat_sig(path)

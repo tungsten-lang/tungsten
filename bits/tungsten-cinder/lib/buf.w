@@ -112,7 +112,9 @@ CINDER_STDIO_PTRS = i64[7]
   rc = cinder_buf_call1(CINDER_STDIO_PTRS[3], fp) & 0xFFFFFFFF
   wrote == nbytes && rc == 0
 
--> cinder_read_raw_file_buf(path)
+# Return the handle and length, positioned at the start for reading.
+# The caller closes the handle on both success and a short read.
+-> cinder_open_raw_file(path)
   cinder_init_stdio_ptrs()
   p_arr = cinder_str_to_cstr_u8(path)
   m_arr = cinder_str_to_cstr_u8("rb")
@@ -126,6 +128,12 @@ CINDER_STDIO_PTRS = i64[7]
     cinder_buf_call1(CINDER_STDIO_PTRS[3], fp)
     return nil
   cinder_buf_call3(CINDER_STDIO_PTRS[4], fp, 0, 0)
+  [fp, sz]
+
+-> cinder_read_raw_file_buf(path)
+  file = cinder_open_raw_file(path)
+  return nil if file == nil
+  fp = file[0]; sz = file[1]
   bb = ByteBuf.new(sz + 16)
   bb.reserve(sz + 8)
   got = 0

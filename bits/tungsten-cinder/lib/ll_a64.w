@@ -1202,6 +1202,40 @@ use ./par
     commit_dst64(ins.dst, rd)
     true
 
+  # Fold (x & mask) | tag when the top halfword is wholly replaced.
+  # A pointer mask may also clear low bits. Preserve those zeros with
+  # AND before MOVK, even when the destination aliases the source.
+  -> try_masked_tag?(payload, boxed)
+    mask = payload.v1
+    return false if mask <= 0 || mask > 0xFFFF_FFFF_FFFF
+    return false if @fn_ir.val_uses == nil || @fn_ir.val_uses[payload.dst] != 1
+    return false if boxed.ty != LLTY_I64 && boxed.ty != LLTY_PTR
+    if boxed.k0 == LLOP_VAL && boxed.v0 == payload.dst && boxed.k1 == LLOP_IMM
+      bits = boxed.v1
+    elsif boxed.k1 == LLOP_VAL && boxed.v1 == payload.dst && boxed.k0 == LLOP_IMM
+      bits = boxed.v0
+    else
+      return false
+    return false if (bits & 0xFFFF_FFFF_FFFF) != 0
+    width = lla64_low_ones_width(mask)
+    enc = width == 0 ? a64_encode_bitmask_imm(mask, 64) : 0
+    return false if enc < 0
+    tag = (bits >> 48) & 0xFFFF
+    rn = reg_op64(R_X9, payload.k0, payload.v0, payload.ty)
+    rd = dst_reg64(boxed.dst, R_X9)
+    if width == 0
+      @a.logical_imm(:and, 64, rd, rn, enc)
+      @a.movk_x(rd, tag, 3)
+    elsif rd != rn && width < 48
+      # MOVZ clears the gap between the payload and the tag.
+      @a.movz_x(rd, tag, 3)
+      @a.bfxil_x(rd, rn, 0, width)
+    else
+      @a.ubfx_x(rd, rn, 0, width)
+      @a.movk_x(rd, tag, 3)
+    commit_dst64(boxed.dst, rd)
+    true
+
   -> try_logical_imm?(ins)
     if ins.k1 == LLOP_IMM && ins.k0 == LLOP_VAL
       v = ins.v1
@@ -3452,35 +3486,13 @@ use ./par
           next
         elsif @do_peephole && (ty == LLTY_I32 || ty == LLTY_I64) && ins.k1 == LLOP_IMM && (op == :sdiv || op == :srem || op == :udiv || op == :urem) && try_pow2_div?(ins)
           next
+        elsif @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && op == :and && ii < n && insts[ii].op == :or && try_masked_tag?(ins, insts[ii])
+          ii += 1
         elsif @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && op == :and && lla64_low_ones_width(ins.v1) > 0
-          w_and = lla64_low_ones_width(ins.v1)
           r0 = reg_op64(R_X9, ins.k0, ins.v0, ty)
-          or_imm_ok = false
-          or_imm_v = 0
-          if w_and <= 48 && ii < n && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1 && insts[ii].op == :or && (insts[ii].ty == LLTY_I64 || insts[ii].ty == LLTY_PTR)
-            if insts[ii].k0 == LLOP_VAL && insts[ii].v0 == ins.dst && insts[ii].k1 == LLOP_IMM && (insts[ii].v1 & 0xFFFFFFFFFFFF) == 0
-              or_imm_ok = true; or_imm_v = insts[ii].v1
-            elsif insts[ii].k1 == LLOP_VAL && insts[ii].v1 == ins.dst && insts[ii].k0 == LLOP_IMM && (insts[ii].v0 & 0xFFFFFFFFFFFF) == 0
-              or_imm_ok = true; or_imm_v = insts[ii].v0
-          if or_imm_ok
-            # Preserve the zero gap between the payload and the high
-            # halfword. When the source survives, form the tag in parallel
-            # with the payload and insert only its low bits.
-            or_ins = insts[ii]
-            ii += 1
-            rd = dst_reg64(or_ins.dst, R_X9)
-            tag = (or_imm_v >> 48) & 0xFFFF
-            if rd != r0 && w_and < 48
-              a.movz_x(rd, tag, 3)
-              a.bfxil_x(rd, r0, 0, w_and)
-            else
-              a.ubfx_x(rd, r0, 0, w_and)
-              a.movk_x(rd, tag, 3)
-            commit_dst64(or_ins.dst, rd)
-          else
-            rd = dst_reg64(ins.dst, R_X9)
-            a.ubfx_x(rd, r0, 0, w_and)
-            commit_dst64(ins.dst, rd)
+          rd = dst_reg64(ins.dst, R_X9)
+          a.ubfx_x(rd, r0, 0, lla64_low_ones_width(ins.v1))
+          commit_dst64(ins.dst, rd)
         elsif @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR || ty == LLTY_I32) && (op == :and || op == :or || op == :xor) && (ins.k1 == LLOP_IMM || ins.k0 == LLOP_IMM) && try_logical_imm?(ins)
           next
         elsif @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && op == :shl && ins.v1 >= 1 && ins.v1 <= 63 && ii < n && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1 && insts[ii].op == :ashr && insts[ii].ty == LLTY_I64 && insts[ii].k0 == LLOP_VAL && insts[ii].v0 == ins.dst && insts[ii].k1 == LLOP_IMM && insts[ii].v1 == ins.v1

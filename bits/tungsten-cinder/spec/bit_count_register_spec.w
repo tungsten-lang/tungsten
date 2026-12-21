@@ -73,6 +73,46 @@ use ../lib/cinder
         raise "wrong masked tag"
       i += 1
 
+# Pointer tags clear the alignment bit as well as the high halfword.
+# Check both operand orders and a source that shares the return register.
+-> check_pointer_tag(mask, bits, reverse, fused)
+  operand = reverse ? "[bits], %payload" : "%payload, [bits]"
+  ir = <<~LLVM
+    define i64 @tag(i64 %n) {
+    entry:
+      %payload = and i64 %n, MASK
+      %boxed = or i64 OPERANDS
+      ret i64 %boxed
+    }
+  LLVM
+  ir = ir.gsub("MASK", mask.to_s()).gsub("OPERANDS", operand)
+  obj = cinder_compile_ll_a64(ir, true, CinderOptConfig.new(3))
+  if fused
+    i = 0
+    while i + 8 <= obj.text.len
+      # AND immediate followed by MOVK into the top halfword of x0.
+      if (obj.text.read_u32_le(i) & 0xFF80001F) == 0x92000000 && (obj.text.read_u32_le(i + 4) & 0xFFE0001F) == 0xF2E00000
+        break
+      i += 4
+    if i + 8 > obj.text.len
+      raise "missing masked pointer tag"
+  if cinder_host_arch() == "arm64"
+    fp = cinder_jit_emit_buf(obj.text)
+    if fp == 0
+      raise "could not load pointer tag function"
+    vals = i64[4]
+    vals[0] = 0
+    vals[1] = -1
+    vals[2] = 1
+    vals[3] = 0xABCD_1234_5678_9ABD ## i64
+    i = 0
+    while i < 4
+      v = vals[i]
+      expected = (v & mask) | bits
+      if cinder_raw_call1(fp, v) != expected
+        raise "wrong pointer tag"
+      i += 1
+
 # A join may pass the two fields separately only when neither field
 # overlaps the other and the packed word has no other uses.
 -> check_field_join(ir, split)
@@ -304,5 +344,12 @@ check_loop_calls()
 check_loop_weights()
 check_field_selection()
 check_masked_tag()
+check_pointer_tag(0xFFFF_FFFF_FFFE, -1407374883553280, false, true)
+check_pointer_tag(0x7FFF_FFFF_FFF0, -1407374883553280, true, true)
+# Reject masks that reach into the tag, masks with holes and ORs
+# that also set payload bits.
+check_pointer_tag(0x1_FFFF_FFFF_FFFE, 0x4000_0000_0000_0000, false, false)
+check_pointer_tag(0xFFFF_FFFF_FFFA, -1407374883553280, false, false)
+check_pointer_tag(0xFFFF_FFFF_FFFE, -1407374883553279, true, false)
 check_bit_count_registers()
 << "Cinder bit count register checks passed"

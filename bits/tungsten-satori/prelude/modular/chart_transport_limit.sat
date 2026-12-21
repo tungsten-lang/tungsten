@@ -1,0 +1,37 @@
+-- It suffices to compare the finite node sums for each transformation
+-- away from the stabilizer, with an eventual uniform tail estimate.
+import modular.rational_chart_difference
+import modular.tight_family_limit
+
+-> amp.transport (P : α → Prop) (F : ℕ → α → ℂ) : Prop :=
+  (∀ a, P a → ctends_to (fun t => F t a) complex.zero) ∧ cfam_abs.tight P F
+
++ amp.transport.limit (P : α → Prop) (F : ℕ → α → ℂ) (s : ℕ → ℂ)
+    (A : α → Prop) (zero : ∀ t a, P a → ¬A a → F t a=complex.zero)
+    (sum : ∀ t, cfam_sum P (F t) (s t)) (cmp : amp.transport (fun a => P a ∧ A a) F) :
+    ctends_to s complex.zero
+  apply cfam_sum.tight_limit_zero (fun a => P a ∧ A a) F s _ cmp.1 cmp.2
+  intro t; exact (cfam_sum.restrict_zero_terms P A (F t) (s t) (zero t)).mp (sum t)
+
++ amp.chart_balance.of_transport (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (P : ℕ → ℕ → α → Prop) (h : amp.atlas n D one mul inv P)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ((ℕ × β) → Prop) → ℕ × β) (i : ℕ) (hi : i<n)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (F : β → ℂ)
+    (free : ∀ t, ∀ l<k t, ∀ a b, D a → D b → pull a (Y i t l)=pull b (Y i t l) → a=b)
+    (U : α → Prop) (sub : cspa.sub D U one mul inv) (p : (β → Prop) → β) (C : β → Prop)
+    (cell : C=amp.cell U one pull p) (local : ∀ t, ∀ l<k t, C (Y i t l))
+    (inc : ∀ y, amp.class_cell n D P pull pick i y → C y)
+    (ab : ∀ j<n, ∀ t, ∀ l<k t, ∃ B, cfam_abs (fun a => P j i a ∧ C (pull a (Y j t l))) (fun a => F (pull a (Y j t l))) B)
+    (cmp : ∀ j<n, amp.transport (fun a => P i j a ∧ ¬(i=j ∧ U a))
+      (fun t => amp.chart_difference inv pull C (amp.class_cell n D P pull pick j) (k t) (Y i t) (Y j t) (q t) F)) :
+    amp.chart_balance n P pull (amp.class_cell n D P pull pick) k q Y i F (fun j => amp.period (P j i) pull C F)
+  intro j hj
+  have sum := fun (t : ℕ) => amp.chart_difference.sum n D one mul inv g P h pull act pick i j (k t) hi hj (Y i t) (Y j t) (q t) C F (free t) (ab j hj t)
+  have law : ∀ a b, U a → U b → ∀ y, pull (mul a b) y=pull b (pull a y)
+    intro a b ha hb; exact act a b (sub.le a ha) (sub.le b hb)
+  apply amp.transport.limit (P i j) (fun t => amp.chart_difference inv pull C (amp.class_cell n D P pull pick j) (k t) (Y i t) (Y j t) (q t) F) _ (fun a => ¬(i=j ∧ U a)) _ sum (cmp j hj)
+  intro t a ha no
+  have hit : i=j ∧ U a := by by_contra not; exact no not
+  rw [←hit.1,cell]; rw [cell] at inc local
+  exact amp.chart_difference.stabilizer U one mul inv (cspa.sub.group _ _ _ _ _ g sub) pull law p _ inc (k t) (Y i t) (q t) F (local t) a hit.2

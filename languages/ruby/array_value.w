@@ -63,6 +63,13 @@
       out = a.reverse()
     op.ends_with?("!") ? replace(a, out) : out
 
+  # A host slice followed by dup leaves a registered alias of the
+  # source until collection. Copy the requested range directly so the
+  # next Ruby dup can still transfer ownership of the source.
+  -> copy_range(a, start, length)
+    return a.slice(start, length).dup() if @vm.wire == nil
+    ccall("w_array_copy_range", a, start, start + length, true)
+
   -> pop(a, op, args, env)
     arity(args, 0, 1)
     if args.size == 0
@@ -72,13 +79,15 @@
     @vm.raise_exc("ArgumentError", "negative array size") if n < 0
     n = a.size if n > a.size
     start = op == "pop" ? a.size - n : 0
-    vals = a.slice(start, n).dup()
+    vals = copy_range(a, start, n)
     if op == "pop"
       while n > 0
         a.pop()
         n -= 1
     else
-      replace(a, a.slice(n, a.size - n).dup())
+      while n > 0
+        a.shift()
+        n -= 1
     vals
 
   -> sets(a, op, args, env)
@@ -128,13 +137,16 @@
         value = a[read]
         discard = rb_truthy?(@vm.call_proc(block, [value])) == reject
         if !discard
-          a[write] = value if write != read && write < a.size
+          if write != read && write < a.size
+            # The block can dup the array after the entry guard.
+            @vm.detach_shared_array(a)
+            a[write] = value
           write += 1
         read += 1
     ensure
       if read != write
         @vm.check_array_mutable(a)
-        tail = read < a.size ? a.slice(read, a.size - read).dup() : []
+        tail = read < a.size ? copy_range(a, read, a.size - read) : []
         while a.size > write
           a.pop()
         tail.each ->(v) a.push(v)
@@ -179,6 +191,7 @@
       @vm.raise_exc("IndexError", "index too small") if start < 0
       if args.size == 2
         checked_size(start + 1)
+        @vm.detach_shared_array(a) if !key.is_a?(Integer)
         while a.size <= start
           a.push(nil)
         a[start] = value
@@ -236,11 +249,12 @@
       start = position(key, a.size, env)
       if args.size == 1
         return nil if start < 0 || start >= a.size
+        @vm.detach_shared_array(a) if remove
         return remove ? a.delete_at(start) : a[start]
       length = @vm.rb_to_long(args[1], env)
     return nil if length < 0 || start < 0 || start > a.size
     length = a.size - start if length > a.size - start
-    values = a.slice(start, length).dup()
+    values = copy_range(a, start, length)
     splice(a, start, length, []) if remove && length > 0
     values
 

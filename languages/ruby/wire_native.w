@@ -7,11 +7,17 @@ fn rb_wire_construct(plan, stack, start) (i64 i64 i64) i64
   result = site.create(wvalue_from_bits(stack), start)
   wvalue_bits(result) ## i64
 
+# Field order and argument positions were resolved by the compiler.
+fn rb_wire_small(plan, first, second) (i64 i64 i64) i64
+  Tungsten.export!("w_rb_wire_small", "i64", keep: true)
+  site = wvalue_from_bits(plan) ## RbWireNewSite
+  result = site.small(wvalue_from_bits(first), wvalue_from_bits(second))
+  wvalue_bits(result) ## i64
+
 fn rb_wire_reader(receiver, key) (i64 i64) i64
   Tungsten.export!("w_rb_wire_reader", "i64", keep: true)
   obj = wvalue_from_bits(receiver) ## RbObject
-  fields = obj.ivars ## hash
-  wvalue_bits(fields[wvalue_from_bits(key)]) ## i64
+  wvalue_bits(obj.read_field(wvalue_from_bits(key))) ## i64
 
 fn rb_wire_text(plan, receiver, other) (i64 i64 i64) i64
   Tungsten.export!("w_rb_wire_text", "i64", keep: true)
@@ -30,7 +36,9 @@ fn rb_wire_primitive_address(which) (i64) i64
     %new = icmp eq i64 %which, 0
     %reader = icmp eq i64 %which, 1
     %text = icmp eq i64 %which, 2
-    %arg = select i1 %text, ptr @w_rb_wire_text, ptr @w_rb_wire_positional
+    %small = icmp eq i64 %which, 4
+    %other_arg = select i1 %small, ptr @w_rb_wire_small, ptr @w_rb_wire_positional
+    %arg = select i1 %text, ptr @w_rb_wire_text, ptr %other_arg
     %other = select i1 %reader, ptr @w_rb_wire_reader, ptr %arg
     %fn = select i1 %new, ptr @w_rb_wire_construct, ptr %other
     %address = ptrtoint ptr %fn to i64
@@ -43,6 +51,8 @@ fn rb_wire_primitive_address(which) (i64) i64
   -> new(@vm, @klass, @ctor, @base, @argc, @scope)
     @init = @klass.lookup_method("initialize")
     @readers = {}
+    @space = @vm.space
+    @keys = @ctor.keys
 
   -> valid?
     return false if @vm.lookup_method_on(@klass, "new") != nil
@@ -55,21 +65,26 @@ fn rb_wire_primitive_address(which) (i64) i64
       i += 1
     true
 
+  -> small(first, second)
+    space = @space ## RbObjectSpace
+    space.track(RbObject.new(@klass).init_fields(@keys, first, second), @scope)
+
   -> create(stack, start)
     regs = stack ## array
-    base = start + @base
-    if @argc > 0
-      last = regs[base + @argc - 1]
+    offset = start ## i64
+    base = offset + (@base ## i64)
+    argc = @argc ## i64
+    if argc > 0
+      last = regs[base + argc - 1]
       return nil if last.is_a?(RbHash) && last.keyword_args
     ctor = @ctor ## RbWireConstructor
-    ctor.allocate(@vm, @klass, regs, base, @scope)
+    ctor.allocate(@space, @klass, regs, base, @scope)
 
   -> materialize(snapshot)
-    vm = @vm ## RbVM
-    space = vm.space ## RbObjectSpace
+    space = @space ## RbObjectSpace
     ctor = @ctor ## RbWireConstructor
     space.elided(snapshot[0] - 1)
-    ctor.allocate(vm, @klass, snapshot, 1, @scope)
+    ctor.allocate(space, @klass, snapshot, 1, @scope)
 
   -> reader(name)
     m = @klass.lookup_method(name)
@@ -98,15 +113,45 @@ fn rb_wire_primitive_address(which) (i64) i64
   -> string_result?
     @name == nil || @name == "<<" || @name == "+"
 
-  # The first append went through apply, including encoding, frozen
-  # and warning checks. No observer can run before we flush the rest.
-  -> append_more(value, other, count)
+  # With an observer, validate before entering native code. Reject
+  # effects (including warnings) that must happen on the first append.
+  -> lengths(value, other, characters)
+    return nil if !value.is_a?(RbString) || !@vm.wire_string?(value)
+    text = value ## RbString
+    return nil if text.frozen || text.native_storage != nil || text.chilled != nil
+    if @bytes == nil
+      return nil if !other.is_a?(RbString) || wvalue_bits(value) == wvalue_bits(other)
+      chunk = other ## RbString
+      return nil if chunk.encoding != text.encoding
+      step = chunk.byte_size()
+    else
+      return nil if @encoding != text.encoding
+      step = @bytes.size
+    size = text.byte_size()
+    # At most one append per trip. Both counts stay in boxed i48 range.
+    return nil if size + step * RB_WIRE_BUDGET >= RB_WIRE_MAG
+    return [0, size, step] if !characters
+    enc = text.encoding
+    if enc == RB_ENC_BINARY
+      return [0, size, step, size, step]
+    piece = @bytes == nil ? chunk.data : @bytes
+    return [0, size, step, size, step] if enc.ascii_compatible?() && text.data.ascii?() && piece.ascii?()
+    # Two broken strings can form one character at the join. Only
+    # complete UTF-8 sequences have additive character counts here.
+    return nil if enc != RB_ENC_UTF8 || !rb_valid_bytes?(text.data, enc) || !rb_valid_bytes?(piece, enc)
+    chars = @bytes == nil ? chunk.char_length() : RbString.new(piece, enc).char_length()
+    [0, size, step, text.char_length(), chars]
+
+  # Tungsten's string repetition fills one buffer by doubling its
+  # initialized prefix, without allocating intermediate strings.
+  -> append_more(value, other, count, length)
     str = value ## RbString
-    piece = @bytes == nil ? other.data : @bytes
-    while count > 0
-      str.append_bytes(piece) if (count & 1) == 1
-      count >>= 1
-      piece = piece + piece if count > 0
+    piece = (@bytes == nil ? other.data : @bytes) ## string
+    bytes = count == 1 ? piece : piece * count
+    if length == nil
+      str.append_bytes(bytes)
+    else
+      str.append_measured(bytes, length)
 
   -> apply(value, other)
     vm = @vm ## RbVM
@@ -147,7 +192,7 @@ fn rb_wire_primitive_address(which) (i64) i64
 # entry and return from Ruby rechecks assumptions that can change without
 # a method redefinition, including lexical constants and tracing.
 + RbWireNativeSites
-  ro :objects, :readers, :strings
+  ro :objects, :readers, :strings, :compact
 
   -> new(@vm, @bc)
     @roots = []
@@ -155,6 +200,7 @@ fn rb_wire_primitive_address(which) (i64) i64
     @guards = []
     @negates = false
     @objects = 0
+    @compact = 0
     @readers = 0
     @strings = 0
     @epoch = @vm.method_epoch
@@ -207,6 +253,7 @@ fn rb_wire_primitive_address(which) (i64) i64
     return nil if ctor == nil
     site = RbWireNewSite.new(@vm, klass, ctor, args[0], args[1], @bc.def_env)
     @objects += 1
+    @compact += 1 if ctor.compact
     @guards.push(site)
     @roots.push(site)
     RbWireOp.new(:construct, dst, receiver, -1, site)

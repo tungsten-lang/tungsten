@@ -2172,31 +2172,29 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
         collect_ivars_from_exprs(expr.body, ivars)
   ivars
 
+# The allocation size is fixed before the constructor runs. A write first
+# encountered in a block, call argument or case arm also needs a slot.
+# Follow the schema (including nested arrays and hash-backed nodes) in
+# source order without recursing down a long chain of receiver calls.
 -> collect_ivars_from_exprs(exprs, ivars)
-  exprs.each -> (expr)
+  pending = []
+  i = exprs.size()
+  while i > 0
+    i -= 1
+    pending.push(exprs[i])
+  while pending.size() > 0
+    expr = pending.pop()
     ek = ast_kind(expr)
-    # @fastmath / @strictmath blocks are plain hash nodes; they answer only
-    # subscript access, not the method-style `.body` the generic recursion
-    # below uses (calling `.body` on the hash raises). Recurse into the body
-    # via subscript so ivar assignments inside the block are still collected.
-    if ek in (:fastmath_block :strictmath_block :overflow_block)
-      collect_ivars_from_exprs(expr[:body], ivars)
-    else
-      if ek == :ivar
-        if !ivars.include?(expr.name)
-          ivars.push(expr.name)
-      elsif ek == :assign && expr.target != nil && ast_kind(expr.target) == :ivar
-        iname = expr.target.name
-        if !ivars.include?(iname)
-          ivars.push(iname)
-      if expr.body != nil
-        collect_ivars_from_exprs(expr.body, ivars)
-      if expr.then_body != nil
-        collect_ivars_from_exprs(expr.then_body, ivars)
-      if expr.else_body != nil
-        collect_ivars_from_exprs(expr.else_body, ivars)
-      if expr.expressions != nil
-        collect_ivars_from_exprs(expr.expressions, ivars)
+    if ek == :ivar
+      iname = ast_get(expr, :name)
+      if !ivars.include?(iname)
+        ivars.push(iname)
+    elsif !(ek in (:class_def :trait_def :module_def :method_def))
+      children = ast_children_nested(expr)
+      i = children.size()
+      while i > 0
+        i -= 1
+        pending.push(children[i])
 
 -> register_class_method(main_fn, mod, cname, mname, arity)
   mfn_name = "__w_" + llvm_safe_name(cname.gsub(":", "__")) + "_" + mangle_method_name(mname) + "__a" + arity.to_s()

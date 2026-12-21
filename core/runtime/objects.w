@@ -2304,7 +2304,7 @@ fn w_fast_idx_set(recv, key, val, cache) (i64, i64, i64, i64) i64
     i = __wv_as_int(key)
     if i < 0
       i += (am$size ## i64)
-    if am$ebits == 65 && (am$flags & 32) == 0 && (i ## u64) < (am$size ## u64)
+    if am$ebits == 65 && (am$flags & 36) == 0 && (i ## u64) < (am$size ## u64)
       ptr_store_u64(am$slots ## i64, ((am$start ## i64) + i) << 3, val ## u64)
       return val
     return w_array_set(recv, key, val)

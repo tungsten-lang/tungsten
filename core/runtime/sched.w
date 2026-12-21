@@ -4150,6 +4150,7 @@ fn w_array_memmove_f64(src_v, dst_v, count_v) (i64, i64, i64) i64
         r += 1
       return dst_v
   if deb == 65 && seb == -64 && count >= 0 && count <= ssz && count <= dsz
+    __arr_writable(dst)
     __sched_box_floats_fast((sa$slots ## i64) + ((sa$start ## i64) << 3), (da$slots ## i64) + ((da$start ## i64) << 3), count)
     return dst_v
   if deb != -64 || count < 0 || count > ssz || count > dsz

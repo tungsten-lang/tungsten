@@ -147,16 +147,10 @@
       i += 1
     out
 
+  # Always a shallow boxed copy. Large, unaliased boxed buffers can
+  # stay shared until a writer, slice or native pointer needs storage.
   -> dup
-    n = $size ## i64
-    if n == 0
-      return []
-    out = Array.new(n)
-    i = 0
-    while i < n
-      out[i] = self[i]
-      i += 1
-    out
+    ccall("w_array_dup", self)
 
   # take/drop are ports of the former runtime IC handlers,
   # keeping their exact clamping semantics (negative counts clamp to 0,
@@ -477,9 +471,11 @@
     ccall("w_array_to_f32", self)
 
   -> data
+    ccall("w_array_expose", self)
     ccall("w_int", $slots ## i64)
 
   -> raw_ptr
+    ccall("w_array_expose", self)
     eb = ($ebits ## i64) & 0xFF
     if eb >= 128
       eb -= 256

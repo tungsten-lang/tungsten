@@ -16,8 +16,17 @@ fn rb_wire_array_address(count) (i64) i64
 # path must have observed the generic allocator, and reopening the
 # class invalidates the dispatch cache like any other method change.
 + RbWireConstructor
+  ro :compact, :first, :second, :keys
+
   -> new(@keys, @args)
-    nil
+    # The last write wins, but repeated names retain their first position.
+    if @keys.size == 2 && @keys[0] == @keys[1]
+      @keys = [@keys[0]]
+      @args = [@args[1]]
+    @compact = @keys.size == 1 || @keys.size == 2
+    if @compact
+      @first = @args[0]
+      @second = @args[1] if @keys.size == 2
 
   -> .resolve(vm, klass, argc)
     return nil if klass.struct_members != nil
@@ -28,7 +37,7 @@ fn rb_wire_array_address(count) (i64) i64
       return argc == 0 ? RbWireConstructor.new([], []) : nil
     return nil if init.undefined || init.native_fn != nil
     code = vm.method_bytecode(init)
-    return nil if code == nil || code.arity != argc || code.nops > 32
+    return nil if code == nil || code.rescues != nil || code.arity != argc || code.nops > 32
     words = code.instructions ## i64[]
     source = {}
     keys = []
@@ -64,14 +73,18 @@ fn rb_wire_array_address(count) (i64) i64
       i -= 1
     -1
 
-  -> allocate(machine, klass, stack, base, scope)
-    vm = machine ## RbVM
-    space = vm.space ## RbObjectSpace
+  -> allocate(heap, klass, stack, start, scope)
+    space = heap ## RbObjectSpace
+    regs = stack ## array
+    base = start ## i64
+    keys = @keys ## array
+    if @compact
+      first = regs[base + (@first ## i64)]
+      second = @second == nil ? nil : regs[base + (@second ## i64)]
+      return space.track(RbObject.new(klass).init_fields(keys, first, second), scope)
+    args = @args ## array
     obj = space.track(RbObject.new(klass), scope) ## RbObject
     fields = obj.ivars ## hash
-    regs = stack ## array
-    keys = @keys ## array
-    args = @args ## array
     i = 0 ## i64
     while i < keys.size
       fields[keys[i]] = regs[base + args[i]]
@@ -143,12 +156,12 @@ fn rb_wire_array_address(count) (i64) i64
       @target = target
     return false if target == nil
     if constructing
-      regs[fp + @dst] = target.allocate(vm, receiver, regs, base, scope)
+      regs[fp + @dst] = target.allocate(vm.space, receiver, regs, base, scope)
       jit.constructors += 1
     elsif argc == 0 && target.is_a?(RbMethod)
-      regs[fp + @dst] = obj.ivars[target.attr_ivar]
+      regs[fp + @dst] = obj.read_field(target.attr_ivar)
     else
-      regs[fp + @dst] = vm.run_direct(target, receiver, regs, base, @site, scope, nil)
+      regs[fp + @dst] = vm.run_direct(target, receiver, base, @site, scope)
     jit.direct_sends += 1
     true
 
@@ -201,6 +214,7 @@ fn rb_wire_callback_address(dummy) (i64) i64
 # Ruby value or a speculative collection update across such a call.
 + RbWireCallCompiler < RbWireCompiler
   ro :stops, :allocations, :array_reads, :spans, :sends, :native, :avoided, :values, :leaf
+  ro :collection, :choice, :bounded
 
   -> new(@bc, @region, @vm, @stack, @start, @receiver)
     @native = RbWireNativeSites.new(@vm, @bc)
@@ -214,6 +228,7 @@ fn rb_wire_callback_address(dummy) (i64) i64
     @array_reads = 0
     @spans = 0
     @avoided = false
+    @bounded = false
     @leaf = nil
 
   # Input values select a specialization, never prove a type. Native
@@ -378,6 +393,7 @@ fn rb_wire_callback_address(dummy) (i64) i64
   -> plan
     words = @bc.instructions ## i64[]
     interesting = false
+    literal = -1
     pc = @first
     while pc < @stop
       if @region.exits.has_key?(pc)
@@ -388,9 +404,13 @@ fn rb_wire_callback_address(dummy) (i64) i64
       case op
       when RB_OP_ARRAY_NEW
         interesting = true
+        literal = pc
         @allocations += 1
         @ops[pc] = RbWireOp.new(:array, words[pc * 4 + 1], words[pc * 4 + 2], -1, words[pc * 4 + 3])
-      when RB_OP_SEND, RB_OP_CALL_SELF, RB_OP_HASH_NEW, RB_OP_STR_LIT, RB_OP_SHL, RB_OP_SHL_LITERAL, RB_OP_MATCH, RB_OP_TO_I
+      when RB_OP_HASH_NEW
+        interesting = true
+        literal = pc
+      when RB_OP_SEND, RB_OP_CALL_SELF, RB_OP_STR_LIT, RB_OP_SHL, RB_OP_SHL_LITERAL, RB_OP_MATCH, RB_OP_TO_I
         interesting = true
       when RB_OP_RET, RB_OP_YIELD, RB_OP_ENV_GET, RB_OP_ENV_SET
         return false
@@ -406,7 +426,13 @@ fn rb_wire_callback_address(dummy) (i64) i64
           return false if ins.target < @first || ins.target > @stop
           @targets[ins.target] = true
       pc += 1
-    fresh_values()
+    if literal >= 0
+      i = 4 * literal
+      plan = RbWireLiteral.new(words[i + 2], words[i + 3], words[i] == RB_OP_HASH_NEW)
+      if plan.lower(@ops, @targets, @region, @bc.local_names.size, literal, words[i + 1])
+        @collection = plan
+        @array_reads = plan.reads if !plan.table
+    fresh_values() if @collection == nil
     return false if !interesting && @native.strings == 0
     specialize_leaf()
     @ops[@stop] = RbWireOp.new(:resume, -1)
@@ -428,13 +454,230 @@ fn rb_wire_callback_address(dummy) (i64) i64
       pc = last
     true
 
-  -> read_reg(index)
+  # Recognize a conditional expression that selects between the two
+  # guarded inputs. Only copies may intervene between the join and the
+  # send. Prove that neither arm nor the join has an unrelated entry.
+  -> receiver_choice(pc, test)
+    return nil if @leaf == nil || @leaf.targets.size != 2 || pc + 4 >= @stop || test.target != pc + 3
+    left = @ops[pc + 1]
+    skip = @ops[pc + 2]
+    right = @ops[pc + 3]
+    return nil if left.kind != :mov || right.kind != :mov || left.dst != right.dst
+    return nil if skip.kind != :jump || skip.target != pc + 4
+    a = @leaf.targets[0].input
+    b = @leaf.targets[1].input
+    return nil if !(left.left == a && right.left == b || left.left == b && right.left == a)
+    i = @first
+    while i < @stop
+      dest = @ops[i].target
+      return nil if dest > pc && dest <= pc + 4 && i != pc && i != pc + 2
+      i += 1
+    copies = {}
+    copies[left.dst] = true
+    i = pc + 4
+    while i < @stop
+      return nil if i > pc + 4 && @targets.has_key?(i)
+      op = @ops[i]
+      if op.kind == :leaf
+        return nil if !copies[op.left]
+        return test.invert ? [left, right, i] : [right, left, i]
+      return nil if op.kind != :mov
+      copies[op.dst] = copies[op.left]
+      i += 1
+    nil
+
+  # Register allocation can reuse a scratch slot later in the loop.
+  # Follow forward jumps but stop at conditional branches and reads.
+  -> overwritten?(reg, pc)
+    while pc < @stop
+      op = @ops[pc]
+      return false if op == nil || op.reads?(reg)
+      if op.kind == :jump && op.target > pc
+        pc = op.target
+        next
+      return false if op.target >= 0
+      return false if op.kind in (:capture :construct :resume)
+      return true if op.dst == reg
+      pc += 1
+    false
+
+  -> dead_on_both_arms?(reg, pc)
+    overwritten?(reg, pc + 1) && overwritten?(reg, @ops[pc].target)
+
+  # A comparison feeding only a forward test needs no boxed boolean.
+  # Never cross another entry or a possible exit. In particular a mask
+  # followed by an immediate comparison can fail only at the mask.
+  -> fuse_tests
+    uses = Array.new(@bc.frame_size, 0)
+    pc = @first
+    while pc < @stop
+      op = @ops[pc]
+      uses[op.left] += 1 if op.left >= 0
+      uses[op.right] += 1 if op.right >= 0
+      if op.kind == :capture
+        i = 0
+        while i < @collection.count
+          uses[@collection.base + i] += 1
+          i += 1
+      pc += 1
+    pc = @first
+    while pc + 1 < @stop
+      pc += 1
+      test = @ops[pc]
+      next if test.kind != :test || test.target <= pc || @targets.has_key?(pc)
+      cmp = @ops[pc - 1]
+      next if cmp.dst != test.left || cmp.dst < @bc.local_names.size
+      next if !(cmp.kind in (:lt :le :gt :ge :eq :ne))
+      choice = receiver_choice(pc, test)
+      next if uses[cmp.dst] != 1 && !dead_on_both_arms?(cmp.dst, pc)
+      start = pc - 1
+      branch = RbWireOp.new(cmp.kind, -1, cmp.left, cmp.right, cmp.literal, test.target, test.invert)
+      if cmp.right < 0 && start > @first && !@targets.has_key?(start)
+        mask = @ops[start - 1]
+        if mask.kind == :band && mask.dst == cmp.left && mask.dst >= @bc.local_names.size &&
+           (uses[mask.dst] == 1 || mask.dst == cmp.dst || dead_on_both_arms?(mask.dst, pc))
+          start -= 1
+          branch = RbWireOp.new(:masked, -1, mask.left, mask.right, [mask.literal, cmp], test.target, test.invert)
+      @ops[start] = branch
+      @stops[start] = pc + 1
+      if choice != nil
+        @choice = choice
+        @choice_pc = start
+        branch.target = pc + 4
+        @stops[start] = branch.target
+
+  -> stack_word(index)
     pos = @wf.emit_bin(:add_i64, 1, @wf.emit_const_i64(index))
     @wf.emit_ta_get(@ptr, pos, 64)
 
-  -> write_reg(index, raw)
+  -> put_word(index, raw)
     pos = @wf.emit_bin(:add_i64, 1, @wf.emit_const_i64(index))
     @wf.emit_ta_set(@ptr, pos, raw, 64)
+
+  # Without a callback or safepoint only the exit can observe the
+  # register window. Let Cinder keep its busiest slots in registers.
+  -> read_reg(index)
+    return stack_word(index) if @window == nil
+    value = @wf.emit_load_slot(@window[index])
+    @integers[index] ? box_int(value) : value
+
+  -> read_integer(index)
+    return @payloads[index] if @payloads != nil && @payloads[index] != nil
+    return @wf.emit_load_slot(@window[index]) if @window != nil && @integers[index]
+    return integer_payload(read_reg(index)) if @known != nil && @known[index]
+    int_value(read_reg(index))
+
+  # Keep type facts only until the next bytecode join. A successful
+  # reader or length query produced an integer even when the register
+  # held something else on an earlier iteration.
+  -> remember(ins)
+    return nil if ins.dst < 0
+    case ins.kind
+    when :mov
+      @known[ins.dst] = @integers[ins.left] || @known[ins.left]
+    when :leaf
+      @known[ins.dst] = @choice != nil && @leaf.targets[0].reader_slot() != nil && @leaf.targets[1].reader_slot() != nil
+    when :text
+      @known[ins.dst] = @values.observed && ins.literal.name in ("bytesize" "length" "size")
+    else
+      @known[ins.dst] = ins.kind in (:add :sub :mul :div :mod :neg :band :bor :bxor)
+
+  -> integer_result(index, value)
+    @payload = value
+    @window != nil && @integers[index] ? value : box_int(value)
+
+  -> write_reg(index, raw)
+    return put_word(index, raw) if @window == nil
+    @dirty[index] = true
+    @wf.emit_store_slot(@window[index], raw)
+
+  -> cache_window
+    # Only checked integer arithmetic may redefine an unboxed local.
+    # Check the input tag before entering the region, so a miss here
+    # leaves the original stack intact even if the loop has zero trips.
+    @integers = Array.new(@bc.frame_size, false)
+    incompatible = {}
+    incompatible[@choice[0].dst] = true if @choice != nil
+    pc = @first
+    while pc < @stop
+      op = @ops[pc]
+      case op.kind
+      when :add, :sub, :mul, :div, :mod, :neg, :band, :bor, :bxor, :lt, :le, :gt, :ge, :eq, :ne, :masked
+        @integers[op.left] = true
+        @integers[op.right] = true if op.right >= 0
+      when :leaf
+        @integers[op.right] = true if op.right >= 0
+      if op.dst >= 0
+        case op.kind
+        when :add, :sub, :mul, :div, :mod, :neg, :band, :bor, :bxor
+          nil
+        else
+          incompatible[op.dst] = true
+      pc = @stops[pc]
+    @miss = side_exit(@first)
+    @window = []
+    @dirty = Array.new(@bc.frame_size, false)
+    @resume_pc = @wf.new_slot(:i64)
+    @flush = block()
+    while @window.size < @bc.frame_size
+      index = @window.size
+      value = stack_word(index)
+      if @integers[index] && index < @bc.local_names.size && !incompatible.has_key?(index) && rb_wire_type(@stack[@start + index]) == :i64
+        value = int_value(value)
+      else
+        @integers[index] = false
+      slot = @wf.new_slot(:i64)
+      @wf.emit_store_slot(slot, value)
+      @window.push(slot)
+
+  # Prove one increment per trip even when a send only occurs on
+  # one branch. All internal jumps must go forward and land no later
+  # than the increment. Both operands are guarded, unboxed locals.
+  -> bound_window
+    return false if @stop - @first < 4
+    # The region may include the unconditional counter initializer.
+    head = @first
+    seed = @ops[head]
+    head += 1 if seed.kind == :literal
+    entry = @ops[head]
+    test = @ops[@stop - 1]
+    step = @ops[@stop - 2]
+    return false if entry == nil || test == nil || step == nil
+    return false if entry.kind != :jump || entry.target != @stop - 1
+    return false if test.kind != :lt || test.target != head + 1 || test.invert
+    index = test.left
+    return false if @choice != nil && @choice[0].dst == index
+    return false if test.right < 0 || !@integers[test.right] || test.right == index
+    if head == @first
+      return false if !@integers[index]
+    else
+      return false if seed.dst != index || rb_wire_type(seed.literal) != :i64
+    return false if step.kind != :add || step.dst != index || step.left != index || step.right >= 0 || step.literal != 1
+    pc = head + 1
+    while pc < @stop - 2
+      op = @ops[pc]
+      return false if op.dst == index || op.dst == test.right || op.kind == :resume
+      return false if op.target >= 0 && (op.target <= pc || op.target > @stop - 2)
+      pc = @stops[pc]
+    return false if pc != @stop - 2
+    # The difference of two signed 48-bit inputs fits in i64. Check
+    # the budget before effects. Zero and negative trips also pass.
+    start = head == @first ? read_integer(index) : @wf.emit_const_i64(seed.literal)
+    trips = @wf.emit_bin(:sub_i64, read_integer(test.right), start)
+    guard(@wf.emit_cmp(:icmp_i64, :slt, trips, @wf.emit_const_i64(RB_WIRE_BUDGET - 1)))
+    pc = head + 1
+    while pc < @stop - 1
+      op = @ops[pc]
+      # Inside the body, index + 1 is at most the guarded limit.
+      op.safe = true if op.kind == :add && op.left == index && op.right < 0 && op.literal == 1
+      pc = @stops[pc]
+    true
+
+  -> resume_at(pc)
+    value = @wf.emit_const_i64(pc)
+    return @wf.emit_ret(value) if @window == nil
+    @wf.emit_store_slot(@resume_pc, value)
+    @wf.emit_br(@flush)
 
   # The register window holds the evaluated elements, including GC
   # roots. Fill all slots before publishing the new array. There are
@@ -457,7 +700,7 @@ fn rb_wire_callback_address(dummy) (i64) i64
     exit_block = block()
     current = @wf.cur_block
     @wf.set_block(exit_block)
-    @wf.emit_ret(@wf.emit_const_i64(-1 - pc))
+    resume_at(-1 - pc)
     @wf.set_block(current)
     exit_block
 
@@ -470,7 +713,7 @@ fn rb_wire_callback_address(dummy) (i64) i64
   -> save(index, raw)
     @wf.emit_ta_set(@scratch, @wf.emit_const_i64(index), raw, 64)
 
-  -> snapshot(site)
+  -> check_positional(site)
     # Check for keyword arguments before touching the old snapshot.
     # A small integer cannot be a keyword hash.
     if site.argc > 0
@@ -484,6 +727,9 @@ fn rb_wire_callback_address(dummy) (i64) i64
       guard(@wf.emit_cmp(:icmp_i64, :ne, ok, @wf.emit_const_i64(0)))
       @wf.emit_br(ready)
       @wf.set_block(ready)
+
+  -> snapshot(site)
+    check_positional(site)
     i = 0
     while i < site.argc
       save(i + 1, read_reg(site.base + i))
@@ -523,6 +769,20 @@ fn rb_wire_callback_address(dummy) (i64) i64
     @wf.emit_load_slot(slots[4])
 
   -> text_value(pc, ins)
+    if @values.observed
+      case ins.literal.name
+      when "bytesize" then return saved(1)
+      when "length", "size" then return saved(3)
+      when "empty?"
+        empty = @wf.emit_cmp(:icmp_i64, :eq, saved(1), @wf.emit_const_i64(wvalue_bits(0) ## i64))
+        return boxed_value(empty, :bool)
+      # Inputs are invariant and the entry guard checked mutability
+      # and encoding. Record only the appends we actually reach.
+      save(0, @wf.emit_bin(:add_i64, saved(0), @wf.emit_const_i64(1)))
+      save(1, @wf.emit_bin(:add_i64, saved(1), integer_payload(saved(2))))
+      if @values.observed == :characters
+        save(3, @wf.emit_bin(:add_i64, saved(3), integer_payload(saved(4))))
+      return read_reg(ins.left)
     none = @wf.emit_const_i64(0)
     value = ins.left < 0 ? none : read_reg(ins.left)
     other = ins.right < 0 ? none : read_reg(ins.right)
@@ -573,9 +833,14 @@ fn rb_wire_callback_address(dummy) (i64) i64
       when :nil then regs[op.dst] = @wf.emit_const_i64(wvalue_bits(nil) ## i64)
       when :load_field
         slot = op.literal
-        regs[op.dst] = pending[slot] == nil ? int_value(saved(slot)) : pending[slot]
+        # Entry validated every field. Only checked integer writes can
+        # change a saved value before the next visit to this site.
+        regs[op.dst] = pending[slot] == nil ? integer_payload(saved(slot)) : pending[slot]
       when :store_field then pending[op.literal] = x
       when :neg then regs[op.dst] = checked(@wf.emit_un(:neg_i64, x))
+      when :abs
+        negative = @wf.emit_cmp(:icmp_i64, :slt, x, @wf.emit_const_i64(0))
+        regs[op.dst] = checked(@wf.emit_sel(:select_i64, negative, @wf.emit_un(:neg_i64, x), x, :i64))
       else
         y = op.right < 0 ? @wf.emit_const_i64(op.literal) : regs[op.right]
         regs[op.dst] = binary(op, x, y, false)
@@ -602,12 +867,20 @@ fn rb_wire_callback_address(dummy) (i64) i64
 
   -> leaf_send(pc, ins, after)
     @miss = side_exit(pc)
-    arg = ins.right < 0 ? nil : int_value(read_reg(ins.right))
+    arg = ins.right < 0 ? nil : read_integer(ins.right)
     targets = @leaf.targets
+    if @choice != nil
+      a = targets[0].reader_slot()
+      b = targets[1].reader_slot()
+      if a != nil && b != nil
+        first = @wf.emit_cmp(:icmp_i64, :eq, read_reg(ins.left), read_reg(targets[0].input))
+        write_reg(ins.dst, @wf.emit_sel(:select_i64, first, saved(a), saved(b), :i64))
+        @wf.emit_br(after)
+        return nil
     i = 0
     while i < targets.size
       target = targets[i]
-      if target.input >= 0
+      if target.input >= 0 && (@choice == nil || i == 0)
         hit = block()
         other = i + 1 < targets.size ? block() : @miss
         same = @wf.emit_cmp(:icmp_i64, :eq, read_reg(ins.left), read_reg(target.input))
@@ -630,9 +903,9 @@ fn rb_wire_callback_address(dummy) (i64) i64
       @wf.emit_cond_br(ok, after, side_exit(last))
       return nil
     if ins.kind == :resume
-      @wf.emit_ret(@wf.emit_const_i64(pc))
+      resume_at(pc)
       return nil
-    if ins.target >= 0 && ins.target <= pc
+    if !@bounded && ins.target >= 0 && ins.target <= pc
       @miss = side_exit(pc)
       left = @wf.emit_bin(:sub_i64, @wf.emit_load_slot(@fuel), @wf.emit_const_i64(1))
       @wf.emit_store_slot(@fuel, left)
@@ -653,8 +926,15 @@ fn rb_wire_callback_address(dummy) (i64) i64
         raw = snapshot(ins.literal)
       else
         plan = @wf.emit_const_i64(wvalue_bits(ins.literal) ## i64)
-        raw = @wf.emit_call_c("ruby_wire_construct", [plan, 0, 1], :i64)
-        guard(@wf.emit_cmp(:icmp_i64, :ne, raw, @wf.emit_const_i64(0)))
+        site = ins.literal
+        if site.ctor.compact
+          check_positional(site)
+          first = read_reg(site.base + site.ctor.first)
+          second = site.ctor.second == nil ? @wf.emit_const_i64(0) : read_reg(site.base + site.ctor.second)
+          raw = @wf.emit_call_c("ruby_wire_small", [plan, first, second], :i64)
+        else
+          raw = @wf.emit_call_c("ruby_wire_construct", [plan, 0, 1], :i64)
+          guard(@wf.emit_cmp(:icmp_i64, :ne, raw, @wf.emit_const_i64(0)))
     when :reader
       if @values.creation != nil
         arg = @values.creation.literal.ctor.argument(ins.literal)
@@ -669,9 +949,22 @@ fn rb_wire_callback_address(dummy) (i64) i64
       @miss = side_exit(pc)
       raw = text_value(pc, ins)
     when :mov
-      raw = read_reg(ins.left)
+      if @window != nil && @integers[ins.left]
+        @payload = read_integer(ins.left)
+        raw = box_int(@payload)
+      else
+        raw = read_reg(ins.left)
     when :array
       raw = array_literal(ins)
+    when :capture
+      i = 0
+      while i < @collection.count
+        save(1 + i, read_reg(@collection.base + i))
+        i += 1
+      save(0, @wf.emit_const_i64(wvalue_bits(1) ## i64))
+      raw = @wf.emit_const_i64(wvalue_bits(nil) ## i64)
+    when :saved_item
+      raw = saved(1 + ins.literal)
     when :fresh_get
       slots = @wf.emit_arr_ptr(read_reg(ins.left), 64)
       raw = @wf.emit_ta_get(slots, @wf.emit_const_i64(ins.literal), 64)
@@ -682,17 +975,26 @@ fn rb_wire_callback_address(dummy) (i64) i64
       cond = @wf.emit_bin(:and_i64, present, truth)
     else
       @miss = side_exit(pc)
-      x = int_value(read_reg(ins.left))
+      x = read_integer(ins.left)
       if ins.kind == :neg
-        raw = box_int(checked(@wf.emit_un(:neg_i64, x)))
+        raw = integer_result(ins.dst, checked(@wf.emit_un(:neg_i64, x)))
+      elsif ins.kind == :masked
+        mask = ins.right < 0 ? @wf.emit_const_i64(ins.literal[0]) : read_integer(ins.right)
+        cmp = ins.literal[1]
+        cond = binary(cmp, @wf.emit_bin(:and_i64, x, mask), @wf.emit_const_i64(cmp.literal), false)
       else
-        y = ins.right < 0 ? @wf.emit_const_i64(ins.literal) : int_value(read_reg(ins.right))
+        y = ins.right < 0 ? @wf.emit_const_i64(ins.literal) : read_integer(ins.right)
         cond = binary(ins, x, y, false)
         if ins.target < 0
           case ins.kind
           when :eq, :ne, :lt, :le, :gt, :ge then raw = boxed_value(cond, :bool)
-          else raw = box_int(cond)
-    if ins.target >= 0
+          else raw = integer_result(ins.dst, cond)
+    if pc == @choice_pc
+      yes = @choice[0]
+      no = @choice[1]
+      write_reg(yes.dst, @wf.emit_sel(:select_i64, cond, read_reg(yes.left), read_reg(no.left), :i64))
+      @wf.emit_br(after)
+    elsif ins.target >= 0
       dest = @blocks[ins.target]
       @wf.emit_cond_br(cond, ins.invert ? after : dest, ins.invert ? dest : after)
     else
@@ -722,11 +1024,12 @@ fn rb_wire_callback_address(dummy) (i64) i64
     return nil if @avoided
     if @native.objects > 0
       wire_register_jit_sym("ruby_wire_construct", rb_wire_primitive_address(0))
+      wire_register_jit_sym("ruby_wire_small", rb_wire_primitive_address(4))
       wire_register_jit_sym("ruby_wire_reader", rb_wire_primitive_address(1))
       wire_register_jit_sym("ruby_wire_positional", rb_wire_primitive_address(3))
     if @native.strings > 0
       wire_register_jit_sym("ruby_wire_text", rb_wire_primitive_address(2))
-    if @allocations > 0
+    if @allocations > 0 && @collection == nil
       wire_register_jit_sym("ruby_wire_empty", rb_wire_array_address(0))
       wire_register_jit_sym("ruby_wire_array", rb_wire_array_address(1))
     wire_register_jit_sym("ruby_wire_callback", rb_wire_callback_address(0)) if @spans > 0
@@ -735,7 +1038,7 @@ fn rb_wire_callback_address(dummy) (i64) i64
     @values = RbWireLoopValues.new(@ops, @region, @bc.local_names.size)
     if @spans == 0 && @allocations == 0 && (@native.objects > 0 || @native.strings > 0)
       @values.analyze()
-    if @values.creation != nil || @values.append != nil || (@leaf != nil && (@leaf.global != nil || @leaf.fields.size > 0))
+    if @collection != nil || @values.creation != nil || @values.append != nil || (@leaf != nil && (@leaf.global != nil || @leaf.fields.size > 0))
       @scratch = @wf.emit_arr_ptr(2, 64)
     @values.memo.keys.each ->(pc)
       slot = @wf.new_slot(:i64)
@@ -750,6 +1053,10 @@ fn rb_wire_callback_address(dummy) (i64) i64
       @values.keyed[pc] = slots
     @fuel = @wf.new_slot(:i64)
     @wf.emit_store_slot(@fuel, @wf.emit_const_i64(RB_WIRE_BUDGET))
+    if (@leaf != nil || @collection != nil || @values.append != nil) && @bc.frame_size <= 16
+      fuse_tests()
+      cache_window()
+      @bounded = bound_window() if @leaf != nil
     @blocks = Array.new(@stop + 1, nil)
     pc = @first
     while pc < @stop
@@ -762,15 +1069,32 @@ fn rb_wire_callback_address(dummy) (i64) i64
       ins = @ops[pc]
       return nil if ins != nil && ins.target >= 0 && @blocks[ins.target] == nil
       @wf.set_block(@blocks[pc])
+      if @window != nil && (pc == @first || @targets.has_key?(pc))
+        @known = Array.new(@bc.frame_size, false)
+        @payloads = Array.new(@bc.frame_size, nil)
+      # The frame still holds boxed scratch values for exact side exits.
+      # Reuse their integer payloads until a join or a redefinition.
+      @payload = nil
       instruction(pc, ins, @stops[pc])
+      if @window != nil
+        remember(ins)
+        @payloads[ins.dst] = @payload if ins.dst >= 0
       pc = @stops[pc]
     @wf.set_block(@blocks[@stop])
-    @wf.emit_ret(@wf.emit_const_i64(@stop))
+    resume_at(@stop)
+    if @window != nil
+      @wf.set_block(@flush)
+      i = 0
+      while i < @window.size
+        put_word(i, read_reg(i)) if @dirty[i]
+        i += 1
+      @wf.emit_ret(@wf.emit_load_slot(@resume_pc))
     @wf
 
 + RbWireCallCode
   -> new(@address, compiler)
     @leaf = compiler.leaf
+    @collection = compiler.collection
     @stops = compiler.stops
     @sends = compiler.sends
     @native = compiler.native.used?() ? compiler.native : nil
@@ -780,6 +1104,7 @@ fn rb_wire_callback_address(dummy) (i64) i64
     @creation = compiler.values.creation
     @local = compiler.values.local
     @append = compiler.values.append
+    @observed = compiler.values.observed
 
   # Commit exactly the completed operations, even on a side exit. The
   # register frame is again authoritative before any Ruby code can run.
@@ -790,7 +1115,12 @@ fn rb_wire_callback_address(dummy) (i64) i64
     creation = @creation ## RbWireOp
     return nil if creation != nil && !space.can_elide?()
     site = (creation == nil ? nil : creation.literal) ## RbWireNewSite
-    state = Array.new(site == nil ? 1 : 1 + site.argc, 0)
+    if @observed
+      other = @append.right < 0 ? nil : stack[start + @append.right]
+      state = @append.literal.lengths(stack[start + @append.left], other, @observed == :characters)
+      return nil if state == nil
+    else
+      state = Array.new(site == nil ? 1 : 1 + site.argc, 0)
     pc = cinder_raw_call3(@address, wvalue_bits(stack) ## i64, start, wvalue_bits(state) ## i64)
     count = state[0]
     if site != nil && count > 0
@@ -800,11 +1130,13 @@ fn rb_wire_callback_address(dummy) (i64) i64
         # Root argument references in the guest frame across track's GC.
         stack[start + @local] = state
         stack[start + @local] = site.materialize(state)
-    elsif @append != nil && count > 1
+    elsif @append != nil
+      count -= 1 if !@observed
+      return pc if count <= 0
       value = stack[start + @append.left]
       other = @append.right < 0 ? nil : stack[start + @append.right]
       if wvalue_bits(value) != wvalue_bits(other)
-        @append.literal.append_more(value, other, count - 1)
+        @append.literal.append_more(value, other, count, @observed == :characters ? state[3] : nil)
     pc
 
   -> run(machine, code, recv, start, env, jit)
@@ -812,6 +1144,13 @@ fn rb_wire_callback_address(dummy) (i64) i64
     bc = code ## RbBytecode
     stack = vm.reg_stack ## array
     return @leaf.run(vm, recv, start, @address) if @leaf != nil
+    if @collection != nil
+      literal = @collection ## RbWireLiteral
+      return nil if vm.space.tracing || (literal.table ? !jit.hashes_ok : !jit.arrays_ok)
+      state = Array.new(literal.count + 1, 0)
+      pc = cinder_raw_call3(@address, wvalue_bits(stack) ## i64, start, wvalue_bits(state) ## i64)
+      stack[start + literal.local] = literal.materialize(vm, state) if state[0] != 0
+      return pc
     return nil if (@reads && !jit.arrays_ok) || (@allocating && vm.space.tracing) || (@native != nil && !@native.valid?())
     return buffered(vm, stack, start) if @creation != nil || @append != nil
     return cinder_raw_call3(@address, wvalue_bits(stack) ## i64, start, 0) if !@calls

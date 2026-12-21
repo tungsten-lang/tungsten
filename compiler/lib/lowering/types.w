@@ -198,6 +198,9 @@ builtin_runtime_classes = ["Socket", "Response", "TLS", "StringBuffer", "Standar
   m["w_array_new"] = true                # bumps an arena
   m["w_ipv6_storage_clone"] = true       # allocates a WNetAddr clone
   m["w_ipv6_storage_from_words"] = true  # allocates a WNetAddr from four u32 words
+  m["w_array_dup"] = true                # returns a distinct, mutable header
+  m["w_array_dup_cow"] = true
+  m["w_array_expose"] = true             # detaches and pins the backing
   m["w_array_view_raw"] = true           # builds a new view wrapper
   m["w_array_as_metal_buffer"] = true    # creates an MTLBuffer wrap
 

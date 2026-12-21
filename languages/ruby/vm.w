@@ -9,7 +9,7 @@
 #     (`RB_OP_ADD_IMM`, `RB_OP_SUB_IMM`, `RB_OP_BIT_AND_IMM`)
 #   - Epoch-guarded inline caches automatically invalidated on any method definition/alias/undef
 #   - Seamless automatic fallback to the full AST evaluator (`eval_stmts`) for methods using
-#     closures, blocks, `begin/rescue`, `super`, `eval`, or keyword/splat parameters.
+#     closures, blocks, `super`, `eval`, or keyword/splat parameters.
 
 RB_OP_RET          = 1   # return reg[a]
 RB_OP_MOV          = 2   # reg[a] = reg[b]
@@ -70,7 +70,7 @@ RB_OP_MUL_IMM      = 54  # reg[a] = reg[b] * c (inline i64 immediate)
 RB_OP_MOD_IMM      = 55  # reg[a] = reg[b] % c (inline positive i64 floor mod)
 RB_OP_ENV_GET      = 57  # reg[a] = enclosing environment[names[b]]
 RB_OP_ENV_SET      = 58  # enclosing environment[names[b]] = reg[a]
-RB_OP_YIELD        = 56  # suspend external iteration with reg[b..b+c), resume into reg[a]
+RB_OP_YIELD        = 56  # yield reg[b..b+c) or suspend a producer, resume into reg[a]
 RB_OP_SHL_LITERAL  = 59  # reg[a] = reg[b] << string literal at sites[pc]
 RB_OP_BIT_AND_IMM  = 61  # reg[a] = reg[b] & c
 RB_OP_BIT_OR_IMM   = 62  # reg[a] = reg[b] | c
@@ -82,6 +82,59 @@ RB_OP_HASH_NEW     = 67  # reg[a] = hash of c alternating keys and values starti
 RB_OP_GVAR_GET     = 68  # reg[a] = global[names[b]]
 RB_OP_GVAR_SET     = 69  # global[names[b]] = reg[a]
 
+RB_OP_PROTECT      = 70  # execute protected range in rescue table entry a
+RB_OP_RETRY        = 71  # restart the protected body at a
+RB_OP_END_ENSURE   = 72  # preserve the incoming return, jump or raise
+
+# All ranges are half-open and share the enclosing method's register
+# window. Only a raise consults the ordered list of handlers.
++ RbRescueRegion
+  ro :first, :stop, :handlers
+  rw :otherwise, :cleanup, :after
+
+  -> new(@first, @stop)
+    @handlers = []
+    @otherwise = nil
+    @cleanup = nil
+    @after = nil
+
+  # Resolve in source order. Stop at the first possible Ruby callback,
+  # even if a later clause would be a known match. Both tiers share
+  # these guards, and separately prove the handler cannot observe $!.
+  -> unbound_handler(vm, klass, env)
+    return nil if env.activated != nil
+    i = 0
+    while i < @handlers.size
+      handler = @handlers[i] ## RbRescueHandler
+      names = handler.names ## array
+      matched = names.size == 0 && klass.subclass_of?(vm.c_standard_error)
+      i += 1
+      j = 0
+      while j < names.size && !matched
+        mod = vm.names.lexical(names[j], env, true)
+        return nil if !mod.is_a?(RbModule) || !handler.default_match?(vm, mod, env)
+        matched = klass.subclass_of?(mod)
+        j += 1
+      return handler.slot < 0 ? handler : nil if matched
+    nil
+
++ RbRescueHandler
+  ro :names, :slot, :first, :stop, :site
+  rw :match_class, :match_epoch
+
+  -> new(@names, @slot, @first, @stop, @site)
+    @match_class = nil
+    @match_epoch = -1
+
+  -> default_match?(vm, klass, env)
+    if env.activated == nil && @match_epoch == vm.method_epoch && @match_class == klass
+      return true
+    return false if vm.lexical_method(klass, "===", env) != nil
+    if env.activated == nil
+      @match_class = klass
+      @match_epoch = vm.method_epoch
+    true
+
 RB_WIRE_HOT_TRIPS = 512
 RB_WIRE_WARM_CALLS = 64
 
@@ -92,27 +145,46 @@ RB_WIRE_WARM_CALLS = 64
   -> new(@left)
     nil
 
-# One specialization per independently reachable loop. The VM evaluates
-# return and break expressions after the region commits its locals.
+# Each reachable loop owns its code. A guarded send may also retain
+# alternative targets. Ruby evaluates return and break after writeback.
 + RbWireRegion
   ro :first, :valued, :exits, :breaks
   rw :stop, :code, :rejected
+  rw :alternatives, :target_misses
 
   -> new(@first, @valued)
     @exits = {}
     @breaks = {}
     @code = nil
     @rejected = false
+    @target_misses = 0
+
+# Both windows belong to the same boxed register array. Keep their
+# offsets unboxed, and clear the entire tail because the guest GC scans
+# temporaries as well as named locals. The windows never overlap.
+fn rb_prepare_registers(stack, fp, start, argc, size) (w64[] i64 i64 i64 i64) i64
+  i = 0
+  while i < argc
+    stack[fp + i] = stack[start + i]
+    i += 1
+  while i < size
+    stack[fp + i] = nil
+    i += 1
+  i
 
 + RbBytecode
   rw :name, :arity, :frame_size, :instructions, :nops
   rw :consts, :names, :aux, :local_names, :sites
-  rw :ic_epoch, :ic_cls, :ic_code, :def_env, :block_env, :needs_scope, :owner, :callee
+  rw :ic_epoch, :ic_cls, :ic_code, :def_env, :outer_names, :needs_scope, :owner, :callee
   rw :wire_hits, :wire_work, :wire_code, :wire_entry, :wire_regions, :wire_partial, :wire_direct
-  rw :wire_profile, :wire_wait
+  rw :wire_profile, :wire_wait, :wire_recursive, :return_guard
+  rw :block_plan, :copy_plan, :block_scalar, :block_map, :local_slots, :yield_variants
+  rw :iterator_source, :rescues, :rescue_table
   ro :profile_sends, :simple_loop
 
   -> new(@name, @arity, @frame_size, @instructions, @nops, @consts, @names, @aux, @local_names = nil)
+    @rescues = nil
+    @rescue_table = nil
     @wire_hits = -1
     @wire_work = 0
     @wire_wait = nil
@@ -124,10 +196,12 @@ RB_WIRE_WARM_CALLS = 64
     @wire_regions = nil
     @wire_partial = false
     @wire_direct = false
+    @wire_recursive = false
+    @return_guard = false
     @owner = nil
     @callee = nil
     @def_env = nil
-    @block_env = nil
+    @outer_names = nil
     @needs_scope = false
     @ic_epoch = i64[@nops]
     @ic_cls = []
@@ -148,14 +222,32 @@ RB_WIRE_WARM_CALLS = 64
       @ic_code.push(nil)
       i += 1
 
+  # Screen the entire method before counting calls. A recursive helper
+  # that also sends e.g. caller_locations cannot use the integer ABI.
+  -> direct_recursion?
+    return false if !@profile_sends || @needs_scope || @nops > 64 || (@arity != 1 && @arity != 2)
+    words = @instructions ## i64[]
+    found = false
+    i = 0
+    while i < @nops
+      op = words[i * 4]
+      if op == RB_OP_CALL_SELF
+        return false if @names[words[i * 4 + 2]] != @name || @aux[i] != @arity
+        found = true
+      elsif op == RB_OP_SELF || (op >= RB_OP_SEND && op <= RB_OP_SIZE) || op == RB_OP_HASH_NEW
+        return false
+      i += 1
+    found
+
 + RbCompiler
   rw :failed, :locals, :local_list, :next_reg, :max_reg, :ops, :a, :b, :c, :consts, :names, :aux
   rw :loop_breaks, :loop_nexts, :loop_redos, :outer_env, :is_block
 
-  -> new(name, params, @outer_env = nil, @is_block = false, @producer = false)
+  -> new(name, params, @outer_env = nil, @is_block = false, @producer = false, @relay_yield = false)
     @name = name
     @failed = false
     @locals = {}
+    @outer_names = {} if @is_block
     @local_list = []
     @next_reg = 0
     @max_reg = 0
@@ -170,6 +262,10 @@ RB_WIRE_WARM_CALLS = 64
     @loop_breaks = []
     @loop_nexts = []
     @loop_redos = []
+    @rescues = nil
+    @retry_target = nil
+    @table_eligible = true
+    @inside_begin = false
     @has_loop = false
     @regions = nil
     @region = nil
@@ -197,7 +293,10 @@ RB_WIRE_WARM_CALLS = 64
     r
 
   -> captured?(nm)
-    @is_block && !@locals.has_key?(nm) && @outer_env != nil && @outer_env.has?(nm)
+    return false if !@is_block || @locals.has_key?(nm) || @outer_env == nil
+    present = @outer_env.has?(nm)
+    @outer_names[nm] = present
+    present
 
   -> local_slot(nm)
     return @locals[nm] if @locals.has_key?(nm)
@@ -251,13 +350,27 @@ RB_WIRE_WARM_CALLS = 64
     if k == :if && node.a.kind == :regex
       @failed = true
       return nil
-    if k == :assign && node.a.kind == :var
+    outer = @inside_begin
+    if k == :begin
+      @table_eligible = false if outer || node.d != nil
+      @inside_begin = true
+      if @producer || @relay_yield || @is_block
+        @failed = true
+        return nil
+      node.b.each ->(rc)
+        rc[0].each ->(klass) @failed = true if klass.kind != :const_ref
+        if rc[1] != nil
+          if rc[1].kind == :var
+            local_slot(rc[1].a)
+          else
+            @failed = true
+    elsif k == :assign && node.a.kind == :var
       local_slot(node.a.a)
     elsif k == :compound_assign && node.b.kind == :var
       local_slot(node.b.a)
     elsif k == :block || k == :lambda || k == :class_def || k == :module_def || k == :method_def ||
-          k == :singleton_class || k == :begin || k == :case_in || k == :pat_test || k == :super ||
-          (k == :yield && !@producer) || k == :defined || k == :alias || k == :undef || k == :multi_assign || k == :for ||
+          k == :singleton_class || k == :case_in || k == :pat_test || k == :super ||
+          (k == :yield && !@producer && !@relay_yield) || k == :defined || k == :alias || k == :undef || k == :multi_assign || k == :for ||
           (@is_block && (k == :return || k == :break || k == :next || k == :redo || k == :retry))
       @failed = true
       return nil
@@ -265,6 +378,7 @@ RB_WIRE_WARM_CALLS = 64
     prescan_locals(node.b)
     prescan_locals(node.c)
     prescan_locals(node.d)
+    @inside_begin = outer
     nil
 
   -> compile_stmts(stmts, dst)
@@ -331,6 +445,51 @@ RB_WIRE_WARM_CALLS = 64
       i += 1
     base
 
+  -> compile_rescue(node, dst)
+    if node.b.size == 0 && node.d == nil
+      compile_stmts(node.a, dst)
+      return nil
+    @rescues = [] if @rescues == nil
+    index = @rescues.size
+    @rescues.push(nil)
+    emit(RB_OP_PROTECT, index) if !@table_eligible
+    first = @ops.size
+    outer = @retry_target
+    @retry_target = nil
+    compile_stmts(node.a, node.c == nil ? dst : -1)
+    # Each range exits through an explicit jump. A break, next or
+    # return can instead leave the range at its own destination.
+    success = emit(RB_OP_JMP)
+    region = RbRescueRegion.new(first, @ops.size)
+    @rescues[index] = region
+    exits = []
+    @retry_target = first
+    node.b.each ->(rc)
+      names = []
+      rc[0].each ->(klass) names.push(klass.a)
+      slot = rc[1] == nil ? -1 : @locals[rc[1].a]
+      start = @ops.size
+      compile_stmts(rc[2], dst)
+      exits.push(emit(RB_OP_JMP))
+      site = rc[2].size > 0 ? rc[2][0] : node
+      region.handlers.push(RbRescueHandler.new(names, slot, start, @ops.size, site))
+    @retry_target = nil
+    if node.c != nil
+      region.otherwise = @ops.size
+      patch_a(success, region.otherwise)
+      compile_stmts(node.c, dst)
+      exits.push(emit(RB_OP_JMP)) if node.d != nil
+    else
+      exits.push(success)
+    if node.d != nil
+      region.cleanup = @ops.size
+      compile_stmts(node.d, -1)
+      emit(RB_OP_END_ENSURE)
+    @retry_target = outer
+    region.after = @ops.size
+    exits.each ->(jump) patch_a(jump, region.after)
+    nil
+
   -> compile_expr(n, dst, first = nil)
     return nil if @failed
     if n == nil
@@ -343,6 +502,11 @@ RB_WIRE_WARM_CALLS = 64
       dst = alloc_reg()
       discard = false
     case n.kind
+    when :begin
+      compile_rescue(n, dst)
+    when :retry
+      @failed = true if @retry_target == nil
+      emit(RB_OP_RETRY, @retry_target) if !@failed
     when :int
       if !discard
         v = n.a
@@ -637,7 +801,10 @@ RB_WIRE_WARM_CALLS = 64
       else
         @failed = true
     when :yield
-      if !@producer || n.b.size > 0
+      # A method entered with a block or a promoted lexical block can
+      # relay a simple yield. Producers suspend at the same opcode.
+      if (!@producer && !@relay_yield) || n.b.size > 0 ||
+         (@relay_yield && (n.a.size > 1 || (n.a.size == 1 && n.a[0].kind == :splat)))
         @failed = true
       else
         rd = discard ? alloc_reg() : dst
@@ -650,7 +817,8 @@ RB_WIRE_WARM_CALLS = 64
         while i < n.a.size
           compile_expr(n.a[i], base + i)
           i += 1
-        emit(RB_OP_YIELD, rd, base, n.a.size)
+        site = emit(RB_OP_YIELD, rd, base, n.a.size)
+        @sites[site] = n
     when :call
       spec = n.c
       if spec[1].size > 0 || spec[2] != nil || spec[3] != nil || n.b == "eval" || n.b == "binding" || (n.b == "block_given?" && !@producer)
@@ -702,6 +870,8 @@ RB_WIRE_WARM_CALLS = 64
     b = @b[i]
     c = @c[i]
     return a >= 0 && a < @ops.size if op == RB_OP_JMP
+    return @rescues != nil && a >= 0 && a < @rescues.size if op == RB_OP_PROTECT
+    return true if op == RB_OP_RETRY || op == RB_OP_END_ENSURE
     return valid_reg?(b) if op == RB_OP_IVAR_SET
     return false if !valid_reg?(a)
     case op
@@ -757,7 +927,29 @@ RB_WIRE_WARM_CALLS = 64
       i += 1
     code = RbBytecode.new(@name, @locals.size, @max_reg + 2, instructions, n, @consts, @names, @aux, @local_list)
     code.sites = @sites
-    if @has_loop && !@is_block && !@producer
+    code.outer_names = @outer_names if @is_block
+    if @rescues != nil
+      code.rescues = @rescues
+      code.needs_scope = true
+      # Disjoint ranges need no entry instruction. Index by the faulting
+      # PC, excluding handlers and else. Nested ranges and ensure still
+      # need a bounded continuation for a pending return or nonlocal exit.
+      if @table_eligible
+        table = Array.new(n, nil)
+        @rescues.each ->(region)
+          pc = region.first
+          while pc < region.stop
+            table[pc] = region
+            pc += 1
+        code.rescue_table = table
+        # A side exit must restart the entire method. Never publish a
+        # partial entry inside a protected range or its handler.
+        code.wire_hits = 0 if @has_loop && @name != "<main>"
+      return code
+    # A yielding method needs a separate specialization per block body.
+    # Never install one as the blockless method's direct entry.
+    code.yield_variants = [] if @has_loop && @relay_yield && !@is_block
+    if @has_loop && !@is_block && !@producer && !@relay_yield
       code.wire_hits = 0
       # A constructor can run arbitrary Ruby. Leave straight-line setup
       # in the VM and enter WIRE only at a complete local assignment.
@@ -774,9 +966,9 @@ RB_WIRE_WARM_CALLS = 64
       code.wire_regions = @regions
     code
 
--> rb_compile_method_bytecode(m, producer = false)
+-> rb_compile_method_bytecode(m, producer = false, relay_yield = false)
   return nil if m == nil || m.native_fn != nil || m.is_closure || m.body == nil || m.activated != nil
-  comp = RbCompiler.new(m.name, m.params, nil, false, producer)
+  comp = RbCompiler.new(m.name, m.params, nil, false, producer, relay_yield)
   return nil if comp.failed
   comp.prescan_locals(m.body)
   return nil if comp.failed
@@ -786,15 +978,28 @@ RB_WIRE_WARM_CALLS = 64
   comp.emit(RB_OP_RET, ret_reg)
   bc = comp.finish()
   return nil if bc == nil
+  return nil if relay_yield && !comp.ops.include?(RB_OP_YIELD)
   bc.def_env = m.def_env
   bc.callee = m.callee
   bc.owner = m.origin == nil ? m.owner : m.origin.owner
   bc.arity = m.params.size
+  bc.iterator_source = m if bc.wire_hits >= 0 && bc.profile_sends && bc.rescues == nil
+  # An immediate comparison followed by a return of an argument can
+  # finish in the caller's window. No local has been assigned yet.
+  if !producer && !relay_yield && bc.nops >= 2
+    words = bc.instructions ## i64[]
+    op = words[0]
+    bc.return_guard = (op == RB_OP_JGE_IMM || op == RB_OP_JGT_IMM) && words[1] < bc.arity &&
+                      words[4] == RB_OP_RET && words[5] < bc.arity
+    # Recursive methods get hot through sends, without a loop backedge.
+    if bc.wire_hits < 0 && bc.direct_recursion?()
+      bc.wire_recursive = true
+      bc.wire_hits = 0
   bc
 
--> rb_compile_block_bytecode(pr)
+-> rb_compile_block_bytecode(pr, relay_yield = false)
   return nil if pr == nil || pr.native_fn != nil || pr.body == nil || pr.activated != nil
-  comp = RbCompiler.new("<block>", pr.params, pr.env, true)
+  comp = RbCompiler.new("<block>", pr.params, pr.env, true, false, relay_yield)
   return nil if comp.failed
   comp.prescan_locals(pr.body)
   return nil if comp.failed
@@ -804,7 +1009,6 @@ RB_WIRE_WARM_CALLS = 64
   comp.emit(RB_OP_RET, ret_reg)
   bc = comp.finish()
   return nil if bc == nil
-  bc.block_env = pr.env
   bc.arity = pr.params.size
   bc
 

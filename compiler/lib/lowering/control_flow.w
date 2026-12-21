@@ -443,7 +443,7 @@
   # these loops (measured 4.8x, matching the typed path). Locals live in
   # shared alloca slots, so no merge plumbing is needed.
   if static_cond == nil
-    ver = loop_version_spec(node, ctx[:var_types])
+    ver = loop_version_spec(node, ctx[:var_types], ctx[:func])
     if ver != nil
       return lower_while_versioned(ctx, node, ver)
   # Sum-chunking (E4 stage 1.5): a mut-candidate accumulator touched only
@@ -588,6 +588,21 @@
   emit_wire_poly_array_guard(wfn, g, arr_reg)
   emit_wire_cond_br(wfn, g, slow_label, nil, chk_label)
   start_block(wfn, chk_label)
+  # A writer needs private, mutable storage for the entire fast arm.
+  # The body walk rules out calls and receiver rebinding. Keep readers
+  # on the fast path even when the array has shared storage.
+  if ver[:writes]
+    header = next_temp(wfn)
+    flags = next_temp(wfn)
+    mask = next_temp(wfn)
+    writable = next_temp(wfn)
+    emit_wire_and_i64(wfn, arr_reg, "281474976710640", header)
+    emit_wire_load_u8_ptr(wfn, "0", header, flags)
+    emit_wire_and_i64(wfn, flags, "36", mask)
+    emit_wire_icmp_i64(wfn, mask, "eq", "0", writable)
+    private_label = next_label(wfn, "lv.private")
+    emit_wire_cond_br(wfn, writable, slow_label, nil, private_label)
+    start_block(wfn, private_label)
   # Guard 2: counter starts >= 0 (monotone +step keeps every index in
   # bounds against the loop condition / the checked bound below).
   i0 = lv_raw_int_value(ctx, wfn, ver[:ivar])
@@ -611,7 +626,10 @@
   start_block(wfn, fast_label)
   saved_vt = ctx[:var_types][arr_name]
   ctx[:var_types][arr_name] = :typed_array_w64
-  lower_while_core(ctx, node)
+  saved_writer = ctx[:guarded_array_writer]
+  ctx[:guarded_array_writer] = arr_name if ver[:writes]
+  lower_while_core(ctx, node, ver[:guards], slow_label)
+  ctx[:guarded_array_writer] = saved_writer
   ctx[:var_types][arr_name] = saved_vt
   if !block_terminated(wfn)
     emit_wire_br(wfn, done_label, nil, nil)
@@ -1109,7 +1127,7 @@
   licm_rewrite_stmts(node.body, candidates, undo)
   undo
 
--> lower_while_core(ctx, node)
+-> lower_while_core(ctx, node, guards = nil, slow_label = nil)
   wfn = ctx[:func]
 
   # Constant-fold the loop condition. `while true` (and `until false`,
@@ -1209,6 +1227,20 @@
 
   # Body
   start_block(wfn, body_label)
+  if guards != nil
+    gi = 0
+    while gi < guards.size()
+      operand = guards[gi]
+      gi += 1
+      value = ensure_i64_value(wfn, lower_expression(ctx, operand))
+      tag = next_temp(wfn)
+      is_int = next_temp(wfn)
+      checked = next_label(wfn, "lv.integer")
+      # A boxed small integer has tag 0xfffa in its upper 16 bits.
+      emit_wire_and_i64(wfn, value, "-281474976710656", tag)
+      emit_wire_icmp_i64(wfn, tag, "eq", "-1688849860263936", is_int)
+      emit_wire_cond_br(wfn, is_int, slow_label, nil, checked)
+      start_block(wfn, checked)
   while_recycle_depth = wfn[:scope_recycle_stack].size()
   while_sid = next_scope_id(wfn)
   emit_scope_push(wfn, while_sid, node.body)

@@ -2422,6 +2422,16 @@
 
   # Direct builtins for array operations — only when receiver is known to be an array
   if recv_type == :array
+    # A known Array can duplicate directly. Other receivers still resolve
+    # dup through their own class, including hashes and SmallArray.
+    if method_name == "dup" && node.args.size() == 0 && node.block == nil
+      receiver_val = lower_expression(ctx, recv_node)
+      receiver_reg = ensure_i64_value(wfn, receiver_val)
+      temp = next_temp(wfn)
+      ctx[:mod][:ccall_fns]["w_array_dup_cow"] = 1
+      emit_wire_call_direct_i64(wfn, nil, [receiver_reg], nil, nil, "w_array_dup_cow", nil, nil, temp)
+      return typed_value(:i64, temp)
+
     if method_name == "push" && node.args.size() == 1
       receiver_val = lower_expression(ctx, recv_node)
       receiver_reg = ensure_i64_value(wfn, receiver_val)
@@ -3043,6 +3053,14 @@
         val_reg = checked_int_store_of_raw_float(wfn, val_expr, recv_type)
       else
         val_reg = ensure_i64_value(wfn, val_expr)
+      # An explicit w64[] parameter and the versioned loop arm can
+      # both receive a shared boxed array. Use the same store barrier
+      # as Array after the usual typed bounds check.
+      if recv_type == :typed_array_w64 && !(ast_kind(recv_node) == :var && ctx[:guarded_array_writer] == recv_node.name)
+        emit_typed_array_bounds_check(ctx, receiver_reg, idx_reg, idx_raw, recv_node, node.args[0])
+        target = idx_raw ? "__w_array_set_i64_fast" : "w_array_set"
+        emit_wire_call_direct_i64(wfn, nil, [receiver_reg, idx_reg, val_reg], nil, nil, target, nil, nil, next_temp(wfn))
+        return val_expr
       scratch = []
       si = 0
       while si < 10

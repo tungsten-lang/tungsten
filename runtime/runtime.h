@@ -456,6 +456,8 @@ WValue w_ast_children(WValue node);
 /* Header and slots share one allocation. Used by tiny fixed typed literals
  * to avoid a second malloc; growth promotes slots to a standalone buffer. */
 #define W_FLAG_INLINE       (1u << 6)
+/* Only the combined pattern denotes a shared boxed backing. */
+#define W_FLAG_COW          (W_FLAG_VIEW | W_FLAG_INLINE)
 
 /* WArray subsumes the old WTypedArray — same struct, same subtag
  * (W_SUBTAG_ARRAY = 0xA). The `ebits` byte discriminates the tier:
@@ -470,7 +472,9 @@ WValue w_ast_children(WValue node);
 typedef struct {
     uint8_t flags;        /* W_FLAG_* bits (renamed from pool_flags) */
     int8_t  ebits;        /* element-type code: 65 (w64) for polymorphic arrays */
-    uint8_t _pad[1];      /* _pad[0] carries ByteArray encoding_id */
+    uint8_t _pad[1];      /* ByteArray encoding_id. For boxed arrays, bits 0-3 are JS flags,
+                            bit 4 reserves room for the owner pointer at offset 24,
+                            bit 7 marks exposed slots. */
     uint8_t gc_flags;     /* W_GC_* flags (zero when GC is off) */
     int32_t start;        /* logical start index — O(1) shift via increment */
     int32_t size;         /* number of live elements (renamed from length) */
@@ -2374,6 +2378,9 @@ WValue w_array_reuse_or_new_empty(WValue *slot);
 WValue w_array_recycle_or_new(int64_t element_bits, int64_t cap);
 WValue w_array_recycle_or_new_empty(void);
 void   w_array_recycle(WValue v);
+WValue w_array_dup(WValue arr);
+WValue w_array_dup_cow(WValue arr);
+WValue w_array_expose(WValue arr);
 WValue w_array_fill(WValue arr, WValue val);
 /* arr.view(other_ebits) — zero-copy reinterpret view over the
  * same `slots` buffer with a new element type. Raises on partial element. */

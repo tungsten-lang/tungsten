@@ -1,8 +1,110 @@
+# A loop-private array or hash can keep its last operands instead of
+# allocating on every trip. Slot zero records whether it ran at all.
+# Materialize once, including on an exit through a failed guard.
++ RbWireLiteral
+  ro :base, :count, :local, :table, :reads
+
+  -> new(@base, @count, @table)
+    @reads = 0
+
+  # Follow only dominating integer constants within this basic block.
+  -> key(ops, targets, first, pc, reg)
+    while pc > first
+      return nil if targets.has_key?(pc)
+      pc -= 1
+      op = ops[pc]
+      return nil if op == nil || op.target >= 0
+      if op.dst == reg
+        return nil if op.kind != :literal || rb_wire_type(op.literal) != :i64
+        return op.literal
+    nil
+
+  -> lower(ops, targets, region, locals, at, tmp)
+    first = region.first
+    stop = region.stop
+    return false if region.exits.size > 0 || @count > 16 || tmp < locals || at + 2 >= stop
+    test = ops[stop - 1]
+    return false if test == nil || test.target <= first || test.target > at
+    body = test.target
+    entry = ops[body - 1]
+    return false if entry == nil || entry.kind != :jump || entry.target != stop - 1
+    store = ops[at + 1]
+    return false if store == nil || store.kind != :mov || store.left != tmp || store.dst >= locals
+    return false if targets.has_key?(at + 1)
+    @local = store.dst
+    return false if @local >= @base && @local < @base + @count
+    positions = {}
+    if @table
+      i = 0
+      while i < @count
+        k = key(ops, targets, first, at, @base + i)
+        return false if k == nil
+        positions[k] = i + 1
+        i += 2
+    # No callbacks, other allocations, aliases or writes to this local.
+    # A conditional construction is safe only if no instruction in the
+    # loop reads it. Delay all changes to the plan until proven safe.
+    edits = {}
+    conditional = false
+    live = false
+    pc = first
+    while pc < stop
+      if pc == at
+        pc += 2
+        live = true
+        next
+      op = ops[pc]
+      return false if op == nil || op.kind == :array || op.dst == @local
+      if live
+        return false if op.reads?(tmp)
+        live = false if op.dst == tmp
+        return false if live && op.target >= 0 && pc != stop - 1
+      if op.target >= 0 && pc != stop - 1
+        return false if pc < body - 1 || op.target <= pc
+        conditional = true if pc >= body && pc < at
+      if op.reads?(@local)
+        return false if pc <= at || conditional || op.right == @local
+        if op.kind == :size
+          edits[pc] = RbWireOp.new(:literal, op.dst, -1, -1, @table ? positions.size : @count)
+        elsif op.kind == :get
+          k = key(ops, targets, first, pc, op.right)
+          return false if k == nil
+          if @table
+            index = positions[k]
+          else
+            index = k < 0 ? k + @count : k
+            index = nil if index < 0 || index >= @count
+          if index == nil
+            edits[pc] = RbWireOp.new(:literal, op.dst, -1, -1, nil)
+          else
+            edits[pc] = RbWireOp.new(:saved_item, op.dst, -1, -1, index)
+        else
+          return false
+      elsif op.kind == :get || op.kind == :size
+        return false
+      pc += 1
+    @reads = edits.size
+    ops[at] = RbWireOp.new(:capture, tmp)
+    edits.keys.each ->(pc) ops[pc] = edits[pc]
+    true
+
+  -> materialize(vm, state)
+    if @table
+      result = RbHash.new(vm)
+      result.insert_pairs(state, 1, @count)
+      return result
+    result = []
+    i = 0
+    while i < @count
+      result.push(state[i + 1])
+      i += 1
+    result
+
 # Values that cannot be observed between visits to the same bytecode.
 # This analysis runs after specialization, only for callback-free loops.
 # Ordinary exits and failing guards both return through the same wrapper.
 + RbWireLoopValues
-  ro :creation, :local, :append, :memo, :keyed
+  ro :creation, :local, :append, :memo, :keyed, :observed
 
   -> new(@ops, @region, @locals)
     @memo = {}
@@ -39,8 +141,24 @@
           producer = pc
       pc += 1
     if append != nil
-      if texts == 1 && invariant?(append.left) && invariant?(append.right)
-        @append = append
+      return nil if !invariant?(append.left) || !invariant?(append.right)
+      # Lengths can observe growth without reading the bytes. Queries
+      # through other locals might see an alias or an unrelated string.
+      if texts > 1
+        mode = :bytes
+        pc = @body
+        while pc < @stop
+          op = @ops[pc]
+          if op.kind == :text && op != append
+            return nil if op.left != append.left
+            case op.literal.name
+            when "length", "size" then mode = :characters
+            when "bytesize", "empty?" then nil
+            else
+              return nil
+          pc += 1
+        @observed = mode
+      @append = append
       return nil
     if producer >= 0
       ins = @ops[producer]

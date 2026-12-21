@@ -2921,8 +2921,8 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
 #               bare calls, string interpolation — could grow/shrink/alias
 #               a and invalidate the hoisted guard), no bare reference to a,
 #               no blocks/closures, no nested loops (they version themselves).
-# Returns {arr:, ivar:, bound_kind: :size | :var, bound_name:} or nil.
--> loop_version_spec(node, var_types)
+# Returns {arr:, ivar:, bound_kind: :size | :var, bound_name:, writes:, guards:} or nil.
+-> loop_version_spec(node, var_types, wfn)
   cond = node.condition
   if cond == nil || !is_ast_node?(cond) || ast_kind(cond) != :binary_op
     return nil
@@ -2945,7 +2945,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
     rrecv = rhs.receiver
     if rrecv == nil || !is_ast_node?(rrecv) || ast_kind(rrecv) != :var
       return nil
-    if var_types[rrecv.name] != :array
+    if !(var_types[rrecv.name] in (:array :typed_array_w64))
       return nil
     arr = rrecv.name
     bound_kind = :size
@@ -2965,7 +2965,60 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
   # fills st[:arr] with the single a[i]-accessed :array var it finds.
   if st[:arr] == nil
     return nil
-  {arr: st[:arr], ivar: st[:ivar], bound_kind: bound_kind, bound_name: bound_name}
+  # Explicit w64[] reads are already direct. Only version those loops
+  # when a store needs an ownership guard.
+  if var_types[st[:arr]] == :typed_array_w64 && !st[:writes]
+    return nil
+  # With a variable bound the first access discovered the receiver.
+  # Reject a rebinding or escape earlier in the body as well.
+  if arr == nil && st[:writes]
+    lv_walk_body(node.body, st, var_types)
+    if st[:ok] != true
+      return nil
+  guards = nil
+  if st[:writes] && st[:may_dispatch]
+    guards = lv_integer_store_guards(node.body, st, var_types, wfn)
+    if guards == nil
+      return nil
+  {arr: st[:arr], ivar: st[:ivar], bound_kind: bound_kind, bound_name: bound_name, writes: st[:writes], guards: guards}
+
+# A dynamic getter or operator can dup the destination. In a simple
+# element update, test the operands before the first effect and resume
+# the checked loop at this same index if either needs dynamic dispatch.
+# The counter must already live in its machine slot on both paths.
+-> lv_integer_store_guards(body, st, var_types, wfn)
+  it = var_types[st[:ivar]]
+  if body.size() != 2 || !(is_machine_int_type(it) || it in (:raw_int :raw_i64))
+    return nil
+  store = body[0]
+  step = body[1]
+  if ast_kind(store) != :call || store.name != "\[]=" || store.block != nil
+    return nil
+  if ast_kind(store.receiver) != :var || store.receiver.name != st[:arr]
+    return nil
+  if !(ast_kind(step) in (:assign :compound_assign)) || ast_kind(step.target) != :var || step.target.name != st[:ivar]
+    return nil
+  rhs = store.args[1]
+  if ast_kind(rhs) != :binary_op || !(rhs.op in (:PLUS :MINUS :STAR))
+    return nil
+  guards = []
+  k = 0
+  while k < 2
+    operand = k == 0 ? rhs.left : rhs.right
+    k += 1
+    if !lv_scalar_operand?(operand, var_types)
+      if ast_kind(operand) == :var
+        # A bare name can otherwise call an implicit method.
+        if !wfn[:params].include?(operand.name) || operand.name.ends_with?("!")
+          return nil
+      elsif ast_kind(operand) == :call
+        # lv_walk_expr already proved this is exactly arr[i].
+        if operand.name != "\[]" || operand.block != nil || ast_kind(operand.receiver) != :var || operand.receiver.name != st[:arr]
+          return nil
+      else
+        return nil
+      guards.push(operand)
+  guards
 
 -> lv_walk_body(nodes, st, var_types)
   if nodes == nil || st[:ok] != true
@@ -3018,6 +3071,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
         if node.op != :PLUS || !(is_ast_node?(node.value) && ast_kind(node.value) == :int && node.value.value > 0)
           st[:ok] = false
         return nil
+      st[:may_dispatch] = true
       lv_walk_expr(node.value, st, var_types)
       return nil
     st[:ok] = false
@@ -3037,10 +3091,21 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
         j += 1
     return nil
   if k == :break || k == :next
+    st[:may_dispatch] = true
     return nil
   # everything else must qualify as a pure expression
   lv_walk_expr(node, st, var_types)
   nil
+
+# A boxed operand can dispatch a user-defined operator, including one
+# that takes a snapshot. Only elide write barriers for known arithmetic.
+-> lv_scalar_operand?(node, var_types)
+  if !is_ast_node?(node)
+    return false
+  if ast_kind(node) == :var
+    t = var_types[node.name]
+    return is_machine_int_type(t) || t in (:raw_int :raw_i64 :raw_u64 :int)
+  ast_kind(node) in (:int :float :bool :nil)
 
 -> lv_walk_expr(node, st, var_types)
   if node == nil || st[:ok] != true
@@ -3062,10 +3127,13 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
   if k == :int || k == :float || k == :bool || k == :nil || k == :string || k == :symbol
     return nil
   if k == :binary_op
+    if !lv_scalar_operand?(node.left, var_types) || !lv_scalar_operand?(node.right, var_types)
+      st[:may_dispatch] = true
     lv_walk_expr(node.left, st, var_types)
     lv_walk_expr(node.right, st, var_types)
     return nil
   if k == :unary_op
+    st[:may_dispatch] = true if !lv_scalar_operand?(node.operand, var_types)
     lv_walk_expr(node.operand, st, var_types)
     return nil
   if k == :call
@@ -3073,8 +3141,10 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
     nm = node.name
     if recv != nil && is_ast_node?(recv) && ast_kind(recv) == :var
       rname = recv.name
+      if node.block != nil || (var_types[rname] != :array && !is_typed_array_type?(var_types[rname]))
+        st[:may_dispatch] = true
       if nm == "[]" || nm == "\[]"
-        if rname == st[:arr] || (st[:arr] == nil && var_types[rname] == :array)
+        if rname == st[:arr] || (st[:arr] == nil && var_types[rname] in (:array :typed_array_w64))
           # candidate array access: index must be exactly the loop var
           args = node.args
           if args == nil || args.size() != 1 || !(is_ast_node?(args[0]) && ast_kind(args[0]) == :var && args[0].name == st[:ivar])
@@ -3094,7 +3164,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
         if args == nil || args.size() != 2
           st[:ok] = false
           return nil
-        if rname == st[:arr] || (st[:arr] == nil && var_types[rname] == :array)
+        if rname == st[:arr] || (st[:arr] == nil && var_types[rname] in (:array :typed_array_w64))
           if !(is_ast_node?(args[0]) && ast_kind(args[0]) == :var && args[0].name == st[:ivar])
             st[:ok] = false
             return nil
@@ -3103,6 +3173,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
               st[:ok] = false
               return nil
             st[:arr] = rname
+          st[:writes] = true
           lv_walk_expr(args[1], st, var_types)
           return nil
         # element write on another var: in-place, never resizes — safe

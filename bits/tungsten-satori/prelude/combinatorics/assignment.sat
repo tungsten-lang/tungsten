@@ -274,3 +274,56 @@ import arith
     L ≤ (∑ i < n, c i (p i))
   have feasible := assignment.reprice n m x y z c old fresh initial rows
   exact assignment.accept n m p owner x y z c fresh B L inside inverse unused live feasible saved accepted
+
+-- Independent snapshots on one fixed matrix. A cell survives when
+-- the old certificate covered it and neither price has risen.
+-- Rechecking the complement is necessary and sufficient. This proof
+-- includes the case of a chain of earlier, independently validated rows.
++ assignment.inherit (n m : ℕ) (x y z w : ℕ → ℤ) (c : ℕ → ℕ → ℤ)
+    (old fresh : ℕ → ℕ → Prop)
+    (saved : ∀ i < n, ∀ j < m, old i j → x i + y j ≤ c i j) :
+    (∀ i < n, ∀ j < m, fresh i j → z i + w j ≤ c i j) ↔
+    (∀ i < n, ∀ j < m, fresh i j →
+      ¬ (old i j ∧ z i ≤ x i ∧ w j ≤ y j) → z i + w j ≤ c i j)
+  constructor
+  · intro all i hi j hj live pending
+    exact all i hi j hj live
+  · intro checks i hi j hj live
+    by_cases covered : old i j ∧ z i ≤ x i ∧ w j ≤ y j
+    · have prior := saved i hi j hj covered.left
+      have row := covered.right.left
+      have col := covered.right.right
+      linarith
+    · exact checks i hi j hj live covered
+
+-- For fixed prices, the union of a certified domain and a
+-- successful direct transfer is certified. No rejected attempt
+-- or differently repriced row is added to the union.
++ assignment.extend (n m : ℕ) (x y : ℕ → ℤ) (c : ℕ → ℕ → ℤ)
+    (old fresh : ℕ → ℕ → Prop)
+    (saved : ∀ i < n, ∀ j < m, old i j → x i + y j ≤ c i j)
+    (checks : ∀ i < n, ∀ j < m, fresh i j → ¬ old i j → x i + y j ≤ c i j) :
+    ∀ i < n, ∀ j < m, (old i j ∨ fresh i j) → x i + y j ≤ c i j
+  have valid := (assignment.transfer n m x y c old fresh saved).mpr checks
+  intro i hi j hj live
+  cases live with prior extra
+  · exact saved i hi j hj prior
+  · exact valid i hi j hj extra
+
+-- The bound is checked against the NEW objective, even when all
+-- individual inequalities can be inherited.
++ assignment.inherit_bound (n m : ℕ) (p owner : ℕ → ℕ)
+    (x y z w : ℕ → ℤ) (c : ℕ → ℕ → ℤ)
+    (old fresh : ℕ → ℕ → Prop) (B : ℤ)
+    (inside : ∀ i < n, p i < m)
+    (inverse : ∀ i < n, ∀ j < m, j = p i ↔ i = owner j)
+    (unused : ∀ j < m, n ≤ owner j → w j ≤ 0)
+    (live : ∀ i < n, fresh i (p i))
+    (saved : ∀ i < n, ∀ j < m, old i j → x i + y j ≤ c i j)
+    (checks : ∀ i < n, ∀ j < m, fresh i j →
+      ¬ (old i j ∧ z i ≤ x i ∧ w j ≤ y j) → z i + w j ≤ c i j)
+    (bound : B ≤ (∑ i < n, z i) + (∑ j < m, w j)) :
+    B ≤ (∑ i < n, c i (p i))
+  have feasible := (assignment.inherit n m x y z w c old fresh saved).mpr checks
+  have h := assignment.lower_bound n m p owner z w c fresh inside inverse unused live feasible
+  linarith

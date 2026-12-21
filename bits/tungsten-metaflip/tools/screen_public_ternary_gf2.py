@@ -44,8 +44,9 @@ RESULT = re.compile(r'seed_rank=(\d+) rank=(\d+) moves=(\d+) accepted=(\d+) '
 
 def parity(value):
     """Reduce an exact integer or odd-denominator rational modulo two."""
-    if type(value) is not int and not (isinstance(value, str) and
-                                       re.fullmatch(r'-?\d+/[1-9]\d*', value)):
+    if type(value) is int:
+        return value & 1
+    if not (isinstance(value, str) and re.fullmatch(r'-?\d+/[1-9]\d*', value)):
         raise ValueError('coefficient must be an exact integer or rational')
     value = Fraction(value)
     if value.denominator % 2 == 0:
@@ -72,7 +73,7 @@ def reduce_mod2(data):
         rows = data[name]
         if len(rows) != rank or any(len(row) != width for row in rows):
             raise ValueError(f'{name} has the wrong size')
-        banks.append([sum(parity(value) << i for i, value in enumerate(row)) for row in rows])
+        banks.append([sum(1 << i for i, value in enumerate(row) if parity(value)) for row in rows])
     # The public W row is indexed C[k][i]; MFW1 indexes C[i][k].
     counts = Counter((a, b, sum(1 << ((j % n) * p + j // n) for j in bits(c)))
                      for a, b, c in zip(*banks))

@@ -46,6 +46,10 @@
     return e.s
   if shape_wild?(e)
     return "_"
+  if e.kind == :proj
+    # A bare x.field lexes as one identifier. Parenthesize even a
+    # simple receiver so the cache reader reconstructs a projection.
+    return "((" + shape_ast_show(e.kids[0]) + ")." + e.s + ")"
   if e.kind == :app
     return "(" + shape_ast_show(e.kids[0]) + " " + shape_ast_show(e.kids[1]) + ")"
   if e.kind == :binop

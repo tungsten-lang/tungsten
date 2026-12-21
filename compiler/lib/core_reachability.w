@@ -306,12 +306,13 @@
     fi += 1
   {ok: true, by_name: by_name}
 
+-> core_reachability_library_paths(mod)
+  env("TUNGSTEN_LIBRARY_REACHABILITY") == "0" ? nil : mod[:library_reachability_paths]
+
 -> core_reachability_library_function?(mod, func)
   if func[:is_toplevel] == true || func[:name] == "main"
     return false
-  if env("TUNGSTEN_LIBRARY_REACHABILITY") == "0"
-    return false
-  paths = mod[:library_reachability_paths]
+  paths = core_reachability_library_paths(mod)
   paths != nil && paths[func[:source_path]] == true
 
 -> core_reachability_unsafe_runtime_call?(name)

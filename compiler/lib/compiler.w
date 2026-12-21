@@ -672,8 +672,12 @@ use target
   # run those analyses over the program plus reachable Core only. Cold misses
   # deliberately retain the full cohort so the published cache entry is ready
   # for a different program on its first reuse.
+  #
+  # Imported library WIRE is still mutable. Inlining can remove calls to
+  # library helpers, and even dead imports need their content hashes for
+  # the sidemap. Slice the joint graph after hashing, as on a cold run.
   full_pipeline_functions = nil
-  if env("TUNGSTEN_EARLY_CORE_REACHABILITY") != "0" && mod[:incremental_core_cache_hit] == true
+  if env("TUNGSTEN_EARLY_CORE_REACHABILITY") != "0" && mod[:incremental_core_cache_hit] == true && core_reachability_library_paths(mod) == nil
     core_reachability_prepare(mod, false, true)
     early_functions = core_reachability_emission_functions(mod)
     if early_functions != nil

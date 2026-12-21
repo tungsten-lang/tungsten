@@ -43,6 +43,10 @@ TUNGSTEN_GRAPH_MMAP=0 \
 # Cache-off, cold/store, and warm-hit paths must produce the exact same module
 # and symbol sidecar.
 compile_ll "$TMP/cache" compiler/test/fixtures/library_wire_cache/entry_a.w disabled 0
+# The first run is also the reference for a warm Core hit. This entry
+# has unused imports whose symbols still belong in the complete sidemap.
+cmp "$TMP/prime-core.ll" "$TMP/store.ll"
+cmp "$TMP/prime-core.sidemap" "$TMP/store.sidemap"
 cmp "$TMP/store.ll" "$TMP/hit.ll"
 cmp "$TMP/disabled.ll" "$TMP/hit.ll"
 cmp "$TMP/fread-hit.ll" "$TMP/hit.ll"

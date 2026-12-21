@@ -1,0 +1,104 @@
+-- A residue frequency pairs trivially with every vector vanishing
+-- in its tested coordinate modulo the place. Doubling cancels the
+-- half in the oscillator phase without dividing by a local unit.
+import modular.finite_cm_duality
+import modular.tame_rectangular_name
+import modular.divided_vacuum_fixed
+
++ cm_adelic.pairing_entry (d N m l : ℕ) (field : ctp.field_ok d N)
+    (w : ℂ → ℝ) (fw : cfin_place w) (b : ℂ) (eb : cm_field d N b) (ll : l<m)
+    (t : (ℂ → ℝ) → ℕ → ℂ) (rt : csdr.rep_pt d N m t) :
+    cm_adelic.pairing d N m t (cm_adelic.entry_center d N w l b)=cm_finite_phase.local d N w (complex.mul b (t w l))
+  set y := cm_adelic.entry_center d N w l b with hy
+  have ry : csdr.rep_pt d N m y
+    intro i hi; refine ⟨fun v => y v i,?_,by intro v fv; rfl⟩
+    rw [hy]; exact cm_adelic.entry_family d N w l b field.prime field.d4 field.N1_pos field.not_dvd eb i
+  set z := fun v i => cm_finite_phase.representative (cm_field d N) (fun u => t u i) v with hz
+  have eq : ∀ v, cfin_place v → ∀ i<m, t v i=z v i
+    intro v fv i hi; rw [hz]; exact (cm_finite_phase.representative_spec _ _ (rt i hi)).2 v fv
+  have same : ∀ v, cnf_same (cm_field d N) v w → cm_adelic.shift z z v l=cm_adelic.shift z z w l
+    intro v h
+    have c : z v l=z w l := by rw [hz]; exact (cm_finite_phase.representative_spec _ _ (rt l ll)).1.coherent v w h
+    unfold cm_adelic.shift; rw [c]
+  have add := (cm_adelic.bicharacter_add_represented d N m field t t y rt rt ry).2
+  unfold cm_adelic.pairing; rw [←add]
+  unfold cm_adelic.bicharacter
+  have move := cm_adelic.phase_congr_finite d N m complex.one y y (cm_adelic.shift t t) (cm_adelic.shift z z)
+    (by intro v fv i hi; rfl) (by intro v fv i hi; unfold cm_adelic.shift; rw [eq v fv i hi])
+  rw [move,hy,cm_adelic.entry_argument d N m l w b field.prime field.d4 field.N1_pos field.not_dvd ll _ same]
+  have half : complex.mul (complex.of_real (1/2)) (complex.mul b (cm_adelic.shift z z w l))=complex.mul b (t w l)
+    unfold cm_adelic.shift; rw [eq w fw l ll]; apply complex.ext <;> simp <;> ring
+  rw [half]; rfl
+
+-> FiniteVacuumPacket.annihilates (F : FiniteVacuumPacket) (d N m : ℕ) (t : (ℂ → ℝ) → ℕ → ℂ) : Prop :=
+  ∀ h<F.terms, csdr.rep_pt d N m (F.center h) ∧ cm_adelic.pairing d N m t (F.center h)=complex.one
+
++ cm_adelic.pairing_sum (d N m n : ℕ) (field : ctp.field_ok d N)
+    (t : (ℂ → ℝ) → ℕ → ℂ) (rt : csdr.rep_pt d N m t)
+    (Y : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (ok : ∀ i<n, csdr.rep_pt d N m (Y i) ∧ cm_adelic.pairing d N m t (Y i)=complex.one) :
+    csdr.rep_pt d N m (cm_adelic.center_sum n Y) ∧ cm_adelic.pairing d N m t (cm_adelic.center_sum n Y)=complex.one
+  induction n with h0 k ih h
+  · have zero : cm_adelic.center_sum 0 Y=(fun _ _ => complex.zero)
+      funext v; funext i; unfold cm_adelic.center_sum; rw [csum.zero]
+    rw [zero]
+    refine ⟨cwop.rep_zero d N m field,?_⟩
+    have e := cm_adelic.bicharacter_one d N m field.prime field.d4 field.N1_pos field.not_dvd (fun _ _ => complex.zero) t (by intro w i hi; ring)
+    unfold cm_adelic.pairing; rw [e,complex.one_mul]
+  · rw [succ_eq_add_one.nat] at h ⊢
+    obtain ⟨a,b⟩ := ih (by intro i hi; exact h i (by omega))
+    obtain ⟨r,p⟩ := h k (by omega)
+    have e : cm_adelic.center_sum (k+1) Y=cm_adelic.shift (cm_adelic.center_sum k Y) (Y k)
+      funext v; funext i; unfold cm_adelic.center_sum cm_adelic.shift; rw [csum.succ]
+    rw [e]; refine ⟨csdr.rep_pt_shift d N m field _ _ a r,?_⟩
+    have z := (cm_adelic.bicharacter_add_represented d N m field (cm_adelic.center_sum k Y) (Y k) t a r rt).1
+    unfold cm_adelic.pairing at b p ⊢; rw [z]
+    have law : ∀ x y, complex.mul (complex.mul x y) (complex.mul x y)=complex.mul (complex.mul x x) (complex.mul y y) := by intro x y; ring
+    rw [law,b,p,complex.one_mul]
+
++ FiniteVacuumPacket.annihilates_tensor (d N m n : ℕ) (field : ctp.field_ok d N)
+    (t : (ℂ → ℝ) → ℕ → ℂ) (rt : csdr.rep_pt d N m t)
+    (F : ℕ → FiniteVacuumPacket) (pos : ∀ i<n, 0<(F i).terms)
+    (each : ∀ i<n, (F i).annihilates d N m t) :
+    (FiniteVacuumPacket.tensor d N m n F).annihilates d N m t
+  intro h hh
+  set R := fun i => (F i).terms with hR
+  have rp : ∀ i<n, 0<R i := by rw [hR]; exact pos
+  have eq : (FiniteVacuumPacket.tensor d N m n F).center h=cm_adelic.center_sum n (fun i => (F i).center (nfmk.digit R n h i)) := by rw [hR]; rfl
+  rw [eq]
+  apply cm_adelic.pairing_sum d N m n field t rt
+  intro i hi
+  have bound := nfmk.digit_bound R n rp h i hi
+  rw [hR] at bound ⊢
+  exact each i hi (nfmk.digit (fun j => (F j).terms) n h i) bound
+
++ TameFourierChart.annihilates (A : TameFourierChart) (Q : TamePlaceList) (d N m J : ℕ)
+    (k l a : ℕ → ℕ) (field : ctp.field_ok d N) (chart : A.valid Q d N)
+    (places : ∀ p<Q.count, cfin_place (Q.place p))
+    (idx : ∀ i<J, k i<Q.count ∧ l i<m)
+    (t : (ℂ → ℝ) → ℕ → ℂ) (rt : csdr.rep_pt d N m t)
+    (vanish : ∀ i<J, Q.place (k i) (t (Q.place (k i)) (l i))<1) :
+    (A.coordinate_packet Q d N m J k l a).annihilates d N m t
+  unfold TameFourierChart.coordinate_packet
+  apply FiniteVacuumPacket.annihilates_tensor d N m J field t rt (A.coordinate_factors Q d N m k l a)
+  · intro i hi; exact (chart.covers (k i) (idx i hi).1).pos
+  intro i hi h hh
+  obtain ⟨ki,li⟩ := idx i hi
+  have sc := chart.conductor (k i) ki
+  have val := (chart.covers (k i) ki).integral h hh
+  have f := cm_field.subfield d N field.prime field.d4 field.N1_pos field.not_dvd
+  have eb := f.1.2.2.2.2 _ _ sc.mem val.1
+  change csdr.rep_pt d N m (cm_adelic.entry_center d N (Q.place (k i)) (l i) (complex.mul (A.scale (k i)) ((A.residues (k i)).rep h))) ∧ cm_adelic.pairing d N m t (cm_adelic.entry_center d N (Q.place (k i)) (l i) (complex.mul (A.scale (k i)) ((A.residues (k i)).rep h)))=complex.one
+  constructor
+  · intro j hj
+    have fam := cm_adelic.entry_family d N (Q.place (k i)) (l i) _ field.prime field.d4 field.N1_pos field.not_dvd eb j
+    exact ⟨fun v => cm_adelic.entry_center d N (Q.place (k i)) (l i) (complex.mul (A.scale (k i)) ((A.residues (k i)).rep h)) v j,fam,by intro v fv; rfl⟩
+  · rw [cm_adelic.pairing_entry d N m (l i) field _ (places _ ki) _ eb li t rt,complex.mul_assoc]
+    apply sc.conductor
+    · obtain ⟨a0,fa,ea⟩ := rt (l i) li
+      rw [ea _ (places _ ki)]
+      exact f.1.2.2.2.2 _ _ val.1 (fa.mem _ (places _ ki))
+    · obtain ⟨p,pw⟩ := places _ ki
+      rw [cpadic_place.mul p _ pw]
+      have e := mul_le_mul_of_nonneg_right.real _ _ _ (val.2 p _ pw) (cpadic_place.nonneg p _ pw (t (Q.place (k i)) (l i)))
+      rw [one_mul.real] at e; have b := vanish i hi; linarith

@@ -1,0 +1,4 @@
+import modular.positive_rule_bound
+
+#axioms AmpRule.affine
+#axioms AmpRule.affine.limit

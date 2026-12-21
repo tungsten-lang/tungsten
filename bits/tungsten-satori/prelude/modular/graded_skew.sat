@@ -1,0 +1,135 @@
+-- Multiplication by H converts strict grade increase to a symmetric
+-- support condition. Skew projection then requires no division by H.
+import modular.cayley_pairing
+
+-> cuwa.opposite (n c : ℕ) (d : ℕ → ℕ) (H : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, ∀ j<n, d i+d j≠c → H i j=complex.zero
+
+prop_structure cuwa.duality (n c : ℕ) (d : ℕ → ℕ) (H L : ℕ → ℕ → ℂ) :=
+  herm : cmat.is_hermitian n H
+  forward : cuwa.opposite n c d H
+  back : cuwa.opposite n c d L
+  right : cmat.eq_on n (cmat.mul n H L) cmat.id
+  left : cmat.eq_on n (cmat.mul n L H) cmat.id
+
+-> cuwa.above (n c : ℕ) (d : ℕ → ℕ) (T : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, ∀ j<n, d i+d j≤c → T i j=complex.zero
+
++ cuwa.strict.above (n c : ℕ) (d : ℕ → ℕ) (H X : ℕ → ℕ → ℂ)
+    (a : cuwa.opposite n c d H) (b : cuwa.strict n d X) :
+    cuwa.above n c d (cmat.mul n H X)
+  intro i hi j hj low; unfold cmat.mul; apply csum.zero_of_all_zero; intro k hk
+  by_cases e : d i+d k=c
+  · rw [b k hk j hj (by omega),complex.mul_zero]
+  · rw [a i hi k hk e,complex.zero_mul]
+
++ cuwa.above.strict (n c : ℕ) (d : ℕ → ℕ) (L T : ℕ → ℕ → ℂ)
+    (a : cuwa.opposite n c d L) (b : cuwa.above n c d T) :
+    cuwa.strict n d (cmat.mul n L T)
+  intro i hi j hj low; unfold cmat.mul; apply csum.zero_of_all_zero; intro k hk
+  by_cases e : d i+d k=c
+  · rw [b k hk j hj (by omega),complex.mul_zero]
+  · rw [a i hi k hk e,complex.zero_mul]
+
++ cuwa.skew.test (n : ℕ) (H X Y : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) :
+    cuwa.skew n H X Y ↔ ∀ i<n, ∀ j<n, complex.add (complex.conj (cmat.mul n H Y j i)) (cmat.mul n H X i j)=complex.zero
+  have e : ∀ i<n, ∀ j<n, complex.conj (cmat.mul n H Y j i)=cmat.mul n (cmat.adj Y) H i j
+    intro i hi j hj
+    have v := cmat.adj_mul n H Y i j
+    have u : cmat.mul n (cmat.adj Y) (cmat.adj H) i j=cmat.mul n (cmat.adj Y) H i j
+      apply cmat.mul_congr_right; intro k hk; exact (herm k hk j hj).symm
+    rw [u] at v; exact v
+  constructor
+  · intro h i hi j hj; rw [e i hi j hj]; exact h i hi j hj
+  · intro h i hi j hj; rw [←e i hi j hj]; exact h i hi j hj
+
++ cuwa.undo (n : ℕ) (H L T : ℕ → ℕ → ℂ) (p : cmat.eq_on n (cmat.mul n H L) cmat.id) :
+    cmat.eq_on n (cmat.mul n H (cmat.mul n L T)) T
+  intro i hi j hj; rw [←cmat.mul_assoc]
+  have e : cmat.mul n (cmat.mul n H L) T i j=cmat.mul n cmat.id T i j
+    apply cmat.mul_congr_left; intro k hk; exact p i hi k hk
+  rw [e,cmat.mul_id_left n T i j hi]
+
+-- Work with half of the desired skew matrix as the local target.
+-- Clearing the half before approximation avoids losing precision above 2.
+-> cuwa.cut (c : ℕ) (d : ℕ → ℕ) (A B : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if d i+d j≤c then complex.zero else complex.sub (A i j) (complex.conj (B j i))
+
+-> cuwa.decode (n c : ℕ) (d : ℕ → ℕ) (L A B : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul n L (cuwa.cut c d A B)
+
++ cuwa.decode.strict (n c : ℕ) (d : ℕ → ℕ) (L A B : ℕ → ℕ → ℂ) (h : cuwa.opposite n c d L) :
+    cuwa.strict n d (cuwa.decode n c d L A B)
+  apply cuwa.above.strict n c d L _ h
+  intro i hi j hj low; unfold cuwa.cut; rw [if_pos low]; rfl
+
++ cuwa.decode.skew (n c : ℕ) (d : ℕ → ℕ) (H L A B : ℕ → ℕ → ℂ) (h : cuwa.duality n c d H L) :
+    cuwa.skew n H (cuwa.decode n c d L A B) (cuwa.decode n c d L B A)
+  apply (cuwa.skew.test n H _ _ h.herm).mpr
+  intro i hi j hj; unfold cuwa.decode
+  have v := cuwa.undo n H L (cuwa.cut c d B A) h.right
+  have u := cuwa.undo n H L (cuwa.cut c d A B) h.right
+  rw [v j hj i hi,u i hi j hj]
+  unfold cuwa.cut
+  by_cases e : d i+d j≤c
+  · have f : d j+d i≤c := by omega
+    rw [if_pos e,if_pos f]; apply complex.ext <;> simp
+  · have f : ¬d j+d i≤c := by omega
+    rw [if_neg e,if_neg f,complex.conj_sub,complex.conj_conj]; ring
+
+-> cuwa.encode (n : ℕ) (H X : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.scalar_multiple (complex.of_real (1/2)) (cmat.mul n H X)
+
++ cuwa.decode.encode (n c : ℕ) (d : ℕ → ℕ) (H L X Y : ℕ → ℕ → ℂ)
+    (h : cuwa.duality n c d H L) (s : cuwa.strict n d X) (p : cuwa.skew n H X Y) :
+    cmat.eq_on n (cuwa.decode n c d L (cuwa.encode n H X) (cuwa.encode n H Y)) X
+  have e : cmat.eq_on n (cuwa.cut c d (cuwa.encode n H X) (cuwa.encode n H Y)) (cmat.mul n H X)
+    intro i hi j hj; unfold cuwa.cut
+    by_cases low : d i+d j≤c
+    · rw [if_pos low,cuwa.strict.above n c d H X h.forward s i hi j hj low]
+    · rw [if_neg low]; unfold cuwa.encode cmat.scalar_multiple
+      rw [complex.conj_mul,complex.conj_of_real]
+      have a : ∀ x y : ℂ, complex.add y x=complex.zero → complex.sub (complex.mul (complex.of_real (1/2)) x) (complex.mul (complex.of_real (1/2)) y)=x
+        intro x y t
+        have u : y=complex.neg x
+          have v : y=complex.sub (complex.add y x) x := by ring
+          rw [v,t]; ring
+        have g : complex.sub (complex.mul (complex.of_real (1/2)) x) (complex.mul (complex.of_real (1/2)) y)=complex.mul (complex.of_real (1/2)) (complex.add x x)
+          rw [u]; ring
+        rw [g,cuwa.half_double]
+      exact a _ _ ((cuwa.skew.test n H X Y h.herm).mp p i hi j hj)
+  intro i hi j hj; unfold cuwa.decode
+  have inv := cuwa.undo n L H X h.left
+  rw [←inv i hi j hj]
+  apply cmat.mul_congr_right; intro k hk; exact e k hk j hj
+
+-> cuwa.point (n c : ℕ) (d : ℕ → ℕ) (L A B : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cuwa.cayley n (cuwa.decode n c d L A B)
+
++ cuwa.point.rational (E : ℂ → Prop) (field : csubfield E) (star : ∀ z, E z → E (complex.conj z))
+    (n c : ℕ) (d : ℕ → ℕ) (H L A : ℕ → ℕ → ℂ) (h : cuwa.duality n c d H L)
+    (l : ∀ i<n, ∀ j<n, E (L i j)) (a : ∀ i<n, ∀ j<n, E (A i j)) :
+    cuwa.unipotent n d (cuwa.point n c d L A A) ∧ cmat.is_unitary n H (cuwa.point n c d L A A) ∧
+      ∀ i<n, ∀ j<n, E (cuwa.point n c d L A A i j)
+  have s := cuwa.decode.strict n c d L A A h.back
+  have r := cuwa.unipotent.det n d _ (cuwa.strict.add n d _ s)
+  have p := (cuwa.gram.cayley n H _ _ r r).mpr (cuwa.decode.skew n c d H L A A h)
+  have b : ∀ i<n, ∀ j<n, E (cuwa.cut c d A A i j)
+    intro i hi j hj; unfold cuwa.cut
+    by_cases low : d i+d j≤c
+    · rw [if_pos low]; exact field.1.1
+    · rw [if_neg low]; exact csubring.sub_mem E field.1 _ _ (a i hi j hj) (star _ (a j hj i hi))
+  exact ⟨cuwa.strict.image n d _ s,p,cuwa.cayley_mem E field n _ (cuwa.mul_mem E field.1 n L _ l b) r⟩
+
+-> cuwa.parameter (n : ℕ) (H U : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cuwa.encode n H (cuwa.coordinate n U)
+
++ cuwa.point.parameter (n c : ℕ) (d : ℕ → ℕ) (H L U V : ℕ → ℕ → ℂ)
+    (h : cuwa.duality n c d H L) (u : cuwa.unipotent n d U) (v : cuwa.unipotent n d V)
+    (p : cmat.eq_on n (cuwa.gram n H U V) H) :
+    cmat.eq_on n (cuwa.point n c d L (cuwa.parameter n H U) (cuwa.parameter n H V)) U
+  have e := cuwa.decode.encode n c d H L _ _ h (cuwa.unipotent.coordinate n d U u) ((cuwa.unipotent.skew n d H U V u v).mp p)
+  have s := cuwa.decode.strict n c d L (cuwa.parameter n H U) (cuwa.parameter n H V) h.back
+  have a := cuwa.cayley_congr n _ _ e (cuwa.unipotent.det n d _ (cuwa.strict.add n d _ s))
+  have b := cuwa.unipotent.recover n d U u
+  intro i hi j hj; rw [←b i hi j hj]; exact a i hi j hj

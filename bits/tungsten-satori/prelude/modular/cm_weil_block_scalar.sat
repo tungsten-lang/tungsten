@@ -1,0 +1,214 @@
+-- Block diagonal finite Weil multipliers computed on a common place list.
+import modular.cm_weil_normalizer
+import modular.cm_unitary_block_sum
+
++ cmat.block_diag_entries (n r : ℕ) (P : ℂ → Prop) (zero : P complex.zero) (A B : ℕ → ℕ → ℂ) :
+    (∀ i<n+r, ∀ j<n+r, P (cmat.block_diag n A B i j)) ↔
+      (∀ i<n, ∀ j<n, P (A i j)) ∧ (∀ i<r, ∀ j<r, P (B i j))
+  constructor
+  · intro h; constructor
+    · intro i ii j jj; have e := h i (by omega) j (by omega); rw [cmat.block_diag_tl n A B i j ii jj] at e; exact e
+    · intro i ii j jj; have e := h (n+i) (by omega) (n+j) (by omega)
+      rw [cmat.block_diag_br n A B (n+i) (n+j) (by omega) (by omega)] at e
+      have p : n+i-n=i := by omega; have q : n+j-n=j := by omega
+      rw [p,q] at e; exact e
+  · intro h i ii j jj; unfold cmat.block_diag; by_cases hi : i<n
+    · by_cases hj : j<n
+      · rw [if_pos hi,if_pos hj]; exact h.1 i hi j hj
+      · rw [if_pos hi,if_neg hj]; exact zero
+    · by_cases hj : j<n
+      · rw [if_neg hi,if_pos hj]; exact zero
+      · rw [if_neg hi,if_neg hj]; exact h.2 (i-n) (by omega) (j-n) (by omega)
+
++ cmat.block_diag_eq_on (n r : ℕ) (A B C D : ℕ → ℕ → ℂ)
+    (a : cmat.eq_on n A C) (b : cmat.eq_on r B D) :
+    cmat.eq_on (n+r) (cmat.block_diag n A B) (cmat.block_diag n C D)
+  intro i ii j jj; unfold cmat.block_diag; by_cases hi : i<n
+  · by_cases hj : j<n
+    · simp only [if_pos hi,if_pos hj]; exact a i hi j hj
+    · simp only [if_pos hi,if_neg hj]
+  · by_cases hj : j<n
+    · simp only [if_neg hi,if_pos hj]
+    · simp only [if_neg hi,if_neg hj]; exact b (i-n) (by omega) (j-n) (by omega)
+
++ cmat.block_diag_add_entries (n : ℕ) (A B C D : ℕ → ℕ → ℂ) (i j : ℕ) :
+    complex.add (cmat.block_diag n A B i j) (cmat.block_diag n C D i j)=
+      cmat.block_diag n (fun i j => complex.add (A i j) (C i j)) (fun i j => complex.add (B i j) (D i j)) i j
+  unfold cmat.block_diag; by_cases hi : i<n <;> by_cases hj : j<n
+  · simp only [if_pos hi,if_pos hj]
+  · simp only [if_pos hi,if_neg hj,complex.add_zero]
+  · simp only [if_neg hi,if_pos hj,complex.add_zero]
+  · simp only [if_neg hi,if_neg hj]
+
++ cmat.val_saturator.block_diag (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n r : ℕ)
+    (A U I B V J : ℕ → ℕ → ℂ) (a : cmat.val_saturator v n A U I) (b : cmat.val_saturator v r B V J) :
+    cmat.val_saturator v (n+r) (cmat.block_diag n A B) (cmat.block_diag n U V) (cmat.block_diag n I J)
+  have vz : v complex.zero≤1 := by rw [hv.1.1]; linarith
+  refine ⟨?_,?_,?_,?_⟩
+  · exact (cmat.block_diag_entries n r (fun z => v z≤1) vz U V).mpr ⟨a.integral,b.integral⟩
+  · intro i ii j jj; rw [cmat.block_diag_mul n r A U B V i ii j jj]
+    exact (cmat.block_diag_entries n r (fun z => v z≤1) vz (cmat.mul n A U) (cmat.mul r B V)).mpr ⟨a.moved,b.moved⟩ i ii j jj
+  · intro i ii j jj; rw [cmat.block_diag_mul n r U I V J i ii j jj,←cmat.block_diag_id n r i ii j jj]
+    exact cmat.block_diag_eq_on n r _ _ _ _ a.inverse b.inverse i ii j jj
+  · obtain ⟨L,M,li,mi,eq⟩ := a.bezout; obtain ⟨L',M',li',mi',eq'⟩ := b.bezout
+    use cmat.block_diag n L L', cmat.block_diag n M M'; refine ⟨?_,?_,?_⟩
+    · exact (cmat.block_diag_entries n r (fun z => v z≤1) vz L L').mpr ⟨li,li'⟩
+    · exact (cmat.block_diag_entries n r (fun z => v z≤1) vz M M').mpr ⟨mi,mi'⟩
+    · intro i ii j jj; rw [cmat.block_diag_mul n r M A M' B i ii j jj,cmat.block_diag_add_entries]
+      exact cmat.block_diag_eq_on n r _ _ _ _ eq eq' i ii j jj
+
++ cmat.saturation_order.block_diag (E : ℂ → Prop) (rank p : ℕ) (nf : cnf E rank) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (n r : ℕ) (A B : ℕ → ℕ → ℂ) (ea : ∀ i<n, ∀ j<n, E (A i j)) (eb : ∀ i<r, ∀ j<r, E (B i j)) :
+    cmat.saturation_order E w (n+r) (cmat.block_diag n A B)=cmat.saturation_order E w n A+cmat.saturation_order E w r B
+  have val := cpadic_place.ultrametric p w pw
+  obtain ⟨U,I,sat,field⟩ := cmat.val_saturator.exists_field E nf.1 w val n A ea
+  obtain ⟨V,J,sat',field'⟩ := cmat.val_saturator.exists_field E nf.1 w val r B eb
+  have uses := cmat.val_saturator.block_diag w val n r A U I B V J sat sat'
+  have mem := (cmat.block_diag_entries n r E nf.1.1.1 U V).mpr ⟨field.inverse_entries,field'.inverse_entries⟩
+  have nonzero : ∀ (m : ℕ) (T S : ℕ → ℕ → ℂ), cmat.eq_on m (cmat.mul m T S) cmat.id → cmat.det m T≠complex.zero
+    intro m T S inv zero; have eq := cmat.det_congr m (cmat.mul m T S) cmat.id inv
+    rw [cmat.det_mul,cmat.det_id,zero,complex.zero_mul] at eq; exact complex.one_ne_zero eq.symm
+  rw [cmat.saturation_order.of_certificate E rank p nf w pw (n+r) _ _ _ uses mem,
+    cmat.saturation_order.of_certificate E rank p nf w pw n A U I sat field.inverse_entries,
+    cmat.saturation_order.of_certificate E rank p nf w pw r B V J sat' field'.inverse_entries,cmat.det_block_diag n r]
+  have u_mem : E (cmat.det n U) := csubring.det_bounded E nf.1.1 n U field.inverse_entries
+  have v_mem : E (cmat.det r V) := csubring.det_bounded E nf.1.1 r V field'.inverse_entries
+  exact cnf_ord.mul E rank nf p w pw (cmat.det n U) (cmat.det r V) u_mem v_mem (nonzero n U I sat.inverse) (nonzero r V J sat'.inverse)
+
+#axioms cmat.block_diag_entries
+#axioms cmat.block_diag_eq_on
+#axioms cmat.block_diag_add_entries
+#axioms cmat.val_saturator.block_diag
+#axioms cmat.saturation_order.block_diag
+
++ cwop.saturation_local.block_diag (N0 d s n r p : ℕ) (par : cm_params N0 d)
+    (w : ℂ → ℝ) (pw : cpadic_place p w) (A B : ℕ → ℕ → ℂ) :
+    let E := cm_field d (cm_N1 N0 s) in
+    (∀ i<n, ∀ j<n, E (A i j)) → (∀ i<r, ∀ j<r, E (B i j)) →
+    cwop.saturation_scalar_local N0 d s (n+r) w (cmat.block_diag n A B)=
+      complex.mul (cwop.saturation_scalar_local N0 d s n w A) (cwop.saturation_scalar_local N0 d s r w B) ∧
+    cwop.saturation_delta_local N0 d s (n+r) w (cmat.block_diag n A B)=
+      complex.mul (cwop.saturation_delta_local N0 d s n w A) (cwop.saturation_delta_local N0 d s r w B)
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  intro ea eb; have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at nf
+  have order := cmat.saturation_order.block_diag E (2*euler_totient N) p nf w pw n r A B ea eb
+  set a := cmat.saturation_order E w n A with ha; set b := cmat.saturation_order E w r B with hb
+  set q := ((cplace_norm E w : ℕ) : ℝ) with hq; set z := cm_upsilon N0 d s w with hz
+  have unit := (cm_upsilon.spec N0 d s par).unit w ⟨p,pw⟩; rw [←hz] at unit
+  have nz : z≠complex.zero := by intro zero; rw [zero,complex.zero_mul] at unit; exact complex.one_ne_zero unit.symm
+  have rearrange : ∀ a1 a2 b1 b2 : ℂ, complex.mul (complex.mul a1 a2) (complex.mul b1 b2)=
+      complex.mul (complex.mul a1 b1) (complex.mul a2 b2) := by intro a1 a2 b1 b2; ring
+  have plus : ((a+b : ℤ) : ℝ)/2=(a:ℝ)/2+(b:ℝ)/2 := by rw [int_cast_add.real]; ring
+  have minus : -((a+b : ℤ) : ℝ)/2= -(a:ℝ)/2+(-(b:ℝ)/2) := by rw [int_cast_add.real]; ring
+  constructor
+  · unfold cwop.saturation_scalar_local; rw [←hN,←hE,←ha,←hb,←hq,←hz,order]
+    rw [cpow_int.add z nz a b,minus,rpow.add,complex.of_real_mul,rearrange]
+  · unfold cwop.saturation_delta_local; rw [←hN,←hE,←ha,←hb,←hq,←hz,order]
+    rw [cpow_int.add z nz a b,plus,rpow.add,complex.of_real_mul,rearrange]
+
++ cwop.saturation_product.block_diag (N0 d s n r : ℕ) (par : cm_params N0 d) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let E := cm_field d (cm_N1 N0 s) in let G := fun w => cmat.block_diag n (A w) (B w) in
+    cmat.represented_finite_gl E n A → cmat.represented_finite_gl E r B → cmat.represented_finite_gl E (n+r) G →
+    cwop.saturation_scalar N0 d s (n+r) G=complex.mul (cwop.saturation_scalar N0 d s n A) (cwop.saturation_scalar N0 d s r B) ∧
+    cwop.saturation_delta N0 d s (n+r) G=complex.mul (cwop.saturation_delta N0 d s n A) (cwop.saturation_delta N0 d s r B)
+  set E := cm_field d (cm_N1 N0 s) with hE
+  set G := fun w => cmat.block_diag n (A w) (B w) with hG
+  intro a b g
+  set L := cwop.saturation_places N0 d s (n+r) G with hL
+  have own := cwop.saturation_places.spec N0 d s (n+r) par G; rw [←hE,←hL] at own
+  have list := own g
+  have integral : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w (n+r) (G w) →
+      cmat.is_val_int w n (A w) ∧ cmat.is_val_int w r (B w)
+    intro w fw int; obtain ⟨p,pw⟩ := fw
+    have z : w complex.zero≤1 := by rw [cpadic_place.zero p w pw]; linarith
+    rw [hG] at int; exact (cmat.block_diag_entries n r (fun x => w x≤1) z (A w) (B w)).mp int
+  have listA : cwop.saturation_places_ok E n A L
+    refine ⟨list.1,?_⟩; intro w fw no; apply list.2 w fw; intro yes; exact no (integral w fw yes).1
+  have listB : cwop.saturation_places_ok E r B L
+    refine ⟨list.1,?_⟩; intro w fw no; apply list.2 w fw; intro yes; exact no (integral w fw yes).2
+  have listA' := cwop.saturation_product.lists N0 d s n par A L; rw [←hE] at listA'
+  have listB' := cwop.saturation_product.lists N0 d s r par B L; rw [←hE] at listB'
+  have a0 := listA' a listA; have b0 := listB' b listB
+  have local : ∀ k<L.1,
+    cwop.saturation_scalar_local N0 d s (n+r) (L.2 k) (G (L.2 k))=
+      complex.mul (cwop.saturation_scalar_local N0 d s n (L.2 k) (A (L.2 k))) (cwop.saturation_scalar_local N0 d s r (L.2 k) (B (L.2 k))) ∧
+    cwop.saturation_delta_local N0 d s (n+r) (L.2 k) (G (L.2 k))=
+      complex.mul (cwop.saturation_delta_local N0 d s n (L.2 k) (A (L.2 k))) (cwop.saturation_delta_local N0 d s r (L.2 k) (B (L.2 k)))
+    intro k kk; set w := L.2 k with hw; have fw := list.1.1 k kk; rw [←hw] at fw
+    obtain ⟨p,pw⟩ := fw
+    have ma : ∀ i<n, ∀ j<n, E (A w i j)
+      intro i ii j jj; obtain ⟨Y,hY,e⟩ := a.entries i ii j jj; rw [e w ⟨p,pw⟩]; exact hY.mem w ⟨p,pw⟩
+    have mb : ∀ i<r, ∀ j<r, E (B w i j)
+      intro i ii j jj; obtain ⟨Y,hY,e⟩ := b.entries i ii j jj; rw [e w ⟨p,pw⟩]; exact hY.mem w ⟨p,pw⟩
+    have law := cwop.saturation_local.block_diag N0 d s n r p par w pw (A w) (B w)
+    rw [←hE] at law; rw [hG]; exact law ma mb
+  have own_law := cwop.saturation_product.lists N0 d s (n+r) par G L; rw [←hE] at own_law
+  have g0 := own_law g list
+  constructor
+  · rw [g0.1,a0.1,b0.1,←cprod_c.mul]
+    apply cprod_c.congr; intro j jj; exact (local j jj).1
+  · rw [g0.2,a0.2,b0.2,←cprod_c.mul]
+    apply cprod_c.congr; intro j jj; exact (local j jj).2
+
++ cwop.act_scalar.block_diag (N0 d s n r : ℕ) (par : cm_params N0 d) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (au : cm_adelic.left_unitary n A) (bu : cm_adelic.left_unitary r B) :
+    let E := cm_field d (cm_N1 N0 s) in
+    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => A w i j)) →
+    (∀ i<r, ∀ j<r, cm_finite_phase.represented E (fun w => B w i j)) →
+    cwop.act_scalar N0 d s (n+r) (fun w => cmat.block_diag n (A w) (B w))=
+      complex.mul (cwop.act_scalar N0 d s n A) (cwop.act_scalar N0 d s r B)
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; intro ar br
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at nf
+  have closed := cm_field.conj_closed d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at closed
+  set G := fun w => cmat.block_diag n (A w) (B w) with hG
+  have gu : cm_adelic.left_unitary (n+r) G := by rw [hG]; exact cm_adelic.left_unitary.block_diag n r A B au bu
+  have gr : ∀ i<n+r, ∀ j<n+r, cm_finite_phase.represented E (fun w => G w i j) := by rw [hG]; exact cmat.block_diag_represented E _ n r nf A B ar br
+  set Ai := fun w => cmat.adj (A (cm_conj_place w)) with hAi
+  set Bi := fun w => cmat.adj (B (cm_conj_place w)) with hBi
+  have form : (fun w => cmat.adj (G (cm_conj_place w)))=(fun w => cmat.block_diag n (Ai w) (Bi w))
+    funext w; rw [hG,hAi,hBi,cmat.block_diag_adj]
+  have a := cwop.act_scalar.inverse E closed n A ar au; rw [←hAi] at a
+  have b := cwop.act_scalar.inverse E closed r B br bu; rw [←hBi] at b
+  have g := cwop.act_scalar.inverse E closed (n+r) G gr gu; rw [form] at g
+  have res := cwop.saturation_product.block_diag N0 d s n r par Ai Bi; rw [←hN,←hE] at res
+  unfold cwop.act_scalar; rw [form,←hAi,←hBi]; exact (res a b g).1
+
+#axioms cwop.saturation_local.block_diag
+#axioms cwop.saturation_product.block_diag
+#axioms cwop.act_scalar.block_diag
+
++ cm_adelic.hom_action.block_diag_target (n r : ℕ) (rp : 0<r) (A B g : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    cm_adelic.hom_action r (fun w => cmat.block_diag n (A w) (B w)) g =
+      (fun w => cmat.block_diag (n*r) (cm_adelic.hom_action r A g w) (cm_adelic.hom_action r B g w))
+  have split : ∀ p : ℕ, p<n*r ↔ p/r<n
+    intro p; exact (div_lt_iff_lt_mul.nat p n r rp).symm
+  have shift : ∀ p : ℕ, ¬p<n*r → p/r-n=(p-n*r)/r ∧ p%r=(p-n*r)%r
+    intro p pp
+    have ge : n≤p/r := by by_contra no; apply pp; apply (split p).mpr; omega
+    have carry : p-n*r=r*(p/r-n)+p%r
+      have cut : n+(p/r-n)=p/r := by omega
+      have eq : r*n+r*(p/r-n)=r*(p/r) := by rw [←left_distrib.nat,cut]
+      have mul : r*n=n*r := by ring
+      rw [mul] at eq
+      have le : n*r≤p := by omega
+      have sum := div_add_mod.nat p r
+      omega
+    exact div_mod_unique.nat (p-n*r) r (p/r-n) (p%r) carry (mod_lt.nat p r rp)
+  funext w; funext p; funext q
+  unfold cm_adelic.hom_action cmat.kronecker cmat.transpose cmat.block_diag
+  by_cases pp : p<n*r
+  · have p0 := (split p).mp pp
+    by_cases qq : q<n*r
+    · have q0 := (split q).mp qq; rw [if_pos p0,if_pos q0,if_pos pp,if_pos qq]
+    · have q0 : ¬q/r<n := by intro a; exact qq ((split q).mpr a)
+      rw [if_pos p0,if_neg q0,complex.zero_mul,if_pos pp,if_neg qq]
+  · have p0 : ¬p/r<n := by intro a; exact pp ((split p).mpr a)
+    by_cases qq : q<n*r
+    · have q0 := (split q).mp qq; rw [if_neg p0,if_pos q0,complex.zero_mul,if_neg pp,if_pos qq]
+    · have q0 : ¬q/r<n := by intro a; exact qq ((split q).mpr a)
+      have a := shift p pp; have b := shift q qq
+      rw [if_neg p0,if_neg q0,if_neg pp,if_neg qq,a.1,b.1,a.2,b.2]
+
+#axioms cm_adelic.hom_action.block_diag_target

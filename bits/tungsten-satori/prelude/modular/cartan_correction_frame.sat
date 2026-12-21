@@ -1,0 +1,33 @@
+-- A signed correction supported on a fixed subset gives an explicit matrix of Schur periods.
+import modular.cartan_defect_frame
+import modular.stabilizer_period_balance
+import modular.class_period_cut
+
+-> CartanBlock.period_matrix (C : CartanBlock) (dom : β → Prop) (wt : β → ℂ) (test : β → Vec C.weight → ℂ) (scale : ℂ) : Mat C.p C.q :=
+  C.row_matrix (fun i => complex.conj (complex.mul scale (cfam_sum.total dom (fun X => complex.mul (wt X) (test X (fun k => cmat.id k i))))))
+
++ CartanBlock.correction_frames (C : CartanBlock) (on : α → Prop) (dom : β → Prop) (wt : α → β → ℂ) (test : β → Vec C.weight → ℂ)
+    (line beta : ℂ) (point : α → Vec C.p → Vec C.q → Prop)
+    (bound : ∀ x, on x → ∀ X, dom X → complex.abs (wt x X)≤1)
+    (abs : ∀ u : Vec C.weight, ∃ b : ℝ, cfam_abs dom (fun X => test X u) b)
+    (basis : ∀ X, dom X → ∀ u : Vec C.weight, test X u=csum C.weight (fun i => complex.mul (test X (fun k => cmat.id k i)) (u i))) :
+    (∀ x, on x → ∀ v w : ℕ → ℂ, let term := fun X => complex.mul (wt x X) (test X (fun k => complex.conj (C.vector v w k))) in
+      let scaled := fun X => complex.mul beta (term X) in let z := cfam_sum.total dom scaled in
+      cfam_sum dom scaled z ∧ (point x v w ↔ complex.conj (complex.mul line z)=complex.zero)) →
+    C.point_frames on (fun x => C.period_matrix dom (wt x) test (complex.mul line beta)) point
+  intro criterion; apply CartanBlock.point_frames.of_equation; intro x dx v w
+  set term := fun u X => complex.mul (wt x X) (test X u) with ht
+  set value := fun u => cfam_sum.total dom (term u) with hv
+  set u := fun k => complex.conj (C.vector v w k) with hu
+  set one := fun X => complex.mul (wt x X) (test X u) with ho
+  set scaled := fun X => complex.mul beta (one X) with hs; set z := cfam_sum.total dom scaled with hz
+  have law : cfam_sum dom scaled z ∧ (point x v w ↔ complex.conj (complex.mul line z)=complex.zero) := by rw [hz,hs,ho,hu]; exact criterion x dx v w
+  have factor := cfam_sum.scaled_total dom one beta z (by rw [hs] at law; exact law.1)
+  have lin := (cfam_sum.contracted_basis dom C.weight (wt x) test (bound x dx) abs basis).2
+  have linear : ∀ y : Vec C.weight, value y=csum C.weight (fun i => complex.mul (value (fun k => cmat.id k i)) (y i)) := by rw [hv,ht]; exact lin
+  have val := CartanBlock.conjugate_reading C (complex.mul line beta) value linear v w
+  rw [←hu,CartanBlock.row_vector] at val
+  have pair : complex.mul line z=complex.mul (complex.mul line beta) (value u) := by rw [←factor,hv,ht,ho,complex.mul_assoc]
+  rw [law.2,pair,val]; unfold CartanBlock.period_matrix; rw [hv,ht]
+
+#axioms CartanBlock.correction_frames

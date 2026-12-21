@@ -1,0 +1,80 @@
+-- The finite coordinate is multiplied on the left by a rational
+-- point. Move it to the real coordinate by changing the summation index.
+import modular.poincare_fiber_bound
+
++ amp.period.reindex (P Q : α → Prop) (pull : α → β → β) (C : β → Prop) (W : β → ℂ)
+    (x y : β) (u : α → α) (mem : ∀ a, P a → Q (u a))
+    (inj : ∀ a b, P a → P b → u a=u b → a=b) (onto : ∀ b, Q b → ∃ a, P a ∧ u a=b)
+    (move : ∀ a, P a → pull (u a) y=pull a x) (B : ℝ)
+    (h : cfam_abs (fun a => Q a ∧ C (pull a y)) (fun a => W (pull a y)) B) :
+    amp.period Q pull C W y=amp.period P pull C W x
+  set R := fun a => P a ∧ C (pull a x) with hR
+  set S := fun b => Q b ∧ C (pull b y) with hS
+  have i : ∀ a, R a → S (u a)
+    intro a ha; rw [hR] at ha; rw [hS,move a ha.1]; exact ⟨mem _ ha.1,ha.2⟩
+  have j : ∀ a b, R a → R b → u a=u b → a=b
+    intro a b ha hb; rw [hR] at ha hb; exact inj a b ha.1 hb.1
+  have k : ∀ b, S b → ∃ a, R a ∧ u a=b
+    intro b hb; rw [hS] at hb
+    obtain ⟨a,ha,e⟩ := onto _ hb.1
+    refine ⟨a,?_,e⟩; rw [hR,←move a ha,e]; exact ⟨ha,hb.2⟩
+  have eq : ∀ a, R a → W (pull (u a) y)=W (pull a x)
+    intro a ha; rw [hR] at ha; rw [move a ha.1]
+  have same : ∀ a, R a ↔ R a := by intro a; constructor <;> intro v <;> exact v
+  have b := cfam_abs.reindex R S u i j k (fun a => W (pull a y)) B h
+  have ab := cfam_abs.congr R R (fun a => W (pull (u a) y)) (fun a => W (pull a x)) B same eq b
+  have t := cfam_sum.reindex R S u i j k (fun a => W (pull a y)) _ (cfam_abs.has_total S (fun a => W (pull a y)) B h)
+  have z := cfam_sum.congr R R (fun a => W (pull (u a) y)) (fun a => W (pull a x)) _ same eq t
+  have e := cfam_sum.unique R (fun a => W (pull a x)) _ _ z (cfam_abs.has_total R (fun a => W (pull a x)) B ab)
+  rw [hR,hS] at e; exact e
++ amp.fiber.left (D Γ K : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (q : cspa.sub D Γ one mul inv)
+    (red : α → ℕ) (z w : α) (dz : D z) (s : ℕ) (t : α) (ht : Γ t)
+    (pull : α → β → β) (act : ∀ a b, Γ a → Γ b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (C : β → Prop) (W : β → ℂ) (y : β) (B : ℝ)
+    (h : cfam_abs (fun a => amp.fiber Γ K mul inv red (mul t z) w s a ∧ C (pull a y)) (fun a => W (pull a y)) B) :
+    amp.period (amp.fiber Γ K mul inv red (mul t z) w s) pull C W y=
+      amp.period (amp.fiber Γ K mul inv red z w s) pull C W (pull t y)
+  have dt := q.le t ht
+  have eq : ∀ a, Γ a → mul (inv (mul t z)) (mul t a)=mul (inv z) a
+    intro a ha; have da := q.le _ ha
+    rw [cspa.inv_mul_rev _ _ _ _ g _ _ dt dz,g.assoc _ _ _ (g.inv_in _ dz) (g.inv_in _ dt) (g.mul_in _ _ dt da),cspa.inv_cancel_left _ _ _ _ g t a dt da]
+  have m : ∀ a, amp.fiber Γ K mul inv red z w s a → amp.fiber Γ K mul inv red (mul t z) w s (mul t a)
+    intro a ha; unfold amp.fiber; rw [eq a ha.1]; exact ⟨q.mul_in _ _ ht ha.1,ha.2⟩
+  have j : ∀ a b, amp.fiber Γ K mul inv red z w s a → amp.fiber Γ K mul inv red z w s b → mul t a=mul t b → a=b
+    intro a b ha hb; exact cspa.cancel_left _ _ _ _ g t a b dt (q.le _ ha.1) (q.le _ hb.1)
+  have k : ∀ b, amp.fiber Γ K mul inv red (mul t z) w s b → ∃ a, amp.fiber Γ K mul inv red z w s a ∧ mul t a=b
+    intro b hb
+    have p := q.mul_in _ _ (q.inv_in _ ht) hb.1
+    have e : mul t (mul (inv t) b)=b
+      rw [←g.assoc _ _ _ dt (g.inv_in _ dt) (q.le _ hb.1),g.mul_inv _ dt,g.one_mul _ (q.le _ hb.1)]
+    refine ⟨mul (inv t) b,?_,e⟩
+    have v := eq _ p; rw [e] at v
+    unfold amp.fiber; rw [←v]; exact ⟨p,hb.2⟩
+  exact amp.period.reindex _ _ pull C W (pull t y) y (mul t) m j k (by intro a ha; exact act t a ht ha.1 y) B h
++ amp.fiber.right (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (D Γ K : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (q : cspa.sub D Γ one mul inv) (k : cspa.sub D K one mul inv)
+    (red : α → ℕ) (h : amp.reduction N e r K one mul red)
+    (z w : α) (dz : D z) (dw : D w) (t : α) (ht : K t) (s : ℕ) (hs : s<N) :
+    amp.fiber Γ K mul inv red (mul z t) w s=amp.fiber Γ K mul inv red z w (r (red t) s)
+  funext a
+  have dt := k.le t ht
+  have rt := h.bound _ ht
+  have i := k.inv_in _ ht
+  have eq : Γ a → mul (mul (inv (mul z t)) a) w=mul (inv t) (mul (mul (inv z) a) w)
+    intro ha; have da := q.le _ ha
+    rw [cspa.inv_mul_rev _ _ _ _ g _ _ dz dt,g.assoc _ _ _ (g.inv_in _ dt) (g.inv_in _ dz) da,g.assoc _ _ _ (g.inv_in _ dt) (g.mul_in _ _ (g.inv_in _ dz) da) dw]
+  unfold amp.fiber
+  constructor
+  · intro p; have v := p.2; rw [eq p.1] at v
+    have u := k.mul_in t _ ht v.1
+    have b := h.product t _ ht v.1
+    have m := g.mul_in _ _ (g.mul_in _ _ (g.inv_in _ dz) (q.le a p.1)) dw
+    rw [←g.assoc _ _ _ dt (g.inv_in _ dt) m,g.mul_inv _ dt,g.one_mul _ m] at u b
+    rw [v.2] at b; exact ⟨p.1,u,b⟩
+  intro p; rw [eq p.1]
+  refine ⟨p.1,k.mul_in _ _ i p.2.1,?_⟩
+  have a1 := h.product _ _ i p.2.1
+  rw [p.2.2,amp.reduction.inverse N e r v G D K one mul inv g k red h t ht,←G.mul_assoc _ (G.inv_lt _ rt) _ rt _ hs,G.inv_mul _ rt,G.one_mul _ hs] at a1
+  exact a1

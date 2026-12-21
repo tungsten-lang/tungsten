@@ -1,0 +1,7 @@
+import modular.finite_cm_stability
+
+#axioms finlim.clear
+#axioms finlim.propagate
+#axioms finlim.vacuum
+#axioms finlim.shift
+#axioms finlim.bilinear

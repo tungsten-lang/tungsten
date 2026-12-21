@@ -1,0 +1,63 @@
+-- Bounded Lipschitz tests for minors of products and conjugates.
+import modular.bounded_quotient_tests
+import modular.complex_compact_average
+
++ ctest.pow (C : α → Prop) (d : α → α → ℝ) (nn : ∀ x y, C x → C y → 0≤d x y)
+    (f : α → ℂ) (h : ctest C d f) (a : ℕ) : ctest C d (fun x => cpow_nat (f x) a)
+  induction a with m ih
+  · exact ctest.const C d nn complex.one
+  exact ctest.mul C d (fun x => cpow_nat (f x) m) f ih h
+
++ ctest.power (C : α → Prop) (d : α → α → ℝ) (nn : ∀ x y, C x → C y → 0≤d x y)
+    (f : α → ℂ) (h : ctest C d f) (r : ℝ) (pos : 0<r) (bd : ∀ x, C x → r≤complex.abs (f x)) (a : ℤ) :
+    ctest C d (fun x => hmat.czpow (f x) a)
+  unfold hmat.czpow; by_cases k : 0≤a
+  · simp only [if_pos k]; exact ctest.pow C d nn f h _
+  simp only [if_neg k]
+  apply ctest.inv C d nn _ (ctest.pow C d nn f h (nat_of_int (-a))) (r^(nat_of_int (-a))) (pow_pos.real _ _ pos)
+  intro x b; rw [hmat.abs_cpow_nat]; exact pow_le_pow_left.real _ _ _ (by linarith) (bd x b)
+
+-> ctest.matrix (C : α → Prop) (d : α → α → ℝ) (n : ℕ) (A : α → ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, ∀ j<n, ctest C d (fun x => A x i j)
+
++ ctest.matrix.mul (C : α → Prop) (d : α → α → ℝ) (nn : ∀ x y, C x → C y → 0≤d x y)
+    (n : ℕ) (A B : α → ℕ → ℕ → ℂ) (h : ctest.matrix C d n A) (k : ctest.matrix C d n B) :
+    ctest.matrix C d n (fun x => cmat.mul n (A x) (B x))
+  intro i hi j hj; unfold cmat.mul
+  apply ctest.sum C d nn
+  intro l hl; exact ctest.mul C d _ _ (h i hi l hl) (k l hl j hj)
+
++ ctest.matrix.weight (C : α → Prop) (d : α → α → ℝ) (nn : ∀ x y, C x → C y → 0≤d x y)
+    (n : ℕ) (A : α → ℕ → ℕ → ℂ) (h : ctest.matrix C d n A) (w : ℕ → ℤ)
+    (det : ctest C d (fun x => hmat.czpow (cmat.det n (A x)) (hmat.int_min_of n w))) :
+    ctest C d (fun x => hmat.weight_minors n w (A x))
+  unfold hmat.weight_minors; by_cases a : n=0
+  · simp only [if_pos a]; exact ctest.const C d nn complex.one
+  simp only [if_neg a]; unfold hmat.weight_minors_bounds
+  apply ctest.mul C d _ _ det
+  apply ctest.prod C d nn
+  intro k hk; exact ctest.principal C d nn n A h _
+
++ cmat.compact.unit_weight (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ)
+    (A : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (h : ctest.matrix (cmat.in_max_compact n s) (cmat.dist n) n A)
+    (u : ∀ x, cmat.in_max_compact n s x → cmat.is_unitary n cmat.id (A x)) :
+    ctest (cmat.in_max_compact n s) (cmat.dist n) (fun x => hmat.weight_minors n w (A x))
+  have nn := cmat.dist.nn n s
+  apply ctest.matrix.weight _ _ nn n A h w
+  apply ctest.power _ _ nn _ (ctest.det _ _ nn n A h) 1 (by linarith)
+  intro x k; unfold complex.abs; rw [cmat.det_unitary_norm_sq n (A x) (u x k),sqrt_one]; linarith
+
++ cmat.compact.conjugate (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (Z : ℕ → ℕ → ℂ) :
+    ctest (cmat.in_max_compact n s) (cmat.dist n)
+      (fun x => hmat.weight_minors n w (cmat.mul n (cmat.mul n (cmat.adj x) Z) x))
+  have nn := cmat.dist.nn n s
+  have u : ctest.matrix (cmat.in_max_compact n s) (cmat.dist n) n (fun x => x)
+    intro i hi j hj; exact cmat.compact.entry n s i j hi hj
+  have v : ctest.matrix (cmat.in_max_compact n s) (cmat.dist n) n (fun x => cmat.adj x)
+    intro i hi j hj; exact ctest.conj _ _ _ (u j hj i hi)
+  have z : ctest.matrix (cmat.in_max_compact n s) (cmat.dist n) n (fun _ => Z)
+    intro i hi j hj; exact ctest.const _ _ nn _
+  have a := ctest.matrix.mul _ _ nn n _ _ (ctest.matrix.mul _ _ nn n _ _ v z) u
+  apply ctest.matrix.weight _ _ nn n _ a w
+  apply ctest.congr _ _ _ _ (ctest.const _ _ nn (hmat.czpow (cmat.det n Z) (hmat.int_min_of n w)))
+  intro x k; rw [cmat.det_unitary_conj n Z x k.2.1]

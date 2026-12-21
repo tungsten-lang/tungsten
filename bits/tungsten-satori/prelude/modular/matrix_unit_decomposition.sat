@@ -1,0 +1,59 @@
+-- Expand a complex-linear differential in the matrix units.
+import modular.framed_divergence
+
++ cmat.combination.null (n : ℕ) (a b : ℂ) :
+    cmat.combination n a b cmat.null_matrix cmat.null_matrix cmat.null_matrix
+  intro i hi j hj; unfold cmat.null_matrix; ring
+
++ pair_diff.linear.zero (n : ℕ) (d : Mat n n → Mat n n → ℂ) (p : pair_diff.linear n d) :
+    d cmat.null_matrix cmat.null_matrix=complex.zero
+  have h := cmat.combination.null n complex.zero complex.zero
+  have e := p _ _ _ _ _ _ _ _ h h
+  rw [complex.zero_mul,complex.add_zero] at e; exact e
+
++ pair_diff.linear.scaled (n : ℕ) (d : Mat n n → Mat n n → ℂ) (p : pair_diff.linear n d) (A : Mat n n) (c : ℂ) :
+    d (fun i j => complex.mul c (A i j)) cmat.null_matrix=complex.mul (d A cmat.null_matrix) c
+  have e : cmat.combination n c complex.zero A A (fun i j => complex.mul c (A i j))
+    intro i hi j hj; ring
+  rw [p _ _ _ _ _ _ _ _ e (cmat.combination.null n c complex.zero)]; ring
+
++ pair_diff.linear.sum (n : ℕ) (d : Mat n n → Mat n n → ℂ) (p : pair_diff.linear n d)
+    (m : ℕ) (A : ℕ → Mat n n) :
+    d (fun i j => csum m (fun k => A k i j)) cmat.null_matrix=csum m (fun k => d (A k) cmat.null_matrix)
+  induction m with t ih
+  · have h : (fun i j => csum 0 (fun k => A k i j))=cmat.null_matrix
+      funext i; funext j; rw [csum.zero]; rfl
+    rw [h,csum.zero]; exact pair_diff.linear.zero n d p
+  rw [succ_eq_add_one.nat]
+  have e : cmat.combination n complex.one complex.one (fun i j => csum t (fun k => A k i j)) (A t) (fun i j => csum (t+1) (fun k => A k i j))
+    intro i hi j hj; rw [csum.succ]; ring
+  rw [p _ _ _ _ _ _ _ _ e (cmat.combination.null n complex.one complex.one),ih,csum.succ]; ring
+
++ cmat.matrix_unit.reconstruct (n : ℕ) (Y : Mat n n) :
+    cmat.eq_on n (fun r c => csum n (fun i => csum n (fun j =>
+      complex.mul (Y i j) (cmat.matrix_unit i j r c)))) Y
+  intro r hr c hc
+  have u := csum.single n r (fun i => Y i c) hr
+  rw [←u]; apply csum.congr; intro i hi
+  by_cases a : i=r
+  · rw [if_pos a,←csum.single n c (fun j => Y i j) hc]
+    apply csum.congr; intro j hj; unfold cmat.matrix_unit
+    by_cases b : j=c
+    · have e : r=i ∧ c=j := ⟨a.symm,b.symm⟩
+      rw [if_pos e,if_pos b]; ring
+    have e : ¬(r=i ∧ c=j) := by intro g; exact b g.2.symm
+    rw [if_neg e,if_neg b]; ring
+  rw [if_neg a]; apply csum.zero_of_all_zero; intro j hj
+  have e : ¬(r=i ∧ c=j) := by intro g; exact a g.1.symm
+  unfold cmat.matrix_unit; rw [if_neg e]; ring
+
++ pair_diff.linear.units (n : ℕ) (d : Mat n n → Mat n n → ℂ) (p : pair_diff.linear n d) (Y : Mat n n) :
+    d Y cmat.null_matrix=csum n (fun i => csum n (fun j => complex.mul (d (cmat.matrix_unit i j) cmat.null_matrix) (Y i j)))
+  have h : cmat.combination n complex.one complex.zero (fun r c => csum n (fun i => csum n (fun j =>
+      complex.mul (Y i j) (cmat.matrix_unit i j r c)))) Y Y
+    intro r hr c hc; rw [cmat.matrix_unit.reconstruct n Y r hr c hc]; ring
+  rw [p _ _ _ _ _ _ _ _ h (cmat.combination.null n complex.one complex.zero),complex.zero_mul,complex.add_zero,complex.one_mul]
+  rw [pair_diff.linear.sum n d p n (fun i r c => csum n (fun j => complex.mul (Y i j) (cmat.matrix_unit i j r c)))]
+  apply csum.congr; intro i hi
+  rw [pair_diff.linear.sum n d p n (fun j r c => complex.mul (Y i j) (cmat.matrix_unit i j r c))]
+  apply csum.congr; intro j hj; exact pair_diff.linear.scaled n d p (cmat.matrix_unit i j) (Y i j)

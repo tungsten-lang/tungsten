@@ -1,0 +1,12 @@
+import algebra.shift_phase
+
+#axioms fmat.shift_set.stable
+#axioms fmat.code_trace.shift
+#axioms fmat.trace_kernel.frequency
+#axioms fmat.shift_phase.support
+#axioms fmat.flag_upper.valid
+#axioms fmat.flag_upper.split
+#axioms fmat.shift_flag.trace
+#axioms fmat.shift_set.kernel
+#axioms fmat.shift_phase.formula
+#axioms fmat.unipotent_phase.budget

@@ -1,0 +1,32 @@
+-- Pointwise invariance of the supported finite test on genuine CM rectangular matrices.
+import modular.line_residue_arithmetic
+
++ SplitPrincipalPlaces.line_test_function_congr (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N n r offset fixed : ℕ) (piG : ℂ)
+    (prime : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (places : ∀ k<Q.count, cfin_place (Q.place k))
+    (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u : ℕ → ℕ → ℕ → ℕ) (chi : (ℕ → ℕ) → ℂ)
+    (mem : ∀ k<V.count, ∀ i<n, ∀ c<fixed+r, cm_field d N (X (V.place k) i c))
+    (same : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, ∀ c<fixed+r, X w i c=Y w i c) :
+    V.line_test_function Q n r offset fixed X u chi=V.line_test_function Q n r offset fixed Y u chi
+  have sameS : ∀ k<V.count, ∀ i<n, ∀ c<fixed+r, X (V.place k) i c=Y (V.place k) i c
+    intro k kk i ii c cc; exact same (V.place k) ⟨V.prime k,split.valid k kk⟩ i ii c cc
+  have boxes := cmat.integral_box_congr cfin_place n (fixed+r) X Y same
+  unfold SplitPrincipalPlaces.line_test_function; by_cases integral : cmat.integral_box cfin_place n (fixed+r) X
+  · have intY := boxes.mp integral; rw [if_pos integral,if_pos intY]
+    have memY : ∀ k<V.count, ∀ i<n, ∀ c<fixed+r, cm_field d N (Y (V.place k) i c)
+      intro k kk i ii c cc; rw [←sameS k kk i ii c cc]; exact mem k kk i ii c cc
+    have iy : ∀ k<V.count, ∀ i<n, ∀ c<fixed+r, V.place k (Y (V.place k) i c)≤1
+      intro k kk i ii c cc; exact intY (V.place k) ⟨V.prime k,split.valid k kk⟩ i ii c cc
+    have ix : ∀ k<V.count, ∀ i<n, ∀ c<fixed+r, V.place k (X (V.place k) i c)≤1
+      intro k kk i ii c cc; exact integral (V.place k) ⟨V.prime k,split.valid k kk⟩ i ii c cc
+    have sy := SplitPrincipalPlaces.field_digits_spec V d N n (fixed+r) piG prime d4 np nd split Y memY iy
+    unfold SplitPrincipalPlaces.line_field_datum
+    apply SplitPrincipalPlaces.line_residue_datum_congr (places := places)
+    · intro k kk i ii c cc
+      have sx := SplitPrincipalPlaces.field_digits_spec V d N n (fixed+r) piG prime d4 np nd split X mem ix
+      have ny := (sy k kk i ii c cc).2.1; rw [←sameS k kk i ii c cc] at ny
+      rw [(sx k kk i ii c cc).2.2 _ (sy k kk i ii c cc).1 ny]
+    · intro k kk i ii c cc; have q := places k kk; rw [same (Q.place k) q i ii c (by omega)]
+      obtain ⟨p,pw⟩ := q; exact nfres.cong.refl p (Q.place k) pw _
+  · rw [if_neg integral,if_neg (by intro yes; exact integral (boxes.mpr yes))]
+
+#axioms SplitPrincipalPlaces.line_test_function_congr

@@ -1,0 +1,11 @@
+import modular.cm_gram_descent
+#axioms cm_gram.star
+#axioms cm_gram.norm_small
+#axioms cm_gram.optimal.exists
+#axioms cm_gram.optimal.field
+#axioms cm_gram.optimal.obstruction
+#axioms cm_gram.correction_small
+#axioms cm_gram.self_zero
+#axioms cm_gram.optimal.exact
+#axioms cm_gram.radii
+#axioms cm_gram.bounded_factor

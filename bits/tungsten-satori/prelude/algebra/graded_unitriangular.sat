@@ -1,0 +1,70 @@
+-- Unitriangular support in a finite strict order. The depth function
+-- need not be injective and the coordinates need not be sorted.
+import determinant
+
+-> cmat.supports_order (n : ℕ) (r : ℕ → ℕ → Prop) (A : Mat n n) : Prop :=
+  ∀ i<n, ∀ j<n, ¬r i j → A i j=cmat.id i j
+
++ cmat.supports_order.inverse (n : ℕ) (r : ℕ → ℕ → Prop) (d : ℕ → ℕ)
+    (trans : ∀ i<n, ∀ k<n, ∀ j<n, r i k → r k j → r i j)
+    (inc : ∀ i<n, ∀ j<n, r i j → d i<d j)
+    (A B : Mat n n) (ha : cmat.supports_order n r A)
+    (inv : ∀ i<n, ∀ j<n, cmat.mul n B A i j=cmat.id i j) :
+    cmat.supports_order n r B
+  have bound : ∀ m : ℕ, ∀ i<n, ∀ j<n, d j<m → ¬r i j → B i j=cmat.id i j
+    intro m; induction m with i hi j hj h no t ih i hi j hj h no
+    · omega
+    · rw [succ_eq_add_one.nat] at h
+      have eq : cmat.mul n B A i j=cmat.mul n B cmat.id i j
+        unfold cmat.mul; apply csum.congr; intro k hk
+        by_cases p : r k j
+        · have low := inc k hk j hj p
+          have e : i≠k := by intro e; rw [e] at no; exact no p
+          have nk : ¬r i k := by intro q; exact no (trans i hi k hk j hj q p)
+          rw [ih i hi k hk (by omega) nk]
+          unfold cmat.id; rw [if_neg e,complex.mul_zero_l,complex.mul_zero_l]
+        rw [ha k hk j hj p]
+      rw [inv i hi j hj,cmat.mul_id_right n B i j hj] at eq
+      exact eq.symm
+  intro i hi j hj no
+  exact bound (d j+1) i hi j hj (by omega) no
+
+-- Eliminate the last column without ordering the coordinates. A new
+-- off-diagonal entry can only arise along two strictly increasing steps.
++ cmat.supports_order.clear (n : ℕ) (d : ℕ → ℕ) (A : Mat (n+1) (n+1))
+    (ha : cmat.supports_order (n+1) (fun i j => d i<d j) A) (k : ℕ) :
+    k≤n → ∃ B, cmat.supports_order (n+1) (fun i j => d i<d j) B ∧
+      cmat.det (n+1) B=cmat.det (n+1) A ∧ (∀ i<k, B i n=complex.zero)
+  induction k with h l ih h
+  · exact ⟨A,ha,rfl,by intro i hi; omega⟩
+  · rw [succ_eq_add_one.nat] at h ⊢
+    obtain ⟨B,hb,e,zero⟩ := ih (by omega)
+    have nn : B n n=complex.one
+      rw [hb n (by omega) n (by omega) (by omega)]; unfold cmat.id; rfl
+    refine ⟨set_row B l (fun j => complex.add (B l j) (complex.mul (complex.neg (B l n)) (B n j))),?_,?_,?_⟩
+    · intro i hi j hj no
+      by_cases y : i=l
+      · rw [y] at no ⊢; rw [set_row.eq,hb l (by omega) j hj no]
+        by_cases p : d l<d n
+        · have ne : n≠j := by intro z; rw [← z] at no; omega
+          rw [hb n (by omega) j hj (by omega)]
+          unfold cmat.id; rw [if_neg ne]; ring
+        rw [hb l (by omega) n (by omega) p]
+        have neq : l≠n := by omega
+        unfold cmat.id; rw [if_neg neq]; ring
+      rw [set_row.ne B l i j _ y]; exact hb i hi j hj no
+    · rw [cmat.det_add_row_mul (n+1) B l n (by omega) (by omega) (by omega),e]
+    · intro i hi; by_cases y : i=l
+      · rw [y,set_row.eq,nn]; ring
+      rw [set_row.ne B l i n _ y]; exact zero i (by omega)
+
++ cmat.supports_order.det (n : ℕ) (d : ℕ → ℕ) :
+    ∀ A, cmat.supports_order n (fun i j => d i<d j) A → cmat.det n A=complex.one
+  induction n with A h m ih A h
+  · exact cmat.det_zero_eq A
+  · rw [succ_eq_add_one.nat] at h ⊢
+    obtain ⟨B,hb,e,z⟩ := cmat.supports_order.clear m d A h m (by omega)
+    have b : cmat.supports_order m (fun i j => d i<d j) B
+      intro i hi j hj; exact hb i (by omega) j (by omega)
+    rw [←e,cmat.det_block_lower m B z,ih B b,hb m (by omega) m (by omega) (by omega)]
+    rw [complex.mul_one_r]; unfold cmat.id; rfl

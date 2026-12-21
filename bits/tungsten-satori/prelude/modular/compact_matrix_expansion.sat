@@ -1,0 +1,57 @@
+-- Affine paths and compact conjugation.
+import modular.determinant_expansion
+
++ expandable.line (C : α → Prop) (n : ℕ) (A H : Mat n n) :
+    expandable.matrix C n (fun t _ => cmat.line A H t) (fun _ => A)
+  intro i hi j hj
+  have eq : (fun t (_ : α) => cmat.line A H t i j)=(fun t _ => complex.add (A i j) (complex.mul (complex.of_real t) (H i j)))
+    funext t; funext x; unfold cmat.line; apply complex.ext <;> simp <;> ring
+  rw [eq]; refine ⟨fun _ => H i j,?_⟩
+  have u := complex.abs_nonneg (A i j); have v := complex.abs_nonneg (H i j)
+  apply expansion.affine C _ _ (1+complex.abs (A i j)+complex.abs (H i j))
+  · linarith
+  · intro x k; linarith
+  intro x k; linarith
+
++ expandable.entries (n : ℕ) (s : ℕ → ℝ) :
+    expandable.matrix (cmat.in_max_compact n s) n (fun _ x => x) (fun x => x)
+  intro i hi j hj
+  apply expandable.constant _ _ 1 (by linarith)
+  intro x u; exact cmat.unitary_entry_abs_le_one n x u.2.1 i j hi hj
+
++ expandable.orbit (n : ℕ) (s : ℕ → ℝ) (A H C : Mat n n) :
+    expandable.matrix (cmat.in_max_compact n s) n
+      (fun t x => cmat.mul n (cmat.mul n (cmat.adj x) (cmat.mul n C (cmat.line A H t))) x)
+      (fun x => cmat.mul n (cmat.mul n (cmat.adj x) (cmat.mul n C A)) x)
+  have u : expandable.matrix (cmat.in_max_compact n s) n (fun _ x => cmat.adj x) (fun x => cmat.adj x)
+    intro i hi j hj; apply expandable.constant _ _ 1 (by linarith)
+    intro x k; unfold cmat.adj; rw [complex.abs_conj]; exact cmat.unitary_entry_abs_le_one n x k.2.1 j i hj hi
+  have v : expandable.matrix (cmat.in_max_compact n s) n (fun _ _ => C) (fun _ => C)
+    intro i hi j hj; exact expandable.const _ _
+  have m := expandable.matrix.mul _ n _ _ _ _ v (expandable.line (cmat.in_max_compact n s) n A H)
+  exact expandable.matrix.mul _ n _ _ _ _ (expandable.matrix.mul _ n _ _ _ _ u m) (expandable.entries n s)
+
++ expandable.numerator (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (A H : Mat n n) (reg : cmat.det n A≠complex.zero) :
+    expandable (cmat.in_max_compact n s)
+      (fun t x => hmat.weight_minors n w (cmat.mul n (cmat.line A H t) x))
+      (fun x => hmat.weight_minors n w (cmat.mul n A x))
+  have m := expandable.matrix.mul _ n _ _ _ _ (expandable.line (cmat.in_max_compact n s) n A H) (expandable.entries n s)
+  have pos : 0<complex.abs (cmat.det n A)
+    by_contra no; apply reg; apply (complex.abs_eq_zero _).mp; linarith [complex.abs_nonneg (cmat.det n A)]
+  apply expandable.weight _ n _ _ m _ pos
+  intro x hx
+  have e : complex.abs (cmat.det n x)=1 := by unfold complex.abs; rw [cmat.det_unitary_norm_sq n x hx.2.1,sqrt_one]
+  rw [cmat.det_mul,complex.abs_mul,e]; linarith
+
++ expandable.denominator (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (A H C : Mat n n) (h : cmat.is_accretive n (cmat.mul n C A)) :
+    expandable (cmat.in_max_compact n s)
+      (fun t x => complex.inv (hmat.weight_minors n w (cmat.mul n (cmat.mul n (cmat.adj x) (cmat.mul n C (cmat.line A H t))) x)))
+      (fun x => complex.inv (hmat.weight_minors n w (cmat.mul n (cmat.mul n (cmat.adj x) (cmat.mul n C A)) x)))
+  obtain ⟨r,p,b⟩ := cmat.compact.accretive n s w _ h
+  have pos : 0<complex.abs (cmat.det n (cmat.mul n C A))
+    by_contra no; apply cmat.is_accretive_det_ne_zero n _ h; apply (complex.abs_eq_zero _).mp
+    linarith [complex.abs_nonneg (cmat.det n (cmat.mul n C A))]
+  have bd : ∀ x, cmat.in_max_compact n s x → complex.abs (cmat.det n (cmat.mul n C A))≤complex.abs (cmat.det n (cmat.mul n (cmat.mul n (cmat.adj x) (cmat.mul n C A)) x))
+    intro x hx; rw [cmat.det_unitary_conj n _ x hx.2.1]; linarith
+  have d := expandable.weight _ n _ _ (expandable.orbit n s A H C) _ pos bd w
+  exact expandable.inv _ _ _ d r p b

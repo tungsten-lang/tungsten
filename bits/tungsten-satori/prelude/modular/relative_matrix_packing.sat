@@ -1,0 +1,69 @@
+-- A scale for the Frobenius chart giving any prescribed
+-- tolerance after undoing a fixed change of basis.
+import modular.packing_factor_chart
+import modular.normalized_matrix_layers
+import modular.bessel_orbit_distance
+
+-> fcoord.zoom (a ε : ℝ) : ℝ := 1+4*a/ε
+
++ fcoord.zoom.low (a ε : ℝ) (nn : 0≤a) (p : 0<ε) : 1≤fcoord.zoom a ε
+  unfold fcoord.zoom
+  linarith [div_nonneg.real (4*a) ε (by linarith) (by linarith)]
+
++ fcoord.zoom.test (a ε : ℝ) (nn : 0≤a) (p : 0<ε) (x y : ℝ) (u : 0≤x) (v : 0≤y)
+    (near : fcoord.zoom a ε*x*(fcoord.zoom a ε*y)<4) : x*y*a≤ε
+  set D := fcoord.zoom a ε with hD
+  have l := fcoord.zoom.low a ε nn p
+  rw [←hD] at l
+  have gap : 4*a≤D*D*ε
+    have g : D*ε=ε+4*a
+      rw [hD]; unfold fcoord.zoom
+      linarith [mul_div_cancel.real (4*a) ε (by linarith)]
+    have h := mul_le_mul_of_nonneg_left.real _ _ (D*ε) l (by linarith)
+    linarith
+  have b := mul_le_mul_of_nonneg_left.real _ _ _ gap (mul_nonneg.real _ _ u v)
+  have c := mul_lt_mul_of_pos_right.real _ _ _ near p
+  linarith
++ fcoord.factor (n N : ℕ) (hn : 1≤n) (dim : n*n≤N) (a ε : ℝ) (nn : 0≤a) (p : 0<ε)
+    (C : α → Prop) (E : α → α → Prop) (F : α → ℕ → ℕ → ℂ)
+    (low : ∀ x, C x → 1≤cmat.radius n (F x))
+    (test : ∀ x y, C x → C y → cmat.radius n (dsnear.mat_sub (F y) (F x))*cmat.radius n (F x)*a≤ε → E x y) :
+    packing.factor C E (fun x => (1/(fcoord.zoom a ε*cmat.radius n (F x)))^(8*N)) (2*16^(8*N))
+  set D := fcoord.zoom a ε with hD
+  have l : 1≤D := by rw [hD]; exact fcoord.zoom.low a ε nn p
+  set U := (fcoord.chart n F).scale D with hU
+  have s : box_seminorm U.d U.p
+    rw [hU]; exact RuleChart.scale.norm (fcoord.chart n F) D (fcoord.chart.norm n F) (by linarith)
+  have d : U.d≤2*N
+    have t : U.d=2*(n*n) := by rw [hU]; rfl
+    rw [t]; omega
+  have rad : ∀ x, U.size x=D*cmat.radius n (F x)
+    intro x; rw [hU,RuleChart.scale.size,fcoord.chart.size]
+  have b : ∀ x, C x → 1≤U.size x
+    intro x cx; rw [rad]; nlinarith [low x cx]
+  have g : ∀ x y, C x → C y → U.dist x y*U.size x<4 → E x y
+    intro x y cx cy near
+    rw [rad,hU,RuleChart.scale.dist,fcoord.chart.dist,hD] at near
+    exact test x y cx cy (fcoord.zoom.test a ε nn p _ _ (cmat.radius.nn n (dsnear.mat_sub (F y) (F x))) (cmat.radius.nn n (F x)) near)
+  have z : 1≤N := by nlinarith
+  have r := RuleChart.factor U s N z d C E b g
+  simp only [rad] at r; exact r
+
+-> bframe.weight (n N : ℕ) (W : Mat n n) (ε : ℝ) (A : Mat n n) : ℝ :=
+  (1/(fcoord.zoom (bframe.distortion n W) ε*cmat.radius n A))^(8*N)
+
++ bframe.orbit.factor (n N d k : ℕ) (M ε : ℝ) (p : 0<ε) (size : n=d+(2*k+2)) (dim : n*n≤N)
+    (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s) (W : Mat n n) (w : cmat.det n W≠complex.zero)
+    (C : α → Prop) (S Y : α → ℕ → ℕ → ℂ) (X : α → α → ℕ → ℕ → ℂ)
+    (mem : ∀ x, C x → bframe.member d k M (S x))
+    (unit : ∀ x, C x → cmat.is_indef_unitary n s (bframe.orbit n W (Y x) (S x)))
+    (rel : ∀ x y, C x → C y → cmat.eq_on n (Y y) (cmat.mul n (X x y) (Y x))) :
+    packing.factor C (fun x y => bframe.near d k M ε (X x y))
+      (fun x => bframe.weight n N W ε (bframe.orbit n W (Y x) (S x))) (2*16^(8*N))
+  have hn : 1≤n := by omega
+  unfold bframe.weight
+  apply fcoord.factor n N hn dim (bframe.distortion n W) ε (bframe.distortion.nn n W) p C (fun x y => bframe.near d k M ε (X x y)) (fun x => bframe.orbit n W (Y x) (S x))
+  · intro x cx
+    exact le_trans.real _ _ _ (fcoord.root n hn).1 (cmat.radius.low n s hs _ (unit x cx))
+  intro x y cx cy
+  exact bframe.orbit.distance n d k M ε size s hs W (S y) (S x) (X x y) (Y x) (Y y) w (mem y cy) (mem x cx) (rel x y cx cy) (unit x cx)

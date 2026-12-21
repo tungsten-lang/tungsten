@@ -1,0 +1,17 @@
+-- Reversal of rectangular Hom coordinates exchanges the two frame
+-- actions. Only the actual rectangle is used, including for the input.
+import modular.finite_frame_hom
+
++ fher.hom.reverse (a b : ℕ) (R T : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (X Y : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ)
+    (rev : ∀ i<a, ∀ j<b, complex.conj (X (cm_conj_place w) (i*b+j))=Y w (j*a+i))
+    (i j : ℕ) (hi : i<a) (hj : j<b) :
+    complex.conj (clus.mv (a*b) (fher.hom b R T) X (cm_conj_place w) (i*b+j))=
+      clus.mv (b*a) (fher.hom a T R) Y w (j*a+i)
+  rw [fher.hom_mv a b R T X _ i j hj,fher.hom_mv b a T R Y w j i hi]
+  unfold cmat.mul frame_ring.star_mat cmat.adj cm_adelic.unflatten
+  simp only [cwfc.conj_twice,csum.conj,complex.conj_mul,complex.conj_conj]
+  simp only [←csum.scale_left]
+  rw [csum.swap]
+  apply csum.congr; intro l hl
+  apply csum.congr; intro k hk
+  rw [rev k hk l hl]; ring

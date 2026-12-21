@@ -1,0 +1,42 @@
+-- Complex linear means preserve the positive cone on bounded families.
+import modular.positive_linear_mean
+import modular.matrix_limit_tests
+import algebra.spectral_det
+import analysis.family_sum
+
++ ltest.pairing (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L) (n : ℕ) (X : ℕ → ℕ → ℕ → ℂ) (u v : ℕ → ℂ) :
+    L (fun t => cmat.pairing n (X t) u v)=cmat.pairing n (ltest.matrix L X) u v
+  set A := fun i j : ℕ => complex.conj (u j) with ha
+  set B := fun i j : ℕ => v i with hb
+  have a := ltest.left L h n A (fun t => cmat.mul n (X t) B) 0 0
+  have b := cmat.mul_congr_right n A (ltest.matrix L (fun t => cmat.mul n (X t) B)) (cmat.mul n (ltest.matrix L X) B) 0 0 (fun k hk => ltest.right L h n B X k 0)
+  rw [b,ha,hb] at a
+  exact a
+
++ cmat.pairing.entry_bound (n : ℕ) (X : ℕ → ℕ → ℂ) (u v : ℕ → ℂ) (B : ℕ → ℕ → ℝ)
+    (b : ∀ i<n, ∀ j<n, complex.abs (X i j)≤B i j) :
+    complex.abs (cmat.pairing n X u v)≤∑ i<n, complex.abs (u i)*(∑ j<n, B i j*complex.abs (v j))
+  unfold cmat.pairing cdot
+  apply le_trans.real _ _ _ (cfs.csum_abs_le n (fun i => complex.mul (complex.conj (u i)) (cmat.apply n X v i)))
+  apply sum_le_sum_real_m50; intro i hi
+  rw [complex.abs_mul,complex.abs_conj]
+  apply mul_le_mul_of_nonneg_left.real _ _ _ _ (complex.abs_nonneg (u i))
+  unfold cmat.apply
+  apply le_trans.real _ _ _ (cfs.csum_abs_le n (fun j => complex.mul (X i j) (v j)))
+  apply sum_le_sum_real_m50; intro j hj
+  rw [complex.abs_mul]; exact mul_le_mul_of_nonneg_right.real _ _ _ (b i hi j hj) (complex.abs_nonneg (v j))
+
++ ltest.controlled.psd (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (n : ℕ) (X : ℕ → ℕ → ℕ → ℂ) (p : ∀ t, cmat.is_psd n (X t))
+    (b : ∀ i<n, ∀ j<n, ∃ B : ℝ, ∀ t, complex.abs (X t i j)≤B) :
+    cmat.is_psd n (ltest.matrix L X)
+  constructor
+  · intro i hi j hj
+    obtain ⟨B,c⟩ := b j hj i hi
+    have eq : (fun t => X t i j)=(fun t => complex.conj (X t j i)) := by funext t; exact (p t).1 i hi j hj
+    unfold ltest.matrix; rw [eq]; exact ltest.controlled.conj L h _ B c
+  intro v; rw [←ltest.pairing L h.1 n X v v]
+  set B := fun i j => choice (fun r : ℝ => ∀ t, complex.abs (X t i j)≤r) with hb
+  have bd : ∀ t, ∀ i<n, ∀ j<n, complex.abs (X t i j)≤B i j
+    intro t i hi j hj; rw [hb]; exact choice.spec _ (b i hi j hj) t
+  exact ltest.controlled.re_nonneg L h (fun t => cmat.pairing n (X t) v v) (∑ i<n, complex.abs (v i)*(∑ j<n, B i j*complex.abs (v j))) (fun t => cmat.pairing.entry_bound n (X t) v v B (bd t)) (fun t => (p t).2 v)

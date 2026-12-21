@@ -1,0 +1,7 @@
+import modular.discrete_small_ball
+
+#axioms dsnear.small.scale
+#axioms dsnear.small.weight
+#axioms dsnear.small.gap
+#axioms dsnear.small.phase
+#axioms dsnear.small.ball

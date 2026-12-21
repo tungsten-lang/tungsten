@@ -1,0 +1,125 @@
+-- Gluing row congruences preserve every residue-column kernel.
+import modular.residue_row_count
+import modular.block_packet_translate
+
++ cmat.row_action_ball_iff (p n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (a b x : ℕ → ℂ) (q : ℝ) (qp : 0≤q)
+    (error : ∀ l<n, w (complex.sub (a l) (b l))*w (x l)≤q) :
+    w (csum n (fun l => complex.mul (a l) (x l)))≤q ↔ w (csum n (fun l => complex.mul (b l) (x l)))≤q
+  set A := csum n (fun l => complex.mul (a l) (x l)) with hA; set B := csum n (fun l => complex.mul (b l) (x l)) with hB
+  have diff : w (complex.sub A B)≤q
+    rw [hA,hB,←csum.sub]; apply cpadic_place.csum_le p w pw n _ q qp; intro l ll
+    have eq : complex.sub (complex.mul (a l) (x l)) (complex.mul (b l) (x l))=complex.mul (complex.sub (a l) (b l)) (x l) := by ring
+    rw [eq,cpadic_place.mul p w pw]; exact error l ll
+  constructor
+  · intro hit; have bound := nfres.sub_le p w pw A (complex.sub A B) q hit diff
+    have eq : complex.sub A (complex.sub A B)=B := by ring
+    rw [eq] at bound; exact bound
+  · intro hit; have bound := nfres.add_le p w pw (complex.sub A B) B q diff hit
+    have eq : complex.add (complex.sub A B) B=A := by ring
+    rw [eq] at bound; exact bound
+
++ cmat.residue_row_action_congr (p n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (a b x : ℕ → ℂ) (q : ℝ) (qp : 0≤q)
+    (near : ∀ l<n, w (complex.sub (a l) (b l))≤q) (int : ∀ l<n, w (x l)≤1) :
+    w (csum n (fun l => complex.mul (a l) (x l)))≤q ↔ w (csum n (fun l => complex.mul (b l) (x l)))≤q
+  apply cmat.row_action_ball_iff p n w pw a b x q qp; intro l ll
+  have first := mul_le_mul_of_nonneg_right.real _ _ _ (near l ll) (cpadic_place.nonneg p w pw (x l))
+  have last := mul_le_mul_of_nonneg_left.real _ _ q (int l ll) qp; rw [mul_one.real] at last; exact le_trans.real _ _ _ first last
+
++ SplitPrincipalPlaces.column_kernel_of_congruent_rows (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (s z : (ℂ → ℝ) → Mat e B.large)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k))
+    (near : ∀ k<V.count, ∀ i<e, ∀ l<B.large, V.place k (complex.sub (s (V.place k) i l) (z (V.place k) i l))≤1/(V.prime k:ℝ)) :
+    (∀ D : ℕ → ℕ → ℕ → ℕ, V.column_kernel B e s D ↔ V.column_kernel B e z D) ∧ V.column_kernel_count B e s=V.column_kernel_count B e z
+  have rows : ∀ D : ℕ → ℕ → ℕ → ℕ, V.column_kernel B e s D ↔ V.column_kernel B e z D
+    intro D
+    have local : ∀ k<V.count, ∀ i<e, ∀ j<B.columns,
+        V.place k (cmat.mul B.large (s (V.place k)) (fun l j => cmat.nat_entry (D k l j)) i j)≤1/(V.prime k:ℝ) ↔
+        V.place k (cmat.mul B.large (z (V.place k)) (fun l j => cmat.nat_entry (D k l j)) i j)≤1/(V.prime k:ℝ)
+      intro k kk i ii j jj; have pw := valid k kk; have pos : 0<(V.prime k:ℝ) := by apply (cast_pos.real _).mpr; have pp := pw.1.1; omega
+      unfold cmat.mul; apply cmat.residue_row_action_congr (V.prime k) B.large (V.place k) pw _ _ _ _ (by linarith [one_div_pos.real _ pos]) (near k kk i ii)
+      intro l ll; exact cpadic_place.nat_le_one (V.prime k) (V.place k) pw (D k l j)
+    constructor
+    · intro hit k kk i ii j jj; exact (local k kk i ii j jj).mp (hit k kk i ii j jj)
+    · intro hit k kk i ii j jj; exact (local k kk i ii j jj).mpr (hit k kk i ii j jj)
+  refine ⟨rows,?_⟩; unfold SplitPrincipalPlaces.column_kernel_count; apply ccm_count.congr; intro x xx; exact rows (V.column_residue B x)
+
+#axioms cmat.row_action_ball_iff
+#axioms cmat.residue_row_action_congr
+#axioms SplitPrincipalPlaces.column_kernel_of_congruent_rows
+
+-- At one split place, a single residue column computes the absolute value of the stack determinant.
++ cm_split.stack_det_congr_rows (d N e n p : ℕ) (piG : ℂ) (w : ℂ → ℝ) (s z : (ℂ → ℝ) → Mat e n)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (pw : cpadic_place p w) (res : p%(N*d)=1) (chosen : cm_split.divided_support piG w)
+    (uniform : w (complex.conj piG)=1/(p:ℝ))
+    (sf : ∀ i<e, ∀ l<n, cm_field d N (s w i l)) (si : ∀ i<e, ∀ l<n, w (s w i l)≤1)
+    (zf : ∀ i<e, ∀ l<n, cm_field d N (z w i l)) (zi : ∀ i<e, ∀ l<n, w (z w i l)≤1)
+    (near : ∀ i<e, ∀ l<n, w (complex.sub (s w i l) (z w i l))≤1/(p:ℝ)) :
+    w ((cm_split.stack_lattice e n piG s).det_on w)=w ((cm_split.stack_lattice e n piG z).det_on w)
+  set V := SplitPrincipalPlaces.mk 1 (fun _ => p) (fun _ => w) with hV
+  set B := DividedBlock.mk n 0 1 (fun _ => 0) (fun _ => 0) with hB
+  have count : V.count=1 := by rw [hV]; rfl
+  have prime : ∀ k : ℕ, V.prime k=p := by intro k; rw [hV]; rfl
+  have place : ∀ k : ℕ, V.place k=w := by intro k; rw [hV]; rfl
+  have big : B.large=n := by rw [hB]; rfl
+  have col : B.columns=1 := by rw [hB]; rfl
+  have split : V.at_split d N piG
+    refine ⟨?_,?_,?_,?_⟩
+    · intro k kk; rw [prime k,place k]; exact pw
+    · intro k kk; rw [prime k]; exact res
+    · intro k kk; rw [place k]; exact chosen
+    · intro k kk; rw [prime k,place k]; exact uniform
+  have congr := SplitPrincipalPlaces.column_kernel_of_congruent_rows V B e s z split.valid (by intro k kk; rw [big,place k,prime k]; exact near)
+  have local : ∀ (v : (ℂ → ℝ) → Mat e n), (∀ i<e, ∀ l<n, cm_field d N (v w i l)) → (∀ i<e, ∀ l<n, w (v w i l)≤1) →
+      ((V.column_kernel_count B e v:ℕ):ℝ)=((V.frequency_count n:ℕ):ℝ)*w ((cm_split.stack_lattice e n piG v).det_on w)
+    intro v mem integral
+    have law := SplitPrincipalPlaces.column_stack_volume V B d N e piG v dp d4 np nd split
+      (by intro k kk; rw [big,place k]; exact mem) (by intro k kk; rw [big,place k]; exact integral)
+    simp only [big,col,mul_one.nat,pow_one.real] at law
+    have val : cm_split.det_abs (cm_split.stack_lattice e n piG v) V.count V.place=w ((cm_split.stack_lattice e n piG v).det_on w)
+      have one : (1:ℕ)=0+1 := by decide
+      unfold cm_split.det_abs; rw [count,one,real_prod.succ,real_prod.zero,place 0,one_mul.real]
+    rw [val] at law; exact law
+  have left := local s sf si; have right := local z zf zi; rw [congr.2,right] at left
+  have pos : 0<V.frequency_count n
+    unfold SplitPrincipalPlaces.frequency_count; apply nfmk.prod_positive; apply SplitPrincipalPlaces.radix_positive
+    intro k kk; rw [prime k]; have pp := pw.1.1; omega
+  have nz := (cast_pos.real _).mpr pos
+  nlinarith
+
+#axioms cm_split.stack_det_congr_rows
+
++ SplitPrincipalPlaces.divided_det_congr_rows (V : SplitPrincipalPlaces) (B C : DividedBlock) (d N e : ℕ) (piG : ℂ)
+    (s z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N))
+    (split : V.at_split d N piG) (emb : B.row_embeddings) (emb' : C.row_embeddings) (big : C.large=B.large) (unmarked : C.small-C.columns=B.small-B.columns)
+    (sf : ∀ k<V.count, ∀ i<e, ∀ l<B.large, cm_field d N (s (V.place k) i l)) (si : ∀ k<V.count, ∀ i<e, ∀ l<B.large, V.place k (s (V.place k) i l)≤1)
+    (zf : ∀ k<V.count, ∀ i<e, ∀ l<B.large, cm_field d N (z (V.place k) i l)) (zi : ∀ k<V.count, ∀ i<e, ∀ l<B.large, V.place k (z (V.place k) i l)≤1)
+    (near : ∀ k<V.count, ∀ i<e, ∀ l<B.large, V.place k (complex.sub (s (V.place k) i l) (z (V.place k) i l))≤1/(V.prime k:ℝ)) :
+    ∀ k<V.count, V.place k ((B.lattice e piG s).det_on (V.place k))=V.place k ((C.lattice e piG z).det_on (V.place k))
+  intro k kk; have pw := split.valid k kk; have chosen := split.chosen k kk
+  have equal := cm_split.stack_det_congr_rows d N e B.large (V.prime k) piG (V.place k) s z dp d4 np nd pw (split.split k kk) chosen (split.uniformizer k kk)
+    (sf k kk) (si k kk) (zf k kk) (zi k kk) (near k kk)
+  rw [DividedBlock.det_factor B e piG s (V.place k) chosen emb.marked_bound emb.marked_inj,DividedBlock.det_factor C e piG z (V.place k) chosen emb'.marked_bound emb'.marked_inj,
+    big,unmarked,cpadic_place.mul (V.prime k) (V.place k) pw,cpadic_place.mul (V.prime k) (V.place k) pw,equal]
+
+#axioms SplitPrincipalPlaces.divided_det_congr_rows
+
+-- The square-modulus column indicator splits into the fixed low digit and the kernel of the high digit.
++ SplitPrincipalPlaces.base_column_packet_congr (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s z : (ℂ → ℝ) → Mat e B.large)
+    (split : V.at_split d N piG) (near : ∀ k<V.count, ∀ i<e, ∀ l<B.large, V.place k (complex.sub (s (V.place k) i l) (z (V.place k) i l))≤1/(V.prime k:ℝ)) :
+    V.base_column_label B e piG s=V.base_column_label B e piG z ∧
+    ∀ (A : TameFourierChart) (Q : TamePlaceList) (psi : (ℂ → ℝ) → ℂ → ℂ), V.base_column_packet A Q d N B e piG s psi=V.base_column_packet A Q d N B e piG z psi
+  have column := (SplitPrincipalPlaces.column_kernel_of_congruent_rows V B e s z split.valid near).1
+  have labels : V.base_column_label B e piG s=V.base_column_label B e piG z
+    funext t
+    set D := fun k i j => frect.decode ((V.prime k)*(V.prime k)) B.large B.columns (V.matrix_label B.large B.columns t k) i j with hD
+    have sample : V.matrix_lift B.large B.columns t=(fun k i j => cmat.nat_entry (D k i j)) := by funext k; rw [hD]; unfold SplitPrincipalPlaces.matrix_lift; funext i; funext j; unfold frect.square_lift; trivial
+    have x := SplitPrincipalPlaces.column_rows_digits V B d N e piG s split D; have y := SplitPrincipalPlaces.column_rows_digits V B d N e piG z split D
+    have both : V.column_rows B e piG s (V.matrix_lift B.large B.columns t) ↔ V.column_rows B e piG z (V.matrix_lift B.large B.columns t)
+      rw [sample]; constructor
+      · intro yes; obtain ⟨low,high⟩ := x.mp yes; exact y.mpr ⟨low,(column _).mp high⟩
+      · intro yes; obtain ⟨low,high⟩ := y.mp yes; exact x.mpr ⟨low,(column _).mpr high⟩
+    unfold SplitPrincipalPlaces.base_column_label; by_cases hit : V.column_rows B e piG s (V.matrix_lift B.large B.columns t)
+    · rw [if_pos hit,if_pos (both.mp hit)]
+    · rw [if_neg hit,if_neg (by intro yes; exact hit (both.mpr yes))]
+  refine ⟨labels,?_⟩; intro A Q psi; unfold SplitPrincipalPlaces.base_column_packet; rw [labels]
+
+#axioms SplitPrincipalPlaces.base_column_packet_congr

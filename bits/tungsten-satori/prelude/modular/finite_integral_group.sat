@@ -1,0 +1,49 @@
+-- The subgroup of represented families integral along with their
+-- inverses at every finite place.
+import modular.finite_matrix_group
+import modular.relative_class_support
+import modular.primitive_frame_hermite
+
+-> fgl.level (E : ℂ → Prop) (n : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  fgl.cut n A=A ∧ fher.rep E n n A ∧ frame_ring.compact n A
+
++ fgl.cut.rep (E : ℂ → Prop) (n : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.rep E n n A) :
+    fher.rep E n n (fgl.cut n A)
+  intro i hi j hj; obtain ⟨f,h,e⟩ := a i hi j hj
+  refine ⟨f,h,?_⟩; intro w fw; rw [fgl.cut.eq n A w fw i hi j hj]; exact e w fw
+
++ fgl.level.regular (E : ℂ → Prop) (n : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fgl.level E n A) :
+    fgl.group n A
+  refine ⟨a.1,?_⟩; intro w fw; obtain ⟨p,pw⟩ := fw
+  exact cmat.is_val_gl_det_ne_zero w (cpadic_place.ultrametric p w pw) n (A w) (a.2.2 w ⟨p,pw⟩)
+
++ fgl.level.cut (E : ℂ → Prop) (n : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : fher.rep E n n A) (h : frame_ring.compact n A) : fgl.level E n (fgl.cut n A)
+  refine ⟨?_,fgl.cut.rep E n A a,?_⟩
+  · apply fgl.cut.ext; intro w fw; exact fgl.cut.eq n A w fw
+  intro w fw
+  exact cmat.is_val_gl_congr w n _ _ (cmat.eq_on_symm n _ _ (fgl.cut.eq n A w fw)) (h w fw)
+
++ fgl.level.sub (E : ℂ → Prop) (h : ℕ) (nf : cnf E h) (field : csubfield E) (n : ℕ) :
+    cspa.sub (fgl.group n) (fgl.level E n) (fgl.one n) (fgl.mul n) (fgl.inv n)
+  refine ⟨?_,?_,?_,?_⟩
+  · intro A a; exact fgl.level.regular E n A a
+  · unfold fgl.one; apply fgl.level.cut
+    · intro i hi j hj
+      have e : E (cmat.id i j)
+        unfold cmat.id; by_cases same : i=j
+        · rw [if_pos same]; exact field.1.2.1
+        rw [if_neg same]; exact field.1.1
+      exact ⟨fun _ => cmat.id i j,cm_finite_phase.family.constant E h nf _ e,by intro w fw; rfl⟩
+    intro w fw; obtain ⟨p,pw⟩ := fw; exact cmat.is_val_gl_id w (cpadic_place.ultrametric p w pw) n
+  · intro A B a b; unfold fgl.mul; apply fgl.level.cut
+    · exact fher.rep.mul E h n n n nf A B a.2.1 b.2.1
+    intro w fw; obtain ⟨p,pw⟩ := fw
+    exact cmat.is_val_gl_mul w (cpadic_place.ultrametric p w pw) n (A w) (B w) (a.2.2 w ⟨p,pw⟩) (b.2.2 w ⟨p,pw⟩)
+  · intro A a; unfold fgl.inv; apply fgl.level.cut
+    · have data : cmat.represented_finite_gl E n A
+        refine ⟨a.2.1,(fgl.level.regular E n A a).2,0,?_⟩
+        intro p w pw gt; exact a.2.2 w ⟨p,pw⟩
+      exact cmat.represented_finite_gl.inverse_entries E field n A data
+    intro w fw; obtain ⟨p,pw⟩ := fw
+    exact cmat.is_val_gl_inv w (cpadic_place.ultrametric p w pw) n (A w) (a.2.2 w ⟨p,pw⟩)

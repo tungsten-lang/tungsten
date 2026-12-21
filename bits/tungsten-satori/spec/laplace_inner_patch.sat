@@ -1,0 +1,7 @@
+import modular.laplace_inner_patch
+
+#axioms fcoord.patch.bound
+#axioms LaplacePair.inner_scale.bound
+#axioms LaplacePair.patch.base
+#axioms LaplacePair.geometry.base_size
+#axioms LaplacePair.geometry.inner

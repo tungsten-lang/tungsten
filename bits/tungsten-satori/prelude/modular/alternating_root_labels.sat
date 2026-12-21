@@ -1,0 +1,40 @@
+-- A positive prefix followed by an even alternating block.
+import modular.ordered_root_count
+import power
+
+-> bframe.epsilon (d i : ℕ) : ℤ := if i<d then 1 else (-1 : ℤ)^(i-d)
+
+-> bframe.signs (d i : ℕ) : ℝ := (bframe.epsilon d i : ℝ)
+
++ bframe.signs.head (d i : ℕ) (hi : i<d) : bframe.signs d i=1
+  unfold bframe.signs bframe.epsilon; rw [if_pos hi,int_cast_one.real]
+
++ bframe.signs.tail (d i : ℕ) : bframe.signs d (d+i)=(-1 : ℝ)^i
+  have e : d+i-d=i := by omega
+  unfold bframe.signs bframe.epsilon
+  rw [if_neg (by omega),e,int_cast_pow.real]; congr 1; norm_num
+
++ bframe.signs.pair (d i t : ℕ) (hi : i<d) :
+    bframe.signs d i=bframe.signs d (d+2*t) ∧ bframe.signs d i≠bframe.signs d (d+2*t+1)
+  have e : d+2*t+1=d+(2*t+1) := by omega
+  have a : (-1 : ℝ)^2=1 := by ring
+  rw [bframe.signs.head d i hi,e,bframe.signs.tail,bframe.signs.tail,pow_succ.real,pow_mul.real,a,one_pow.real]
+  constructor <;> norm_num
+
++ dsnear.lowest.prefix (d m i : ℕ) (l : ℕ → ℤ) (hi : i<d)
+    (lt : ∀ a<d+2*m, ∀ b<d+2*m, l b<l a ↔ a<b)
+    (first : l i=(d : ℤ)-1-2*(i : ℤ)) :
+    dsnear.lowest_k_type (d+2*m) (bframe.signs d) l i=0
+  have all : ∀ j<d, bframe.signs d i=bframe.signs d j
+    intro j hj; rw [bframe.signs.head d i hi,bframe.signs.head d j hj]
+  have pair : ∀ t<m, bframe.signs d i=bframe.signs d (d+2*t) ∧ bframe.signs d i≠bframe.signs d (d+2*t+1)
+    intro t ht; exact bframe.signs.pair d i t hi
+  have a := dsnear.rho.pairs d m i l (fun x y => bframe.signs d x=bframe.signs d y) hi all pair lt
+  have b := dsnear.rho.ordered (d+2*m) i l (fun x y => True) (by omega) (by intro j hj; trivial) lt
+  have c : ((2 : ℕ) : ℤ)=2 := by norm_num
+  have e : l i+((d+2*m : ℕ) : ℤ)-1-2*(i : ℤ)=2*((d : ℤ)-1-2*(i : ℤ)+(m : ℤ))
+    rw [first,cast_add.int,cast_mul.int,c]; ring
+  unfold dsnear.lowest_k_type dsnear.param_add_rho
+  rw [a,b]
+  have u : l i+(((d+2*m : ℕ) : ℤ)-1-2*(i : ℤ))=2*((d : ℤ)-1-2*(i : ℤ)+(m : ℤ)) := by linarith
+  rw [u,mul_div_cancel_left.int 2 _ (by omega)]; ring

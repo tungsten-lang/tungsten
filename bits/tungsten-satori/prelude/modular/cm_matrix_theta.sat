@@ -1,0 +1,33 @@
+-- The CM theta distribution on rectangular matrices uses the same rational-vector sum as the Schrödinger model.
+import modular.rational_matrix_coordinates
+import modular.cm_stabilizer_period
+
+-> cthj.matrix_theta (d N n r : ℕ) (arch : Mat n r → ℕ → ℂ) (phi : (ℕ → ℂ) → ℂ) (f : ((ℂ → ℝ) → Mat n r) → ℂ) : ℂ :=
+  cthj.theta (cthj.rat_vec d N (n*r)) (fun x => arch (cmat.of_entry_vector n r x)) (cm_adelic.diagonal d N) phi
+    (fun z => f (fun w => cmat.of_entry_vector n r (z w)))
+
++ cthj.matrix_theta.sum (d N n r : ℕ) (arch : Mat n r → ℕ → ℂ) (phi : (ℕ → ℂ) → ℂ) (f : ((ℂ → ℝ) → Mat n r) → ℂ) (v : ℂ) :
+    let finite := fun Y w => cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y in
+    let term := fun Y => complex.mul (phi (arch Y)) (f (finite Y)) in
+    cfam_sum (cmat.bounded_matrix (cm_field d N) n r) term v → cthj.matrix_theta d N n r arch phi f=v
+  intro sum; set finite := fun Y w => cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y with hfin
+  set term := fun Y => complex.mul (phi (arch Y)) (f (finite Y)) with ht
+  have coords := (cmat.rational_matrix_sum d N n r term v).mp (by rw [ht,hfin]; exact sum)
+  have diagonal : ∀ x, (fun w => cmat.of_entry_vector n r (cm_adelic.diagonal d N x w))=finite (cmat.of_entry_vector n r x) := by intro x; funext w; rw [hfin]; exact cm_adelic.diagonal_rows d N n r x w
+  unfold cthj.matrix_theta; apply cthj.theta_eq; unfold cthj.has_theta cthj.term
+  apply cfam_sum.congr _ _ _ _ _ (by intro x; rfl) _ coords; intro x rx; unfold cthj.term; rw [ht,diagonal]
+
++ cthj.matrix_theta.signed_value (d N n r : ℕ) (arch : Mat n r → ℕ → ℂ) (phi : (ℕ → ℂ) → ℂ) (f : ((ℂ → ℝ) → Mat n r) → ℂ) (line v s : ℂ) :
+    let finite := fun Y w => cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y in
+    let domain := cmat.bounded_matrix (cm_field d N) n r in let term := fun Y => complex.mul (phi (arch Y)) (f (finite Y)) in
+    cfam_sum domain term v ∧ cfam_sum domain (fun Y => complex.conj (complex.mul line (term Y))) s →
+      cthj.matrix_theta d N n r arch phi f=v ∧ complex.conj (complex.mul line (cthj.matrix_theta d N n r arch phi f))=s
+  intro both; have val := cthj.matrix_theta.sum d N n r arch phi f v both.1; refine ⟨val,?_⟩; rw [val]
+  set D := cmat.bounded_matrix (cm_field d N) n r with hd
+  set term := fun Y => complex.mul (phi (arch Y)) (f (fun w => cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y)) with ht
+  have a := cfam_sum.const_mul D term v line both.1
+  have b := cfam_sum.conjugate D (fun Y => complex.mul line (term Y)) (complex.mul line v) a
+  apply cfam_sum.unique D (fun Y => complex.conj (complex.mul line (term Y))) (complex.conj (complex.mul line v)) s b; rw [ht]; exact both.2
+
+#axioms cthj.matrix_theta.sum
+#axioms cthj.matrix_theta.signed_value

@@ -1,0 +1,71 @@
+-- The signature identity controls the full norm by its off-diagonal part.
+import modular.frobenius_radius
+import algebra.bessel_two_factor_setup
+
++ cmat.signature.entry (s t : ℝ) (a : s=1 ∨ s= -1) (b : t=1 ∨ t= -1) (x : ℂ) :
+    complex.norm_sq x=s*complex.re (complex.mul (complex.mul (complex.conj x) (complex.of_real t)) x)+
+      2*complex.norm_sq (complex.sub x (if t=s then x else complex.zero))
+  have e : complex.re (complex.mul (complex.mul (complex.conj x) (complex.of_real t)) x)=t*complex.norm_sq x
+    unfold complex.norm_sq; simp; ring
+  rw [e]; by_cases eq : t=s
+  · rw [if_pos eq,eq]; unfold complex.norm_sq; cases a with u u <;> rw [u] <;> simp <;> ring
+  rw [if_neg eq]
+  have neg : t= -s
+    cases a with u u
+    · cases b with v v
+      · exfalso; apply eq; linarith
+      linarith
+    cases b with v v
+    · linarith
+    exfalso; apply eq; linarith
+  rw [neg]; unfold complex.norm_sq
+  cases a with u u <;> rw [u] <;> simp <;> ring
+
++ cmat.signature.column (n : ℕ) (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s) (X : ℕ → ℕ → ℂ)
+    (unit : cmat.is_indef_unitary n s X) (j : ℕ) (hj : j<n) :
+    (∑ i<n, complex.norm_sq (X i j))=1+2*∑ i<n, complex.norm_sq (dsnear.mat_sub X (cmat.block_diag_part s X) i j)
+  have diag : ∀ i<n, cmat.mul n (cmat.adj X) (cmat.diag_real s) j i=complex.mul (complex.conj (X i j)) (complex.of_real (s i))
+    intro i hi; unfold cmat.mul cmat.adj
+    rw [←csum.single n i (fun k => complex.mul (complex.conj (X k j)) (complex.of_real (s k))) hi]
+    apply csum.congr; intro k hk; unfold cmat.diag_real
+    by_cases h : k=i
+    · rw [h,if_pos (by rfl),if_pos (by rfl)]
+    rw [if_neg h,if_neg h]; ring
+  have u := unit j hj j hj
+  have one : s j*complex.re (cmat.mul n (cmat.mul n (cmat.adj X) (cmat.diag_real s)) X j j)=1
+    rw [u]; unfold cmat.diag_real
+    have h := hs j hj; cases h with v v <;> rw [v] <;> simp <;> ring
+  have eq : 1=∑ i<n, s j*complex.re (complex.mul (cmat.mul n (cmat.adj X) (cmat.diag_real s) j i) (X i j))
+    rw [sum_const_mul.real,←csum.re_eq]; exact one.symm
+  rw [eq,←sum_const_mul.real,←sum_add.real]
+  apply sum_congr.real; intro i hi; rw [diag i hi]
+  exact cmat.signature.entry (s j) (s i) (hs j hj) (hs i hi) (X i j)
+
++ cmat.signature.norm (n : ℕ) (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s) (X : ℕ → ℕ → ℂ)
+    (unit : cmat.is_indef_unitary n s X) :
+    cmat.frob_norm_sq n X=(n : ℝ)+2*cmat.frob_norm_sq n (dsnear.mat_sub X (cmat.block_diag_part s X))
+  have eq : (n : ℝ)=(∑ i<n, (1 : ℝ)) := by rw [sum_const.real]; ring
+  unfold cmat.frob_norm_sq
+  rw [sum_swap_real (fun i j => complex.norm_sq (X i j)) n n,sum_swap_real (fun i j => complex.norm_sq (dsnear.mat_sub X (cmat.block_diag_part s X) i j)) n n]
+  rw [eq,←sum_const_mul.real,←sum_add.real]; apply sum_congr.real; intro j hj
+  exact cmat.signature.column n s hs X unit j hj
+
+-> cmat.block_det (n : ℕ) (s : ℕ → ℝ) (X : ℕ → ℕ → ℂ) : ℝ :=
+  complex.norm_sq (cmat.det n (cmat.block_diag_part s X))
+
++ cmat.block_det.low (n : ℕ) (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s) (X : ℕ → ℕ → ℂ)
+    (unit : cmat.is_indef_unitary n s X) : 1≤cmat.block_det n s X
+  have h := btwo.one_add_frob_sq_le_det_block_diag_sq n s hs X unit
+  rw [←cmat.radius.square] at h
+  unfold cmat.block_det; nlinarith
+
++ cmat.block_det.bound (n : ℕ) (hn : 1≤n) (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s) (X : ℕ → ℕ → ℂ)
+    (unit : cmat.is_indef_unitary n s X) :
+    cmat.frob_norm_sq n X≤4*(n : ℝ)*cmat.block_det n s X
+  have a : 1≤(n : ℝ) := by have b := (cast_le.real _ _).mpr hn; rw [cast_one.real] at b; exact b
+  have b := cmat.block_det.low n s hs X unit
+  have c := mul_le_mul_of_nonneg_left.real _ _ (n : ℝ) b (by linarith)
+  have d := mul_le_mul_of_nonneg_right.real _ _ (cmat.block_det n s X) a (by linarith)
+  unfold cmat.block_det at b c d ⊢
+  rw [cmat.signature.norm n s hs X unit]
+  linarith [btwo.one_add_frob_sq_le_det_block_diag_sq n s hs X unit]

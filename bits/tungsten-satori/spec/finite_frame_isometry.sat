@@ -1,0 +1,8 @@
+import modular.finite_frame_isometry
+
+#axioms fher.gram_right
+#axioms fher.change_maps
+#axioms fher.change_ok
+#axioms fher.scale_rep
+#axioms fher.scale_gram
+#axioms fher.scale_product

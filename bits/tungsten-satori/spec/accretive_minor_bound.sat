@@ -1,0 +1,8 @@
+import modular.accretive_minor_bound
+
+#axioms cmat.compact.regular
+#axioms hmat.product.nonzero
+#axioms hmat.weight_minors.accretive
+#axioms cmat.compact.accretive
+#axioms cmat.compact.left_weight
+#axioms dsnear.accretive.test

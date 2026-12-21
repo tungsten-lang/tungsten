@@ -1,0 +1,42 @@
+-- Use the same quadrature for all right translates of a given row.
+-- The limit is read only with a convergence proof.
+import modular.single_cell_amplitude
+import analysis.weierstrass_gamma
+
+-> amp.integral (m x a j : ℕ) (W : β → ℕ → ℂ) (cut : ℕ → β → ℂ)
+    (b d : β → β) (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (i : ℕ) : ℂ :=
+  clim (fun t => csum (k t) (fun l => cmat.row_block m a
+    (cmat.kernel_row (complex.mul (q t l) (complex.mul (cut (x/m) (Y t l))
+      (complex.mul (cut j (d (Y t l))) (W (Y t l) (x%m))))) (W (b (Y t l)))) i))
+
++ amp.integral.samples (n m x a j : ℕ) (W : β → ℕ → ℂ) (cut : ℕ → β → ℂ)
+    (b d : β → β) (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ)
+    (limit : ∃ v, amp.kernel_samples n m x a j W cut b d k Y q v) :
+    amp.kernel_samples n m x a j W cut b d k Y q (amp.integral m x a j W cut b d k Y q)
+  obtain ⟨v,h⟩ := limit
+  intro i hi; unfold amp.integral
+  rw [clim.eq_of_tends_to _ (v i) (h i hi)]
+  exact h i hi
+
+-> amp.sampled (m x : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (cut : ℕ → β → ℂ)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (p : ℕ × α) : ℕ → ℂ :=
+  amp.integral m x (fst p) (fst p) W cut (pull (snd p)) (pull (snd p)) k Y q
+
++ amp.sampled.cell (n m x : ℕ) (U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp U one mul inv) (pull : α → β → β)
+    (act : ∀ a b, U a → U b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (W : β → ℕ → ℂ) (C : ℕ → β → Prop) (pick : (β → Prop) → β)
+    (eq : C (x/m)=amp.cell U one pull pick)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (v : ℂ)
+    (gram : cmat.row_limit m k (fun t l => amp.gram_sample m x W (C (x/m)) (Y t l) (q t l))
+      (fun j => complex.mul v (cmat.id j (x%m)))) :
+    amp.cell_samples n m x U pull W C (amp.sampled m x pull W (fun i => amp.indicator (C i)) k Y q) v
+  have id : ∀ z, C (x/m) z → pull one z=z
+    rw [eq]; intro z cell; exact cell.2.1
+  have apart : ∀ a, U a → ∀ z, C (x/m) z → C (x/m) (pull a z) → a=one
+    rw [eq]; intro a ha z h h'; exact amp.cell.separate U one mul inv g pull act pick a ha z h h'
+  refine ⟨k,Y,q,gram,?_⟩
+  intro a ha
+  have t := amp.cell_samples.limit n m x U one pull W C v id apart k Y q gram a ha
+  unfold amp.sampled
+  exact amp.integral.samples n m x (x/m) (x/m) W (fun i => amp.indicator (C i)) (pull a) (pull a) k Y q ⟨(fun y => if a=one then cmat.row_block m (x/m) (fun j => complex.mul v (cmat.id j (x%m))) y else complex.zero),t⟩

@@ -1,0 +1,121 @@
+-- Convolution with the finite vacuum preserves the clearing denominator of a divided packet.
+import modular.adelic_kernel_support
+
++ cm_adelic.kernel_entry_distance (d N n r : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (nonzero : cm_adelic.translated_vacuum_kernel d N n r X Y≠complex.zero) :
+    ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ∀ i<n, ∀ j<r, w (complex.sub (X w i j) (Y w i j))≤1
+  set x := cm_adelic.flatten r X with hx; set y := cm_adelic.flatten r Y with hy; set u := cm_adelic.shift x (fun w i => complex.neg (y w i)) with hu
+  have unit : cm_adelic.integral_at cfin_place (n*r) u
+    by_contra no; apply nonzero; unfold cm_adelic.translated_vacuum_kernel cm_adelic.heisenberg; simp only [←hx,←hy,←hu,cm_adelic.vacuum_eq,if_neg no,complex.mul_zero]
+  intro p w pw i ii j jj; have idx : i*r+j<n*r := by have lim := mul_le_mul_right.nat r (i+1) n (by omega); nlinarith
+  have val := unit w ⟨p,pw⟩ (i*r+j) idx
+  have pair := div_mod_unique.nat (i*r+j) r i j (by ring) jj; rw [hu,hx,hy] at val; unfold cm_adelic.shift cm_adelic.flatten at val
+  have eq : ∀ a b : ℂ, complex.add a (complex.neg b)=complex.sub a b := by intro a b; ring
+  rw [←pair.1,←pair.2,eq] at val; exact val
+
++ cm_adelic.kernel_denominator (d N n r k : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (nonzero : cm_adelic.translated_vacuum_kernel d N n r X Y≠complex.zero) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    ∀ i<n, ∀ j<r, w (complex.mul (ccm_box.den k) (X w i j))≤1 ↔ w (complex.mul (ccm_box.den k) (Y w i j))≤1
+  intro i ii j jj; have near := cm_adelic.kernel_entry_distance d N n r X Y nonzero p w pw i ii j jj
+  have scale := nfres.mul_le_one p w pw (ccm_box.den k) _ (cpadic_place.nat_le_one p w pw k) near
+  have linear : ∀ a b c : ℂ, complex.mul a (complex.sub b c)=complex.sub (complex.mul a b) (complex.mul a c) := by intro a b c; ring
+  rw [linear] at scale; exact cpadic_place.integral_ball_iff p w pw _ _ scale
+
++ FiniteVacuumPacket.divided_inverse_support (F : FiniteVacuumPacket) (L : SplitDividedLattice (ℂ → ℝ)) (r q m : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (dim : F.coordinates=L.rank*r) (factor : L.factors) (centers : F.centers_cleared m)
+    (gamma : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → cmat.is_val_int w L.rank (cmat.scalar_multiple (ccm_box.den q) (L.gamma w)))
+    (nz : F.value (cm_adelic.flatten r (L.inverse_action X))≠complex.zero) :
+    ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ∀ i<L.rank, ∀ j<r, w (complex.mul (ccm_box.den (q*m)) (X w i j))≤1
+  have support := FiniteVacuumPacket.support_of_centers F m centers _ nz
+  intro p w pw
+  set Y := L.inverse_action X w with hY
+  set A := cmat.scalar_multiple (ccm_box.den m) Y with hA
+  have left : ∀ i<L.rank, ∀ j<r, w (A i j)≤1
+    intro i ii j jj; have ix := div_mod_unique.nat (i*r+j) r i j (by ring) jj; have size := mul_le_mul_right.nat r (i+1) L.rank (by omega)
+    have val := support (i*r+j) (by rw [dim]; nlinarith) p w pw; unfold cm_adelic.flatten at val; rw [←ix.1,←ix.2] at val; rw [hA,hY]; exact val
+  intro i ii j jj
+  have bound := cpadic_place.csum_le p w pw L.rank (fun k => complex.mul (cmat.scalar_multiple (ccm_box.den q) (L.gamma w) i k) (A k j)) 1 (by decide)
+    (fun k kk => nfres.mul_le_one p w pw _ _ (gamma p w pw i ii k kk) (left k kk j jj))
+  have prod : cmat.mul L.rank (L.gamma w) Y i j=X w i j
+    rw [hY]; unfold SplitDividedLattice.inverse_action; rw [←cmat.mul_assoc]
+    rw [cmat.mul_congr_left L.rank _ cmat.id (X w) i j ((SplitDividedLattice.unitary L w factor).1 i ii),cmat.mul_id_left L.rank (X w) i j ii]
+  change w (cmat.mul L.rank (cmat.scalar_multiple (ccm_box.den q) (L.gamma w)) A i j)≤1 at bound
+  rw [cmat.scalar_multiple_mul,hA,cmat.mul_scalar_multiple,prod,←complex.mul_assoc] at bound
+  unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]; exact bound
+
+
++ FiniteVacuumPacket.kernel_divided_support (F : FiniteVacuumPacket) (L : SplitDividedLattice (ℂ → ℝ)) (d N r q m : ℕ) (R X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (dim : F.coordinates=L.rank*r) (factor : L.factors) (centers : F.centers_cleared m)
+    (gamma : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → cmat.is_val_int w L.rank (cmat.scalar_multiple (ccm_box.den q) (L.gamma w)))
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w r (R w)) :
+    let K := cm_adelic.translated_vacuum_kernel d N L.rank r (cmat.place_product r X R) Y in let wt := F.value (cm_adelic.flatten r (L.inverse_action Y)) in
+    complex.mul K wt≠complex.zero → ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ∀ i<L.rank, ∀ j<r, w (complex.mul (ccm_box.den (q*m)) (X w i j))≤1
+  intro nz; set K := cm_adelic.translated_vacuum_kernel d N L.rank r (cmat.place_product r X R) Y with hK
+  set wt := F.value (cm_adelic.flatten r (L.inverse_action Y)) with hwt
+  have kn : K≠complex.zero := by intro no; apply nz; rw [no,complex.zero_mul]
+  have fn : wt≠complex.zero := by intro no; apply nz; rw [no,complex.mul_zero]
+  rw [hK] at kn; rw [hwt] at fn; have clear := FiniteVacuumPacket.divided_inverse_support F L r q m Y dim factor centers gamma fn
+  intro p w pw; set M := cmat.scalar_multiple (ccm_box.den (q*m)) (X w) with hM
+  have translated : ∀ i<L.rank, ∀ j<r, w (cmat.mul r M (R w) i j)≤1
+    intro i ii j jj; have same := cm_adelic.kernel_denominator d N L.rank r (q*m) (cmat.place_product r X R) Y kn p w pw i ii j jj
+    rw [hM,cmat.scalar_multiple_mul]; exact same.mpr (clear p w pw i ii j jj)
+  have original := (cmat.integral_column_box L.rank r w (cpadic_place.ultrametric p w pw) M (R w) (compact w ⟨p,pw⟩)).mp translated
+  rw [hM] at original; exact original
+
+#axioms cm_adelic.kernel_entry_distance
+#axioms cm_adelic.kernel_denominator
+#axioms FiniteVacuumPacket.divided_inverse_support
+#axioms FiniteVacuumPacket.kernel_divided_support
++ SplitPrincipalPlaces.finite_kernel_integral_zero (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t : ℕ) (par : cm_params N0 d) (piG : ℂ)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (test : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (A : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) → ℂ)
+    (I : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) → ℂ)) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in let m := n*r in
+    V.at_split d N piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
+    cfam_integrates_constants (V.represented_conjugate_fiber B d N X) A →
+    (∀ Y, (∀ i<m, cm_finite_phase.represented E (fun w => cm_adelic.flatten r Y w i)) → cfam_integrates_constants (V.complement_fiber B d N Y) (I Y)) →
+    (∀ Z, complex.mul (cm_adelic.translated_vacuum_kernel d N n r X Z) (test Z)=complex.zero) → V.finite_kernel_integral B d N X test A I=complex.zero
+  intro split ec distinct am im allzero; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  set K := cm_adelic.translated_vacuum_kernel d N n r X with hK; set f := fun Z => complex.mul (K Z) (test Z) with hf
+  have vanish : ∀ Z, f Z=complex.zero := by intro Z; rw [hf]; exact allzero Z
+  have ok := ctf.field_ok_of_params N0 d t par; rw [←hN] at ok; have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at field
+  unfold SplitPrincipalPlaces.finite_kernel_integral; simp only [←hn,←hr,←hK,←hf]; unfold cfam_integrates_constants at am; apply am; intro W fw
+  have rep := fw.represented; simp only [←hn,←hr,←hm,←hE] at rep
+  unfold SplitPrincipalPlaces.column_quadrature haar_avg
+  have zero : ∀ v<(V.sample_frame B).ambient, I (V.column_sample_at B d N v W) f=complex.zero
+    intro v vv; set Y := V.column_sample_at B d N v W with hY
+    have fy : ∀ i<m, cm_finite_phase.represented E (fun w => cm_adelic.flatten r Y w i)
+      intro i ii; rw [hY,hr,hE]; apply SplitPrincipalPlaces.column_sample_represented V B d N v W (by rw [←hE]; exact field) distinct i; rw [←hr,←hE]; exact rep i ii
+    have mean := im Y fy; unfold cfam_integrates_constants at mean; apply mean; intro Z fiber; exact vanish Z
+  rw [csum.zero_of_all_zero _ _ zero]; apply complex.ext <;> simp
+
+
+#axioms SplitPrincipalPlaces.finite_kernel_integral_zero
+
++ SplitPrincipalPlaces.finite_kernel_outer_period (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t : ℕ) (par : cm_params N0 d) (piG : ℂ)
+    (P D : α → Prop) (arg : α → (ℂ → ℝ) → ℕ → ℕ → ℂ) (test : α → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (line x z : ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in let m := n*r in
+    let rep := fun Y => ∀ i<m, cm_finite_phase.represented E (fun w => cm_adelic.flatten r Y w i) in
+    let ball := fun a => V.represented_conjugate_fiber B d N (arg a) in let fiber := V.complement_fiber B d N in
+    V.at_split d N piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
+    (∀ a, D a → P a) → (∀ a, P a → rep (arg a)) →
+    (∀ a, P a → ¬D a → ∀ Z, complex.mul (cm_adelic.translated_vacuum_kernel d N n r (arg a) Z) (test a Z)=complex.zero) →
+    let run := fun S => ∀ A I, (∀ a, S a → cfam_integrates_constants (ball a) (A a)) → (∀ a, S a → ∀ Y, rep Y → cfam_integrates_constants (fiber Y) (I a Y)) →
+      let f := fun a => V.finite_kernel_integral B d N (arg a) (test a) (A a) (I a) in cfam_sum S f x ∧ cfam_sum S (fun a => complex.conj (complex.mul line (f a))) z in
+    run D → (∀ a, P a → ∀ h, cfam_integrates_constants (ball a) (V.conjugate_level_mean B d N h (arg a))) ∧ run P
+  intro split ec distinct sub reps outside known; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  have ok := ctf.field_ok_of_params N0 d t par; rw [←hN] at ok
+  constructor
+  · intro a pa h; have law := SplitPrincipalPlaces.conjugate_level_mean_rule V B d N h par.d_prime ok.d4 ok.N1_pos ok.not_dvd split.valid (arg a); simp only [←hE,←hn,←hr,←hm] at law; exact law (reps a pa)
+  · intro A I am im; have sums := known A I (by intro a da; exact am a (sub a da)) (by intro a da; exact im a (sub a da))
+    set f := fun a => V.finite_kernel_integral B d N (arg a) (test a) (A a) (I a) with hf
+    have off : ∀ a, P a → ¬D a → f a=complex.zero
+      intro a pa no; have law := SplitPrincipalPlaces.finite_kernel_integral_zero V B N0 d t par piG (arg a) (test a) (A a) (I a); simp only [←hN,←hE,←hn,←hr,←hm] at law
+      rw [hf]; exact law split ec distinct (am a pa) (im a pa) (outside a pa no)
+    have sign : ∀ a, P a → ¬D a → complex.conj (complex.mul line (f a))=complex.zero := by intro a pa no; rw [off a pa no,complex.mul_zero]; apply complex.ext <;> simp
+    have equiv : ∀ a, D a ↔ P a ∧ D a := by intro a; constructor; (intro da; exact ⟨sub a da,da⟩); (intro both; exact both.2)
+    have extend : ∀ (g : α → ℂ) (v : ℂ), (∀ a, P a → ¬D a → g a=complex.zero) → cfam_sum D g v → cfam_sum P g v
+      intro g v zero sum; apply (cfam_sum.restrict_zero_terms P D g v zero).mpr
+      exact cfam_sum.congr D (fun a => P a ∧ D a) g g v equiv (by intro a da; rfl) sum
+    have a := extend f x off sums.1; have b := extend (fun a => complex.conj (complex.mul line (f a))) z sign; rw [hf] at b; exact ⟨a,b sums.2⟩
+
+#axioms SplitPrincipalPlaces.finite_kernel_outer_period

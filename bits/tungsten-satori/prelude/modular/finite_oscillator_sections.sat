@@ -1,0 +1,100 @@
+-- Sections of a tensor product and their finite linear functionals.
+import modular.finite_oscillator_blocks
+
++ cwfc.fin.tensors (N0 d s a b : ℕ) (par : cm_params N0 d)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) (a+b) f) :
+    let N := cm_N1 N0 s in
+    ∃ (m : ℕ) (c : ℕ → ℂ) (U V : ℕ → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)),
+      (∀ j<m, cwfc.fin d N a (U j)) ∧ (∀ j<m, cwfc.fin d N b (V j)) ∧
+      ∀ x, csdr.rep_pt d N (a+b) x → f x=csum m (fun j => complex.mul (c j) (cwop.box_test a (U j) (V j) x))
+  have field := ctf.field_ok_of_params N0 d s par
+  obtain ⟨m,c,X,r,e⟩ := hf
+  refine ⟨m,c,fun j => cm_adelic.vacuum_translate d (cm_N1 N0 s) a (X j),fun j => cm_adelic.vacuum_translate d (cm_N1 N0 s) b (cm_adelic.tail a (X j)),?_,?_,?_⟩
+  · intro j hj; exact cwfc.fin_translate d _ a _ ((csdr.rep_pt.split_blocks d _ a b _).mp (r j hj)).1
+  · intro j hj; exact cwfc.fin_translate d _ b _ ((csdr.rep_pt.split_blocks d _ a b _).mp (r j hj)).2
+  · intro x rx; rw [e x rx]; unfold cwfc.comb; apply csum.congr; intro j hj
+    have h := cwop.ker.split_blocks N0 d s a b par x _ rx (cwop.rep_neg d _ (a+b) field _ (r j hj))
+    have tail : cm_adelic.tail a (fun w i => complex.neg (X j w i))=(fun w i => complex.neg (cm_adelic.tail a (X j) w i))
+      funext w; funext i; rfl
+    rw [tail] at h
+    unfold cwop.ker cm_adelic.vacuum_translate at h
+    simp only [complex.neg_neg] at h
+    unfold cwop.box_test cm_adelic.vacuum_translate; rw [h]
+
++ cwfc.fin.section (N0 d s a b : ℕ) (par : cm_params N0 d)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) a x)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) (a+b) f) :
+    cwfc.fin d (cm_N1 N0 s) b (fun y => f (cm_adelic.join a x y))
+  obtain ⟨m,c,U,V,u,v,eq⟩ := cwfc.fin.tensors N0 d s a b par f hf
+  have h := cwfc.fin_csum d _ b m (fun j => complex.mul (c j) (U j x)) V v
+  apply cwfc.fin_congr _ _ _ _ _ h
+  intro y ry
+  have rep := csdr.rep_pt.join_blocks d _ a b x y rx ry
+  rw [eq _ rep]
+  apply csum.congr; intro j hj
+  have head := ((csdr.rep_pt.split_blocks d _ a b _).mp rep).1
+  have e : U j (cm_adelic.join a x y)=U j x
+    apply cwfc.fin.coordinates d _ a _ (u j hj) _ _ head rx
+    intro w fw k hk; exact cm_adelic.join_apply_first _ _ _ w k hk
+  unfold cwop.box_test; rw [e,cm_adelic.tail_join,complex.mul_assoc]
+
++ finlim.linear.section (N0 d s a b : ℕ) (par : cm_params N0 d)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) a x)
+    (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.linear d (cm_N1 N0 s) b L) :
+    finlim.linear d (cm_N1 N0 s) (a+b) (fun f => L (fun y => f (cm_adelic.join a x y)))
+  have point : ∀ y, csdr.rep_pt d (cm_N1 N0 s) b y → finlim.linear d (cm_N1 N0 s) (a+b) (fun f => f (cm_adelic.join a x y))
+    intro y ry; exact finlim.linear.at d _ _ _ (csdr.rep_pt.join_blocks d _ a b x y rx ry)
+  exact finlim.linear.through d (cm_N1 N0 s) (a+b) b (fun f y => f (cm_adelic.join a x y)) (cwfc.fin.section N0 d s a b par x rx) point L lin
+
++ finlim.linear.scale (d N m : ℕ) (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.linear d N m L) (c : ℂ) :
+    finlim.linear d N m (fun f => complex.mul c (L f))
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · intro f g hf hg eq; rw [lin.add.congr f g hf hg eq]
+  · intro n F h; rw [lin.add.sum n F h,csum.scale_left]
+  · intro u f hf; rw [lin.mul u f hf]; ring
+
++ finlim.linear.recover (d N m : ℕ)
+    (Q : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (X : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (op : cwfc.op d N m Q X)
+    (R : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : ∀ f, cwfc.fin d N m f → cwfc.fin d N m (R f))
+    (c : ℂ) (nz : c≠complex.zero)
+    (undo : ∀ f, cwfc.fin d N m f → ∀ x, csdr.rep_pt d N m x → Q (R f) x=complex.mul c (f x))
+    (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.linear d N m L) :
+    ∃ H, finlim.linear d N m H ∧ ∀ f, cwfc.fin d N m f → H (R f)=L f
+  have k := finlim.linear.comp d N m L lin Q X op
+  have h := finlim.linear.scale d N m _ k (complex.inv c)
+  refine ⟨fun f => complex.mul (complex.inv c) (L (Q f)),h,?_⟩
+  intro f hf
+  have eq := finlim.linear.scale_eq d N m L lin (Q (R f)) f (op.fin _ (fin f hf)) hf c (undo f hf)
+  rw [eq,←complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.one_mul]
+
+-- The coefficients here work for every represented unitary matrix B.
++ finlim.linear.tensor_coefficients (N0 d s a b : ℕ) (par : cm_params N0 d)
+    (H : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.linear d (cm_N1 N0 s) (a+b) H)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) (a+b) f) :
+    let N := cm_N1 N0 s in
+    ∃ (m : ℕ) (c : ℕ → ℂ) (L : ℕ → (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (V : ℕ → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)),
+      (∀ j<m, finlim.linear d N b (L j)) ∧ (∀ j<m, cwfc.fin d N b (V j)) ∧
+      ∀ B, cwct.ok d N b B →
+      H (cwfc.normalized N0 d s (a+b) (cwct.blocks a (fun _ => cmat.id) B) f)=
+        csum m (fun j => complex.mul (c j) (L j (cwfc.normalized N0 d s b B (V j))))
+  obtain ⟨m,c,U,V,u,v,eq⟩ := cwfc.fin.tensors N0 d s a b par f hf
+  refine ⟨m,c,fun j g => H (cwop.box_test a (U j) g),V,?_,v,?_⟩
+  · intro j hj; exact finlim.linear.box_right N0 d s a b par H lin _ (u j hj)
+  intro B ob
+  have oa := chwp.one_ok N0 d s a par
+  have ok := cwct.blocks.ok d _ a b (ctf.field_ok_of_params N0 d s par) _ B oa ob
+  have p := cwfc.normalized.op N0 d s (a+b) par _ ok
+  have q := cwfc.normalized.op N0 d s b par B ob
+  have g : ∀ j<m, cwfc.fin d (cm_N1 N0 s) (a+b) (cwop.box_test a (U j) (V j))
+    intro j hj; exact cwfc.fin.box N0 d s a b par _ _ (u j hj) (v j hj)
+  have t : ∀ j<m, cwfc.fin d (cm_N1 N0 s) (a+b) (cwop.box_test a (U j) (cwfc.normalized N0 d s b B (V j)))
+    intro j hj; exact cwfc.fin.box N0 d s a b par _ _ (u j hj) (q.fin _ (v j hj))
+  have h := cwfc.fin_csum d _ (a+b) m c (fun j => cwop.box_test a (U j) (cwfc.normalized N0 d s b B (V j))) t
+  rw [←finlim.linear.sum_scaled d _ (a+b) H lin m c (fun j => cwop.box_test a (U j) (cwfc.normalized N0 d s b B (V j))) t]
+  apply lin.add.congr _ _ (p.fin _ hf) h
+  intro x rx
+  rw [p.congr f _ hf eq x rx,p.lin m c (fun j => cwop.box_test a (U j) (V j)) g x rx]
+  apply csum.congr; intro j hj
+  rw [cwfc.normalized.box N0 d s a b par _ B oa ob _ _ (u j hj) (v j hj) x rx]
+  unfold cwop.box_test
+  rw [cwfc.normalized.id N0 d s a par _ (u j hj) x ((csdr.rep_pt.split_blocks d _ a b x).mp rx).1]

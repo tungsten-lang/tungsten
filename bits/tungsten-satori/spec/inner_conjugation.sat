@@ -1,0 +1,8 @@
+import algebra.inner_conjugation
+
+#axioms FinMonoid.inner.lt
+#axioms FinMonoid.inner.embed
+#axioms FinMonoid.inner.mul
+#axioms FinMonoid.inner.undo
+#axioms FinMonoid.inner.cyclic
+#axioms FinMonoid.inner.dual

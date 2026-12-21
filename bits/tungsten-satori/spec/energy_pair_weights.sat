@@ -1,0 +1,8 @@
+import algebra.energy_pair_weights
+
+#axioms l2.energy.cross
+#axioms l2.pair_weight.sum
+#axioms l2.pairs.links
+#axioms l2.pair_levels.levels
+#axioms l2.tail_scale.fourth
+#axioms l2.tail_scale.room

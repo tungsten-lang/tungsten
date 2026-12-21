@@ -1,0 +1,96 @@
+-- Factor a character over any list covering the non-unit split
+-- determinants, counting a conjugate pair exactly once.
+import modular.finite_unitary_character
+import modular.finite_u1_character
+
++ cwct.pair.rel (E : ℂ → Prop) (v w : ℂ → ℝ) (fw : cfin_place w) :
+    cwct.pair E v w ↔ cplace_rel E w v
+  unfold cwct.pair cplace_rel
+  have e : cplace_conj v=cm_conj_place v := by funext z; rfl
+  rw [e]; constructor
+  · intro h; exact h.2
+  · intro h; exact ⟨fw,h⟩
+
++ cwct.character.pair_cut (N0 d s n : ℕ) (par : cm_params N0 d)
+    (χ : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ)) (h : cwct.character d (cm_N1 N0 s) n χ)
+    (v : ℂ → ℝ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) n g) :
+    let E := cm_field d (cm_N1 N0 s) in
+    χ g=complex.mul (χ (cwct.away E v g)) (χ (cwct.cut E v g))
+  have a := cwct.cut_ok N0 d s n par v g ok
+  have b := cwct.away_ok N0 d s n par v g ok
+  have t := h.mul _ _ a b
+  have p := cwct.ok_mul N0 d s n par _ _ a b
+  have e := h.same (frame_ring.prod n (cwct.cut (cm_field d (cm_N1 N0 s)) v g) (cwct.away (cm_field d (cm_N1 N0 s)) v g)) g p ok (by intro w fw; exact cwct.split _ n v g w)
+  rw [e,complex.mul_comm] at t; exact t
+
++ cwct.cut_away (E : ℂ → Prop) (closed : ∀ z, E z → E (complex.conj z)) (v w : ℂ → ℝ) (fv : cfin_place v)
+    (off : ¬cplace_rel E v w) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) :
+    cwct.cut E v (cwct.away E w g)=cwct.cut E v g
+  funext t; by_cases a : cwct.pair E v t
+  · have no : ¬cwct.pair E w t
+      intro hit; apply off; apply (cwct.pair.rel E w v fv).mp
+      obtain ⟨ft,s⟩ := a
+      obtain l | r := s
+      · exact cwct.pair_same E w t v ft fv l hit
+      apply cwct.pair_unconj E closed w v
+      exact cwct.pair_same E w t (cm_conj_place v) ft (frame_ring.at_conj v fv) r hit
+    rw [cwct.cut_in _ _ _ _ a,cwct.cut_in _ _ _ _ a,cwct.away_out _ _ _ _ no]
+  rw [cwct.cut_out _ _ _ _ a,cwct.cut_out _ _ _ _ a]
+
++ cwct.character.on_places (N0 d s n : ℕ) (par : cm_params N0 d)
+    (χ : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ)) (h : cwct.character d (cm_N1 N0 s) n χ)
+    (units : ∀ g, cwct.ok d (cm_N1 N0 s) n g →
+      (∀ v, cfin_place v → ¬cnf_same (cm_field d (cm_N1 N0 s)) v (cm_conj_place v) → v (cmat.det n (g v))=1) →
+      χ g=complex.one)
+    (V : ℕ → ℂ → ℝ) (m : ℕ) :
+    let E := cm_field d (cm_N1 N0 s) in
+    cplace_family E m V → ∀ g, cwct.ok d (cm_N1 N0 s) n g →
+    (∀ v, cfin_place v → ¬cnf_same E v (cm_conj_place v) → v (cmat.det n (g v))≠1 → ∃ j<m, cplace_rel E v (V j)) →
+    χ g=cprod_c m (fun j => χ (cwct.cut E (V j) g))
+  induction m with fam g ok cov m ih fam g ok cov
+  · rw [cprod_c.zero_eq]; apply units g ok; intro v fv sp; by_contra no
+    obtain ⟨j,hj,t⟩ := cov v fv sp no; omega
+  · rw [succ_eq_add_one.nat] at fam cov ⊢
+    set E := cm_field d (cm_N1 N0 s) with he
+    have sub : cplace_family E m V
+      refine ⟨?_,?_⟩
+      · intro i hi; exact fam.1 i (by omega)
+      · intro i hi j hj ne; exact fam.2 i (by omega) j (by omega) ne
+    have a : cwct.ok d (cm_N1 N0 s) n (cwct.away E (V m) g)
+      rw [he]; exact cwct.away_ok N0 d s n par (V m) g ok
+    have c : ∀ v, cfin_place v → ¬cnf_same E v (cm_conj_place v) →
+        v (cmat.det n (cwct.away E (V m) g v))≠1 → ∃ j<m, cplace_rel E v (V j)
+      intro v fv sp ne
+      by_cases hit : cwct.pair E (V m) v
+      · obtain ⟨p,pv⟩ := fv
+        rw [cwct.away_in _ _ _ _ hit,cmat.det_id,cpadic_place.one p v pv] at ne
+        exfalso; exact ne rfl
+      rw [cwct.away_out _ _ _ _ hit] at ne
+      obtain ⟨j,hj,r⟩ := cov v fv sp ne
+      have no : j≠m
+        intro t; rw [t] at r; exact hit ((cwct.pair.rel E (V m) v fv).mpr r)
+      exact ⟨j,by omega,r⟩
+    have closed : ∀ z, E z → E (complex.conj z) := by rw [he]; exact cwct.conj_closed N0 d s par
+    rw [cwct.character.pair_cut N0 d s n par χ h (V m) g ok,←he,cprod_c.succ_eq,ih sub _ a c]
+    congr 1; apply cprod_c.congr; intro j hj
+    rw [cwct.cut_away E closed (V j) (V m) (sub.1 j hj) (fam.2 j (by omega) m (by omega) (by omega)) g]
+
++ cwct.character.inert_cut (N0 d s n : ℕ) (par : cm_params N0 d)
+    (χ : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ)) (h : cwct.character d (cm_N1 N0 s) n χ)
+    (units : ∀ g, cwct.ok d (cm_N1 N0 s) n g →
+      (∀ v, cfin_place v → ¬cnf_same (cm_field d (cm_N1 N0 s)) v (cm_conj_place v) → v (cmat.det n (g v))=1) →
+      χ g=complex.one)
+    (w : ℂ → ℝ) (fixed : cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w))
+    (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) n g) :
+    χ (cwct.cut (cm_field d (cm_N1 N0 s)) w g)=complex.one
+  apply units _ (cwct.cut_ok N0 d s n par w g ok); intro v fv sp
+  have off : ¬cwct.pair (cm_field d (cm_N1 N0 s)) w v
+    intro hit; apply sp
+    have a : cnf_same (cm_field d (cm_N1 N0 s)) v w
+      obtain l | r := hit.2
+      · exact l
+      exact cnf_same.trans _ _ _ _ r (cnf_same.symm _ _ _ fixed)
+    have b := cnf_same.trans _ _ _ _ a fixed
+    exact cnf_same.trans _ _ _ _ a (cwct.same_conj _ (cwct.conj_closed N0 d s par) w v (cnf_same.symm _ _ _ b))
+  obtain ⟨p,pv⟩ := fv
+  rw [cwct.cut_out _ _ _ _ off,cmat.det_id,cpadic_place.one p v pv]

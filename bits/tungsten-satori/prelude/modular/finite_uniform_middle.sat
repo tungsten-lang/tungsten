@@ -1,0 +1,49 @@
+-- Two adjacent rectangular spaces have dimensions shifted in
+-- opposite directions by one. The common excess is measured by j.
+import modular.finite_uniform_phase
+
++ cwct.uniform.adjacent (a b t p q x y j z : ℂ) (na : a≠complex.zero) (nb : b≠complex.zero)
+    (same : complex.mul t y=complex.mul b q)
+    (mass : complex.mul p (complex.mul q j)=complex.one)
+    (ratio : complex.mul (complex.mul (complex.mul (complex.mul a p) x) t) j=complex.mul z (complex.mul a b)) :
+    complex.mul z y=x
+  have e : complex.mul (complex.mul z (complex.mul a b)) y=
+      complex.mul (complex.mul (complex.mul (complex.mul (complex.mul a p) x) t) j) y
+    rw [ratio]
+  have r : complex.mul (complex.mul (complex.mul (complex.mul (complex.mul a p) x) t) j) y=
+      complex.mul (complex.mul a x) (complex.mul p (complex.mul (complex.mul t y) j)) := by ring
+  have l : complex.mul (complex.mul z (complex.mul a b)) y=complex.mul a (complex.mul b (complex.mul z y)) := by ring
+  have v : complex.mul (complex.mul a x) (complex.mul p (complex.mul (complex.mul b q) j))=
+      complex.mul a (complex.mul b (complex.mul x (complex.mul p (complex.mul q j)))) := by ring
+  rw [r,same,v,mass,complex.mul_one,l] at e
+  have cancel : ∀ r s t, r≠complex.zero → complex.mul r s=complex.mul r t → s=t
+    intro u v w n h
+    have d : complex.mul (complex.inv u) (complex.mul u v)=complex.mul (complex.inv u) (complex.mul u w) := by rw [h]
+    rw [←complex.mul_assoc,←complex.mul_assoc,complex.inv_mul_cancel _ n,complex.one_mul,complex.one_mul] at d; exact d
+  exact cancel _ _ _ nb (cancel _ _ _ na e)
+
++ cwct.uniform.middle (N0 d s a b t p : ℕ) (par : cm_params N0 d)
+    (u : ((ℂ → ℝ) → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) 1 (cwct.axis u)) (j z : ℂ)
+    (diff : t+1=b+p)
+    (empty : p=0 → j=complex.one)
+    (count : 0<p → j=cwfc.disk.index d (cm_N1 N0 s) p (clus.mv p (cwct.uniform p (cwct.star_value u))))
+    (ratio : complex.mul (complex.mul (cwop.act_scalar N0 d s (a+p+1) (cwct.uniform (a+p+1) u)) (cwop.act_scalar N0 d s t (cwct.uniform t (cwct.star_value u)))) j=
+      complex.mul z (complex.mul (cwop.act_scalar N0 d s a (cwct.uniform a u)) (cwop.act_scalar N0 d s b (cwct.uniform b (cwct.star_value u))))) :
+    complex.mul z (cwop.act_scalar N0 d s 1 (cwct.uniform 1 (cwct.star_value u)))=(cwop.act_scalar N0 d s 1 (cwct.uniform 1 u))
+  have field := ctf.field_ok_of_params N0 d s par
+  have star := cwct.ok.inverse d _ 1 field _ ok
+  rw [cwct.axis.inverse] at star
+  have A := cwct.uniform.ok d _ a field _ ok
+  have B := cwct.uniform.ok d _ b field _ star
+  have same := cwct.uniform.add N0 d s t 1 par (cwct.star_value u) star
+  rw [diff,cwct.uniform.add N0 d s b p par (cwct.star_value u) star] at same
+  have mass : complex.mul (cwop.act_scalar N0 d s p (cwct.uniform p u)) (complex.mul (cwop.act_scalar N0 d s p (cwct.uniform p (cwct.star_value u))) j)=complex.one
+    by_cases e : p=0
+    · rw [empty e,e,cwct.uniform.power N0 d s 0 par u ok,cwct.uniform.power N0 d s 0 par _ star,cpow_nat.zero_eq,cpow_nat.zero_eq,complex.one_mul,complex.one_mul]
+    have h := cwct.uniform.ok d _ p field _ ok
+    have i := cwct.ok.inverse d _ p field _ h
+    have m := cwfc.disk.index.unitary N0 d s p par (ccpa.ginv (cwct.uniform p u)) (cwct.uniform p u) i h (fun w => cwfc.ginv_right p _ h.1 w)
+    rw [cwct.uniform.inverse] at m
+    rw [count (by omega),←complex.mul_assoc,complex.mul_comm (cwop.act_scalar N0 d s p (cwct.uniform p u)),complex.mul_assoc]; exact m
+  rw [cwct.uniform.add N0 d s (a+p) 1 par u ok,cwct.uniform.add N0 d s a p par u ok] at ratio
+  exact cwct.uniform.adjacent _ _ _ _ _ _ _ j z (cwfc.act_ne_zero N0 d s a par _ A.1 A.2) (cwfc.act_ne_zero N0 d s b par _ B.1 B.2) same.symm mass ratio

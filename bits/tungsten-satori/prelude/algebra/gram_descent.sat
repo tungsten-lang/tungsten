@@ -1,0 +1,377 @@
+-- Rank-one reduction of a Hermitian Gram factor. Control the common
+-- denominator of maximal minors using an integral bordered determinant.
+import algebra.column_update
+import algebra.dyad_spread
+import algebra.valuation_chevalley
+
+-- Add multiples of the last row simultaneously, leaving that row fixed.
++ cmat.det_add_last (n : ℕ) (A : ℕ → ℕ → ℂ) (c : ℕ → ℂ) :
+    cmat.det (n+1) (fun i j => if i<n then complex.add (A i j) (complex.mul (c i) (A n j)) else A i j) = cmat.det (n+1) A
+  set M := fun m i j => if i<m then complex.add (A i j) (complex.mul (c i) (A n j)) else A i j with hm
+  have step : ∀ k : ℕ, k≤n → cmat.det (n+1) (M k)=cmat.det (n+1) A
+    intro k; induction k with h k ih le
+    · apply cmat.det_congr; intro i hi j hj; rw [hm,if_neg (by omega)]
+    · rw [succ_eq_add_one.nat] at le ⊢
+      have e : cmat.det (n+1) (M (k+1)) =
+          cmat.det (n+1) (set_row (M k) k (fun j => complex.add (M k k j) (complex.mul (c k) (M k n j))))
+        apply cmat.det_congr; intro i hi j hj
+        by_cases a : i=k
+        · rw [a,set_row.eq,hm,if_pos (by omega),if_neg (by omega),if_neg (by omega)]
+        · rw [set_row.ne _ _ _ _ _ a,hm]
+          by_cases b : i<k
+          · rw [if_pos (by omega),if_pos b]
+          · rw [if_neg (by omega),if_neg b]
+      rw [e,cmat.det_add_row_mul (n+1) (M k) k n (by omega) (by omega) (by omega) (c k)]
+      exact ih (by omega)
+  have e := step n (by omega); rw [hm] at e; exact e
+
++ cmat.det_last_pivot (n : ℕ) (A M : ℕ → ℕ → ℂ) (a : ℂ) (nz : a≠complex.zero)
+    (pivot : A n n=a)
+    (entry : ∀ i<n, ∀ j<n, M i j=complex.sub (A i j) (complex.mul (complex.mul (A i n) (complex.inv a)) (A n j))) :
+    cmat.det (n+1) A=complex.mul a (cmat.det n M)
+  set c := fun i => complex.neg (complex.mul (A i n) (complex.inv a)) with hc
+  set B := fun i j => if i<n then complex.add (A i j) (complex.mul (c i) (A n j)) else A i j with hb
+  have zero : ∀ i<n, B i n=complex.zero
+    intro i hi
+    rw [hb,if_pos hi,hc,pivot]
+    have e : complex.mul (complex.mul (A i n) (complex.inv a)) a=A i n
+      rw [complex.mul_assoc,complex.inv_mul_cancel a nz,complex.mul_one]
+    calc complex.add (A i n) (complex.mul (complex.neg (complex.mul (A i n) (complex.inv a))) a)
+        = complex.sub (A i n) (complex.mul (complex.mul (A i n) (complex.inv a)) a) := by ring
+      _ = complex.zero := by rw [e]; ring
+  have low := cmat.det_block_lower n B zero
+  have last : B n n=a := by rw [hb,if_neg (by omega),pivot]
+  have same : cmat.det n B=cmat.det n M
+    apply cmat.det_congr; intro i hi j hj
+    rw [hb,if_pos hi,hc,entry i hi j hj]; ring
+  have old : cmat.det (n+1) B=cmat.det (n+1) A := by rw [hb]; exact cmat.det_add_last n A c
+  rw [←old,low,last,same]
+
+-- Homogeneous rank-one update. The unmodified corner t may be zero.
+-> cmat.border (n : ℕ) (A : ℕ → ℕ → ℂ) (v r : ℕ → ℂ) (t : ℂ) (i j : ℕ) : ℂ :=
+  if i=n then (if j=n then t else r j) else (if j=n then v i else A i j)
+
++ cmat.det_rank_one_border (n k : ℕ) (hk : k<n) (A M : ℕ → ℕ → ℂ) (v r : ℕ → ℂ)
+    (l t a : ℂ) (nz : a≠complex.zero) (corner : a=complex.sub t (complex.mul l (v k)))
+    (entry : ∀ i<n, ∀ j<n, M i j=complex.sub (A i j)
+      (complex.mul (complex.mul (v i) (complex.inv a)) (complex.sub (r j) (complex.mul l (A k j))))) :
+    cmat.det (n+1) (cmat.border n A v r t)=complex.mul a (cmat.det n M)
+  set B := cmat.border n A v r t with hb
+  set H := set_row B n (fun j => complex.add (B n j) (complex.mul (complex.neg l) (B k j))) with hh
+  have same : cmat.det (n+1) H=cmat.det (n+1) B
+    rw [hh]; exact cmat.det_add_row_mul (n+1) B n k (by omega) (by omega) (by omega) (complex.neg l)
+  rw [←same]
+  apply cmat.det_last_pivot n H M a nz
+  · rw [hh,set_row.eq,hb]; unfold cmat.border
+    have ka : ¬ k=n := by omega
+    rw [if_neg ka]; rw [corner]; ring
+  · intro i hi j hj
+    rw [entry i hi j hj,hh,set_row.eq,set_row.ne B n i j _ (by omega),set_row.ne B n i n _ (by omega),hb]
+    unfold cmat.border
+    have a1 : i≠n := by omega
+    have a2 : j≠n := by omega
+    have a3 : k≠n := by omega
+    rw [if_neg a1,if_neg a2,if_neg a3,if_neg a1,if_neg a2,if_neg a2]; ring
+
+-- Clear the determinants of all n-tuples of vectors in L. Expanding a
+-- border with integral last row requires exactly the same denominator.
+-> cmat.clears_det (R : ℂ → Prop) (n : ℕ) (L : (ℕ → ℂ) → Prop) (d : ℂ) : Prop :=
+  ∀ A : ℕ → ℕ → ℂ, (∀ j<n, L (fun i => A i j)) → R (complex.mul d (cmat.det n A))
+
++ cmat.clears_det.border (R : ℂ → Prop) (ringR : csubring R) (n : ℕ) (L : (ℕ → ℂ) → Prop)
+    (d : ℂ) (den : cmat.clears_det R n L d)
+    (A : ℕ → ℕ → ℂ) (v r : ℕ → ℂ) (t : ℂ)
+    (cols : ∀ j<n, L (fun i => A i j)) (last : L v)
+    (int : ∀ j<n, R (r j)) (it : R t) :
+    R (complex.mul d (cmat.det (n+1) (cmat.border n A v r t)))
+  set B := cmat.border n A v r t with hb
+  set x := fun j i => if j=n then v i else A i j with hx
+  have good : ∀ j<n+1, L (x j)
+    intro j hj
+    by_cases eq : j=n
+    · have eqv : x j=v := by funext i; rw [hx,if_pos eq]
+      rw [eqv]; exact last
+    · have col : x j=(fun i => A i j) := by funext i; rw [hx,if_neg eq]
+      rw [col]; exact cols j (by omega)
+  rw [cmat.det_succ_eq,←csum.scale_left]
+  apply csubring.csum_mem R ringR
+  intro j hj
+  have co : R (complex.mul d (cmat.det n (minor_mat B n j)))
+    have e : cmat.det n (minor_mat B n j)=cmat.det n (fun i k => x (if k<j then k else k+1) i)
+      apply cmat.det_congr; intro i hi k hk
+      have neq : i≠n := by omega
+      unfold minor_mat; rw [if_pos hi,hb,hx]; unfold cmat.border; rw [if_neg neq]
+    rw [e]; apply den; intro k hk
+    by_cases lt : k<j
+    · rw [if_pos lt]; exact good k (by omega)
+    · rw [if_neg lt]; exact good (k+1) (by omega)
+  have sign : R (csign (n+j))
+    unfold csign
+    by_cases h : (n+j)%2=0
+    · rw [if_pos h]; exact ringR.2.1
+    · rw [if_neg h]; exact ringR.2.2.2.1 _ ringR.2.1
+  have val : R (B n j)
+    rw [hb]; unfold cmat.border
+    by_cases eq : j=n
+    · rw [if_pos eq]; exact it
+    · rw [if_neg eq]; exact int j (by omega)
+  have swap : ∀ a b c : ℂ, complex.mul d (complex.mul a (complex.mul b c)) =
+      complex.mul a (complex.mul b (complex.mul d c)) := by intro a b c; ring
+  rw [swap]
+  exact ringR.2.2.2.2 _ _ sign (ringR.2.2.2.2 _ _ val co)
+
+-- A new vector is obtained from an old one by subtracting a multiple
+-- of v. The multiplier modulo R uses a single coordinate k.
++ cmat.clears_det.step (R : ℂ → Prop) (ringR : csubring R) (n k : ℕ) (hk : k<n)
+    (L J : (ℕ → ℂ) → Prop) (d : ℂ) (den : cmat.clears_det R n L d)
+    (v : ℕ → ℂ) (last : L v) (l t a : ℂ) (it : R t)
+    (nz : a≠complex.zero) (corner : a=complex.sub t (complex.mul l (v k)))
+    (lift : ∀ x, J x → ∃ y, L y ∧ ∃ r, R r ∧ ∀ i<n, x i=complex.sub (y i)
+      (complex.mul (complex.mul (v i) (complex.inv a)) (complex.sub r (complex.mul l (y k))))) :
+    cmat.clears_det R n J (complex.mul d a)
+  intro M cols
+  set F := fun j y r => R r ∧ ∀ i<n, M i j=complex.sub (y i)
+    (complex.mul (complex.mul (v i) (complex.inv a)) (complex.sub r (complex.mul l (y k)))) with hf
+  have ex : ∀ j : ℕ, ∃ y, j<n → L y ∧ ∃ r, F j y r
+    intro j
+    by_cases h : j<n
+    · obtain ⟨y,hy,r,hr,e⟩ := lift _ (cols j h)
+      use y; intro _; rw [hf]; exact ⟨hy,r,hr,e⟩
+    · use v; intro h1; exfalso; exact h h1
+  obtain ⟨Y,old⟩ := choice.function (fun j y => j<n → L y ∧ ∃ r, F j y r) ex
+  set r := fun j => choice (F j (Y j)) with hr
+  have pick : ∀ j<n, F j (Y j) (r j)
+    intro j hj; rw [hr]; exact choice.spec _ (old j hj).2
+  rw [hf] at pick
+  have eq := cmat.det_rank_one_border n k hk (fun i j => Y j i) M v r l t a nz corner (fun i hi j hj => (pick j hj).2 i hi)
+  rw [complex.mul_assoc,←eq]
+  exact cmat.clears_det.border R ringR n L d den (fun i j => Y j i) v r t (fun j hj => (old j hj).1) last (fun j hj => (pick j hj).1) it
+
+-- Integral combinations of rows of the matrix stacked above the identity.
+-> cmat.graph_row (R : ℂ → Prop) (n : ℕ) (V : ℕ → ℕ → ℂ) (x : ℕ → ℂ) : Prop :=
+  ∃ u w : ℕ → ℂ, (∀ j<n, R (u j)) ∧ (∀ j<n, R (w j)) ∧
+    ∀ i<n, x i=complex.add (csum n (fun j => complex.mul (u j) (V j i))) (w i)
+
+-> cmat.rank_change (V : ℕ → ℕ → ℂ) (z v : ℕ → ℂ) (a : ℂ) (j i : ℕ) : ℂ :=
+  complex.sub (V j i) (complex.mul (complex.mul (v i) (complex.inv a)) (z j))
+
++ cmat.clears_det.rank_change (R : ℂ → Prop) (ringR : csubring R) (n k : ℕ) (hk : k<n)
+    (V : ℕ → ℕ → ℂ) (d : ℂ) (den : cmat.clears_det R n (cmat.graph_row R n V) d)
+    (z v u : ℕ → ℂ) (last : cmat.graph_row R n V v) (l t a : ℂ) (il : R l) (it : R t)
+    (iu : ∀ j<n, R (u j)) (res : ∀ j<n, z j=complex.sub (u j) (complex.mul l (V j k)))
+    (nz : a≠complex.zero) (corner : a=complex.sub t (complex.mul l (v k))) :
+    cmat.clears_det R n (cmat.graph_row R n (cmat.rank_change V z v a)) (complex.mul d a)
+  apply cmat.clears_det.step R ringR n k hk (cmat.graph_row R n V) (cmat.graph_row R n (cmat.rank_change V z v a)) d den v last l t a it nz corner
+  intro x hx
+  obtain ⟨p,q,hp,hq,eq⟩ := hx
+  set y := fun i => complex.add (csum n (fun j => complex.mul (p j) (V j i))) (q i) with hy
+  set r := complex.add (csum n (fun j => complex.mul (p j) (u j))) (complex.mul l (q k)) with hr
+  have ir : R r
+    rw [hr]; apply ringR.2.2.1
+    · apply csubring.csum_mem R ringR; intro j hj; exact ringR.2.2.2.2 _ _ (hp j hj) (iu j hj)
+    · exact ringR.2.2.2.2 _ _ il (hq k hk)
+  have old : cmat.graph_row R n V y
+    refine ⟨p,q,hp,hq,?_⟩; intro i hi; rw [hy]
+  refine ⟨y,old,r,ir,?_⟩
+  intro i hi
+  set c := complex.mul (v i) (complex.inv a) with hc
+  have row : csum n (fun j => complex.mul (p j) (cmat.rank_change V z v a j i)) =
+      csum n (fun j => complex.sub (complex.mul (p j) (V j i)) (complex.mul c
+        (complex.sub (complex.mul (p j) (u j)) (complex.mul l (complex.mul (p j) (V j k))))))
+    apply csum.congr; intro j hj
+    unfold cmat.rank_change; rw [hc,res j hj]; ring
+  rw [csum.sub,csum.scale_left,csum.sub,csum.scale_left] at row
+  rw [eq i hi,row,hr,hy]; ring
+
+-- A phase correction permits a nonreal pivot. Use only a + conjugate a.
++ cdot.phase_factor (a b h : ℂ) (nz : a≠complex.zero) (real : complex.conj b=b)
+    (sum : complex.add a (complex.conj a)=complex.mul b h) :
+    let c := complex.mul b (complex.inv a) in
+    complex.mul (complex.mul (complex.conj c) c) h=complex.add c (complex.conj c)
+  set c := complex.mul b (complex.inv a) with hc
+  have e : complex.mul c a=b
+    rw [hc,complex.mul_assoc,complex.inv_mul_cancel a nz,complex.mul_one]
+  have f : complex.mul (complex.conj c) (complex.conj a)=b
+    rw [←complex.conj_mul,e,real]
+  calc complex.mul (complex.mul (complex.conj c) c) h
+      = complex.mul (complex.mul (complex.conj c) (complex.inv a)) (complex.mul b h) := by rw [hc]; ring
+    _ = complex.mul (complex.mul (complex.conj c) (complex.inv a)) (complex.add a (complex.conj a)) := by rw [sum]
+    _ = complex.add (complex.mul (complex.mul (complex.conj c) (complex.conj a)) (complex.inv a)) (complex.mul (complex.conj c) (complex.mul (complex.inv a) a)) := by ring
+    _ = complex.add c (complex.conj c) := by rw [f,complex.inv_mul_cancel a nz,complex.mul_one,hc]
+
++ cdot.rank_change (n : ℕ) (z x y : ℕ → ℂ) (c : ℂ)
+    (phase : complex.mul (complex.mul (complex.conj c) c) (cdot n z z)=complex.add c (complex.conj c)) :
+    cdot n (fun j => complex.sub (x j) (complex.mul (complex.mul c (cdot n z x)) (z j)))
+      (fun j => complex.sub (y j) (complex.mul (complex.mul c (cdot n z y)) (z j))) = cdot n x y
+  rw [cdot.sub_left,cdot.scale_left,cdot.sub_right,cdot.sub_right,cdot.scale_right,cdot.scale_right,complex.conj_mul,cdot.conj_symm]
+  have cancel : ∀ A B C F G H : ℂ, complex.sub (complex.sub A (complex.mul (complex.mul F C) B))
+        (complex.mul (complex.mul G B) (complex.sub C (complex.mul (complex.mul F C) H))) =
+      complex.add A (complex.mul (complex.sub (complex.mul (complex.mul G F) H) (complex.add F G)) (complex.mul B C))
+    intro A B C F G H
+    ring
+  rw [cancel,phase,complex.sub_self,complex.mul_zero_l,complex.add_zero]
+
++ cmat.rank_change.gram (n : ℕ) (V : ℕ → ℕ → ℂ) (z v : ℕ → ℂ) (a b : ℂ)
+    (nz : a≠complex.zero) (real : complex.conj b=b)
+    (sum : complex.add a (complex.conj a)=complex.mul b (cdot n z z))
+    (form : ∀ i<n, v i=complex.mul b (cdot n z (cmat.col V i))) :
+    ∀ i<n, ∀ j<n, cdot n (cmat.col (cmat.rank_change V z v a) i) (cmat.col (cmat.rank_change V z v a) j)=cdot n (cmat.col V i) (cmat.col V j)
+  have phase := cdot.phase_factor a b (cdot n z z) nz real sum
+  have col : ∀ i<n, cmat.col (cmat.rank_change V z v a) i =
+      (fun r => complex.sub (cmat.col V i r) (complex.mul (complex.mul (complex.mul b (complex.inv a)) (cdot n z (cmat.col V i))) (z r)))
+    intro i hi; funext r
+    have e : complex.mul (v i) (complex.inv a)=complex.mul (complex.mul b (complex.inv a)) (cdot n z (cmat.col V i)) := by rw [form i hi]; ring
+    unfold cmat.col at e ⊢; unfold cmat.rank_change; rw [e]
+  intro i hi j hj
+  rw [col i hi,col j hj]
+  exact cdot.rank_change n z (cmat.col V i) (cmat.col V j) (complex.mul b (complex.inv a)) phase
+
++ cdot.residual_norm (n : ℕ) (u x z : ℕ → ℂ) (l : ℂ)
+    (real : complex.conj l=l) (res : z=(fun i => complex.sub (u i) (complex.mul l (x i)))) :
+    complex.sub (cdot n u u) (complex.mul (complex.mul l l) (cdot n x x)) =
+      complex.add (cdot n z z) (complex.mul l (complex.add (cdot n z x) (complex.conj (cdot n z x))))
+  have e : u=(fun i => complex.add (z i) (complex.mul l (x i)))
+    funext i; rw [res]; ring
+  rw [e,cdot.add_left,cdot.add_right,cdot.add_right,cdot.scale_left,cdot.scale_right,cdot.scale_left,cdot.scale_right,real,cdot.conj_symm]
+  ring
+
++ cmat.graph_row.residual (R : ℂ → Prop) (ringR : csubring R) (star : ∀ x, R x → R (complex.conj x))
+    (n k : ℕ) (hk : k<n) (V : ℕ → ℕ → ℂ) (u z : ℕ → ℂ) (l b : ℂ)
+    (gram : ∀ i<n, ∀ j<n, R (cdot n (cmat.col V i) (cmat.col V j)))
+    (iu : ∀ j<n, R (u j)) (il : R l) (ib : R b) (real : complex.conj l=l)
+    (res : z=(fun i => complex.sub (u i) (complex.mul l (cmat.col V k i)))) :
+    cmat.graph_row R n V (fun i => complex.mul b (cdot n z (cmat.col V i)))
+  refine ⟨fun j => complex.mul b (complex.conj (u j)),fun i => complex.neg (complex.mul b (complex.mul l (cdot n (cmat.col V k) (cmat.col V i)))),?_,?_,?_⟩
+  · intro j hj; exact ringR.2.2.2.2 _ _ ib (star _ (iu j hj))
+  · intro i hi; exact ringR.2.2.2.1 _ (ringR.2.2.2.2 _ _ ib (ringR.2.2.2.2 _ _ il (gram k hk i hi)))
+  · intro i hi
+    have s : csum n (fun j => complex.mul (complex.mul b (complex.conj (u j))) (V j i)) =
+        complex.mul b (cdot n u (cmat.col V i))
+      unfold cdot cmat.col; rw [←csum.scale_left]; apply csum.congr; intro j hj; rw [complex.mul_assoc]
+    rw [s,res,cdot.sub_left,cdot.scale_left,real]; ring
+
+-- Approximate q*l*<z,x> by an integer w. Only the imaginary error is
+-- needed because its real part cancels against the conjugate.
+-> cdot.correction (q h e : ℂ) : ℂ :=
+  complex.add (complex.mul q h) (complex.sub e (complex.conj e))
+
++ cdot.correction.sum (q h e : ℂ) (rq : complex.conj q=q) (rh : complex.conj h=h) :
+    complex.add (cdot.correction q h e) (complex.conj (cdot.correction q h e))=complex.mul (complex.add q q) h
+  unfold cdot.correction; rw [complex.conj_add,complex.conj_mul,rq,rh,complex.conj_sub,complex.conj_conj]; ring
+
++ cdot.correction.corner (q l h p w : ℂ) (rq : complex.conj q=q) (rl : complex.conj l=l) :
+    cdot.correction q h (complex.sub w (complex.mul q (complex.mul l p))) =
+      complex.sub (cdot.correction q (complex.add h (complex.mul l (complex.add p (complex.conj p)))) w)
+        (complex.mul l (complex.mul (complex.add q q) p))
+  unfold cdot.correction; rw [complex.conj_sub,complex.conj_mul,complex.conj_mul,rq,rl]; ring
+
++ cmat.graph_row.id (R : ℂ → Prop) (ringR : csubring R) (n : ℕ) (V : ℕ → ℕ → ℂ) (k : ℕ) :
+    cmat.graph_row R n V (fun i => cmat.id i k)
+  refine ⟨fun _ => complex.zero,fun i => cmat.id i k,fun j hj => ringR.1,?_,?_⟩
+  · intro j hj; unfold cmat.id; by_cases eq : j=k
+    · rw [if_pos eq]; exact ringR.2.1
+    · rw [if_neg eq]; exact ringR.1
+  · intro i hi
+    have z : csum n (fun j => complex.mul complex.zero (V j i))=complex.zero
+      apply csum.zero_of_all_zero; intro j hj; ring
+    rw [z]; ring
+
++ cmat.clears_det.integral (R : ℂ → Prop) (ringR : csubring R) (n : ℕ) (V : ℕ → ℕ → ℂ)
+    (d : ℂ) (den : cmat.clears_det R n (cmat.graph_row R n V) d) :
+    R d ∧ ∀ i<n, ∀ j<n, R (complex.mul d (V i j))
+  constructor
+  · have h := den cmat.id (fun k hk => cmat.graph_row.id R ringR n V k)
+    rw [cmat.det_id,complex.mul_one] at h; exact h
+  · intro i hi j hj
+    have old : cmat.graph_row R n V (V i)
+      refine ⟨cmat.id i,fun _ => complex.zero,?_,fun k hk => ringR.1,?_⟩
+      · intro k hk; unfold cmat.id; by_cases eq : i=k
+        · rw [if_pos eq]; exact ringR.2.1
+        · rw [if_neg eq]; exact ringR.1
+      · intro k hk
+        have e := cmat.mul_id_left n V i k hi; unfold cmat.mul at e; rw [e,complex.add_zero]
+    rw [←nfr.det_set_col_id n j hj (V i)]
+    apply den; intro k hk
+    unfold set_col
+    by_cases eq : k=j
+    · rw [if_pos eq]; exact old
+    · rw [if_neg eq]; exact cmat.graph_row.id R ringR n V k
+
++ cmat.gram_reduction (R : ℂ → Prop) (ringR : csubring R) (star : ∀ x, R x → R (complex.conj x))
+    (n k : ℕ) (hk : k<n) (V : ℕ → ℕ → ℂ) (d : ℂ) (den : cmat.clears_det R n (cmat.graph_row R n V) d)
+    (gram : ∀ i<n, ∀ j<n, R (cdot n (cmat.col V i) (cmat.col V j)))
+    (u z : ℕ → ℂ) (l q w : ℂ) (iu : ∀ j<n, R (u j)) (il : R l) (iq : R q) (iw : R w)
+    (rl : complex.conj l=l) (rq : complex.conj q=q) (pos : complex.add q q≠complex.zero)
+    (res : z=(fun i => complex.sub (u i) (complex.mul l (cmat.col V k i))))
+    (nonzero : cdot n z z≠complex.zero) :
+    let v := fun i => complex.mul (complex.add q q) (cdot n z (cmat.col V i)) in
+    let e := complex.sub w (complex.mul q (complex.mul l (cdot n z (cmat.col V k)))) in
+    let a := cdot.correction q (cdot n z z) e in
+    let U := cmat.rank_change V z v a in
+    a≠complex.zero ∧ cmat.clears_det R n (cmat.graph_row R n U) (complex.mul d a) ∧
+    ∀ i<n, ∀ j<n, cdot n (cmat.col U i) (cmat.col U j)=cdot n (cmat.col V i) (cmat.col V j)
+  set e := complex.sub w (complex.mul q (complex.mul l (cdot n z (cmat.col V k)))) with he
+  set a := cdot.correction q (cdot n z z) e with ha
+  set b := complex.add q q with hb
+  set v := fun i => complex.mul b (cdot n z (cmat.col V i)) with hv
+  have ib : R b := by rw [hb]; exact ringR.2.2.1 _ _ iq iq
+  have rb : complex.conj b=b := by rw [hb,complex.conj_add,rq]
+  have sum : complex.add a (complex.conj a)=complex.mul b (cdot n z z)
+    rw [ha,hb]; exact cdot.correction.sum q (cdot n z z) e rq (cdot.conj_symm n z z)
+  have nz : a≠complex.zero
+    intro zero; apply complex.mul_ne_zero b (cdot n z z) pos nonzero
+    rw [←sum,zero]; ring
+  have last : cmat.graph_row R n V v
+    rw [hv]; exact cmat.graph_row.residual R ringR star n k hk V u z l b gram iu il ib rl res
+  set h := complex.sub (cdot n u u) (complex.mul (complex.mul l l) (cdot n (cmat.col V k) (cmat.col V k))) with hh
+  have ih : R h
+    rw [hh]; apply csubring.sub_mem R ringR
+    · unfold cdot; apply csubring.csum_mem R ringR
+      intro j hj; exact ringR.2.2.2.2 _ _ (star _ (iu j hj)) (iu j hj)
+    · exact ringR.2.2.2.2 _ _ (ringR.2.2.2.2 _ _ il il) (gram k hk k hk)
+  have it : R (cdot.correction q h w)
+    unfold cdot.correction
+    exact ringR.2.2.1 _ _ (ringR.2.2.2.2 _ _ iq ih) (csubring.sub_mem R ringR _ _ iw (star _ iw))
+  have corner : a=complex.sub (cdot.correction q h w) (complex.mul l (v k))
+    rw [ha,he,hh,cdot.residual_norm n u (cmat.col V k) z l rl res,hv,hb]
+    exact cdot.correction.corner q l (cdot n z z) (cdot n z (cmat.col V k)) w rq rl
+  refine ⟨nz,?_,?_⟩
+  · apply cmat.clears_det.rank_change R ringR n k hk V d den z v u last l (cdot.correction q h w) a il it iu
+    · intro j hj; rw [res]; unfold cmat.col; trivial
+    · exact nz
+    · exact corner
+  · apply cmat.rank_change.gram n V z v a b nz rb sum; intro i hi; rw [hv]
+
++ cmat.det_clear_entries (R : ℂ → Prop) (ringR : csubring R) (m : ℂ) (n : ℕ) :
+    ∀ A : ℕ → ℕ → ℂ, (∀ i<n, ∀ j<n, R (complex.mul m (A i j))) →
+      R (complex.mul (cpow_nat m n) (cmat.det n A))
+  induction n with A h k ih A h
+  · rw [cmat.det_zero_eq,cpow_nat.zero_def,complex.mul_one]; exact ringR.2.1
+  · rw [succ_eq_add_one.nat] at h ⊢
+    rw [cmat.det_succ_eq,cpow_nat.succ_def,←csum.scale_left]
+    apply csubring.csum_mem R ringR; intro j hj
+    have cop : R (complex.mul (cpow_nat m k) (cmat.det k (minor_mat A k j)))
+      apply ih; intro i hi l hl; unfold minor_mat; rw [if_pos hi]
+      by_cases lt : l<j
+      · rw [if_pos lt]; exact h i (by omega) l (by omega)
+      · rw [if_neg lt]; exact h i (by omega) (l+1) (by omega)
+    have sign : R (csign (k+j))
+      unfold csign; by_cases s : (k+j)%2=0
+      · rw [if_pos s]; exact ringR.2.1
+      · rw [if_neg s]; exact ringR.2.2.2.1 _ ringR.2.1
+    have e : ∀ a b c d : ℂ, complex.mul (complex.mul a m) (complex.mul b (complex.mul c d)) =
+        complex.mul b (complex.mul (complex.mul m c) (complex.mul a d)) := by intro a b c d; ring
+    rw [e]; exact ringR.2.2.2.2 _ _ sign (ringR.2.2.2.2 _ _ (h k (by omega) j hj) cop)
+
++ cmat.clears_det.of_multiple (R : ℂ → Prop) (ringR : csubring R) (m : ℂ) (im : R m) (n : ℕ)
+    (V : ℕ → ℕ → ℂ) (clear : ∀ i<n, ∀ j<n, R (complex.mul m (V i j))) :
+    cmat.clears_det R n (cmat.graph_row R n V) (cpow_nat m n)
+  intro A cols; apply cmat.det_clear_entries R ringR m n
+  intro i hi j hj
+  obtain ⟨p,q,ip,iq,e⟩ := cols j hj
+  rw [e i hi,complex.left_distrib,←csum.scale_left]
+  apply ringR.2.2.1
+  · apply csubring.csum_mem R ringR; intro k hk
+    have swap : complex.mul m (complex.mul (p k) (V k i))=complex.mul (p k) (complex.mul m (V k i)) := by ring
+    rw [swap]; exact ringR.2.2.2.2 _ _ (ip k hk) (clear k hk i hi)
+  · exact ringR.2.2.2.2 _ _ im (iq i hi)

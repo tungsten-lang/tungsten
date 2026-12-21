@@ -1,0 +1,5 @@
+import analysis.finite_position_count
+
+#axioms positions.count.first
+#axioms positions.count.join
+#axioms positions.count.pull

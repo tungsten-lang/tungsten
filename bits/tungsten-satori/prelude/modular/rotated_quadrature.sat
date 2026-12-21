@@ -1,0 +1,107 @@
+-- Duplicate the sample list, rotating one copy and halving all
+-- weights. The resulting moment is the matrix midpoint.
+import modular.quadrature_schur
+import modular.unitary_averaging
+
+structure AmpRule α :=
+  (size : ℕ)
+  (point : ℕ → α)
+  (weight : ℕ → ℂ)
+
+-> AmpRule.matrix (R : AmpRule α) (X : α → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  amp.moment R.size R.weight (fun l => X (R.point l))
+
+-> AmpRule.half (R : AmpRule α) (F : α → α) : AmpRule α :=
+  AmpRule.mk (R.size+R.size)
+    (fun i => if i<R.size then R.point i else F (R.point (i-R.size)))
+    (fun i => complex.mul (complex.of_real (1/2)) (R.weight (if i<R.size then i else i-R.size)))
+
+-> AmpRule.positive (R : AmpRule α) (D : α → Prop) : Prop :=
+  0<R.size ∧ ∀ i<R.size, D (R.point i) ∧ ∃ a : ℝ, 0<a ∧ R.weight i=complex.of_real a
+
++ AmpRule.half.size (R : AmpRule α) (F : α → α) : (R.half F).size=R.size+R.size := by rfl
+
++ AmpRule.half.point (R : AmpRule α) (F : α → α) : (R.half F).point=(fun i => if i<R.size then R.point i else F (R.point (i-R.size))) := by rfl
+
++ AmpRule.half.weight (R : AmpRule α) (F : α → α) : (R.half F).weight=(fun i => complex.mul (complex.of_real (1/2)) (R.weight (if i<R.size then i else i-R.size))) := by rfl
+
++ AmpRule.half.positive (R : AmpRule α) (D : α → Prop) (p : R.positive D) (F : α → α) (ok : ∀ x, D x → D (F x)) :
+    (R.half F).positive D
+  unfold AmpRule.positive; rw [AmpRule.half.size,AmpRule.half.point,AmpRule.half.weight]
+  have pos := p.1
+  refine ⟨by omega,?_⟩; intro i hi
+  by_cases a : i<R.size
+  · obtain ⟨u,r,h,e⟩ := p.2 i a
+    rw [if_pos a,if_pos a,e,←complex.of_real_mul]
+    exact ⟨u,(1/2)*r,by linarith,by rfl⟩
+  obtain ⟨u,r,h,e⟩ := p.2 (i-R.size) (by omega)
+  rw [if_neg a,if_neg a,e,←complex.of_real_mul]
+  exact ⟨ok _ u,(1/2)*r,by linarith,by rfl⟩
+
++ AmpRule.half.entry (R : AmpRule α) (X : α → ℕ → ℂ) (F : α → α) (i j : ℕ) :
+    (R.half F).matrix X i j=cmat.midpoint (R.matrix X) (R.matrix (fun x => X (F x))) i j
+  unfold AmpRule.matrix cmat.midpoint amp.moment
+  rw [AmpRule.half.size,AmpRule.half.point,AmpRule.half.weight]
+  rw [csum.split_add,complex.left_distrib,←csum.scale_left,←csum.scale_left]
+  congr 1
+  · apply csum.congr; intro l hl; rw [if_pos hl,if_pos hl]; ring
+  apply csum.congr; intro l hl
+  have neg : ¬R.size+l<R.size := by omega
+  have eq : R.size+l-R.size=l := by omega
+  rw [if_neg neg,if_neg neg,eq]; ring
+
++ AmpRule.half.rotate (R : AmpRule α) (X : α → ℕ → ℂ) (m : ℕ) (U : ℕ → ℕ → ℂ)
+    (F : α → α) (act : ∀ l<R.size, ∀ i<m, X (F (R.point l)) i=cmat.apply m U (X (R.point l)) i) :
+    cmat.eq_on m ((R.half F).matrix X)
+      (cmat.midpoint (R.matrix X) (cmat.mul m U (cmat.mul m (R.matrix X) (cmat.adj U))))
+  intro i hi j hj
+  have e : R.matrix (fun x => X (F x)) i j=cmat.mul m U (cmat.mul m (R.matrix X) (cmat.adj U)) i j
+    unfold AmpRule.matrix
+    rw [←amp.moment.rotate m R.size R.weight (fun l => X (R.point l)) U i j]
+    unfold amp.moment; apply csum.congr; intro l hl; rw [act l hl i hi,act l hl j hj]
+  rw [AmpRule.half.entry]; unfold cmat.midpoint; rw [e]
+
++ cmat.midpoint.trace (m : ℕ) (M A U : ℕ → ℕ → ℂ) (unit : cmat.is_unitary m cmat.id U)
+    (mid : cmat.eq_on m M (cmat.midpoint A (cmat.mul m U (cmat.mul m A (cmat.adj U))))) :
+    cmat.trace m M=cmat.trace m A
+  have same : cmat.trace m (cmat.mul m U (cmat.mul m A (cmat.adj U)))=cmat.trace m A
+    rw [cmat.trace_mul_comm]; unfold cmat.trace
+    apply csum.congr; intro i hi; rw [cmat.mul_assoc]
+    have left := cmat.unitary_adj_mul_eq_id m U unit
+    rw [cmat.mul_congr_right m A (cmat.mul m (cmat.adj U) U) cmat.id i i (fun k hk => left k hk i hi),cmat.mul_id_right m A i i hi]
+  have split : cmat.trace m M=complex.mul (complex.of_real (1/2))
+      (complex.add (cmat.trace m A) (cmat.trace m (cmat.mul m U (cmat.mul m A (cmat.adj U)))))
+    unfold cmat.trace; rw [←csum.add,←csum.scale_left]
+    apply csum.congr; intro i hi; exact mid i hi i hi
+  rw [split,same]
+  apply complex.ext <;> simp <;> ring
+
++ cmat.frob_congr_on (m : ℕ) (A B : ℕ → ℕ → ℂ) (eq : cmat.eq_on m A B) :
+    cmat.frob_norm_sq m A=cmat.frob_norm_sq m B
+  unfold cmat.frob_norm_sq
+  apply sum_congr.real; intro i hi; apply sum_congr.real; intro j hj; rw [eq i hi j hj]
+
+-> AmpRule.possible (m : ℕ) (X : α → ℕ → ℂ) (good : AmpRule α → Prop) (M : ℕ → ℕ → ℂ) : Prop :=
+  ∃ R, good R ∧ cmat.eq_on m (R.matrix X) M
+
++ AmpRule.select (m : ℕ) (X : α → ℕ → ℂ) (good : AmpRule α → Prop) (t : ℕ) (ex : ∃ R, good R) :
+    ∃ R, good R ∧ cmat.near_minimal m (AmpRule.possible m X good) t (R.matrix X)
+  obtain ⟨R,h⟩ := ex
+  have some : ∃ M, AmpRule.possible m X good M
+    exact ⟨R.matrix X,R,h,cmat.eq_on_refl _ _⟩
+  obtain ⟨A,hit,near⟩ := cmat.near_minimal.exists m (AmpRule.possible m X good) t some
+  obtain ⟨S,g,eq⟩ := hit
+  refine ⟨S,g,?_⟩; intro B b; rw [cmat.frob_congr_on m _ A eq]; exact near B b
+
++ AmpRule.invariant (m : ℕ) (X : α → ℕ → ℂ) (good : ℕ → AmpRule α → Prop)
+    (R : ℕ → AmpRule α) (best : ∀ t, cmat.near_minimal m (AmpRule.possible m X (good t)) t ((R t).matrix X))
+    (U : ℕ → ℕ → ℂ) (unit : cmat.is_unitary m cmat.id U)
+    (F : α → α) (act : ∀ t, ∀ l<(R t).size, ∀ i<m, X (F ((R t).point l)) i=cmat.apply m U (X ((R t).point l)) i)
+    (closed : ∀ t, good t ((R t).half F)) :
+    amp.invariant m (fun t => (R t).size) (fun t => (R t).weight) (fun t l => X ((R t).point l)) U
+  have mid : ∀ t, AmpRule.possible m X (good t)
+      (cmat.midpoint ((R t).matrix X) (cmat.mul m U (cmat.mul m ((R t).matrix X) (cmat.adj U))))
+    intro t; exact ⟨(R t).half F,closed t,AmpRule.half.rotate (R t) X m U F (act t)⟩
+  intro i hi j hj; simp only [amp.moment.rotate]
+  have h := cmat.near_minimal.rotate m (fun t => AmpRule.possible m X (good t)) (fun t => (R t).matrix X) best U unit mid i hi j hj
+  exact h

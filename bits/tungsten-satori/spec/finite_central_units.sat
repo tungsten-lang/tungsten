@@ -1,0 +1,5 @@
+import modular.finite_central_units
+
+#axioms frame_ring.central_unit.one
+#axioms frame_ring.central_unit.mul
+#axioms frame_ring.central_unit.star

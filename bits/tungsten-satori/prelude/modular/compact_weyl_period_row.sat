@@ -1,0 +1,49 @@
+-- The original weighted test determines the basis row on a fractional lattice.
+import modular.compact_weyl_section
+import modular.cm_matrix_theta
+
++ CompactWeylSection.valid_data (L : FockLetterLayout) (C : CartanBlock) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ) (H Z : ℕ → ℕ → ℕ → ℂ)
+    (shape : S.variables=L.places*(L.rows*L.columns)) (same : T.variables=S.variables) (hu : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (H t))
+    (zu : ∀ t<L.places, cmat.is_unitary L.columns cmat.id (Z t)) (sign : ∀ t<L.places, ∀ i<L.columns, ∀ j<L.columns, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero) :
+    (CompactWeylSection.mk L C S T a et es H Z).valid
+  exact ⟨shape,same,hu,zu,sign⟩
+
+#axioms CompactWeylSection.valid_data
+
+-> CompactWeylSection.period_row (S : CompactWeylSection) (dom : α → Prop) (wt : α → ℂ) (arch : α → ℕ → ℂ) (line : ℂ) : Vec (S.cartan.weight) :=
+  fun a => complex.conj (complex.mul line (cthj.usum dom (fun Y => complex.mul (wt Y) (S.test (fun k => cmat.id k a) (arch Y)))))
+
++ CompactWeylSection.period_row_pair (S : CompactWeylSection) (valid : S.valid) (dom : α → Prop) (wt : α → ℂ) (arch : α → ℕ → ℂ) (line : ℂ)
+    (v : Vec (S.cartan.weight)) (z : ℂ) (M : ℝ) (pos : 0≤M) (bound : ∀ Y, dom Y → complex.abs (wt Y)≤M)
+    (absolute : ∀ a<S.cartan.weight, ∃ b : ℝ, cfam_abs dom (fun Y => S.test (fun k => cmat.id k a) (arch Y)) b)
+    (sum : cfam_sum dom (fun Y => complex.mul (wt Y) (S.test (fun k => complex.conj (v k)) (arch Y))) z) :
+    csum S.cartan.weight (fun a => complex.mul (S.period_row dom wt arch line a) (v a))=complex.conj (complex.mul line z)
+  set d := S.cartan.weight with hd; set g := fun Y a => complex.mul (wt Y) (S.test (fun k => cmat.id k a) (arch Y)) with hg
+  set value := fun a => cthj.usum dom (fun Y => g Y a) with hv; set w := fun k => complex.conj (v k) with hw
+  have sums : ∀ a<d, cfam_sum dom (fun Y => g Y a) (value a)
+    intro a aa; obtain ⟨b,ab⟩ := absolute a aa
+    have maj := cfam_abs.bounded_multiple dom wt (fun Y => S.test (fun k => cmat.id k a) (arch Y)) M b pos bound ab
+    obtain ⟨u,su⟩ := cfam_abs.exists_sum dom _ (M*b) maj
+    rw [hv,hg,cthj.usum_eq dom _ u su]; exact su
+  have add := cfam_sum.row_combination dom d g value w sums
+  have eq : ∀ Y, dom Y → complex.mul (wt Y) (S.test w (arch Y))=csum d (fun a => complex.mul (g Y a) (w a))
+    intro Y fy; rw [CompactWeylSection.basis S valid w (arch Y),←hd,←csum.scale_left]; apply csum.congr; intro a aa; rw [hg]; ring
+  have full := cfam_sum.congr dom dom _ _ z (by intro Y; rfl) eq sum
+  have val := cfam_sum.unique dom _ _ _ full add
+  rw [val,←csum.scale_left,csum.conj]; apply csum.congr; intro a aa
+  unfold CompactWeylSection.period_row; simp only [hv,hg,hw,complex.conj_mul,complex.conj_conj]; ring
+
+#axioms CompactWeylSection.period_row_pair
+
++ CompactWeylSection.period_class_point (S : CompactWeylSection) (W : ClassValueFrame) (c : ℕ) (dom : α → Prop)
+    (weights : ℕ → α → ℂ) (wt : α → ℂ) (arch : α → ℕ → ℂ) (line : ℂ) (v : Vec (S.cartan.weight)) (coords : ℕ → Vec (W.fiber)) (target : ℂ)
+    (occ : c<W.classes) (pos : 0<W.aut c) (fiber : W.fiber=S.cartan.weight) (at_c : ∀ Y, dom Y → weights c Y=wt Y)
+    (fixed : ∀ t<W.aut c, ∀ a<W.fiber, coords t a=v a) (row : csum S.cartan.weight (fun a => complex.mul (S.period_row dom wt arch line a) (v a))=target) :
+    let K := fun g => S.period_row dom (weights g) arch line in
+    def_forms.class_sum W.classes W.aut (fun g => csum W.fiber (fun a => complex.mul (K g a) (def_forms.delta_values W.aut c coords g a)))=target
+  have eq : ∀ a, S.period_row dom (weights c) arch line a=S.period_row dom wt arch line a
+    intro a; unfold CompactWeylSection.period_row; congr 2; apply cthj.usum_congr; intro Y fy; rw [at_c Y fy]
+  apply def_forms.class_sum_delta W.classes W.fiber W.aut c (fun g => S.period_row dom (weights g) arch line) coords target occ pos
+  intro t tt; rw [←row,←fiber]; apply csum.congr; intro a aa; rw [eq a,fixed t tt a aa]
+
+#axioms CompactWeylSection.period_class_point

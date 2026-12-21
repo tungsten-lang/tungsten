@@ -1,0 +1,107 @@
+-- The two gauges in an integral pairing can be different. At the
+-- conjugate place the change of coordinates is the inverse adjoint.
+import algebra.dyad_spread
+import algebra.weyl_gram_cholesky
+import modular.definite_level_forms
+import number_theory.one_determinant
+
++ cmat.pairing_dual (d : ℕ) (W H K G : ℕ → ℕ → ℂ)
+    (ad : ∀ i < d, ∀ j < d, cmat.mul d (cmat.adj H) W i j = cmat.mul d W K i j)
+    (inv : ∀ i < d, ∀ j < d, cmat.mul d K G i j = cmat.id i j) (x y : ℕ → ℂ) :
+    cmat.pairing d W (cmat.apply d H x) (cmat.apply d G y) = cmat.pairing d W x y
+  have prod : ∀ i < d, ∀ j < d, cmat.mul d (cmat.mul d (cmat.adj H) W) G i j = W i j
+    intro i hi j hj
+    rw [cmat.mul_congr_left d (cmat.mul d (cmat.adj H) W) (cmat.mul d W K) G i j (ad i hi),cmat.mul_assoc]
+    rw [cmat.mul_congr_right d W (cmat.mul d K G) cmat.id i j (fun k hk => inv k hk j hj),cmat.mul_id_right d W i j hj]
+  rw [←cmat.pairing_congr d (cmat.mul d (cmat.mul d (cmat.adj H) W) G) W x y prod]
+  unfold cmat.pairing
+  rw [cdot.apply_adj]
+  unfold cdot
+  apply csum.congr
+  intro i hi
+  rw [cmat.apply_mul_rect,cmat.apply_mul_rect]
+
++ schur.weyl_adjoint (F : ℕ) (n : ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (e : ℕ → ℤ)
+    (h : ℕ → ℕ → ℕ → ℂ) :
+    let d := schur.fam_dim F n κ in let R := schur.weyl_rep_fam F n κ e in let W := schur.weyl_gram_fam F n κ in
+    ∀ i < d, ∀ j < d, cmat.mul d (cmat.adj (R h)) W i j = cmat.mul d W (R (fun τ => cmat.adj (h τ))) i j
+  intro i hi j hj
+  have hc : cfield_aut complex.conj := ⟨complex.conj_one, complex.conj_add, complex.conj_mul, complex.conj, fun y => ⟨complex.conj_conj y, complex.conj_conj y⟩⟩
+  have trans : (fun τ => cmat.transpose (cmat.adj (h τ))) = (fun τ => cmat.map complex.conj (h τ))
+    funext τ; funext r; funext c
+    unfold cmat.transpose cmat.adj cmat.map
+    trivial
+  have hh := schur.weyl_gram_fam_mul_weyl_rep_fam F n κ e (fun τ => cmat.adj (h τ)) i hi j hj
+  rw [trans] at hh
+  have ad : ∀ k < schur.fam_dim F n κ, cmat.adj (schur.weyl_rep_fam F n κ e h) i k =
+      cmat.transpose (schur.weyl_rep_fam F n κ e (fun τ => cmat.map complex.conj (h τ))) i k
+    intro k hk
+    unfold cmat.adj cmat.transpose
+    exact schur.weyl_rep_fam_aut F n κ e complex.conj hc h k hk i hi
+  rw [hh]
+  exact cmat.mul_congr_left (schur.fam_dim F n κ) _ _ _ i j ad
+
++ schur.gram_form_dual (F : ℕ) (n : ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (e : ℕ → ℤ)
+    (h g : ℕ → ℕ → ℕ → ℂ)
+    (dual : ∀ τ < F, ∀ r < n τ, ∀ c < n τ, cmat.mul (n τ) (cmat.adj (h τ)) (g τ) r c = cmat.id r c)
+    (x y : ℕ → ℂ) :
+    let d := schur.fam_dim F n κ in let R := schur.weyl_rep_fam F n κ e in
+    schur.gram_form F n κ (cmat.apply d (R h) x) (cmat.apply d (R g) y) = schur.gram_form F n κ x y
+  unfold schur.gram_form
+  have inv : ∀ i < schur.fam_dim F n κ, ∀ j < schur.fam_dim F n κ,
+      cmat.mul (schur.fam_dim F n κ) (schur.weyl_rep_fam F n κ e (fun τ => cmat.adj (h τ))) (schur.weyl_rep_fam F n κ e g) i j = cmat.id i j
+    intro i hi j hj
+    rw [←schur.weyl_rep_fam_mul F n κ e (fun τ => cmat.adj (h τ)) g i hi j hj]
+    rw [def_forms.weyl_rep_fam_congr F n κ e (fun τ => cmat.mul (n τ) (cmat.adj (h τ)) (g τ)) (fun _ => cmat.id) dual i hi j hj,schur.weyl_rep_fam_one F n κ e i hi j hj]
+  exact cmat.pairing_dual (schur.fam_dim F n κ) (schur.weyl_gram_fam F n κ) _ _ _ (schur.weyl_adjoint F n κ e h) inv x y
+
++ cpadic_place.mul_le_one (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (x y : ℂ) (hx : v x ≤ 1) (hy : v y ≤ 1) : v (complex.mul x y) ≤ 1
+  rw [cpadic_place.mul p v hv]
+  have nx := cpadic_place.nonneg p v hv x
+  have ny := cpadic_place.nonneg p v hv y
+  nlinarith
+
++ schur.gram_form_integral (F : ℕ) (n : ℕ → ℕ) (κ : ℕ → ℕ → ℕ)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (x y : ℕ → ℂ)
+    (hx : ∀ i < schur.fam_dim F n κ, v (complex.conj (x i)) ≤ 1)
+    (hy : ∀ i < schur.fam_dim F n κ, v (y i) ≤ 1) :
+    v (schur.gram_form F n κ x y) ≤ 1
+  unfold schur.gram_form
+  rw [cmat.pairing_double_sum]
+  apply cpadic_place.csum_le p v hv _ _ 1 (by decide)
+  intro i hi
+  apply cpadic_place.csum_le p v hv _ _ 1 (by decide)
+  intro j hj
+  have hij := cpadic_place.czint_le_one p v hv _ (schur.weyl_gram_fam_czint F n κ i hi j hj)
+  exact cpadic_place.mul_le_one p v hv _ _ (hx i hi) (cpadic_place.mul_le_one p v hv _ _ hij (hy j hj))
+
++ def_forms.weyl_gauge_pairing (F : ℕ) (n : ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (e : ℕ → ℤ)
+    (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (h g : ℕ → ℕ → ℕ → ℂ)
+    (dual : ∀ τ < F, ∀ r < n τ, ∀ c < n τ, cmat.mul (n τ) (cmat.adj (h τ)) (g τ) r c = cmat.id r c)
+    (x y : ℕ → ℂ)
+    (hx : def_forms.weyl_gauge F n κ e (fun z => v (complex.conj z)) h x ≤ 1)
+    (hy : def_forms.weyl_gauge F n κ e v g y ≤ 1) : v (schur.gram_form F n κ x y) ≤ 1
+  have left := (def_forms.weyl_gauge_le_iff F n κ e _ (cpadic_place.is_ultrametric_norm p _ (cpadic_place.conj p v hv)) h x 1 (by decide)).mp hx
+  have right := (def_forms.weyl_gauge_le_iff F n κ e v (cpadic_place.is_ultrametric_norm p v hv) g y 1 (by decide)).mp hy
+  rw [←schur.gram_form_dual F n κ e h g dual x y]
+  exact schur.gram_form_integral F n κ p v hv _ _ left right
+
+-- The rational Euclidean embedding need not itself be integral. Its
+-- scalar products recover the integral Gram forms without any loss.
++ wgc.form_vec_integral_pairing (F : ℕ) (n : ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (e : ℕ → ℤ)
+    (C p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (h g : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (dual : ∀ l < C, ∀ τ < F, ∀ r < n τ, ∀ c < n τ, cmat.mul (n τ) (cmat.adj (h l τ)) (g l τ) r c = cmat.id r c)
+    (x y : ℕ → ℕ → ℂ)
+    (hx : ∀ l < C, def_forms.weyl_gauge F n κ e (fun z => v (complex.conj z)) (h l) (x l) ≤ 1)
+    (hy : ∀ l < C, def_forms.weyl_gauge F n κ e v (g l) (y l) ≤ 1) :
+    v (cdot (C * (16 * schur.fam_dim F n κ)) (wgc.form_vec F n κ C (fun _ => 1) x) (wgc.form_vec F n κ C (fun _ => 1) y)) ≤ 1
+  have id : cfield_aut (fun z => z)
+    exact ⟨by rfl,fun a b => by rfl,fun a b => by rfl,fun z => z,fun z => ⟨by rfl,by rfl⟩⟩
+  have iso := (wgc.class_form_isometry F n κ C (fun _ => 1) (fun l hl => by omega)).2.1 (fun z => z) id x y
+  rw [iso]
+  apply cpadic_place.csum_le p v hv _ _ 1 (by decide)
+  intro l hl
+  have wt : 1 / ((1 : ℕ) : ℝ) = 1 := by rw [cast_one.real]; norm_num
+  rw [wt,complex.of_real_one,complex.mul_one_l]
+  exact def_forms.weyl_gauge_pairing F n κ e p v hv (h l) (g l) (dual l hl) (x l) (y l) (hx l hl) (hy l hl)

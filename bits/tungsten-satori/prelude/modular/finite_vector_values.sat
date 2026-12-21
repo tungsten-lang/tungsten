@@ -1,0 +1,85 @@
+-- Joint variation of both vector arguments in the lattice model.
+import modular.finite_sequence_bounds
+import modular.finite_translation_cover
+import modular.finite_orthogonal_translations
+
++ finlim.entry.star (E : ℂ → Prop) (closed : ∀ z, E z → E (complex.conj z))
+    (X : ℕ → ((ℂ → ℝ) → ℂ)) (x : finlim.entry E X) :
+    finlim.entry E (fun n w => complex.conj (X n (cm_conj_place w)))
+  obtain ⟨B,h⟩ := x.restricted
+  refine ⟨?_,?_,B,?_⟩
+  · intro n; exact cm_finite_phase.represented.star E closed _ (x.rep n)
+  · intro p w pw ε pos
+    obtain ⟨K,u⟩ := x.at_place p _ (cm_conj_place.is_place p w pw) ε pos
+    refine ⟨K,?_⟩; intro n m hn hm; rw [←complex.conj_sub]; exact u n m hn hm
+  · intro p w pw hp n; exact h p _ (cm_conj_place.is_place p w pw) hp n
+
++ finlim.vector.neg (d N m : ℕ) (field : ctp.field_ok d N) (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (x : finlim.vector d N m X) :
+    finlim.vector d N m (fun n w i => complex.neg (X n w i))
+  intro i hi
+  obtain ⟨B,h⟩ := (x i hi).restricted
+  refine ⟨?_,?_,B,?_⟩
+  · intro n; exact cwop.rep_neg d N m field _ (finlim.rep d N m X x n) i hi
+  · intro p w pw ε pos
+    obtain ⟨K,u⟩ := (x i hi).at_place p w pw ε pos
+    refine ⟨K,?_⟩; intro n l hn hl
+    have e : ∀ a b, complex.sub (complex.neg a) (complex.neg b)=complex.neg (complex.sub a b) := by intro a b; ring
+    rw [e,cpadic_place.neg p w pw]; exact u n l hn hl
+  · intro p w pw hp n; rw [cpadic_place.neg p w pw]; exact h p w pw hp n
+
++ finlim.vector.pair_right (d N m : ℕ) (field : ctp.field_ok d N) (X Y : ℕ → ((ℂ → ℝ) → ℕ → ℂ))
+    (x : finlim.vector d N m X) (y : finlim.vector d N m Y) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ k j : ℕ,
+      cm_adelic.bicharacter d N m (X j) (Y n)=cm_adelic.bicharacter d N m (X j) (Y (n+k))
+  obtain ⟨D,pos,ct,cl,cq⟩ := finlim.vector.clear d N m field X x
+  obtain ⟨K,u⟩ := finlim.congruence d N m field Y y D pos
+  refine ⟨K,?_⟩; intro n hn k j
+  obtain ⟨V,small,eq⟩ := u n hn k
+  exact finlim.bichar_square d N m D (X j) (Y n) (Y (n+k)) V (ct j) cl small (by intro w i hi; exact eq w i hi)
+
++ finlim.vector.vacuum (d N m : ℕ) (field : ctp.field_ok d N) (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (x : finlim.vector d N m X) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ k : ℕ,
+      cm_adelic.vacuum d N m (X n)=cm_adelic.vacuum d N m (X (n+k))
+  obtain ⟨K,h⟩ := finlim.vacuum d N m field X x
+  have at_zero : ∀ y, cm_adelic.vacuum_translate d N m y (fun _ _ => complex.zero)=cm_adelic.vacuum d N m y
+    intro y; unfold cm_adelic.vacuum_translate cm_adelic.heisenberg
+    have eq : cm_adelic.shift (fun _ _ => complex.zero) y=y
+      funext w; funext i; unfold cm_adelic.shift; ring
+    rw [cwop.bichar_zero_right d N m field,complex.one_mul,eq]
+  refine ⟨K,?_⟩; intro n hn k
+  rw [←at_zero,←at_zero,(h n hn k).2]
+
+-- Uniform changes tending to zero keep the same restricted
+-- Cauchy vector. Only the initial segment needs new prime bounds.
+-> finlim.approach (m : ℕ) (X Y : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) : Prop :=
+  ∀ ε : ℝ, 0<ε → ∃ K : ℕ, ∀ n : ℕ, K<n → finlim.box_near m ε (X n) (Y n)
+
++ finlim.approach.same (d N m : ℕ) (X Y : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (x : finlim.vector d N m X)
+    (close : finlim.approach m X Y) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (i : ℕ) (hi : i<m) :
+    finlim.same w (fun n => X n w i) (fun n => Y n w i)
+  intro ε ep
+  obtain ⟨K,h⟩ := close ε ep
+  obtain ⟨A,u⟩ := (x i hi).at_place p w pw ε ep
+  refine ⟨K+A+1,?_⟩; intro n l hn hl
+  exact finlim.chain p w pw _ (X l w i) _ ε (u n l (by omega) (by omega)) (h l (by omega) w ⟨p,pw⟩ i hi)
+
++ finlim.approach.vector (d N m : ℕ) (X Y : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (x : finlim.vector d N m X)
+    (y : ∀ n, csdr.rep_pt d N m (Y n)) (close : finlim.approach m X Y) :
+    finlim.vector d N m Y
+  intro i hi; refine ⟨?_,?_,?_⟩
+  · intro n; exact y n i hi
+  · intro p w pw
+    have s := finlim.approach.same d N m X Y x close p w pw i hi
+    exact finlim.trans p w pw _ _ _ (finlim.symm p w pw _ _ s) s
+  · obtain ⟨K,h⟩ := close 1 (by norm_num)
+    obtain ⟨A,u⟩ := (x i hi).restricted
+    have early : ∀ n<K+1, ∃ B : ℕ, ∀ p : ℕ, B<p → ∀ w, cpadic_place p w → w (Y n w i)≤1
+      intro n hn
+      obtain ⟨B,t⟩ := (finlim.vec_const d N m _ (y n) i hi).restricted
+      refine ⟨B,?_⟩; intro p hp w pw; exact t p w pw hp 0
+    obtain ⟨B,t⟩ := finlim.threshold (K+1) (fun n p => ∀ w, cpadic_place p w → w (Y n w i)≤1) early
+    refine ⟨A+B,?_⟩; intro p w pw hp n
+    by_cases small : n<K+1
+    · exact t p (by omega) n small w pw
+    have eq : Y n w i=complex.sub (X n w i) (complex.sub (X n w i) (Y n w i)) := by ring
+    rw [eq]; exact nfres.sub_le p w pw _ _ 1 (u p w pw (by omega) n) (h n (by omega) w ⟨p,pw⟩ i hi)

@@ -1,0 +1,68 @@
+-- Move an arbitrary nonempty fiber to the identity fiber over
+-- its target. The majorant is independent of the starting point.
+import modular.relative_positions
+import modular.target_class_lattice
+
++ amp.positions.bound (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (C : β → Prop) (W : β → ℂ) (j : ℕ) (hj : j<n) (B : ℝ)
+    (base : ∀ y, cfam_abs (fun a => O j e j a ∧ C (pull a y)) (fun a => W (pull a y)) B)
+    (i s : ℕ) (hi : i<n) (hs : s<N) (y : β) :
+    cfam_abs (fun a => O i s j a ∧ C (pull a y)) (fun a => W (pull a y)) B
+  intro m f list
+  by_cases h : m=0
+  · rw [h,sum_below_zero]; exact cfam_abs.nonneg _ _ _ (base y) (fun _ => one)
+  have p := (list.1 0 (by omega)).1
+  have d := pos.carrier i hi s hs j hj (f 0) p
+  have u := g.inv_in _ d
+  have a : ∀ l<m, D (f l) := by intro l hl; exact pos.carrier i hi s hs j hj _ (list.1 l hl).1
+  have eq : ∀ l<m, pull (mul (inv (f 0)) (f l)) (pull (f 0) y)=pull (f l) y
+    intro l hl
+    rw [←act _ _ d (g.mul_in _ _ u (a l hl)),←g.assoc _ _ _ d u (a l hl),g.mul_inv _ d,g.one_mul _ (a l hl)]
+  have b : cfam_list (fun t => O j e j t ∧ C (pull t (pull (f 0) y))) m (fun l => mul (inv (f 0)) (f l))
+    constructor
+    · intro l hl
+      have t := pos.compose j hj (v s) (G.inv_lt s hs) i hi s hs j hj (inv (f 0)) (f l) (pos.inverse i hi s hs j hj _ p) (list.1 l hl).1
+      rw [G.inv_mul s hs] at t; rw [eq l hl]; exact ⟨t,(list.1 l hl).2⟩
+    intro l hl x hx ne same
+    exact list.2 l hl x hx ne (cspa.cancel_left _ _ _ _ g _ _ _ u (a l hl) (a x hx) same)
+  have t := base (pull (f 0) y) m (fun l => mul (inv (f 0)) (f l)) b
+  refine le_trans.real _ _ _ ?_ t
+  apply sum_le.real; intro l hl; rw [eq l hl]; linarith
+-> amp.fiber (Γ K : α → Prop) (mul : α → α → α) (inv : α → α) (red : α → ℕ)
+    (z w : α) (s : ℕ) (a : α) : Prop :=
+  Γ a ∧ K (mul (mul (inv z) a) w) ∧ red (mul (mul (inv z) a) w)=s
+
+-> amp.period (P : α → Prop) (pull : α → β → β) (C : β → Prop) (W : β → ℂ) (y : β) : ℂ :=
+  cfam_sum.total (fun a => P a ∧ C (pull a y)) (fun a => W (pull a y))
+
++ amp.period.bound (P : α → Prop) (pull : α → β → β) (C : β → Prop) (W : β → ℂ) (y : β) (B : ℝ)
+    (h : cfam_abs (fun a => P a ∧ C (pull a y)) (fun a => W (pull a y)) B) :
+    cfam_sum (fun a => P a ∧ C (pull a y)) (fun a => W (pull a y)) (amp.period P pull C W y) ∧
+      complex.abs (amp.period P pull C W y)≤B
+  have t := cfam_abs.has_total _ _ _ h
+  exact ⟨t,cfam_sum.abs_le _ _ _ _ h t⟩
+
++ amp.fiber.bound (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (D Γ K : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (q : cspa.sub D Γ one mul inv) (k : cspa.sub D K one mul inv)
+    (red : α → ℕ) (h : amp.reduction N e r K one mul red)
+    (pull : α → β → β) (act : ∀ a b, Γ a → Γ b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (C : β → Prop) (W : β → ℂ) (w : α) (dw : D w) (B : ℝ)
+    (base : ∀ y, cfam_abs (fun a => amp.fiber Γ K mul inv red w w e a ∧ C (pull a y)) (fun a => W (pull a y)) B)
+    (z : α) (dz : D z) (s : ℕ) (hs : s<N) (y : β) :
+    cfam_abs (fun a => amp.fiber Γ K mul inv red z w s a ∧ C (pull a y)) (fun a => W (pull a y)) B
+  set Y := fun i : ℕ => if i=0 then z else w with hY
+  have d : ∀ i<2, D (Y i)
+    intro i hi; rw [hY]; by_cases eq : i=0
+    · rw [if_pos eq]; exact dz
+    rw [if_neg eq]; exact dw
+  have a : Y 0=z := by rw [hY,if_pos (by rfl)]
+  have b : Y 1=w := by rw [hY,if_neg (by omega)]
+  have p := amp.over.positions N e r v G D Γ K one mul inv g q k red h 2 Y d
+  have t : ∀ y, cfam_abs (fun x => amp.over Γ K mul inv Y red 1 e 1 x ∧ C (pull x y)) (fun x => W (pull x y)) B
+    intro t; unfold amp.over amp.relative; rw [b]; exact base t
+  have u := amp.positions.bound N e r v G 2 Γ one mul inv (cspa.sub.group D Γ one mul inv g q) _ p pull act C W 1 (by omega) B t 0 s (by omega) hs y
+  unfold amp.over amp.relative at u; rw [a,b] at u; exact u

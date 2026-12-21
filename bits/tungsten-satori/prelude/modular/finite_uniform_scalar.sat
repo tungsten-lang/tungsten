@@ -1,0 +1,113 @@
+-- Normalization on repeated copies of one scalar action.
+import modular.finite_axis_blocks
+import modular.finite_symplectic_unitary
+import modular.cm_weil_compact_transport
+
++ cwct.uniform.entry (p : ℕ) (u : ((ℂ → ℝ) → ℂ)) (w : ℂ → ℝ) (i j : ℕ) (hi : i<p) (hj : j<p) :
+    cwct.uniform p u w i j=if i=j then u w else complex.zero
+  have a := div_mod_unique.nat i p 0 i (by ring) hi
+  have b := div_mod_unique.nat j p 0 j (by ring) hj
+  unfold cwct.uniform cwct.rows cmat.kron_rect cwct.axis
+  rw [←a.1,←a.2,←b.1,←b.2]
+  have h : cmat.dilate 0 (u w) 0 0=u w := by unfold cmat.dilate cmat.diag; simp
+  rw [h]; unfold cmat.id; by_cases e : i=j
+  · rw [if_pos e,if_pos e,complex.mul_one]
+  rw [if_neg e,if_neg e,complex.mul_zero]
+
++ cwct.uniform.blocks (p q : ℕ) (u : ((ℂ → ℝ) → ℂ)) (w : ℂ → ℝ) :
+    cmat.eq_on (p+q) (cwct.uniform (p+q) u w) (cwct.blocks p (cwct.uniform p u) (cwct.uniform q u) w)
+  intro i hi j hj; rw [cwct.uniform.entry _ _ _ i j hi hj]
+  unfold cwct.blocks cmat.block_diag; by_cases a : i<p
+  · rw [if_pos a]; by_cases b : j<p
+    · rw [if_pos b,cwct.uniform.entry p u w i j a b]
+    rw [if_neg b,if_neg (by omega)]
+  rw [if_neg a]; by_cases b : j<p
+  · rw [if_pos b,if_neg (by omega)]
+  rw [if_neg b,cwct.uniform.entry q u w (i-p) (j-p) (by omega) (by omega)]
+  by_cases e : i=j
+  · rw [e]; simp
+  rw [if_neg e,if_neg (by omega)]
+
+
+
++ cwct.scalar_blocks (N0 d s p q : ℕ) (par : cm_params N0 d) (A B C : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (a : cwct.ok d (cm_N1 N0 s) p A) (b : cwct.ok d (cm_N1 N0 s) q B) (c : cwct.ok d (cm_N1 N0 s) (p+q) C)
+    (eq : ∀ w, cfin_place w → cmat.eq_on (p+q) (C w) (cwct.blocks p A B w)) :
+    cwop.act_scalar N0 d s (p+q) C=complex.mul (cwop.act_scalar N0 d s p A) (cwop.act_scalar N0 d s q B)
+  have field := ctf.field_ok_of_params N0 d s par
+  have x := cwct.blocks.ok d _ p q field A B a b
+  have e := cwop.act_scalar.matrix_congr N0 d s (p+q) par C (cwct.blocks p A B) c.1 x.1 eq c.2 x.2
+  have t := cwop.act_scalar.block_diag N0 d s p q par A B a.1 b.1 a.2 b.2
+  unfold cwct.blocks at e
+  rw [e]; exact t
+
++ cwct.uniform.add (N0 d s p q : ℕ) (par : cm_params N0 d) (u : ((ℂ → ℝ) → ℂ))
+    (ok : cwct.ok d (cm_N1 N0 s) 1 (cwct.axis u)) :
+    cwop.act_scalar N0 d s (p+q) (cwct.uniform (p+q) u)=
+      complex.mul (cwop.act_scalar N0 d s p (cwct.uniform p u)) (cwop.act_scalar N0 d s q (cwct.uniform q u))
+  have field := ctf.field_ok_of_params N0 d s par
+  have a := cwct.uniform.ok d _ p field u ok
+  have b := cwct.uniform.ok d _ q field u ok
+  have c := cwct.uniform.ok d _ (p+q) field u ok
+  apply cwct.scalar_blocks N0 d s p q par (cwct.uniform p u) (cwct.uniform q u) (cwct.uniform (p+q) u) a b c
+  intro w fw; exact cwct.uniform.blocks p q u w
+
++ cwct.scalar_identity (N0 d s p : ℕ) (par : cm_params N0 d) :
+    cwop.act_scalar N0 d s p (fun _ => cmat.id)=complex.one
+  have h := cwct.ident d (cm_N1 N0 s) p (ctf.field_ok_of_params N0 d s par)
+  apply cwfc.act_compact N0 d s p par (fun _ => cmat.id) h.1 h.2
+  intro w fw; obtain ⟨l,pl⟩ := fw; exact cmat.is_val_gl_id w (cpadic_place.ultrametric l w pl) p
+
++ cwct.uniform.pad (N0 d s p q : ℕ) (par : cm_params N0 d) (u : ((ℂ → ℝ) → ℂ))
+    (pos : 0<p) (ok : cwct.ok d (cm_N1 N0 s) 1 (cwct.axis u)) :
+    cwop.act_scalar N0 d s (p+q) (cwct.uniform p u)=cwop.act_scalar N0 d s p (cwct.uniform p u)
+  have field := ctf.field_ok_of_params N0 d s par
+  have a := cwct.uniform.ok d _ p field u ok
+  have b := cwct.ident d (cm_N1 N0 s) q field
+  have c := cwct.blocks.ok d _ p q field _ _ a b
+  have t := cwct.scalar_blocks N0 d s p q par (cwct.uniform p u) (fun _ => cmat.id) (cwct.blocks p (cwct.uniform p u) (fun _ => cmat.id)) a b c (by intro w fw; exact cmat.eq_on_refl _ _)
+  rw [cwct.uniform.extend p pos,cwct.scalar_identity N0 d s q par,complex.mul_one] at t; exact t
+
++ cwct.uniform.tail (N0 d s n p m : ℕ) (par : cm_params N0 d) (u : ((ℂ → ℝ) → ℂ))
+    (pos : 0<p) (le : p≤m) (ok : cwct.ok d (cm_N1 N0 s) 1 (cwct.axis u)) :
+    cwop.act_scalar N0 d s (n+m) (cwct.blocks n (fun _ => cmat.id) (cwct.uniform p u))=
+      cwop.act_scalar N0 d s p (cwct.uniform p u)
+  have field := ctf.field_ok_of_params N0 d s par
+  have a := cwct.ident d (cm_N1 N0 s) n field
+  have e : p+(m-p)=m := by omega
+  have b := cwct.blocks.ok d _ p (m-p) field (cwct.uniform p u) (fun _ => cmat.id) (cwct.uniform.ok d _ p field u ok) (cwct.ident d _ (m-p) field)
+  rw [cwct.uniform.extend p pos,e] at b
+  have c := cwct.blocks.ok d _ n m field _ _ a b
+  have t := cwct.scalar_blocks N0 d s n m par (fun _ => cmat.id) (cwct.uniform p u) (cwct.blocks n (fun _ => cmat.id) (cwct.uniform p u)) a b c (by intro w fw; exact cmat.eq_on_refl _ _)
+  have h := cwct.uniform.pad N0 d s p (m-p) par u pos ok
+  rw [e] at h
+  rw [cwct.scalar_identity N0 d s n par,complex.one_mul,h] at t; exact t
+
++ cwct.uniform.balance (a b c j z : ℂ) (nz : a≠complex.zero)
+    (mass : complex.mul c (complex.mul b j)=complex.one)
+    (ratio : complex.mul (complex.mul (complex.mul a b) b) j=complex.mul z a) :
+    complex.mul z c=b
+  have h : complex.mul (complex.inv a) (complex.mul (complex.mul z a) c)=
+      complex.mul (complex.inv a) (complex.mul (complex.mul (complex.mul (complex.mul a b) b) j) c)
+    rw [ratio]
+  have l : complex.mul (complex.inv a) (complex.mul (complex.mul z a) c)=complex.mul (complex.mul (complex.inv a) a) (complex.mul z c) := by ring
+  have r : complex.mul (complex.inv a) (complex.mul (complex.mul (complex.mul (complex.mul a b) b) j) c)=
+      complex.mul (complex.mul (complex.inv a) a) (complex.mul (complex.mul c (complex.mul b j)) b) := by ring
+  rw [l,r,mass,complex.inv_mul_cancel a nz,complex.one_mul,complex.one_mul,complex.one_mul] at h
+  exact h
+
++ cwct.uniform.cancel (N0 d s r p : ℕ) (par : cm_params N0 d) (u : ((ℂ → ℝ) → ℂ))
+    (ok : cwct.ok d (cm_N1 N0 s) 1 (cwct.axis u)) (z : ℂ)
+    (ratio : complex.mul (cwop.act_scalar N0 d s (r+p+p) (cwct.uniform (r+p+p) u))
+      (cwfc.disk.index d (cm_N1 N0 s) p (clus.mv p (cwct.uniform p (cwct.star_value u))))=
+      complex.mul z (cwop.act_scalar N0 d s r (cwct.uniform r u))) :
+    complex.mul z (cwop.act_scalar N0 d s p (cwct.uniform p (cwct.star_value u)))=
+      cwop.act_scalar N0 d s p (cwct.uniform p u)
+  have field := ctf.field_ok_of_params N0 d s par
+  have a := cwct.uniform.ok d _ r field u ok
+  have b := cwct.uniform.ok d _ p field u ok
+  have c := cwct.ok.inverse d _ p field _ b
+  have mass := cwfc.disk.index.unitary N0 d s p par (ccpa.ginv (cwct.uniform p u)) (cwct.uniform p u) c b (fun w => cwfc.ginv_right p _ b.1 w)
+  rw [cwct.uniform.inverse] at mass
+  rw [cwct.uniform.add N0 d s (r+p) p par u ok,cwct.uniform.add N0 d s r p par u ok] at ratio
+  exact cwct.uniform.balance _ _ _ _ z (cwfc.act_ne_zero N0 d s r par _ a.1 a.2) mass ratio

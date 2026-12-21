@@ -1,0 +1,370 @@
+-- The split-place Hecke transfer as an OPERATOR identity in the lattice model (fix of R7, modular/cm_split_vacuum_sum.sat: the
+-- pointwise hvac / hvacs of modular/cm_concrete_jet_datum.sat (ccjd.) are false for the lattice vacuum).  Lean (compact edition,
+-- grh-compact/src/Lib/Weil/Unramified/HeckeTransfer.lean `sum_heckePolyCoeff_smul_pairWeil`, `hecke_transfer_of_equivariant`,
+-- `hecke_transfer_of_pairing`): in the MIXED model both Hecke sums act on the spherical vector f by multipliers of x_w mod w,
+-- trivialHecke(N − rk x̄, νX) and trivialHecke(n − rk x̄, ν'X), and trivialHecke(kk + (n − r), νX) = trivialHecke(kk, νX) ·
+-- trivialHecke(n − r, q^kk ν X) (`prod_range_add`).  Hence "target sum · f = transfer combination of source sums · f" is an identity of
+-- TEST FUNCTIONS, which the (linear) partial Fourier transform at w̄ carries to the lattice model.
+--
+-- THE OPERATOR IDENTITY (goal 1).  At a split prime with residue field F_q, place w, N = n + kk, target cosets β_(i,t) (i-dim subspaces
+-- of F_q^N), source cosets γ_(b,t) (b-dim subspaces of F_q^n), st = ss = (−1)^i q^(i(i−1)/2) (`cshv.sg`), for Φ = vac:
+--     st_i ∑_t ω(1, β_(i,t)) Φ  =  ∑_b cv(th_ν(kk))(i, b) λ^b · ss_b ∑_t ω(γ_(b,t), 1) Φ        (as functions; hop below),
+-- with the lattice scalars act_scalar(pt(1, β_(i,t))) = μ^i, act_scalar(pt(γ_(b,t), 1)) = μ2^b, ν = q^n μ, λ μ2 = μ.  In Lean's
+-- normalisation ν = a.frobValue, ν' = q^N μ2 = b.frobValue, λ ν' = q^kk ν (ccjd's hl); μ is the average over Λ of the mixed multiplier,
+-- ν^i q^(−i n) (expected closed form from Satori's normaliser: μ = υ_w̄^n q^(−n/2), μ2 = υ_w̄^N q^(−N/2); NOT proved here).
+-- Lattice values (via the transform f(x, y) = ∫_(O_w) m(x + a) ψ(⟨a, y⟩) da): both sides vanish off Λ_w ⊕ p⁻¹Λ_w̄ (× Λ elsewhere); at
+-- z = (x_w, p⁻¹ȳ), ȳ ∈ M_(N×n)(F_q) of rank r, ω(1, β_U) vac (z) = μ^i [col ȳ ⊆ U] · K(z, y) and ω(γ_U', 1) vac (z) = μ2^b [row ȳ ⊆ U'] ·
+-- K(z, y) with ONE common phase, so the identity at that class is sg_i μ^i [N − r, i − r]_q = ∑_b cv(th_ν kk)(i, b) λ^b sg_b μ2^b [n − r,
+-- b − r]_q (`csot.coeff_rank`).  Hand checks: N = n = 1 (kk = 0): r = 0 and r = 1 both give −μ = −λ μ2.  N = 2, n = 1: r = 0, i = 1:
+-- −μ(1 + q) = −qμ − λμ2;  i = 2: qμ² = (−qμ)(−λμ2);  r = 1, i = 1: −μ = −λμ2;  i = 2: qμ² = (−qμ)(−λμ2).  All hold.
+--
+-- This module proves (0 custom axioms):
+--   1. THE SCALAR CORE (`csot.th_split_rev`): th_μ(s + k)_i = ∑_b cv(th_ν(k))(i, b) λ^b th_μ2(s)_b when ν = q^s μ, λ μ2 = μ (the split of
+--      cshv.th_split with the s source factors LOW).  `csot.coeff_rank`: the identity at every residue class of rank r ≤ n (via
+--      `csot.sg_shift`, `csot.cv_shift`, chtr.window).
+--   2. THE OPERATOR IDENTITY ON Λ (`csot.op_lattice`, goal 2 on Λ): for every represented z ∈ Λ, admissible cosets enumerated by the
+--      subspace codes (henc/hencs, counted by `csot.count_codes` from `cshv.subspace_count`) whose saturation scalars are μ^i / μ2^b,
+--         sg_i ∑_t ω(1, β_(i,t)) vac (z) = ∑_b cv(th_(q^n μ)(kk))(i, b) λ^b · sg_b ∑_t ω(γ_(b,t), 1) vac (z)
+--      (both sides th_μ(N)_i vac(z), from `csvs.sum_wt_lattice` / `csvs.sum_ws_lattice`, `csot.coset_scalar_sum`, `csot.th_split_rev`).
+--   3. (LOC) AND ONE LIFT FROM THE OPERATOR IDENTITY (goal 3).  `csot.loc`: chtr's hloc for the concrete datum ccjd.Jm Φ, with
+--      Js_b = `csot.js` = ss_b ∑_t Jm Φ (g γ_(b,t), h) (the source-moved datum), from hop at REPRESENTED points only (the datum reads
+--      ω(g, h)F only through represented points: `ccjd.Jm_congr` + `cwfc.Om_congr`), via ccjd.hlin / hgrp / hgrps / wt_fin / ws_fin /
+--      comb_fin.  HEADLINE `csot.stage_full`: `chtr.stage` with (K) discharged and ccjd.stage_full's residue inputs (R) (henc, Vp, hdim,
+--      hcrit, hencs, Vs, hdims, hcrits, hst, hss, hl — false for vac, `csvs.hvac_false`) REPLACED by hop; (ADJ) is obtained directly from
+--      the pairing (cshv.adj_of_pairing), no source vacuum identity needed.  Remaining inputs: the pairing (P) (hAs, hseq, hp, hi, hlr,
+--      hr, hback, hwt) and cmko's (C) (hA, heq).
+--
+-- Not done.  (a) hop OFF Λ for Φ = vac: the support / phase evaluation above (z ∈ Λ + G_U⁻¹Λ ⟺ col ȳ ⊆ U at w̄, a common source point
+-- y for all U, vac(G_U y) K(z, y) independent of U) needs a reduction map O_w → F_q on matrices, which the prelude does not have (cshv
+-- deviation (a)), and the count of i-dim U ⊇ col ȳ ([N − r, i − r]_q; only U ⊆ V is in cshv).  So hop is proved on Λ only
+-- (`csot.op_lattice`), and at the other classes only its scalar form (`csot.coeff_rank`), conditional on that evaluation.  (b) The
+-- closed form of act_scalar(pt(1, β_U)) (= μ^i, saturation order i n at w̄'s class) is a hypothesis (hct / hcs), as in csvs.
+-- (c) Hence `csot.stage_full` is not yet unconditional for Φ = vac: hop must be supplied at off-lattice represented points.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_split_vacuum_sum
+
+-- ====================================================================================
+-- SECTION 1: THE SCALAR CORE — SPLITTING WITH THE SOURCE FACTORS LOW
+-- ====================================================================================
+
+-- ∏_(l<s+k) (1 − q^l μ X) = ∏_(l<k) (1 − q^l ν X) · ∏_(l<s) (1 − q^l μ2 (λX)) when ν = q^s μ and λ μ2 = μ (the s source factors are
+-- the LOW ones, the k = N − n transfer factors the high ones); in chtr's coefficient form.
++ csot.th_split_rev (q μ ν μ2 lam : ℂ) (s k : ℕ) (hν : ν = complex.mul (cpow_nat q s) μ) (hl : complex.mul lam μ2 = μ) (K i : ℕ) (hi : i < K) :
+    chtr.th q μ (s + k) i = csum K (fun b => complex.mul (complex.mul (chtr.cv (chtr.th q ν k) i b) (cpow_nat lam b)) (chtr.th q μ2 s b))
+  have hev : ∀ X : ℂ, csum (K + (s + k + 1)) (fun i2 => complex.mul (cpow_nat X i2) (chtr.th q μ (s + k) i2)) =
+      complex.mul (csum (K + (s + k + 1)) (fun t => complex.mul (chtr.th q ν k t) (cpow_nat X t))) (csum (K + (s + k + 1)) (fun b => complex.mul (cpow_nat (complex.mul lam X) b) (chtr.th q μ2 s b)))
+    intro X
+    have l1 : csum (K + (s + k + 1)) (fun i2 => complex.mul (cpow_nat X i2) (chtr.th q μ (s + k) i2)) = csum (K + (s + k + 1)) (fun i2 => complex.mul (chtr.th q μ (s + k) i2) (cpow_nat X i2))
+      apply csum.congr
+      intro i2 hi2
+      ring
+    have l2 : csum (K + (s + k + 1)) (fun b => complex.mul (cpow_nat (complex.mul lam X) b) (chtr.th q μ2 s b)) = csum (K + (s + k + 1)) (fun b => complex.mul (chtr.th q μ2 s b) (cpow_nat (complex.mul lam X) b))
+      apply csum.congr
+      intro b hb
+      ring
+    rw [l1, l2, chtr.th_sum q μ X (s + k) (K + (s + k + 1)) (by omega), chtr.th_sum q ν X k (K + (s + k + 1)) (by omega), chtr.th_sum q μ2 (complex.mul lam X) s (K + (s + k + 1)) (by omega)]
+    rw [cshv.cprod_split s (fun l => complex.sub complex.one (complex.mul (complex.mul (cpow_nat q l) μ) X)) k]
+    have f1 : ∀ l < s, complex.sub complex.one (complex.mul (complex.mul (cpow_nat q l) μ) X) = complex.sub complex.one (complex.mul (complex.mul (cpow_nat q l) μ2) (complex.mul lam X))
+      intro l hl2
+      have e1 : complex.mul (complex.mul (cpow_nat q l) μ2) (complex.mul lam X) = complex.mul (complex.mul (cpow_nat q l) (complex.mul lam μ2)) X := by ring
+      rw [e1, hl]
+    have f2 : ∀ l < k, complex.sub complex.one (complex.mul (complex.mul (cpow_nat q (s + l)) μ) X) = complex.sub complex.one (complex.mul (complex.mul (cpow_nat q l) ν) X)
+      intro l hl2
+      rw [hν, cpow_nat.add]
+      ring
+    rw [cprod_c.congr s (fun l => complex.sub complex.one (complex.mul (complex.mul (cpow_nat q l) μ) X)) (fun l => complex.sub complex.one (complex.mul (complex.mul (cpow_nat q l) μ2) (complex.mul lam X))) f1]
+    rw [cprod_c.congr k (fun l => complex.sub complex.one (complex.mul (complex.mul (cpow_nat q (s + l)) μ) X)) (fun l => complex.sub complex.one (complex.mul (complex.mul (cpow_nat q l) ν) X)) f2]
+    rw [complex.mul_comm]
+  have big := chtr.coeffs_of_eval (K + (s + k + 1)) (chtr.th q ν k) lam (chtr.th q μ (s + k)) (chtr.th q μ2 s) hev i (by omega)
+  rw [big, csum.split_add K (s + k + 1)]
+  have tail : csum (s + k + 1) (fun j => complex.mul (complex.mul (chtr.cv (chtr.th q ν k) i (K + j)) (cpow_nat lam (K + j))) (chtr.th q μ2 s (K + j))) = complex.zero
+    apply csum.zero_of_all_zero
+    intro j hj
+    rw [chtr.cv_neg (chtr.th q ν k) i (K + j) (by omega), complex.zero_mul, complex.zero_mul]
+  rw [tail, complex.add_zero]
+
+-- ====================================================================================
+-- SECTION 2: THE OPERATOR IDENTITY ON Λ (lattice vacuum, represented points of Λ)
+-- ====================================================================================
+
+-- The coset enumeration (a bijection t ↔ codes of the i-dim subspaces of F_q^d) has [d, i]_q elements.
++ csot.count_codes (q d i M : ℕ) (hq : 1 < q) (enc uenc : ℕ → ℕ)
+    (henc : (∀ t < M, enc t < q ^ (d * d) ∧ cshv.sc q d i (enc t)) ∧ (∀ c < q ^ (d * d), cshv.sc q d i c → uenc c < M ∧ enc (uenc c) = c) ∧ (∀ t < M, uenc (enc t) = t)) :
+    complex.of_real ((ccm_count M (fun _ => True) : ℕ) : ℝ) = cshv.qb (complex.of_real (q : ℝ)) d i
+  have hg : ∀ t < M, True → enc t < q ^ (d * d) ∧ cshv.sc q d i (enc t)
+    intro t ht tt
+    exact henc.1 t ht
+  have hh : ∀ c < q ^ (d * d), cshv.sc q d i c → uenc c < M ∧ True ∧ enc (uenc c) = c
+    intro c hc hs
+    have h2 := henc.2.1 c hc hs
+    exact ⟨h2.1, trivial, h2.2⟩
+  have hu : ∀ t < M, True → t = uenc (enc t)
+    intro t ht tt
+    exact (henc.2.2 t ht).symm
+  have cb := cshv.count_bij M (q ^ (d * d)) (fun _ => True) (cshv.sc q d i) enc uenc hg hh hu
+  rw [cshv.ccm_eq, cb, ← cshv.ccm_eq]
+  exact cshv.subspace_count q d i hq
+
+-- If every coset of index i acts on Λ by the scalar μ^i, the normalised coset sum of the scalars is th_μ(d)_i.
++ csot.coset_scalar_sum (q d i M : ℕ) (hq : 1 < q) (enc uenc : ℕ → ℕ)
+    (henc : (∀ t < M, enc t < q ^ (d * d) ∧ cshv.sc q d i (enc t)) ∧ (∀ c < q ^ (d * d), cshv.sc q d i c → uenc c < M ∧ enc (uenc c) = c) ∧ (∀ t < M, uenc (enc t) = t))
+    (μ : ℂ) (c : ℕ → ℂ) (hc : ∀ t < M, c t = cpow_nat μ i) :
+    complex.mul (cshv.sg (complex.of_real (q : ℝ)) complex.one i) (csum M c) = chtr.th (complex.of_real (q : ℝ)) μ d i
+  have hcnt := csot.count_codes q d i M hq enc uenc henc
+  have hW : ∀ t < M, c t = (if True then complex.mul (cpow_nat μ i) complex.one else complex.zero)
+    intro t ht
+    rw [if_pos (by trivial), complex.mul_one]
+    exact hc t ht
+  have v := cshv.vacuum_coeff (complex.of_real (q : ℝ)) μ i M d (fun _ => True) hcnt c complex.one hW
+  rw [complex.mul_one] at v
+  exact v
+
+-- THE OPERATOR IDENTITY ON Λ.  At a split prime with residue field of size q, N = n + kk: target cosets β_(i,t) enumerated by the i-dim
+-- subspaces of F_q^N, source cosets γ_(b,t) by the b-dim subspaces of F_q^n, each acting on Λ by its saturation scalar
+-- act_scalar = μ^i resp. μ2^b (`csvs.wt_vac_lattice`; Lean: ν^i q^(−i n) with ν = a.frobValue, the average over Λ of the mixed-model
+-- multiplier), λ μ2 = μ.  Then at every represented z ∈ Λ
+--   st_i ∑_t ω(1, β_(i,t)) vac (z) = ∑_b cv(th_ν(kk))(i, b) λ^b · ss_b ∑_t ω(γ_(b,t), 1) vac (z),     ν = q^n μ,
+-- st = ss = (−1)^i q^(i(i−1)/2): both sides are th_μ(N)_i vac(z) (`csot.th_split_rev`).
++ csot.op_lattice (N0 d s N n : ℕ) (hP : cm_params N0 d) (q kk : ℕ) (hq : 1 < q) (hN : N = n + kk) (μ μ2 lam : ℂ) (hl : complex.mul lam μ2 = μ) (K : ℕ)
+    (Mt : ℕ → ℕ) (βt : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (hβ : ∀ i < K, ∀ t < Mt i, cwct.ok d (cm_N1 N0 s) N (βt i t)) (enc uenc : ℕ → ℕ → ℕ)
+    (henc : ∀ i < K, (∀ t < Mt i, enc i t < q ^ (N * N) ∧ cshv.sc q N i (enc i t)) ∧ (∀ c < q ^ (N * N), cshv.sc q N i c → uenc i c < Mt i ∧ enc i (uenc i c) = c) ∧ (∀ t < Mt i, uenc i (enc i t) = t))
+    (hct : ∀ i < K, ∀ t < Mt i, cwop.act_scalar N0 d s (N * n) (chwp.pt n (fun _ => cmat.id) (βt i t)) = cpow_nat μ i)
+    (Ms : ℕ → ℕ) (γs : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (hγ : ∀ b < K, ∀ t < Ms b, cwct.ok d (cm_N1 N0 s) n (γs b t)) (encs uencs : ℕ → ℕ → ℕ)
+    (hencs : ∀ b < K, (∀ t < Ms b, encs b t < q ^ (n * n) ∧ cshv.sc q n b (encs b t)) ∧ (∀ c < q ^ (n * n), cshv.sc q n b c → uencs b c < Ms b ∧ encs b (uencs b c) = c) ∧ (∀ t < Ms b, uencs b (encs b t) = t))
+    (hcs : ∀ b < K, ∀ t < Ms b, cwop.act_scalar N0 d s (N * n) (chwp.pt n (γs b t) (fun _ => cmat.id)) = cpow_nat μ2 b)
+    (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) (N * n) z) (iz : cm_adelic.integral_at cfin_place (N * n) z) :
+    ∀ i < K, complex.mul (cshv.sg (complex.of_real (q : ℝ)) complex.one i) (csum (Mt i) (fun t => ccjd.wt N0 d s N n (βt i t) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) z)) =
+      csum K (fun b => complex.mul (complex.mul (chtr.cv (chtr.th (complex.of_real (q : ℝ)) (complex.mul (cpow_nat (complex.of_real (q : ℝ)) n) μ) kk) i b) (cpow_nat lam b))
+        (complex.mul (cshv.sg (complex.of_real (q : ℝ)) complex.one b) (csum (Ms b) (fun t => ccjd.ws N0 d s N n (γs b t) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) z))))
+  intro i hi
+  have L := csvs.sum_wt_lattice N0 d s N n hP (Mt i) (βt i) (hβ i hi) (cshv.sg (complex.of_real (q : ℝ)) complex.one i) z hz iz
+  have cl := csot.coset_scalar_sum q N i (Mt i) hq (enc i) (uenc i) (henc i hi) μ (fun t => cwop.act_scalar N0 d s (N * n) (chwp.pt n (fun _ => cmat.id) (βt i t))) (hct i hi)
+  rw [L, cl]
+  have each : ∀ b < K, complex.mul (complex.mul (chtr.cv (chtr.th (complex.of_real (q : ℝ)) (complex.mul (cpow_nat (complex.of_real (q : ℝ)) n) μ) kk) i b) (cpow_nat lam b))
+        (complex.mul (cshv.sg (complex.of_real (q : ℝ)) complex.one b) (csum (Ms b) (fun t => ccjd.ws N0 d s N n (γs b t) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) z))) =
+      complex.mul (complex.mul (complex.mul (chtr.cv (chtr.th (complex.of_real (q : ℝ)) (complex.mul (cpow_nat (complex.of_real (q : ℝ)) n) μ) kk) i b) (cpow_nat lam b)) (chtr.th (complex.of_real (q : ℝ)) μ2 n b)) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n) z)
+    intro b hb
+    have Ls := csvs.sum_ws_lattice N0 d s N n hP (Ms b) (γs b) (hγ b hb) (cshv.sg (complex.of_real (q : ℝ)) complex.one b) z hz iz
+    have cs := csot.coset_scalar_sum q n b (Ms b) hq (encs b) (uencs b) (hencs b hb) μ2 (fun t => cwop.act_scalar N0 d s (N * n) (chwp.pt n (γs b t) (fun _ => cmat.id))) (hcs b hb)
+    rw [Ls, cs]
+    ring
+  rw [csum.congr K _ _ each, csum.scale_right]
+  have sp := csot.th_split_rev (complex.of_real (q : ℝ)) μ (complex.mul (cpow_nat (complex.of_real (q : ℝ)) n) μ) μ2 lam n kk (by rfl) hl K i hi
+  rw [hN, sp]
+
+-- ====================================================================================
+-- SECTION 3: (LOC) AND ONE LIFT FROM THE OPERATOR IDENTITY (concrete datum ccjd.Jm)
+-- ====================================================================================
+
+-- The source-moved datum Js_b(g, h) = ss_b ∑_t Jm Φ (g γ_(b,t), h) (Lean: ∑_U coeff_U ω(γ_U, 1) f read on the kernel).
+-> csot.js (Jm : (α → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Ns : ℕ) (Ms : ℕ → ℕ)
+    (γs : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (ss : ℕ → ℂ) (Φ : α → ℂ) (b : ℕ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x y : ℕ) : ℂ :=
+  complex.mul (ss b) (csum (Ms b) (fun t => Jm Φ (cmko.rmul Ns g (γs b t)) h x y))
+
++ csot.js_eq (Jm : (α → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Ns : ℕ) (Ms : ℕ → ℕ)
+    (γs : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (ss : ℕ → ℂ) (Φ : α → ℂ) (b : ℕ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x y : ℕ) :
+    csot.js Jm Ns Ms γs ss Φ b g h x y = complex.mul (ss b) (csum (Ms b) (fun t => Jm Φ (cmko.rmul Ns g (γs b t)) h x y)) := by rfl
+
+-- (LOC) FROM THE OPERATOR IDENTITY.  If, at every represented point p, the target Hecke sums of Φ equal the transfer combination of
+-- the source Hecke sums of Φ (hop — an identity of TEST FUNCTIONS, Lean `sum_heckePolyCoeff_smul_pairWeil` read as an operator
+-- identity on the spherical vector, model-independent), then chtr's hloc holds for the concrete jet datum ccjd.Jm with
+-- Js_b = `csot.js` (the source-moved datum): the datum is linear (`ccjd.hlin`), reads ω(g, h)F only at represented points
+-- (`ccjd.Jm_congr`, `cwfc.Om_congr`) and is moved by both Weil actions (`ccjd.hgrp`, `ccjd.hgrps`).
++ csot.loc (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (κ : ℕ → ℕ → ℕ) (c : ℂ)
+    (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hΦ : cwfc.fin d (cm_N1 N0 s) (N * n) Φ) (Qc : ℕ → ℂ) (lam : ℂ)
+    (K : ℕ) (Mt : ℕ → ℕ) (βt : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (st : ℕ → ℂ) (hβ : ∀ i < K, ∀ t < Mt i, cwct.ok d (cm_N1 N0 s) N (βt i t))
+    (Ms : ℕ → ℕ) (γs : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (ss : ℕ → ℂ) (hγ : ∀ b < K, ∀ t < Ms b, cwct.ok d (cm_N1 N0 s) n (γs b t))
+    (hop : ∀ i < K, ∀ p : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) p →
+      complex.mul (st i) (csum (Mt i) (fun t => ccjd.wt N0 d s N n (βt i t) Φ p)) =
+        csum K (fun b => complex.mul (complex.mul (chtr.cv Qc i b) (cpow_nat lam b)) (complex.mul (ss b) (csum (Ms b) (fun t => ccjd.ws N0 d s N n (γs b t) Φ p))))) :
+    ∀ i < K, ∀ g h : (ℂ → ℝ) → ℕ → ℕ → ℂ, cwct.ok d (cm_N1 N0 s) n g → cwct.ok d (cm_N1 N0 s) N h → ∀ x y : ℕ,
+      complex.mul (st i) (csum (Mt i) (fun t => ccjd.Jm N0 d s N n κ c Φ g (cmko.rmul N h (βt i t)) x y)) =
+        csum K (fun b => complex.mul (complex.mul (chtr.cv Qc i b) (cpow_nat lam b)) (csot.js (ccjd.Jm N0 d s N n κ c) n Ms γs ss Φ b g h x y))
+  intro i hi g h og oh x y
+  have hn : 0 < n
+    by_contra no
+    have z : n = 0 := by omega
+    rw [z, mul_zero.nat] at hNn
+    omega
+  have L := ccjd.hlin N0 d s N n hP hNn κ c
+  have G1 := ccjd.hgrp N0 d s N n hP hn κ c
+  have G2 := ccjd.hgrps N0 d s N n hP hn κ c
+  have Pt := ccjd.wt_fin N0 d s N n hP
+  have Ps := ccjd.ws_fin N0 d s N n hP
+  have e1 : ∀ t < Mt i, ccjd.Jm N0 d s N n κ c Φ g (cmko.rmul N h (βt i t)) x y = ccjd.Jm N0 d s N n κ c (ccjd.wt N0 d s N n (βt i t) Φ) g h x y
+    intro t ht
+    exact G1 Φ hΦ g h (βt i t) og oh (hβ i hi t ht) x y
+  rw [csum.congr (Mt i) (fun t => ccjd.Jm N0 d s N n κ c Φ g (cmko.rmul N h (βt i t)) x y) (fun t => ccjd.Jm N0 d s N n κ c (ccjd.wt N0 d s N n (βt i t) Φ) g h x y) e1]
+  rw [← csum.scale_left]
+  have pt : ∀ t < Mt i, cwfc.fin d (cm_N1 N0 s) (N * n) (ccjd.wt N0 d s N n (βt i t) Φ)
+    intro t ht
+    exact Pt Φ hΦ (βt i t) (hβ i hi t ht)
+  have l1 := L (Mt i) (fun _ => st i) (fun t => ccjd.wt N0 d s N n (βt i t) Φ) pt g h og oh x y
+  rw [← l1]
+  have F1fin := ccjd.comb_fin d (cm_N1 N0 s) (N * n) (Mt i) (fun _ => st i) (fun t => ccjd.wt N0 d s N n (βt i t) Φ) pt
+  have fG : ∀ b < K, cwfc.fin d (cm_N1 N0 s) (N * n) (fun p => csum (Ms b) (fun t => complex.mul (ss b) (ccjd.ws N0 d s N n (γs b t) Φ p)))
+    intro b hb
+    have ps : ∀ t < Ms b, cwfc.fin d (cm_N1 N0 s) (N * n) (ccjd.ws N0 d s N n (γs b t) Φ)
+      intro t ht
+      exact Ps Φ hΦ (γs b t) (hγ b hb t ht)
+    exact ccjd.comb_fin d (cm_N1 N0 s) (N * n) (Ms b) (fun _ => ss b) (fun t => ccjd.ws N0 d s N n (γs b t) Φ) ps
+  have same : ∀ p : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) p →
+      csum (Mt i) (fun t => complex.mul (st i) (ccjd.wt N0 d s N n (βt i t) Φ p)) =
+        csum K (fun b => complex.mul (complex.mul (chtr.cv Qc i b) (cpow_nat lam b)) (csum (Ms b) (fun t => complex.mul (ss b) (ccjd.ws N0 d s N n (γs b t) Φ p))))
+    intro p hp
+    rw [csum.scale_left, hop i hi p hp]
+    apply csum.congr
+    intro b hb
+    rw [csum.scale_left]
+  have u := chwp.pt_ok N0 d s N n hP g h og oh
+  have H : ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) z →
+      chwp.om N0 d s N n g h (fun p => csum (Mt i) (fun t => complex.mul (st i) (ccjd.wt N0 d s N n (βt i t) Φ p))) z =
+        chwp.om N0 d s N n g h (fun p => csum K (fun b => complex.mul (complex.mul (chtr.cv Qc i b) (cpow_nat lam b)) (csum (Ms b) (fun t => complex.mul (ss b) (ccjd.ws N0 d s N n (γs b t) Φ p))))) z
+    intro z hz
+    rw [chwp.om_fun, chwp.om_fun]
+    exact cwfc.Om_congr N0 d s (N * n) hP (chwp.pt n g h) u.1 u.2 (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h)) _ _ F1fin same z hz
+  have jc := ccjd.Jm_congr N0 d s N n hP κ c _ _ g h g h H x y
+  rw [jc]
+  rw [L K (fun b => complex.mul (chtr.cv Qc i b) (cpow_nat lam b)) (fun b p => csum (Ms b) (fun t => complex.mul (ss b) (ccjd.ws N0 d s N n (γs b t) Φ p))) fG g h og oh x y]
+  apply csum.congr
+  intro b hb
+  have ps : ∀ t < Ms b, cwfc.fin d (cm_N1 N0 s) (N * n) (ccjd.ws N0 d s N n (γs b t) Φ)
+    intro t ht
+    exact Ps Φ hΦ (γs b t) (hγ b hb t ht)
+  have l2 := L (Ms b) (fun _ => ss b) (fun t => ccjd.ws N0 d s N n (γs b t) Φ) ps g h og oh x y
+  have e2 : ∀ t < Ms b, ccjd.Jm N0 d s N n κ c Φ (cmko.rmul n g (γs b t)) h x y = ccjd.Jm N0 d s N n κ c (ccjd.ws N0 d s N n (γs b t) Φ) g h x y
+    intro t ht
+    exact G2 Φ hΦ g h (γs b t) og oh (hγ b hb t ht) x y
+  rw [l2, csot.js_eq, csum.congr (Ms b) (fun t => ccjd.Jm N0 d s N n κ c Φ (cmko.rmul n g (γs b t)) h x y) (fun t => ccjd.Jm N0 d s N n κ c (ccjd.ws N0 d s N n (γs b t) Φ) g h x y) e2, csum.scale_left]
+
+-- HEADLINE (goal 3): ONE LIFT FROM THE OPERATOR IDENTITY.  `chtr.stage` for the concrete jet datum J_e = ccjd.Jm Φ with (K) discharged
+-- (ccjd.hlin/hgrp/hgrps) and the residue inputs (R) of `ccjd.stage_full` (henc, Vp, hdim, hcrit, hencs, Vs, hdims, hcrits, hst, hss, hl
+-- — false for Φ = vac in the lattice model, `csvs.hvac_false`) REPLACED by the operator identity hop at represented points (true for
+-- Φ = vac: on Λ it is `csot.op_lattice`).  Remaining inputs: the pairing (P) of the source cosets (hAs, hseq, hp, hi, hlr, hr, hback,
+-- hwt) and cmko's (C) inputs (hA, heq), as in ccjd.stage_full; Q e is the transfer polynomial and λ_e the scaling read off hop.
++ csot.stage_full (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (κ : ℕ → ℕ → ℕ) (c : ℂ)
+    (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (lam : ℕ → ℂ) (K e : ℕ)
+    (hRs : ∀ k < C e, cwct.ok d (cm_N1 N0 s) n (R e k)) (hRt : ∀ l < C (e + 1), cwct.ok d (cm_N1 N0 s) N (R (e + 1) l))
+    (Mt : ℕ → ℕ) (σt : ℕ → ℕ → ℕ → ℕ) (Wt : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (βt : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (st : ℕ → ℂ)
+    (hβ : ∀ i < K, ∀ t < Mt i, cwct.ok d (cm_N1 N0 s) N (βt i t))
+    (hA : ∀ i < K, ∀ ψ : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1), A (e + 1) i ψ l a = complex.mul (st i) (cmko.hk (D (e + 1)) 1 (fun _ => Mt i) (fun _ => complex.one) (fun _ => σt i) (fun _ => Wt i) ψ l a))
+    (heq : ∀ i < K, cmko.exact_eq (D e) (D (e + 1)) (C e) (C (e + 1)) N 1 (fun _ => Mt i) (fun _ => σt i) (fun _ => Wt i) (fun _ => βt i) (R e) (R (e + 1)) (J e))
+    (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hΦ : cwfc.fin d (cm_N1 N0 s) (N * n) Φ) (hJ : J e = ccjd.Jm N0 d s N n κ c Φ)
+    (Ms : ℕ → ℕ) (γs : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ss : ℕ → ℂ) (hγ : ∀ b < K, ∀ t < Ms b, cwct.ok d (cm_N1 N0 s) n (γs b t))
+    (hop : ∀ i < K, ∀ p : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) p →
+      complex.mul (st i) (csum (Mt i) (fun t => ccjd.wt N0 d s N n (βt i t) Φ p)) =
+        csum K (fun b => complex.mul (complex.mul (chtr.cv (Q e) i b) (cpow_nat (lam e) b)) (complex.mul (ss b) (csum (Ms b) (fun t => ccjd.ws N0 d s N n (γs b t) Φ p)))))
+    (σs : ℕ → ℕ → ℕ → ℕ) (Ws : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (hAs : ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ k < C e, ∀ y < D e, A e b F k y = complex.mul (ss b) (cmko.hk (D e) 1 (fun _ => Ms b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y))
+    (σ2 τ ik it : ℕ → ℕ → ℕ → ℕ) (W2 : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (hseq : ∀ b < K, ∀ l < C (e + 1), ∀ a < D (e + 1), ∀ k < C e, ∀ t < Ms b, ∀ z < D e,
+      ccjd.Jm N0 d s N n κ c Φ (cmko.rmul n (R e k) (γs b t)) (R (e + 1) l) a z = cmat.mul (D e) (ccjd.Jm N0 d s N n κ c Φ (R e (σ2 b k t)) (R (e + 1) l)) (W2 b k t) a z)
+    (hp : ∀ b < K, ∀ k < C e, ∀ t < Ms b, σ2 b k t < C e ∧ τ b k t < Ms b) (hi : ∀ b < K, ∀ k < C e, ∀ t < Ms b, ik b k t < C e ∧ it b k t < Ms b)
+    (hlr : ∀ b < K, ∀ k < C e, ∀ t < Ms b, ik b (σ2 b k t) (τ b k t) = k ∧ it b (σ2 b k t) (τ b k t) = t)
+    (hr : ∀ b < K, ∀ k < C e, ∀ t < Ms b, σ2 b (ik b k t) (it b k t) = k ∧ τ b (ik b k t) (it b k t) = t)
+    (hback : ∀ b < K, ∀ k < C e, ∀ t < Ms b, σs b (σ2 b k t) (τ b k t) = k)
+    (hwt : ∀ b < K, ∀ k < C e, ∀ t < Ms b, ∀ y < D e, ∀ z < D e,
+      complex.mul (ctch.wt (aut e k)) (W2 b k t y z) = complex.mul (ctch.wt (aut e (σ2 b k t))) (Ws b (σ2 b k t) (τ b k t) y z)) :
+    chtr.stage D C aut R J A Q lam K e
+  have lc := csot.loc N0 d s N n hP hNn κ c Φ hΦ (Q e) (lam e) K Mt βt st hβ Ms γs ss hγ hop
+  have hloc : ∀ i < K, ∀ k < C e, ∀ l < C (e + 1), ∀ x < D (e + 1), ∀ y < D e,
+      complex.mul (st i) (csum (Mt i) (fun t => J e (R e k) (cmko.rmul N (R (e + 1) l) (βt i t)) x y)) =
+        csum K (fun b => complex.mul (complex.mul (chtr.cv (Q e) i b) (cpow_nat (lam e) b)) (csot.js (ccjd.Jm N0 d s N n κ c) n Ms γs ss Φ b (R e k) (R (e + 1) l) x y))
+    intro i hi2 k hk l hl2 x hx y hy
+    rw [hJ]
+    exact lc i hi2 (R e k) (R (e + 1) l) (hRs k hk) (hRt l hl2) x y
+  have hadj : ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1),
+      ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (csot.js (ccjd.Jm N0 d s N n κ c) n Ms γs ss Φ b) F l a = ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (J e) (A e b F) l a
+    intro b hb F l hl2 a ha
+    have c1 : ∀ k < C e, ∀ y < D e, csot.js (ccjd.Jm N0 d s N n κ c) n Ms γs ss Φ b (R e k) (R (e + 1) l) a y =
+        (fun g h x y2 => csum 1 (fun c2 => complex.mul ((fun _ => ss b) c2) ((fun _ g2 h2 x2 y3 => csum (Ms b) (fun t => ccjd.Jm N0 d s N n κ c Φ (cmko.rmul n g2 (γs b t)) h2 x2 y3)) c2 g h x y2))) (R e k) (R (e + 1) l) a y
+      intro k hk y hy
+      rw [ctch.csum_one, csot.js_eq]
+    rw [chtr.lift_congr_datum (D e) (C e) (aut e) (R e) (R (e + 1)) (csot.js (ccjd.Jm N0 d s N n κ c) n Ms γs ss Φ b) (fun g h x y2 => csum 1 (fun c2 => complex.mul ((fun _ => ss b) c2) ((fun _ g2 h2 x2 y3 => csum (Ms b) (fun t => ccjd.Jm N0 d s N n κ c Φ (cmko.rmul n g2 (γs b t)) h2 x2 y3)) c2 g h x y2))) F l a c1]
+    rw [chtr.lift_datum_csum (D e) (C e) (aut e) (R e) (R (e + 1)) 1 (fun _ => ss b) (fun _ g2 h2 x2 y3 => csum (Ms b) (fun t => ccjd.Jm N0 d s N n κ c Φ (cmko.rmul n g2 (γs b t)) h2 x2 y3)) F l a, ctch.csum_one]
+    have c2 : ∀ k < C e, ∀ y < D e, A e b F k y = complex.mul (ss b) (cmko.hk (D e) 1 (fun _ => Ms b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y)
+      intro k hk y hy
+      exact hAs b hb F k hk y hy
+    rw [hJ, ctch.lift_congr (D e) (C e) (aut e) (R e) (R (e + 1)) (ccjd.Jm N0 d s N n κ c Φ) (A e b F) (fun k y => complex.mul (ss b) (cmko.hk (D e) 1 (fun _ => Ms b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y)) c2 l a]
+    rw [ctch.lift_smul (D e) (C e) (aut e) (R e) (R (e + 1)) (ccjd.Jm N0 d s N n κ c Φ) (ss b) (fun k y => cmko.hk (D e) 1 (fun _ => Ms b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y) l a]
+    have pa := cshv.adj_of_pairing (D e) (C e) (aut e) (R e) (R (e + 1)) (ccjd.Jm N0 d s N n κ c Φ) n (Ms b) (γs b) (σ2 b) (τ b) (ik b) (it b) (W2 b) (σs b) (Ws b) l a
+        (hseq b hb l hl2 a ha) (hp b hb) (hi b hb) (hlr b hb) (hr b hb) (hback b hb) (hwt b hb) F
+    rw [pa]
+  exact chtr.stage_of_local D C aut R J A Q lam K e N Mt σt Wt βt st hA heq (fun b => csot.js (ccjd.Jm N0 d s N n κ c) n Ms γs ss Φ b) hloc hadj
+
+-- ====================================================================================
+-- SECTION 4: THE SCALAR IDENTITY AT EVERY RESIDUE CLASS (off Λ)
+-- ====================================================================================
+
+-- sg_(r+j) = sg_r · sg_j(q^r), i.e. (−1)^(r+j) q^C(r+j,2) = (−1)^r q^C(r,2) · (−q^r)^j q^C(j,2).
++ csot.sg_shift (q : ℂ) (r : ℕ) : ∀ j : ℕ, cshv.sg q complex.one (r + j) = complex.mul (cshv.sg q complex.one r) (cshv.sg q (cpow_nat q r) j)
+  intro j
+  induction j with m ih
+  · have e : r + 0 = r := by omega
+    rw [e, cshv.sg_zero, complex.mul_one]
+  · rw [succ_eq_add_one.nat]
+    have e : r + (m + 1) = (r + m) + 1 := by omega
+    rw [e, cshv.sg_succ, cshv.sg_succ, ih, cpow_nat.add]
+    ring
+
++ csot.cv_shift (Q : ℕ → ℂ) (r j c : ℕ) : chtr.cv Q (r + j) (r + c) = chtr.cv Q j c
+  by_cases h : c ≤ j
+  · rw [chtr.cv_pos Q (r + j) (r + c) (by omega), chtr.cv_pos Q j c h]
+    have e : r + j - (r + c) = j - c := by omega
+    rw [e]
+  · rw [chtr.cv_neg Q (r + j) (r + c) (by omega), chtr.cv_neg Q j c h]
+
+-- THE IDENTITY AT A RESIDUE CLASS OF RANK r.  Read through the partial Fourier transform at w̄, the lattice values of ω(1, β_U) vac at
+-- z = (x_w, p⁻¹ȳ) with x_w ∈ Λ_w, ȳ ∈ M_(N×n)(F_q) of rank r are μ^i [col ȳ ⊆ U] (up to the common phase K(z, y)), and those of
+-- ω(γ_U', 1) vac are μ2^b [row ȳ ⊆ U']; the i-dim U ⊇ col ȳ number [N − r, i − r]_q, the b-dim U' ⊇ row ȳ number [n − r, b − r]_q.  So
+-- the operator identity at that class is the scalar identity below (i = r + j; for i < r both sides vanish), N = n + kk.  At r = 0 it
+-- is the identity on Λ (`csot.op_lattice`).  The support/phase evaluation itself is NOT formalised (see the header).
++ csot.coeff_rank (q μ ν μ2 lam : ℂ) (n kk r : ℕ) (hr : r ≤ n) (hν : ν = complex.mul (cpow_nat q n) μ) (hl : complex.mul lam μ2 = μ) (K j : ℕ) (hj : r + j < K) :
+    complex.mul (cshv.sg q complex.one (r + j)) (complex.mul (cpow_nat μ (r + j)) (cshv.qb q (n + kk - r) j)) =
+      csum K (fun b => complex.mul (complex.mul (chtr.cv (chtr.th q ν kk) (r + j) b) (cpow_nat lam b)) (if r ≤ b then complex.mul (cshv.sg q complex.one b) (complex.mul (cpow_nat μ2 b) (cshv.qb q (n - r) (b - r))) else complex.zero))
+  have away : ∀ b < K, ¬ (r ≤ b ∧ b < r + (K - r)) → complex.mul (complex.mul (chtr.cv (chtr.th q ν kk) (r + j) b) (cpow_nat lam b)) (if r ≤ b then complex.mul (cshv.sg q complex.one b) (complex.mul (cpow_nat μ2 b) (cshv.qb q (n - r) (b - r))) else complex.zero) = complex.zero
+    intro b hb out
+    have nb : ¬ (r ≤ b)
+      intro rb
+      apply out
+      constructor
+      · exact rb
+      · omega
+    rw [if_neg nb, complex.mul_zero]
+  have w := chtr.window K r (K - r) (fun b => complex.mul (complex.mul (chtr.cv (chtr.th q ν kk) (r + j) b) (cpow_nat lam b)) (if r ≤ b then complex.mul (cshv.sg q complex.one b) (complex.mul (cpow_nat μ2 b) (cshv.qb q (n - r) (b - r))) else complex.zero)) (by omega) away
+  rw [w]
+  have each : ∀ c < K - r, complex.mul (complex.mul (chtr.cv (chtr.th q ν kk) (r + j) (r + c)) (cpow_nat lam (r + c))) (if r ≤ r + c then complex.mul (cshv.sg q complex.one (r + c)) (complex.mul (cpow_nat μ2 (r + c)) (cshv.qb q (n - r) (r + c - r))) else complex.zero) =
+      complex.mul (complex.mul (cshv.sg q complex.one r) (cpow_nat μ r)) (complex.mul (complex.mul (chtr.cv (chtr.th q ν kk) j c) (cpow_nat lam c)) (chtr.th q (complex.mul (cpow_nat q r) μ2) (n - r) c))
+    intro c hc
+    have pb : r ≤ r + c := by omega
+    rw [if_pos pb]
+    have e : r + c - r = c := by omega
+    rw [e, csot.cv_shift, csot.sg_shift q r c, cpow_nat.add lam r c, cpow_nat.add μ2 r c, cshv.th_qb, cshv.sg_scale q (complex.mul (cpow_nat q r) μ2) c, cshv.sg_scale q (cpow_nat q r) c, cpow_nat.mul_dist (cpow_nat q r) μ2 c, ← hl, cpow_nat.mul_dist lam μ2 r]
+    ring
+  rw [csum.congr (K - r) _ _ each, csum.scale_left]
+  have hν2 : ν = complex.mul (cpow_nat q (n - r)) (complex.mul (cpow_nat q r) μ)
+    have e2 : n - r + r = n := by omega
+    have e3 : cpow_nat q n = complex.mul (cpow_nat q (n - r)) (cpow_nat q r)
+      rw [← cpow_nat.add, e2]
+    rw [hν, e3]
+    ring
+  have hl2 : complex.mul lam (complex.mul (cpow_nat q r) μ2) = complex.mul (cpow_nat q r) μ
+    rw [← hl]
+    ring
+  have sp := csot.th_split_rev q (complex.mul (cpow_nat q r) μ) ν (complex.mul (cpow_nat q r) μ2) lam (n - r) kk hν2 hl2 (K - r) j (by omega)
+  rw [← sp, cshv.th_qb, cshv.sg_scale q (complex.mul (cpow_nat q r) μ) j, csot.sg_shift q r j, cshv.sg_scale q (cpow_nat q r) j, cpow_nat.add μ r j, cpow_nat.mul_dist (cpow_nat q r) μ j]
+  have e4 : n - r + kk = n + kk - r := by omega
+  rw [e4]
+  ring
+
+#axioms csot.th_split_rev
+#axioms csot.count_codes
+#axioms csot.coset_scalar_sum
+#axioms csot.op_lattice
+#axioms csot.loc
+#axioms csot.stage_full
+#axioms csot.sg_shift
+#axioms csot.coeff_rank

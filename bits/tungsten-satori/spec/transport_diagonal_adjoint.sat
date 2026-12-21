@@ -1,0 +1,7 @@
+import modular.transport_diagonal_adjoint
+
+#axioms cmat.cross_gram.self_adjoint
+#axioms dsnear.int_diag.real
+#axioms dsnear.int_diag.self_adjoint
+#axioms bframe.operator.action
+#axioms bframe.basis.self_adjoint

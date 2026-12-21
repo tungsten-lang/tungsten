@@ -1,0 +1,106 @@
+-- Factor the finite trace character on a family supported on
+-- disjoint pairs of completely split places.
+import number_theory.cm_split_character_compare
+import modular.cm_packet_conductor
+import modular.finite_vacuum_reproduction
+import modular.cm_unitary_weak_approx
+
+-> cm_finite_phase.pair_term (E : ℂ → Prop) (w : ℂ → ℝ) (X : (ℂ → ℝ) → ℂ) (v : ℂ → ℝ) : ℂ :=
+  complex.add (cm_finite_phase.at_place E w (X w) v)
+    (cm_finite_phase.at_place E (cm_conj_place w) (X (cm_conj_place w)) v)
+
++ cm_finite_phase.pair_term.value (E : ℂ → Prop) (w : ℂ → ℝ) (fw : cfin_place w)
+    (apart : ¬cnf_same E w (cm_conj_place w)) (X : (ℂ → ℝ) → ℂ) (rep : cm_finite_phase.represented E X)
+    (v : ℂ → ℝ) (fv : cfin_place v) :
+    cm_finite_phase.pair_term E w X v=if cplace_rel E v w then X v else complex.zero
+  have h := (cuwa.rep_facts E X rep).2
+  unfold cm_finite_phase.pair_term cm_finite_phase.at_place
+  by_cases a : cnf_same E v w
+  · have no : ¬cnf_same E v (cm_conj_place w)
+      intro t; exact apart (cnf_same.trans E w v _ (cnf_same.symm E v w a) t)
+    have t : cplace_rel E v w := by left; exact a
+    rw [if_pos a,if_neg no,if_pos t,complex.add_zero,h v w fv fw a]
+  rw [if_neg a,complex.zero_add]
+  by_cases b : cnf_same E v (cm_conj_place w)
+  · have t : cplace_rel E v w := by right; exact b
+    obtain ⟨p,pw⟩ := fw
+    have bar : cfin_place (cm_conj_place w) := ⟨p,cm_conj_place.is_place p w pw⟩
+    rw [if_pos b,if_pos t,h v _ fv bar b]
+  · have no : ¬cplace_rel E v w
+      intro t; obtain u | z := t
+      · exact a u
+      · exact b z
+    rw [if_neg b,if_neg no]
+
++ cm_finite_phase.pair_rel (E : ℂ → Prop) (star : ∀ x, E x → E (complex.conj x)) (v w u : ℂ → ℝ)
+    (a : cplace_rel E v w) (b : cplace_rel E v u) : cplace_rel E w u
+  have twice : ∀ t, cm_conj_place (cm_conj_place t)=t
+    intro t; funext x; unfold cm_conj_place; rw [complex.conj_conj]
+  obtain h | t := a
+  · obtain f | g := b
+    · left; exact cnf_same.trans E w v u (cnf_same.symm E v w h) f
+    · right; exact cnf_same.trans E w v (cm_conj_place u) (cnf_same.symm E v w h) g
+  have rev := cnf_same.symm E v (cm_conj_place w) t
+  obtain f | g := b
+  · have q := cnf_same.conjugate E star (cm_conj_place w) u (cnf_same.trans E _ v _ rev f)
+    rw [twice] at q; right; exact q
+  · have q := cnf_same.conjugate E star (cm_conj_place w) (cm_conj_place u) (cnf_same.trans E _ v _ rev g)
+    rw [twice,twice] at q; left; exact q
+
++ cm_finite_phase.pair_sum (E : ℂ → Prop) (star : ∀ x, E x → E (complex.conj x))
+    (m : ℕ) (W : ℕ → ℂ → ℝ) (fam : cplace_family E m W)
+    (apart : ∀ i<m, ¬cnf_same E (W i) (cm_conj_place (W i)))
+    (X : (ℂ → ℝ) → ℂ) (rep : cm_finite_phase.represented E X)
+    (support : ∀ v, cfin_place v → X v≠complex.zero → ∃ i<m, cplace_rel E v (W i))
+    (v : ℂ → ℝ) (fv : cfin_place v) :
+    csum m (fun i => cm_finite_phase.pair_term E (W i) X v)=X v
+  by_cases z : X v=complex.zero
+  · rw [z]; apply csum.zero_of_all_zero; intro i hi
+    rw [cm_finite_phase.pair_term.value E _ (fam.1 i hi) (apart i hi) X rep v fv]
+    by_cases t : cplace_rel E v (W i)
+    · rw [if_pos t,z]
+    · rw [if_neg t]
+  obtain ⟨k,hk,hit⟩ := support v fv z
+  have a := csum.single m k (fun _ => X v) hk
+  have e : csum m (fun i => cm_finite_phase.pair_term E (W i) X v)=csum m (fun i => if i=k then X v else complex.zero)
+    apply csum.congr; intro i hi
+    rw [cm_finite_phase.pair_term.value E _ (fam.1 i hi) (apart i hi) X rep v fv]
+    by_cases h : i=k
+    · rw [h,if_pos hit,if_pos (by rfl)]
+    · have no : ¬cplace_rel E v (W i)
+        intro t; exact fam.2 i hi k hk h (cm_finite_phase.pair_rel E star v _ _ t hit)
+      rw [if_neg h,if_neg no]
+  rw [e]; exact a
+
++ cm_finite_phase.pair_product (d N : ℕ) (ok : ctp.field_ok d N) (big : 1<N)
+    (m : ℕ) (W : ℕ → ℂ → ℝ) (fam : cplace_family (cm_field d N) m W)
+    (apart : ∀ i<m, ¬cnf_same (cm_field d N) (W i) (cm_conj_place (W i)))
+    (X : (ℂ → ℝ) → ℂ) (rep : cm_finite_phase.represented (cm_field d N) X)
+    (support : ∀ v, cfin_place v → X v≠complex.zero → ∃ i<m, cplace_rel (cm_field d N) v (W i))
+    (χ : ℕ → ℂ)
+    (values : ∀ i<m, ∃ p : ℕ, cpadic_place p (W i) ∧ p%(N*d)=1 ∧
+      complex.mul (padic_phase.char p (W i) (X (W i))) (padic_phase.char p (cm_conj_place (W i)) (X (cm_conj_place (W i))))=χ i) :
+    cm_finite_phase.char d N X=cprod_c m χ
+  have star := cm_field.conj_closed d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have mem := (cuwa.rep_facts _ X rep).1
+  have single : ∀ w, cfin_place w → cm_finite_phase.family (cm_field d N) (cm_finite_phase.at_place (cm_field d N) w (X w))
+    intro w fw; exact cm_finite_phase.at_place_family _ _ nf w _ (mem w fw)
+  have families : ∀ i<m, cm_finite_phase.family (cm_field d N) (cm_finite_phase.pair_term (cm_field d N) (W i) X)
+    intro i hi; obtain ⟨p,pw,_,_⟩ := values i hi
+    have bar : cfin_place (cm_conj_place (W i)) := ⟨p,cm_conj_place.is_place p _ pw⟩
+    exact cm_finite_phase.family.add _ nf.1 _ _ (single _ (fam.1 i hi)) (single _ bar)
+  have comp : cm_finite_phase.char d N X=cm_finite_phase.char d N (fun w => csum m (fun i => cm_finite_phase.pair_term (cm_field d N) (W i) X w))
+    apply cm_finite_phase.char_congr_integral
+    intro p w pw
+    have fw : cfin_place w := ⟨p,pw⟩
+    have z : complex.sub (X w) (X w)=complex.zero := by ring
+    rw [cm_finite_phase.pair_sum _ star m W fam apart X rep support w fw,z,cpadic_place.zero p w pw]; linarith
+  rw [comp,cm_finite_phase.sum d N ok.prime ok.d4 ok.N1_pos ok.not_dvd m (fun i => cm_finite_phase.pair_term (cm_field d N) (W i) X) families]
+  apply cprod_c.congr; intro i hi
+  obtain ⟨p,pw,sp,e⟩ := values i hi
+  have pv := cm_conj_place.is_place p _ pw
+  have bar : cfin_place (cm_conj_place (W i)) := ⟨p,pv⟩
+  have t := cm_finite_phase.add_families d N ok _ _ (single _ (fam.1 i hi)) (single _ bar)
+  rw [cm_finite_phase.split_place d N p _ ok.prime ok.d4 big ok.not_dvd sp pw _ (mem _ (fam.1 i hi)),cm_finite_phase.split_place d N p _ ok.prime ok.d4 big ok.not_dvd sp pv _ (mem _ bar),e] at t
+  exact t

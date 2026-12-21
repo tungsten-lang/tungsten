@@ -1,0 +1,263 @@
+-- Five real residue classes, uniformly at all finite places, including
+-- the primes above 2. The parameter x is twice the real part of zeta_7.
+import number_theory.cm_places_and_residue_fields
+import number_theory.nf_residue
+import finite_range
+
+-> frame_scalar.cubic (x : ℂ) : ℂ :=
+  complex.sub (complex.mul x (complex.sub (complex.add (complex.mul x x) x)
+    (complex.add complex.one complex.one))) complex.one
+
++ frame_scalar.trace_cubic (t x : ℂ) (root : cpow_nat t 7=complex.one)
+    (nontrivial : t≠complex.one) (eq : complex.mul t x=complex.add (complex.mul t t) complex.one) :
+    frame_scalar.cubic x=complex.zero
+  have power : complex.mul (complex.mul t t) (complex.mul (complex.mul t t) (complex.mul t (complex.mul t t))) = complex.one
+    have e : cpow_nat t 7=(complex.mul (complex.mul (complex.mul (complex.mul (complex.mul (complex.mul (complex.mul complex.one t) t) t) t) t) t) t) := by rfl
+    rw [e] at root; rw [←root]; ring
+  have nz : t≠complex.zero
+    intro h; rw [h,complex.mul_zero_l,complex.mul_zero_l] at power; exact complex.one_ne_zero power.symm
+  have test : complex.mul (complex.sub t complex.one)
+      (complex.mul t (complex.mul t (complex.mul t (frame_scalar.cubic x))))=complex.zero
+    have id : (complex.mul t (complex.mul t (complex.mul t (frame_scalar.cubic x)))) =
+          (complex.sub (complex.mul (complex.mul t x)
+            (complex.sub (complex.add (complex.mul (complex.mul t x) (complex.mul t x)) (complex.mul t (complex.mul t x)))
+              (complex.add (complex.mul t t) (complex.mul t t)))) (complex.mul t (complex.mul t t)))
+      unfold frame_scalar.cubic; ring
+    rw [id,eq]
+    have h : complex.sub (complex.mul (complex.mul t t) (complex.mul (complex.mul t t) (complex.mul t (complex.mul t t)))) complex.one=complex.zero
+      rw [power,complex.sub_self]
+    rw [←h]; ring
+  have cancel : ∀ a b : ℂ, a≠complex.zero → complex.mul a b=complex.zero → b=complex.zero
+    intro a b ne h
+    have e : b=complex.mul (complex.mul a b) (complex.inv a)
+      rw [complex.mul_comm a b,complex.mul_assoc,complex.mul_inv_cancel a ne,complex.mul_one]
+    rw [e,h,complex.zero_mul]
+  have ne : complex.sub t complex.one≠complex.zero
+    intro h; apply nontrivial
+    have e : t=complex.add (complex.sub t complex.one) complex.one := by ring
+    rw [e,h]; ring
+  exact cancel t _ nz (cancel t _ nz (cancel t _ nz (cancel _ _ ne test)))
+
++ frame_scalar.exists_root (d N : ℕ) (hd : d%4=3) (hn : 1≤N) (h28 : 28 ∣ N) :
+    ∃ x : ℂ, cm_int d N x ∧ complex.conj x=x ∧ frame_scalar.cubic x=complex.zero
+  obtain ⟨m,hm⟩ := (dvd.iff_exists 28 N (by decide)).mp h28
+  have mp : 1≤4*m := by omega
+  set t := zeta_q 7 with ht
+  have et : cm_int d N t
+    rw [ht,←zeta_q.pow_divisor N 7 (4*m) (by decide) mp (by rw [hm]; ring)]
+    exact cm_int.pow_zeta_mem d N hd hn _
+  have root : cpow_nat t 7=complex.one := by rw [ht]; exact zeta_q.pow_eq_one 7 (by decide)
+  have ne : t≠complex.one
+    intro h
+    have e : cpow_nat t 1=complex.mul complex.one t := by rfl
+    have f : cpow_nat t 0=complex.one := by rfl
+    have eq : cpow_nat t 1=cpow_nat t 0 := by rw [e,f,h]; ring
+    rw [ht] at eq
+    have z := zeta_q.pow_inj 7 (by decide) 1 0 (by decide) (by decide) eq
+    omega
+  have unit : complex.mul t (complex.conj t)=complex.one
+    have ct : complex.conj t=cpow_nat t 6 := by rw [ht]; exact zeta_q.conj_eq_pow_sub_one 7 (by decide)
+    rw [ct,complex.mul_comm]; exact root
+  refine ⟨complex.add t (complex.conj t),?_,?_,?_⟩
+  · exact (cm_int.subring d N hd hn).2.2.1 _ _ et (cm_int.conj_closed d N hd hn _ et)
+  · rw [complex.conj_add,complex.conj_conj]; ring
+  · apply frame_scalar.trace_cubic t _ root ne
+    rw [complex.left_distrib,unit]
+
++ frame_scalar.unit_left (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (a b : ℂ)
+    (ia : w a≤1) (ib : w b≤1) (ab : w (complex.mul a b)=1) : w a=1
+  by_contra ne
+  have lt := nfres.mul_lt_one (w a) (w b) (cpadic_place.nonneg p w pw _) (by linarith) (cpadic_place.nonneg p w pw _) ib
+  rw [cpadic_place.mul p w pw] at ab; linarith
+
++ frame_scalar.differences (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (x : ℂ)
+    (ix : w x≤1) (root : frame_scalar.cubic x=complex.zero) :
+    w x=1 ∧ w (complex.sub x complex.one)=1 ∧ w (complex.add x complex.one)=1 ∧
+    w (complex.sub (complex.mul x x) (complex.add x complex.one))=1
+  have one := cpadic_place.one p w pw
+  have i1 : w complex.one≤1 := by linarith
+  have add := nfres.add_le p w pw
+  have sub := nfres.sub_le p w pw
+  have xx := nfres.mul_le_one p w pw x x ix ix
+  have two := add _ _ 1 i1 i1
+  have minus := sub _ _ 1 ix i1
+  have plus := add _ _ 1 ix i1
+  have a : w x=1
+    apply frame_scalar.unit_left p w pw _ (complex.sub (complex.add (complex.mul x x) x) (complex.add complex.one complex.one)) ix (sub _ _ 1 (add _ _ 1 xx ix) two)
+    have e : complex.mul x (complex.sub (complex.add (complex.mul x x) x) (complex.add complex.one complex.one)) =
+        complex.add (frame_scalar.cubic x) complex.one := by unfold frame_scalar.cubic; ring
+    rw [e,root,complex.zero_add,one]
+  have b : w (complex.sub x complex.one)=1
+    apply frame_scalar.unit_left p w pw _ (complex.add (complex.mul x x) (complex.add x x)) minus (add _ _ 1 xx (add _ _ 1 ix ix))
+    have e : complex.mul (complex.sub x complex.one) (complex.add (complex.mul x x) (complex.add x x)) =
+        complex.add (frame_scalar.cubic x) complex.one := by unfold frame_scalar.cubic; ring
+    rw [e,root,complex.zero_add,one]
+  have c : w (complex.add x complex.one)=1
+    apply frame_scalar.unit_left p w pw _ (complex.sub (complex.mul x x) (complex.add complex.one complex.one)) plus (sub _ _ 1 xx two)
+    have e : complex.mul (complex.add x complex.one) (complex.sub (complex.mul x x) (complex.add complex.one complex.one)) =
+        complex.add (frame_scalar.cubic x) (complex.neg complex.one) := by unfold frame_scalar.cubic; ring
+    rw [e,root,complex.zero_add,cpadic_place.neg_val p w pw,one]
+  refine ⟨a,b,c,?_⟩
+  apply frame_scalar.unit_left p w pw _ (complex.add x (complex.add complex.one complex.one)) (sub _ _ 1 xx plus) (add _ _ 1 ix two)
+  have e : complex.mul (complex.sub (complex.mul x x) (complex.add x complex.one)) (complex.add x (complex.add complex.one complex.one)) =
+      complex.add (frame_scalar.cubic x) (complex.neg (complex.add x complex.one)) := by unfold frame_scalar.cubic; ring
+  rw [e,root,complex.zero_add,cpadic_place.neg_val p w pw,c]
+
+-> frame_scalar.five (x : ℂ) (i : ℕ) : ℂ :=
+  if i=0 then complex.zero else if i=1 then complex.one else if i=2 then x else
+  if i=3 then complex.add x complex.one else complex.mul x x
+
++ frame_scalar.separated (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (x : ℂ)
+    (ix : w x≤1) (root : frame_scalar.cubic x=complex.zero) (i j : ℕ) (lt : i<j) (hj : j<5) :
+    w (complex.sub (frame_scalar.five x j) (frame_scalar.five x i))=1
+  obtain ⟨a,b,c,d⟩ := frame_scalar.differences p w pw x ix root
+  have one := cpadic_place.one p w pw
+  have e : complex.sub (complex.mul x x) x=complex.mul x (complex.sub x complex.one) := by ring
+  have f : complex.sub (complex.mul x x) complex.one=complex.mul (complex.add x complex.one) (complex.sub x complex.one) := by ring
+  have g : complex.sub (complex.add x complex.one) x=complex.one := by ring
+  have h : complex.sub (complex.add x complex.one) complex.one=x := by ring
+  have z : ∀ t : ℂ, complex.sub t complex.zero=t := by intro t; ring
+  unfold frame_scalar.five
+  by_cases i0 : i=0
+  · have j0 : j≠0 := by omega
+    rw [if_pos i0,z,if_neg j0]
+    by_cases j1 : j=1
+    · rw [if_pos j1,one]
+    rw [if_neg j1]
+    by_cases j2 : j=2
+    · rw [if_pos j2,a]
+    rw [if_neg j2]
+    by_cases j3 : j=3
+    · rw [if_pos j3,c]
+    rw [if_neg j3,cpadic_place.mul p w pw,a]; ring
+  have j0 : j≠0 := by omega
+  have j1 : j≠1 := by omega
+  rw [if_neg i0,if_neg j0,if_neg j1]
+  by_cases i1 : i=1
+  · rw [if_pos i1]
+    by_cases j2 : j=2
+    · rw [if_pos j2,b]
+    rw [if_neg j2]
+    by_cases j3 : j=3
+    · rw [if_pos j3,h,a]
+    rw [if_neg j3,f,cpadic_place.mul p w pw,c,b]; ring
+  have j2 : j≠2 := by omega
+  rw [if_neg i1,if_neg j2]
+  by_cases i2 : i=2
+  · rw [if_pos i2]
+    by_cases j3 : j=3
+    · rw [if_pos j3,g,one]
+    rw [if_neg j3,e,cpadic_place.mul p w pw,a,b]; ring
+  have i3 : i=3 := by omega
+  have j3 : j≠3 := by omega
+  rw [if_neg i2,if_pos i3,if_neg j3,d]
+
++ frame_scalar.five_real (d N : ℕ) (hd : d%4=3) (hn : 1≤N) (x : ℂ)
+    (ix : cm_int d N x) (rx : complex.conj x=x) (i : ℕ) :
+    cm_int d N (frame_scalar.five x i) ∧ complex.conj (frame_scalar.five x i)=frame_scalar.five x i
+  have R := cm_int.subring d N hd hn
+  unfold frame_scalar.five
+  by_cases a : i=0
+  · rw [if_pos a]; exact ⟨R.1,by apply complex.ext <;> simp <;> ring⟩
+  rw [if_neg a]
+  by_cases b : i=1
+  · rw [if_pos b]; exact ⟨R.2.1,complex.conj_one⟩
+  rw [if_neg b]
+  by_cases c : i=2
+  · rw [if_pos c]; exact ⟨ix,rx⟩
+  rw [if_neg c]
+  by_cases e : i=3
+  · rw [if_pos e]
+    exact ⟨R.2.2.1 _ _ ix R.2.1,by rw [complex.conj_add,rx,complex.conj_one]⟩
+  rw [if_neg e]
+  exact ⟨R.2.2.2.2 _ _ ix ix,by rw [complex.conj_mul,rx]⟩
+
+-- The two denominators at each place each exclude at most one class.
++ frame_scalar.avoid (A B C D : ℕ → Prop)
+    (a : ∀ i j : ℕ, i<j → j<5 → ¬ A i → A j)
+    (b : ∀ i j : ℕ, i<j → j<5 → ¬ B i → B j)
+    (c : ∀ i j : ℕ, i<j → j<5 → ¬ C i → C j)
+    (d : ∀ i j : ℕ, i<j → j<5 → ¬ D i → D j) :
+    ∃ i<5, (A i ∧ B i) ∧ (C i ∧ D i)
+  by_contra no
+  set f := fun (i : ℕ) => if A i then (if B i then (if C i then 3 else 2) else 1) else 0 with hf
+  have spec : ∀ i<5, f i<4 ∧ (f i=0 → ¬A i) ∧ (f i=1 → ¬B i) ∧ (f i=2 → ¬C i) ∧ (f i=3 → ¬D i)
+    intro i hi; rw [hf]
+    by_cases ai : A i
+    · rw [if_pos ai]; by_cases bi : B i
+      · rw [if_pos bi]; by_cases ci : C i
+        · rw [if_pos ci]
+          exact ⟨by decide,by intro h; omega,by intro h; omega,by intro h; omega,by intro h di; exact no ⟨i,hi,⟨ai,bi⟩,ci,di⟩⟩
+        · rw [if_neg ci]; exact ⟨by decide,by intro h; omega,by intro h; omega,by intro h; exact ci,by intro h; omega⟩
+      · rw [if_neg bi]; exact ⟨by decide,by intro h; omega,by intro h; exact bi,by intro h; omega,by intro h; omega⟩
+    · rw [if_neg ai]; exact ⟨by decide,by intro h; exact ai,by intro h; omega,by intro h; omega,by intro h; omega⟩
+  obtain ⟨i,hi,j,hj,lt,eq⟩ := nat.pigeonhole 5 4 f (by decide) (fun i hi => (spec i hi).1)
+  obtain ⟨bound,ai,bi,ci,di⟩ := spec i hi
+  obtain ⟨_,aj,bj,cj,dj⟩ := spec j hj
+  by_cases e : f i=0
+  · exact aj (by omega) (a i j lt hj (ai e))
+  by_cases g : f i=1
+  · exact bj (by omega) (b i j lt hj (bi g))
+  by_cases h : f i=2
+  · exact cj (by omega) (c i j lt hj (ci h))
+  exact dj (by omega) (d i j lt hj (di (by omega)))
+
+-> frame_scalar.second (c b a : ℂ) : ℂ := complex.add (complex.mul c a) b
+
++ frame_scalar.at_most_one (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (c b u v : ℂ)
+    (ic : w c≤1) (ub : w b=1) (iu : w u≤1) (iv : w v≤1) (sep : w (complex.sub v u)=1) :
+    (¬ w u=1 → w v=1) ∧ (¬ w (frame_scalar.second c b u)=1 → w (frame_scalar.second c b v)=1)
+  constructor
+  · intro nu; by_contra nv
+    have h := nfres.sub_lt p w pw v u 1 (by linarith) (by linarith)
+    linarith
+  · unfold frame_scalar.second; intro nu; by_contra nv
+    have ib : w b≤1 := by linarith
+    have h := nfres.add_le p w pw _ b 1 (nfres.mul_le_one p w pw _ _ ic iu) ib
+    have g := nfres.add_le p w pw _ b 1 (nfres.mul_le_one p w pw _ _ ic iv) ib
+    have hu : w (complex.add (complex.mul c u) b)<1 := by linarith
+    have hv : w (complex.add (complex.mul c v) b)<1 := by linarith
+    have sub := nfres.sub_lt p w pw _ _ 1 hv hu
+    have e : complex.sub (complex.add (complex.mul c v) b) (complex.add (complex.mul c u) b)=complex.mul c (complex.sub v u) := by ring
+    rw [e,cpadic_place.mul p w pw,sep] at sub
+    have small := nfres.mul_lt_one (w c) (w u) (cpadic_place.nonneg p w pw _) (by linarith) (cpadic_place.nonneg p w pw _) iu
+    rw [←cpadic_place.mul p w pw] at small
+    have bad := nfres.sub_lt p w pw _ _ 1 hu small
+    have eq : complex.sub (complex.add (complex.mul c u) b) (complex.mul c u)=b := by ring
+    rw [eq] at bad; linarith
+
+-> frame_scalar.shift (a I r : ℂ) : ℂ := complex.add a (complex.mul I r)
+
+-> frame_scalar.good (w : ℂ → ℝ) (a I c b r : ℂ) : Prop :=
+  w (frame_scalar.shift a I r)=1 ∧ w (frame_scalar.second c b (frame_scalar.shift a I r))=1
+
++ frame_scalar.exclusions (d N p : ℕ) (hd : d%4=3) (hn : 1≤N) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (x I a c b : ℂ) (ix : cm_int d N x) (rx : complex.conj x=x) (root : frame_scalar.cubic x=complex.zero)
+    (ui : w I=1) (ia : w a≤1) (ic : w c≤1) (ub : w b=1) (i j : ℕ) (lt : i<j) (hj : j<5) :
+    let A := fun l => frame_scalar.shift a I (frame_scalar.five x l) in
+    (¬ w (A i)=1 → w (A j)=1) ∧ (¬ w (frame_scalar.second c b (A i))=1 → w (frame_scalar.second c b (A j))=1)
+  have mem := cm_int.padic_le_one d N p w hd hn pw
+  have val : ∀ l, w (frame_scalar.shift a I (frame_scalar.five x l))≤1
+    intro l; exact nfres.add_le p w pw _ _ 1 ia (nfres.mul_le_one p w pw I _ (by linarith) (mem _ (frame_scalar.five_real d N hd hn x ix rx l).1))
+  apply frame_scalar.at_most_one p w pw c b _ _ ic ub (val i) (val j)
+  have e : ∀ y z, complex.sub (frame_scalar.shift a I y) (frame_scalar.shift a I z)=complex.mul I (complex.sub y z)
+    intro y z; unfold frame_scalar.shift; ring
+  rw [e,cpadic_place.mul p w pw,ui,frame_scalar.separated p w pw x (mem _ ix) root i j lt hj]; ring
+
++ frame_scalar.choose (d N p : ℕ) (hd : d%4=3) (hn : 1≤N) (h28 : 28 ∣ N) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (I a c b a' c' b' : ℂ)
+    (ui : w I=1) (ia : w a≤1) (ic : w c≤1) (ub : w b=1)
+    (ui' : cm_conj_place w I=1) (ia' : cm_conj_place w a'≤1) (ic' : cm_conj_place w c'≤1) (ub' : cm_conj_place w b'=1) :
+    ∃ r : ℂ, cm_int d N r ∧ complex.conj r=r ∧ frame_scalar.good w a I c b r ∧ frame_scalar.good (cm_conj_place w) a' I c' b' r
+  obtain ⟨x,ix,rx,root⟩ := frame_scalar.exists_root d N hd hn h28
+  have h := frame_scalar.exclusions d N p hd hn w pw x I a c b ix rx root ui ia ic ub
+  have g := frame_scalar.exclusions d N p hd hn _ (cm_conj_place.is_place p w pw) x I a' c' b' ix rx root ui' ia' ic' ub'
+  obtain ⟨i,hi,v,v'⟩ := frame_scalar.avoid
+    (fun i => w (frame_scalar.shift a I (frame_scalar.five x i))=1)
+    (fun i => w (frame_scalar.second c b (frame_scalar.shift a I (frame_scalar.five x i)))=1)
+    (fun i => cm_conj_place w (frame_scalar.shift a' I (frame_scalar.five x i))=1)
+    (fun i => cm_conj_place w (frame_scalar.second c' b' (frame_scalar.shift a' I (frame_scalar.five x i)))=1)
+    (fun i j lt hj => (h i j lt hj).1) (fun i j lt hj => (h i j lt hj).2)
+    (fun i j lt hj => (g i j lt hj).1) (fun i j lt hj => (g i j lt hj).2)
+  have ir := frame_scalar.five_real d N hd hn x ix rx i
+  exact ⟨frame_scalar.five x i,ir.1,ir.2,v,v'⟩

@@ -1,0 +1,8 @@
+import modular.finite_axis_columns
+
+#axioms cwct.columns.axis
+#axioms cwct.axis.widen
+#axioms cwct.columns.axis_once
+#axioms cwct.columns.axis_scalar
+#axioms cwct.source.axis_scalar
+#axioms cwct.middle.axis_scalar

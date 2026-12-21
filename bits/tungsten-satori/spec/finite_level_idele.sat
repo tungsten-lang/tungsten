@@ -1,0 +1,7 @@
+import modular.finite_level_idele
+
+#axioms finlevel.unif
+#axioms finlevel.same
+#axioms finlevel.off
+#axioms finlevel.order
+#axioms finlevel.idele

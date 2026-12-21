@@ -1,0 +1,1040 @@
+-- The source-coset pairing (P) of the split-place Hecke adjointness: the pairing inputs of `cshv.adj_of_pairing` / `csot.stage_full`
+-- (modular/cm_split_hecke_vacuum.sat item 7, modular/cm_split_operator_transfer.sat) CONSTRUCTED from double-coset combinatorics.
+-- Lean (compact edition, grh-compact/src/Lib/Weil/Unramified/SphericalHecke.lean `heckeSplit_adjoint`, `heckePolyOp_adjoint`;
+-- HeckeGL.lean `heckeFun_basicDoubleCoset_inv`): the adjoint of the Hecke operator of K x K is that of K x⁻¹ K, by bi-invariance of
+-- the Hecke function and unimodularity.  Here in class-list form: the pairs (R_k K, R_k g_t K), g_t ∈ K x K / K, and
+-- (R_k2 β_t2 K, R_k2 K), β_t2 ∈ K x⁻¹ K / K, are matched by Γ-translation.
+--
+-- This module proves (0 custom axioms):
+--   1. ABSTRACT DOUBLE COSETS (a group on a carrier Gc ⊆ α with subgroups Γ, K; `cspa.grp`, `cspa.sub`; HOL equality).  Class lists
+--      with unique decompositions x = δ R_k u (`cspa.classes`: distinct classes and a NEAT level), right-coset enumerations of K x K
+--      (`cspa.dreps`).  The pairing relation (`cspa.rel`, witness `cspa.relw`) is symmetric under (g, β) ↔ (β, g) with witness δ⁻¹
+--      (`cspa.relw_symm`), total (`cspa.rel_total`) and functional (`cspa.rel_unique`); a total, bi-functional relation on
+--      [0, C) × [0, M) gives the bijection (fst, snd) with inverse from the transposed relation (`cspa.bij`, by Hilbert choice).
+--   2. HEADLINE `cspa.pairing` (Lean `heckeSplit_adjoint`'s bijection): hp, hi, hl, hr of `cshv.adj_of_pairing`, hback (σs k2 t2 = k
+--      for the β-operator's class map σs from the decompositions r_k β_t = ε r_(σs) w, cmko.hk_of_equiv's convention), and the moved
+--      point ε_(k2,t2) · r_k g_t = r_k2 u (u ∈ K) that feeds hseq.
+--   3. UNIMODULARITY `cspa.unimodular`: with ≥ 1 class, every enumeration of K x K / K and of K x⁻¹ K / K has the same length (the
+--      pairing gives injections both ways, `cspa.count_le` via `fin_filter.count_inj_image`).
+--   4. hseq: `cspa.hseq_step` / `cspa.inputs` (all seven inputs hseq, hp, hi, hl, hr, hback, hwt for any datum J read on realised
+--      points, right K-invariant and exactly Γ-equivariant with unit 1; W2(k, t) = W(σ2 k t, τ k t), so hwt is aut ≡ 1).  For the
+--      concrete datum ccjd.Jm: `cspa.Jm_agree` (reads blocks only), `cspa.Jm_kinv` (right K-invariance from ω(u, 1)Φ = Φ at represented
+--      points, via `ccjd.hgrps`), `cspa.Jm_real` (realised products).
+--   5. HEADLINES `cspa.adj` ((ADJ) for ccjd.Jm at every target class/row) and `cspa.stage_full` = `csot.stage_full` with (P)
+--      discharged: σ2 = `cspa.S2`, τ = `cspa.T2`, ik = `cspa.I2`, it = `cspa.J2`, W2 = `cspa.W2`.  `cspa.stage_full_exact`: the same
+--      with Jeq derived (`cspa.jeq_of_exact`) from the exact form of (EQ), `cspa.exact_src` = `ckgp.equivariant` at ε = 1 with unit 1.
+--
+-- NAMED INPUTS (hypotheses, never axioms).  (G) The abstract double-coset data: the group (Gc, Γ, K) realised by ι in admissible
+-- points (`cwct.ok`), multiplicative on n × n blocks (hιmul), with R e k = ι(r_k), γs b t = ι(g b t); class representatives with
+-- unique decompositions (hcl: distinct classes + neat level); for each b < K enumerations g b of K x_b K / K and β b of K x_b⁻¹ K / K;
+-- the β-operator decompositions (σs, ε) with Ws = ρ(ε) (hdec, hW); aut e k = 1.  (S) Sphericity: ω(ι u, 1)Φ = Φ at represented
+-- points for u in the level (hsph).  (E) Exact Γ-equivariance of the jet with unit 1 at the target representatives (Jeq; or hex + the
+-- realisation m of Γ by rational unitary matrices in `cspa.stage_full_exact`).  Remaining inputs of csot.stage_full, unchanged: the
+-- operator identity hop, cmko's hA/heq, and hAs (A e b is the source Hecke operator of K x_b⁻¹ K).
+--
+-- Deviations / not done.  (a) EXACTNESS UP TO A UNIT: the prelude's (EQ) `ckgp.equivariant` gives J(γ g, ε h) ρ(γ) = μ ρ(ε) J(g, h)
+-- with v(μ) = 1 and μ = μ(γ, g, h) existential; hseq needs μ = 1 (W2 may not depend on the target class), so (E) is the unit-1 form;
+-- θ-invariance (`cwee.theta_inv`, `cwee.moves`) is the θ-level input for it.  (b) NEAT LEVEL: the bijection form of (P) with matching
+-- weights wt(aut k) W2 = wt(aut k') W needs aut ≡ 1.  For a non-neat level the Γ-orbit of a coset pair with stabiliser of order s
+-- contributes |Γ_k|/s pairs (k, t) but |Γ_k'|/s pairs (k', t'), so no bijection with hback exists when |Γ_k| ≠ |Γ_k'| (the weighted
+-- identity still holds, but not in cshv's bijection form); this counting refutation is NOT formalised.  (c) The realisation ι of an
+-- abstract group in Satori's place-family points (e.g. block-normalised admissible families, ccpa.ginv as inverse), the class list
+-- with unique decompositions (reduction theory, csrp.) and the coset enumerations of K diag(ϖ^b, 1) K are inputs, not constructed.
+-- (d) Sphericity of the lattice vacuum under the level (Lean `isSphericalWith_trivialHecke`) is an input.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_split_operator_transfer
+import choice
+
+-- ====================================================================================
+-- SECTION 1: GROUPS ON A CARRIER, SUBGROUPS, AND THE CANCELLATION RULES
+-- ====================================================================================
+
+-- A group structure on the carrier Gc ⊆ α (HOL equality; the points of the model are realised in α, see section 5).
+prop_structure cspa.grp (Gc : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) :=
+  one_in : Gc one
+  mul_in : ∀ a b : α, Gc a → Gc b → Gc (mul a b)
+  inv_in : ∀ a : α, Gc a → Gc (inv a)
+  assoc : ∀ a b c : α, Gc a → Gc b → Gc c → mul (mul a b) c = mul a (mul b c)
+  one_mul : ∀ a : α, Gc a → mul one a = a
+  mul_one : ∀ a : α, Gc a → mul a one = a
+  inv_mul : ∀ a : α, Gc a → mul (inv a) a = one
+  mul_inv : ∀ a : α, Gc a → mul a (inv a) = one
+
+-- A subgroup H of the carrier (Γ: the rational unitary group; K: the level).
+prop_structure cspa.sub (Gc H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) :=
+  le : ∀ a : α, H a → Gc a
+  one_in : H one
+  mul_in : ∀ a b : α, H a → H b → H (mul a b)
+  inv_in : ∀ a : α, H a → H (inv a)
+
++ cspa.inv_cancel_left (Gc : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv) (a b : α) (ha : Gc a) (hb : Gc b) :
+    mul (inv a) (mul a b) = b
+  rw [← hG.assoc (inv a) a b (hG.inv_in a ha) ha hb, hG.inv_mul a ha, hG.one_mul b hb]
+
++ cspa.mul_inv_cancel_right (Gc : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv) (a b : α) (ha : Gc a) (hb : Gc b) :
+    mul (mul a b) (inv b) = a
+  rw [hG.assoc a b (inv b) ha hb (hG.inv_in b hb), hG.mul_inv b hb, hG.mul_one a ha]
+
+-- a x = y ⇒ x = a⁻¹ y.
++ cspa.left_solve (Gc : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv) (a x y : α) (ha : Gc a) (hx : Gc x)
+    (e : mul a x = y) : x = mul (inv a) y
+  rw [← e, cspa.inv_cancel_left Gc one mul inv hG a x ha hx]
+
+-- x a = y ⇒ x = y a⁻¹.
++ cspa.right_solve (Gc : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv) (a x y : α) (ha : Gc a) (hx : Gc x)
+    (e : mul x a = y) : x = mul y (inv a)
+  rw [← e, cspa.mul_inv_cancel_right Gc one mul inv hG x a hx ha]
+
++ cspa.cancel_left (Gc : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv) (a b c : α) (ha : Gc a) (hb : Gc b) (hc : Gc c)
+    (e : mul a b = mul a c) : b = c
+  have s := cspa.left_solve Gc one mul inv hG a b (mul a c) ha hb e
+  rw [cspa.inv_cancel_left Gc one mul inv hG a c ha hc] at s
+  exact s
+
++ cspa.inv_inv (Gc : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv) (a : α) (ha : Gc a) : inv (inv a) = a
+  have ia := hG.inv_in a ha
+  have e := cspa.inv_cancel_left Gc one mul inv hG (inv a) a ia ha
+  rw [hG.inv_mul a ha, hG.mul_one (inv (inv a)) (hG.inv_in (inv a) ia)] at e
+  exact e
+
++ cspa.inv_mul_rev (Gc : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv) (a b : α) (ha : Gc a) (hb : Gc b) :
+    inv (mul a b) = mul (inv b) (inv a)
+  have ia := hG.inv_in a ha
+  have ib := hG.inv_in b hb
+  have ab := hG.mul_in a b ha hb
+  have X := hG.mul_in (inv b) (inv a) ib ia
+  have h1 : mul (mul a b) (mul (inv b) (inv a)) = one
+    rw [hG.assoc a b (mul (inv b) (inv a)) ha hb X, ← hG.assoc b (inv b) (inv a) hb ib ia, hG.mul_inv b hb, hG.one_mul (inv a) ia, hG.mul_inv a ha]
+  have h2 := cspa.inv_cancel_left Gc one mul inv hG (mul a b) (mul (inv b) (inv a)) ab X
+  rw [h1, hG.mul_one (inv (mul a b)) (hG.inv_in (mul a b) ab)] at h2
+  exact h2
+
+
+-- ====================================================================================
+-- SECTION 2: CLASSES, COSET LISTS AND THE PAIRING RELATION (Lean `heckeSplit_adjoint`)
+-- ====================================================================================
+
+-- Class representatives R k (k < C) of Γ \ G / K with UNIQUE decompositions: every x is δ R_k u (δ ∈ Γ, u ∈ K), and k, δ are
+-- determined by x (distinct classes and a NEAT level, Γ ∩ R_k K R_k⁻¹ = 1; then every class weight |Aut| is 1).
+-> cspa.classes (Gc Γ K : α → Prop) (mul : α → α → α) (C : ℕ) (R : ℕ → α) : Prop :=
+  (∀ k < C, Gc (R k)) ∧ (∀ x : α, Gc x → ∃ (k : ℕ) (δ u : α), k < C ∧ Γ δ ∧ K u ∧ x = mul (mul δ (R k)) u) ∧
+    (∀ k1 k2 : ℕ, ∀ δ1 δ2 u1 u2 : α, k1 < C → k2 < C → Γ δ1 → Γ δ2 → K u1 → K u2 → mul (mul δ1 (R k1)) u1 = mul (mul δ2 (R k2)) u2 → k1 = k2 ∧ δ1 = δ2)
+
+-- Covering: for every t and u ∈ K, u g_t⁻¹ lies in some β_(t2) K (the β's cover the inverse double coset).
+-> cspa.cov (K : α → Prop) (mul : α → α → α) (inv : α → α) (M1 M2 : ℕ) (g β : ℕ → α) : Prop :=
+  ∀ t < M1, ∀ u : α, K u → ∃ t2 : ℕ, t2 < M2 ∧ K (mul (inv (β t2)) (mul u (inv (g t))))
+
+-- Distinct right cosets g_t K.
+-> cspa.dist (K : α → Prop) (mul : α → α → α) (inv : α → α) (M : ℕ) (g : ℕ → α) : Prop :=
+  ∀ t s : ℕ, t < M → s < M → K (mul (inv (g t)) (g s)) → t = s
+
+-- The pairing relation with witness δ: the pair of cosets (R_k K, R_k g_t K) is δ · (R_k2 β_t2 K, R_k2 K), i.e.
+-- R_k g_t = δ R_k2 u and R_k = δ R_k2 β_t2 v (u, v ∈ K).
+-> cspa.relw (Γ K : α → Prop) (mul : α → α → α) (R g β : ℕ → α) (k t k2 t2 : ℕ) (δ : α) : Prop :=
+  Γ δ ∧ ∃ (u v : α), K u ∧ K v ∧ mul (R k) (g t) = mul (mul δ (R k2)) u ∧ R k = mul (mul δ (mul (R k2) (β t2))) v
+
+-> cspa.rel (Γ K : α → Prop) (mul : α → α → α) (R g β : ℕ → α) (k t k2 t2 : ℕ) : Prop := ∃ δ : α, cspa.relw Γ K mul R g β k t k2 t2 δ
+
+-- SYMMETRY: the relation for (g, β) at (k, t; k2, t2) with witness δ is the relation for (β, g) at (k2, t2; k, t) with witness δ⁻¹.
++ cspa.relw_symm (Gc Γ K : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv)
+    (hΓ : cspa.sub Gc Γ one mul inv) (hK : cspa.sub Gc K one mul inv) (R g β : ℕ → α) (k t k2 t2 : ℕ) (δ : α)
+    (hRk : Gc (R k)) (hRk2 : Gc (R k2)) (hg : Gc (g t)) (hb : Gc (β t2)) (h : cspa.relw Γ K mul R g β k t k2 t2 δ) :
+    cspa.relw Γ K mul R β g k2 t2 k t (inv δ)
+  unfold cspa.relw at h
+  obtain ⟨hδ, u, v, hu, hv, e1, e2⟩ := h
+  have gδ := hΓ.le δ hδ
+  have gu := hK.le u hu
+  have gv := hK.le v hv
+  have giδ := hG.inv_in δ gδ
+  have P := hG.mul_in (R k2) (β t2) hRk2 hb
+  have Q := hG.mul_in (R k) (g t) hRk hg
+  have s1 := cspa.right_solve Gc one mul inv hG v (mul δ (mul (R k2) (β t2))) (R k) gv (hG.mul_in δ (mul (R k2) (β t2)) gδ P) e2.symm
+  have s2 := cspa.left_solve Gc one mul inv hG δ (mul (R k2) (β t2)) (mul (R k) (inv v)) gδ P s1
+  rw [← hG.assoc (inv δ) (R k) (inv v) giδ hRk (hG.inv_in v gv)] at s2
+  have s3 := cspa.right_solve Gc one mul inv hG u (mul δ (R k2)) (mul (R k) (g t)) gu (hG.mul_in δ (R k2) gδ hRk2) e1.symm
+  have s4 := cspa.left_solve Gc one mul inv hG δ (R k2) (mul (mul (R k) (g t)) (inv u)) gδ hRk2 s3
+  rw [← hG.assoc (inv δ) (mul (R k) (g t)) (inv u) giδ Q (hG.inv_in u gu)] at s4
+  unfold cspa.relw
+  exact ⟨hΓ.inv_in δ hδ, inv v, inv u, hK.inv_in v hv, hK.inv_in u hu, s2, s4⟩
+
++ cspa.rel_symm (Gc Γ K : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv)
+    (hΓ : cspa.sub Gc Γ one mul inv) (hK : cspa.sub Gc K one mul inv) (R g β : ℕ → α) (k t k2 t2 : ℕ)
+    (hRk : Gc (R k)) (hRk2 : Gc (R k2)) (hg : Gc (g t)) (hb : Gc (β t2)) (h : cspa.rel Γ K mul R g β k t k2 t2) :
+    cspa.rel Γ K mul R β g k2 t2 k t
+  unfold cspa.rel at h
+  obtain ⟨δ, hw⟩ := h
+  unfold cspa.rel
+  exact ⟨inv δ, cspa.relw_symm Gc Γ K one mul inv hG hΓ hK R g β k t k2 t2 δ hRk hRk2 hg hb hw⟩
+
+-- TOTALITY: every (k, t) is paired with some (k2, t2).
++ cspa.rel_total (Gc Γ K : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv)
+    (hΓ : cspa.sub Gc Γ one mul inv) (hK : cspa.sub Gc K one mul inv) (C M1 M2 : ℕ) (R g β : ℕ → α) (hC : cspa.classes Gc Γ K mul C R)
+    (hg : ∀ t < M1, Gc (g t)) (hb : ∀ t < M2, Gc (β t)) (hcov : cspa.cov K mul inv M1 M2 g β) :
+    ∀ k < C, ∀ t < M1, ∃ k2 t2 : ℕ, k2 < C ∧ t2 < M2 ∧ cspa.rel Γ K mul R g β k t k2 t2
+  intro k hk t ht
+  unfold cspa.classes at hC
+  obtain ⟨hR, hex, huq⟩ := hC
+  have gk := hR k hk
+  have gt := hg t ht
+  have Q := hG.mul_in (R k) (g t) gk gt
+  have d := hex (mul (R k) (g t)) Q
+  obtain ⟨k2, δ, u, hk2, hδ, hu, e1⟩ := d
+  have gδ := hΓ.le δ hδ
+  have gu := hK.le u hu
+  have gk2 := hR k2 hk2
+  unfold cspa.cov at hcov
+  have c := hcov t ht u hu
+  obtain ⟨t2, ht2, hv⟩ := c
+  have gb := hb t2 ht2
+  have gig := hG.inv_in (g t) gt
+  have ug := hG.mul_in u (inv (g t)) gu gig
+  have cv : ∃ v : α, K v ∧ mul (β t2) v = mul u (inv (g t))
+    refine ⟨mul (inv (β t2)) (mul u (inv (g t))), hv, ?_⟩
+    rw [← hG.assoc (β t2) (inv (β t2)) (mul u (inv (g t))) gb (hG.inv_in (β t2) gb) ug, hG.mul_inv (β t2) gb, hG.one_mul (mul u (inv (g t))) ug]
+  obtain ⟨v, hv2, bv⟩ := cv
+  have gv := hK.le v hv2
+  have r1 : R k = mul (mul (R k) (g t)) (inv (g t)) := (cspa.mul_inv_cancel_right Gc one mul inv hG (R k) (g t) gk gt).symm
+  have dR := hG.mul_in δ (R k2) gδ gk2
+  have e2 : R k = mul (mul δ (mul (R k2) (β t2))) v
+    rw [r1, e1, hG.assoc (mul δ (R k2)) u (inv (g t)) dR gu gig, ← bv, ← hG.assoc (mul δ (R k2)) (β t2) v dR gb gv]
+    rw [hG.assoc δ (R k2) (β t2) gδ gk2 gb]
+  refine ⟨k2, t2, hk2, ht2, ?_⟩
+  unfold cspa.rel cspa.relw
+  exact ⟨δ, hδ, u, v, hu, hv2, e1, e2⟩
+
+-- UNIQUENESS: (k, t) is paired with at most one (k2, t2).
++ cspa.rel_unique (Gc Γ K : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv)
+    (hΓ : cspa.sub Gc Γ one mul inv) (hK : cspa.sub Gc K one mul inv) (C M : ℕ) (R g β : ℕ → α) (hC : cspa.classes Gc Γ K mul C R)
+    (hb : ∀ t < M, Gc (β t)) (hd : cspa.dist K mul inv M β) (k t k1 t1 k2 t2 : ℕ) (hk1 : k1 < C) (hk2 : k2 < C) (ht1 : t1 < M) (ht2 : t2 < M)
+    (r1 : cspa.rel Γ K mul R g β k t k1 t1) (r2 : cspa.rel Γ K mul R g β k t k2 t2) : k1 = k2 ∧ t1 = t2
+  unfold cspa.rel cspa.relw at r1 r2
+  obtain ⟨δ1, hδ1, u1, v1, hu1, hv1, e11, e12⟩ := r1
+  obtain ⟨δ2, hδ2, u2, v2, hu2, hv2, e21, e22⟩ := r2
+  unfold cspa.classes at hC
+  obtain ⟨hR, hex, huq⟩ := hC
+  have ee : mul (mul δ1 (R k1)) u1 = mul (mul δ2 (R k2)) u2
+    rw [← e11]
+    exact e21
+  have q := huq k1 k2 δ1 δ2 u1 u2 hk1 hk2 hδ1 hδ2 hu1 hu2 ee
+  obtain ⟨ek, eδ⟩ := q
+  rw [← ek, ← eδ] at e22
+  have g1 := hR k1 hk1
+  have gδ := hΓ.le δ1 hδ1
+  have gv1 := hK.le v1 hv1
+  have gv2 := hK.le v2 hv2
+  have gb1 := hb t1 ht1
+  have gb2 := hb t2 ht2
+  have norm : ∀ b v : α, Gc b → Gc v → mul (mul δ1 (mul (R k1) b)) v = mul δ1 (mul (R k1) (mul b v))
+    intro b v hb0 hv0
+    rw [hG.assoc δ1 (mul (R k1) b) v gδ (hG.mul_in (R k1) b g1 hb0) hv0, hG.assoc (R k1) b v g1 hb0 hv0]
+  have E : mul δ1 (mul (R k1) (mul (β t1) v1)) = mul δ1 (mul (R k1) (mul (β t2) v2))
+    rw [← norm (β t1) v1 gb1 gv1, ← norm (β t2) v2 gb2 gv2, ← e12, ← e22]
+  have bv1 := hG.mul_in (β t1) v1 gb1 gv1
+  have bv2 := hG.mul_in (β t2) v2 gb2 gv2
+  have E2 := cspa.cancel_left Gc one mul inv hG δ1 (mul (R k1) (mul (β t1) v1)) (mul (R k1) (mul (β t2) v2)) gδ (hG.mul_in (R k1) (mul (β t1) v1) g1 bv1) (hG.mul_in (R k1) (mul (β t2) v2) g1 bv2) E
+  have E3 := cspa.cancel_left Gc one mul inv hG (R k1) (mul (β t1) v1) (mul (β t2) v2) g1 bv1 bv2 E2
+  have s1 := cspa.left_solve Gc one mul inv hG (β t1) v1 (mul (β t2) v2) gb1 gv1 E3
+  have gib1 := hG.inv_in (β t1) gb1
+  rw [← hG.assoc (inv (β t1)) (β t2) v2 gib1 gb2 gv2] at s1
+  have s2 := cspa.right_solve Gc one mul inv hG v2 (mul (inv (β t1)) (β t2)) v1 gv2 (hG.mul_in (inv (β t1)) (β t2) gib1 gb2) s1.symm
+  have inK : K (mul (inv (β t1)) (β t2))
+    rw [s2]
+    exact hK.mul_in v1 (inv v2) hv1 (hK.inv_in v2 hv2)
+  unfold cspa.dist at hd
+  exact ⟨ek, hd t1 t2 ht1 ht2 inK⟩
+
+
+-- ====================================================================================
+-- SECTION 3: A BIJECTION FROM A TOTAL, FUNCTIONAL, BIJECTIVE RELATION
+-- ====================================================================================
+
+-- The chosen partner (k, t) ↦ (fst k t, snd k t) of a relation on [0, C) × [0, M).
+-> cspa.fst (C M : ℕ) (Rel : ℕ → ℕ → ℕ → ℕ → Prop) (k t : ℕ) : ℕ := choice (fun k2 => ∃ t2 : ℕ, k2 < C ∧ t2 < M ∧ Rel k t k2 t2)
+
+-> cspa.snd (C M : ℕ) (Rel : ℕ → ℕ → ℕ → ℕ → Prop) (k t : ℕ) : ℕ :=
+  choice (fun t2 => cspa.fst C M Rel k t < C ∧ t2 < M ∧ Rel k t (cspa.fst C M Rel k t) t2)
+
+-- The transposed relation.
+-> cspa.tr (Rel : ℕ → ℕ → ℕ → ℕ → Prop) (k2 t2 k t : ℕ) : Prop := Rel k t k2 t2
+
++ cspa.fst_spec (C M : ℕ) (Rel : ℕ → ℕ → ℕ → ℕ → Prop) (ft : ∀ k < C, ∀ t < M, ∃ k2 t2 : ℕ, k2 < C ∧ t2 < M ∧ Rel k t k2 t2) :
+    ∀ k < C, ∀ t < M, cspa.fst C M Rel k t < C ∧ cspa.snd C M Rel k t < M ∧ Rel k t (cspa.fst C M Rel k t) (cspa.snd C M Rel k t)
+  intro k hk t ht
+  have e := ft k hk t ht
+  have s1 := choice.spec (fun k2 => ∃ t2 : ℕ, k2 < C ∧ t2 < M ∧ Rel k t k2 t2) e
+  have f1 : cspa.fst C M Rel k t = choice (fun k2 => ∃ t2 : ℕ, k2 < C ∧ t2 < M ∧ Rel k t k2 t2) := by rfl
+  rw [← f1] at s1
+  obtain ⟨t2, a1, a2, a3⟩ := s1
+  have s2 := choice.spec (fun t3 => cspa.fst C M Rel k t < C ∧ t3 < M ∧ Rel k t (cspa.fst C M Rel k t) t3) ⟨t2, a1, a2, a3⟩
+  have f2 : cspa.snd C M Rel k t = choice (fun t3 => cspa.fst C M Rel k t < C ∧ t3 < M ∧ Rel k t (cspa.fst C M Rel k t) t3) := by rfl
+  rw [← f2] at s2
+  exact s2
+
+-- If Rel is total and functional in both directions, (k, t) ↦ (fst k t, snd k t) is a bijection of [0, C) × [0, M) with inverse
+-- given by the transposed relation: exactly the inputs hp, hi, hl, hr of `cshv.adj_of_pairing` (and Rel holds along the bijection).
++ cspa.bij (C M : ℕ) (Rel : ℕ → ℕ → ℕ → ℕ → Prop) (ft : ∀ k < C, ∀ t < M, ∃ k2 t2 : ℕ, k2 < C ∧ t2 < M ∧ Rel k t k2 t2)
+    (bt : ∀ k2 < C, ∀ t2 < M, ∃ k t : ℕ, k < C ∧ t < M ∧ Rel k t k2 t2)
+    (fu : ∀ k t k1 t1 k2 t2 : ℕ, k < C → t < M → k1 < C → k2 < C → t1 < M → t2 < M → Rel k t k1 t1 → Rel k t k2 t2 → k1 = k2 ∧ t1 = t2)
+    (bu : ∀ k1 t1 k2 t2 k t : ℕ, k < C → t < M → k1 < C → k2 < C → t1 < M → t2 < M → Rel k1 t1 k t → Rel k2 t2 k t → k1 = k2 ∧ t1 = t2) :
+    (∀ k < C, ∀ t < M, cspa.fst C M Rel k t < C ∧ cspa.snd C M Rel k t < M) ∧
+      (∀ k < C, ∀ t < M, cspa.fst C M (cspa.tr Rel) k t < C ∧ cspa.snd C M (cspa.tr Rel) k t < M) ∧
+      (∀ k < C, ∀ t < M, cspa.fst C M (cspa.tr Rel) (cspa.fst C M Rel k t) (cspa.snd C M Rel k t) = k ∧ cspa.snd C M (cspa.tr Rel) (cspa.fst C M Rel k t) (cspa.snd C M Rel k t) = t) ∧
+      (∀ k < C, ∀ t < M, cspa.fst C M Rel (cspa.fst C M (cspa.tr Rel) k t) (cspa.snd C M (cspa.tr Rel) k t) = k ∧ cspa.snd C M Rel (cspa.fst C M (cspa.tr Rel) k t) (cspa.snd C M (cspa.tr Rel) k t) = t) ∧
+      (∀ k < C, ∀ t < M, Rel k t (cspa.fst C M Rel k t) (cspa.snd C M Rel k t))
+  have F := cspa.fst_spec C M Rel ft
+  have bt2 : ∀ k < C, ∀ t < M, ∃ k2 t2 : ℕ, k2 < C ∧ t2 < M ∧ cspa.tr Rel k t k2 t2
+    intro k hk t ht
+    have b := bt k hk t ht
+    obtain ⟨k2, t2, h1, h2, h3⟩ := b
+    refine ⟨k2, t2, h1, h2, ?_⟩
+    unfold cspa.tr
+    exact h3
+  have B := cspa.fst_spec C M (cspa.tr Rel) bt2
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro k hk t ht
+    exact ⟨(F k hk t ht).1, (F k hk t ht).2.1⟩
+  · intro k hk t ht
+    exact ⟨(B k hk t ht).1, (B k hk t ht).2.1⟩
+  · intro k hk t ht
+    have f := F k hk t ht
+    obtain ⟨f1, f2, f3⟩ := f
+    have b := B (cspa.fst C M Rel k t) f1 (cspa.snd C M Rel k t) f2
+    obtain ⟨b1, b2, b3⟩ := b
+    unfold cspa.tr at b3
+    exact bu (cspa.fst C M (cspa.tr Rel) (cspa.fst C M Rel k t) (cspa.snd C M Rel k t)) (cspa.snd C M (cspa.tr Rel) (cspa.fst C M Rel k t) (cspa.snd C M Rel k t)) k t (cspa.fst C M Rel k t) (cspa.snd C M Rel k t) f1 f2 b1 hk b2 ht b3 f3
+  · intro k hk t ht
+    have b := B k hk t ht
+    obtain ⟨b1, b2, b3⟩ := b
+    unfold cspa.tr at b3
+    have f := F (cspa.fst C M (cspa.tr Rel) k t) b1 (cspa.snd C M (cspa.tr Rel) k t) b2
+    obtain ⟨f1, f2, f3⟩ := f
+    exact fu (cspa.fst C M (cspa.tr Rel) k t) (cspa.snd C M (cspa.tr Rel) k t) (cspa.fst C M Rel (cspa.fst C M (cspa.tr Rel) k t) (cspa.snd C M (cspa.tr Rel) k t)) (cspa.snd C M Rel (cspa.fst C M (cspa.tr Rel) k t) (cspa.snd C M (cspa.tr Rel) k t)) k t b1 b2 f1 hk f2 ht f3 b3
+  · intro k hk t ht
+    exact (F k hk t ht).2.2
+
+
+-- ====================================================================================
+-- SECTION 4: THE PAIRING OF THE LEFT DECOMPOSITIONS OF K x K AND K x⁻¹ K (Lean `heckeSplit_adjoint`, `heckeFun_basicDoubleCoset_inv`)
+-- ====================================================================================
+
+-- g_t (t < M) are representatives of the right cosets y K contained in the double coset K x K.
+-> cspa.dreps (Gc K : α → Prop) (mul : α → α → α) (inv : α → α) (x : α) (M : ℕ) (g : ℕ → α) : Prop :=
+  (∀ t < M, Gc (g t)) ∧ (∀ t < M, ∃ (a b : α), K a ∧ K b ∧ g t = mul (mul a x) b) ∧
+    (∀ a b : α, K a → K b → ∃ t : ℕ, t < M ∧ K (mul (inv (g t)) (mul (mul a x) b))) ∧ cspa.dist K mul inv M g
+
+-- If every g_t lies in K y K and the β's cover K y⁻¹ K, then u g_t⁻¹ (u ∈ K) is covered by the β's.
++ cspa.cov_of (Gc K : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv) (hK : cspa.sub Gc K one mul inv)
+    (y : α) (hy : Gc y) (M1 M2 : ℕ) (g β : ℕ → α) (hmem : ∀ t < M1, ∃ (a b : α), K a ∧ K b ∧ g t = mul (mul a y) b)
+    (hc : ∀ a b : α, K a → K b → ∃ t : ℕ, t < M2 ∧ K (mul (inv (β t)) (mul (mul a (inv y)) b))) : cspa.cov K mul inv M1 M2 g β
+  unfold cspa.cov
+  intro t ht u hu
+  have m := hmem t ht
+  obtain ⟨a, b, ha, hb, e⟩ := m
+  have ga := hK.le a ha
+  have gb := hK.le b hb
+  have gu := hK.le u hu
+  have ia := hG.inv_in a ga
+  have ib := hG.inv_in b gb
+  have iy := hG.inv_in y hy
+  have c := hc (mul u (inv b)) (inv a) (hK.mul_in u (inv b) hu (hK.inv_in b hb)) (hK.inv_in a ha)
+  obtain ⟨t2, ht2, hk⟩ := c
+  have key : mul u (inv (g t)) = mul (mul (mul u (inv b)) (inv y)) (inv a)
+    rw [e, cspa.inv_mul_rev Gc one mul inv hG (mul a y) b (hG.mul_in a y ga hy) gb, cspa.inv_mul_rev Gc one mul inv hG a y ga hy]
+    rw [hG.assoc (mul u (inv b)) (inv y) (inv a) (hG.mul_in u (inv b) gu ib) iy ia, hG.assoc u (inv b) (mul (inv y) (inv a)) gu ib (hG.mul_in (inv y) (inv a) iy ia)]
+  refine ⟨t2, ht2, ?_⟩
+  rw [key]
+  exact hk
+
+-- THE PAIRING (abstract form of Lean `heckeSplit_adjoint`).  Γ \ G / K has the class list R (unique decompositions, neat level);
+-- g_t (t < M) enumerate K x K / K and β_t (t < M) enumerate K x⁻¹ K / K; the β-Hecke operator has the decompositions
+-- R_k β_t = ε_(k,t) R_(σs k t) w (cmko.hk_of_equiv's convention, W = ρ(ε)).  Pairing (k, t) with (k2, t2) when the coset pair
+-- (R_k K, R_k g_t K) is a Γ-translate of (R_k2 β_t2 K, R_k2 K), the map (k, t) ↦ (k2, t2) = (fst k t, snd k t) is a bijection of
+-- [0, C) × [0, M) (hp, hi, hl, hr of `cshv.adj_of_pairing`), it returns to the class (hback: σs k2 t2 = k), and the β-operator's
+-- Γ-part at the partner moves R_k g_t to R_k2 K: ε_(k2,t2) R_k g_t = R_k2 u with u ∈ K (the input of the source exact equivariance).
++ cspa.pairing (Gc Γ K : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv)
+    (hΓ : cspa.sub Gc Γ one mul inv) (hK : cspa.sub Gc K one mul inv) (C M : ℕ) (R : ℕ → α) (hC : cspa.classes Gc Γ K mul C R)
+    (x : α) (hx : Gc x) (g β : ℕ → α) (hg : cspa.dreps Gc K mul inv x M g) (hβ : cspa.dreps Gc K mul inv (inv x) M β)
+    (σs : ℕ → ℕ → ℕ) (ε : ℕ → ℕ → α)
+    (hdec : ∀ k < C, ∀ t < M, σs k t < C ∧ Γ (ε k t) ∧ ∃ w : α, K w ∧ mul (R k) (β t) = mul (mul (ε k t) (R (σs k t))) w) :
+    (∀ k < C, ∀ t < M, cspa.fst C M (cspa.rel Γ K mul R g β) k t < C ∧ cspa.snd C M (cspa.rel Γ K mul R g β) k t < M) ∧
+      (∀ k < C, ∀ t < M, cspa.fst C M (cspa.tr (cspa.rel Γ K mul R g β)) k t < C ∧ cspa.snd C M (cspa.tr (cspa.rel Γ K mul R g β)) k t < M) ∧
+      (∀ k < C, ∀ t < M, cspa.fst C M (cspa.tr (cspa.rel Γ K mul R g β)) (cspa.fst C M (cspa.rel Γ K mul R g β) k t) (cspa.snd C M (cspa.rel Γ K mul R g β) k t) = k ∧
+        cspa.snd C M (cspa.tr (cspa.rel Γ K mul R g β)) (cspa.fst C M (cspa.rel Γ K mul R g β) k t) (cspa.snd C M (cspa.rel Γ K mul R g β) k t) = t) ∧
+      (∀ k < C, ∀ t < M, cspa.fst C M (cspa.rel Γ K mul R g β) (cspa.fst C M (cspa.tr (cspa.rel Γ K mul R g β)) k t) (cspa.snd C M (cspa.tr (cspa.rel Γ K mul R g β)) k t) = k ∧
+        cspa.snd C M (cspa.rel Γ K mul R g β) (cspa.fst C M (cspa.tr (cspa.rel Γ K mul R g β)) k t) (cspa.snd C M (cspa.tr (cspa.rel Γ K mul R g β)) k t) = t) ∧
+      (∀ k < C, ∀ t < M, σs (cspa.fst C M (cspa.rel Γ K mul R g β) k t) (cspa.snd C M (cspa.rel Γ K mul R g β) k t) = k) ∧
+      (∀ k < C, ∀ t < M, ∃ u : α, K u ∧
+        mul (ε (cspa.fst C M (cspa.rel Γ K mul R g β) k t) (cspa.snd C M (cspa.rel Γ K mul R g β) k t)) (mul (R k) (g t)) = mul (R (cspa.fst C M (cspa.rel Γ K mul R g β) k t)) u)
+  have hC0 := hC
+  unfold cspa.classes at hC0
+  obtain ⟨hR, hex, huq⟩ := hC0
+  unfold cspa.dreps at hg hβ
+  obtain ⟨gg, gmem, gcov, gdist⟩ := hg
+  obtain ⟨bg, bmem, bcov, bdist⟩ := hβ
+  have ii := cspa.inv_inv Gc one mul inv hG x hx
+  have cov1 := cspa.cov_of Gc K one mul inv hG hK x hx M M g β gmem bcov
+  have gcov2 : ∀ a b : α, K a → K b → ∃ t : ℕ, t < M ∧ K (mul (inv (g t)) (mul (mul a (inv (inv x))) b))
+    rw [ii]
+    exact gcov
+  have cov2 := cspa.cov_of Gc K one mul inv hG hK (inv x) (hG.inv_in x hx) M M β g bmem gcov2
+  have ft := cspa.rel_total Gc Γ K one mul inv hG hΓ hK C M M R g β hC gg bg cov1
+  have ft2 := cspa.rel_total Gc Γ K one mul inv hG hΓ hK C M M R β g hC bg gg cov2
+  have bt : ∀ k2 < C, ∀ t2 < M, ∃ k t : ℕ, k < C ∧ t < M ∧ cspa.rel Γ K mul R g β k t k2 t2
+    intro k2 hk2 t2 ht2
+    have f := ft2 k2 hk2 t2 ht2
+    obtain ⟨k, t, hk, ht, r⟩ := f
+    exact ⟨k, t, hk, ht, cspa.rel_symm Gc Γ K one mul inv hG hΓ hK R β g k2 t2 k t (hR k2 hk2) (hR k hk) (bg t2 ht2) (gg t ht) r⟩
+  have fu : ∀ k t k1 t1 k2 t2 : ℕ, k < C → t < M → k1 < C → k2 < C → t1 < M → t2 < M → cspa.rel Γ K mul R g β k t k1 t1 → cspa.rel Γ K mul R g β k t k2 t2 → k1 = k2 ∧ t1 = t2
+    intro k t k1 t1 k2 t2 hk ht hk1 hk2 ht1 ht2 r1 r2
+    exact cspa.rel_unique Gc Γ K one mul inv hG hΓ hK C M R g β hC bg bdist k t k1 t1 k2 t2 hk1 hk2 ht1 ht2 r1 r2
+  have bu : ∀ k1 t1 k2 t2 k t : ℕ, k < C → t < M → k1 < C → k2 < C → t1 < M → t2 < M → cspa.rel Γ K mul R g β k1 t1 k t → cspa.rel Γ K mul R g β k2 t2 k t → k1 = k2 ∧ t1 = t2
+    intro k1 t1 k2 t2 k t hk ht hk1 hk2 ht1 ht2 r1 r2
+    have s1 := cspa.rel_symm Gc Γ K one mul inv hG hΓ hK R g β k1 t1 k t (hR k1 hk1) (hR k hk) (gg t1 ht1) (bg t ht) r1
+    have s2 := cspa.rel_symm Gc Γ K one mul inv hG hΓ hK R g β k2 t2 k t (hR k2 hk2) (hR k hk) (gg t2 ht2) (bg t ht) r2
+    exact cspa.rel_unique Gc Γ K one mul inv hG hΓ hK C M R β g hC gg gdist k t k1 t1 k2 t2 hk1 hk2 ht1 ht2 s1 s2
+  have B := cspa.bij C M (cspa.rel Γ K mul R g β) ft bt fu bu
+  obtain ⟨b1, b2, b3, b4, b5⟩ := B
+  have both : ∀ k < C, ∀ t < M, σs (cspa.fst C M (cspa.rel Γ K mul R g β) k t) (cspa.snd C M (cspa.rel Γ K mul R g β) k t) = k ∧ ∃ u : α, K u ∧
+      mul (ε (cspa.fst C M (cspa.rel Γ K mul R g β) k t) (cspa.snd C M (cspa.rel Γ K mul R g β) k t)) (mul (R k) (g t)) = mul (R (cspa.fst C M (cspa.rel Γ K mul R g β) k t)) u
+    intro k hk t ht
+    have bnd := b1 k hk t ht
+    have r := b5 k hk t ht
+    unfold cspa.rel at r
+    obtain ⟨δ, hw⟩ := r
+    have sw := cspa.relw_symm Gc Γ K one mul inv hG hΓ hK R g β k t (cspa.fst C M (cspa.rel Γ K mul R g β) k t) (cspa.snd C M (cspa.rel Γ K mul R g β) k t) δ (hR k hk) (hR (cspa.fst C M (cspa.rel Γ K mul R g β) k t) bnd.1) (gg t ht) (bg (cspa.snd C M (cspa.rel Γ K mul R g β) k t) bnd.2) hw
+    unfold cspa.relw at sw
+    obtain ⟨hiδ, u2, v2, hu2, hv2, f1, f2⟩ := sw
+    have d := hdec (cspa.fst C M (cspa.rel Γ K mul R g β) k t) bnd.1 (cspa.snd C M (cspa.rel Γ K mul R g β) k t) bnd.2
+    obtain ⟨hσ, hε, w, hw2, f3⟩ := d
+    have same : mul (mul (ε (cspa.fst C M (cspa.rel Γ K mul R g β) k t) (cspa.snd C M (cspa.rel Γ K mul R g β) k t)) (R (σs (cspa.fst C M (cspa.rel Γ K mul R g β) k t) (cspa.snd C M (cspa.rel Γ K mul R g β) k t)))) w = mul (mul (inv δ) (R k)) u2
+      rw [← f3]
+      exact f1
+    have q := huq (σs (cspa.fst C M (cspa.rel Γ K mul R g β) k t) (cspa.snd C M (cspa.rel Γ K mul R g β) k t)) k (ε (cspa.fst C M (cspa.rel Γ K mul R g β) k t) (cspa.snd C M (cspa.rel Γ K mul R g β) k t)) (inv δ) w u2 hσ hk hε hiδ hw2 hu2 same
+    obtain ⟨q1, q2⟩ := q
+    refine ⟨q1, ?_⟩
+    have gk := hR k hk
+    have gt := gg t ht
+    have gv2 := hK.le v2 hv2
+    have giδ := hΓ.le (inv δ) hiδ
+    have s := cspa.right_solve Gc one mul inv hG v2 (mul (inv δ) (mul (R k) (g t))) (R (cspa.fst C M (cspa.rel Γ K mul R g β) k t)) gv2 (hG.mul_in (inv δ) (mul (R k) (g t)) giδ (hG.mul_in (R k) (g t) gk gt)) f2.symm
+    refine ⟨inv v2, hK.inv_in v2 hv2, ?_⟩
+    rw [q2]
+    exact s
+  refine ⟨b1, b2, b3, b4, ?_, ?_⟩
+  · intro k hk t ht
+    exact (both k hk t ht).1
+  · intro k hk t ht
+    exact (both k hk t ht).2
+
+
+-- UNIMODULARITY FROM THE PAIRING.  The choice of a partner with source bound M0 and target bound M.
++ cspa.fst_spec2 (C M0 M : ℕ) (Rel : ℕ → ℕ → ℕ → ℕ → Prop) (ft : ∀ k < C, ∀ t < M0, ∃ k2 t2 : ℕ, k2 < C ∧ t2 < M ∧ Rel k t k2 t2) :
+    ∀ k < C, ∀ t < M0, cspa.fst C M Rel k t < C ∧ cspa.snd C M Rel k t < M ∧ Rel k t (cspa.fst C M Rel k t) (cspa.snd C M Rel k t)
+  intro k hk t ht
+  have e := ft k hk t ht
+  have s1 := choice.spec (fun k2 => ∃ t2 : ℕ, k2 < C ∧ t2 < M ∧ Rel k t k2 t2) e
+  have f1 : cspa.fst C M Rel k t = choice (fun k2 => ∃ t2 : ℕ, k2 < C ∧ t2 < M ∧ Rel k t k2 t2) := by rfl
+  rw [← f1] at s1
+  obtain ⟨t2, a1, a2, a3⟩ := s1
+  have s2 := choice.spec (fun t3 => cspa.fst C M Rel k t < C ∧ t3 < M ∧ Rel k t (cspa.fst C M Rel k t) t3) ⟨t2, a1, a2, a3⟩
+  have f2 : cspa.snd C M Rel k t = choice (fun t3 => cspa.fst C M Rel k t < C ∧ t3 < M ∧ Rel k t (cspa.fst C M Rel k t) t3) := by rfl
+  rw [← f2] at s2
+  exact s2
+
+-- A total relation from [0, C) × [0, M1) to [0, C) × [0, M2) that is injective (backward functional) gives C M1 ≤ C M2.
++ cspa.count_le (C M1 M2 : ℕ) (P : ℕ → ℕ → ℕ → ℕ → Prop) (ft : ∀ k < C, ∀ t < M1, ∃ k2 t2 : ℕ, k2 < C ∧ t2 < M2 ∧ P k t k2 t2)
+    (bu : ∀ k1 t1 k2 t2 k t : ℕ, k1 < C → t1 < M1 → k2 < C → t2 < M1 → k < C → t < M2 → P k1 t1 k t → P k2 t2 k t → k1 = k2 ∧ t1 = t2) :
+    C * M1 ≤ C * M2
+  by_cases h1 : M1 = 0
+  · rw [h1]
+    omega
+  · have m1 : 0 < M1 := by omega
+    have F := cspa.fst_spec2 C M1 M2 P ft
+    have dec : ∀ x < C * M1, x / M1 < C ∧ x % M1 < M1 ∧ M1 * (x / M1) + x % M1 = x
+      intro x hx
+      refine ⟨?_, ?_, ?_⟩
+      · exact (div_lt_iff_lt_mul.nat x C M1 m1).mpr (by nlinarith)
+      · exact mod_lt.nat x M1 m1
+      · exact div_add_mod.nat x M1
+    have bd : ∀ x < C * M1, M2 * cspa.fst C M2 P (x / M1) (x % M1) + cspa.snd C M2 P (x / M1) (x % M1) < C * M2
+      intro x hx
+      have dx := dec x hx
+      have fx := F (x / M1) dx.1 (x % M1) dx.2.1
+      have a1 : cspa.fst C M2 P (x / M1) (x % M1) + 1 ≤ C := by omega
+      have a2 : M2 * (cspa.fst C M2 P (x / M1) (x % M1) + 1) ≤ M2 * C := by nlinarith
+      nlinarith
+    have inj : ∀ x < C * M1, ∀ y < C * M1, M2 * cspa.fst C M2 P (x / M1) (x % M1) + cspa.snd C M2 P (x / M1) (x % M1) = M2 * cspa.fst C M2 P (y / M1) (y % M1) + cspa.snd C M2 P (y / M1) (y % M1) → x = y
+      intro x hx y hy exy
+      have dx := dec x hx
+      have dy := dec y hy
+      have fx := F (x / M1) dx.1 (x % M1) dx.2.1
+      have fy := F (y / M1) dy.1 (y % M1) dy.2.1
+      have u1 := div_mod_unique.nat (M2 * cspa.fst C M2 P (x / M1) (x % M1) + cspa.snd C M2 P (x / M1) (x % M1)) M2 (cspa.fst C M2 P (x / M1) (x % M1)) (cspa.snd C M2 P (x / M1) (x % M1)) (by rfl) fx.2.1
+      have u2 := div_mod_unique.nat (M2 * cspa.fst C M2 P (y / M1) (y % M1) + cspa.snd C M2 P (y / M1) (y % M1)) M2 (cspa.fst C M2 P (y / M1) (y % M1)) (cspa.snd C M2 P (y / M1) (y % M1)) (by rfl) fy.2.1
+      rw [exy] at u1
+      have ek : cspa.fst C M2 P (x / M1) (x % M1) = cspa.fst C M2 P (y / M1) (y % M1)
+        rw [u1.1]
+        exact u2.1.symm
+      have et : cspa.snd C M2 P (x / M1) (x % M1) = cspa.snd C M2 P (y / M1) (y % M1)
+        rw [u1.2]
+        exact u2.2.symm
+      have p2 := fy.2.2
+      rw [← ek, ← et] at p2
+      have q := bu (x / M1) (x % M1) (y / M1) (y % M1) (cspa.fst C M2 P (x / M1) (x % M1)) (cspa.snd C M2 P (x / M1) (x % M1)) dx.1 dx.2.1 dy.1 dy.2.1 fx.1 fx.2.1 fx.2.2 p2
+      rw [← dx.2.2, ← dy.2.2, q.1, q.2]
+    have ci := fin_filter.count_inj_image (C * M1) (C * M2) (fun x => M2 * cspa.fst C M2 P (x / M1) (x % M1) + cspa.snd C M2 P (x / M1) (x % M1)) bd inj
+    have cl := fin_filter.count_le (fun y => ∃ x < C * M1, M2 * cspa.fst C M2 P (x / M1) (x % M1) + cspa.snd C M2 P (x / M1) (x % M1) = y) (C * M2)
+    rw [ci] at cl
+    exact cl
+
+-- UNIMODULARITY (the double-coset sizes for x and x⁻¹ agree, Lean: `heckeFun_basicDoubleCoset_inv` / Haar unimodularity): with at
+-- least one class (and unique decompositions), any enumerations of K x K / K and K x⁻¹ K / K have the same length — the pairing is a
+-- bijection [0, C) × [0, M1) ≅ [0, C) × [0, M2).
++ cspa.unimodular (Gc Γ K : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv)
+    (hΓ : cspa.sub Gc Γ one mul inv) (hK : cspa.sub Gc K one mul inv) (C M1 M2 : ℕ) (hC0 : 0 < C) (R : ℕ → α) (hC : cspa.classes Gc Γ K mul C R)
+    (x : α) (hx : Gc x) (g β : ℕ → α) (hg : cspa.dreps Gc K mul inv x M1 g) (hβ : cspa.dreps Gc K mul inv (inv x) M2 β) : M1 = M2
+  have hC1 := hC
+  unfold cspa.classes at hC1
+  obtain ⟨hR, hex, huq⟩ := hC1
+  unfold cspa.dreps at hg hβ
+  obtain ⟨gg, gmem, gcov, gdist⟩ := hg
+  obtain ⟨bg, bmem, bcov, bdist⟩ := hβ
+  have ii := cspa.inv_inv Gc one mul inv hG x hx
+  have cov1 := cspa.cov_of Gc K one mul inv hG hK x hx M1 M2 g β gmem bcov
+  have gcov2 : ∀ a b : α, K a → K b → ∃ t : ℕ, t < M1 ∧ K (mul (inv (g t)) (mul (mul a (inv (inv x))) b))
+    rw [ii]
+    exact gcov
+  have cov2 := cspa.cov_of Gc K one mul inv hG hK (inv x) (hG.inv_in x hx) M2 M1 β g bmem gcov2
+  have ft := cspa.rel_total Gc Γ K one mul inv hG hΓ hK C M1 M2 R g β hC gg bg cov1
+  have ft2 := cspa.rel_total Gc Γ K one mul inv hG hΓ hK C M2 M1 R β g hC bg gg cov2
+  have bu1 : ∀ k1 t1 k2 t2 k t : ℕ, k1 < C → t1 < M1 → k2 < C → t2 < M1 → k < C → t < M2 → cspa.rel Γ K mul R g β k1 t1 k t → cspa.rel Γ K mul R g β k2 t2 k t → k1 = k2 ∧ t1 = t2
+    intro k1 t1 k2 t2 k t hk1 ht1 hk2 ht2 hk ht r1 r2
+    have s1 := cspa.rel_symm Gc Γ K one mul inv hG hΓ hK R g β k1 t1 k t (hR k1 hk1) (hR k hk) (gg t1 ht1) (bg t ht) r1
+    have s2 := cspa.rel_symm Gc Γ K one mul inv hG hΓ hK R g β k2 t2 k t (hR k2 hk2) (hR k hk) (gg t2 ht2) (bg t ht) r2
+    exact cspa.rel_unique Gc Γ K one mul inv hG hΓ hK C M1 R β g hC gg gdist k t k1 t1 k2 t2 hk1 hk2 ht1 ht2 s1 s2
+  have bu2 : ∀ k1 t1 k2 t2 k t : ℕ, k1 < C → t1 < M2 → k2 < C → t2 < M2 → k < C → t < M1 → cspa.rel Γ K mul R β g k1 t1 k t → cspa.rel Γ K mul R β g k2 t2 k t → k1 = k2 ∧ t1 = t2
+    intro k1 t1 k2 t2 k t hk1 ht1 hk2 ht2 hk ht r1 r2
+    have s1 := cspa.rel_symm Gc Γ K one mul inv hG hΓ hK R β g k1 t1 k t (hR k1 hk1) (hR k hk) (bg t1 ht1) (gg t ht) r1
+    have s2 := cspa.rel_symm Gc Γ K one mul inv hG hΓ hK R β g k2 t2 k t (hR k2 hk2) (hR k hk) (bg t2 ht2) (gg t ht) r2
+    exact cspa.rel_unique Gc Γ K one mul inv hG hΓ hK C M2 R g β hC bg bdist k t k1 t1 k2 t2 hk1 hk2 ht1 ht2 s1 s2
+  have le1 := cspa.count_le C M1 M2 (cspa.rel Γ K mul R g β) ft bu1
+  have le2 := cspa.count_le C M2 M1 (cspa.rel Γ K mul R β g) ft2 bu2
+  have e : C * M1 = C * M2 := by omega
+  by_contra ne
+  by_cases lt : M1 < M2
+  · have l3 : C * M1 < C * M2 := by nlinarith
+    omega
+  · have lt2 : M2 < M1 := by omega
+    have l3 : C * M2 < C * M1 := by nlinarith
+    omega
+
+-- ====================================================================================
+-- SECTION 5: SOURCE EXACT EQUIVARIANCE (hseq) AND THE PAIRING INPUTS FOR A DATUM
+-- ====================================================================================
+
+-- One step of hseq: if e y = y2 u (e ∈ Γ, u ∈ K), the datum is exactly Γ-equivariant (Jeq: J(y) = J(e y) · ρ(e), unit 1) and right
+-- K-invariant (Jinv), then J(y) = J(y2) · ρ(e).
++ cspa.hseq_step (Gc Γ Kl : α → Prop) (ι : α → (ℂ → ℝ) → ℕ → ℕ → ℂ) (mul : α → α → α) (ρ : α → ℕ → ℕ → ℂ) (Ds Dt : ℕ)
+    (J : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (H : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (Jinv : ∀ y u : α, Gc y → Kl u → ∀ a z : ℕ, J (ι (mul y u)) H a z = J (ι y) H a z)
+    (Jeq : ∀ δ y : α, Γ δ → Gc y → ∀ a < Dt, ∀ z < Ds, J (ι y) H a z = cmat.mul Ds (J (ι (mul δ y)) H) (ρ δ) a z)
+    (y e y2 u : α) (gy : Gc y) (he : Γ e) (gy2 : Gc y2) (hu : Kl u) (hm : mul e y = mul y2 u) :
+    ∀ a < Dt, ∀ z < Ds, J (ι y) H a z = cmat.mul Ds (J (ι y2) H) (ρ e) a z
+  intro a ha z hz
+  rw [Jeq e y he gy a ha z hz, hm]
+  have c : ∀ j < Ds, J (ι (mul y2 u)) H a j = J (ι y2) H a j
+    intro j hj
+    exact Jinv y2 u gy2 hu a j
+  exact cmat.mul_congr_left Ds (J (ι (mul y2 u)) H) (J (ι y2) H) (ρ e) a z c
+
+-- THE PAIRING INPUTS OF `cshv.adj_of_pairing` FOR ONE SOURCE HECKE OPERATOR (abstract datum J at a fixed target point H).
+-- The datum is read on realised points: R_s k = ι(r_k) (Jrep), R_s k · γ_t = ι(r_k g_t) (Jhom); it is right K-invariant (Jinv) and
+-- exactly Γ-equivariant with unit 1 (Jeq).  The source operator is T F (k) = ∑_t W(k, t) F(σs k t) with W = ρ(ε) from the
+-- decompositions r_k β_t = ε r_(σs k t) w of the INVERSE double coset; all class weights are 1 (neat level).  Then, with
+-- (σ2, τ) = the pairing of `cspa.pairing`, (ik, it) its inverse, and W2(k, t) = W(σ2 k t, τ k t): hseq, hp, hi, hl, hr, hback, hwt.
++ cspa.inputs (Gc Γ Kl : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv)
+    (hΓ : cspa.sub Gc Γ one mul inv) (hKl : cspa.sub Gc Kl one mul inv) (Cs M : ℕ) (r : ℕ → α) (hcl : cspa.classes Gc Γ Kl mul Cs r)
+    (x : α) (hx : Gc x) (g β : ℕ → α) (hg : cspa.dreps Gc Kl mul inv x M g) (hβ : cspa.dreps Gc Kl mul inv (inv x) M β)
+    (σs : ℕ → ℕ → ℕ) (ε : ℕ → ℕ → α)
+    (hdec : ∀ k < Cs, ∀ t < M, σs k t < Cs ∧ Γ (ε k t) ∧ ∃ w : α, Kl w ∧ mul (r k) (β t) = mul (mul (ε k t) (r (σs k t))) w)
+    (Ds Dt : ℕ) (aut : ℕ → ℕ) (haut : ∀ k < Cs, aut k = 1) (ρ : α → ℕ → ℕ → ℂ) (W : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (hW : ∀ k < Cs, ∀ t < M, ∀ y < Ds, ∀ z < Ds, W k t y z = ρ (ε k t) y z)
+    (ι : α → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Ns : ℕ) (Rs γp : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (H : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (Jhom : ∀ k < Cs, ∀ t < M, ∀ a z : ℕ, J (cmko.rmul Ns (Rs k) (γp t)) H a z = J (ι (mul (r k) (g t))) H a z)
+    (Jrep : ∀ k < Cs, ∀ a z : ℕ, J (Rs k) H a z = J (ι (r k)) H a z)
+    (Jinv : ∀ y u : α, Gc y → Kl u → ∀ a z : ℕ, J (ι (mul y u)) H a z = J (ι y) H a z)
+    (Jeq : ∀ δ y : α, Γ δ → Gc y → ∀ a < Dt, ∀ z < Ds, J (ι y) H a z = cmat.mul Ds (J (ι (mul δ y)) H) (ρ δ) a z) :
+    (∀ k < Cs, ∀ t < M, ∀ a < Dt, ∀ z < Ds, J (cmko.rmul Ns (Rs k) (γp t)) H a z =
+        cmat.mul Ds (J (Rs (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t)) H) (W (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t) (cspa.snd Cs M (cspa.rel Γ Kl mul r g β) k t)) a z) ∧
+      (∀ k < Cs, ∀ t < M, cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t < Cs ∧ cspa.snd Cs M (cspa.rel Γ Kl mul r g β) k t < M) ∧
+      (∀ k < Cs, ∀ t < M, cspa.fst Cs M (cspa.tr (cspa.rel Γ Kl mul r g β)) k t < Cs ∧ cspa.snd Cs M (cspa.tr (cspa.rel Γ Kl mul r g β)) k t < M) ∧
+      (∀ k < Cs, ∀ t < M, cspa.fst Cs M (cspa.tr (cspa.rel Γ Kl mul r g β)) (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t) (cspa.snd Cs M (cspa.rel Γ Kl mul r g β) k t) = k ∧
+        cspa.snd Cs M (cspa.tr (cspa.rel Γ Kl mul r g β)) (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t) (cspa.snd Cs M (cspa.rel Γ Kl mul r g β) k t) = t) ∧
+      (∀ k < Cs, ∀ t < M, cspa.fst Cs M (cspa.rel Γ Kl mul r g β) (cspa.fst Cs M (cspa.tr (cspa.rel Γ Kl mul r g β)) k t) (cspa.snd Cs M (cspa.tr (cspa.rel Γ Kl mul r g β)) k t) = k ∧
+        cspa.snd Cs M (cspa.rel Γ Kl mul r g β) (cspa.fst Cs M (cspa.tr (cspa.rel Γ Kl mul r g β)) k t) (cspa.snd Cs M (cspa.tr (cspa.rel Γ Kl mul r g β)) k t) = t) ∧
+      (∀ k < Cs, ∀ t < M, σs (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t) (cspa.snd Cs M (cspa.rel Γ Kl mul r g β) k t) = k) ∧
+      (∀ k < Cs, ∀ t < M, ∀ y < Ds, ∀ z < Ds,
+        complex.mul (ctch.wt (aut k)) (W (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t) (cspa.snd Cs M (cspa.rel Γ Kl mul r g β) k t) y z) =
+          complex.mul (ctch.wt (aut (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t))) (W (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t) (cspa.snd Cs M (cspa.rel Γ Kl mul r g β) k t) y z))
+  have P := cspa.pairing Gc Γ Kl one mul inv hG hΓ hKl Cs M r hcl x hx g β hg hβ σs ε hdec
+  obtain ⟨p1, p2, p3, p4, p5, p6⟩ := P
+  have hcl0 := hcl
+  unfold cspa.classes at hcl0
+  obtain ⟨hR, hex, huq⟩ := hcl0
+  have hg0 := hg
+  unfold cspa.dreps at hg0
+  obtain ⟨gg, gmem, gcov, gdist⟩ := hg0
+  refine ⟨?_, p1, p2, p3, p4, p5, ?_⟩
+  · intro k hk t ht a ha z hz
+    have bnd := p1 k hk t ht
+    have mv := p6 k hk t ht
+    obtain ⟨u, hu, hm⟩ := mv
+    have d := hdec (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t) bnd.1 (cspa.snd Cs M (cspa.rel Γ Kl mul r g β) k t) bnd.2
+    obtain ⟨d1, d2, d3⟩ := d
+    have st := cspa.hseq_step Gc Γ Kl ι mul ρ Ds Dt J H Jinv Jeq (mul (r k) (g t)) (ε (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t) (cspa.snd Cs M (cspa.rel Γ Kl mul r g β) k t)) (r (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t)) u
+        (hG.mul_in (r k) (g t) (hR k hk) (gg t ht)) d2 (hR (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t) bnd.1) hu hm a ha z hz
+    rw [Jhom k hk t ht a z, st]
+    have c1 : ∀ j < Ds, J (ι (r (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t))) H a j = J (Rs (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t)) H a j
+      intro j hj
+      exact (Jrep (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t) bnd.1 a j).symm
+    rw [cmat.mul_congr_left Ds (J (ι (r (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t))) H) (J (Rs (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t)) H) (ρ (ε (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t) (cspa.snd Cs M (cspa.rel Γ Kl mul r g β) k t))) a z c1]
+    have c2 : ∀ j < Ds, ρ (ε (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t) (cspa.snd Cs M (cspa.rel Γ Kl mul r g β) k t)) j z = W (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t) (cspa.snd Cs M (cspa.rel Γ Kl mul r g β) k t) j z
+      intro j hj
+      exact (hW (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t) bnd.1 (cspa.snd Cs M (cspa.rel Γ Kl mul r g β) k t) bnd.2 j hj z hz).symm
+    exact cmat.mul_congr_right Ds (J (Rs (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t)) H) (ρ (ε (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t) (cspa.snd Cs M (cspa.rel Γ Kl mul r g β) k t))) (W (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t) (cspa.snd Cs M (cspa.rel Γ Kl mul r g β) k t)) a z c2
+  · intro k hk t ht y hy z hz
+    have bnd := p1 k hk t ht
+    rw [haut k hk, haut (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t) bnd.1]
+
+
+-- ====================================================================================
+-- SECTION 6: THE CONCRETE JET DATUM ccjd.Jm — AGREEMENT, K-INVARIANCE, REALISED POINTS
+-- ====================================================================================
+
+-- The datum depends on the source point only through its n × n blocks (`chwp.om_agree`, `ccjd.Jm_congr`).
++ cspa.Jm_agree (N0 d s N n : ℕ) (hP : cm_params N0 d) (κ : ℕ → ℕ → ℕ) (c : ℂ) (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hΦ : cwfc.fin d (cm_N1 N0 s) (N * n) Φ)
+    (g g2 h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (og : cwct.ok d (cm_N1 N0 s) n g) (og2 : cwct.ok d (cm_N1 N0 s) n g2) (oh : cwct.ok d (cm_N1 N0 s) N h)
+    (eg : ∀ w : ℂ → ℝ, cmat.eq_on n (g w) (g2 w)) (x y : ℕ) :
+    ccjd.Jm N0 d s N n κ c Φ g h x y = ccjd.Jm N0 d s N n κ c Φ g2 h x y
+  have eh : ∀ w : ℂ → ℝ, cmat.eq_on N (h w) (h w)
+    intro w i hi j hj
+    rfl
+  have H : ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) z → chwp.om N0 d s N n g h Φ z = chwp.om N0 d s N n g2 h Φ z
+    intro z hz
+    exact chwp.om_agree N0 d s N n hP g g2 h h og og2 oh oh eg eh Φ hΦ z hz
+  exact ccjd.Jm_congr N0 d s N n hP κ c Φ Φ g h g2 h H x y
+
+-- RIGHT K-INVARIANCE (Lean: bi-invariance of the spherical vector): if ω(u, 1)Φ = Φ at represented points, then
+-- J(g u, h) = J(g, h) (source group law `ccjd.hgrps` + the datum reads only represented points).
++ cspa.Jm_kinv (N0 d s N n : ℕ) (hP : cm_params N0 d) (hn : 0 < n) (κ : ℕ → ℕ → ℕ) (c : ℂ) (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hΦ : cwfc.fin d (cm_N1 N0 s) (N * n) Φ)
+    (g h u : (ℂ → ℝ) → ℕ → ℕ → ℂ) (og : cwct.ok d (cm_N1 N0 s) n g) (oh : cwct.ok d (cm_N1 N0 s) N h) (ou : cwct.ok d (cm_N1 N0 s) n u)
+    (hsph : ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) z → ccjd.ws N0 d s N n u Φ z = Φ z) (x y : ℕ) :
+    ccjd.Jm N0 d s N n κ c Φ (cmko.rmul n g u) h x y = ccjd.Jm N0 d s N n κ c Φ g h x y
+  rw [ccjd.hgrps N0 d s N n hP hn κ c Φ hΦ g h u og oh ou x y]
+  have fw := ccjd.ws_fin N0 d s N n hP Φ hΦ u ou
+  have pt := chwp.pt_ok N0 d s N n hP g h og oh
+  have H : ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) z → chwp.om N0 d s N n g h (ccjd.ws N0 d s N n u Φ) z = chwp.om N0 d s N n g h Φ z
+    intro z hz
+    rw [chwp.om_fun, chwp.om_fun]
+    exact cwfc.Om_congr N0 d s (N * n) hP (chwp.pt n g h) pt.1 pt.2 (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h)) (ccjd.ws N0 d s N n u Φ) Φ fw hsph z hz
+  exact ccjd.Jm_congr N0 d s N n hP κ c (ccjd.ws N0 d s N n u Φ) Φ g h g h H x y
+
+-- REALISED POINTS: ι realises the abstract group in admissible points, multiplicatively on blocks.  Then the datum reads products
+-- through ι (Jhom) and is right invariant under the realised level (Jinv) when the level fixes Φ.
++ cspa.Jm_real (N0 d s N n : ℕ) (hP : cm_params N0 d) (hn : 0 < n) (κ : ℕ → ℕ → ℕ) (c : ℂ) (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hΦ : cwfc.fin d (cm_N1 N0 s) (N * n) Φ)
+    (Gc Kl : α → Prop) (mul : α → α → α) (hmul : ∀ y y2 : α, Gc y → Gc y2 → Gc (mul y y2)) (hKle : ∀ u : α, Kl u → Gc u)
+    (ι : α → (ℂ → ℝ) → ℕ → ℕ → ℂ) (hιok : ∀ y : α, Gc y → cwct.ok d (cm_N1 N0 s) n (ι y))
+    (hιmul : ∀ y y2 : α, Gc y → Gc y2 → ∀ w : ℂ → ℝ, cmat.eq_on n (ι (mul y y2) w) (cmat.mul n (ι y w) (ι y2 w)))
+    (hsph : ∀ u : α, Kl u → ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) z → ccjd.ws N0 d s N n (ι u) Φ z = Φ z)
+    (h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (oh : cwct.ok d (cm_N1 N0 s) N h) :
+    (∀ y y2 : α, Gc y → Gc y2 → ∀ a z : ℕ, ccjd.Jm N0 d s N n κ c Φ (cmko.rmul n (ι y) (ι y2)) h a z = ccjd.Jm N0 d s N n κ c Φ (ι (mul y y2)) h a z) ∧
+      (∀ y u : α, Gc y → Kl u → ∀ a z : ℕ, ccjd.Jm N0 d s N n κ c Φ (ι (mul y u)) h a z = ccjd.Jm N0 d s N n κ c Φ (ι y) h a z)
+  have hom : ∀ y y2 : α, Gc y → Gc y2 → ∀ a z : ℕ, ccjd.Jm N0 d s N n κ c Φ (cmko.rmul n (ι y) (ι y2)) h a z = ccjd.Jm N0 d s N n κ c Φ (ι (mul y y2)) h a z
+    intro y y2 gy gy2 a z
+    have er : cmko.rmul n (ι y) (ι y2) = (fun w => cmat.mul n (ι y w) (ι y2 w))
+      funext w
+      unfold cmko.rmul
+      trivial
+    have o1 := cwct.ok_mul N0 d s n hP (ι y) (ι y2) (hιok y gy) (hιok y2 gy2)
+    have eg : ∀ w : ℂ → ℝ, cmat.eq_on n (cmat.mul n (ι y w) (ι y2 w)) (ι (mul y y2) w)
+      intro w i hi j hj
+      exact (hιmul y y2 gy gy2 w i hi j hj).symm
+    rw [er]
+    exact cspa.Jm_agree N0 d s N n hP κ c Φ hΦ (fun w => cmat.mul n (ι y w) (ι y2 w)) (ι (mul y y2)) h o1 (hιok (mul y y2) (hmul y y2 gy gy2)) oh eg a z
+  refine ⟨hom, ?_⟩
+  intro y u gy hu a z
+  have gu := hKle u hu
+  rw [← hom y u gy gu a z]
+  exact cspa.Jm_kinv N0 d s N n hP hn κ c Φ hΦ (ι y) h (ι u) (hιok y gy) oh (hιok u gu) (hsph u hu) a z
+
+
+-- ====================================================================================
+-- SECTION 7: (ADJ) FOR THE CONCRETE DATUM AND ONE LIFT WITH (P) DISCHARGED
+-- ====================================================================================
+
+-- The W2 of the pairing: W2(k, t) = W(σ2 k t, τ k t).
+-> cspa.w2 (Γ Kl : α → Prop) (mul : α → α → α) (r g β : ℕ → α) (Cs M : ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℂ) (k t : ℕ) : ℕ → ℕ → ℂ :=
+  W (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t) (cspa.snd Cs M (cspa.rel Γ Kl mul r g β) k t)
+
++ cspa.w2_eq (Γ Kl : α → Prop) (mul : α → α → α) (r g β : ℕ → α) (Cs M : ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℂ) (k t : ℕ) :
+    cspa.w2 Γ Kl mul r g β Cs M W k t = W (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t) (cspa.snd Cs M (cspa.rel Γ Kl mul r g β) k t) := by rfl
+
+-- HEADLINE (ADJ) FOR ccjd.Jm (class-list form of Lean `heckeSplit_adjoint` for the concrete jet datum): lifting the datum moved by
+-- the source cosets γ_t = ι(g_t) of K x K is lifting after the source Hecke operator of K x⁻¹ K (σs, W = ρ(ε)), at every target
+-- class l and row a.  Inputs: the abstract double-coset data (`cspa.pairing`), the realisation ι of the group in admissible points
+-- (hιok, hιmul) with R_s k = ι(r_k), γ_t = ι(g_t); Φ fixed by the realised level (hsph); exact Γ-equivariance of the jet with unit 1
+-- at the target point (Jeq); neat level (aut = 1).
++ cspa.adj (N0 d s N n : ℕ) (hP : cm_params N0 d) (hn : 0 < n) (κ : ℕ → ℕ → ℕ) (c : ℂ) (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hΦ : cwfc.fin d (cm_N1 N0 s) (N * n) Φ)
+    (Gc Γ Kl : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv)
+    (hΓ : cspa.sub Gc Γ one mul inv) (hKl : cspa.sub Gc Kl one mul inv) (Cs M : ℕ) (r : ℕ → α) (hcl : cspa.classes Gc Γ Kl mul Cs r)
+    (x : α) (hx : Gc x) (g β : ℕ → α) (hg : cspa.dreps Gc Kl mul inv x M g) (hβ : cspa.dreps Gc Kl mul inv (inv x) M β)
+    (σs : ℕ → ℕ → ℕ) (ε : ℕ → ℕ → α)
+    (hdec : ∀ k < Cs, ∀ t < M, σs k t < Cs ∧ Γ (ε k t) ∧ ∃ w : α, Kl w ∧ mul (r k) (β t) = mul (mul (ε k t) (r (σs k t))) w)
+    (Ds Dt : ℕ) (aut : ℕ → ℕ) (haut : ∀ k < Cs, aut k = 1) (ρ : α → ℕ → ℕ → ℂ) (W : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (hW : ∀ k < Cs, ∀ t < M, ∀ y < Ds, ∀ z < Ds, W k t y z = ρ (ε k t) y z)
+    (ι : α → (ℂ → ℝ) → ℕ → ℕ → ℂ) (hιok : ∀ y : α, Gc y → cwct.ok d (cm_N1 N0 s) n (ι y))
+    (hιmul : ∀ y y2 : α, Gc y → Gc y2 → ∀ w : ℂ → ℝ, cmat.eq_on n (ι (mul y y2) w) (cmat.mul n (ι y w) (ι y2 w)))
+    (hsph : ∀ u : α, Kl u → ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) z → ccjd.ws N0 d s N n (ι u) Φ z = Φ z)
+    (Rs Rt γp : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (hRs : ∀ k < Cs, Rs k = ι (r k)) (hγp : ∀ t < M, γp t = ι (g t))
+    (l a : ℕ) (ha : a < Dt) (oh : cwct.ok d (cm_N1 N0 s) N (Rt l))
+    (Jeq : ∀ δ y : α, Γ δ → Gc y → ∀ a2 < Dt, ∀ z < Ds,
+      ccjd.Jm N0 d s N n κ c Φ (ι y) (Rt l) a2 z = cmat.mul Ds (ccjd.Jm N0 d s N n κ c Φ (ι (mul δ y)) (Rt l)) (ρ δ) a2 z)
+    (F : ℕ → ℕ → ℂ) :
+    ctch.lift Ds Cs aut Rs Rt (fun g2 h x2 y => csum M (fun t => ccjd.Jm N0 d s N n κ c Φ (cmko.rmul n g2 (γp t)) h x2 y)) F l a =
+      ctch.lift Ds Cs aut Rs Rt (ccjd.Jm N0 d s N n κ c Φ) (fun k y => cmko.hk Ds 1 (fun _ => M) (fun _ => complex.one) (fun _ => σs) (fun _ => W) F k y) l a
+  have JR := cspa.Jm_real N0 d s N n hP hn κ c Φ hΦ Gc Kl mul hG.mul_in hKl.le ι hιok hιmul hsph (Rt l) oh
+  obtain ⟨Jh, Ji⟩ := JR
+  have hcl0 := hcl
+  unfold cspa.classes at hcl0
+  obtain ⟨hR, hex, huq⟩ := hcl0
+  have hg0 := hg
+  unfold cspa.dreps at hg0
+  obtain ⟨gg, gmem, gcov, gdist⟩ := hg0
+  have Jhom : ∀ k < Cs, ∀ t < M, ∀ a2 z : ℕ, ccjd.Jm N0 d s N n κ c Φ (cmko.rmul n (Rs k) (γp t)) (Rt l) a2 z = ccjd.Jm N0 d s N n κ c Φ (ι (mul (r k) (g t))) (Rt l) a2 z
+    intro k hk t ht a2 z
+    rw [hRs k hk, hγp t ht]
+    exact Jh (r k) (g t) (hR k hk) (gg t ht) a2 z
+  have Jrep : ∀ k < Cs, ∀ a2 z : ℕ, ccjd.Jm N0 d s N n κ c Φ (Rs k) (Rt l) a2 z = ccjd.Jm N0 d s N n κ c Φ (ι (r k)) (Rt l) a2 z
+    intro k hk a2 z
+    rw [hRs k hk]
+  have I := cspa.inputs Gc Γ Kl one mul inv hG hΓ hKl Cs M r hcl x hx g β hg hβ σs ε hdec Ds Dt aut haut ρ W hW ι n Rs γp (ccjd.Jm N0 d s N n κ c Φ) (Rt l) Jhom Jrep Ji Jeq
+  obtain ⟨i1, i2, i3, i4, i5, i6, i7⟩ := I
+  have hseq : ∀ k < Cs, ∀ t < M, ∀ z < Ds, ccjd.Jm N0 d s N n κ c Φ (cmko.rmul n (Rs k) (γp t)) (Rt l) a z =
+      cmat.mul Ds (ccjd.Jm N0 d s N n κ c Φ (Rs (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t)) (Rt l)) (cspa.w2 Γ Kl mul r g β Cs M W k t) a z
+    intro k hk t ht z hz
+    rw [cspa.w2_eq]
+    exact i1 k hk t ht a ha z hz
+  have hwt : ∀ k < Cs, ∀ t < M, ∀ y < Ds, ∀ z < Ds, complex.mul (ctch.wt (aut k)) (cspa.w2 Γ Kl mul r g β Cs M W k t y z) =
+      complex.mul (ctch.wt (aut (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t))) (W (cspa.fst Cs M (cspa.rel Γ Kl mul r g β) k t) (cspa.snd Cs M (cspa.rel Γ Kl mul r g β) k t) y z)
+    intro k hk t ht y hy z hz
+    rw [cspa.w2_eq]
+    exact i7 k hk t ht y hy z hz
+  have pa := cshv.adj_of_pairing Ds Cs aut Rs Rt (ccjd.Jm N0 d s N n κ c Φ) n M γp (cspa.fst Cs M (cspa.rel Γ Kl mul r g β)) (cspa.snd Cs M (cspa.rel Γ Kl mul r g β))
+      (cspa.fst Cs M (cspa.tr (cspa.rel Γ Kl mul r g β))) (cspa.snd Cs M (cspa.tr (cspa.rel Γ Kl mul r g β))) (cspa.w2 Γ Kl mul r g β Cs M W) σs W l a hseq i2 i3 i4 i5 i6 hwt F
+  exact pa
+
+
+-- The pairing maps for every Hecke index b (source cosets g b of K x_b K, β b of K x_b⁻¹ K, Ms b of each).
+-> cspa.S2 (Γ Kl : α → Prop) (mul : α → α → α) (r : ℕ → α) (g β : ℕ → ℕ → α) (Cs : ℕ) (Ms : ℕ → ℕ) (b k t : ℕ) : ℕ :=
+  cspa.fst Cs (Ms b) (cspa.rel Γ Kl mul r (g b) (β b)) k t
+-> cspa.T2 (Γ Kl : α → Prop) (mul : α → α → α) (r : ℕ → α) (g β : ℕ → ℕ → α) (Cs : ℕ) (Ms : ℕ → ℕ) (b k t : ℕ) : ℕ :=
+  cspa.snd Cs (Ms b) (cspa.rel Γ Kl mul r (g b) (β b)) k t
+-> cspa.I2 (Γ Kl : α → Prop) (mul : α → α → α) (r : ℕ → α) (g β : ℕ → ℕ → α) (Cs : ℕ) (Ms : ℕ → ℕ) (b k t : ℕ) : ℕ :=
+  cspa.fst Cs (Ms b) (cspa.tr (cspa.rel Γ Kl mul r (g b) (β b))) k t
+-> cspa.J2 (Γ Kl : α → Prop) (mul : α → α → α) (r : ℕ → α) (g β : ℕ → ℕ → α) (Cs : ℕ) (Ms : ℕ → ℕ) (b k t : ℕ) : ℕ :=
+  cspa.snd Cs (Ms b) (cspa.tr (cspa.rel Γ Kl mul r (g b) (β b))) k t
+-> cspa.W2 (Γ Kl : α → Prop) (mul : α → α → α) (r : ℕ → α) (g β : ℕ → ℕ → α) (Cs : ℕ) (Ms : ℕ → ℕ) (Ws : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (b k t : ℕ) : ℕ → ℕ → ℂ :=
+  Ws b (cspa.S2 Γ Kl mul r g β Cs Ms b k t) (cspa.T2 Γ Kl mul r g β Cs Ms b k t)
+
++ cspa.S2_eq (Γ Kl : α → Prop) (mul : α → α → α) (r : ℕ → α) (g β : ℕ → ℕ → α) (Cs : ℕ) (Ms : ℕ → ℕ) (b k t : ℕ) :
+    cspa.S2 Γ Kl mul r g β Cs Ms b k t = cspa.fst Cs (Ms b) (cspa.rel Γ Kl mul r (g b) (β b)) k t := by rfl
++ cspa.T2_eq (Γ Kl : α → Prop) (mul : α → α → α) (r : ℕ → α) (g β : ℕ → ℕ → α) (Cs : ℕ) (Ms : ℕ → ℕ) (b k t : ℕ) :
+    cspa.T2 Γ Kl mul r g β Cs Ms b k t = cspa.snd Cs (Ms b) (cspa.rel Γ Kl mul r (g b) (β b)) k t := by rfl
++ cspa.I2_eq (Γ Kl : α → Prop) (mul : α → α → α) (r : ℕ → α) (g β : ℕ → ℕ → α) (Cs : ℕ) (Ms : ℕ → ℕ) (b k t : ℕ) :
+    cspa.I2 Γ Kl mul r g β Cs Ms b k t = cspa.fst Cs (Ms b) (cspa.tr (cspa.rel Γ Kl mul r (g b) (β b))) k t := by rfl
++ cspa.J2_eq (Γ Kl : α → Prop) (mul : α → α → α) (r : ℕ → α) (g β : ℕ → ℕ → α) (Cs : ℕ) (Ms : ℕ → ℕ) (b k t : ℕ) :
+    cspa.J2 Γ Kl mul r g β Cs Ms b k t = cspa.snd Cs (Ms b) (cspa.tr (cspa.rel Γ Kl mul r (g b) (β b))) k t := by rfl
++ cspa.W2_eq (Γ Kl : α → Prop) (mul : α → α → α) (r : ℕ → α) (g β : ℕ → ℕ → α) (Cs : ℕ) (Ms : ℕ → ℕ) (Ws : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (b k t : ℕ) :
+    cspa.W2 Γ Kl mul r g β Cs Ms Ws b k t = Ws b (cspa.fst Cs (Ms b) (cspa.rel Γ Kl mul r (g b) (β b)) k t) (cspa.snd Cs (Ms b) (cspa.rel Γ Kl mul r (g b) (β b)) k t) := by rfl
+
+-- HEADLINE: ONE LIFT WITH THE PAIRING (P) DISCHARGED.  `chtr.stage` for the concrete jet datum J_e = ccjd.Jm Φ, i.e.
+-- `csot.stage_full` with its pairing inputs (σ2, τ, ik, it, W2, hseq, hp, hi, hlr, hr, hback, hwt) CONSTRUCTED: σ2 = cspa.S2, … from
+-- `cspa.pairing`, W2 = W(σ2, τ).  Replaced by: the abstract double-coset data at the source stage (group Gc with Γ, level Kl;
+-- class list r with unique decompositions = neat level, aut = 1; for each b < K the source cosets g b of K x_b K and β b of
+-- K x_b⁻¹ K, the β-operator decompositions (σs, ε) with Ws = ρ(ε)), the realisation ι (admissible points, multiplicative on
+-- blocks, R e k = ι(r_k), γs b t = ι(g b t)), sphericity of Φ under the realised level (hsph) and exact Γ-equivariance of the jet
+-- with unit 1 at the target representatives (Jeq).  Remaining inputs of csot: hop (operator identity), cmko's hA/heq, and hAs
+-- (A e b IS the source Hecke operator of K x_b⁻¹ K).
++ cspa.stage_full (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (κ : ℕ → ℕ → ℕ) (c : ℂ)
+    (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (lam : ℕ → ℂ) (K e : ℕ)
+    (hRt : ∀ l < C (e + 1), cwct.ok d (cm_N1 N0 s) N (R (e + 1) l))
+    (Mt : ℕ → ℕ) (σt : ℕ → ℕ → ℕ → ℕ) (Wt : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (βt : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (st : ℕ → ℂ)
+    (hβt : ∀ i < K, ∀ t < Mt i, cwct.ok d (cm_N1 N0 s) N (βt i t))
+    (hA : ∀ i < K, ∀ ψ : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1), A (e + 1) i ψ l a = complex.mul (st i) (cmko.hk (D (e + 1)) 1 (fun _ => Mt i) (fun _ => complex.one) (fun _ => σt i) (fun _ => Wt i) ψ l a))
+    (heq : ∀ i < K, cmko.exact_eq (D e) (D (e + 1)) (C e) (C (e + 1)) N 1 (fun _ => Mt i) (fun _ => σt i) (fun _ => Wt i) (fun _ => βt i) (R e) (R (e + 1)) (J e))
+    (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hΦ : cwfc.fin d (cm_N1 N0 s) (N * n) Φ) (hJ : J e = ccjd.Jm N0 d s N n κ c Φ)
+    (Ms : ℕ → ℕ) (γs : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ss : ℕ → ℂ)
+    (hop : ∀ i < K, ∀ p : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) p →
+      complex.mul (st i) (csum (Mt i) (fun t => ccjd.wt N0 d s N n (βt i t) Φ p)) =
+        csum K (fun b => complex.mul (complex.mul (chtr.cv (Q e) i b) (cpow_nat (lam e) b)) (complex.mul (ss b) (csum (Ms b) (fun t => ccjd.ws N0 d s N n (γs b t) Φ p)))))
+    (σs : ℕ → ℕ → ℕ → ℕ) (Ws : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (hAs : ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ k < C e, ∀ y < D e, A e b F k y = complex.mul (ss b) (cmko.hk (D e) 1 (fun _ => Ms b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y))
+    (Gc Γ Kl : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv)
+    (hΓ : cspa.sub Gc Γ one mul inv) (hKl : cspa.sub Gc Kl one mul inv) (r : ℕ → α) (hcl : cspa.classes Gc Γ Kl mul (C e) r) (haut : ∀ k < C e, aut e k = 1)
+    (x : ℕ → α) (hx : ∀ b < K, Gc (x b)) (g β : ℕ → ℕ → α) (hg : ∀ b < K, cspa.dreps Gc Kl mul inv (x b) (Ms b) (g b))
+    (hβ : ∀ b < K, cspa.dreps Gc Kl mul inv (inv (x b)) (Ms b) (β b)) (ε : ℕ → ℕ → ℕ → α)
+    (hdec : ∀ b < K, ∀ k < C e, ∀ t < Ms b, σs b k t < C e ∧ Γ (ε b k t) ∧ ∃ w : α, Kl w ∧ mul (r k) (β b t) = mul (mul (ε b k t) (r (σs b k t))) w)
+    (ρ : α → ℕ → ℕ → ℂ) (hW : ∀ b < K, ∀ k < C e, ∀ t < Ms b, ∀ y < D e, ∀ z < D e, Ws b k t y z = ρ (ε b k t) y z)
+    (ι : α → (ℂ → ℝ) → ℕ → ℕ → ℂ) (hιok : ∀ y : α, Gc y → cwct.ok d (cm_N1 N0 s) n (ι y))
+    (hιmul : ∀ y y2 : α, Gc y → Gc y2 → ∀ w : ℂ → ℝ, cmat.eq_on n (ι (mul y y2) w) (cmat.mul n (ι y w) (ι y2 w)))
+    (hRι : ∀ k < C e, R e k = ι (r k)) (hγι : ∀ b < K, ∀ t < Ms b, γs b t = ι (g b t))
+    (hsph : ∀ u : α, Kl u → ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) z → ccjd.ws N0 d s N n (ι u) Φ z = Φ z)
+    (Jeq : ∀ δ y : α, Γ δ → Gc y → ∀ l < C (e + 1), ∀ a < D (e + 1), ∀ z < D e,
+      ccjd.Jm N0 d s N n κ c Φ (ι y) (R (e + 1) l) a z = cmat.mul (D e) (ccjd.Jm N0 d s N n κ c Φ (ι (mul δ y)) (R (e + 1) l)) (ρ δ) a z) :
+    chtr.stage D C aut R J A Q lam K e
+  have hn : 0 < n
+    by_contra no
+    have z : n = 0 := by omega
+    rw [z, mul_zero.nat] at hNn
+    omega
+  have hcl0 := hcl
+  unfold cspa.classes at hcl0
+  obtain ⟨hRg, hex, huq⟩ := hcl0
+  have hRs : ∀ k < C e, cwct.ok d (cm_N1 N0 s) n (R e k)
+    intro k hk
+    rw [hRι k hk]
+    exact hιok (r k) (hRg k hk)
+  have hγ : ∀ b < K, ∀ t < Ms b, cwct.ok d (cm_N1 N0 s) n (γs b t)
+    intro b hb t ht
+    have hg0 := hg b hb
+    unfold cspa.dreps at hg0
+    rw [hγι b hb t ht]
+    exact hιok (g b t) (hg0.1 t ht)
+  have PB : ∀ b < K, (∀ k < C e, ∀ t < Ms b, cspa.fst (C e) (Ms b) (cspa.rel Γ Kl mul r (g b) (β b)) k t < C e ∧ cspa.snd (C e) (Ms b) (cspa.rel Γ Kl mul r (g b) (β b)) k t < Ms b) ∧
+      (∀ k < C e, ∀ t < Ms b, cspa.fst (C e) (Ms b) (cspa.tr (cspa.rel Γ Kl mul r (g b) (β b))) k t < C e ∧ cspa.snd (C e) (Ms b) (cspa.tr (cspa.rel Γ Kl mul r (g b) (β b))) k t < Ms b) ∧
+      (∀ k < C e, ∀ t < Ms b, cspa.fst (C e) (Ms b) (cspa.tr (cspa.rel Γ Kl mul r (g b) (β b))) (cspa.fst (C e) (Ms b) (cspa.rel Γ Kl mul r (g b) (β b)) k t) (cspa.snd (C e) (Ms b) (cspa.rel Γ Kl mul r (g b) (β b)) k t) = k ∧
+        cspa.snd (C e) (Ms b) (cspa.tr (cspa.rel Γ Kl mul r (g b) (β b))) (cspa.fst (C e) (Ms b) (cspa.rel Γ Kl mul r (g b) (β b)) k t) (cspa.snd (C e) (Ms b) (cspa.rel Γ Kl mul r (g b) (β b)) k t) = t) ∧
+      (∀ k < C e, ∀ t < Ms b, cspa.fst (C e) (Ms b) (cspa.rel Γ Kl mul r (g b) (β b)) (cspa.fst (C e) (Ms b) (cspa.tr (cspa.rel Γ Kl mul r (g b) (β b))) k t) (cspa.snd (C e) (Ms b) (cspa.tr (cspa.rel Γ Kl mul r (g b) (β b))) k t) = k ∧
+        cspa.snd (C e) (Ms b) (cspa.rel Γ Kl mul r (g b) (β b)) (cspa.fst (C e) (Ms b) (cspa.tr (cspa.rel Γ Kl mul r (g b) (β b))) k t) (cspa.snd (C e) (Ms b) (cspa.tr (cspa.rel Γ Kl mul r (g b) (β b))) k t) = t) ∧
+      (∀ k < C e, ∀ t < Ms b, σs b (cspa.fst (C e) (Ms b) (cspa.rel Γ Kl mul r (g b) (β b)) k t) (cspa.snd (C e) (Ms b) (cspa.rel Γ Kl mul r (g b) (β b)) k t) = k) ∧
+      (∀ k < C e, ∀ t < Ms b, ∃ u : α, Kl u ∧
+        mul (ε b (cspa.fst (C e) (Ms b) (cspa.rel Γ Kl mul r (g b) (β b)) k t) (cspa.snd (C e) (Ms b) (cspa.rel Γ Kl mul r (g b) (β b)) k t)) (mul (r k) (g b t)) = mul (r (cspa.fst (C e) (Ms b) (cspa.rel Γ Kl mul r (g b) (β b)) k t)) u)
+    intro b hb
+    exact cspa.pairing Gc Γ Kl one mul inv hG hΓ hKl (C e) (Ms b) r hcl (x b) (hx b hb) (g b) (β b) (hg b hb) (hβ b hb) (σs b) (ε b) (hdec b hb)
+  have hseq : ∀ b < K, ∀ l < C (e + 1), ∀ a < D (e + 1), ∀ k < C e, ∀ t < Ms b, ∀ z < D e,
+      ccjd.Jm N0 d s N n κ c Φ (cmko.rmul n (R e k) (γs b t)) (R (e + 1) l) a z = cmat.mul (D e) (ccjd.Jm N0 d s N n κ c Φ (R e (cspa.S2 Γ Kl mul r g β (C e) Ms b k t)) (R (e + 1) l)) (cspa.W2 Γ Kl mul r g β (C e) Ms Ws b k t) a z
+    intro b hb l hl a ha k hk t ht z hz
+    have JR := cspa.Jm_real N0 d s N n hP hn κ c Φ hΦ Gc Kl mul hG.mul_in hKl.le ι hιok hιmul hsph (R (e + 1) l) (hRt l hl)
+    obtain ⟨Jh, Ji⟩ := JR
+    have hg0 := hg b hb
+    unfold cspa.dreps at hg0
+    obtain ⟨gg, gmem, gcov, gdist⟩ := hg0
+    have Jhom : ∀ k2 < C e, ∀ t2 < Ms b, ∀ a2 z2 : ℕ, ccjd.Jm N0 d s N n κ c Φ (cmko.rmul n (R e k2) (γs b t2)) (R (e + 1) l) a2 z2 = ccjd.Jm N0 d s N n κ c Φ (ι (mul (r k2) (g b t2))) (R (e + 1) l) a2 z2
+      intro k2 hk2 t2 ht2 a2 z2
+      rw [hRι k2 hk2, hγι b hb t2 ht2]
+      exact Jh (r k2) (g b t2) (hRg k2 hk2) (gg t2 ht2) a2 z2
+    have Jrep : ∀ k2 < C e, ∀ a2 z2 : ℕ, ccjd.Jm N0 d s N n κ c Φ (R e k2) (R (e + 1) l) a2 z2 = ccjd.Jm N0 d s N n κ c Φ (ι (r k2)) (R (e + 1) l) a2 z2
+      intro k2 hk2 a2 z2
+      rw [hRι k2 hk2]
+    have Jq : ∀ δ y : α, Γ δ → Gc y → ∀ a2 < D (e + 1), ∀ z2 < D e,
+        ccjd.Jm N0 d s N n κ c Φ (ι y) (R (e + 1) l) a2 z2 = cmat.mul (D e) (ccjd.Jm N0 d s N n κ c Φ (ι (mul δ y)) (R (e + 1) l)) (ρ δ) a2 z2
+      intro δ y hδ hy a2 ha2 z2 hz2
+      exact Jeq δ y hδ hy l hl a2 ha2 z2 hz2
+    have I := cspa.inputs Gc Γ Kl one mul inv hG hΓ hKl (C e) (Ms b) r hcl (x b) (hx b hb) (g b) (β b) (hg b hb) (hβ b hb) (σs b) (ε b) (hdec b hb) (D e) (D (e + 1)) (aut e) haut ρ (Ws b) (hW b hb)
+        ι n (R e) (γs b) (ccjd.Jm N0 d s N n κ c Φ) (R (e + 1) l) Jhom Jrep Ji Jq
+    rw [cspa.S2_eq, cspa.W2_eq]
+    exact I.1 k hk t ht a ha z hz
+  have hp : ∀ b < K, ∀ k < C e, ∀ t < Ms b, cspa.S2 Γ Kl mul r g β (C e) Ms b k t < C e ∧ cspa.T2 Γ Kl mul r g β (C e) Ms b k t < Ms b
+    intro b hb k hk t ht
+    rw [cspa.S2_eq, cspa.T2_eq]
+    exact (PB b hb).1 k hk t ht
+  have hi : ∀ b < K, ∀ k < C e, ∀ t < Ms b, cspa.I2 Γ Kl mul r g β (C e) Ms b k t < C e ∧ cspa.J2 Γ Kl mul r g β (C e) Ms b k t < Ms b
+    intro b hb k hk t ht
+    rw [cspa.I2_eq, cspa.J2_eq]
+    exact (PB b hb).2.1 k hk t ht
+  have hlr : ∀ b < K, ∀ k < C e, ∀ t < Ms b, cspa.I2 Γ Kl mul r g β (C e) Ms b (cspa.S2 Γ Kl mul r g β (C e) Ms b k t) (cspa.T2 Γ Kl mul r g β (C e) Ms b k t) = k ∧
+      cspa.J2 Γ Kl mul r g β (C e) Ms b (cspa.S2 Γ Kl mul r g β (C e) Ms b k t) (cspa.T2 Γ Kl mul r g β (C e) Ms b k t) = t
+    intro b hb k hk t ht
+    rw [cspa.I2_eq, cspa.J2_eq, cspa.S2_eq, cspa.T2_eq]
+    exact (PB b hb).2.2.1 k hk t ht
+  have hr : ∀ b < K, ∀ k < C e, ∀ t < Ms b, cspa.S2 Γ Kl mul r g β (C e) Ms b (cspa.I2 Γ Kl mul r g β (C e) Ms b k t) (cspa.J2 Γ Kl mul r g β (C e) Ms b k t) = k ∧
+      cspa.T2 Γ Kl mul r g β (C e) Ms b (cspa.I2 Γ Kl mul r g β (C e) Ms b k t) (cspa.J2 Γ Kl mul r g β (C e) Ms b k t) = t
+    intro b hb k hk t ht
+    rw [cspa.S2_eq, cspa.T2_eq, cspa.I2_eq, cspa.J2_eq]
+    exact (PB b hb).2.2.2.1 k hk t ht
+  have hback : ∀ b < K, ∀ k < C e, ∀ t < Ms b, σs b (cspa.S2 Γ Kl mul r g β (C e) Ms b k t) (cspa.T2 Γ Kl mul r g β (C e) Ms b k t) = k
+    intro b hb k hk t ht
+    rw [cspa.S2_eq, cspa.T2_eq]
+    exact (PB b hb).2.2.2.2.1 k hk t ht
+  have hwt : ∀ b < K, ∀ k < C e, ∀ t < Ms b, ∀ y < D e, ∀ z < D e,
+      complex.mul (ctch.wt (aut e k)) (cspa.W2 Γ Kl mul r g β (C e) Ms Ws b k t y z) =
+        complex.mul (ctch.wt (aut e (cspa.S2 Γ Kl mul r g β (C e) Ms b k t))) (Ws b (cspa.S2 Γ Kl mul r g β (C e) Ms b k t) (cspa.T2 Γ Kl mul r g β (C e) Ms b k t) y z)
+    intro b hb k hk t ht y hy z hz
+    have bnd := hp b hb k hk t ht
+    rw [haut k hk, haut (cspa.S2 Γ Kl mul r g β (C e) Ms b k t) bnd.1]
+    unfold cspa.W2
+    trivial
+  exact csot.stage_full N0 d s N n hP hNn κ c D C aut R J A Q lam K e hRs hRt Mt σt Wt βt st hβt hA heq Φ hΦ hJ Ms γs ss hγ hop σs Ws hAs
+      (cspa.S2 Γ Kl mul r g β (C e) Ms) (cspa.T2 Γ Kl mul r g β (C e) Ms) (cspa.I2 Γ Kl mul r g β (C e) Ms) (cspa.J2 Γ Kl mul r g β (C e) Ms) (cspa.W2 Γ Kl mul r g β (C e) Ms Ws)
+      hseq hp hi hlr hr hback hwt
+
+-- ====================================================================================
+-- SECTION 8: Jeq FROM THE EXACT FORM OF (EQ) (ckgp.equivariant at ε = 1 with unit μ = 1)
+-- ====================================================================================
+
+-- A row of a matrix is determined by its action on all vectors.
++ cspa.mat_of_apply (Ds : ℕ) (A B : ℕ → ℕ → ℂ) (a : ℕ) (h : ∀ ξ : ℕ → ℂ, cmat.apply Ds A ξ a = cmat.apply Ds B ξ a) : ∀ z < Ds, A a z = B a z
+  intro z hz
+  have e := h (fun j => if j = z then complex.one else complex.zero)
+  unfold cmat.apply at e
+  have r : ∀ M : ℕ → ℕ → ℂ, csum Ds (fun j => complex.mul (M a j) (if j = z then complex.one else complex.zero)) = M a z
+    intro M
+    have h1 : csum Ds (fun j => complex.mul (M a j) (if j = z then complex.one else complex.zero)) = csum Ds (fun j => if j = z then M a j else complex.zero)
+      apply csum.congr
+      intro j hj
+      by_cases hjz : j = z
+      · rw [if_pos hjz, if_pos hjz, complex.mul_one_r]
+      · rw [if_neg hjz, if_neg hjz, complex.mul_zero_r]
+    rw [h1, csum.single Ds z (fun j => M a j) hz]
+  rw [r A, r B] at e
+  exact e
+
+-- Admissibility only depends on the n × n blocks.
++ cspa.ok_congr (d N1 n : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (hA : cwct.ok d N1 n A) (e : ∀ w : ℂ → ℝ, cmat.eq_on n (A w) (B w)) : cwct.ok d N1 n B
+  unfold cwct.ok at hA
+  obtain ⟨u, rp⟩ := hA
+  unfold cwct.ok
+  refine ⟨?_, ?_⟩
+  · intro w i hi j hj
+    have c1 : ∀ k < n, cmat.adj (B (cm_conj_place w)) i k = cmat.adj (A (cm_conj_place w)) i k
+      intro k hk
+      unfold cmat.adj
+      rw [e (cm_conj_place w) k hk i hi]
+    have c2 : ∀ k < n, B w k j = A w k j
+      intro k hk
+      exact (e w k hk j hj).symm
+    rw [cmat.mul_congr_left n (cmat.adj (B (cm_conj_place w))) (cmat.adj (A (cm_conj_place w))) (B w) i j c1]
+    rw [cmat.mul_congr_right n (cmat.adj (A (cm_conj_place w))) (B w) (A w) i j c2]
+    exact u w i hi j hj
+  · intro i hi k hk
+    have f : (fun w => B w i k) = (fun w => A w i k)
+      funext w
+      exact (e w i hi k hk).symm
+    rw [f]
+    exact rp i hi k hk
+
+-- (EQ) in its EXACT source form: `ckgp.equivariant` with ε = 1 and the unit μ = 1 (ρ_ea(1) = 1): for rational unitary γ,
+-- J(γ g, h) ρ_e(γ) = J(g, h) on vectors.  `ckgp.equivariant` itself only gives J(γ g, ε h) ρ_e(γ) = μ_(γ,g,h) ρ_ea(ε) J(g, h) with
+-- v(μ) = 1 and μ depending on (γ, g, h); hseq needs μ = 1, since W2(k, t) may not depend on the target class.  The θ-level input for
+-- μ = 1 is θ-invariance (`cwee.theta_inv`, `cwee.equivariant_of_theta_inv`: there the scalar is the explicit χ of `cwee.moves`).
+-> cspa.exact_src (d N1 N n : ℕ) (κ : ℕ → ℕ → ℕ) (e : ℕ → ℤ) (c : ℂ)
+    (T : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : Prop :=
+  ∀ γ : ℕ → ℕ → ℂ, (∀ i < n, ∀ j < n, cm_field d N1 (γ i j)) → cmat.is_unitary n cmat.id γ → ∀ g h : (ℂ → ℝ) → ℕ → ℕ → ℂ, ∀ ξ : ℕ → ℂ,
+    ∀ a < schur.fam_dim (euler_totient N1) (fun _ => N) κ,
+      cmat.apply (schur.fam_dim (euler_totient N1) (fun _ => n) κ) (ckg.jet_mat (euler_totient N1) N n κ (csd.jet_series d N1 (N * n) c (T (ckgp.lmul n γ g) h)))
+          (cmat.apply (schur.fam_dim (euler_totient N1) (fun _ => n) κ) (schur.weyl_rep_fam (euler_totient N1) (fun _ => n) κ e (ckgp.emb_fam d N1 γ)) ξ) a =
+        cmat.apply (schur.fam_dim (euler_totient N1) (fun _ => n) κ) (ckg.jet_mat (euler_totient N1) N n κ (csd.jet_series d N1 (N * n) c (T g h))) ξ a
+
+-- Jeq FROM EXACT (EQ): Γ realised by rational unitary matrices m δ acting on the left of the realised points
+-- (ι(δ y) = m(δ) ι(y) on blocks), ρ(δ) = ρ_e(m δ).  Then Jeq holds at every admissible target point h.
++ cspa.jeq_of_exact (N0 d s N n : ℕ) (hP : cm_params N0 d) (κ : ℕ → ℕ → ℕ) (e : ℕ → ℤ) (c : ℂ) (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hΦ : cwfc.fin d (cm_N1 N0 s) (N * n) Φ)
+    (hex : cspa.exact_src d (cm_N1 N0 s) N n κ e c (ccjd.T N0 d s N n Φ))
+    (Gc Γ : α → Prop) (mul : α → α → α) (hmul : ∀ δ y : α, Γ δ → Gc y → Gc (mul δ y)) (ι : α → (ℂ → ℝ) → ℕ → ℕ → ℂ) (hιok : ∀ y : α, Gc y → cwct.ok d (cm_N1 N0 s) n (ι y))
+    (m : α → ℕ → ℕ → ℂ) (hm : ∀ δ : α, Γ δ → (∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (m δ i j)) ∧ cmat.is_unitary n cmat.id (m δ))
+    (hιl : ∀ δ y : α, Γ δ → Gc y → ∀ w : ℂ → ℝ, cmat.eq_on n (ι (mul δ y) w) (ckgp.lmul n (m δ) (ι y) w))
+    (ρ : α → ℕ → ℕ → ℂ) (hρ : ∀ δ : α, Γ δ → ρ δ = schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ e (ckgp.emb_fam d (cm_N1 N0 s) (m δ)))
+    (h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (oh : cwct.ok d (cm_N1 N0 s) N h) :
+    ∀ δ y : α, Γ δ → Gc y → ∀ a < schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => N) κ, ∀ z < schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ,
+      ccjd.Jm N0 d s N n κ c Φ (ι y) h a z = cmat.mul (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ (ι (mul δ y)) h) (ρ δ) a z
+  intro δ y hδ hy a ha z hz
+  have okm := hιok (mul δ y) (hmul δ y hδ hy)
+  have okl := cspa.ok_congr d (cm_N1 N0 s) n (ι (mul δ y)) (ckgp.lmul n (m δ) (ι y)) okm (hιl δ y hδ hy)
+  have ag := cspa.Jm_agree N0 d s N n hP κ c Φ hΦ (ι (mul δ y)) (ckgp.lmul n (m δ) (ι y)) h okm okl oh (hιl δ y hδ hy)
+  have hm2 := hm δ hδ
+  have X := hex (m δ) hm2.1 hm2.2 (ι y) h
+  have eJ : ∀ g2 h2 : (ℂ → ℝ) → ℕ → ℕ → ℂ, ccjd.Jm N0 d s N n κ c Φ g2 h2 = ckg.jet_mat (euler_totient (cm_N1 N0 s)) N n κ (csd.jet_series d (cm_N1 N0 s) (N * n) c (ccjd.T N0 d s N n Φ g2 h2))
+    intro g2 h2
+    funext x2
+    funext y2
+    unfold ccjd.Jm ctch.jet
+    trivial
+  have ap : ∀ ξ : ℕ → ℂ, cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (cmat.mul (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ (ι (mul δ y)) h) (ρ δ)) ξ a =
+      cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ (ι y) h) ξ a
+    intro ξ
+    rw [cmko.apply_mul_rect (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ (ι (mul δ y)) h) (ρ δ) ξ a]
+    have r1 : ∀ j < schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ, ccjd.Jm N0 d s N n κ c Φ (ι (mul δ y)) h a j = ccjd.Jm N0 d s N n κ c Φ (ckgp.lmul n (m δ) (ι y)) h a j
+      intro j hj
+      exact ag a j
+    have r2 : ∀ j < schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ, cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ρ δ) ξ j = cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ρ δ) ξ j
+      intro j hj
+      rfl
+    rw [ckgp.apply_congr (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ (ι (mul δ y)) h) (ccjd.Jm N0 d s N n κ c Φ (ckgp.lmul n (m δ) (ι y)) h) (cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ρ δ) ξ) (cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ρ δ) ξ) a r1 r2]
+    rw [hρ δ hδ, eJ, eJ]
+    exact X ξ a ha
+  exact (cspa.mat_of_apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ (ι y) h) (cmat.mul (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ (ι (mul δ y)) h) (ρ δ)) a (fun ξ => (ap ξ).symm) z hz)
+
+-- HEADLINE VARIANT: `cspa.stage_full` with Jeq derived from the exact form of (EQ) (`cspa.exact_src`, i.e. `ckgp.equivariant` at
+-- ε = 1 with unit 1) for the test map of Φ, Γ realised by rational unitary matrices m δ acting on the left (`cspa.jeq_of_exact`),
+-- and the Schur dimensions D e, D (e + 1) of ranks n, N.
++ cspa.stage_full_exact (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (κ : ℕ → ℕ → ℕ) (c : ℂ)
+    (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (lam : ℕ → ℂ) (K e : ℕ)
+    (hRt : ∀ l < C (e + 1), cwct.ok d (cm_N1 N0 s) N (R (e + 1) l))
+    (Mt : ℕ → ℕ) (σt : ℕ → ℕ → ℕ → ℕ) (Wt : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (βt : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (st : ℕ → ℂ)
+    (hβt : ∀ i < K, ∀ t < Mt i, cwct.ok d (cm_N1 N0 s) N (βt i t))
+    (hA : ∀ i < K, ∀ ψ : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1), A (e + 1) i ψ l a = complex.mul (st i) (cmko.hk (D (e + 1)) 1 (fun _ => Mt i) (fun _ => complex.one) (fun _ => σt i) (fun _ => Wt i) ψ l a))
+    (heq : ∀ i < K, cmko.exact_eq (D e) (D (e + 1)) (C e) (C (e + 1)) N 1 (fun _ => Mt i) (fun _ => σt i) (fun _ => Wt i) (fun _ => βt i) (R e) (R (e + 1)) (J e))
+    (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hΦ : cwfc.fin d (cm_N1 N0 s) (N * n) Φ) (hJ : J e = ccjd.Jm N0 d s N n κ c Φ)
+    (Ms : ℕ → ℕ) (γs : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ss : ℕ → ℂ)
+    (hop : ∀ i < K, ∀ p : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) p →
+      complex.mul (st i) (csum (Mt i) (fun t => ccjd.wt N0 d s N n (βt i t) Φ p)) =
+        csum K (fun b => complex.mul (complex.mul (chtr.cv (Q e) i b) (cpow_nat (lam e) b)) (complex.mul (ss b) (csum (Ms b) (fun t => ccjd.ws N0 d s N n (γs b t) Φ p)))))
+    (σs : ℕ → ℕ → ℕ → ℕ) (Ws : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (hAs : ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ k < C e, ∀ y < D e, A e b F k y = complex.mul (ss b) (cmko.hk (D e) 1 (fun _ => Ms b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y))
+    (Gc Γ Kl : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv)
+    (hΓ : cspa.sub Gc Γ one mul inv) (hKl : cspa.sub Gc Kl one mul inv) (r : ℕ → α) (hcl : cspa.classes Gc Γ Kl mul (C e) r) (haut : ∀ k < C e, aut e k = 1)
+    (x : ℕ → α) (hx : ∀ b < K, Gc (x b)) (g β : ℕ → ℕ → α) (hg : ∀ b < K, cspa.dreps Gc Kl mul inv (x b) (Ms b) (g b))
+    (hβ : ∀ b < K, cspa.dreps Gc Kl mul inv (inv (x b)) (Ms b) (β b)) (ε : ℕ → ℕ → ℕ → α)
+    (hdec : ∀ b < K, ∀ k < C e, ∀ t < Ms b, σs b k t < C e ∧ Γ (ε b k t) ∧ ∃ w : α, Kl w ∧ mul (r k) (β b t) = mul (mul (ε b k t) (r (σs b k t))) w)
+    (ρ : α → ℕ → ℕ → ℂ) (hW : ∀ b < K, ∀ k < C e, ∀ t < Ms b, ∀ y < D e, ∀ z < D e, Ws b k t y z = ρ (ε b k t) y z)
+    (ι : α → (ℂ → ℝ) → ℕ → ℕ → ℂ) (hιok : ∀ y : α, Gc y → cwct.ok d (cm_N1 N0 s) n (ι y))
+    (hιmul : ∀ y y2 : α, Gc y → Gc y2 → ∀ w : ℂ → ℝ, cmat.eq_on n (ι (mul y y2) w) (cmat.mul n (ι y w) (ι y2 w)))
+    (hRι : ∀ k < C e, R e k = ι (r k)) (hγι : ∀ b < K, ∀ t < Ms b, γs b t = ι (g b t))
+    (hsph : ∀ u : α, Kl u → ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) z → ccjd.ws N0 d s N n (ι u) Φ z = Φ z)
+    (ew : ℕ → ℤ) (hDs : D e = schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (hDt : D (e + 1) = schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => N) κ)
+    (hex : cspa.exact_src d (cm_N1 N0 s) N n κ ew c (ccjd.T N0 d s N n Φ)) (m : α → ℕ → ℕ → ℂ)
+    (hm : ∀ δ : α, Γ δ → (∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (m δ i j)) ∧ cmat.is_unitary n cmat.id (m δ))
+    (hιl : ∀ δ y : α, Γ δ → Gc y → ∀ w : ℂ → ℝ, cmat.eq_on n (ι (mul δ y) w) (ckgp.lmul n (m δ) (ι y) w))
+    (hρ : ∀ δ : α, Γ δ → ρ δ = schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ ew (ckgp.emb_fam d (cm_N1 N0 s) (m δ))) :
+    chtr.stage D C aut R J A Q lam K e
+  have hmul : ∀ δ y : α, Γ δ → Gc y → Gc (mul δ y)
+    intro δ y hδ hy
+    exact hG.mul_in δ y (hΓ.le δ hδ) hy
+  have Jeq : ∀ δ y : α, Γ δ → Gc y → ∀ l < C (e + 1), ∀ a < D (e + 1), ∀ z < D e,
+      ccjd.Jm N0 d s N n κ c Φ (ι y) (R (e + 1) l) a z = cmat.mul (D e) (ccjd.Jm N0 d s N n κ c Φ (ι (mul δ y)) (R (e + 1) l)) (ρ δ) a z
+    intro δ y hδ hy l hl a ha z hz
+    rw [hDt] at ha
+    rw [hDs] at hz
+    rw [hDs]
+    exact cspa.jeq_of_exact N0 d s N n hP κ ew c Φ hΦ hex Gc Γ mul hmul ι hιok m hm hιl ρ hρ (R (e + 1) l) (hRt l hl) δ y hδ hy a ha z hz
+  exact cspa.stage_full N0 d s N n hP hNn κ c D C aut R J A Q lam K e hRt Mt σt Wt βt st hβt hA heq Φ hΦ hJ Ms γs ss hop σs Ws hAs
+      Gc Γ Kl one mul inv hG hΓ hKl r hcl haut x hx g β hg hβ ε hdec ρ hW ι hιok hιmul hRι hγι hsph Jeq
+
+#axioms cspa.relw_symm
+#axioms cspa.rel_total
+#axioms cspa.rel_unique
+#axioms cspa.bij
+#axioms cspa.pairing
+#axioms cspa.unimodular
+#axioms cspa.inputs
+#axioms cspa.Jm_agree
+#axioms cspa.Jm_kinv
+#axioms cspa.Jm_real
+#axioms cspa.adj
+#axioms cspa.stage_full
+#axioms cspa.jeq_of_exact
+#axioms cspa.stage_full_exact

@@ -1,0 +1,35 @@
+-- A single column in a rectangular matrix, with an arbitrary valuation
+-- bound. The index of the column is independent of the row count.
+import algebra.smith_hecke
+
+-> cmat.column_bound (v : ℂ → ℝ) (n : ℕ) (B : ℕ → ℕ → ℂ) (j : ℕ) (r : ℝ) : Prop :=
+  ∀ i<n, v (B i j)≤r
+
++ cmat.column_bound.mul (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n : ℕ)
+    (A B : ℕ → ℕ → ℂ) (j : ℕ) (r : ℝ) (pos : 0≤r)
+    (a : cmat.is_val_int v n A) (b : cmat.column_bound v n B j r) :
+    cmat.column_bound v n (cmat.mul n A B) j r
+  intro i hi; unfold cmat.mul
+  apply is_ultrametric_norm.csum_le v hv n _ r pos
+  intro k hk; rw [hv.1.2.2.2]
+  have h := mul_le_mul_of_nonneg_right.real _ _ _ (a i hi k hk) (hv.1.2.2.1 (B k j))
+  rw [one_mul.real] at h
+  exact le_trans.real _ _ _ h (b k hk)
+
++ cmat.is_val_gl.right_inverse (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n : ℕ)
+    (A L : ℕ → ℕ → ℂ) (a : cmat.is_val_gl v n A) (inv : cmat.eq_on n (cmat.mul n A L) cmat.id) :
+    cmat.is_val_int v n L
+  have eq := cmat.inv_eq_of_mul_id n A L (cmat.is_val_gl_det_ne_zero v hv n A a) inv
+  exact cmat.is_val_int_congr v n (cmat.inv n A) L (by intro i hi j hj; exact (eq i hi j hj).symm) (cmat.is_val_gl_inv v hv n A a).1
+
++ cmat.column_bound.gl (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n : ℕ)
+    (A B : ℕ → ℕ → ℂ) (j : ℕ) (r : ℝ) (pos : 0≤r) (a : cmat.is_val_gl v n A) :
+    cmat.column_bound v n (cmat.mul n A B) j r ↔ cmat.column_bound v n B j r
+  constructor
+  · intro h
+    obtain ⟨L,intg,_,inv⟩ := a.2
+    have back := cmat.column_bound.mul v hv n L (cmat.mul n A B) j r pos intg h
+    intro i hi; have e := back i hi
+    rw [←cmat.mul_assoc,cmat.mul_congr_left n _ cmat.id B i j (inv i hi),cmat.mul_id_left n B i j hi] at e
+    exact e
+  · exact cmat.column_bound.mul v hv n A B j r pos a.1

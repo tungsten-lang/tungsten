@@ -1,0 +1,54 @@
+-- No convergence of the individual pairings is needed for positivity.
+import modular.orbit_correlation
+
+-> galg.correlation.mean (N : ℕ) (m : ℕ → ℕ → ℕ) (k : ℕ → ℕ) (w : ℕ → ℕ → ℝ)
+    (B : ℕ → ℕ → ℕ → ℕ → ℂ) (s x y : ℕ) : ℂ :=
+  ltest.mean (fun t => galg.correlation N m (k t) (w t) (B t) s x y)
+
++ galg.correlation.mean.positive (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (k : ℕ → ℕ) (w : ℕ → ℕ → ℝ) (B : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (pos : ∀ t, ∀ i<k t, 0≤w t i) (M : ℝ) (mass : ∀ t, (∑ i<k t, w t i)≤M)
+    (b : ∀ x<n, ∃ X : ℝ, ∀ t, ∀ i<k t, ∀ a<N, complex.abs (B t i a x)≤X) :
+    cmat.is_psd (N*n) (galg.orbit_table m v n (galg.correlation.mean N m k w B))
+  set A := fun t => galg.orbit_table m v n (galg.correlation N m (k t) (w t) (B t)) with ha
+  have p : ∀ t, cmat.is_psd (N*n) (A t)
+    intro t; rw [ha]; exact galg.correlation.positive N e m v G n (k t) (w t) (B t) (pos t)
+  have bd : ∀ i<N*n, ∀ j<N*n, ∃ C : ℝ, ∀ t, complex.abs (A t i j)≤C
+    intro i hi j hj
+    have a := cmat.block_range N n i hi
+    have c := cmat.block_range N n j hj
+    obtain ⟨X,bx⟩ := b _ c.2
+    obtain ⟨Y,byy⟩ := b _ a.2
+    use M*((N:ℝ)*(|Y|*|X|))
+    intro t; rw [ha]; unfold galg.orbit_table
+    apply galg.correlation.bound N e m v G (k t) (w t) (B t) (pos t) _ _ _ (G.mul_lt _ (G.inv_lt _ c.1) _ a.1) M (|X|) (|Y|) (abs_nonneg.real _) (abs_nonneg.real _) (mass t)
+    · intro l hl s hs; exact le_trans.real _ _ _ (bx t l hl s hs) (le_abs_self.real X)
+    intro l hl s hs; exact le_trans.real _ _ _ (byy t l hl s hs) (le_abs_self.real Y)
+  have h := ltest.controlled.psd ltest.mean ltest.mean.spec (N*n) A p bd
+  rw [ha] at h; exact h
+
++ galg.orbit_table.positive_congr (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (F H : ℕ → ℕ → ℕ → ℂ) (eq : ∀ s<N, ∀ x<n, ∀ y<n, F s x y=H s x y)
+    (p : cmat.is_psd (N*n) (galg.orbit_table m v n H)) :
+    cmat.is_psd (N*n) (galg.orbit_table m v n F)
+  apply cmat.is_psd_congr (N*n) (galg.orbit_table m v n H) _ _ p
+  intro i hi j hj
+  have a := cmat.block_range N n i hi
+  have b := cmat.block_range N n j hj
+  exact (eq _ (G.mul_lt _ (G.inv_lt _ b.1) _ a.1) _ b.2 _ a.2).symm
+
++ galg.orbit_table.positive_iff (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (F : ℕ → ℕ → ℕ → ℂ) :
+    cmat.is_psd (N*n) (galg.orbit_table m v n F) ↔
+    ∃ (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ), galg.is_unitary_rep N e m d ρ ∧
+      ∀ s<N, ∀ x<n, ∀ y<n, galg.orbit_coeff d ρ Q s x y=F s x y
+  constructor
+  · intro pos; obtain ⟨d,ρ,Q,bd,rep,span,eq⟩ := galg.orbit_table.realize N e m v G n F pos
+    exact ⟨d,ρ,Q,rep,eq⟩
+  intro ok; obtain ⟨d,ρ,Q,rep,eq⟩ := ok
+  apply galg.orbit_table.positive_congr N e m v G n F (galg.orbit_coeff d ρ Q)
+  · intro s hs x hx y hy; exact (eq s hs x hx y hy).symm
+  have gram := galg.orbit_table.gram N e m v G n d ρ Q rep
+  apply cmat.is_psd_congr (N*n) (cmat.gram_cols d (galg.orbit_frame n d ρ Q))
+  · intro i hi j hj; exact (gram i hi j hj).symm
+  exact cmat.gram_cols_is_psd d (N*n) (galg.orbit_frame n d ρ Q)

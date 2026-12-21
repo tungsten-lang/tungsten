@@ -1,0 +1,4 @@
+import modular.laplace_quadrature
+
+#axioms AmpRule.cone
+#axioms AmpRule.cone.nonzero

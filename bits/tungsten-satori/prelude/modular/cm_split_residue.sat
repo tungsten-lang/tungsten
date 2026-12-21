@@ -1,0 +1,944 @@
+-- Residue field and basic cosets at a split place: the residue inputs (R) of modular/cm_split_hecke_vacuum.sat (cshv.) and
+-- modular/cm_concrete_jet_datum.sat (ccjd.: henc, hencs, Vp, Vs, hcrit, hcrits).  Lean (compact edition, grh-compact/src/Lib):
+-- Weil/Unramified/HeckeGL.lean (`residueOrZero`, `residueKer`, `map_residueOrZero_mul`, `basicCosetRep`, `basicCosetRep_spec`,
+-- `v_mul_inv_le_one_iff`), Weil/Unramified/HeckeTransfer.lean (`pairWeil_name_on`, `card_sub_rank`).
+--
+-- This module proves (0 custom axioms):
+--   1. THE RESIDUE FIELD AT A PLACE OF RESIDUE DEGREE ONE.  `cspr.deg1 E p v` (v above p, x^p ≡ x for local integers of E) is
+--      equivalent to `cnf_res_deg E p v = 1` for a number field (`cspr.deg1_of_res_deg`, `cspr.res_deg_of_deg1`) and holds at every
+--      place of the CM field above a split prime p ≡ 1 mod N d (`cspr.deg1_split`, `cspr.res_deg_split`, from `cm_split.local_digit`).
+--      Every local integer is ≡ a unique a < p (`cspr.exists_red`: X^p − X has the p incongruent roots 0..p−1 and at most p
+--      incongruent roots, `nfres.roots_bound`; `cspr.nat_cong_eq`).  The reduction `cspr.red p v x` (Lean `residueOrZero` with
+--      k_w = F_p; `cspr.red_eq`, `cspr.red_spec`) is a ring homomorphism from the local integers onto the prime field FinField
+--      (zmod p, fp.finv p), with kernel the maximal ideal (HEADLINE `cspr.red_hom`); entrywise on matrices `cspr.redm`, reduction of a
+--      product is the product over F_p (`cspr.redm_mul`, Lean `map_residueOrZero_mul`).  Congruence calculus: `cspr.cong_add`,
+--      `cspr.cong_mul`, `cspr.cong_neg`, `cspr.cong_scr_sum`, `cspr.cong_ff_sum`.
+--   2. BASIC COSETS ↔ SUBSPACES.  (a) Enumeration in exactly the shape of henc/hencs (HEADLINE `cspr.henc`): with Mt i =
+--      `cshv.nsub q d i` (= [d, i]_q by `cshv.nsub_eq`), enc = `cspr.enc` (t-th canonical i-dimensional code), uenc = `cspr.uenc`.
+--      (b) An explicit basic coset representative (Lean `basicCosetRep`): for U with canonical echelon matrix R, P = Rᵀ lifted to
+--      ℂ is an exact idempotent (`cspr.P_idem`), β_U = 1 + (ϖ − 1)P (`cspr.beta`), β_U⁻¹ = ϖ⁻¹(ϖ(1 − P) + P) (`cspr.betainv`,
+--      `cspr.beta_mul_betai`, `cspr.beta_inv`); β_U and ϖβ_U⁻¹ are integral (`cspr.beta_int`); the residue kernel of β_U is U
+--      (HEADLINE `cspr.beta_ker`, Lean `basicCosetRep_spec`.2).
+--   3. THE COSET CRITERION (algebraic core of hcrit, Lean `v_mul_inv_le_one_iff` for basicCosetRep): for an integral n × n matrix
+--      z over E, z β_U⁻¹ is integral iff U ⊆ residueKer z, i.e. `cshv.inside` (U, fsub.ker of the reduction of z), the exact form of
+--      hcrit's indicator with Vp = residueKer of the point (HEADLINES `cspr.coset_crit` for any uniformizer ϖ of a field E at a
+--      degree-one place, `cspr.coset_crit_split` for the CM field at a split prime with ϖ = p; via `cspr.crit`, `cspr.crit_unif`,
+--      `cspr.kills_iff`).
+--
+-- Not done (reported).  (a) hcrit / hcrits themselves: they are statements about the Weil operator ccjd.wt = chwp.om (fun _ => 1) β
+-- = cwfc.Om (cwop.omega over a source system, scalar act_scalar) at the ADELIC point β_(i,t); they need (i) β_U assembled as an
+-- admissible adelic matrix (cwct.ok: β_U at the class of w, (β_Uᵀ)⁻¹ at the class of w̄, 1 elsewhere, left unitary with represented
+-- entries), (ii) Φ spherical (the lattice vacuum) at w, and the evaluation of cwop.omega at such a point as Φ(p) [p β_U⁻¹ integral
+-- at w] times the scalar ν^i (Lean `pairWeil_name_on`); item 3 supplies the integrality ⟺ [U ⊆ Vp p] step.  hcrit as stated in
+-- ccjd (for every point p and an arbitrary Φ ∈ cwfc.fin) is a property of Φ, not a theorem: it can hold only for Φ spherical at w.
+-- (b) The bijection U ↦ β_U K onto K diag(ϖ^i, 1) K / K (Lean `basicDoubleCoset_eq`, `mul_inv_mem_Kw_iff`) and det β_U = ϖ^i;
+-- henc only needs the enumeration (2a).  (c) hdim: dim residueKer(p) = kk + rs p (rank–nullity over F_p, Lean `card_sub_rank`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_concrete_jet_datum
+import number_theory.nf_residue
+import modular.cm_principal_residues
+import modular.residue_row_basis
+
+-- ====================================================================================
+-- SECTION 1: THE RESIDUE FIELD AT A PLACE OF RESIDUE DEGREE ONE
+-- ====================================================================================
+
++ cspr.small_mod (n l : ℕ) (h : n < l) : n % l = n
+  have q := div_mod_unique.nat n l 0 n (by omega) h
+  exact q.2.symm
+
++ cspr.cpow_one (z : ℂ) : cpow_nat z 1 = z
+  simp [cpow_nat]
+  ring
+
+-- A natural number strictly between 0 and p is a unit at a place above p.
++ cspr.nat_unit_small (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (k : ℕ) (h0 : 0 < k) (hk : k < p) :
+    v (complex.of_real (k : ℝ)) = 1
+  have nd : ¬ (p ∣ k)
+    intro hd
+    unfold dvd at hd
+    rw [cspr.small_mod k p hk] at hd
+    omega
+  exact cpadic_place.nat_unit p v pv k h0 nd
+
+-- The natural numbers below p are pairwise incongruent.
++ cspr.nat_cong_eq (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (a b : ℕ) (ha : a < p) (hb : b < p)
+    (h : nfres.cong v (complex.of_real (a : ℝ)) (complex.of_real (b : ℝ))) : a = b
+  unfold nfres.cong at h
+  by_contra hne
+  by_cases hab : a < b
+  · have e : complex.sub (complex.of_real (a : ℝ)) (complex.of_real (b : ℝ)) = complex.neg (complex.of_real ((b - a : ℕ) : ℝ))
+      rw [cast_sub.real b a (by omega), complex.of_real_sub]
+      ring
+    rw [e, cpadic_place.neg_val p v pv, cspr.nat_unit_small p v pv (b - a) (by omega) (by omega)] at h
+    linarith
+  · have e : complex.sub (complex.of_real (a : ℝ)) (complex.of_real (b : ℝ)) = complex.of_real ((a - b : ℕ) : ℝ)
+      rw [cast_sub.real a b (by omega), complex.of_real_sub]
+    rw [e, cspr.nat_unit_small p v pv (a - b) (by omega) (by omega)] at h
+    linarith
+
+-- k ≡ k mod p.
++ cspr.nat_mod_cong (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (k : ℕ) :
+    nfres.cong v (complex.of_real (k : ℝ)) (complex.of_real ((k % p : ℕ) : ℝ))
+  unfold nfres.cong
+  have hk := div_add_mod.nat k p
+  have r : ((p * (k / p) + k % p : ℕ) : ℝ) = (k : ℝ) := by rw [hk]
+  rw [cast_add.real, cast_mul.real] at r
+  have r2 : (k : ℝ) - ((k % p : ℕ) : ℝ) = (p : ℝ) * ((k / p : ℕ) : ℝ) := by linarith
+  have e : complex.sub (complex.of_real (k : ℝ)) (complex.of_real ((k % p : ℕ) : ℝ)) = complex.mul (complex.of_real (p : ℝ)) (complex.of_real ((k / p : ℕ) : ℝ))
+    rw [← complex.of_real_mul, ← complex.of_real_sub, r2]
+  rw [e, cpadic_place.mul p v pv]
+  have a := nfres.val_l_lt_one p v pv
+  have b := cpadic_place.nat_le_one p v pv (k / p)
+  have a0 := cpadic_place.nonneg p v pv (complex.of_real (p : ℝ))
+  have b0 := cpadic_place.nonneg p v pv (complex.of_real ((k / p : ℕ) : ℝ))
+  nlinarith
+
+-- The polynomial X^p − X.
+-> cspr.fc (p i : ℕ) : ℂ := if i = p then complex.one else (if i = 1 then complex.neg complex.one else complex.zero)
+
++ cspr.fc_top (p i : ℕ) (h : i = p) : cspr.fc p i = complex.one
+  unfold cspr.fc
+  rw [if_pos h]
+
++ cspr.fc_low (p i : ℕ) (h : i ≠ p) : cspr.fc p i = (if i = 1 then complex.neg complex.one else complex.zero)
+  unfold cspr.fc
+  rw [if_neg h]
+
++ cspr.peval_fc (p : ℕ) (hp : 2 ≤ p) (z : ℂ) : nfres.peval (cspr.fc p) p z = complex.sub (cpow_nat z p) z
+  unfold nfres.peval
+  rw [csum.succ]
+  have low : csum p (fun k => complex.mul (cspr.fc p k) (cpow_nat z k)) = csum p (fun k => if k = 1 then complex.neg (cpow_nat z k) else complex.zero)
+    apply csum.congr
+    intro k hk
+    have kp : k ≠ p := by omega
+    rw [cspr.fc_low p k kp]
+    by_cases k1 : k = 1
+    · rw [if_pos k1, if_pos k1]
+      ring
+    · rw [if_neg k1, if_neg k1]
+      ring
+  have sg := csum.single p 1 (fun k => complex.neg (cpow_nat z k)) (by omega)
+  rw [low, sg, cspr.fc_top p p (by rfl), cspr.cpow_one]
+  ring
+
+-- Residue degree one: Frobenius x ↦ x^p is the identity on the residue field.
+-> cspr.deg1 (E : ℂ → Prop) (p : ℕ) (v : ℂ → ℝ) : Prop :=
+  cpadic_place p v ∧ ∀ x : ℂ, E x → v x ≤ 1 → nfres.cong v (cpow_nat x p) x
+
++ cspr.deg1_of_res_deg (E : ℂ → Prop) (m : ℕ) (hE : cnf E m) (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v)
+    (hdeg : cnf_res_deg E p v = 1) : cspr.deg1 E p v
+  have hs := (cnf_res_deg.spec E m hE p v pv).1
+  rw [hdeg] at hs
+  refine ⟨pv, ?_⟩
+  intro x hx hx1
+  have t := hs.2 x hx hx1
+  rw [pow_one.nat] at t
+  unfold nfres.cong
+  exact t
+
+-- At a place of residue degree one every local integer is congruent to some a < p (X^p − X has the p incongruent roots
+-- 0, …, p − 1 and at most p incongruent roots, `nfres.roots_bound`).
+-> cspr.rt (p : ℕ) (x : ℂ) (i : ℕ) : ℂ := if i < p then complex.of_real (i : ℝ) else x
+
++ cspr.exists_red (E : ℂ → Prop) (p : ℕ) (v : ℂ → ℝ) (hd : cspr.deg1 E p v) (x : ℂ) (hx : E x) (hx1 : v x ≤ 1) :
+    ∃ a : ℕ, a < p ∧ nfres.cong v x (complex.of_real (a : ℝ))
+  have pv : cpadic_place p v := hd.1
+  have hp2 : 2 ≤ p := pv.1.1
+  by_contra hno
+  have far : ∀ a : ℕ, a < p → v (complex.sub x (complex.of_real (a : ℝ))) = 1
+    intro a ha
+    have le : v (complex.sub x (complex.of_real (a : ℝ))) ≤ 1 := nfres.sub_le p v pv x (complex.of_real (a : ℝ)) 1 hx1 (cpadic_place.nat_le_one p v pv a)
+    by_cases lt : v (complex.sub x (complex.of_real (a : ℝ))) < 1
+    · exfalso
+      have c : nfres.cong v x (complex.of_real (a : ℝ)) := lt
+      exact hno ⟨a, ha, c⟩
+    · linarith
+  have rf := nfres.roots_bound p v pv p
+  have hc : ∀ i ≤ p, v (cspr.fc p i) ≤ 1
+    intro i hi
+    unfold cspr.fc
+    by_cases t : i = p
+    · rw [if_pos t, cpadic_place.one p v pv]
+      linarith
+    · rw [if_neg t]
+      by_cases o : i = 1
+      · rw [if_pos o, cpadic_place.neg_val p v pv, cpadic_place.one p v pv]
+        linarith
+      · rw [if_neg o, cpadic_place.zero p v pv]
+        linarith
+  have hu : ∃ i ≤ p, v (cspr.fc p i) = 1
+    refine ⟨p, by omega, ?_⟩
+    rw [cspr.fc_top p p (by rfl), cpadic_place.one p v pv]
+  have hr : ∀ i ≤ p, v (cspr.rt p x i) ≤ 1
+    intro i hi
+    unfold cspr.rt
+    by_cases t : i < p
+    · rw [if_pos t]
+      exact cpadic_place.nat_le_one p v pv i
+    · rw [if_neg t]
+      exact hx1
+  have hroot : ∀ i ≤ p, v (nfres.peval (cspr.fc p) p (cspr.rt p x i)) < 1
+    intro i hi
+    rw [cspr.peval_fc p hp2]
+    unfold cspr.rt
+    by_cases t : i < p
+    · rw [if_pos t]
+      have f := nfres.crat_frob p v pv (complex.of_real (i : ℝ)) (crat.of_nat i) (cpadic_place.nat_le_one p v pv i)
+      unfold nfres.cong at f
+      exact f
+    · rw [if_neg t]
+      have f := hd.2 x hx hx1
+      unfold nfres.cong at f
+      exact f
+  have hdist : ∀ i j : ℕ, i < j → j ≤ p → v (complex.sub (cspr.rt p x j) (cspr.rt p x i)) = 1
+    intro i j hij hj
+    unfold cspr.rt
+    have ip : i < p := by omega
+    rw [if_pos ip]
+    by_cases t : j < p
+    · rw [if_pos t]
+      have le : v (complex.sub (complex.of_real (j : ℝ)) (complex.of_real (i : ℝ))) ≤ 1 := nfres.sub_le p v pv (complex.of_real (j : ℝ)) (complex.of_real (i : ℝ)) 1 (cpadic_place.nat_le_one p v pv j) (cpadic_place.nat_le_one p v pv i)
+      by_cases lt : v (complex.sub (complex.of_real (j : ℝ)) (complex.of_real (i : ℝ))) < 1
+      · exfalso
+        have c : nfres.cong v (complex.of_real (j : ℝ)) (complex.of_real (i : ℝ)) := lt
+        have e := cspr.nat_cong_eq p v pv j i t ip c
+        omega
+      · linarith
+    · rw [if_neg t]
+      exact far i ip
+  exact rf (cspr.fc p) hc hu (cspr.rt p x) hr hroot hdist
+
+-- THE REDUCTION MAP: x ↦ the a < p with x ≡ a (Lean `residueOrZero`, for residue degree one k_w = F_p).
+-> cspr.red (p : ℕ) (v : ℂ → ℝ) (x : ℂ) : ℕ := choice (fun a : ℕ => a < p ∧ nfres.cong v x (complex.of_real (a : ℝ)))
+
+-- Uniqueness: any a < p congruent to x is the reduction.
++ cspr.red_eq (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (z : ℂ) (a : ℕ) (ha : a < p)
+    (h : nfres.cong v z (complex.of_real (a : ℝ))) : cspr.red p v z = a
+  have ex : ∃ b : ℕ, b < p ∧ nfres.cong v z (complex.of_real (b : ℝ)) := ⟨a, ha, h⟩
+  have sp : cspr.red p v z < p ∧ nfres.cong v z (complex.of_real ((cspr.red p v z : ℕ) : ℝ))
+    unfold cspr.red
+    exact choice.spec _ ex
+  have s1 := nfres.cong.symm p v pv z (complex.of_real ((cspr.red p v z : ℕ) : ℝ)) sp.2
+  have c1 := nfres.cong.trans p v pv (complex.of_real ((cspr.red p v z : ℕ) : ℝ)) z (complex.of_real (a : ℝ)) s1 h
+  exact cspr.nat_cong_eq p v pv (cspr.red p v z) a sp.1 ha c1
+
+-- Existence for local integers at a degree-one place.
++ cspr.red_spec (E : ℂ → Prop) (p : ℕ) (v : ℂ → ℝ) (hd : cspr.deg1 E p v) (x : ℂ) (hx : E x) (hx1 : v x ≤ 1) :
+    cspr.red p v x < p ∧ nfres.cong v x (complex.of_real ((cspr.red p v x : ℕ) : ℝ))
+  have ex := cspr.exists_red E p v hd x hx hx1
+  unfold cspr.red
+  exact choice.spec _ ex
+
+-- Conversely, residue degree one is exactly Frobenius exponent one (for a number field).
++ cspr.res_deg_of_deg1 (E : ℂ → Prop) (m : ℕ) (hE : cnf E m) (p : ℕ) (v : ℂ → ℝ) (hd : cspr.deg1 E p v) : cnf_res_deg E p v = 1
+  have pv : cpadic_place p v := hd.1
+  have sp := cnf_res_deg.spec E m hE p v pv
+  have f1 : cnf_frob E p v 1
+    refine ⟨by omega, ?_⟩
+    intro x hx hx1
+    rw [pow_one.nat]
+    have c := hd.2 x hx hx1
+    unfold nfres.cong at c
+    exact c
+  have ge : 1 ≤ cnf_res_deg E p v := sp.1.1
+  by_contra ne
+  have gt : 1 < cnf_res_deg E p v := by omega
+  exact sp.2 1 gt f1
+
+-- Congruences with natural numbers transport the ring operations to Z/p.
++ cspr.cong_add (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (z w : ℂ) (a b : ℕ)
+    (h1 : nfres.cong v z (complex.of_real (a : ℝ))) (h2 : nfres.cong v w (complex.of_real (b : ℝ))) :
+    nfres.cong v (complex.add z w) (complex.of_real ((zmod.add p a b : ℕ) : ℝ))
+  have c1 := nfres.cong.add p v pv z (complex.of_real (a : ℝ)) w (complex.of_real (b : ℝ)) h1 h2
+  have e : complex.add (complex.of_real (a : ℝ)) (complex.of_real (b : ℝ)) = complex.of_real ((a + b : ℕ) : ℝ)
+    rw [cast_add.real, complex.of_real_add]
+  rw [e] at c1
+  unfold zmod.add
+  exact nfres.cong.trans p v pv (complex.add z w) (complex.of_real ((a + b : ℕ) : ℝ)) (complex.of_real (((a + b) % p : ℕ) : ℝ)) c1 (cspr.nat_mod_cong p v pv (a + b))
+
++ cspr.cong_mul (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (z w : ℂ) (a b : ℕ)
+    (h1 : nfres.cong v z (complex.of_real (a : ℝ))) (h2 : nfres.cong v w (complex.of_real (b : ℝ))) (hw : v w ≤ 1) :
+    nfres.cong v (complex.mul z w) (complex.of_real ((zmod.mul p a b : ℕ) : ℝ))
+  have c1 := nfres.cong.mul p v pv z (complex.of_real (a : ℝ)) w (complex.of_real (b : ℝ)) h1 h2 hw (cpadic_place.nat_le_one p v pv a)
+  have e : complex.mul (complex.of_real (a : ℝ)) (complex.of_real (b : ℝ)) = complex.of_real ((a * b : ℕ) : ℝ)
+    rw [cast_mul.real, complex.of_real_mul]
+  rw [e] at c1
+  unfold zmod.mul
+  exact nfres.cong.trans p v pv (complex.mul z w) (complex.of_real ((a * b : ℕ) : ℝ)) (complex.of_real (((a * b) % p : ℕ) : ℝ)) c1 (cspr.nat_mod_cong p v pv (a * b))
+
++ cspr.zmod_neg_eq (p a : ℕ) (ha : a < p) : zmod.neg p a = (p - a) % p
+  unfold zmod.neg
+  rw [cspr.small_mod a p ha]
+  by_cases a0 : a = 0
+  · rw [if_pos a0, a0]
+    have e : p - 0 = p := by omega
+    rw [e]
+    have u := div_mod_unique.nat p p 1 0 (by omega) (by omega)
+    exact u.2
+  · rw [if_neg a0, cspr.small_mod (p - a) p (by omega)]
+
++ cspr.cong_neg (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (z : ℂ) (a : ℕ) (ha : a < p)
+    (h : nfres.cong v z (complex.of_real (a : ℝ))) : nfres.cong v (complex.neg z) (complex.of_real ((zmod.neg p a : ℕ) : ℝ))
+  have c1 : nfres.cong v (complex.neg z) (complex.of_real ((p - a : ℕ) : ℝ))
+    unfold nfres.cong at h ⊢
+    have e : complex.sub (complex.neg z) (complex.of_real ((p - a : ℕ) : ℝ)) = complex.sub (complex.neg (complex.sub z (complex.of_real (a : ℝ)))) (complex.of_real (p : ℝ))
+      rw [cast_sub.real p a (by omega), complex.of_real_sub]
+      ring
+    rw [e]
+    have hn : v (complex.neg (complex.sub z (complex.of_real (a : ℝ)))) < 1
+      rw [cpadic_place.neg_val p v pv]
+      exact h
+    exact nfres.sub_lt p v pv (complex.neg (complex.sub z (complex.of_real (a : ℝ)))) (complex.of_real (p : ℝ)) 1 hn (nfres.val_l_lt_one p v pv)
+  rw [cspr.zmod_neg_eq p a ha]
+  exact nfres.cong.trans p v pv (complex.neg z) (complex.of_real ((p - a : ℕ) : ℝ)) (complex.of_real (((p - a) % p : ℕ) : ℝ)) c1 (cspr.nat_mod_cong p v pv (p - a))
+
+-- Finite sums: Σ f ≡ the Z/p-sum of the residues (both for the ring sums `scr.sum` of fmat.mul and for `ff.sum`).
++ cspr.cong_scr_sum (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (f : ℕ → ℂ) (a : ℕ → ℕ) (n : ℕ)
+    (h : ∀ k < n, nfres.cong v (f k) (complex.of_real (a k : ℝ))) :
+    nfres.cong v (csum n f) (complex.of_real ((scr.sum 0 (zmod.add p) n a : ℕ) : ℝ))
+  induction n with h0 r ih hr
+  · rw [csum.zero, scr.sum.zero, cast_zero.real, complex.of_real_zero]
+    exact nfres.cong.refl p v pv complex.zero
+  · rw [succ_eq_add_one.nat] at hr ⊢
+    rw [csum.succ, scr.sum.succ]
+    have hr2 : ∀ k < r, nfres.cong v (f k) (complex.of_real (a k : ℝ))
+      intro k hk
+      exact hr k (by omega)
+    have prev := ih hr2
+    exact cspr.cong_add p v pv (csum r f) (f r) (scr.sum 0 (zmod.add p) r a) (a r) prev (hr r (by omega))
+
++ cspr.cong_ff_sum (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (f : ℕ → ℂ) (a : ℕ → ℕ) (n : ℕ)
+    (h : ∀ k < n, nfres.cong v (f k) (complex.of_real (a k : ℝ))) :
+    nfres.cong v (csum n f) (complex.of_real ((ff.sum (zmod.add p) n a : ℕ) : ℝ))
+  induction n with h0 r ih hr
+  · rw [csum.zero, ff.sum.zero, cast_zero.real, complex.of_real_zero]
+    exact nfres.cong.refl p v pv complex.zero
+  · rw [succ_eq_add_one.nat] at hr ⊢
+    rw [csum.succ, ff.sum.succ]
+    have hr2 : ∀ k < r, nfres.cong v (f k) (complex.of_real (a k : ℝ))
+      intro k hk
+      exact hr k (by omega)
+    have prev := ih hr2
+    exact cspr.cong_add p v pv (csum r f) (f r) (ff.sum (zmod.add p) r a) (a r) prev (hr r (by omega))
+
++ cspr.scr_sum_lt (p : ℕ) (hp : 0 < p) (a : ℕ → ℕ) (n : ℕ) : scr.sum 0 (zmod.add p) n a < p
+  by_cases n0 : n = 0
+  · rw [n0, scr.sum.zero]
+    exact hp
+  · have e : n = (n - 1) + 1 := by omega
+    rw [e, scr.sum.succ]
+    unfold zmod.add
+    exact mod_lt.nat (scr.sum 0 (zmod.add p) (n - 1) a + a (n - 1)) p hp
+
++ cspr.ff_sum_lt (p : ℕ) (hp : 0 < p) (a : ℕ → ℕ) (n : ℕ) : ff.sum (zmod.add p) n a < p
+  by_cases n0 : n = 0
+  · rw [n0, ff.sum.zero]
+    exact hp
+  · have e : n = (n - 1) + 1 := by omega
+    rw [e, ff.sum.succ]
+    unfold zmod.add
+    exact mod_lt.nat (ff.sum (zmod.add p) (n - 1) a + a (n - 1)) p hp
+
+-- HEADLINE (goal 1): at a place v above p with residue degree one, reduction is a ring homomorphism from the local
+-- integers of E onto the prime field F_p = (zmod p, fp.finv p) (a `FinField`, `FinField.fp`), with kernel the maximal ideal.
++ cspr.red_hom (E : ℂ → Prop) (hE : csubring E) (p : ℕ) (v : ℂ → ℝ) (hd : cspr.deg1 E p v) :
+    FinField p (zmod.add p) (zmod.neg p) (zmod.mul p) (fp.finv p) ∧
+    (∀ x : ℂ, E x → v x ≤ 1 → cspr.red p v x < p) ∧
+    (∀ x y : ℂ, E x → v x ≤ 1 → E y → v y ≤ 1 → cspr.red p v (complex.add x y) = zmod.add p (cspr.red p v x) (cspr.red p v y)) ∧
+    (∀ x y : ℂ, E x → v x ≤ 1 → E y → v y ≤ 1 → cspr.red p v (complex.mul x y) = zmod.mul p (cspr.red p v x) (cspr.red p v y)) ∧
+    (∀ x : ℂ, E x → v x ≤ 1 → cspr.red p v (complex.neg x) = zmod.neg p (cspr.red p v x)) ∧
+    cspr.red p v complex.zero = 0 ∧ cspr.red p v complex.one = 1 ∧
+    (∀ a : ℕ, a < p → cspr.red p v (complex.of_real (a : ℝ)) = a) ∧
+    (∀ x : ℂ, E x → v x ≤ 1 → (cspr.red p v x = 0 ↔ v x < 1))
+  have pv : cpadic_place p v := hd.1
+  have hp2 : 2 ≤ p := pv.1.1
+  refine ⟨FinField.fp p pv.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro x hx hx1
+    exact (cspr.red_spec E p v hd x hx hx1).1
+  · intro x y hx hx1 hy hy1
+    have sx := cspr.red_spec E p v hd x hx hx1
+    have sy := cspr.red_spec E p v hd y hy hy1
+    have c := cspr.cong_add p v pv x y (cspr.red p v x) (cspr.red p v y) sx.2 sy.2
+    unfold zmod.add at c ⊢
+    exact cspr.red_eq p v pv (complex.add x y) ((cspr.red p v x + cspr.red p v y) % p) (mod_lt.nat (cspr.red p v x + cspr.red p v y) p (by omega)) c
+  · intro x y hx hx1 hy hy1
+    have sx := cspr.red_spec E p v hd x hx hx1
+    have sy := cspr.red_spec E p v hd y hy hy1
+    have c := cspr.cong_mul p v pv x y (cspr.red p v x) (cspr.red p v y) sx.2 sy.2 hy1
+    unfold zmod.mul at c ⊢
+    exact cspr.red_eq p v pv (complex.mul x y) ((cspr.red p v x * cspr.red p v y) % p) (mod_lt.nat (cspr.red p v x * cspr.red p v y) p (by omega)) c
+  · intro x hx hx1
+    have sx := cspr.red_spec E p v hd x hx hx1
+    have c := cspr.cong_neg p v pv x (cspr.red p v x) sx.1 sx.2
+    exact cspr.red_eq p v pv (complex.neg x) (zmod.neg p (cspr.red p v x)) (zmod.neg_lt p (cspr.red p v x) (by omega)) c
+  · have c : nfres.cong v complex.zero (complex.of_real ((0 : ℕ) : ℝ))
+      rw [cast_zero.real, complex.of_real_zero]
+      exact nfres.cong.refl p v pv complex.zero
+    exact cspr.red_eq p v pv complex.zero 0 (by omega) c
+  · have c : nfres.cong v complex.one (complex.of_real ((1 : ℕ) : ℝ))
+      rw [cast_one.real, complex.of_real_one]
+      exact nfres.cong.refl p v pv complex.one
+    exact cspr.red_eq p v pv complex.one 1 (by omega) c
+  · intro a ha
+    exact cspr.red_eq p v pv (complex.of_real (a : ℝ)) a ha (nfres.cong.refl p v pv (complex.of_real (a : ℝ)))
+  · intro x hx hx1
+    constructor
+    · intro r0
+      have sx := cspr.red_spec E p v hd x hx hx1
+      have c := sx.2
+      rw [r0, cast_zero.real, complex.of_real_zero] at c
+      unfold nfres.cong at c
+      have e : complex.sub x complex.zero = x := by ring
+      rw [e] at c
+      exact c
+    · intro lt
+      have c : nfres.cong v x (complex.of_real ((0 : ℕ) : ℝ))
+        rw [cast_zero.real, complex.of_real_zero]
+        unfold nfres.cong
+        have e : complex.sub x complex.zero = x := by ring
+        rw [e]
+        exact lt
+      exact cspr.red_eq p v pv x 0 (by omega) c
+
+-- Entrywise reduction of matrices, and reduction of a product is the product over F_p (Lean `map_residueOrZero_mul`).
+-> cspr.redm (p : ℕ) (v : ℂ → ℝ) (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℕ := cspr.red p v (A i j)
+
++ cspr.redm_mul (E : ℂ → Prop) (p : ℕ) (v : ℂ → ℝ) (hd : cspr.deg1 E p v) (n : ℕ) (A B : ℕ → ℕ → ℂ) (i j : ℕ)
+    (hA : ∀ k < n, E (A i k) ∧ v (A i k) ≤ 1) (hB : ∀ k < n, E (B k j) ∧ v (B k j) ≤ 1) :
+    cspr.red p v (cmat.mul n A B i j) = fmat.mul (zmod.add p) (zmod.mul p) n (cspr.redm p v A) (cspr.redm p v B) i j
+  have pv : cpadic_place p v := hd.1
+  have hp2 : 2 ≤ p := pv.1.1
+  have each : ∀ k < n, nfres.cong v (complex.mul (A i k) (B k j)) (complex.of_real ((zmod.mul p (cspr.redm p v A i k) (cspr.redm p v B k j) : ℕ) : ℝ))
+    intro k hk
+    have sa := cspr.red_spec E p v hd (A i k) (hA k hk).1 (hA k hk).2
+    have sb := cspr.red_spec E p v hd (B k j) (hB k hk).1 (hB k hk).2
+    unfold cspr.redm
+    exact cspr.cong_mul p v pv (A i k) (B k j) (cspr.red p v (A i k)) (cspr.red p v (B k j)) sa.2 sb.2 (hB k hk).2
+  have c := cspr.cong_scr_sum p v pv (fun k => complex.mul (A i k) (B k j)) (fun k => zmod.mul p (cspr.redm p v A i k) (cspr.redm p v B k j)) n each
+  unfold fmat.mul rmat.mul cmat.mul
+  exact cspr.red_eq p v pv (csum n (fun k => complex.mul (A i k) (B k j))) (scr.sum 0 (zmod.add p) n (fun k => zmod.mul p (cspr.redm p v A i k) (cspr.redm p v B k j))) (cspr.scr_sum_lt p (by omega) (fun k => zmod.mul p (cspr.redm p v A i k) (cspr.redm p v B k j)) n) c
+
+-- Split primes of the CM field: p ≡ 1 mod N d gives residue degree one at every place above p.
++ cspr.deg1_split (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d % 4 = 3) (hn : 1 ≤ N) (hnd : ¬ (d ∣ N))
+    (split : p % (N * d) = 1) (pw : cpadic_place p w) : cspr.deg1 (cm_field d N) p w
+  refine ⟨pw, ?_⟩
+  intro x hx hx1
+  have dg := cm_split.local_digit d N p w dp d4 hn hnd split pw x hx hx1
+  obtain ⟨t, ht, near⟩ := dg
+  have hp2 : 2 ≤ p := pw.1.1
+  have small : 1 / (p : ℝ) < 1
+    rw [← cm_prime_ideal.val_p_eq p w pw]
+    exact nfres.val_l_lt_one p w pw
+  have c : nfres.cong w x (complex.of_real (t : ℝ))
+    unfold nfres.cong
+    linarith
+  have tle := cpadic_place.nat_le_one p w pw t
+  have cp := nfres.cong.pow p w pw x (complex.of_real (t : ℝ)) c hx1 tle p
+  have ft := nfres.crat_frob p w pw (complex.of_real (t : ℝ)) (crat.of_nat t) tle
+  have c2 := nfres.cong.trans p w pw (cpow_nat x p) (cpow_nat (complex.of_real (t : ℝ)) p) (complex.of_real (t : ℝ)) cp ft
+  exact nfres.cong.trans p w pw (cpow_nat x p) (complex.of_real (t : ℝ)) x c2 (nfres.cong.symm p w pw x (complex.of_real (t : ℝ)) c)
+
++ cspr.res_deg_split (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d % 4 = 3) (hn : 1 ≤ N) (hnd : ¬ (d ∣ N))
+    (split : p % (N * d) = 1) (pw : cpadic_place p w) : cnf_res_deg (cm_field d N) p w = 1
+  have nf := cm_field.cnf d N dp d4 hn hnd
+  exact cspr.res_deg_of_deg1 (cm_field d N) (2 * euler_totient N) nf p w (cspr.deg1_split d N p w dp d4 hn hnd split pw)
+
+-- ====================================================================================
+-- SECTION 2: ENUMERATION OF THE INDEX-i BASIC COSETS BY i-DIMENSIONAL SUBSPACES (the shape of henc / hencs)
+-- ====================================================================================
+
+-- The t-th code of an i-dimensional canonical subspace of F_q^d, and its rank among those codes.
+-> cspr.enc (q d i t : ℕ) : ℕ := fin_filter.nth (cshv.sc q d i) (q ^ (d * d)) t
+
+-> cspr.uenc (q d i c : ℕ) : ℕ := fin_filter.count (cshv.sc q d i) c
+
+-- HEADLINE (goal 2, enumeration): t ↦ U_(i,t) = decode (enc i t), t < [d, i]_q, enumerates the i-dimensional subspaces bijectively,
+-- in exactly the form of henc / hencs (with Mt i = cshv.nsub q d i = [d, i]_q, `cshv.nsub_eq`).
++ cspr.henc (q d K : ℕ) :
+    ∀ i < K, (∀ t < cshv.nsub q d i, cspr.enc q d i t < q ^ (d * d) ∧ cshv.sc q d i (cspr.enc q d i t)) ∧ (∀ c2 < q ^ (d * d), cshv.sc q d i c2 → cspr.uenc q d i c2 < cshv.nsub q d i ∧ cspr.enc q d i (cspr.uenc q d i c2) = c2) ∧ (∀ t < cshv.nsub q d i, cspr.uenc q d i (cspr.enc q d i t) = t)
+  intro i hi
+  refine ⟨?_, ?_, ?_⟩
+  · intro t ht
+    unfold cshv.nsub at ht
+    have s := fin_filter.nth_spec (cshv.sc q d i) (q ^ (d * d)) t ht
+    unfold cspr.enc
+    exact ⟨s.1, s.2.1⟩
+  · intro c2 hc hs
+    have s := fin_filter.nth_count (cshv.sc q d i) (q ^ (d * d)) c2 hc hs
+    unfold cspr.uenc cspr.enc cshv.nsub
+    exact s
+  · intro t ht
+    unfold cshv.nsub at ht
+    have s := fin_filter.nth_spec (cshv.sc q d i) (q ^ (d * d)) t ht
+    unfold cspr.uenc cspr.enc
+    exact s.2.2
+
+-- ====================================================================================
+-- SECTION 3: AN EXPLICIT BASIC COSET REPRESENTATIVE β_U (Lean `basicCosetRep`) AND ITS RESIDUE KERNEL
+-- ====================================================================================
+
+-- For U with canonical echelon matrix R (rows = basis, fsub.mem v ⟺ v = v R), P = Rᵀ lifted to ℂ is an exact idempotent
+-- (projection onto U along the non-pivot coordinates), and β_U = 1 + (ϖ − 1) P = (1 − P) + ϖ P, with ϖ β_U⁻¹ = ϖ (1 − P) + P.
+-> cspr.P (R : ℕ → ℕ → ℕ) (j k : ℕ) : ℂ := complex.of_real (R k j : ℝ)
+
+-> cspr.beta (ϖ : ℂ) (R : ℕ → ℕ → ℕ) (j k : ℕ) : ℂ := complex.add (cmat.id j k) (complex.mul (complex.sub ϖ complex.one) (cspr.P R j k))
+
+-> cspr.betai (ϖ : ℂ) (R : ℕ → ℕ → ℕ) (j k : ℕ) : ℂ := complex.add (complex.mul ϖ (cmat.id j k)) (complex.mul (complex.sub complex.one ϖ) (cspr.P R j k))
+
+-- Rows of a canonical form are zero off the pivots (and outside n × n).
++ cspr.canon_zero (q n : ℕ) (R : ℕ → ℕ → ℕ) (hR : fsub.is_canon q n R) (i j : ℕ) (h : ¬ (i < n ∧ R i i = 1)) : R i j = 0
+  by_cases hi : i < n
+  · by_cases hj : j < n
+    · have c := hR.2.2.1 i hi
+      obtain piv | zr := c
+      · exfalso
+        exact h ⟨hi, piv⟩
+      · exact zr j hj
+    · exact hR.2.1 i j (by omega)
+  · exact hR.2.1 i j (by omega)
+
++ cspr.sum_id_left (n j : ℕ) (f : ℕ → ℂ) (hj : j < n) : csum n (fun l => complex.mul (cmat.id j l) (f l)) = f j
+  have t : ∀ l < n, complex.mul (cmat.id j l) (f l) = (if l = j then f l else complex.zero)
+    intro l hl
+    unfold cmat.id
+    by_cases e : l = j
+    · have e2 : j = l := by omega
+      rw [if_pos e, if_pos e2]
+      ring
+    · have e2 : ¬ (j = l) := by omega
+      rw [if_neg e, if_neg e2]
+      ring
+  rw [csum.congr n (fun l => complex.mul (cmat.id j l) (f l)) (fun l => if l = j then f l else complex.zero) t]
+  exact csum.single n j f hj
+
++ cspr.sum_id_right (n k : ℕ) (f : ℕ → ℂ) (hk : k < n) : csum n (fun l => complex.mul (f l) (cmat.id l k)) = f k
+  have t : ∀ l < n, complex.mul (f l) (cmat.id l k) = (if l = k then f l else complex.zero)
+    intro l hl
+    unfold cmat.id
+    by_cases e : l = k
+    · rw [if_pos e, if_pos e]
+      ring
+    · rw [if_neg e, if_neg e]
+      ring
+  rw [csum.congr n (fun l => complex.mul (f l) (cmat.id l k)) (fun l => if l = k then f l else complex.zero) t]
+  exact csum.single n k f hk
+
+-- P² = P exactly.
++ cspr.P_idem (q n : ℕ) (R : ℕ → ℕ → ℕ) (hR : fsub.is_canon q n R) (j k : ℕ) :
+    cmat.mul n (cspr.P R) (cspr.P R) j k = cspr.P R j k
+  have term : ∀ l < n, complex.mul (cspr.P R j l) (cspr.P R l k) = (if l = k then cspr.P R j k else complex.zero)
+    intro l hl
+    unfold cspr.P
+    by_cases lk : l = k
+    · rw [if_pos lk, lk]
+      by_cases piv : k < n ∧ R k k = 1
+      · rw [piv.2, cast_one.real, complex.of_real_one]
+        ring
+      · rw [cspr.canon_zero q n R hR k j piv, cast_zero.real, complex.of_real_zero]
+        ring
+    · rw [if_neg lk]
+      by_cases piv : l < n ∧ R l l = 1
+      · have z : R k l = 0
+          by_cases kn : k < n
+          · have kl : k ≠ l := by omega
+            exact hR.2.2.2.2 k kn l hl piv.2 kl
+          · exact hR.2.1 k l (by omega)
+        rw [z, cast_zero.real, complex.of_real_zero]
+        ring
+      · rw [cspr.canon_zero q n R hR l j piv, cast_zero.real, complex.of_real_zero]
+        ring
+  unfold cmat.mul
+  rw [csum.congr n (fun l => complex.mul (cspr.P R j l) (cspr.P R l k)) (fun l => if l = k then cspr.P R j k else complex.zero) term]
+  by_cases kn : k < n
+  · exact csum.single n k (fun _ => cspr.P R j k) kn
+  · have z : cspr.P R j k = complex.zero
+      unfold cspr.P
+      rw [hR.2.1 k j (by omega), cast_zero.real, complex.of_real_zero]
+    rw [z]
+    apply csum.zero_of_all_zero
+    intro l hl
+    have lk : l ≠ k := by omega
+    rw [if_neg lk]
+
+-- β_U · (ϖ β_U⁻¹) = ϖ · 1: ϖ β_U⁻¹ = (1 − P)ϖ + P is integral (second condition of Lean's `basicDoubleCoset`).
++ cspr.beta_mul_betai (q n : ℕ) (R : ℕ → ℕ → ℕ) (hR : fsub.is_canon q n R) (ϖ : ℂ) (j k : ℕ) (hj : j < n) (hk : k < n) :
+    cmat.mul n (cspr.beta ϖ R) (cspr.betai ϖ R) j k = complex.mul ϖ (cmat.id j k)
+  have inner : csum n (fun l => complex.mul (cspr.P R j l) (cspr.betai ϖ R l k)) = cspr.P R j k
+    have t : ∀ l < n, complex.mul (cspr.P R j l) (cspr.betai ϖ R l k) = complex.add (complex.mul ϖ (complex.mul (cspr.P R j l) (cmat.id l k))) (complex.mul (complex.sub complex.one ϖ) (complex.mul (cspr.P R j l) (cspr.P R l k)))
+      intro l hl
+      unfold cspr.betai
+      ring
+    rw [csum.congr n (fun l => complex.mul (cspr.P R j l) (cspr.betai ϖ R l k)) (fun l => complex.add (complex.mul ϖ (complex.mul (cspr.P R j l) (cmat.id l k))) (complex.mul (complex.sub complex.one ϖ) (complex.mul (cspr.P R j l) (cspr.P R l k)))) t]
+    have a1 := csum.add n (fun l => complex.mul ϖ (complex.mul (cspr.P R j l) (cmat.id l k))) (fun l => complex.mul (complex.sub complex.one ϖ) (complex.mul (cspr.P R j l) (cspr.P R l k)))
+    have a2 := csum.scale_left n ϖ (fun l => complex.mul (cspr.P R j l) (cmat.id l k))
+    have a3 := csum.scale_left n (complex.sub complex.one ϖ) (fun l => complex.mul (cspr.P R j l) (cspr.P R l k))
+    have s1 := cspr.sum_id_right n k (fun l => cspr.P R j l) hk
+    have s2 := cspr.P_idem q n R hR j k
+    unfold cmat.mul at s2
+    rw [a1, a2, a3, s1, s2]
+    ring
+  unfold cmat.mul
+  have t : ∀ l < n, complex.mul (cspr.beta ϖ R j l) (cspr.betai ϖ R l k) = complex.add (complex.mul (cmat.id j l) (cspr.betai ϖ R l k)) (complex.mul (complex.sub ϖ complex.one) (complex.mul (cspr.P R j l) (cspr.betai ϖ R l k)))
+    intro l hl
+    unfold cspr.beta
+    ring
+  rw [csum.congr n (fun l => complex.mul (cspr.beta ϖ R j l) (cspr.betai ϖ R l k)) (fun l => complex.add (complex.mul (cmat.id j l) (cspr.betai ϖ R l k)) (complex.mul (complex.sub ϖ complex.one) (complex.mul (cspr.P R j l) (cspr.betai ϖ R l k)))) t]
+  have a1 := csum.add n (fun l => complex.mul (cmat.id j l) (cspr.betai ϖ R l k)) (fun l => complex.mul (complex.sub ϖ complex.one) (complex.mul (cspr.P R j l) (cspr.betai ϖ R l k)))
+  have a2 := csum.scale_left n (complex.sub ϖ complex.one) (fun l => complex.mul (cspr.P R j l) (cspr.betai ϖ R l k))
+  have s1 := cspr.sum_id_left n j (fun l => cspr.betai ϖ R l k) hj
+  rw [a1, a2, s1, inner]
+  unfold cspr.betai
+  ring
+
+-- β_U and ϖ β_U⁻¹ are integral (the first two conditions of Lean's `basicDoubleCoset`).
++ cspr.beta_int (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (ϖ : ℂ) (hϖ1 : v ϖ ≤ 1) (R : ℕ → ℕ → ℕ) (j k : ℕ) :
+    v (cspr.beta ϖ R j k) ≤ 1 ∧ v (cspr.betai ϖ R j k) ≤ 1
+  have idle : v (cmat.id j k) ≤ 1
+    unfold cmat.id
+    by_cases e : j = k
+    · rw [if_pos e, cpadic_place.one p v pv]
+      linarith
+    · rw [if_neg e, cpadic_place.zero p v pv]
+      linarith
+  have Ple : v (cspr.P R j k) ≤ 1
+    unfold cspr.P
+    exact cpadic_place.nat_le_one p v pv (R k j)
+  have one1 : v complex.one ≤ 1
+    rw [cpadic_place.one p v pv]
+    linarith
+  have s1 := nfres.sub_le p v pv ϖ complex.one 1 hϖ1 one1
+  have s2 := nfres.sub_le p v pv complex.one ϖ 1 one1 hϖ1
+  constructor
+  · unfold cspr.beta
+    exact nfres.add_le p v pv (cmat.id j k) (complex.mul (complex.sub ϖ complex.one) (cspr.P R j k)) 1 idle (nfres.mul_le_one p v pv (complex.sub ϖ complex.one) (cspr.P R j k) s1 Ple)
+  · unfold cspr.betai
+    exact nfres.add_le p v pv (complex.mul ϖ (cmat.id j k)) (complex.mul (complex.sub complex.one ϖ) (cspr.P R j k)) 1 (nfres.mul_le_one p v pv ϖ (cmat.id j k) hϖ1 idle) (nfres.mul_le_one p v pv (complex.sub complex.one ϖ) (cspr.P R j k) s2 Ple)
+
+-- Entry (j, k) of β_U times a residue vector: ≡ x_j − (x R)_j (the ϖ P part is small).
++ cspr.beta_term (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (ϖ : ℂ) (hϖ : v ϖ < 1) (R : ℕ → ℕ → ℕ) (x : ℕ → ℕ) (j k : ℕ) :
+    nfres.cong v (complex.mul (cspr.beta ϖ R j k) (complex.of_real (x k : ℝ))) (complex.sub (complex.mul (cmat.id j k) (complex.of_real (x k : ℝ))) (complex.of_real ((zmod.mul p (x k) (R k j) : ℕ) : ℝ)))
+  have Xle := cpadic_place.nat_le_one p v pv (x k)
+  have Ple : v (cspr.P R j k) ≤ 1
+    unfold cspr.P
+    exact cpadic_place.nat_le_one p v pv (R k j)
+  have cP : nfres.cong v (cspr.P R j k) (complex.of_real (R k j : ℝ))
+    unfold cspr.P
+    exact nfres.cong.refl p v pv (complex.of_real (R k j : ℝ))
+  have c1 := cspr.cong_mul p v pv (complex.of_real (x k : ℝ)) (cspr.P R j k) (x k) (R k j) (nfres.cong.refl p v pv (complex.of_real (x k : ℝ))) cP Ple
+  unfold nfres.cong at c1 ⊢
+  have e : complex.sub (complex.mul (cspr.beta ϖ R j k) (complex.of_real (x k : ℝ))) (complex.sub (complex.mul (cmat.id j k) (complex.of_real (x k : ℝ))) (complex.of_real ((zmod.mul p (x k) (R k j) : ℕ) : ℝ))) = complex.sub (complex.mul ϖ (complex.mul (complex.of_real (x k : ℝ)) (cspr.P R j k))) (complex.sub (complex.mul (complex.of_real (x k : ℝ)) (cspr.P R j k)) (complex.of_real ((zmod.mul p (x k) (R k j) : ℕ) : ℝ)))
+    unfold cspr.beta
+    ring
+  rw [e]
+  have xp := nfres.mul_le_one p v pv (complex.of_real (x k : ℝ)) (cspr.P R j k) Xle Ple
+  have small : v (complex.mul ϖ (complex.mul (complex.of_real (x k : ℝ)) (cspr.P R j k))) < 1
+    rw [cpadic_place.mul p v pv ϖ (complex.mul (complex.of_real (x k : ℝ)) (cspr.P R j k))]
+    exact nfres.mul_lt_one (v ϖ) (v (complex.mul (complex.of_real (x k : ℝ)) (cspr.P R j k))) (cpadic_place.nonneg p v pv ϖ) hϖ (cpadic_place.nonneg p v pv (complex.mul (complex.of_real (x k : ℝ)) (cspr.P R j k))) xp
+  exact nfres.sub_lt p v pv (complex.mul ϖ (complex.mul (complex.of_real (x k : ℝ)) (cspr.P R j k))) (complex.sub (complex.mul (complex.of_real (x k : ℝ)) (cspr.P R j k)) (complex.of_real ((zmod.mul p (x k) (R k j) : ℕ) : ℝ))) 1 small c1
+
++ cspr.beta_apply (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (ϖ : ℂ) (hϖ : v ϖ < 1) (n : ℕ) (R : ℕ → ℕ → ℕ) (x : ℕ → ℕ) (j : ℕ) (hj : j < n) :
+    nfres.cong v (csum n (fun k => complex.mul (cspr.beta ϖ R j k) (complex.of_real (x k : ℝ)))) (complex.sub (complex.of_real (x j : ℝ)) (complex.of_real ((ff.sum (zmod.add p) n (fun i => zmod.mul p (x i) (R i j)) : ℕ) : ℝ)))
+  have each : ∀ k < n, nfres.cong v (complex.mul (cspr.beta ϖ R j k) (complex.of_real (x k : ℝ))) (complex.sub (complex.mul (cmat.id j k) (complex.of_real (x k : ℝ))) (complex.of_real ((zmod.mul p (x k) (R k j) : ℕ) : ℝ)))
+    intro k hk
+    exact cspr.beta_term p v pv ϖ hϖ R x j k
+  have c1 := nfres.cong.csum p v pv n (fun k => complex.mul (cspr.beta ϖ R j k) (complex.of_real (x k : ℝ))) (fun k => complex.sub (complex.mul (cmat.id j k) (complex.of_real (x k : ℝ))) (complex.of_real ((zmod.mul p (x k) (R k j) : ℕ) : ℝ))) each
+  have sb := csum.sub n (fun k => complex.mul (cmat.id j k) (complex.of_real (x k : ℝ))) (fun k => complex.of_real ((zmod.mul p (x k) (R k j) : ℕ) : ℝ))
+  have si := cspr.sum_id_left n j (fun k => complex.of_real (x k : ℝ)) hj
+  rw [sb, si] at c1
+  have refl2 : ∀ k < n, nfres.cong v (complex.of_real ((zmod.mul p (x k) (R k j) : ℕ) : ℝ)) (complex.of_real ((zmod.mul p (x k) (R k j) : ℕ) : ℝ))
+    intro k hk
+    exact nfres.cong.refl p v pv (complex.of_real ((zmod.mul p (x k) (R k j) : ℕ) : ℝ))
+  have c2 := cspr.cong_ff_sum p v pv (fun k => complex.of_real ((zmod.mul p (x k) (R k j) : ℕ) : ℝ)) (fun i => zmod.mul p (x i) (R i j)) n refl2
+  have c3 := nfres.cong.sub p v pv (complex.of_real (x j : ℝ)) (complex.of_real (x j : ℝ)) (csum n (fun k => complex.of_real ((zmod.mul p (x k) (R k j) : ℕ) : ℝ))) (complex.of_real ((ff.sum (zmod.add p) n (fun i => zmod.mul p (x i) (R i j)) : ℕ) : ℝ)) (nfres.cong.refl p v pv (complex.of_real (x j : ℝ))) c2
+  exact nfres.cong.trans p v pv (csum n (fun k => complex.mul (cspr.beta ϖ R j k) (complex.of_real (x k : ℝ)))) (complex.sub (complex.of_real (x j : ℝ)) (csum n (fun k => complex.of_real ((zmod.mul p (x k) (R k j) : ℕ) : ℝ)))) (complex.sub (complex.of_real (x j : ℝ)) (complex.of_real ((ff.sum (zmod.add p) n (fun i => zmod.mul p (x i) (R i j)) : ℕ) : ℝ))) c1 c3
+
+-- One row of the residue kernel: (β_U x)_j ≡ 0 iff x_j = (x R)_j in F_p.
++ cspr.beta_ker_row (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (ϖ : ℂ) (hϖ : v ϖ < 1) (n : ℕ) (R : ℕ → ℕ → ℕ) (x : ℕ → ℕ) (hx : fvec.valid p n x) (j : ℕ) (hj : j < n) :
+    v (csum n (fun k => complex.mul (cspr.beta ϖ R j k) (complex.of_real (x k : ℝ)))) < 1 ↔ x j = ff.sum (zmod.add p) n (fun i => zmod.mul p (x i) (R i j))
+  have hp2 : 2 ≤ p := pv.1.1
+  have A := cspr.beta_apply p v pv ϖ hϖ n R x j hj
+  have Slt := cspr.ff_sum_lt p (by omega) (fun i => zmod.mul p (x i) (R i j)) n
+  constructor
+  · intro lt
+    have As := nfres.cong.symm p v pv (csum n (fun k => complex.mul (cspr.beta ϖ R j k) (complex.of_real (x k : ℝ)))) (complex.sub (complex.of_real (x j : ℝ)) (complex.of_real ((ff.sum (zmod.add p) n (fun i => zmod.mul p (x i) (R i j)) : ℕ) : ℝ))) A
+    have D := nfres.cong.lt_one p v pv (complex.sub (complex.of_real (x j : ℝ)) (complex.of_real ((ff.sum (zmod.add p) n (fun i => zmod.mul p (x i) (R i j)) : ℕ) : ℝ))) (csum n (fun k => complex.mul (cspr.beta ϖ R j k) (complex.of_real (x k : ℝ)))) As lt
+    have c : nfres.cong v (complex.of_real (x j : ℝ)) (complex.of_real ((ff.sum (zmod.add p) n (fun i => zmod.mul p (x i) (R i j)) : ℕ) : ℝ)) := D
+    exact cspr.nat_cong_eq p v pv (x j) (ff.sum (zmod.add p) n (fun i => zmod.mul p (x i) (R i j))) (hx j hj) Slt c
+  · intro eq
+    have D : v (complex.sub (complex.of_real (x j : ℝ)) (complex.of_real ((ff.sum (zmod.add p) n (fun i => zmod.mul p (x i) (R i j)) : ℕ) : ℝ))) < 1
+      rw [← eq, complex.sub_self, cpadic_place.zero p v pv]
+      linarith
+    exact nfres.cong.lt_one p v pv (csum n (fun k => complex.mul (cspr.beta ϖ R j k) (complex.of_real (x k : ℝ)))) (complex.sub (complex.of_real (x j : ℝ)) (complex.of_real ((ff.sum (zmod.add p) n (fun i => zmod.mul p (x i) (R i j)) : ℕ) : ℝ))) A D
+
+-- HEADLINE (goal 2, representative): the residue kernel of β_U (column vectors x over F_p with β_U x ≡ 0 mod the maximal ideal)
+-- is exactly U = {x : x = x R} (Lean `basicCosetRep_spec`.2: residueKer (basicCosetRep U) = U), for any ϖ in the maximal ideal.
++ cspr.beta_ker (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (ϖ : ℂ) (hϖ : v ϖ < 1) (n : ℕ) (R : ℕ → ℕ → ℕ) (x : ℕ → ℕ) (hx : fvec.valid p n x) :
+    (∀ j < n, v (csum n (fun k => complex.mul (cspr.beta ϖ R j k) (complex.of_real (x k : ℝ)))) < 1) ↔ fsub.mem p (zmod.add p) (zmod.mul p) n R x
+  constructor
+  · intro H
+    unfold fsub.mem
+    refine ⟨hx, ?_⟩
+    intro j hj
+    exact (cspr.beta_ker_row p v pv ϖ hϖ n R x hx j hj).mp (H j hj)
+  · intro M j hj
+    unfold fsub.mem at M
+    exact (cspr.beta_ker_row p v pv ϖ hϖ n R x hx j hj).mpr (M.2 j hj)
+
+-- ====================================================================================
+-- SECTION 4: THE COSET CRITERION z β_U⁻¹ INTEGRAL ⟺ U ⊆ residueKer z (Lean `v_mul_inv_le_one_iff` for `basicCosetRep`)
+-- ====================================================================================
+
+-- β_U⁻¹ = ϖ⁻¹ (ϖ (1 − P) + P).
+-> cspr.betainv (ϖ : ℂ) (R : ℕ → ℕ → ℕ) (j k : ℕ) : ℂ := complex.mul (complex.inv ϖ) (cspr.betai ϖ R j k)
+
++ cspr.beta_inv (q n : ℕ) (R : ℕ → ℕ → ℕ) (hR : fsub.is_canon q n R) (ϖ : ℂ) (hϖ0 : ϖ ≠ complex.zero) (j k : ℕ) (hj : j < n) (hk : k < n) :
+    cmat.mul n (cspr.beta ϖ R) (cspr.betainv ϖ R) j k = cmat.id j k
+  have b := cspr.beta_mul_betai q n R hR ϖ j k hj hk
+  unfold cmat.mul at b ⊢
+  have t : ∀ l < n, complex.mul (cspr.beta ϖ R j l) (cspr.betainv ϖ R l k) = complex.mul (complex.inv ϖ) (complex.mul (cspr.beta ϖ R j l) (cspr.betai ϖ R l k))
+    intro l hl
+    unfold cspr.betainv
+    ring
+  rw [csum.congr n (fun l => complex.mul (cspr.beta ϖ R j l) (cspr.betainv ϖ R l k)) (fun l => complex.mul (complex.inv ϖ) (complex.mul (cspr.beta ϖ R j l) (cspr.betai ϖ R l k))) t]
+  rw [csum.scale_left n (complex.inv ϖ) (fun l => complex.mul (cspr.beta ϖ R j l) (cspr.betai ϖ R l k)), b]
+  have c := complex.inv_mul_cancel ϖ hϖ0
+  have e : complex.mul (complex.inv ϖ) (complex.mul ϖ (cmat.id j k)) = complex.mul (complex.mul (complex.inv ϖ) ϖ) (cmat.id j k) := by ring
+  rw [e, c]
+  ring
+
+-- z annihilates (mod the maximal ideal) every basis row R_j of U, i.e. U ⊆ residueKer z.
+-> cspr.kills (v : ℂ → ℝ) (m n : ℕ) (z : ℕ → ℕ → ℂ) (R : ℕ → ℕ → ℕ) : Prop :=
+  ∀ a < m, ∀ j < n, v (csum n (fun k => complex.mul (z a k) (complex.of_real (R j k : ℝ)))) < 1
+
++ cspr.zbetai (n : ℕ) (z : ℕ → ℕ → ℂ) (R : ℕ → ℕ → ℕ) (ϖ : ℂ) (a j : ℕ) (hj : j < n) :
+    cmat.mul n z (cspr.betai ϖ R) a j = complex.add (complex.mul ϖ (z a j)) (complex.mul (complex.sub complex.one ϖ) (csum n (fun k => complex.mul (z a k) (complex.of_real (R j k : ℝ)))))
+  unfold cmat.mul
+  have t : ∀ k < n, complex.mul (z a k) (cspr.betai ϖ R k j) = complex.add (complex.mul ϖ (complex.mul (z a k) (cmat.id k j))) (complex.mul (complex.sub complex.one ϖ) (complex.mul (z a k) (complex.of_real (R j k : ℝ))))
+    intro k hk
+    unfold cspr.betai cspr.P
+    ring
+  rw [csum.congr n (fun k => complex.mul (z a k) (cspr.betai ϖ R k j)) (fun k => complex.add (complex.mul ϖ (complex.mul (z a k) (cmat.id k j))) (complex.mul (complex.sub complex.one ϖ) (complex.mul (z a k) (complex.of_real (R j k : ℝ))))) t]
+  have a1 := csum.add n (fun k => complex.mul ϖ (complex.mul (z a k) (cmat.id k j))) (fun k => complex.mul (complex.sub complex.one ϖ) (complex.mul (z a k) (complex.of_real (R j k : ℝ))))
+  have a2 := csum.scale_left n ϖ (fun k => complex.mul (z a k) (cmat.id k j))
+  have a3 := csum.scale_left n (complex.sub complex.one ϖ) (fun k => complex.mul (z a k) (complex.of_real (R j k : ℝ)))
+  have s1 := cspr.sum_id_right n j (fun k => z a k) hj
+  rw [a1, a2, a3, s1]
+
+-- (z · ϖ β_U⁻¹)_(a, j) ≡ (z R_jᵀ)_a for integral z.
++ cspr.crit_cong (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (ϖ : ℂ) (hϖ : v ϖ < 1) (m n : ℕ) (z : ℕ → ℕ → ℂ) (R : ℕ → ℕ → ℕ)
+    (hz : ∀ a < m, ∀ k < n, v (z a k) ≤ 1) (a j : ℕ) (ha : a < m) (hj : j < n) :
+    nfres.cong v (cmat.mul n z (cspr.betai ϖ R) a j) (csum n (fun k => complex.mul (z a k) (complex.of_real (R j k : ℝ))))
+  rw [cspr.zbetai n z R ϖ a j hj]
+  unfold nfres.cong
+  have e : complex.sub (complex.add (complex.mul ϖ (z a j)) (complex.mul (complex.sub complex.one ϖ) (csum n (fun k => complex.mul (z a k) (complex.of_real (R j k : ℝ)))))) (csum n (fun k => complex.mul (z a k) (complex.of_real (R j k : ℝ)))) = complex.mul ϖ (complex.sub (z a j) (csum n (fun k => complex.mul (z a k) (complex.of_real (R j k : ℝ))))) := by ring
+  rw [e, cpadic_place.mul p v pv ϖ (complex.sub (z a j) (csum n (fun k => complex.mul (z a k) (complex.of_real (R j k : ℝ)))))]
+  have each : ∀ k < n, v (complex.mul (z a k) (complex.of_real (R j k : ℝ))) ≤ 1
+    intro k hk
+    exact nfres.mul_le_one p v pv (z a k) (complex.of_real (R j k : ℝ)) (hz a ha k hk) (cpadic_place.nat_le_one p v pv (R j k))
+  have Sle := cpadic_place.csum_le p v pv n (fun k => complex.mul (z a k) (complex.of_real (R j k : ℝ))) 1 (by linarith) each
+  have dle := nfres.sub_le p v pv (z a j) (csum n (fun k => complex.mul (z a k) (complex.of_real (R j k : ℝ)))) 1 (hz a ha j hj) Sle
+  exact nfres.mul_lt_one (v ϖ) (v (complex.sub (z a j) (csum n (fun k => complex.mul (z a k) (complex.of_real (R j k : ℝ)))))) (cpadic_place.nonneg p v pv ϖ) hϖ (cpadic_place.nonneg p v pv (complex.sub (z a j) (csum n (fun k => complex.mul (z a k) (complex.of_real (R j k : ℝ)))))) dle
+
++ cspr.crit (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (ϖ : ℂ) (hϖ : v ϖ < 1) (m n : ℕ) (z : ℕ → ℕ → ℂ) (R : ℕ → ℕ → ℕ)
+    (hz : ∀ a < m, ∀ k < n, v (z a k) ≤ 1) :
+    (∀ a < m, ∀ j < n, v (cmat.mul n z (cspr.betai ϖ R) a j) < 1) ↔ cspr.kills v m n z R
+  constructor
+  · intro H
+    unfold cspr.kills
+    intro a ha j hj
+    have c := cspr.crit_cong p v pv ϖ hϖ m n z R hz a j ha hj
+    have cs := nfres.cong.symm p v pv (cmat.mul n z (cspr.betai ϖ R) a j) (csum n (fun k => complex.mul (z a k) (complex.of_real (R j k : ℝ)))) c
+    exact nfres.cong.lt_one p v pv (csum n (fun k => complex.mul (z a k) (complex.of_real (R j k : ℝ)))) (cmat.mul n z (cspr.betai ϖ R) a j) cs (H a ha j hj)
+  · intro K a ha j hj
+    have c := cspr.crit_cong p v pv ϖ hϖ m n z R hz a j ha hj
+    unfold cspr.kills at K
+    exact nfres.cong.lt_one p v pv (cmat.mul n z (cspr.betai ϖ R) a j) (csum n (fun k => complex.mul (z a k) (complex.of_real (R j k : ℝ)))) c (K a ha j hj)
+
+-- Entries of ϖ β_U⁻¹ lie in a field containing ϖ.
++ cspr.betai_mem (E : ℂ → Prop) (hE : csubfield E) (ϖ : ℂ) (hϖE : E ϖ) (R : ℕ → ℕ → ℕ) (j k : ℕ) : E (cspr.betai ϖ R j k)
+  have r := hE.1
+  have idm : E (cmat.id j k)
+    unfold cmat.id
+    by_cases e : j = k
+    · rw [if_pos e]
+      exact r.2.1
+    · rw [if_neg e]
+      exact r.1
+  have Pm : E (cspr.P R j k)
+    unfold cspr.P
+    exact csubfield.of_nat_mem E hE (R k j)
+  have sm := csubring.sub_mem E r complex.one ϖ r.2.1 hϖE
+  unfold cspr.betai
+  exact r.2.2.1 (complex.mul ϖ (cmat.id j k)) (complex.mul (complex.sub complex.one ϖ) (cspr.P R j k)) (r.2.2.2.2 ϖ (cmat.id j k) hϖE idm) (r.2.2.2.2 (complex.sub complex.one ϖ) (cspr.P R j k) sm Pm)
+
+-- With ϖ a uniformizer (every small element of E has value ≤ v ϖ): z β_U⁻¹ is integral iff z kills U mod w.
++ cspr.crit_unif (E : ℂ → Prop) (hE : csubfield E) (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (ϖ : ℂ) (hϖE : E ϖ) (hϖ0 : ϖ ≠ complex.zero) (hϖ : v ϖ < 1)
+    (hu : ∀ y : ℂ, E y → v y < 1 → v y ≤ v ϖ) (m n : ℕ) (z : ℕ → ℕ → ℂ) (R : ℕ → ℕ → ℕ)
+    (hzE : ∀ a < m, ∀ k < n, E (z a k)) (hz : ∀ a < m, ∀ k < n, v (z a k) ≤ 1) :
+    (∀ a < m, ∀ j < n, v (cmat.mul n z (cspr.betainv ϖ R) a j) ≤ 1) ↔ cspr.kills v m n z R
+  have vpos : 0 < v ϖ := pv.2.2 ϖ hϖ0
+  have row : ∀ a < m, ∀ j < n, (v (cmat.mul n z (cspr.betainv ϖ R) a j) ≤ 1 ↔ v (cmat.mul n z (cspr.betai ϖ R) a j) < 1)
+    intro a ha j hj
+    have e : cmat.mul n z (cspr.betainv ϖ R) a j = complex.mul (complex.inv ϖ) (cmat.mul n z (cspr.betai ϖ R) a j)
+      unfold cmat.mul
+      have t : ∀ k < n, complex.mul (z a k) (cspr.betainv ϖ R k j) = complex.mul (complex.inv ϖ) (complex.mul (z a k) (cspr.betai ϖ R k j))
+        intro k hk
+        unfold cspr.betainv
+        ring
+      rw [csum.congr n (fun k => complex.mul (z a k) (cspr.betainv ϖ R k j)) (fun k => complex.mul (complex.inv ϖ) (complex.mul (z a k) (cspr.betai ϖ R k j))) t]
+      exact csum.scale_left n (complex.inv ϖ) (fun k => complex.mul (z a k) (cspr.betai ϖ R k j))
+    have mem : E (cmat.mul n z (cspr.betai ϖ R) a j)
+      unfold cmat.mul
+      apply csubring.csum_mem E hE.1 n
+      intro k hk
+      exact hE.1.2.2.2.2 (z a k) (cspr.betai ϖ R k j) (hzE a ha k hk) (cspr.betai_mem E hE ϖ hϖE R k j)
+    rw [e, cpadic_place.mul p v pv (complex.inv ϖ) (cmat.mul n z (cspr.betai ϖ R) a j), cpadic_place.inv p v pv ϖ hϖ0]
+    have x0 := cpadic_place.nonneg p v pv (cmat.mul n z (cspr.betai ϖ R) a j)
+    constructor
+    · intro le
+      have le2 : v (cmat.mul n z (cspr.betai ϖ R) a j) ≤ v ϖ
+        have k1 : 1 / v ϖ * v (cmat.mul n z (cspr.betai ϖ R) a j) * v ϖ ≤ 1 * v ϖ := by nlinarith
+        have k2 : 1 / v ϖ * v ϖ = 1 := by field_simp
+        have k3 : 1 / v ϖ * v (cmat.mul n z (cspr.betai ϖ R) a j) * v ϖ = v (cmat.mul n z (cspr.betai ϖ R) a j) * (1 / v ϖ * v ϖ) := by ring
+        rw [k3, k2] at k1
+        linarith
+      linarith
+    · intro lt
+      have le2 := hu (cmat.mul n z (cspr.betai ϖ R) a j) mem lt
+      have k2 : 1 / v ϖ * v ϖ = 1 := by field_simp
+      have k3 : 0 < 1 / v ϖ := by positivity
+      nlinarith
+  have C := cspr.crit p v pv ϖ hϖ m n z R hz
+  constructor
+  · intro H
+    apply C.mp
+    intro a ha j hj
+    exact (row a ha j hj).mp (H a ha j hj)
+  · intro K a ha j hj
+    exact (row a ha j hj).mpr (C.mpr K a ha j hj)
+
+-- Small values against natural numbers below p.
++ cspr.small_nat_iff (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (S : ℕ) (hS : S < p) : v (complex.of_real (S : ℝ)) < 1 ↔ S = 0
+  constructor
+  · intro lt
+    by_contra ne
+    have u := cspr.nat_unit_small p v pv S (by omega) hS
+    linarith
+  · intro e
+    rw [e, cast_zero.real, complex.of_real_zero, cpadic_place.zero p v pv]
+    linarith
+
++ cspr.cong_lt_iff (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (a b : ℂ) (h : nfres.cong v a b) : v a < 1 ↔ v b < 1
+  constructor
+  · intro la
+    exact nfres.cong.lt_one p v pv b a (nfres.cong.symm p v pv a b h) la
+  · intro lb
+    exact nfres.cong.lt_one p v pv a b h lb
+
+-- `cspr.kills` read over the residue field: z̄ R_jᵀ = 0 for every basis row R_j of U.
++ cspr.kills_iff (E : ℂ → Prop) (p : ℕ) (v : ℂ → ℝ) (hd : cspr.deg1 E p v) (m n : ℕ) (z : ℕ → ℕ → ℂ) (R : ℕ → ℕ → ℕ)
+    (hzE : ∀ a < m, ∀ k < n, E (z a k)) (hz : ∀ a < m, ∀ k < n, v (z a k) ≤ 1) :
+    cspr.kills v m n z R ↔ ∀ a < m, ∀ j < n, fmat.apply (zmod.add p) (zmod.mul p) n (cspr.redm p v z) (fun k => R j k) a = 0
+  have pv : cpadic_place p v := hd.1
+  have hp2 : 2 ≤ p := pv.1.1
+  have row : ∀ a < m, ∀ j < n, (v (csum n (fun k => complex.mul (z a k) (complex.of_real (R j k : ℝ)))) < 1 ↔ fmat.apply (zmod.add p) (zmod.mul p) n (cspr.redm p v z) (fun k => R j k) a = 0)
+    intro a ha j hj
+    have each : ∀ k < n, nfres.cong v (complex.mul (z a k) (complex.of_real (R j k : ℝ))) (complex.of_real ((zmod.mul p (cspr.redm p v z a k) (R j k) : ℕ) : ℝ))
+      intro k hk
+      have sa := cspr.red_spec E p v hd (z a k) (hzE a ha k hk) (hz a ha k hk)
+      unfold cspr.redm
+      exact cspr.cong_mul p v pv (z a k) (complex.of_real (R j k : ℝ)) (cspr.red p v (z a k)) (R j k) sa.2 (nfres.cong.refl p v pv (complex.of_real (R j k : ℝ))) (cpadic_place.nat_le_one p v pv (R j k))
+    have c := cspr.cong_ff_sum p v pv (fun k => complex.mul (z a k) (complex.of_real (R j k : ℝ))) (fun k => zmod.mul p (cspr.redm p v z a k) (R j k)) n each
+    have Slt := cspr.ff_sum_lt p (by omega) (fun k => zmod.mul p (cspr.redm p v z a k) (R j k)) n
+    have i1 := cspr.cong_lt_iff p v pv (csum n (fun k => complex.mul (z a k) (complex.of_real (R j k : ℝ)))) (complex.of_real ((ff.sum (zmod.add p) n (fun k => zmod.mul p (cspr.redm p v z a k) (R j k)) : ℕ) : ℝ)) c
+    have i2 := cspr.small_nat_iff p v pv (ff.sum (zmod.add p) n (fun k => zmod.mul p (cspr.redm p v z a k) (R j k))) Slt
+    unfold fmat.apply
+    constructor
+    · intro h
+      exact i2.mp (i1.mp h)
+    · intro h
+      exact i1.mpr (i2.mpr h)
+  constructor
+  · intro K a ha j hj
+    unfold cspr.kills at K
+    exact (row a ha j hj).mp (K a ha j hj)
+  · intro H
+    unfold cspr.kills
+    intro a ha j hj
+    exact (row a ha j hj).mpr (H a ha j hj)
+
+-- HEADLINE (goal 3, algebraic core of hcrit): for an n × n integral z over E at a degree-one place with uniformizer ϖ and U
+-- canonical, z β_U⁻¹ is integral iff U ⊆ residueKer z, with residueKer z = `fsub.ker` of the reduction (Lean
+-- `v_mul_inv_le_one_iff` + `basicCosetRep_spec`), stated with `cshv.inside` exactly as in hcrit (Vp = residueKer of the point).
++ cspr.coset_crit (E : ℂ → Prop) (hE : csubfield E) (p : ℕ) (v : ℂ → ℝ) (hd : cspr.deg1 E p v) (ϖ : ℂ) (hϖE : E ϖ) (hϖ0 : ϖ ≠ complex.zero) (hϖ : v ϖ < 1)
+    (hu : ∀ y : ℂ, E y → v y < 1 → v y ≤ v ϖ) (n : ℕ) (z : ℕ → ℕ → ℂ) (R : ℕ → ℕ → ℕ) (hR : fsub.is_canon p n R)
+    (hzE : ∀ a < n, ∀ k < n, E (z a k)) (hz : ∀ a < n, ∀ k < n, v (z a k) ≤ 1) :
+    (∀ a < n, ∀ j < n, v (cmat.mul n z (cspr.betainv ϖ R) a j) ≤ 1) ↔ cshv.inside p (zmod.add p) (zmod.mul p) n (fsub.ker p (zmod.add p) (zmod.mul p) n (cspr.redm p v z)) R
+  have pv : cpadic_place p v := hd.1
+  have hp2 : 2 ≤ p := pv.1.1
+  have hf := FinField.fp p pv.1
+  have zval : fmat.valid p n (cspr.redm p v z)
+    intro a ha k hk
+    unfold cspr.redm
+    exact (cspr.red_spec E p v hd (z a k) (hzE a ha k hk) (hz a ha k hk)).1
+  have ks := (fsub.ker_spec p (zmod.add p) (zmod.neg p) (zmod.mul p) (fp.finv p) hf n (cspr.redm p v z) zval).2
+  have U1 := cspr.crit_unif E hE p v pv ϖ hϖE hϖ0 hϖ hu n n z R hzE hz
+  have U2 := cspr.kills_iff E p v hd n n z R hzE hz
+  have U3 : (∀ a < n, ∀ j < n, fmat.apply (zmod.add p) (zmod.mul p) n (cspr.redm p v z) (fun k => R j k) a = 0) ↔ cshv.inside p (zmod.add p) (zmod.mul p) n (fsub.ker p (zmod.add p) (zmod.mul p) n (cspr.redm p v z)) R
+    unfold cshv.inside
+    constructor
+    · intro H j hj
+      have rv : fvec.valid p n (fun k => R j k)
+        intro k hk
+        exact hR.1 j hj k hk
+      apply (ks (fun k => R j k)).mpr
+      refine ⟨rv, ?_⟩
+      intro a ha
+      exact H a ha j hj
+    · intro H a ha j hj
+      exact ((ks (fun k => R j k)).mp (H j hj)).2 a ha
+  constructor
+  · intro h
+    exact U3.mp (U2.mp (U1.mp h))
+  · intro h
+    exact U1.mpr (U2.mpr (U3.mpr h))
+
+-- At a split place of the CM field (p ≡ 1 mod N d) with ϖ = p: the criterion holds for every integral n × n z over E.
++ cspr.coset_crit_split (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d % 4 = 3) (hn : 1 ≤ N) (hnd : ¬ (d ∣ N))
+    (split : p % (N * d) = 1) (pw : cpadic_place p w) (n : ℕ) (z : ℕ → ℕ → ℂ) (R : ℕ → ℕ → ℕ) (hR : fsub.is_canon p n R)
+    (hzE : ∀ a < n, ∀ k < n, cm_field d N (z a k)) (hz : ∀ a < n, ∀ k < n, w (z a k) ≤ 1) :
+    (∀ a < n, ∀ j < n, w (cmat.mul n z (cspr.betainv (complex.of_real (p : ℝ)) R) a j) ≤ 1) ↔ cshv.inside p (zmod.add p) (zmod.mul p) n (fsub.ker p (zmod.add p) (zmod.mul p) n (cspr.redm p w z)) R
+  have hE := cm_field.subfield d N dp d4 hn hnd
+  have hd := cspr.deg1_split d N p w dp d4 hn hnd split pw
+  have hp2 : 2 ≤ p := pw.1.1
+  have mem := csubfield.of_nat_mem (cm_field d N) hE p
+  have ne := complex.of_real_nat_ne_zero p (by omega)
+  have vl := nfres.val_l_lt_one p w pw
+  have hu : ∀ y : ℂ, cm_field d N y → w y < 1 → w y ≤ w (complex.of_real (p : ℝ))
+    intro y hy lt
+    rw [cm_prime_ideal.val_p_eq p w pw]
+    exact cm_split.small_field_entry d N p w dp d4 hn hnd split pw y hy lt
+  exact cspr.coset_crit (cm_field d N) hE p w hd (complex.of_real (p : ℝ)) mem ne vl hu n z R hR hzE hz
+
+#axioms cspr.exists_red
+#axioms cspr.red_eq
+#axioms cspr.red_spec
+#axioms cspr.res_deg_of_deg1
+#axioms cspr.red_hom
+#axioms cspr.redm_mul
+#axioms cspr.deg1_split
+#axioms cspr.res_deg_split
+#axioms cspr.henc
+#axioms cspr.P_idem
+#axioms cspr.beta_mul_betai
+#axioms cspr.beta_ker
+#axioms cspr.beta_inv
+#axioms cspr.crit
+#axioms cspr.crit_unif
+#axioms cspr.kills_iff
+#axioms cspr.coset_crit
+#axioms cspr.coset_crit_split
+#axioms cspr.beta_int

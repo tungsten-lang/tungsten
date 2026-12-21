@@ -1,0 +1,5 @@
+import modular.finite_principal_tails
+
+#axioms finlim.diagonal_tail
+#axioms finlim.principal_tail
+#axioms finlim.columns.product

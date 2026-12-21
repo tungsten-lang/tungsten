@@ -1,0 +1,257 @@
+-- Integral Witt extension with a prescribed uniform error. The
+-- extending matrix is exactly unitary even at primes above two.
+import modular.primitive_frame_witt
+
+-> frame_cong.agree (n r : ℕ) (ε : ℝ) (X Y : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : Prop :=
+  ∀ w, cfin_place w → ∀ i<n, ∀ j<r, w (complex.sub (X w i j) (Y w i j))≤ε
+
+-> frame_cong.gram (n k : ℕ) (ε : ℝ) (X Y : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : Prop :=
+  ∀ w, cfin_place w → ∀ i<k, ∀ j<k, w (complex.sub (frame_reflect.inner n X X i j w) (frame_reflect.inner n Y Y i j w))≤ε
+
++ frame_cong.scale (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (a b : ℂ) (ε : ℝ)
+    (u : w a≤1) (v : w b≤ε) : w (complex.mul a b)≤ε
+  rw [cpadic_place.mul p w pw]
+  have h := mul_le_mul_of_nonneg_right.real _ _ _ u (cpadic_place.nonneg p w pw b)
+  rw [one_mul.real] at h; linarith
+
++ frame_cong.row (E : ℂ → Prop) (n r : ℕ) (ε : ℝ) (ep : 0≤ε) (X Y : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (h : frame_cong.agree n r ε X Y) (z : (ℂ → ℝ) → ℕ → ℂ) (u : frame_reflect.vector E n z)
+    (w : ℂ → ℝ) (fw : cfin_place w) (j : ℕ) (hj : j<r) :
+    w (complex.sub (frame_reflect.eval n z X j w) (frame_reflect.eval n z Y j w))≤ε
+  obtain ⟨p,pw⟩ := fw
+  unfold frame_reflect.eval frame_reflect.row frame_reflect.dot frame_reflect.col
+  rw [←csum.sub]
+  apply cpadic_place.csum_le p w pw n _ ε ep
+  intro i hi
+  have e : complex.sub (complex.mul (z w i) (X w i j)) (complex.mul (z w i) (Y w i j))=
+      complex.mul (z w i) (complex.sub (X w i j) (Y w i j)) := by ring
+  rw [e]
+  exact frame_cong.scale p w pw _ _ ε ((u i hi).integral w ⟨p,pw⟩) (h w ⟨p,pw⟩ i hi j hj)
+
++ frame_cong.preserves (E : ℂ → Prop) (F : frame_ring.base E) (n r : ℕ) (ε : ℝ)
+    (X Y : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (h : frame_cong.agree n r ε X Y)
+    (z : (ℂ → ℝ) → ℕ → ℂ) (a : ((ℂ → ℝ) → ℂ))
+    (v : frame_reflect.vector E n z) (ea : frame_ring.entry E a) (ua : frame_ring.unit a)
+    (small : ∀ w, cfin_place w → ∀ j<r, w (frame_reflect.eval n z X j w)≤ε) :
+    frame_cong.agree n r ε (frame_ring.prod n (frame_reflect.action z a) X) Y
+  intro w fw i hi j hj
+  have d : w (frame_reflect.dual z w i)≤1 := (v i hi).integral _ (frame_ring.at_conj w fw)
+  have e := (frame_ring.entry.inv E F a ea ua).integral w fw
+  have old := h w fw i hi j hj; have b := small w fw j hj
+  rw [frame_reflect.apply n z a X w fw i j hi]
+  obtain ⟨p,pw⟩ := fw
+  have l := frame_cong.scale p w pw _ _ ε d (frame_cong.scale p w pw _ _ ε e b)
+  have eq : ∀ x y t, complex.sub (complex.sub x t) y=complex.sub (complex.sub x y) t := by intro x y t; ring
+  rw [eq]; exact nfres.sub_le p w pw _ _ ε old l
+
++ frame_cong.pivot (E : ℂ → Prop) (F : frame_ring.base E) (n k r : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (x : frame_ring.primitive E n k X) (y : frame_ring.primitive E n k Y)
+    (hr : r<k) (ε : ℝ) (ep : 0≤ε) (agree : frame_cong.agree n r ε X Y) :
+    ∃ z : (ℂ → ℝ) → ℕ → ℂ, frame_reflect.vector E n z ∧
+      (∀ w, cfin_place w → ∀ j<r, w (frame_reflect.eval n z X j w)≤ε) ∧
+      frame_ring.unit (frame_reflect.eval n z X r) ∧ frame_ring.unit (frame_reflect.eval n z Y r)
+  obtain ⟨u,eu,zu,ux⟩ := frame_reflect.choose_row E n k r X x hr
+  obtain ⟨v,ev,zv,vy⟩ := frame_reflect.choose_row E n k r Y y hr
+  have ea := frame_reflect.vector.eval E F n k u Y eu y.mat r hr
+  have eb := frame_reflect.vector.eval E F n k v X ev x.mat r hr
+  set a := frame_reflect.eval n u Y r with ha
+  set b := frame_reflect.eval n v X r with hb
+  refine ⟨frame_reflect.mix a b u v,frame_reflect.mix_mem E F n a b u v ea eb eu ev,?_,?_,?_⟩
+  · intro w fw j hj
+    have e := frame_cong.row E n r ε ep X Y agree v ev w fw j hj
+    have zero : ∀ x, complex.sub x complex.zero=x := by intro x; ring
+    rw [zv w fw j hj,zero] at e
+    rw [frame_reflect.mix_eval,zu w fw j hj,complex.zero_add]
+    by_cases ca : w (a w)=1
+    · rw [if_pos ca]; obtain ⟨p,pw⟩ := fw; rw [cpadic_place.zero p w pw]; exact ep
+    rw [if_neg ca]; by_cases cb : w (b w)=1
+    · rw [if_pos cb]; exact e
+    · rw [if_neg cb]; exact e
+  · intro w fw
+    rw [frame_reflect.mix_eval,ux w fw,←hb]
+    by_cases ca : w (a w)=1
+    · rw [if_pos ca]; obtain ⟨p,pw⟩ := fw; exact cpadic_place.one p w pw
+    rw [if_neg ca]; by_cases cb : w (b w)=1
+    · rw [if_pos cb]; exact cb
+    · rw [if_neg cb]; exact frame_reflect.one_add w fw _ (eb.integral w fw) cb
+  · intro w fw
+    rw [frame_reflect.mix_eval,vy w fw,←ha]
+    by_cases ca : w (a w)=1
+    · rw [if_pos ca]; exact ca
+    rw [if_neg ca]; by_cases cb : w (b w)=1
+    · rw [if_pos cb]; obtain ⟨p,pw⟩ := fw; exact cpadic_place.one p w pw
+    · rw [if_neg cb,complex.add_comm]; exact frame_reflect.one_add w fw _ (ea.integral w fw) ca
+
++ frame_cong.first (N0 d s : ℕ) (par : cm_params N0 d) (n k r : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (x : frame_ring.primitive (cm_field d (cm_N1 N0 s)) n k X) (y : frame_ring.primitive (cm_field d (cm_N1 N0 s)) n k Y)
+    (hr : r<k) (ε : ℝ) (ep : 0≤ε) (agree : frame_cong.agree n r ε X Y) :
+    ∃ U : (ℂ → ℝ) → ℕ → ℕ → ℂ, frame_ring.isometry (cm_field d (cm_N1 N0 s)) n U ∧ frame_cong.agree n r ε (frame_ring.prod n U X) Y ∧
+      frame_ring.unit (frame_reflect.gap n (frame_ring.prod n U X) Y r)
+  have F := frame_ring.cm N0 d s par
+  obtain ⟨z,ez,zero,ux,uy⟩ := frame_cong.pivot _ F n k r X Y x y hr ε ep agree
+  have q := frame_reflect.vector.pair _ F n z z ez ez
+  have c : frame_ring.entry (cm_field d (cm_N1 N0 s)) (frame_reflect.gap n X Y r) :=
+    frame_reflect.vector.eval _ F n k _ X (frame_reflect.diff_mem _ F n k X Y x.mat y.mat r hr) x.mat r hr
+  have vx := frame_reflect.vector.eval _ F n k z X ez x.mat r hr
+  have vy := frame_reflect.vector.eval _ F n k z Y ez y.mat r hr
+  have b : frame_ring.entry (cm_field d (cm_N1 N0 s)) (frame_reflect.cross n r X Y z) := frame_ring.entry.mul _ F _ _ (frame_ring.entry.star _ F _ vy) vx
+  have ub : frame_ring.unit (frame_reflect.cross n r X Y z)
+    intro w fw
+    have h : w (frame_ring.star (frame_reflect.eval n z Y r) w)=1 := uy _ (frame_ring.at_conj w fw)
+    have g := ux w fw
+    obtain ⟨p,pw⟩ := fw
+    unfold frame_reflect.cross; rw [cpadic_place.mul p w pw,h,g]; ring
+  obtain ⟨a,ea,ua,tr,second⟩ := frame_ring.parameter N0 d s par _ _ _ q c b (fun w fw => frame_reflect.star_pair n z z w) ub
+  have iso := frame_reflect.isometry _ F n z a ez ea ua tr
+  exact ⟨frame_reflect.action z a,iso,frame_cong.preserves _ F n r ε X Y agree z a ez ea ua zero,frame_reflect.gap_unit n r X Y z a ua iso.unitary second⟩
+
++ frame_cong.defect (n r : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) :
+    complex.add (frame_reflect.gap n X Y r w) (frame_ring.star (frame_reflect.gap n X Y r) w) =
+    complex.add (frame_reflect.pair n (frame_reflect.diff X Y r) (frame_reflect.diff X Y r) w)
+      (complex.sub (frame_reflect.inner n X X r r w) (frame_reflect.inner n Y Y r r w))
+  set z := frame_reflect.diff X Y r with hz
+  have pair : frame_reflect.pair n z z w=complex.sub (frame_reflect.eval n z X r w) (frame_reflect.eval n z Y r w)
+    unfold frame_reflect.pair frame_reflect.eval frame_reflect.row frame_reflect.dot frame_reflect.col
+    rw [←csum.sub]; apply csum.congr; intro i hi; rw [hz,frame_reflect.dual_diff]; ring
+  have star : frame_ring.star (frame_reflect.gap n X Y r) w=
+      complex.sub (frame_reflect.inner n X X r r w) (frame_reflect.inner n X Y r r w)
+    rw [←frame_reflect.star_inner n X X r r w,←frame_reflect.star_inner n Y X r r w]
+    unfold frame_ring.star; rw [frame_reflect.gap_eq,complex.conj_sub]
+  rw [pair,hz,star,frame_reflect.gap_eq,frame_reflect.eval_diff,frame_reflect.eval_diff]; ring
+
+
+-- Subtract a trace-one multiple of the norm discrepancy. It is
+-- small, so the new parameter remains a unit.
++ frame_cong.correct (E : ℂ → Prop) (F : frame_ring.base E) (ε : ℝ) (lt : ε<1)
+    (t : ℂ) (et : frame_ring.entry E (fun _ => t)) (tr : complex.add t (complex.conj t)=complex.one)
+    (q b δ : ((ℂ → ℝ) → ℂ)) (eb : frame_ring.entry E b) (ub : frame_ring.unit b)
+    (ed : frame_ring.entry E δ) (small : ∀ w, cfin_place w → w (δ w)≤ε)
+    (sym : ∀ w, cfin_place w → frame_ring.star δ w=δ w)
+    (trace : ∀ w, cfin_place w → complex.add (b w) (frame_ring.star b w)=complex.add (q w) (δ w)) :
+    ∃ a : ((ℂ → ℝ) → ℂ), frame_ring.entry E a ∧ frame_ring.unit a ∧
+      (∀ w, cfin_place w → complex.add (a w) (frame_ring.star a w)=q w) ∧
+      ∀ w, cfin_place w → w (complex.sub (a w) (b w))≤ε
+  set a := fun w => complex.sub (b w) (complex.mul t (δ w)) with ha
+  have ea : frame_ring.entry E a
+    rw [ha]; exact frame_ring.entry.sub E F _ _ eb (frame_ring.entry.mul E F _ _ et ed)
+  have close : ∀ w, cfin_place w → w (complex.sub (a w) (b w))≤ε
+    intro w fw
+    have e : complex.sub (a w) (b w)=complex.neg (complex.mul t (δ w)) := by rw [ha]; ring
+    obtain ⟨p,pw⟩ := fw; rw [e,cpadic_place.neg_val p w pw]
+    exact frame_cong.scale p w pw t _ ε (et.integral w ⟨p,pw⟩) (small w ⟨p,pw⟩)
+  refine ⟨a,ea,?_,?_,close⟩
+  · intro w fw
+    have l := ea.integral w fw; have h := ub w fw; have c := close w fw
+    by_contra ne
+    obtain ⟨p,pw⟩ := fw
+    have z := nfres.sub_lt p w pw (a w) (complex.sub (a w) (b w)) 1 (by linarith) (by linarith)
+    have e : complex.sub (a w) (complex.sub (a w) (b w))=b w := by ring
+    rw [e,h] at z; linarith
+  · intro w fw
+    have eq : complex.add (a w) (frame_ring.star a w)=
+        complex.sub (complex.add (b w) (frame_ring.star b w)) (complex.mul (complex.add t (complex.conj t)) (δ w))
+      have h := sym w fw; unfold frame_ring.star at h ⊢
+      rw [ha,complex.conj_sub,complex.conj_mul,h]; ring
+    rw [eq,trace w fw,tr,complex.one_mul]; ring
+
++ frame_cong.column (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (x y a b : ℂ) (ε : ℝ)
+    (int : w (complex.sub x y)≤1) (nz : a≠complex.zero) (u : w (complex.inv a)≤1)
+    (close : w (complex.sub a b)≤ε) :
+    w (complex.sub (complex.sub x (complex.mul (complex.sub x y) (complex.mul (complex.inv a) b))) y)≤ε
+  have h : complex.mul (complex.inv a) (complex.sub a b)=complex.sub complex.one (complex.mul (complex.inv a) b)
+    have e : complex.mul (complex.inv a) (complex.sub a b)=complex.sub (complex.mul (complex.inv a) a) (complex.mul (complex.inv a) b) := by ring
+    rw [e,complex.inv_mul_cancel a nz]
+  have e : complex.sub (complex.sub x (complex.mul (complex.sub x y) (complex.mul (complex.inv a) b))) y =
+      complex.mul (complex.sub x y) (complex.mul (complex.inv a) (complex.sub a b)) := by rw [h]; ring
+  rw [e]; exact frame_cong.scale p w pw _ _ ε int (frame_cong.scale p w pw _ _ ε u close)
+
++ frame_cong.finish (N0 d s n k r : ℕ) (par : cm_params N0 d) (X Y : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (x : frame_ring.matrix (cm_field d (cm_N1 N0 s)) n k X) (y : frame_ring.matrix (cm_field d (cm_N1 N0 s)) n k Y)
+    (ε : ℝ) (ep : 0≤ε) (lt : ε<1) (gram : frame_cong.gram n k ε X Y)
+    (hr : r<k) (agree : frame_cong.agree n r ε X Y) (unit : frame_ring.unit (frame_reflect.gap n X Y r)) :
+    ∃ V : ((ℂ → ℝ) → ℕ → ℕ → ℂ), frame_ring.isometry (cm_field d (cm_N1 N0 s)) n V ∧ frame_cong.agree n (r+1) ε (frame_ring.prod n V X) Y
+  have F := frame_ring.cm N0 d s par
+  have f := ctf.field_ok_of_params N0 d s par
+  have h28 := cm_params.dvd_28_N1 N0 d s par
+  obtain ⟨I,t,ei,et,ii,si,tr,_⟩ := cm_stably_unram.exists_i_omega2 d (cm_N1 N0 s) f.d4 f.N1_pos h28
+  have trace := frame_ring.constant d _ f.d4 f.N1_pos t et
+  have z := frame_reflect.diff_mem _ F n k X Y x y r hr
+  have b := frame_reflect.vector.eval _ F n k _ X z x r hr
+  have l := frame_reflect.cov_mem _ F n k X x r hr
+  have m := frame_reflect.cov_mem _ F n k Y y r hr
+  set δ := fun w => complex.sub (frame_reflect.inner n X X r r w) (frame_reflect.inner n Y Y r r w) with hd
+  have d0 : frame_ring.entry (cm_field d (cm_N1 N0 s)) δ
+    rw [hd]; exact frame_ring.entry.sub _ F _ _ (frame_reflect.vector.eval _ F n k _ X l x r hr) (frame_reflect.vector.eval _ F n k _ Y m y r hr)
+  have sm : ∀ w, cfin_place w → w (δ w)≤ε := by intro w fw; rw [hd]; exact gram w fw r hr r hr
+  have sym : ∀ w, cfin_place w → frame_ring.star δ w=δ w
+    intro w fw; have g := frame_reflect.star_inner n X X r r w; have h := frame_reflect.star_inner n Y Y r r w
+    unfold frame_ring.star at g h ⊢; rw [hd,complex.conj_sub,g,h]
+  have e : ∀ w, cfin_place w → complex.add (frame_reflect.gap n X Y r w) (frame_ring.star (frame_reflect.gap n X Y r) w)=
+      complex.add (frame_reflect.pair n (frame_reflect.diff X Y r) (frame_reflect.diff X Y r) w) (δ w)
+    intro w fw; rw [hd]; exact frame_cong.defect n r X Y w
+  obtain ⟨a,ea,ua,trc,close⟩ := frame_cong.correct _ F ε lt t trace tr _ (frame_reflect.gap n X Y r) δ b unit d0 sm sym e
+  have iso := frame_reflect.isometry _ F n (frame_reflect.diff X Y r) a z ea ua trc
+  have small : ∀ w, cfin_place w → ∀ j<r, w (frame_reflect.eval n (frame_reflect.diff X Y r) X j w)≤ε
+    intro w fw j hj
+    have g := gram w fw r hr j (by omega)
+    have h : w (complex.sub (frame_reflect.inner n Y X r j w) (frame_reflect.inner n Y Y r j w))≤ε :=
+      frame_cong.row _ n r ε ep X Y agree _ m w fw j hj
+    rw [frame_reflect.eval_diff]
+    obtain ⟨p,pw⟩ := fw
+    have eq : ∀ u v t, complex.sub u v=complex.sub (complex.sub u t) (complex.sub v t) := by intro u v t; ring
+    rw [eq _ _ (frame_reflect.inner n Y Y r j w)]; exact nfres.sub_le p w pw _ _ ε g h
+  have old := frame_cong.preserves _ F n r ε X Y agree _ a z ea ua small
+  refine ⟨frame_reflect.action (frame_reflect.diff X Y r) a,iso,?_⟩
+  intro w fw i hi j hj
+  by_cases prev : j<r
+  · exact old w fw i hi j prev
+  have eq : j=r := by omega
+  rw [eq,frame_reflect.apply n _ _ _ w fw i r hi,frame_reflect.dual_diff]
+  have ne := frame_ring.unit.nz _ ua w fw
+  have u := (frame_ring.entry.inv _ F _ ea ua).integral w fw
+  have c := close w fw
+  have l1 := (x i hi r hr).integral w fw; have l2 := (y i hi r hr).integral w fw
+  obtain ⟨p,pw⟩ := fw
+  exact frame_cong.column p w pw _ _ (a w) (frame_reflect.gap n X Y r w) ε (nfres.sub_le p w pw _ _ 1 l1 l2) ne u c
+
++ frame_cong.gram_mul (n k : ℕ) (ε : ℝ) (U X Y : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (u : cm_adelic.left_unitary n U)
+    (gram : frame_cong.gram n k ε X Y) : frame_cong.gram n k ε (frame_ring.prod n U X) Y
+  intro w fw i hi j hj
+  have e : frame_reflect.inner n (frame_ring.prod n U X) (frame_ring.prod n U X) i j w=frame_reflect.inner n X X i j w :=
+    frame_ring.gram_left n U X u w i j
+  rw [e]; exact gram w fw i hi j hj
+
++ frame_cong.agree_mul (n k : ℕ) (ε : ℝ) (V U X Y : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (h : frame_cong.agree n k ε (frame_ring.prod n V (frame_ring.prod n U X)) Y) :
+    frame_cong.agree n k ε (frame_ring.prod n (frame_ring.prod n V U) X) Y
+  intro w fw i hi j hj; unfold frame_ring.prod; rw [cmat.mul_assoc]; exact h w fw i hi j hj
+
++ frame_cong.advance (N0 d s : ℕ) (par : cm_params N0 d) (n k r : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (x : frame_ring.primitive (cm_field d (cm_N1 N0 s)) n k X) (y : frame_ring.primitive (cm_field d (cm_N1 N0 s)) n k Y)
+    (ε : ℝ) (ep : 0≤ε) (lt : ε<1) (gram : frame_cong.gram n k ε X Y) (hr : r<k) (agree : frame_cong.agree n r ε X Y) :
+    ∃ W : (ℂ → ℝ) → ℕ → ℕ → ℂ, frame_ring.isometry (cm_field d (cm_N1 N0 s)) n W ∧ frame_cong.agree n (r+1) ε (frame_ring.prod n W X) Y
+  have F := frame_ring.cm N0 d s par
+  obtain ⟨U,u,old,unit⟩ := frame_cong.first N0 d s par n k r X Y x y hr ε ep agree
+  have mat := frame_ring.matrix.mul _ F n n k U X u.mat x.mat
+  have g := frame_cong.gram_mul n k ε U X Y u.unitary gram
+  obtain ⟨V,v,h⟩ := frame_cong.finish N0 d s n k r par _ Y mat y.mat ε ep lt g hr old unit
+  exact ⟨frame_ring.prod n V U,frame_ring.isometry.mul _ F n V U v u,frame_cong.agree_mul n (r+1) ε V U X Y h⟩
+
+-- Induction on the matched prefix. Each step uses two reflections,
+-- including when the form on that prefix is degenerate.
++ frame_cong.witt (N0 d s : ℕ) (par : cm_params N0 d) (n k : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (x : frame_ring.primitive (cm_field d (cm_N1 N0 s)) n k X) (y : frame_ring.primitive (cm_field d (cm_N1 N0 s)) n k Y)
+    (ε : ℝ) (ep : 0≤ε) (lt : ε<1) (gram : frame_cong.gram n k ε X Y) :
+    ∃ U : (ℂ → ℝ) → ℕ → ℕ → ℂ, frame_ring.isometry (cm_field d (cm_N1 N0 s)) n U ∧ frame_cong.agree n k ε (frame_ring.prod n U X) Y
+  have F := frame_ring.cm N0 d s par
+  have prefix : ∀ r : ℕ, r≤k → ∃ U : (ℂ → ℝ) → ℕ → ℕ → ℂ, frame_ring.isometry (cm_field d (cm_N1 N0 s)) n U ∧ frame_cong.agree n r ε (frame_ring.prod n U X) Y
+    intro r; induction r with h0 j ih h
+    · refine ⟨fun w => cmat.id,frame_ring.isometry.id _ F n,?_⟩
+      intro w fw i hi l hl; omega
+    · rw [succ_eq_add_one.nat] at h ⊢
+      obtain ⟨U,u,old⟩ := ih (by omega)
+      have xx := frame_ring.primitive.mul _ F n k U X u x
+      have g := frame_cong.gram_mul n k ε U X Y u.unitary gram
+      obtain ⟨V,v,moved⟩ := frame_cong.advance N0 d s par n k j _ Y xx y ε ep lt g (by omega) old
+      exact ⟨frame_ring.prod n V U,frame_ring.isometry.mul _ F n V U v u,frame_cong.agree_mul n (j+1) ε V U X Y moved⟩
+  exact prefix k (by omega)

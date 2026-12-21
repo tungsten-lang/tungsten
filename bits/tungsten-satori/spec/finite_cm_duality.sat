@@ -1,0 +1,5 @@
+import modular.finite_cm_duality
+
+#axioms cm_adelic.pairing_add
+#axioms cm_adelic.integral_of_diagonal_pairing
+#axioms cm_adelic.self_dual

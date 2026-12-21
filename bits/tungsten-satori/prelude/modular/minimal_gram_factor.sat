@@ -1,0 +1,56 @@
+-- A Gram factor with a right inverse, also for singular forms.
+import algebra.orthogonal_preimage
+import algebra.dyad_spread
+import algebra.frame_transport
+
++ cmat.orthogonal_span (n m : ℕ) (L : ℕ → ℕ → ℂ) :
+    ∃ (d : ℕ) (Z Y : ℕ → ℕ → ℂ), d≤m ∧ cmat.is_orthonormal_cols n d Z ∧
+      (∀ i<n, ∀ j<d, Z i j=cmat.mul m L Y i j) ∧
+      ∀ j<m, ∃ c : ℕ → ℂ, ∀ i<n, L i j=cmat.apply d Z c i
+  obtain ⟨F,spec⟩ := MetricFrame.exists_column_span n m cmat.id L (cmat.pd_identity n)
+  have ind := cmat.inj_cols.of_frame F spec.regular
+  rw [spec.ambient] at ind
+  obtain ⟨a,orth,mem,span⟩ := cmat.orthogonalize n F.dim F.basis ind
+  have lift : ∀ j<F.dim, ∃ v : ℕ → ℂ, ∀ i<n, a j i=cmat.apply m L v i
+    intro j hj
+    apply (MetricFrame.column_span_iff F n m cmat.id L spec (a j)).mp
+    obtain ⟨v,hv⟩ := mem j hj
+    use v; intro i hi; rw [hv]; rfl
+  set Y := fun k j => choice (fun v : ℕ → ℂ => ∀ i<n, a j i=cmat.apply m L v i) k with hy
+  refine ⟨F.dim,(fun i j => a j i),Y,spec.rank_le,?_,?_,?_⟩
+  · intro i hi j hj; have h := orth i hi j hj
+    rw [complex.of_real_one] at h
+    unfold cmat.col; exact h
+  · intro i hi j hj
+    have h := choice.spec (fun v : ℕ → ℂ => ∀ k<n, a j k=cmat.apply m L v k) (lift j hj)
+    rw [hy]; unfold cmat.mul; exact h i hi
+  · intro j hj
+    obtain ⟨v,hv⟩ := spec.spans j hj
+    obtain ⟨c,hc⟩ := span v
+    use c; intro i hi
+    have h : L i j=cmat.apply F.dim F.basis v i := hv i (by rw [spec.ambient]; exact hi)
+    rw [h,hc i]; unfold ctransform cmat.apply; apply csum.congr; intro k hk; rw [complex.mul_comm]
+
++ cmat.minimal_gram_factor (n : ℕ) (H : ℕ → ℕ → ℂ) (pos : cmat.is_psd n H) :
+    ∃ (d : ℕ) (X Y : ℕ → ℕ → ℂ), d≤n ∧
+      (∀ i<n, ∀ j<n, H i j=cmat.gram_cols d X i j) ∧
+      ∀ i<d, ∀ j<d, cmat.mul n X Y i j=cmat.id i j
+  obtain ⟨L,gram⟩ := cmat.psd_exists_factor n H pos
+  obtain ⟨d,Z,Y,bound,orth,lift,span⟩ := cmat.orthogonal_span n n L
+  set X := cmat.mul n (cmat.adj Z) L with hx
+  have back : ∀ i<n, ∀ j<n, L i j=cmat.mul d Z X i j
+    intro i hi j hj
+    obtain ⟨c,hc⟩ := span j hj
+    rw [hx,←cmat.mul_rect_assoc d n]
+    exact cmat.orth_proj_eq_self_of_in_span n d Z orth (fun k => L k j) c hc i hi
+  refine ⟨d,X,Y,bound,?_,?_⟩
+  · intro i hi j hj
+    have adj : ∀ k<d, cmat.adj X i k=cmat.mul n (cmat.adj L) Z i k
+      intro k hk
+      rw [hx,cmat.adj_mul]; apply cmat.mul_congr_right; intro t ht; exact cmat.adj_adj Z t k
+    have eq := cmat.mul_congr_left d (cmat.adj X) (cmat.mul n (cmat.adj L) Z) X i j adj
+    unfold cmat.gram_cols
+    rw [gram i hi j hj,eq,cmat.mul_rect_assoc n d]; apply cmat.mul_congr_right; intro k hk; exact back k hk j hj
+  · intro i hi j hj
+    have eq : cmat.mul n (cmat.adj Z) Z i j=cmat.id i j := orth i hi j hj
+    rw [hx,cmat.mul_rect_assoc n n,←eq]; apply cmat.mul_congr_right; intro k hk; exact (lift k hk j hj).symm

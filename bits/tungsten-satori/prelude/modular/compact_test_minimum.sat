@@ -1,0 +1,52 @@
+-- Pass from entrywise convergence to the Frobenius distance,
+-- then to a positive lower bound for nonvanishing tests.
+import modular.compact_matrix_limits
+
++ select.sum (n : ℕ) (u : ℕ → ℕ → ℝ)
+    (small : ∀ i<n, ∀ ε : ℝ, 0<ε → ∃ N : ℕ, ∀ t : ℕ, N≤t → u t i<ε) :
+    ∀ ε : ℝ, 0<ε → ∃ N : ℕ, ∀ t : ℕ, N≤t → (∑ i < n, u t i)<ε
+  induction n with small ε p m ih small ε p
+  · refine ⟨0,?_⟩; intro t ht; rw [sum_below_zero]; exact p
+  rw [succ_eq_add_one.nat] at small ⊢
+  obtain ⟨N,a⟩ := ih (by intro i hi; exact small i (by omega)) (ε/2) (by linarith)
+  obtain ⟨M,b⟩ := small m (by omega) (ε/2) (by linarith)
+  refine ⟨N+M,?_⟩; intro t ht; rw [sum_below_succ]; linarith [a t (by omega),b t (by omega)]
+
++ cmat.tends.dist (n : ℕ) (F : ℕ → Mat n n) (A : Mat n n) (a : cmat.tends n F A) :
+    ∀ ε : ℝ, 0<ε → ∃ N : ℕ, ∀ t : ℕ, N≤t → cmat.dist n A (F t)<ε
+  have sum : ∀ ε : ℝ, 0<ε → ∃ N : ℕ, ∀ t : ℕ, N≤t → cmat.frob_norm_sq n (dsnear.mat_sub (F t) A)<ε
+    unfold cmat.frob_norm_sq dsnear.mat_sub
+    apply select.sum n (fun t i => ∑ j < n, complex.norm_sq (complex.sub (F t i j) (A i j)))
+    intro i hi; apply select.sum n (fun t j => complex.norm_sq (complex.sub (F t i j) (A i j)))
+    intro j hj ε p
+    obtain ⟨N,e⟩ := a i hi j hj (sqrt ε) (sqrt_pos ε p)
+    refine ⟨N,?_⟩; intro t ht
+    have b := e t ht; rw [←complex.abs_sq]
+    nlinarith [complex.abs_nonneg (complex.sub (F t i j) (A i j)),sqrt_nonneg ε,sq_sqrt ε (by linarith)]
+  intro ε p; obtain ⟨N,e⟩ := sum (ε*ε) (by nlinarith)
+  refine ⟨N,?_⟩; intro t ht
+  have b := e t ht; rw [←cmat.radius.square] at b
+  unfold cmat.dist; nlinarith [cmat.radius.nn n (dsnear.mat_sub (F t) A)]
+
++ cmat.compact.minimum (n : ℕ) (s : ℕ → ℝ) (f : Mat n n → ℂ)
+    (test : ctest (cmat.in_max_compact n s) (cmat.dist n) f) (ne : ∀ x, cmat.in_max_compact n s x → f x≠complex.zero) :
+    ∃ r : ℝ, 0<r ∧ ∀ x, cmat.in_max_compact n s x → r≤complex.abs (f x)
+  by_contra bad
+  have ex : ∀ t : ℕ, ∃ x, cmat.in_max_compact n s x ∧ complex.abs (f x)<1/((t : ℝ)+1)
+    intro t; by_contra fail; apply bad
+    refine ⟨1/((t : ℝ)+1),div_pos.real _ _ (by linarith) (by linarith [cast_nonneg.real t]),?_⟩
+    intro x u; by_contra low; apply fail; exact ⟨x,u,by linarith⟩
+  set F := fun t : ℕ => choice (fun x => cmat.in_max_compact n s x ∧ complex.abs (f x)<1/((t : ℝ)+1)) with hf
+  have h : ∀ t, cmat.in_max_compact n s (F t) ∧ complex.abs (f (F t))<1/((t : ℝ)+1)
+    intro t; rw [hf]; exact choice.spec _ (ex t)
+  obtain ⟨A,p,large,u,k⟩ := cmat.compact.select n s F (fun t => (h t).1)
+  obtain ⟨B,pos,_,lip⟩ := test
+  have a : 0<complex.abs (f A)
+    by_contra no; apply ne A u; apply (complex.abs_eq_zero _).mp
+    linarith [complex.abs_nonneg (f A)]
+  obtain ⟨N,e⟩ := select.radius (complex.abs (f A)/2) (by linarith)
+  obtain ⟨M,b⟩ := cmat.tends.dist n _ A k ((complex.abs (f A)/2)/B) (div_pos.real _ _ (by linarith) pos)
+  have w := (lt_div_iff.real _ _ _ pos).mp (b (N+M) (by omega))
+  have y := lip A (F (p (N+M))) u (h _).1
+  have r := e (p (N+M)) (by have c := large (N+M); omega)
+  linarith [(h (p (N+M))).2,complex.abs_sub_abs_le (f A) (f (F (p (N+M))))]

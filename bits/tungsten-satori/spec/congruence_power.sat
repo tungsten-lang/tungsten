@@ -1,0 +1,13 @@
+import modular.congruence_power
+
+#axioms cmat.increment_mul
+#axioms cmat.pow_add
+#axioms cmat.pow_mul
+#axioms is_ultrametric_norm.add_bound
+#axioms cmat.increment_pow_linear
+#axioms cmat.increment_contract
+#axioms cmat.principal_conductor
+#axioms cmat.increment_intertwine
+#axioms cmat.principal_conjugate
+#axioms cmat.conjugate_eventually_gl
+#axioms cmat.principal_power_at

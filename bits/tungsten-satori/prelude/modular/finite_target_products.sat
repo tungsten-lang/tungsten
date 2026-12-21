@@ -1,0 +1,51 @@
+-- Functoriality of block and row actions on finite coordinates.
+import modular.finite_rectangular_blocks
+
++ cwct.blocks.product (p q : ℕ) (A B C X Y Z : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ)
+    (a : cmat.eq_on p (frame_ring.prod p A B w) (C w)) (b : cmat.eq_on q (frame_ring.prod q X Y w) (Z w)) :
+    cmat.eq_on (p+q) (frame_ring.prod (p+q) (cwct.blocks p A X) (cwct.blocks p B Y) w) (cwct.blocks p C Z w)
+  intro i hi j hj
+  unfold frame_ring.prod cwct.blocks
+  rw [cmat.rect_sum.square p (A w),cmat.rect_sum.square p (B w),cmat.rect_sum.mul,←cmat.rect_sum.square]
+  exact cmat.block_diag_eq_on p q _ _ _ _ a b i hi j hj
+
++ cwct.rows.product (q r : ℕ) (rp : 0<r) (X Y Z : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ)
+    (e : cmat.eq_on q (frame_ring.prod q X Y w) (Z w)) :
+    cmat.eq_on (q*r) (frame_ring.prod (q*r) (cwct.rows r X) (cwct.rows r Y) w) (cwct.rows r Z w)
+  intro i hi j hj
+  unfold frame_ring.prod cwct.rows
+  rw [cmat.kron_rect_mul q r r r rp]; unfold cmat.kron_rect
+  unfold frame_ring.prod at e
+  rw [cmat.mul_id_left r _ _ _ (mod_lt.nat i r rp),e (i/r) ((div_lt_iff_lt_mul.nat i q r rp).mpr hi) (j/r) ((div_lt_iff_lt_mul.nat j q r rp).mpr hj)]
+
++ cwct.ident.product (p : ℕ) (w : ℂ → ℝ) :
+    cmat.eq_on p (frame_ring.prod p (fun _ => cmat.id) (fun _ => cmat.id) w) cmat.id
+  intro i hi j hj; exact cmat.mul_id_left p cmat.id i j hi
+
++ cmat.intertwine.product (n : ℕ) (L A B a b : ℕ → ℕ → ℂ)
+    (u : cmat.eq_on n (cmat.mul n A L) (cmat.mul n L a))
+    (v : cmat.eq_on n (cmat.mul n B L) (cmat.mul n L b)) :
+    cmat.eq_on n (cmat.mul n (cmat.mul n A B) L) (cmat.mul n L (cmat.mul n a b))
+  intro i hi j hj
+  rw [cmat.mul_assoc,cmat.mul_congr_right n A (cmat.mul n B L) (cmat.mul n L b) i j (by intro k hk; exact v k hk j hj),←cmat.mul_assoc,cmat.mul_congr_left n _ _ b i j (u i hi),cmat.mul_assoc]
+
++ cwct.rows.congr (n r : ℕ) (rp : 0<r) (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) (eq : cmat.eq_on n (A w) (B w)) :
+    cmat.eq_on (n*r) (cwct.rows r A w) (cwct.rows r B w)
+  intro i hi j hj
+  unfold cwct.rows cmat.kron_rect; rw [eq (i/r) ((div_lt_iff_lt_mul.nat i n r rp).mpr hi) (j/r) ((div_lt_iff_lt_mul.nat j n r rp).mpr hj)]
+
++ cwct.ident.blocks (n r : ℕ) (w : ℂ → ℝ) :
+    cmat.eq_on (n+r) (cwct.blocks n (fun _ => cmat.id) (fun _ => cmat.id) w) cmat.id
+  intro i hi j hj; unfold cwct.blocks cmat.block_diag cmat.id
+  by_cases l : i<n
+  · rw [if_pos l]; by_cases h : j<n
+    · rw [if_pos h]
+    · have ne : i≠j := by omega
+      rw [if_neg h,if_neg ne]
+  rw [if_neg l]; by_cases h : j<n
+  · have ne : i≠j := by omega
+    rw [if_pos h,if_neg ne]
+  rw [if_neg h]; by_cases same : i=j
+  · simp only [same]
+  have ne : i-n≠j-n := by omega
+  rw [if_neg ne,if_neg same]

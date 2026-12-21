@@ -1,0 +1,64 @@
+-- The change from a product basis to any other orthonormalization
+-- of the same form is unitary and intertwines the two actions.
+import modular.tensor_metric_basis
+import modular.schur_commutant
+
+-> cmat.transition (m : ℕ) (B C : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul m C (cmat.inv m B)
+
++ cmat.transition.eq (m : ℕ) (B C : ℕ → ℕ → ℂ) (reg : cmat.det m B≠complex.zero) :
+    cmat.eq_on m (cmat.mul m (cmat.transition m B C) B) C
+  intro i hi j hj; unfold cmat.transition
+  rw [cmat.mul_assoc,cmat.mul_congr_right m C (cmat.mul m (cmat.inv m B) B) cmat.id i j (fun k hk => cmat.inv_mul_eq_id m B reg k hk j hj),cmat.mul_id_right m C i j hj]
+
++ cmat.transition.unitary (m : ℕ) (H B C : ℕ → ℕ → ℂ)
+    (b : cmat.metric_basis m H B) (c : cmat.metric_basis m H C) :
+    cmat.is_unitary m cmat.id (cmat.transition m B C)
+  set I := cmat.inv m B with hI
+  have same := cmat.eq_on_trans m _ _ _ c.2 (cmat.eq_on_symm m _ _ b.2)
+  have step := cmat.pull_metric.congr m I I _ _ (cmat.eq_on_refl m I) same
+  have inv : cmat.eq_on m (cmat.mul m B I) cmat.id
+    rw [hI]; exact cmat.mul_inv_eq_id m B b.1
+  have cancel := cmat.pull_metric.congr m _ _ _ _ inv (cmat.eq_on_refl m cmat.id)
+  have one : cmat.eq_on m (cmat.pull_metric m cmat.id cmat.id) cmat.id := unitary.id_mem m cmat.id
+  have goal : cmat.eq_on m (cmat.pull_metric m (cmat.mul m C I) cmat.id) cmat.id
+    intro i hi j hj
+    rw [cmat.pull_metric.product m C I cmat.id i hi j hj,step i hi j hj,←cmat.pull_metric.product m B I cmat.id i hi j hj,cancel i hi j hj,one i hi j hj]
+  rw [hI] at goal; exact goal
+
++ cmat.transition.intertwines (m : ℕ) (B C A R : ℕ → ℕ → ℂ)
+    (b : cmat.det m B≠complex.zero) (c : cmat.det m C≠complex.zero)
+    (rep : cmat.eq_on m (cmat.mul m R B) (cmat.mul m B A)) :
+    cmat.eq_on m (cmat.mul m (cmat.in_basis m C A) (cmat.transition m B C)) (cmat.mul m (cmat.transition m B C) R)
+  set P := cmat.transition m B C with hP
+  have base : cmat.eq_on m (cmat.mul m P B) C
+    rw [hP]; exact cmat.transition.eq m B C b
+  have act := cmat.in_basis.intertwines m C A c
+  have eq : cmat.eq_on m (cmat.mul m (cmat.mul m (cmat.in_basis m C A) P) B) (cmat.mul m (cmat.mul m P R) B)
+    intro i hi j hj; rw [cmat.mul_assoc,cmat.mul_assoc]
+    rw [cmat.mul_congr_right m (cmat.in_basis m C A) (cmat.mul m P B) C i j (fun k hk => base k hk j hj),act i hi j hj]
+    rw [cmat.mul_congr_right m P (cmat.mul m R B) (cmat.mul m B A) i j (fun k hk => rep k hk j hj),←cmat.mul_assoc,cmat.mul_congr_left m _ _ A i j (base i hi)]
+  intro i hi j hj; exact cmat.mul_cancel_regular m _ _ B b eq i hi j hj
+
++ cmat.tensor_family.intertwines (d : ℕ → ℕ) (p : ∀ i, 0<d i) (A B : ℕ → ℕ → ℕ → ℂ)
+    (b : ∀ i, cmat.det (d i) (B i)≠complex.zero) (f : ℕ) :
+    cmat.eq_on (fg.pi_card d f)
+      (cmat.mul (fg.pi_card d f) (cmat.tensor_family d (fun i => cmat.in_basis (d i) (B i) (A i)) f) (cmat.tensor_family d B f))
+      (cmat.mul (fg.pi_card d f) (cmat.tensor_family d B f) (cmat.tensor_family d A f))
+  have left := cmat.tensor_family.mul d p (fun i => cmat.in_basis (d i) (B i) (A i)) B f
+  have right := cmat.tensor_family.mul d p B A f
+  have mid := cmat.tensor_family.congr d (fun i => cmat.mul (d i) (cmat.in_basis (d i) (B i) (A i)) (B i)) (fun i => cmat.mul (d i) (B i) (A i)) (fun i => cmat.in_basis.intertwines (d i) (B i) (A i) (b i)) f
+  exact cmat.eq_on_trans _ _ _ _ left (cmat.eq_on_trans _ _ _ _ mid (cmat.eq_on_symm _ _ _ right))
+
++ cmat.unitary_intertwines_adj (m : ℕ) (P S R : ℕ → ℕ → ℂ)
+    (unit : cmat.is_unitary m cmat.id P)
+    (law : cmat.eq_on m (cmat.mul m S P) (cmat.mul m P R)) :
+    cmat.eq_on m (cmat.mul m (cmat.adj S) P) (cmat.mul m P (cmat.adj R))
+  have dual : cmat.eq_on m (cmat.mul m (cmat.adj P) (cmat.adj S)) (cmat.mul m (cmat.adj R) (cmat.adj P))
+    intro i hi j hj; rw [←cmat.adj_mul,←cmat.adj_mul]; unfold cmat.adj; rw [law j hj i hi]
+  have inv := cmat.unitary_adj_mul_eq_id m P unit
+  have other := cmat.right_inverse_of_left m P (cmat.adj P) inv
+  apply cmat.left_cancel_on m P (cmat.adj P) _ _ other
+  intro i hi j hj; rw [←cmat.mul_assoc,←cmat.mul_assoc]
+  rw [cmat.mul_congr_left m _ _ P i j (dual i hi),cmat.mul_congr_left m _ cmat.id (cmat.adj R) i j (inv i hi),cmat.mul_id_left m (cmat.adj R) i j hi]
+  rw [cmat.mul_assoc,cmat.mul_congr_right m (cmat.adj R) (cmat.mul m (cmat.adj P) P) cmat.id i j (fun k hk => inv k hk j hj),cmat.mul_id_right m _ i j hj]

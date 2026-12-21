@@ -1,0 +1,8 @@
+import modular.trailing_block_adjoint
+
+#axioms cmat.trailing.left
+#axioms cmat.trailing.right
+#axioms cmat.trailing.adjoint
+#axioms cmat.unitary.shift_adjoint
+#axioms bframe.shift.adjoint
+#axioms bframe.basis.trace

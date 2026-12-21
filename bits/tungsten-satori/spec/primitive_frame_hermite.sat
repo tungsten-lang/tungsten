@@ -1,0 +1,23 @@
+import modular.primitive_frame_hermite
+
+#axioms fher.subring
+#axioms fher.integral
+#axioms fher.ambient
+#axioms fher.same
+#axioms fher.mask_entry
+#axioms fher.pivot_spec
+#axioms fher.divide_spec
+#axioms fher.pair
+#axioms fher.sum_at
+#axioms fher.mul_at
+#axioms fher.id_at
+#axioms fher.eval_eq
+#axioms fher.frame.inv
+#axioms fher.primitive
+#axioms fher.diag_unit
+#axioms fher.upper_at
+#axioms fher.reduce
+#axioms fher.rep.mul
+#axioms fher.frame.act
+#axioms fher.pad_rep
+#axioms fher.pad_frame

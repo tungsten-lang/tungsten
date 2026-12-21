@@ -1,0 +1,988 @@
+-- LiftLaw at the level prime N: the slide law `hslide` and the pair law `hpair` of modular/cm_level_prime_trade.sat (clpt.) derived
+-- from Lean's `LiftLaw`.  Lean (compact edition grh-compact/src): New/Seesaw/NamesAtSplitLevel.lean (:106 `fourierOp`, :116
+-- `ramified`, :132 `lastColDatum`, :136 `charDatum`, :141 `structure LiftLaw`, :198 `eq_zero_of_smul_invariant`, :205
+-- `inclGL_lastColDatum`, :212 `u₀_charDatum_eq_fourierOp`, :233 `compUpTo_pairs_eq_smul`); New/Columns/TwistedHeckeType.lean:85–105
+-- (the LiftLaw instance for `liftKernel` inside `Data.chain₂_pairTranslates_eq_smul_chain`).
+--
+-- This module proves (0 custom axioms):
+--   1. FORM ALGEBRA.  `cllw.fadd/fsub/fzero/fsum` on forms ℕ → ℕ → ℂ (with clpt.fsmul), linear operators `cllw.lin` (`cllw.lin_sum`,
+--      `cllw.lin_sub`, `cllw.lin_comb`).
+--   2. THE LAW.  `cllw.law π π' Is It act L u0 u0' 𝐞 𝐛 γ` = Lean `LiftLaw` (L linear in the form and in the test function, plus
+--      integral_equivariant π'(b) L[f(b̄ · ā)] π(a) = L[f] and diagNInv_law π'(u₀') L[𝐞] = γ L[𝐛] π(u₀)); `cllw.law.tsum` (finite
+--      combinations of tests); representations `cllw.rep` (linear, π(1) = id, central scalars with inverses); ramified forms
+--      `cllw.ram` (Lean `ramified`); `cllw.vanish`, `cllw.vanish_at`, `cllw.vanish_ram` (Lean `eq_zero_of_smul_invariant`).
+--   3. THE FOURIER OPERATOR.  `cllw.four` (Lean `fourierOp` = π(u₀) ∑_y ψ_N(y_last) π(κ_y)), `cllw.four_lin`; the residue record
+--      `cllw.res`; `cllw.incl_col` (Lean `inclGL_lastColDatum`), `cllw.incl_row`, `cllw.char_cols`, `cllw.char_rows`; HEADLINE
+--      `cllw.u0_char_eq_fourier` (Lean `u₀_charDatum_eq_fourierOp`: π'(u₀')L[𝐜]φ = 𝖥'L[𝐛]φ = γ L[𝐛]𝖥φ).
+--   4. CHAINS OF LAWS (`cllw.sys`: stage representations, laws L_j : π_j → π_(j+1), Fourier data, residue facts).  `cllw.ram_lift`
+--      (clpt's hram), `cllw.ram_four` (hF0), HEADLINES `cllw.hslide` (clpt's hslide), `cllw.pair_sum` / `cllw.hpair` (clpt's hpair
+--      for the pair operator `cllw.Ps` = d_q π(u₀) ∑_y L[𝐜_y] L[𝐛_y], o_q = `cllw.os` = number of good y), `cllw.slide_chain`
+--      (= clpt.slide_chain with hslide discharged) and `cllw.pairs_eq_smul` (Lean `compUpTo_pairs_eq_smul`).
+--   5. THE CONCRETE CHAIN.  `cllw.hram_lifts`, `cllw.hslide_lifts`, `cllw.hpair_lifts` (exactly the shapes of satori-rh
+--      `ccdv.level_ok`) and HEADLINE `cllw.chain2_eq_smul_chain` (= clpt.chain2_eq_smul_chain with hram, hslide, hF0, hpair
+--      discharged) when the 𝐛-lifts of the laws are the chain's clpt.lifts (hBL).
+--   6. RESIDUES AND THE CONCRETE DATUM.  `cllw.enum_ind`, `cllw.res_of_vectors` (the residue record from last rows / columns,
+--      injective enumerations of the vectors with unit last entry and the matrices κ_y); class-sum lifts `cllw.Lk` are linear in the
+--      form (`cllw.Lk_lin`) and in the datum (`cllw.lift_jadd`, `cllw.lift_jsmul`), so `cllw.law_of_lifts` reduces the law to its two
+--      rules; for the concrete jet datum ccjd.Jm of a linear naming map nm (`cllw.JmF`, linear by `ccjd.hlin`: `cllw.JmF_add`,
+--      `cllw.JmF_smul`) `cllw.law_of_Jm`; `cllw.Lk_jets` (its 𝐛-lifts are clpt.lifts with ctch.jets); HEADLINE `cllw.chain2_of_Jm`
+--      (the trade identity for the theta chain of ccjd.Jm).
+--
+-- NAMED INPUTS (hypotheses, never axioms).  (a) THE TWO RULES of the law for the concrete lifts: integral_equivariant (`hequiv` of
+-- `cllw.law_of_Jm`) and diagNInv_law (`hdiag`).  In Lean they come from `Kernel.lift_equivariant` (exact Γ-equivariance of the
+-- kernel lift, in Satori available only from θ-invariance `cwee.theta_inv` with unit 1, cf. `cspa.exact_src`), the finite Weil action
+-- on names `pairWeilFinite_name` and `liftIntegralFn_mul`; none is proved here, and the class-list forms of Satori carry no
+-- right-translation action π_j(g) (ctch. deviation (b)), so π_j are abstract representations (`cllw.rep`).  (b) The residue facts
+-- (`cllw.res` or the vector data of `cllw.res_of_vectors`; `cllw.sys` fields gsplit/ginv/bscal; `cllw.pres`): finite linear algebra
+-- over (ℤ/N)^P (Lean `exists_GL_last_col_and_row`, `exists_GL_smul_single`, the scalar invariances), not constructed for concrete
+-- residue matrices.  (c) The pair conversion `hconv`: chain₂'s pair step ctch.pair_step equals d_q π(u₀) ∑_y L[𝐜_y] L[𝐛_y] (Lean:
+-- `TensorChain.liftInPairs` of `pairTranslates` via `lift_equivariant`, `translateSum_eq_sum_name`, `liftKernel_ω`).
+-- Deviation: in `cllw.law_of_Jm` the target representatives R (j + 1) l must be admissible for every l (the class-sum lift is
+-- defined at every target index l).  No pointwise lattice-model identity is used (cf. the cswn./csvs. refutations).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_split_pairing
+import modular.cm_level_prime_trade
+
+-- ====================================================================================
+-- SECTION 1: FORM ALGEBRA AND LINEAR OPERATORS
+-- ====================================================================================
+
+-> cllw.fadd (φ ψ : ℕ → ℕ → ℂ) (l a : ℕ) : ℂ := complex.add (φ l a) (ψ l a)
+
+-> cllw.fsub (φ ψ : ℕ → ℕ → ℂ) (l a : ℕ) : ℂ := complex.sub (φ l a) (ψ l a)
+
+-> cllw.fzero (l a : ℕ) : ℂ := complex.zero
+
+-> cllw.fsum (n : ℕ) (Φ : ℕ → ℕ → ℕ → ℂ) (l a : ℕ) : ℂ := csum n (fun i => Φ i l a)
+
++ cllw.fadd_eq (φ ψ : ℕ → ℕ → ℂ) (l a : ℕ) : cllw.fadd φ ψ l a = complex.add (φ l a) (ψ l a) := by rfl
+
++ cllw.fsub_eq (φ ψ : ℕ → ℕ → ℂ) (l a : ℕ) : cllw.fsub φ ψ l a = complex.sub (φ l a) (ψ l a) := by rfl
+
++ cllw.fzero_eq (l a : ℕ) : cllw.fzero l a = complex.zero := by rfl
+
++ cllw.fsum_eq (n : ℕ) (Φ : ℕ → ℕ → ℕ → ℂ) (l a : ℕ) : cllw.fsum n Φ l a = csum n (fun i => Φ i l a) := by rfl
+
++ cllw.fsum_zero (Φ : ℕ → ℕ → ℕ → ℂ) : cllw.fsum 0 Φ = cllw.fzero
+  funext l
+  funext a
+  rw [cllw.fsum_eq, csum.zero, cllw.fzero_eq]
+
++ cllw.fsum_succ (n : ℕ) (Φ : ℕ → ℕ → ℕ → ℂ) : cllw.fsum (n + 1) Φ = cllw.fadd (cllw.fsum n Φ) (Φ n)
+  funext l
+  funext a
+  rw [cllw.fsum_eq, csum.succ, cllw.fadd_eq, cllw.fsum_eq]
+
++ cllw.fsum_congr (n : ℕ) (Φ Ψ : ℕ → ℕ → ℕ → ℂ) (h : ∀ i < n, Φ i = Ψ i) : cllw.fsum n Φ = cllw.fsum n Ψ
+  funext l
+  funext a
+  rw [cllw.fsum_eq, cllw.fsum_eq]
+  apply csum.congr
+  intro i hi
+  rw [h i hi]
+
++ cllw.fsum_all_zero (n : ℕ) (Φ : ℕ → ℕ → ℕ → ℂ) (h : ∀ i < n, Φ i = cllw.fzero) : cllw.fsum n Φ = cllw.fzero
+  funext l
+  funext a
+  rw [cllw.fsum_eq, cllw.fzero_eq]
+  apply csum.zero_of_all_zero
+  intro i hi
+  rw [h i hi, cllw.fzero_eq]
+
++ cllw.fadd_zero (φ : ℕ → ℕ → ℂ) : cllw.fadd φ cllw.fzero = φ
+  funext l
+  funext a
+  rw [cllw.fadd_eq, cllw.fzero_eq, complex.add_zero]
+
++ cllw.fsub_self (φ : ℕ → ℕ → ℂ) : cllw.fsub φ φ = cllw.fzero
+  funext l
+  funext a
+  rw [cllw.fsub_eq, cllw.fzero_eq, complex.sub_self]
+
++ cllw.fsmul_zero (c : ℂ) : clpt.fsmul c cllw.fzero = cllw.fzero
+  funext l
+  funext a
+  rw [clpt.fsmul_eq, cllw.fzero_eq, complex.mul_zero]
+
++ cllw.fsmul_zero_l (φ : ℕ → ℕ → ℂ) : clpt.fsmul complex.zero φ = cllw.fzero
+  funext l
+  funext a
+  rw [clpt.fsmul_eq, cllw.fzero_eq, complex.zero_mul]
+
++ cllw.fsmul_sum (c : ℂ) (n : ℕ) (Φ : ℕ → ℕ → ℕ → ℂ) : clpt.fsmul c (cllw.fsum n Φ) = cllw.fsum n (fun i => clpt.fsmul c (Φ i))
+  funext l
+  funext a
+  rw [clpt.fsmul_eq, cllw.fsum_eq, cllw.fsum_eq, ← csum.scale_left]
+  apply csum.congr
+  intro i hi
+  rw [clpt.fsmul_eq]
+
++ cllw.fsum_smul_const (n : ℕ) (c : ℕ → ℂ) (φ : ℕ → ℕ → ℂ) : cllw.fsum n (fun i => clpt.fsmul (c i) φ) = clpt.fsmul (csum n c) φ
+  funext l
+  funext a
+  rw [cllw.fsum_eq, clpt.fsmul_eq, ← csum.scale_right]
+  apply csum.congr
+  intro i hi
+  rw [clpt.fsmul_eq]
+
++ cllw.fsmul_comm (b c : ℂ) (φ : ℕ → ℕ → ℂ) : clpt.fsmul b (clpt.fsmul c φ) = clpt.fsmul c (clpt.fsmul b φ)
+  rw [clpt.fsmul_fsmul, clpt.fsmul_fsmul, complex.mul_comm b c]
+
++ cllw.fsub_eq_add (φ ψ : ℕ → ℕ → ℂ) : cllw.fsub φ ψ = cllw.fadd φ (clpt.fsmul (complex.neg complex.one) ψ)
+  funext l
+  funext a
+  rw [cllw.fsub_eq, cllw.fadd_eq, clpt.fsmul_eq]
+  ring
+
+-- A linear operator on forms.
+prop_structure cllw.lin (A : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) :=
+  smul : ∀ c : ℂ, ∀ ψ : ℕ → ℕ → ℂ, A (clpt.fsmul c ψ) = clpt.fsmul c (A ψ)
+  add : ∀ ψ φ : ℕ → ℕ → ℂ, A (cllw.fadd ψ φ) = cllw.fadd (A ψ) (A φ)
+
++ cllw.lin_zero (A : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (hA : cllw.lin A) : A cllw.fzero = cllw.fzero
+  have h1 : A (clpt.fsmul complex.zero cllw.fzero) = clpt.fsmul complex.zero (A cllw.fzero) := hA.smul complex.zero cllw.fzero
+  rw [cllw.fsmul_zero, cllw.fsmul_zero_l] at h1
+  exact h1
+
++ cllw.lin_sum (A : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (hA : cllw.lin A) (Φ : ℕ → ℕ → ℕ → ℂ) :
+    ∀ n : ℕ, A (cllw.fsum n Φ) = cllw.fsum n (fun i => A (Φ i))
+  intro n
+  induction n with k ih
+  · rw [cllw.fsum_zero, cllw.fsum_zero]
+    exact cllw.lin_zero A hA
+  · rw [succ_eq_add_one.nat, cllw.fsum_succ, cllw.fsum_succ, hA.add, ih]
+
++ cllw.lin_sub (A : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (hA : cllw.lin A) (ψ φ : ℕ → ℕ → ℂ) : A (cllw.fsub ψ φ) = cllw.fsub (A ψ) (A φ)
+  rw [cllw.fsub_eq_add, cllw.fsub_eq_add, hA.add, hA.smul]
+
+-- A finite combination ∑_i c_i A(ψ_i).
++ cllw.lin_comb (A : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (hA : cllw.lin A) (n : ℕ) (c : ℕ → ℂ) (Ψ : ℕ → ℕ → ℕ → ℂ) :
+    A (cllw.fsum n (fun i => clpt.fsmul (c i) (Ψ i))) = cllw.fsum n (fun i => clpt.fsmul (c i) (A (Ψ i)))
+  have h1 : A (cllw.fsum n (fun i => clpt.fsmul (c i) (Ψ i))) = cllw.fsum n (fun i => A (clpt.fsmul (c i) (Ψ i))) := cllw.lin_sum A hA (fun i => clpt.fsmul (c i) (Ψ i)) n
+  rw [h1]
+  apply cllw.fsum_congr
+  intro i hi
+  exact hA.smul (c i) (Ψ i)
+
+-- ====================================================================================
+-- SECTION 2: THE LAW (Lean `IsSplitLevel.LiftLaw`), REPRESENTATIONS, RAMIFIED FORMS
+-- ====================================================================================
+
+-- A representation on stage forms: linear operators π g, π(1) = id, central scalars sc x with inverses sc (xi x).
+prop_structure cllw.rep (π : α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (sc : η → α) (xi : η → η) :=
+  lin : ∀ g : α, cllw.lin (π g)
+  one_act : ∀ φ : ℕ → ℕ → ℂ, π one φ = φ
+  central : ∀ x : η, ∀ g : α, ∀ φ : ℕ → ℕ → ℂ, π (sc x) (π g φ) = π g (π (sc x) φ)
+  sinv : ∀ x : η, ∀ φ : ℕ → ℕ → ℂ, π (sc x) (π (sc (xi x)) φ) = φ
+
+-- Lean `LiftLaw π π' L γ`: L : (functions on residue matrices) → π → π', linear in both arguments, with
+--   integral_equivariant: π'(b) L[f(b̄ · ā)] π(a) = L[f] for integral invertible a (source, Is) and b (target, It);
+--   diagNInv_law:         π'(u₀') L[𝐞] = γ · L[𝐛] π(u₀).
+-- act a b T is the residue matrix b̄ T ā.
+prop_structure cllw.law (π π' : α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Is It : α → Prop) (act : α → α → β → β) (L : (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 u0' : α) (E Be : β → ℂ) (γ : ℂ) :=
+  lin : ∀ f : β → ℂ, cllw.lin (L f)
+  tadd : ∀ f g : β → ℂ, ∀ φ : ℕ → ℕ → ℂ, L (fun T => complex.add (f T) (g T)) φ = cllw.fadd (L f φ) (L g φ)
+  tsmul : ∀ c : ℂ, ∀ f : β → ℂ, ∀ φ : ℕ → ℕ → ℂ, L (fun T => complex.mul c (f T)) φ = clpt.fsmul c (L f φ)
+  equiv : ∀ a b : α, Is a → It b → ∀ f : β → ℂ, ∀ φ : ℕ → ℕ → ℂ, π' b (L (fun T => f (act a b T)) (π a φ)) = L f φ
+  diag : ∀ φ : ℕ → ℕ → ℂ, π' u0' (L E φ) = clpt.fsmul γ (L Be (π u0 φ))
+
++ cllw.law.tzero (π π' : α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Is It : α → Prop) (act : α → α → β → β) (L : (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (u0 u0' : α) (E Be : β → ℂ) (γ : ℂ) (hL : cllw.law π π' Is It act L u0 u0' E Be γ) (φ : ℕ → ℕ → ℂ) :
+    L (fun T => complex.zero) φ = cllw.fzero
+  have h1 : L (fun T => complex.mul complex.zero complex.zero) φ = clpt.fsmul complex.zero (L (fun T => complex.zero) φ) := hL.tsmul complex.zero (fun T => complex.zero) φ
+  have e : (fun T : β => complex.mul complex.zero complex.zero) = (fun T : β => complex.zero)
+    funext T
+    rw [complex.mul_zero]
+  rw [e, cllw.fsmul_zero_l] at h1
+  exact h1
+
+-- Linearity in the test function for finite combinations: L[∑_i c_i f_i] = ∑_i c_i L[f_i].
++ cllw.law.tsum (π π' : α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Is It : α → Prop) (act : α → α → β → β) (L : (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (u0 u0' : α) (E Be : β → ℂ) (γ : ℂ) (hL : cllw.law π π' Is It act L u0 u0' E Be γ) (c : ℕ → ℂ) (f : ℕ → β → ℂ) (φ : ℕ → ℕ → ℂ) :
+    ∀ n : ℕ, L (fun T => csum n (fun i => complex.mul (c i) (f i T))) φ = cllw.fsum n (fun i => clpt.fsmul (c i) (L (f i) φ))
+  intro n
+  induction n with k ih
+  · have e : (fun T : β => csum 0 (fun i => complex.mul (c i) (f i T))) = (fun T : β => complex.zero)
+      funext T
+      rw [csum.zero]
+    rw [e, cllw.fsum_zero]
+    exact cllw.law.tzero π π' Is It act L u0 u0' E Be γ hL φ
+  · rw [succ_eq_add_one.nat, cllw.fsum_succ]
+    have e : (fun T : β => csum (k + 1) (fun i => complex.mul (c i) (f i T))) = (fun T : β => complex.add (csum k (fun i => complex.mul (c i) (f i T))) (complex.mul (c k) (f k T)))
+      funext T
+      rw [csum.succ]
+    rw [e]
+    have h1 : L (fun T => complex.add (csum k (fun i => complex.mul (c i) (f i T))) (complex.mul (c k) (f k T))) φ =
+        cllw.fadd (L (fun T => csum k (fun i => complex.mul (c i) (f i T))) φ) (L (fun T => complex.mul (c k) (f k T)) φ) :=
+      hL.tadd (fun T => csum k (fun i => complex.mul (c i) (f i T))) (fun T => complex.mul (c k) (f k T)) φ
+    have h2 : L (fun T => complex.mul (c k) (f k T)) φ = clpt.fsmul (c k) (L (f k) φ) := hL.tsmul (c k) (f k) φ
+    rw [h1, h2, ih]
+
+-- Ramified forms (Lean `IsSplitLevel.ramified`): for every place w < nw of P, φ = ψ − π(x)ψ for an integral unit scalar x with
+-- x ≡ 1 mod N away from w (the predicate xw w x).
+-> cllw.ram (π : α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (sc : η → α) (xw : ℕ → η → Prop) (nw : ℕ) (φ : ℕ → ℕ → ℂ) : Prop :=
+  ∀ w < nw, ∃ x : η, ∃ ψ : ℕ → ℕ → ℂ, xw w x ∧ φ = cllw.fsub ψ (π (sc x) ψ)
+
+-- Lean `LiftLaw.eq_zero_of_smul_invariant`, one coset: L[f](ψ − π(a)ψ) = 0 when f(T ā) = f(T).
++ cllw.vanish (π π' : α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Is It : α → Prop) (act : α → α → β → β) (L : (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (u0 u0' : α) (E Be : β → ℂ) (γ : ℂ) (hL : cllw.law π π' Is It act L u0 u0' E Be γ) (one : α) (hone : ∀ φ : ℕ → ℕ → ℂ, π' one φ = φ) (hIt1 : It one)
+    (a : α) (ha : Is a) (f : β → ℂ) (hf : ∀ T : β, f (act a one T) = f T) (ψ : ℕ → ℕ → ℂ) :
+    L f (cllw.fsub ψ (π a ψ)) = cllw.fzero
+  have e : π' one (L (fun T => f (act a one T)) (π a ψ)) = L f ψ := hL.equiv a one ha hIt1 f ψ
+  have ef : (fun T : β => f (act a one T)) = f
+    funext T
+    exact hf T
+  rw [ef, hone] at e
+  rw [cllw.lin_sub (L f) (hL.lin f), e, cllw.fsub_self]
+
+-- The same for a ramified φ and a test function invariant under the scalars at one place w.
++ cllw.vanish_at (π π' : α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Is It : α → Prop) (act : α → α → β → β) (L : (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (u0 u0' : α) (E Be : β → ℂ) (γ : ℂ) (hL : cllw.law π π' Is It act L u0 u0' E Be γ) (one : α) (hone : ∀ φ : ℕ → ℕ → ℂ, π' one φ = φ) (hIt1 : It one)
+    (sc : η → α) (hsc : ∀ x : η, Is (sc x)) (xw : ℕ → η → Prop) (nw : ℕ) (φ : ℕ → ℕ → ℂ) (hφ : cllw.ram π sc xw nw φ)
+    (w : ℕ) (hw : w < nw) (f : β → ℂ) (hf : ∀ x : η, xw w x → ∀ T : β, f (act (sc x) one T) = f T) :
+    L f φ = cllw.fzero
+  have h := hφ w hw
+  obtain ⟨x, ψ, hx, e⟩ := h
+  rw [e]
+  exact cllw.vanish π π' Is It act L u0 u0' E Be γ hL one hone hIt1 (sc x) (hsc x) f (hf x hx) ψ
+
+-- The non-unit part gN = ∑_w g_w (g_w invariant under the scalars at w) is killed on ramified forms.
++ cllw.vanish_ram (π π' : α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Is It : α → Prop) (act : α → α → β → β) (L : (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (u0 u0' : α) (E Be : β → ℂ) (γ : ℂ) (hL : cllw.law π π' Is It act L u0 u0' E Be γ) (one : α) (hone : ∀ φ : ℕ → ℕ → ℂ, π' one φ = φ) (hIt1 : It one)
+    (sc : η → α) (hsc : ∀ x : η, Is (sc x)) (xw : ℕ → η → Prop) (nw : ℕ) (φ : ℕ → ℕ → ℂ) (hφ : cllw.ram π sc xw nw φ)
+    (gN : β → ℂ) (gw : ℕ → β → ℂ) (hg : ∀ T : β, gN T = csum nw (fun w => gw w T))
+    (hinv : ∀ w < nw, ∀ x : η, xw w x → ∀ T : β, gw w (act (sc x) one T) = gw w T) :
+    L gN φ = cllw.fzero
+  have e : gN = (fun T => csum nw (fun w => complex.mul complex.one (gw w T)))
+    funext T
+    rw [hg T]
+    apply csum.congr
+    intro w hw
+    rw [complex.mul_one_l]
+  rw [e]
+  have s : L (fun T => csum nw (fun w => complex.mul ((fun _ => complex.one) w) (gw w T))) φ = cllw.fsum nw (fun w => clpt.fsmul ((fun _ => complex.one) w) (L (gw w) φ)) :=
+    cllw.law.tsum π π' Is It act L u0 u0' E Be γ hL (fun _ => complex.one) gw φ nw
+  rw [s]
+  apply cllw.fsum_all_zero
+  intro w hw
+  rw [cllw.vanish_at π π' Is It act L u0 u0' E Be γ hL one hone hIt1 sc hsc xw nw φ hφ w hw (gw w) (hinv w hw), cllw.fsmul_zero]
+
+-- ====================================================================================
+-- SECTION 3: THE FOURIER OPERATOR AND Lean `LiftLaw.u₀_charDatum_eq_fourierOp`
+-- ====================================================================================
+
+-- Lean `IsSplitLevel.fourierOp`: 𝖥 = π(u₀) ∑_(i < nY) c_i π(κ_i) (y_i the residue vectors with unit last entry, c_i = ψ_N(y_i,last),
+-- κ_i an integral invertible matrix with last row and last column ≡ y_i).
+-> cllw.four (π : α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : α) (nY : ℕ) (c : ℕ → ℂ) (κ : ℕ → α) (φ : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  π u0 (cllw.fsum nY (fun i => clpt.fsmul (c i) (π (κ i) φ)))
+
++ cllw.four_eq (π : α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : α) (nY : ℕ) (c : ℕ → ℂ) (κ : ℕ → α) (φ : ℕ → ℕ → ℂ) :
+    cllw.four π u0 nY c κ φ = π u0 (cllw.fsum nY (fun i => clpt.fsmul (c i) (π (κ i) φ))) := by rfl
+
++ cllw.four_lin (π : α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (hπ : ∀ g : α, cllw.lin (π g)) (u0 : α) (nY : ℕ) (c : ℕ → ℂ) (κ : ℕ → α) :
+    cllw.lin (cllw.four π u0 nY c κ)
+  constructor
+  · intro b ψ
+    rw [cllw.four_eq, cllw.four_eq, ← (hπ u0).smul, cllw.fsmul_sum]
+    have e : cllw.fsum nY (fun i => clpt.fsmul (c i) (π (κ i) (clpt.fsmul b ψ))) = cllw.fsum nY (fun i => clpt.fsmul b (clpt.fsmul (c i) (π (κ i) ψ)))
+      apply cllw.fsum_congr
+      intro i hi
+      rw [(hπ (κ i)).smul, cllw.fsmul_comm]
+    rw [e]
+  · intro ψ φ
+    rw [cllw.four_eq, cllw.four_eq, cllw.four_eq, ← (hπ u0).add]
+    have e : cllw.fsum nY (fun i => clpt.fsmul (c i) (π (κ i) (cllw.fadd ψ φ))) =
+        cllw.fadd (cllw.fsum nY (fun i => clpt.fsmul (c i) (π (κ i) ψ))) (cllw.fsum nY (fun i => clpt.fsmul (c i) (π (κ i) φ)))
+      funext l
+      funext a
+      rw [cllw.fadd_eq, cllw.fsum_eq, cllw.fsum_eq, cllw.fsum_eq, ← csum.add]
+      apply csum.congr
+      intro i hi
+      rw [(hπ (κ i)).add, clpt.fsmul_eq, clpt.fsmul_eq, clpt.fsmul_eq, cllw.fadd_eq]
+      ring
+    rw [e]
+
+-- Residue facts for one law (finite linear algebra over (ℤ/N)^P, NAMED INPUTS): with Ch = 𝐜 = `charDatum` e (T ↦ ψ_N(T_last,last)),
+-- Rw i = [last row of T = y_i] (source vectors), Cl i = [last column of T = y'_i] (target vectors), gN = the part of Ch on
+-- non-unit corners:
+--   hrow / hcol: Ch = ∑_i c_i Rw_i + gN = ∑_i c'_i Cl_i + gN (decomposition of ψ_N(T_ll) by the last row / last column);
+--   rshift: Rw_i(T κ̄_i) = 𝐞(T)   (κ_i has last row y_i),   cshift: Cl_i(κ̄'_i T) = 𝐛(T)   (κ'_i has last column y'_i).
+prop_structure cllw.res (one : α) (Is It : α → Prop) (act : α → α → β → β) (E Be Ch : β → ℂ) (nYs : ℕ) (cs : ℕ → ℂ) (κs : ℕ → α) (Rw : ℕ → β → ℂ) (nYt : ℕ) (ct : ℕ → ℂ) (κt : ℕ → α) (Cl : ℕ → β → ℂ) (gN : β → ℂ) :=
+  is_one : Is one
+  it_one : It one
+  hrow : ∀ T : β, Ch T = complex.add (csum nYs (fun i => complex.mul (cs i) (Rw i T))) (gN T)
+  hcol : ∀ T : β, Ch T = complex.add (csum nYt (fun i => complex.mul (ct i) (Cl i T))) (gN T)
+  rint : ∀ i < nYs, Is (κs i)
+  rshift : ∀ i < nYs, ∀ T : β, Rw i (act (κs i) one T) = E T
+  cint : ∀ i < nYt, It (κt i)
+  cshift : ∀ i < nYt, ∀ T : β, Cl i (act one (κt i) T) = Be T
+
+-- Lean `LiftLaw.inclGL_lastColDatum`: π'(k) L[𝐛_y]φ = L[𝐛_(k y)]φ, in the form: if f(k̄ T) = g(T) then π'(k) L[g]φ = L[f]φ.
++ cllw.incl_col (π π' : α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Is It : α → Prop) (act : α → α → β → β) (L : (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (u0 u0' : α) (E Be : β → ℂ) (γ : ℂ) (hL : cllw.law π π' Is It act L u0 u0' E Be γ) (one : α) (hone : ∀ φ : ℕ → ℕ → ℂ, π one φ = φ) (hIs1 : Is one)
+    (k : α) (hk : It k) (f g : β → ℂ) (hfg : ∀ T : β, f (act one k T) = g T) (φ : ℕ → ℕ → ℂ) :
+    π' k (L g φ) = L f φ
+  have e : π' k (L (fun T => f (act one k T)) (π one φ)) = L f φ := hL.equiv one k hIs1 hk f φ
+  have ef : (fun T : β => f (act one k T)) = g
+    funext T
+    exact hfg T
+  rw [ef, hone] at e
+  exact e
+
+-- The row form: if f(T ā) = g(T) then L[f]φ = L[g](π(a)φ).
++ cllw.incl_row (π π' : α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Is It : α → Prop) (act : α → α → β → β) (L : (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (u0 u0' : α) (E Be : β → ℂ) (γ : ℂ) (hL : cllw.law π π' Is It act L u0 u0' E Be γ) (one : α) (hone : ∀ φ : ℕ → ℕ → ℂ, π' one φ = φ) (hIt1 : It one)
+    (a : α) (ha : Is a) (f g : β → ℂ) (hfg : ∀ T : β, f (act a one T) = g T) (φ : ℕ → ℕ → ℂ) :
+    L f φ = L g (π a φ)
+  have e : π' one (L (fun T => f (act a one T)) (π a φ)) = L f φ := hL.equiv a one ha hIt1 f φ
+  have ef : (fun T : β => f (act a one T)) = g
+    funext T
+    exact hfg T
+  rw [ef, hone] at e
+  exact e.symm
+
+-- The column expansion: L[Ch]φ = ∑_i c'_i π'(κ'_i) L[𝐛]φ when L[gN]φ = 0.
++ cllw.char_cols (π π' : α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Is It : α → Prop) (act : α → α → β → β) (L : (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (u0 u0' : α) (E Be : β → ℂ) (γ : ℂ) (hL : cllw.law π π' Is It act L u0 u0' E Be γ) (one : α) (hone : ∀ φ : ℕ → ℕ → ℂ, π one φ = φ)
+    (Ch : β → ℂ) (nYs : ℕ) (cs : ℕ → ℂ) (κs : ℕ → α) (Rw : ℕ → β → ℂ) (nYt : ℕ) (ct : ℕ → ℂ) (κt : ℕ → α) (Cl : ℕ → β → ℂ) (gN : β → ℂ)
+    (hR : cllw.res one Is It act E Be Ch nYs cs κs Rw nYt ct κt Cl gN) (φ : ℕ → ℕ → ℂ) (hN : L gN φ = cllw.fzero) :
+    L Ch φ = cllw.fsum nYt (fun i => clpt.fsmul (ct i) (π' (κt i) (L Be φ)))
+  have eC : Ch = (fun T => complex.add (csum nYt (fun i => complex.mul (ct i) (Cl i T))) (gN T))
+    funext T
+    exact hR.hcol T
+  have h1 : L (fun T => complex.add (csum nYt (fun i => complex.mul (ct i) (Cl i T))) (gN T)) φ =
+      cllw.fadd (L (fun T => csum nYt (fun i => complex.mul (ct i) (Cl i T))) φ) (L gN φ) :=
+    hL.tadd (fun T => csum nYt (fun i => complex.mul (ct i) (Cl i T))) gN φ
+  have h2 : L (fun T => csum nYt (fun i => complex.mul (ct i) (Cl i T))) φ = cllw.fsum nYt (fun i => clpt.fsmul (ct i) (L (Cl i) φ)) :=
+    cllw.law.tsum π π' Is It act L u0 u0' E Be γ hL ct Cl φ nYt
+  rw [eC, h1, h2, hN, cllw.fadd_zero]
+  apply cllw.fsum_congr
+  intro i hi
+  rw [cllw.incl_col π π' Is It act L u0 u0' E Be γ hL one hone hR.is_one (κt i) (hR.cint i hi) (Cl i) Be (hR.cshift i hi) φ]
+
+-- The row expansion: L[Ch]φ = ∑_i c_i L[𝐞](π(κ_i)φ) when L[gN]φ = 0.
++ cllw.char_rows (π π' : α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Is It : α → Prop) (act : α → α → β → β) (L : (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (u0 u0' : α) (E Be : β → ℂ) (γ : ℂ) (hL : cllw.law π π' Is It act L u0 u0' E Be γ) (one : α) (hone' : ∀ φ : ℕ → ℕ → ℂ, π' one φ = φ)
+    (Ch : β → ℂ) (nYs : ℕ) (cs : ℕ → ℂ) (κs : ℕ → α) (Rw : ℕ → β → ℂ) (nYt : ℕ) (ct : ℕ → ℂ) (κt : ℕ → α) (Cl : ℕ → β → ℂ) (gN : β → ℂ)
+    (hR : cllw.res one Is It act E Be Ch nYs cs κs Rw nYt ct κt Cl gN) (φ : ℕ → ℕ → ℂ) (hN : L gN φ = cllw.fzero) :
+    L Ch φ = cllw.fsum nYs (fun i => clpt.fsmul (cs i) (L E (π (κs i) φ)))
+  have eC : Ch = (fun T => complex.add (csum nYs (fun i => complex.mul (cs i) (Rw i T))) (gN T))
+    funext T
+    exact hR.hrow T
+  have h1 : L (fun T => complex.add (csum nYs (fun i => complex.mul (cs i) (Rw i T))) (gN T)) φ =
+      cllw.fadd (L (fun T => csum nYs (fun i => complex.mul (cs i) (Rw i T))) φ) (L gN φ) :=
+    hL.tadd (fun T => csum nYs (fun i => complex.mul (cs i) (Rw i T))) gN φ
+  have h2 : L (fun T => csum nYs (fun i => complex.mul (cs i) (Rw i T))) φ = cllw.fsum nYs (fun i => clpt.fsmul (cs i) (L (Rw i) φ)) :=
+    cllw.law.tsum π π' Is It act L u0 u0' E Be γ hL cs Rw φ nYs
+  rw [eC, h1, h2, hN, cllw.fadd_zero]
+  apply cllw.fsum_congr
+  intro i hi
+  rw [cllw.incl_row π π' Is It act L u0 u0' E Be γ hL one hone' hR.it_one (κs i) (hR.rint i hi) (Rw i) E (hR.rshift i hi) φ]
+
+-- HEADLINE (Lean `LiftLaw.u₀_charDatum_eq_fourierOp`): for a law L with constant γ and φ with L[gN]φ = 0 (ramified φ, see
+-- `cllw.vanish_ram`): C := π'(u₀') L[𝐜]φ satisfies C = 𝖥' L[𝐛]φ and C = γ · L[𝐛] 𝖥 φ (𝖥, 𝖥' the Fourier operators of the source
+-- and target, `cllw.four`).
++ cllw.u0_char_eq_fourier (π π' : α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Is It : α → Prop) (act : α → α → β → β) (L : (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (u0 u0' : α) (E Be : β → ℂ) (γ : ℂ) (hL : cllw.law π π' Is It act L u0 u0' E Be γ) (one : α)
+    (hπ : ∀ g : α, cllw.lin (π g)) (hπ' : ∀ g : α, cllw.lin (π' g)) (hone : ∀ φ : ℕ → ℕ → ℂ, π one φ = φ) (hone' : ∀ φ : ℕ → ℕ → ℂ, π' one φ = φ)
+    (Ch : β → ℂ) (nYs : ℕ) (cs : ℕ → ℂ) (κs : ℕ → α) (Rw : ℕ → β → ℂ) (nYt : ℕ) (ct : ℕ → ℂ) (κt : ℕ → α) (Cl : ℕ → β → ℂ) (gN : β → ℂ)
+    (hR : cllw.res one Is It act E Be Ch nYs cs κs Rw nYt ct κt Cl gN) (φ : ℕ → ℕ → ℂ) (hN : L gN φ = cllw.fzero) :
+    π' u0' (L Ch φ) = cllw.four π' u0' nYt ct κt (L Be φ) ∧ π' u0' (L Ch φ) = clpt.fsmul γ (L Be (cllw.four π u0 nYs cs κs φ))
+  constructor
+  · rw [cllw.char_cols π π' Is It act L u0 u0' E Be γ hL one hone Ch nYs cs κs Rw nYt ct κt Cl gN hR φ hN, cllw.four_eq]
+  · rw [cllw.char_rows π π' Is It act L u0 u0' E Be γ hL one hone' Ch nYs cs κs Rw nYt ct κt Cl gN hR φ hN, cllw.four_eq]
+    rw [cllw.lin_comb (π' u0') (hπ' u0') nYs cs (fun i => L E (π (κs i) φ))]
+    rw [cllw.lin_comb (π u0) (hπ u0) nYs cs (fun i => π (κs i) φ)]
+    rw [cllw.lin_comb (L Be) (hL.lin Be) nYs cs (fun i => π u0 (π (κs i) φ)), cllw.fsmul_sum]
+    apply cllw.fsum_congr
+    intro i hi
+    rw [hL.diag, cllw.fsmul_comm]
+
+-- ====================================================================================
+-- SECTION 4: CHAINS OF LAWS — clpt's hram, hF0, hslide, hpair (Lean `compUpTo_pairs_eq_smul`)
+-- ====================================================================================
+
+-- A chain of laws: stage representations π j (scalars sc j x, x ≡ 1 mod N away from w: xw w x), laws L j : π j → π (j + 1) with
+-- constants γ j, Fourier data (nY j, c j, κ j) per stage, residue facts per law, and the scalar residue facts (the non-unit part
+-- gN j = ∑_w gw j w with gw j w invariant under the scalars at w; 𝐛 invariant under T ↦ x̄⁻¹ T x̄).
+prop_structure cllw.sys (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (Int : ℕ → α → Prop) (act : ℕ → α → α → β → β) (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (E Be Ch gN : ℕ → β → ℂ) (γ : ℕ → ℂ) (nY : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (κ : ℕ → ℕ → α) (Rw Cl : ℕ → ℕ → β → ℂ) (sc : ℕ → η → α) (xi : η → η) (xw : ℕ → η → Prop) (nw : ℕ) (gw : ℕ → ℕ → β → ℂ) :=
+  reps : ∀ j : ℕ, cllw.rep (π j) one (sc j) xi
+  laws : ∀ j : ℕ, cllw.law (π j) (π (j + 1)) (Int j) (Int (j + 1)) (act j) (L j) (u0 j) (u0 (j + 1)) (E j) (Be j) (γ j)
+  ress : ∀ j : ℕ, cllw.res one (Int j) (Int (j + 1)) (act j) (E j) (Be j) (Ch j) (nY j) (c j) (κ j) (Rw j) (nY (j + 1)) (c (j + 1)) (κ (j + 1)) (Cl j) (gN j)
+  hsc : ∀ j : ℕ, ∀ x : η, Int j (sc j x)
+  gsplit : ∀ j : ℕ, ∀ T : β, gN j T = csum nw (fun w => gw j w T)
+  ginv : ∀ j : ℕ, ∀ w < nw, ∀ x : η, xw w x → ∀ T : β, gw j w (act j (sc j x) one T) = gw j w T
+  bscal : ∀ j : ℕ, ∀ x : η, ∀ T : β, Be j (act j (sc j x) (sc (j + 1) (xi x)) T) = Be j T
+
+-- The chain's ramified predicate, lifts B j = L j [𝐛] and Fourier operators F j, as named functions of the stage.
+-> cllw.rams (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (sc : ℕ → η → α) (xw : ℕ → η → Prop) (nw : ℕ) (j : ℕ) (φ : ℕ → ℕ → ℂ) : Prop :=
+  cllw.ram (π j) (sc j) xw nw φ
+
+-> cllw.Bs (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Be : ℕ → β → ℂ) (j : ℕ) (φ : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ := L j (Be j) φ
+
+-> cllw.Fs (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (nY : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (κ : ℕ → ℕ → α) (j : ℕ) (φ : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cllw.four (π j) (u0 j) (nY j) (c j) (κ j) φ
+
++ cllw.rams_eq (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (sc : ℕ → η → α) (xw : ℕ → η → Prop) (nw : ℕ) (j : ℕ) (φ : ℕ → ℕ → ℂ) :
+    cllw.rams π sc xw nw j φ = cllw.ram (π j) (sc j) xw nw φ := by rfl
+
++ cllw.Bs_eq (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Be : ℕ → β → ℂ) (j : ℕ) (φ : ℕ → ℕ → ℂ) : cllw.Bs L Be j φ = L j (Be j) φ := by rfl
+
++ cllw.Fs_eq (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (nY : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (κ : ℕ → ℕ → α) (j : ℕ) (φ : ℕ → ℕ → ℂ) :
+    cllw.Fs π u0 nY c κ j φ = cllw.four (π j) (u0 j) (nY j) (c j) (κ j) φ := by rfl
+
+-- Lean `a` in `compUpTo_pairs_eq_smul`: L[𝐛] carries ramified forms to ramified forms (it intertwines the central scalars).
++ cllw.ram_lift (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (Int : ℕ → α → Prop) (act : ℕ → α → α → β → β) (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (E Be Ch gN : ℕ → β → ℂ) (γ : ℕ → ℂ) (nY : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (κ : ℕ → ℕ → α) (Rw Cl : ℕ → ℕ → β → ℂ) (sc : ℕ → η → α) (xi : η → η) (xw : ℕ → η → Prop) (nw : ℕ) (gw : ℕ → ℕ → β → ℂ)
+    (hS : cllw.sys π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw) (j : ℕ) (φ : ℕ → ℕ → ℂ) (hφ : cllw.ram (π j) (sc j) xw nw φ) :
+    cllw.ram (π (j + 1)) (sc (j + 1)) xw nw (L j (Be j) φ)
+  intro w hw
+  have h := hφ w hw
+  obtain ⟨x, ψ, hx, e⟩ := h
+  have q : π (j + 1) (sc (j + 1) (xi x)) (L j (fun T => Be j (act j (sc j x) (sc (j + 1) (xi x)) T)) (π j (sc j x) ψ)) = L j (Be j) ψ :=
+    (hS.laws j).equiv (sc j x) (sc (j + 1) (xi x)) (hS.hsc j x) (hS.hsc (j + 1) (xi x)) (Be j) ψ
+  have ef : (fun T : β => Be j (act j (sc j x) (sc (j + 1) (xi x)) T)) = Be j
+    funext T
+    exact hS.bscal j x T
+  rw [ef] at q
+  have key : L j (Be j) (π j (sc j x) ψ) = π (j + 1) (sc (j + 1) x) (L j (Be j) ψ)
+    rw [← q, (hS.reps (j + 1)).sinv]
+  refine ⟨x, L j (Be j) ψ, hx, ?_⟩
+  rw [e, cllw.lin_sub (L j (Be j)) ((hS.laws j).lin (Be j)), key]
+
+-- The Fourier operator commutes with the central scalars, hence preserves ramified forms (clpt's hF0).
++ cllw.four_scal (π : α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (sc : η → α) (xi : η → η) (hπ : cllw.rep π one sc xi) (u0 : α) (nY : ℕ) (c : ℕ → ℂ) (κ : ℕ → α)
+    (x : η) (ψ : ℕ → ℕ → ℂ) : cllw.four π u0 nY c κ (π (sc x) ψ) = π (sc x) (cllw.four π u0 nY c κ ψ)
+  rw [cllw.four_eq, cllw.four_eq, hπ.central x u0, cllw.lin_comb (π (sc x)) (hπ.lin (sc x)) nY c (fun i => π (κ i) ψ)]
+  have e : cllw.fsum nY (fun i => clpt.fsmul (c i) (π (κ i) (π (sc x) ψ))) = cllw.fsum nY (fun i => clpt.fsmul (c i) (π (sc x) (π (κ i) ψ)))
+    apply cllw.fsum_congr
+    intro i hi
+    rw [hπ.central x (κ i)]
+  rw [e]
+
++ cllw.ram_four (π : α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (sc : η → α) (xi : η → η) (hπ : cllw.rep π one sc xi) (u0 : α) (nY : ℕ) (c : ℕ → ℂ) (κ : ℕ → α)
+    (xw : ℕ → η → Prop) (nw : ℕ) (φ : ℕ → ℕ → ℂ) (hφ : cllw.ram π sc xw nw φ) : cllw.ram π sc xw nw (cllw.four π u0 nY c κ φ)
+  intro w hw
+  have h := hφ w hw
+  obtain ⟨x, ψ, hx, e⟩ := h
+  refine ⟨x, cllw.four π u0 nY c κ ψ, hx, ?_⟩
+  rw [e, cllw.lin_sub (cllw.four π u0 nY c κ) (cllw.four_lin π hπ.lin u0 nY c κ), cllw.four_scal π one sc xi hπ u0 nY c κ x ψ]
+
+-- L j [gN j] kills ramified forms.
++ cllw.vanishN (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (Int : ℕ → α → Prop) (act : ℕ → α → α → β → β) (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (E Be Ch gN : ℕ → β → ℂ) (γ : ℕ → ℂ) (nY : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (κ : ℕ → ℕ → α) (Rw Cl : ℕ → ℕ → β → ℂ) (sc : ℕ → η → α) (xi : η → η) (xw : ℕ → η → Prop) (nw : ℕ) (gw : ℕ → ℕ → β → ℂ)
+    (hS : cllw.sys π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw) (j : ℕ) (φ : ℕ → ℕ → ℂ) (hφ : cllw.ram (π j) (sc j) xw nw φ) :
+    L j (gN j) φ = cllw.fzero
+  exact cllw.vanish_ram (π j) (π (j + 1)) (Int j) (Int (j + 1)) (act j) (L j) (u0 j) (u0 (j + 1)) (E j) (Be j) (γ j) (hS.laws j) one (hS.reps (j + 1)).one_act
+      (hS.ress j).it_one (sc j) (hS.hsc j) xw nw φ hφ (gN j) (gw j) (hS.gsplit j) (hS.ginv j)
+
+-- HEADLINE hslide (clpt's slide law, Lean `u₀_charDatum_eq_fourierOp` read twice): F_(j+1) ∘ B_j = γ_j · B_j ∘ F_j on ramified forms.
++ cllw.hslide (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (Int : ℕ → α → Prop) (act : ℕ → α → α → β → β) (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (E Be Ch gN : ℕ → β → ℂ) (γ : ℕ → ℂ) (nY : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (κ : ℕ → ℕ → α) (Rw Cl : ℕ → ℕ → β → ℂ) (sc : ℕ → η → α) (xi : η → η) (xw : ℕ → η → Prop) (nw : ℕ) (gw : ℕ → ℕ → β → ℂ)
+    (hS : cllw.sys π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw) :
+    ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, cllw.rams π sc xw nw j ψ → cllw.Fs π u0 nY c κ (j + 1) (cllw.Bs L Be j ψ) = clpt.fsmul (γ j) (cllw.Bs L Be j (cllw.Fs π u0 nY c κ j ψ))
+  intro j ψ hψ
+  rw [cllw.rams_eq] at hψ
+  have hN := cllw.vanishN π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS j ψ hψ
+  have U := cllw.u0_char_eq_fourier (π j) (π (j + 1)) (Int j) (Int (j + 1)) (act j) (L j) (u0 j) (u0 (j + 1)) (E j) (Be j) (γ j) (hS.laws j) one
+      (hS.reps j).lin (hS.reps (j + 1)).lin (hS.reps j).one_act (hS.reps (j + 1)).one_act (Ch j) (nY j) (c j) (κ j) (Rw j) (nY (j + 1)) (c (j + 1)) (κ (j + 1)) (Cl j) (gN j)
+      (hS.ress j) ψ hN
+  rw [cllw.Bs_eq, cllw.Bs_eq, cllw.Fs_eq, cllw.Fs_eq, ← U.1, U.2]
+
+-- The pair step (Lean: d_q · π(u₀) ∑_y L_(2q+1)[𝐜_y] L_(2q)[𝐛_y], y over the residue vectors of stage 2q + 1), with Cy q y = 𝐜_y and
+-- By q y = 𝐛_y, and o_q = the number of good y (Lean: y non-zero at every w ∈ P).
+-> cllw.Ps (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (dq : ℕ → ℂ) (nP : ℕ → ℕ) (Cy By : ℕ → ℕ → β → ℂ)
+    (q : ℕ) (ψ : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  clpt.fsmul (dq q) (π (2 * q + 1 + 1) (u0 (2 * q + 1 + 1)) (cllw.fsum (nP q) (fun y => L (2 * q + 1) (Cy q y) (L (2 * q) (By q y) ψ))))
+
++ cllw.Ps_eq (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (dq : ℕ → ℂ) (nP : ℕ → ℕ) (Cy By : ℕ → ℕ → β → ℂ)
+    (q : ℕ) (ψ : ℕ → ℕ → ℂ) :
+    cllw.Ps π u0 L dq nP Cy By q ψ = clpt.fsmul (dq q) (π (2 * q + 1 + 1) (u0 (2 * q + 1 + 1)) (cllw.fsum (nP q) (fun y => L (2 * q + 1) (Cy q y) (L (2 * q) (By q y) ψ)))) := by rfl
+
+-> cllw.cnt (nP : ℕ) (good : ℕ → Prop) : ℂ := csum nP (fun y => if good y then complex.one else complex.zero)
+
+-> cllw.os (nP : ℕ → ℕ) (good : ℕ → ℕ → Prop) (q : ℕ) : ℂ := cllw.cnt (nP q) (good q)
+
++ cllw.os_eq (nP : ℕ → ℕ) (good : ℕ → ℕ → Prop) (q : ℕ) : cllw.os nP good q = csum (nP q) (fun y => if good q y then complex.one else complex.zero) := by rfl
+
+-- Residue facts of the pair steps (NAMED INPUTS, finite linear algebra): a good y is k e for an integral invertible k of stage 2q + 1
+-- (Lean `exists_GL_smul_single`), so 𝐛_y(k̄ T) ... i.e. By(k̄ T) = 𝐛(T) and 𝐜(T k̄) = 𝐜_y(T); a bad y vanishes at some w, so 𝐛_y is
+-- invariant under the scalars at w.
+prop_structure cllw.pres (one : α) (Int : ℕ → α → Prop) (act : ℕ → α → α → β → β) (Be Ch : ℕ → β → ℂ) (sc : ℕ → η → α) (xw : ℕ → η → Prop) (nw : ℕ) (nP : ℕ → ℕ) (good : ℕ → ℕ → Prop) (Cy By : ℕ → ℕ → β → ℂ) :=
+  good_k : ∀ q : ℕ, ∀ y < nP q, good q y → ∃ k : α, Int (2 * q + 1) k ∧ (∀ T : β, By q y (act (2 * q) one k T) = Be (2 * q) T) ∧ (∀ T : β, Ch (2 * q + 1) (act (2 * q + 1) k one T) = Cy q y T)
+  bad_w : ∀ q : ℕ, ∀ y < nP q, ¬ good q y → ∃ w : ℕ, w < nw ∧ ∀ x : η, xw w x → ∀ T : β, By q y (act (2 * q) (sc (2 * q) x) one T) = By q y T
+
+-- The y-sum of a pair step collapses: ∑_y L[𝐜_y] L[𝐛_y] ψ = o_q · L[𝐜] L[𝐛] ψ on ramified ψ.
++ cllw.pair_sum (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (Int : ℕ → α → Prop) (act : ℕ → α → α → β → β) (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (E Be Ch gN : ℕ → β → ℂ) (γ : ℕ → ℂ) (nY : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (κ : ℕ → ℕ → α) (Rw Cl : ℕ → ℕ → β → ℂ) (sc : ℕ → η → α) (xi : η → η) (xw : ℕ → η → Prop) (nw : ℕ) (gw : ℕ → ℕ → β → ℂ)
+    (hS : cllw.sys π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw) (nP : ℕ → ℕ) (good : ℕ → ℕ → Prop) (Cy By : ℕ → ℕ → β → ℂ)
+    (hP : cllw.pres one Int act Be Ch sc xw nw nP good Cy By) (q : ℕ) (ψ : ℕ → ℕ → ℂ) (hψ : cllw.ram (π (2 * q)) (sc (2 * q)) xw nw ψ) :
+    cllw.fsum (nP q) (fun y => L (2 * q + 1) (Cy q y) (L (2 * q) (By q y) ψ)) = clpt.fsmul (cllw.os nP good q) (L (2 * q + 1) (Ch (2 * q + 1)) (L (2 * q) (Be (2 * q)) ψ))
+  rw [cllw.os_eq, ← cllw.fsum_smul_const]
+  apply cllw.fsum_congr
+  intro y hy
+  by_cases hg : good q y
+  · rw [if_pos hg, clpt.fsmul_one]
+    have hk := hP.good_k q y hy hg
+    obtain ⟨k, ik, e1, e2⟩ := hk
+    have c1 : π (2 * q + 1) k (L (2 * q) (Be (2 * q)) ψ) = L (2 * q) (By q y) ψ :=
+      cllw.incl_col (π (2 * q)) (π (2 * q + 1)) (Int (2 * q)) (Int (2 * q + 1)) (act (2 * q)) (L (2 * q)) (u0 (2 * q)) (u0 (2 * q + 1)) (E (2 * q)) (Be (2 * q)) (γ (2 * q))
+        (hS.laws (2 * q)) one (hS.reps (2 * q)).one_act (hS.ress (2 * q)).is_one k ik (By q y) (Be (2 * q)) e1 ψ
+    have c2 : L (2 * q + 1) (Ch (2 * q + 1)) (L (2 * q) (Be (2 * q)) ψ) = L (2 * q + 1) (Cy q y) (π (2 * q + 1) k (L (2 * q) (Be (2 * q)) ψ)) :=
+      cllw.incl_row (π (2 * q + 1)) (π (2 * q + 1 + 1)) (Int (2 * q + 1)) (Int (2 * q + 1 + 1)) (act (2 * q + 1)) (L (2 * q + 1)) (u0 (2 * q + 1)) (u0 (2 * q + 1 + 1)) (E (2 * q + 1)) (Be (2 * q + 1)) (γ (2 * q + 1))
+        (hS.laws (2 * q + 1)) one (hS.reps (2 * q + 1 + 1)).one_act (hS.ress (2 * q + 1)).it_one k ik (Ch (2 * q + 1)) (Cy q y) e2 (L (2 * q) (Be (2 * q)) ψ)
+    rw [c2, c1]
+  · rw [if_neg hg, cllw.fsmul_zero_l]
+    have hb := hP.bad_w q y hy hg
+    obtain ⟨w, hw, inv⟩ := hb
+    have z : L (2 * q) (By q y) ψ = cllw.fzero :=
+      cllw.vanish_at (π (2 * q)) (π (2 * q + 1)) (Int (2 * q)) (Int (2 * q + 1)) (act (2 * q)) (L (2 * q)) (u0 (2 * q)) (u0 (2 * q + 1)) (E (2 * q)) (Be (2 * q)) (γ (2 * q))
+        (hS.laws (2 * q)) one (hS.reps (2 * q + 1)).one_act (hS.ress (2 * q)).it_one (sc (2 * q)) (hS.hsc (2 * q)) xw nw ψ hψ w hw (By q y) inv
+    rw [z]
+    exact cllw.lin_zero (L (2 * q + 1) (Cy q y)) ((hS.laws (2 * q + 1)).lin (Cy q y))
+
+-- HEADLINE hpair (clpt's pair law, Lean's inner step of `compUpTo_pairs_eq_smul`): on ramified ψ, the pair step is
+-- d_q o_q · F_(2q+2) B_(2q+1) B_(2q) ψ.
++ cllw.hpair (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (Int : ℕ → α → Prop) (act : ℕ → α → α → β → β) (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (E Be Ch gN : ℕ → β → ℂ) (γ : ℕ → ℂ) (nY : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (κ : ℕ → ℕ → α) (Rw Cl : ℕ → ℕ → β → ℂ) (sc : ℕ → η → α) (xi : η → η) (xw : ℕ → η → Prop) (nw : ℕ) (gw : ℕ → ℕ → β → ℂ)
+    (hS : cllw.sys π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw) (dq : ℕ → ℂ) (nP : ℕ → ℕ) (good : ℕ → ℕ → Prop) (Cy By : ℕ → ℕ → β → ℂ)
+    (hP : cllw.pres one Int act Be Ch sc xw nw nP good Cy By) :
+    ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, cllw.rams π sc xw nw (2 * q) ψ → cllw.Ps π u0 L dq nP Cy By q ψ =
+      clpt.fsmul (complex.mul (dq q) (cllw.os nP good q)) (cllw.Fs π u0 nY c κ (2 * q + 1 + 1) (cllw.Bs L Be (2 * q + 1) (cllw.Bs L Be (2 * q) ψ)))
+  intro q ψ hψ
+  rw [cllw.rams_eq] at hψ
+  have hr := cllw.ram_lift π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS (2 * q) ψ hψ
+  have hN := cllw.vanishN π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS (2 * q + 1) (L (2 * q) (Be (2 * q)) ψ) hr
+  have U := cllw.u0_char_eq_fourier (π (2 * q + 1)) (π (2 * q + 1 + 1)) (Int (2 * q + 1)) (Int (2 * q + 1 + 1)) (act (2 * q + 1)) (L (2 * q + 1)) (u0 (2 * q + 1)) (u0 (2 * q + 1 + 1)) (E (2 * q + 1)) (Be (2 * q + 1)) (γ (2 * q + 1))
+      (hS.laws (2 * q + 1)) one (hS.reps (2 * q + 1)).lin (hS.reps (2 * q + 1 + 1)).lin (hS.reps (2 * q + 1)).one_act (hS.reps (2 * q + 1 + 1)).one_act
+      (Ch (2 * q + 1)) (nY (2 * q + 1)) (c (2 * q + 1)) (κ (2 * q + 1)) (Rw (2 * q + 1)) (nY (2 * q + 1 + 1)) (c (2 * q + 1 + 1)) (κ (2 * q + 1 + 1)) (Cl (2 * q + 1)) (gN (2 * q + 1))
+      (hS.ress (2 * q + 1)) (L (2 * q) (Be (2 * q)) ψ) hN
+  rw [cllw.Ps_eq, cllw.pair_sum π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS nP good Cy By hP q ψ hψ, ((hS.reps (2 * q + 1 + 1)).lin (u0 (2 * q + 1 + 1))).smul, U.1, clpt.fsmul_fsmul]
+  rw [cllw.Bs_eq, cllw.Bs_eq, cllw.Fs_eq]
+
+-- The pair step is homogeneous (clpt's hPs).
++ cllw.Ps_smul (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (Int : ℕ → α → Prop) (act : ℕ → α → α → β → β) (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (E Be Ch gN : ℕ → β → ℂ) (γ : ℕ → ℂ) (nY : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (κ : ℕ → ℕ → α) (Rw Cl : ℕ → ℕ → β → ℂ) (sc : ℕ → η → α) (xi : η → η) (xw : ℕ → η → Prop) (nw : ℕ) (gw : ℕ → ℕ → β → ℂ)
+    (hS : cllw.sys π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw) (dq : ℕ → ℂ) (nP : ℕ → ℕ) (Cy By : ℕ → ℕ → β → ℂ) (q : ℕ) (b : ℂ) (ψ : ℕ → ℕ → ℂ) :
+    cllw.Ps π u0 L dq nP Cy By q (clpt.fsmul b ψ) = clpt.fsmul b (cllw.Ps π u0 L dq nP Cy By q ψ)
+  rw [cllw.Ps_eq, cllw.Ps_eq]
+  have e : cllw.fsum (nP q) (fun y => L (2 * q + 1) (Cy q y) (L (2 * q) (By q y) (clpt.fsmul b ψ))) = clpt.fsmul b (cllw.fsum (nP q) (fun y => L (2 * q + 1) (Cy q y) (L (2 * q) (By q y) ψ)))
+    rw [cllw.fsmul_sum]
+    apply cllw.fsum_congr
+    intro y hy
+    rw [((hS.laws (2 * q)).lin (By q y)).smul, ((hS.laws (2 * q + 1)).lin (Cy q y)).smul]
+  rw [e, ((hS.reps (2 * q + 1 + 1)).lin (u0 (2 * q + 1 + 1))).smul, cllw.fsmul_comm]
+
+-- clpt's hram (B_j preserves ramified forms), hBs and hF0, in the chain's named functions.
++ cllw.hram (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (Int : ℕ → α → Prop) (act : ℕ → α → α → β → β) (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (E Be Ch gN : ℕ → β → ℂ) (γ : ℕ → ℂ) (nY : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (κ : ℕ → ℕ → α) (Rw Cl : ℕ → ℕ → β → ℂ) (sc : ℕ → η → α) (xi : η → η) (xw : ℕ → η → Prop) (nw : ℕ) (gw : ℕ → ℕ → β → ℂ)
+    (hS : cllw.sys π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw) : ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, cllw.rams π sc xw nw j ψ → cllw.rams π sc xw nw (j + 1) (cllw.Bs L Be j ψ)
+  intro j ψ hψ
+  rw [cllw.rams_eq] at hψ
+  rw [cllw.rams_eq, cllw.Bs_eq]
+  exact cllw.ram_lift π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS j ψ hψ
+
++ cllw.hBs (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (Int : ℕ → α → Prop) (act : ℕ → α → α → β → β) (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (E Be Ch gN : ℕ → β → ℂ) (γ : ℕ → ℂ) (nY : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (κ : ℕ → ℕ → α) (Rw Cl : ℕ → ℕ → β → ℂ) (sc : ℕ → η → α) (xi : η → η) (xw : ℕ → η → Prop) (nw : ℕ) (gw : ℕ → ℕ → β → ℂ)
+    (hS : cllw.sys π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw) : ∀ j : ℕ, ∀ b : ℂ, ∀ ψ : ℕ → ℕ → ℂ, cllw.Bs L Be j (clpt.fsmul b ψ) = clpt.fsmul b (cllw.Bs L Be j ψ)
+  intro j b ψ
+  rw [cllw.Bs_eq, cllw.Bs_eq]
+  exact ((hS.laws j).lin (Be j)).smul b ψ
+
++ cllw.hF0 (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (Int : ℕ → α → Prop) (act : ℕ → α → α → β → β) (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (E Be Ch gN : ℕ → β → ℂ) (γ : ℕ → ℂ) (nY : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (κ : ℕ → ℕ → α) (Rw Cl : ℕ → ℕ → β → ℂ) (sc : ℕ → η → α) (xi : η → η) (xw : ℕ → η → Prop) (nw : ℕ) (gw : ℕ → ℕ → β → ℂ)
+    (hS : cllw.sys π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw) : ∀ ψ : ℕ → ℕ → ℂ, cllw.rams π sc xw nw 0 ψ → cllw.rams π sc xw nw 0 (cllw.Fs π u0 nY c κ 0 ψ)
+  intro ψ hψ
+  rw [cllw.rams_eq] at hψ
+  rw [cllw.rams_eq, cllw.Fs_eq]
+  exact cllw.ram_four (π 0) one (sc 0) xi (hS.reps 0) (u0 0) (nY 0) (c 0) (κ 0) xw nw ψ hψ
+
+-- HEADLINE (clpt.slide_chain with hslide discharged by the laws): F_j(B-chain ψ) = (∏_(l<j) γ_l) · B-chain(F_0 ψ) for ramified ψ.
++ cllw.slide_chain (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (Int : ℕ → α → Prop) (act : ℕ → α → α → β → β) (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (E Be Ch gN : ℕ → β → ℂ) (γ : ℕ → ℂ) (nY : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (κ : ℕ → ℕ → α) (Rw Cl : ℕ → ℕ → β → ℂ) (sc : ℕ → η → α) (xi : η → η) (xw : ℕ → η → Prop) (nw : ℕ) (gw : ℕ → ℕ → β → ℂ)
+    (hS : cllw.sys π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw) (ψ : ℕ → ℕ → ℂ) (hψ : cllw.rams π sc xw nw 0 ψ) :
+    ∀ j : ℕ, cllw.Fs π u0 nY c κ j (clpt.comp (cllw.Bs L Be) ψ j) = clpt.fsmul (clpt.gprod γ j) (clpt.comp (cllw.Bs L Be) (cllw.Fs π u0 nY c κ 0 ψ) j)
+  have hB := cllw.hram π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS
+  have hBs := cllw.hBs π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS
+  have hsl := cllw.hslide π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS
+  exact clpt.slide_chain (cllw.rams π sc xw nw) (cllw.Bs L Be) (cllw.Fs π u0 nY c κ) γ hB hBs hsl ψ hψ
+
+-- HEADLINE (Lean `IsSplitLevel.compUpTo_pairs_eq_smul`): the chain of p pair steps at ramified φ is
+-- (∏_(q<p) d_q o_q ∏_(l<2q+2) γ_l) · B-chain_(2p)(F_0^p φ).
++ cllw.pairs_eq_smul (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (Int : ℕ → α → Prop) (act : ℕ → α → α → β → β) (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (E Be Ch gN : ℕ → β → ℂ) (γ : ℕ → ℂ) (nY : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (κ : ℕ → ℕ → α) (Rw Cl : ℕ → ℕ → β → ℂ) (sc : ℕ → η → α) (xi : η → η) (xw : ℕ → η → Prop) (nw : ℕ) (gw : ℕ → ℕ → β → ℂ)
+    (hS : cllw.sys π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw) (dq : ℕ → ℂ) (nP : ℕ → ℕ) (good : ℕ → ℕ → Prop) (Cy By : ℕ → ℕ → β → ℂ)
+    (hP : cllw.pres one Int act Be Ch sc xw nw nP good Cy By) (φ : ℕ → ℕ → ℂ) (hφ : cllw.rams π sc xw nw 0 φ) :
+    ∀ q : ℕ, clpt.comp (cllw.Ps π u0 L dq nP Cy By) φ q =
+      clpt.fsmul (clpt.pscal dq (cllw.os nP good) γ q) (clpt.comp (cllw.Bs L Be) (clpt.iterv (cllw.Fs π u0 nY c κ 0) q φ) (2 * q))
+  have hB := cllw.hram π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS
+  have hBs := cllw.hBs π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS
+  have hsl := cllw.hslide π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS
+  have hF0 := cllw.hF0 π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS
+  have hPs : ∀ q : ℕ, ∀ b : ℂ, ∀ ψ : ℕ → ℕ → ℂ, cllw.Ps π u0 L dq nP Cy By q (clpt.fsmul b ψ) = clpt.fsmul b (cllw.Ps π u0 L dq nP Cy By q ψ)
+    intro q b ψ
+    exact cllw.Ps_smul π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS dq nP Cy By q b ψ
+  have hpr := cllw.hpair π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS dq nP good Cy By hP
+  exact clpt.pairs_eq_smul (cllw.rams π sc xw nw) (cllw.Bs L Be) (cllw.Fs π u0 nY c κ) (cllw.Ps π u0 L dq nP Cy By) dq (cllw.os nP good) γ hB hBs hsl hF0 hPs hpr φ hφ
+
+-- ====================================================================================
+-- SECTION 5: THE CONCRETE CHAIN OF THETA LIFTS (clpt.lifts, ctch.pair_step, ctch.chain2)
+-- ====================================================================================
+
+-- The 𝐛-lifts of the laws are the chain's theta lifts: L_j[𝐛] = clpt.lifts … Jb j (Lean `L j (lastColDatum e)` = the kernel lift of
+-- the datum ω(d_j, d_(j+1))(𝐛 ⊗ v_j)).  Then clpt's hram / hslide hold in exactly the shape of ccdv.level_ok.
++ cllw.hram_lifts (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (Int : ℕ → α → Prop) (act : ℕ → α → α → β → β) (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (E Be Ch gN : ℕ → β → ℂ) (γ : ℕ → ℂ) (nY : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (κ : ℕ → ℕ → α) (Rw Cl : ℕ → ℕ → β → ℂ) (sc : ℕ → η → α) (xi : η → η) (xw : ℕ → η → Prop) (nw : ℕ) (gw : ℕ → ℕ → β → ℂ)
+    (hS : cllw.sys π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw) (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Jb : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (hBL : ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, L j (Be j) ψ = clpt.lifts D C aut R Jb j ψ) :
+    ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, cllw.rams π sc xw nw j ψ → cllw.rams π sc xw nw (j + 1) (clpt.lifts D C aut R Jb j ψ)
+  intro j ψ hψ
+  rw [← hBL j ψ]
+  exact cllw.hram π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS j ψ hψ
+
++ cllw.hslide_lifts (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (Int : ℕ → α → Prop) (act : ℕ → α → α → β → β) (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (E Be Ch gN : ℕ → β → ℂ) (γ : ℕ → ℂ) (nY : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (κ : ℕ → ℕ → α) (Rw Cl : ℕ → ℕ → β → ℂ) (sc : ℕ → η → α) (xi : η → η) (xw : ℕ → η → Prop) (nw : ℕ) (gw : ℕ → ℕ → β → ℂ)
+    (hS : cllw.sys π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw) (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Jb : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (hBL : ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, L j (Be j) ψ = clpt.lifts D C aut R Jb j ψ) :
+    ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, cllw.rams π sc xw nw j ψ →
+      cllw.Fs π u0 nY c κ (j + 1) (clpt.lifts D C aut R Jb j ψ) = clpt.fsmul (γ j) (clpt.lifts D C aut R Jb j (cllw.Fs π u0 nY c κ j ψ))
+  intro j ψ hψ
+  have h := cllw.hslide π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS j ψ hψ
+  rw [cllw.Bs_eq, cllw.Bs_eq, hBL j ψ, hBL j (cllw.Fs π u0 nY c κ j ψ)] at h
+  exact h
+
+-- The pair steps of the chain are the laws' pair operators on ramified forms (Lean: chain₂ of `pairTranslates` = compUpTo of
+-- d · π(u₀) ∑_y L[𝐜_y] L[𝐛_y], via `Kernel.lift_equivariant` and `pairWeilFinite_name`; NAMED INPUT hconv).
++ cllw.hpair_lifts (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (Int : ℕ → α → Prop) (act : ℕ → α → α → β → β) (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (E Be Ch gN : ℕ → β → ℂ) (γ : ℕ → ℂ) (nY : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (κ : ℕ → ℕ → α) (Rw Cl : ℕ → ℕ → β → ℂ) (sc : ℕ → η → α) (xi : η → η) (xw : ℕ → η → Prop) (nw : ℕ) (gw : ℕ → ℕ → β → ℂ)
+    (hS : cllw.sys π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw) (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Jb : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (hBL : ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, L j (Be j) ψ = clpt.lifts D C aut R Jb j ψ)
+    (Rn : ℕ → ℕ) (w : ℕ → ℕ → ℂ) (J : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (dq : ℕ → ℂ) (nP : ℕ → ℕ) (good : ℕ → ℕ → Prop) (Cy By : ℕ → ℕ → β → ℂ) (hP : cllw.pres one Int act Be Ch sc xw nw nP good Cy By)
+    (hconv : ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, cllw.rams π sc xw nw (2 * q) ψ → ctch.pair_step D C aut R Rn w J q ψ = cllw.Ps π u0 L dq nP Cy By q ψ) :
+    ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, cllw.rams π sc xw nw (2 * q) ψ → ctch.pair_step D C aut R Rn w J q ψ =
+      clpt.fsmul (complex.mul (dq q) (cllw.os nP good q)) (cllw.Fs π u0 nY c κ (2 * q + 1 + 1) (clpt.lifts D C aut R Jb (2 * q + 1) (clpt.lifts D C aut R Jb (2 * q) ψ)))
+  intro q ψ hψ
+  have h := cllw.hpair π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS dq nP good Cy By hP q ψ hψ
+  rw [cllw.Bs_eq, cllw.Bs_eq, hBL (2 * q) ψ, hBL (2 * q + 1) (clpt.lifts D C aut R Jb (2 * q) ψ)] at h
+  rw [hconv q ψ hψ]
+  exact h
+
+-- HEADLINE (clpt.chain2_eq_smul_chain with hram, hslide, hF0, hpair discharged by the laws; Lean
+-- `Data.chain₂_pairTranslates_eq_smul_chain`, chain part): chain₂ of p pairs at a ramified φ is t · the chain of 2p theta lifts at
+-- F_0^p φ, t = clpt.pscal d o γ p.
++ cllw.chain2_eq_smul_chain (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (Int : ℕ → α → Prop) (act : ℕ → α → α → β → β) (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (E Be Ch gN : ℕ → β → ℂ) (γ : ℕ → ℂ) (nY : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (κ : ℕ → ℕ → α) (Rw Cl : ℕ → ℕ → β → ℂ) (sc : ℕ → η → α) (xi : η → η) (xw : ℕ → η → Prop) (nw : ℕ) (gw : ℕ → ℕ → β → ℂ)
+    (hS : cllw.sys π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw) (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Jb : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (hBL : ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, L j (Be j) ψ = clpt.lifts D C aut R Jb j ψ)
+    (Rn : ℕ → ℕ) (w : ℕ → ℕ → ℂ) (J : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (dq : ℕ → ℂ) (nP : ℕ → ℕ) (good : ℕ → ℕ → Prop) (Cy By : ℕ → ℕ → β → ℂ) (hP : cllw.pres one Int act Be Ch sc xw nw nP good Cy By)
+    (hconv : ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, cllw.rams π sc xw nw (2 * q) ψ → ctch.pair_step D C aut R Rn w J q ψ = cllw.Ps π u0 L dq nP Cy By q ψ)
+    (φ : ℕ → ℕ → ℂ) (hφ : cllw.rams π sc xw nw 0 φ) (p : ℕ) :
+    ctch.chain2 D C aut R Rn w J φ p = clpt.fsmul (clpt.pscal dq (cllw.os nP good) γ p) (ctch.chain D C aut R Jb (clpt.iterv (cllw.Fs π u0 nY c κ 0) p φ) (2 * p))
+  have hram := cllw.hram_lifts π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS D C aut R Jb hBL
+  have hsl := cllw.hslide_lifts π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS D C aut R Jb hBL
+  have hF0 := cllw.hF0 π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS
+  have hpr := cllw.hpair_lifts π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS D C aut R Jb hBL Rn w J dq nP good Cy By hP hconv
+  exact clpt.chain2_eq_smul_chain D C aut R Rn w J Jb (cllw.rams π sc xw nw) (cllw.Fs π u0 nY c κ) dq (cllw.os nP good) γ hram hsl hF0 hpr φ hφ p
+
+-- ====================================================================================
+-- SECTION 6: THE RESIDUE RECORD FROM VECTOR DATA, AND THE LINEAR PART OF THE LAW FOR CLASS-SUM LIFTS
+-- ====================================================================================
+
+-- Summing over an injective enumeration y_0, …, y_(n−1) of {v : P v}: ∑_i g(y_i) [x = y_i] = [P x] g(x).
++ cllw.enum_ind (y : ℕ → δ) (n : ℕ) (P : δ → Prop) (g : δ → ℂ) (hinj : ∀ i < n, ∀ j < n, y i = y j → i = j) (hP : ∀ i < n, P (y i))
+    (hcov : ∀ v : δ, P v → ∃ i : ℕ, i < n ∧ y i = v) (x : δ) :
+    csum n (fun i => complex.mul (g (y i)) (if x = y i then complex.one else complex.zero)) = (if P x then g x else complex.zero)
+  by_cases hx : P x
+  · rw [if_pos hx]
+    have hc := hcov x hx
+    obtain ⟨i0, hi0, e0⟩ := hc
+    have e : ∀ i < n, complex.mul (g (y i)) (if x = y i then complex.one else complex.zero) = (if i = i0 then g x else complex.zero)
+      intro i hi
+      by_cases hii : i = i0
+      · rw [if_pos hii]
+        have exy : x = y i
+          rw [hii, e0]
+        rw [if_pos exy, complex.mul_one, ← exy]
+      · rw [if_neg hii]
+        have nxy : ¬ (x = y i)
+          intro exy
+          apply hii
+          apply hinj i hi i0 hi0
+          rw [e0]
+          exact exy.symm
+        rw [if_neg nxy, complex.mul_zero]
+    rw [csum.congr n (fun i => complex.mul (g (y i)) (if x = y i then complex.one else complex.zero)) (fun i => if i = i0 then g x else complex.zero) e]
+    exact csum.single n i0 (fun i => g x) hi0
+  · rw [if_neg hx]
+    apply csum.zero_of_all_zero
+    intro i hi
+    have nxy : ¬ (x = y i)
+      intro exy
+      apply hx
+      rw [exy]
+      exact hP i hi
+    rw [if_neg nxy, complex.mul_zero]
+
+-- The indicator [x = v].
+-> cllw.ind (x v : δ) : ℂ := if x = v then complex.one else complex.zero
+
++ cllw.ind_eq (x v : δ) : cllw.ind x v = (if x = v then complex.one else complex.zero) := by rfl
+
+-- The residue record of one law from vector data: last rows (type ζ) and last columns (type δ) of residue matrices with the common
+-- corner entry (rl (lastrow T) = cl (lastcol T)), the unit predicate un, ψ_N, injective enumerations yr / yc of the vectors with unit
+-- last entry, c_i = ψ_N(last entry of y_i), and matrices κs i / κt i moving the last row / column (Lean `exists_GL_last_col_and_row`).
+-- Then 𝐞 = [last row = er], 𝐛 = [last column = ec], 𝐜 = ψ_N(corner), Rw i = [last row = yr i], Cl i = [last column = yc i] and
+-- gN = [corner not a unit] ψ_N(corner) satisfy `cllw.res`.
++ cllw.res_of_vectors (one : α) (Is It : α → Prop) (act : α → α → β → β) (lastrow : β → ζ) (lastcol : β → δ) (rl : ζ → τ) (cl : δ → τ)
+    (hcorner : ∀ T : β, rl (lastrow T) = cl (lastcol T)) (un : τ → Prop) (ψN : τ → ℂ) (er : ζ) (ec : δ)
+    (nYs : ℕ) (yr : ℕ → ζ) (hri : ∀ i < nYs, ∀ j < nYs, yr i = yr j → i = j) (hru : ∀ i < nYs, un (rl (yr i))) (hrc : ∀ v : ζ, un (rl v) → ∃ i : ℕ, i < nYs ∧ yr i = v)
+    (nYt : ℕ) (yc : ℕ → δ) (hci : ∀ i < nYt, ∀ j < nYt, yc i = yc j → i = j) (hcu : ∀ i < nYt, un (cl (yc i))) (hcc : ∀ v : δ, un (cl v) → ∃ i : ℕ, i < nYt ∧ yc i = v)
+    (κs κt : ℕ → α) (hIs1 : Is one) (hIt1 : It one) (hκs : ∀ i < nYs, Is (κs i)) (hκt : ∀ i < nYt, It (κt i))
+    (hrs : ∀ i < nYs, ∀ T : β, lastrow (act (κs i) one T) = yr i ↔ lastrow T = er)
+    (hcs : ∀ i < nYt, ∀ T : β, lastcol (act one (κt i) T) = yc i ↔ lastcol T = ec) :
+    cllw.res one Is It act (fun T => cllw.ind (lastrow T) er) (fun T => cllw.ind (lastcol T) ec) (fun T => ψN (rl (lastrow T)))
+      nYs (fun i => ψN (rl (yr i))) κs (fun i T => cllw.ind (lastrow T) (yr i)) nYt (fun i => ψN (cl (yc i))) κt (fun i T => cllw.ind (lastcol T) (yc i))
+      (fun T => if un (rl (lastrow T)) then complex.zero else ψN (rl (lastrow T)))
+  refine ⟨hIs1, hIt1, ?_, ?_, hκs, ?_, hκt, ?_⟩
+  · intro T
+    have s : csum nYs (fun i => complex.mul (ψN (rl (yr i))) (cllw.ind (lastrow T) (yr i))) = (if un (rl (lastrow T)) then ψN (rl (lastrow T)) else complex.zero)
+      have e := cllw.enum_ind yr nYs (fun v => un (rl v)) (fun v => ψN (rl v)) hri hru hrc (lastrow T)
+      exact e
+    rw [s]
+    by_cases hu : un (rl (lastrow T))
+    · rw [if_pos hu, if_pos hu, complex.add_zero]
+    · rw [if_neg hu, if_neg hu, complex.zero_add]
+  · intro T
+    have s : csum nYt (fun i => complex.mul (ψN (cl (yc i))) (cllw.ind (lastcol T) (yc i))) = (if un (cl (lastcol T)) then ψN (cl (lastcol T)) else complex.zero)
+      have e := cllw.enum_ind yc nYt (fun v => un (cl v)) (fun v => ψN (cl v)) hci hcu hcc (lastcol T)
+      exact e
+    rw [s, hcorner T]
+    by_cases hu : un (cl (lastcol T))
+    · rw [if_pos hu, if_pos hu, complex.add_zero]
+    · rw [if_neg hu, if_neg hu, complex.zero_add]
+  · intro i hi T
+    rw [cllw.ind_eq, cllw.ind_eq]
+    by_cases h1 : lastrow T = er
+    · have h2 : lastrow (act (κs i) one T) = yr i := (hrs i hi T).mpr h1
+      rw [if_pos h1, if_pos h2]
+    · have h2 : ¬ (lastrow (act (κs i) one T) = yr i)
+        intro h3
+        exact h1 ((hrs i hi T).mp h3)
+      rw [if_neg h1, if_neg h2]
+  · intro i hi T
+    rw [cllw.ind_eq, cllw.ind_eq]
+    by_cases h1 : lastcol T = ec
+    · have h2 : lastcol (act one (κt i) T) = yc i := (hcs i hi T).mpr h1
+      rw [if_pos h1, if_pos h2]
+    · have h2 : ¬ (lastcol (act one (κt i) T) = yc i)
+        intro h3
+        exact h1 ((hcs i hi T).mp h3)
+      rw [if_neg h1, if_neg h2]
+
+-- The class-sum lift of a test-function-dependent datum: L_j[f]ψ = ctch.lift at stage j with datum Jf j f (Lean `Kernel.lift` of
+-- the kernel with datum ω(d_j, d_(j+1))(name f ⊗ v_j)).
+-> cllw.Lk (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Jf : ℕ → (β → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (j : ℕ) (f : β → ℂ) (ψ : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  ctch.lift (D j) (C j) (aut j) (R j) (R (j + 1)) (Jf j f) ψ
+
++ cllw.Lk_eq (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Jf : ℕ → (β → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (j : ℕ) (f : β → ℂ) (ψ : ℕ → ℕ → ℂ) :
+    cllw.Lk D C aut R Jf j f ψ = ctch.lift (D j) (C j) (aut j) (R j) (R (j + 1)) (Jf j f) ψ := by rfl
+
++ cllw.fadd_fun (φ ψ : ℕ → ℕ → ℂ) : cllw.fadd φ ψ = (fun k b => complex.add (φ k b) (ψ k b))
+  funext k
+  funext b
+  rw [cllw.fadd_eq]
+
+-- The lift is linear in the form.
++ cllw.Lk_lin (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Jf : ℕ → (β → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (j : ℕ) (f : β → ℂ) : cllw.lin (cllw.Lk D C aut R Jf j f)
+  constructor
+  · intro z ψ
+    funext l
+    funext a
+    rw [cllw.Lk_eq, cllw.Lk_eq, clpt.fsmul_eq, clpt.fsmul_fun]
+    exact ctch.lift_smul (D j) (C j) (aut j) (R j) (R (j + 1)) (Jf j f) z ψ l a
+  · intro ψ φ
+    funext l
+    funext a
+    rw [cllw.Lk_eq, cllw.Lk_eq, cllw.Lk_eq, cllw.fadd_eq, cllw.fadd_fun]
+    exact ctch.lift_add (D j) (C j) (aut j) (R j) (R (j + 1)) (Jf j f) ψ φ l a
+
+-- The lift is linear in the datum, read at the class representatives.
++ cllw.lift_jadd (D Cc : ℕ) (aut : ℕ → ℕ) (Rs Rt : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (J J1 J2 : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (h : ∀ k < Cc, ∀ l x y : ℕ, J (Rs k) (Rt l) x y = complex.add (J1 (Rs k) (Rt l) x y) (J2 (Rs k) (Rt l) x y)) (ψ : ℕ → ℕ → ℂ) :
+    ctch.lift D Cc aut Rs Rt J ψ = cllw.fadd (ctch.lift D Cc aut Rs Rt J1 ψ) (ctch.lift D Cc aut Rs Rt J2 ψ)
+  funext l
+  funext a
+  rw [cllw.fadd_eq, ctch.lift_eq, ctch.lift_eq, ctch.lift_eq, ← csum.add]
+  apply csum.congr
+  intro k hk
+  unfold ctch.step cmat.apply
+  have e : csum D (fun b => complex.mul (J (Rs k) (Rt l) a b) (ψ k b)) = csum D (fun b => complex.add (complex.mul (J1 (Rs k) (Rt l) a b) (ψ k b)) (complex.mul (J2 (Rs k) (Rt l) a b) (ψ k b)))
+    apply csum.congr
+    intro b hb
+    rw [h k hk l a b]
+    ring
+  rw [e, csum.add]
+  ring
+
++ cllw.lift_jsmul (D Cc : ℕ) (aut : ℕ → ℕ) (Rs Rt : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (J J1 : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (z : ℂ)
+    (h : ∀ k < Cc, ∀ l x y : ℕ, J (Rs k) (Rt l) x y = complex.mul z (J1 (Rs k) (Rt l) x y)) (ψ : ℕ → ℕ → ℂ) :
+    ctch.lift D Cc aut Rs Rt J ψ = clpt.fsmul z (ctch.lift D Cc aut Rs Rt J1 ψ)
+  funext l
+  funext a
+  rw [clpt.fsmul_eq, ctch.lift_eq, ctch.lift_eq, ← csum.scale_left]
+  apply csum.congr
+  intro k hk
+  unfold ctch.step cmat.apply
+  rw [← csum.scale_left, ← csum.scale_left, ← csum.scale_left]
+  apply csum.congr
+  intro b hb
+  rw [h k hk l a b]
+  ring
+
+-- GOAL 1, LINEAR PART: for class-sum lifts whose datum is linear in the test function at the representatives, the law reduces to
+-- its two rules (Lean `integral_equivariant`, `diagNInv_law`), which stay inputs.
++ cllw.law_of_lifts (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Jf : ℕ → (β → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (j : ℕ)
+    (hadd : ∀ f g : β → ℂ, ∀ k < C j, ∀ l x y : ℕ, Jf j (fun T => complex.add (f T) (g T)) (R j k) (R (j + 1) l) x y = complex.add (Jf j f (R j k) (R (j + 1) l) x y) (Jf j g (R j k) (R (j + 1) l) x y))
+    (hsm : ∀ z : ℂ, ∀ f : β → ℂ, ∀ k < C j, ∀ l x y : ℕ, Jf j (fun T => complex.mul z (f T)) (R j k) (R (j + 1) l) x y = complex.mul z (Jf j f (R j k) (R (j + 1) l) x y))
+    (π π' : α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Is It : α → Prop) (act : α → α → β → β) (u0 u0' : α) (E Be : β → ℂ) (γ : ℂ)
+    (hequiv : ∀ a b : α, Is a → It b → ∀ f : β → ℂ, ∀ φ : ℕ → ℕ → ℂ, π' b (cllw.Lk D C aut R Jf j (fun T => f (act a b T)) (π a φ)) = cllw.Lk D C aut R Jf j f φ)
+    (hdiag : ∀ φ : ℕ → ℕ → ℂ, π' u0' (cllw.Lk D C aut R Jf j E φ) = clpt.fsmul γ (cllw.Lk D C aut R Jf j Be (π u0 φ))) :
+    cllw.law π π' Is It act (cllw.Lk D C aut R Jf j) u0 u0' E Be γ
+  refine ⟨cllw.Lk_lin D C aut R Jf j, ?_, ?_, hequiv, hdiag⟩
+  · intro f g φ
+    rw [cllw.Lk_eq, cllw.Lk_eq, cllw.Lk_eq]
+    exact cllw.lift_jadd (D j) (C j) (aut j) (R j) (R (j + 1)) (Jf j (fun T => complex.add (f T) (g T))) (Jf j f) (Jf j g) (hadd f g) φ
+  · intro z f φ
+    rw [cllw.Lk_eq, cllw.Lk_eq]
+    exact cllw.lift_jsmul (D j) (C j) (aut j) (R j) (R (j + 1)) (Jf j (fun T => complex.mul z (f T))) (Jf j f) z (hsm z f) φ
+
+-- Two-term families.
+-> cllw.two (A B : θ) (b : ℕ) : θ := if b = 0 then A else B
+
++ cllw.two_zero (A B : θ) : cllw.two A B 0 = A
+  unfold cllw.two
+  trivial
+
++ cllw.two_one (A B : θ) : cllw.two A B 1 = B
+  unfold cllw.two
+  trivial
+
++ cllw.csum_two (F : ℕ → ℂ) : csum 2 F = complex.add (F 0) (F 1)
+  have t : (2 : ℕ) = 1 + 1 := by omega
+  rw [t, csum.succ, ctch.csum_one]
+
+-- THE CONCRETE DATUM (ccjd.Jm, the jet matrix of the two-sided Weil operator ω(g, h)) of the named test function nm j f at stage j:
+-- source rank rk j, target rank rk (j + 1), scale cc j.  `ccjd.jets_eq` identifies it with the chain's ctch.jets.
+-> cllw.JmF (N0 d s : ℕ) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (cc : ℕ → ℂ) (nm : ℕ → (β → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (j : ℕ) (f : β → ℂ)
+    (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x y : ℕ) : ℂ :=
+  ccjd.Jm N0 d s (rk (j + 1)) (rk j) κ (cc j) (nm j f) g h x y
+
++ cllw.JmF_eq (N0 d s : ℕ) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (cc : ℕ → ℂ) (nm : ℕ → (β → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (j : ℕ) (f : β → ℂ)
+    (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x y : ℕ) : cllw.JmF N0 d s rk κ cc nm j f g h x y = ccjd.Jm N0 d s (rk (j + 1)) (rk j) κ (cc j) (nm j f) g h x y := by rfl
+
+-- Linearity of the concrete datum in the test function at admissible points (from `ccjd.hlin`), for a linear naming map nm j
+-- with values in the class cwfc.fin.
++ cllw.JmF_add (N0 d s : ℕ) (hP : cm_params N0 d) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (cc : ℕ → ℂ) (nm : ℕ → (β → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (j : ℕ)
+    (hNn : 1 ≤ rk (j + 1) * rk j) (hfin : ∀ f : β → ℂ, cwfc.fin d (cm_N1 N0 s) (rk (j + 1) * rk j) (nm j f))
+    (hna : ∀ f g : β → ℂ, ∀ p : (ℂ → ℝ) → ℕ → ℂ, nm j (fun T => complex.add (f T) (g T)) p = complex.add (nm j f p) (nm j g p))
+    (f g : β → ℂ) (G H : (ℂ → ℝ) → ℕ → ℕ → ℂ) (og : cwct.ok d (cm_N1 N0 s) (rk j) G) (oh : cwct.ok d (cm_N1 N0 s) (rk (j + 1)) H) (x y : ℕ) :
+    cllw.JmF N0 d s rk κ cc nm j (fun T => complex.add (f T) (g T)) G H x y = complex.add (cllw.JmF N0 d s rk κ cc nm j f G H x y) (cllw.JmF N0 d s rk κ cc nm j g G H x y)
+  have hF : ∀ b < 2, cwfc.fin d (cm_N1 N0 s) (rk (j + 1) * rk j) (cllw.two (nm j f) (nm j g) b)
+    intro b hb
+    by_cases h0 : b = 0
+    · rw [h0, cllw.two_zero]
+      exact hfin f
+    · have h1 : b = 1 := by omega
+      rw [h1, cllw.two_one]
+      exact hfin g
+  have en : nm j (fun T => complex.add (f T) (g T)) = (fun p => csum 2 (fun b => complex.mul complex.one (cllw.two (nm j f) (nm j g) b p)))
+    funext p
+    rw [hna f g p, cllw.csum_two, cllw.two_zero, cllw.two_one, complex.mul_one_l, complex.mul_one_l]
+  have L2 : ccjd.Jm N0 d s (rk (j + 1)) (rk j) κ (cc j) (fun p => csum 2 (fun b => complex.mul complex.one (cllw.two (nm j f) (nm j g) b p))) G H x y =
+      csum 2 (fun b => complex.mul complex.one (ccjd.Jm N0 d s (rk (j + 1)) (rk j) κ (cc j) (cllw.two (nm j f) (nm j g) b) G H x y)) :=
+    ccjd.hlin N0 d s (rk (j + 1)) (rk j) hP hNn κ (cc j) 2 (fun _ => complex.one) (cllw.two (nm j f) (nm j g)) hF G H og oh x y
+  rw [cllw.JmF_eq, cllw.JmF_eq, cllw.JmF_eq, en, L2, cllw.csum_two, cllw.two_zero, cllw.two_one, complex.mul_one_l, complex.mul_one_l]
+
++ cllw.JmF_smul (N0 d s : ℕ) (hP : cm_params N0 d) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (cc : ℕ → ℂ) (nm : ℕ → (β → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (j : ℕ)
+    (hNn : 1 ≤ rk (j + 1) * rk j) (hfin : ∀ f : β → ℂ, cwfc.fin d (cm_N1 N0 s) (rk (j + 1) * rk j) (nm j f))
+    (hns : ∀ z : ℂ, ∀ f : β → ℂ, ∀ p : (ℂ → ℝ) → ℕ → ℂ, nm j (fun T => complex.mul z (f T)) p = complex.mul z (nm j f p))
+    (z : ℂ) (f : β → ℂ) (G H : (ℂ → ℝ) → ℕ → ℕ → ℂ) (og : cwct.ok d (cm_N1 N0 s) (rk j) G) (oh : cwct.ok d (cm_N1 N0 s) (rk (j + 1)) H) (x y : ℕ) :
+    cllw.JmF N0 d s rk κ cc nm j (fun T => complex.mul z (f T)) G H x y = complex.mul z (cllw.JmF N0 d s rk κ cc nm j f G H x y)
+  have hF : ∀ b < 1, cwfc.fin d (cm_N1 N0 s) (rk (j + 1) * rk j) (cllw.two (nm j f) (nm j f) b)
+    intro b hb
+    have h0 : b = 0 := by omega
+    rw [h0, cllw.two_zero]
+    exact hfin f
+  have en : nm j (fun T => complex.mul z (f T)) = (fun p => csum 1 (fun b => complex.mul z (cllw.two (nm j f) (nm j f) b p)))
+    funext p
+    rw [hns z f p, ctch.csum_one, cllw.two_zero]
+  have L1 : ccjd.Jm N0 d s (rk (j + 1)) (rk j) κ (cc j) (fun p => csum 1 (fun b => complex.mul z (cllw.two (nm j f) (nm j f) b p))) G H x y =
+      csum 1 (fun b => complex.mul z (ccjd.Jm N0 d s (rk (j + 1)) (rk j) κ (cc j) (cllw.two (nm j f) (nm j f) b) G H x y)) :=
+    ccjd.hlin N0 d s (rk (j + 1)) (rk j) hP hNn κ (cc j) 1 (fun _ => z) (cllw.two (nm j f) (nm j f)) hF G H og oh x y
+  rw [cllw.JmF_eq, cllw.JmF_eq, en, L1, ctch.csum_one, cllw.two_zero]
+
+-- GOAL 1 FOR ccjd.Jm, LINEAR PART: the class-sum lifts of the concrete jet datum of a linear naming map are a law as soon as the two
+-- rules hold (hequiv: Lean `integral_equivariant`, which needs exact Γ-equivariance of the lift = θ-invariance, `cwee.theta_inv`, and
+-- the finite Weil action on names `pairWeilFinite_name` in the lattice model; hdiag: Lean `diagNInv_law`).  Representatives admissible.
++ cllw.law_of_Jm (N0 d s : ℕ) (hP : cm_params N0 d) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (cc : ℕ → ℂ) (nm : ℕ → (β → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (j : ℕ)
+    (hNn : 1 ≤ rk (j + 1) * rk j) (hfin : ∀ f : β → ℂ, cwfc.fin d (cm_N1 N0 s) (rk (j + 1) * rk j) (nm j f))
+    (hna : ∀ f g : β → ℂ, ∀ p : (ℂ → ℝ) → ℕ → ℂ, nm j (fun T => complex.add (f T) (g T)) p = complex.add (nm j f p) (nm j g p))
+    (hns : ∀ z : ℂ, ∀ f : β → ℂ, ∀ p : (ℂ → ℝ) → ℕ → ℂ, nm j (fun T => complex.mul z (f T)) p = complex.mul z (nm j f p))
+    (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hRs : ∀ k < C j, cwct.ok d (cm_N1 N0 s) (rk j) (R j k)) (hRt : ∀ l : ℕ, cwct.ok d (cm_N1 N0 s) (rk (j + 1)) (R (j + 1) l))
+    (π π' : α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Is It : α → Prop) (act : α → α → β → β) (u0 u0' : α) (E Be : β → ℂ) (γ : ℂ)
+    (hequiv : ∀ a b : α, Is a → It b → ∀ f : β → ℂ, ∀ φ : ℕ → ℕ → ℂ,
+      π' b (cllw.Lk D C aut R (cllw.JmF N0 d s rk κ cc nm) j (fun T => f (act a b T)) (π a φ)) = cllw.Lk D C aut R (cllw.JmF N0 d s rk κ cc nm) j f φ)
+    (hdiag : ∀ φ : ℕ → ℕ → ℂ, π' u0' (cllw.Lk D C aut R (cllw.JmF N0 d s rk κ cc nm) j E φ) = clpt.fsmul γ (cllw.Lk D C aut R (cllw.JmF N0 d s rk κ cc nm) j Be (π u0 φ))) :
+    cllw.law π π' Is It act (cllw.Lk D C aut R (cllw.JmF N0 d s rk κ cc nm) j) u0 u0' E Be γ
+  have hadd : ∀ f g : β → ℂ, ∀ k < C j, ∀ l x y : ℕ, cllw.JmF N0 d s rk κ cc nm j (fun T => complex.add (f T) (g T)) (R j k) (R (j + 1) l) x y =
+      complex.add (cllw.JmF N0 d s rk κ cc nm j f (R j k) (R (j + 1) l) x y) (cllw.JmF N0 d s rk κ cc nm j g (R j k) (R (j + 1) l) x y)
+    intro f g k hk l x y
+    exact cllw.JmF_add N0 d s hP rk κ cc nm j hNn hfin hna f g (R j k) (R (j + 1) l) (hRs k hk) (hRt l) x y
+  have hsm : ∀ z : ℂ, ∀ f : β → ℂ, ∀ k < C j, ∀ l x y : ℕ, cllw.JmF N0 d s rk κ cc nm j (fun T => complex.mul z (f T)) (R j k) (R (j + 1) l) x y =
+      complex.mul z (cllw.JmF N0 d s rk κ cc nm j f (R j k) (R (j + 1) l) x y)
+    intro z f k hk l x y
+    exact cllw.JmF_smul N0 d s hP rk κ cc nm j hNn hfin hns z f (R j k) (R (j + 1) l) (hRs k hk) (hRt l) x y
+  exact cllw.law_of_lifts D C aut R (cllw.JmF N0 d s rk κ cc nm) j hadd hsm π π' Is It act u0 u0' E Be γ hequiv hdiag
+
+-- The 𝐛-tests of the chain: Φ_j = nm j 𝐛_j.
+-> cllw.nmB (nm : ℕ → (β → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (Be : ℕ → β → ℂ) (j : ℕ) : ((ℂ → ℝ) → ℕ → ℂ) → ℂ := nm j (Be j)
+
++ cllw.nmB_eq (nm : ℕ → (β → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (Be : ℕ → β → ℂ) (j : ℕ) : cllw.nmB nm Be j = nm j (Be j) := by rfl
+
+-- The 𝐛-lifts of the concrete datum are the chain's theta lifts with jets ctch.jets of the tests nm j 𝐛_j (hBL of section 5).
++ cllw.Lk_jets (N0 d s : ℕ) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (cc : ℕ → ℂ) (nm : ℕ → (β → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (Be : ℕ → β → ℂ)
+    (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, cllw.Lk D C aut R (cllw.JmF N0 d s rk κ cc nm) j (Be j) ψ =
+      clpt.lifts D C aut R (ctch.jets d (cm_N1 N0 s) rk κ cc (fun i => ccjd.T N0 d s (rk (i + 1)) (rk i) (cllw.nmB nm Be i))) j ψ
+  intro j ψ
+  rw [cllw.Lk_eq, clpt.lifts_eq, ccjd.jets_eq N0 d s rk κ cc (cllw.nmB nm Be) j, cllw.nmB_eq]
+  have e : cllw.JmF N0 d s rk κ cc nm j (Be j) = ccjd.Jm N0 d s (rk (j + 1)) (rk j) κ (cc j) (nm j (Be j))
+    funext g
+    funext h
+    funext x
+    funext y
+    rw [cllw.JmF_eq]
+  rw [e]
+
+-- HEADLINE (goals 2–3 for the concrete chain; clpt.chain2_eq_smul_chain with hram, hslide, hF0, hpair discharged): for the class-sum
+-- lifts of the concrete jet datum ccjd.Jm forming a chain of laws (`cllw.sys`, each law e.g. from `cllw.law_of_Jm`), pair residue
+-- facts (`cllw.pres`) and the pair conversion hconv, chain₂ at a ramified φ is t · the chain of 2p theta lifts (jets of the tests
+-- nm j 𝐛_j) at F_0^p φ, t = ∏_(q<p) d_q o_q ∏_(l<2q+2) γ_l.
++ cllw.chain2_of_Jm (N0 d s : ℕ) (rk : ℕ → ℕ) (κw : ℕ → ℕ → ℕ) (cc : ℕ → ℂ) (nm : ℕ → (β → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (Int : ℕ → α → Prop) (act : ℕ → α → α → β → β) (u0 : ℕ → α) (E Be Ch gN : ℕ → β → ℂ) (γ : ℕ → ℂ) (nY : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (κ : ℕ → ℕ → α) (Rw Cl : ℕ → ℕ → β → ℂ) (sc : ℕ → η → α) (xi : η → η) (xw : ℕ → η → Prop) (nw : ℕ) (gw : ℕ → ℕ → β → ℂ)
+    (hS : cllw.sys π one Int act (cllw.Lk D C aut R (cllw.JmF N0 d s rk κw cc nm)) u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw)
+    (Rn : ℕ → ℕ) (w : ℕ → ℕ → ℂ) (J : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (dq : ℕ → ℂ) (nP : ℕ → ℕ) (good : ℕ → ℕ → Prop) (Cy By : ℕ → ℕ → β → ℂ) (hP : cllw.pres one Int act Be Ch sc xw nw nP good Cy By)
+    (hconv : ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, cllw.rams π sc xw nw (2 * q) ψ →
+      ctch.pair_step D C aut R Rn w J q ψ = cllw.Ps π u0 (cllw.Lk D C aut R (cllw.JmF N0 d s rk κw cc nm)) dq nP Cy By q ψ)
+    (φ : ℕ → ℕ → ℂ) (hφ : cllw.rams π sc xw nw 0 φ) (p : ℕ) :
+    ctch.chain2 D C aut R Rn w J φ p = clpt.fsmul (clpt.pscal dq (cllw.os nP good) γ p)
+      (ctch.chain D C aut R (ctch.jets d (cm_N1 N0 s) rk κw cc (fun i => ccjd.T N0 d s (rk (i + 1)) (rk i) (cllw.nmB nm Be i))) (clpt.iterv (cllw.Fs π u0 nY c κ 0) p φ) (2 * p))
+  have hBL := cllw.Lk_jets N0 d s rk κw cc nm Be D C aut R
+  exact cllw.chain2_eq_smul_chain π one Int act (cllw.Lk D C aut R (cllw.JmF N0 d s rk κw cc nm)) u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS
+      D C aut R (ctch.jets d (cm_N1 N0 s) rk κw cc (fun i => ccjd.T N0 d s (rk (i + 1)) (rk i) (cllw.nmB nm Be i))) hBL Rn w J dq nP good Cy By hP hconv φ hφ p
+
+#axioms cllw.law.tsum
+#axioms cllw.vanish_ram
+#axioms cllw.u0_char_eq_fourier
+#axioms cllw.ram_lift
+#axioms cllw.ram_four
+#axioms cllw.hslide
+#axioms cllw.pair_sum
+#axioms cllw.hpair
+#axioms cllw.slide_chain
+#axioms cllw.pairs_eq_smul
+#axioms cllw.hslide_lifts
+#axioms cllw.hpair_lifts
+#axioms cllw.chain2_eq_smul_chain
+#axioms cllw.res_of_vectors
+#axioms cllw.law_of_lifts
+#axioms cllw.law_of_Jm
+#axioms cllw.chain2_of_Jm

@@ -1,0 +1,840 @@
+-- Lattice charts of the finite vacuum and of its rational translates (`crp.charted`), and common charts for finitely
+-- many rational translates of a test (the body of `cti.common_charts`).
+--
+-- Setting.  E = cm_field d N1 (N1 = cm_N1 N0 s, cm_params N0 d), f = φ(N1), n ≥ 1 coordinates, X = f·n archimedean
+-- coordinates (ctd.real_image = κ·Φ_t(γ_q) at p = t·n + q), finite image cm_adelic.diagonal (α⁻¹γ).  𝓞_E has the
+-- ℤ-basis b_h = cm_lattice_basis d N1 h (h < 2f: ζ^h and c0·ζ^h).
+--
+-- The chart (`ccl.enum`).  For a denominator D ≥ 1 the lattice D⁻¹𝓞_Eⁿ is enumerated in box order:
+-- γ_k = `ccl.pt d N1 n D k` = D⁻¹ (∑_h z_(q·2f+h) b_h)_(q<n) with z = integer_box.point (n·2f) k (the enumeration
+-- `ccm_box.entry` of modular/cm_integer_boxes.sat; injective and onto D⁻¹𝓞_Eⁿ by `ccm_box.enumerates`).  The frame
+-- `ccl.frame d N1 n D` (ambient X + X, dimension n·2f, metric ¼·id) has column j = q·2f + h equal to
+-- conj(κ D⁻¹ Φ_t(b_h)) on the rows p = t·n + q (and 0 on the other rows of block t) and to κ D⁻¹ Φ_t(b_h) on the rows
+-- X + p.  The synthesis of the integer coordinates u_k is conj(A γ_k) on the first X rows (`ccl.row`), the energy is
+-- |A γ_k|²/2 (`ccl.energy`), and the Gram matrix is positive definite because the columns are injective in both
+-- conjugations (`ccl.col_inj`: two Vandermonde systems at the nodes ζ^(place t) and at their conjugates, then
+-- c0 − conj c0 = √−d ≠ 0) — this is 𝓞_E ⊗ ℝ ≅ ℂ^Φ.  The result is a `cthj.lattice_enum` for EVERY test F vanishing at
+-- α⁻¹γ unless D γ ∈ 𝓞_Eⁿ; only `cover` depends on F.
+--
+-- This module proves:
+--   1. `ccl.charted_vacuum`: crp.charted d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) for 1 ≤ n
+--      (vac(α⁻¹γ) ≠ 0 forces N1 γ ∈ 𝓞_Eⁿ, `ccl.vac_supp`, from v(N1 α_v) ≤ 1; |vac| ≤ 1).
+--   2. `ccl.charted_rho_vacuum`: the same for ctd.rho d N1 n g vac, g rational (denominator N1·D_g).
+--   3. `ccl.common_charts_of` (criterion: finitely many tests bounded by B at the rational points and vanishing at α⁻¹γ
+--      unless D γ ∈ 𝓞_Eⁿ share one chart), `ccl.common_charts_body` (the body of `cti.common_charts d N1 n f` for any f
+--      with such a support condition and bound), and the instances `ccl.common_charts_twisted` (f* = ϱ(α⁻¹δ) T for any
+--      T given pointwise by the body of f_δ = vac·B(α⁻¹δ, ·)², so `hT := ctn.tw_def d N1 n δ`), `ccl.common_charts_star`
+--      (with the local copy `ccl.tw` of `ctn.tw`), `ccl.common_charts_vacuum` (translates of vac).
+--   4. `ccl.not_charted_zero`: for n = 0 no test is charted (the only rational vector is 0, no enumeration is injective),
+--      so the hypothesis 1 ≤ n of items 1–3 is necessary.
+--   General tools: `ccl.charted_of` (a chart from a support condition and a bound), `ccl.supp_rho` (support transfer
+--   under ϱ(α⁻¹g)), `ccl.denom` (one denominator for finitely many rational vectors), `ccl.rho_diag`, `ccl.vac_abs_le`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_resolution_product
+import modular.cm_embedding_energy
+import algebra.metric_reading_kernel
+import algebra.frame_transport
+
+-- ====================================================================================
+-- SECTION 1: A DOUBLED FRAME.  Columns a_j ∈ ℂ^X (rows p < X); the frame has ambient X + X, basis rows conj (a_j)_p
+-- (p < X) and (a_j)_(r − X) (r ≥ X), metric ¼·id.  For a real coefficient vector c its synthesis is conj(∑ c_j a_j) on
+-- the first X rows and ∑ c_j a_j on the last X rows, and the frame energy is |∑ c_j a_j|²/2.
+-- ====================================================================================
+
+-> ccl.metric (a b : ℕ) : ℂ := complex.mul (complex.of_real (1/4)) (cmat.id a b)
+
+-> ccl.dbasis (X : ℕ) (a : ℕ → ℕ → ℂ) (r j : ℕ) : ℂ := if r < X then complex.conj (a r j) else a (r - X) j
+
+-> ccl.dframe (X m : ℕ) (a : ℕ → ℕ → ℂ) : MetricFrame := MetricFrame.mk (X + X) m ccl.metric (ccl.dbasis X a)
+
++ ccl.dframe_ambient (X m : ℕ) (a : ℕ → ℕ → ℂ) : (ccl.dframe X m a).ambient = X + X := by rfl
++ ccl.dframe_dim (X m : ℕ) (a : ℕ → ℕ → ℂ) : (ccl.dframe X m a).dim = m := by rfl
++ ccl.dframe_metric (X m : ℕ) (a : ℕ → ℕ → ℂ) : (ccl.dframe X m a).metric = ccl.metric := by rfl
++ ccl.dframe_basis (X m : ℕ) (a : ℕ → ℕ → ℂ) : (ccl.dframe X m a).basis = ccl.dbasis X a := by rfl
+
++ ccl.synth_eq (X m : ℕ) (a : ℕ → ℕ → ℂ) (c : ℕ → ℂ) (r : ℕ) :
+    (ccl.dframe X m a).synthesize c r = csum m (fun j => complex.mul (ccl.dbasis X a r j) (c j))
+  unfold MetricFrame.synthesize cmat.apply
+  rw [ccl.dframe_dim, ccl.dframe_basis]
+
+-- On the first X rows the synthesis of a real vector is conj (∑ c_j a_j).
++ ccl.synth_lo (X m : ℕ) (a : ℕ → ℕ → ℂ) (c : ℕ → ℂ) (real : ∀ j < m, complex.conj (c j) = c j) (r : ℕ) (hr : r < X) :
+    (ccl.dframe X m a).synthesize c r = complex.conj (csum m (fun j => complex.mul (a r j) (c j)))
+  rw [ccl.synth_eq, csum.conj]
+  apply csum.congr; intro j hj
+  unfold ccl.dbasis
+  rw [if_pos hr, complex.conj_mul, real j hj]
+
+-- On the last X rows the synthesis is ∑ c_j a_j.
++ ccl.synth_hi (X m : ℕ) (a : ℕ → ℕ → ℂ) (c : ℕ → ℂ) (p : ℕ) :
+    (ccl.dframe X m a).synthesize c (X + p) = csum m (fun j => complex.mul (a p j) (c j))
+  rw [ccl.synth_eq]
+  apply csum.congr; intro j hj
+  have nlt : ¬ (X + p < X) := by omega
+  have e : X + p - X = p := by omega
+  unfold ccl.dbasis
+  rw [if_neg nlt, e]
+
+-- The frame energy.
++ ccl.energy (X m : ℕ) (a : ℕ → ℕ → ℂ) (c y : ℕ → ℂ) (lo : ∀ p < X, (ccl.dframe X m a).synthesize c p = complex.conj (y p))
+    (hi : ∀ p < X, (ccl.dframe X m a).synthesize c (X + p) = y p) :
+    complex.re (cmat.pairing (ccl.dframe X m a).dim (ccl.dframe X m a).gram c c) = complex.re (cdot X y y) / 2
+  rw [MetricFrame.gram_pairing, ccl.dframe_ambient, ccl.dframe_metric]
+  have e1 : cmat.pairing (X + X) ccl.metric ((ccl.dframe X m a).synthesize c) ((ccl.dframe X m a).synthesize c) =
+      complex.mul (complex.of_real (1/4)) (cdot (X + X) ((ccl.dframe X m a).synthesize c) ((ccl.dframe X m a).synthesize c))
+    unfold ccl.metric
+    exact cmat.pairing_scalar_id (X + X) (complex.of_real (1/4)) ((ccl.dframe X m a).synthesize c) ((ccl.dframe X m a).synthesize c)
+  rw [e1]
+  have e2 : complex.re (complex.mul (complex.of_real (1/4)) (cdot (X + X) ((ccl.dframe X m a).synthesize c) ((ccl.dframe X m a).synthesize c))) =
+      (1/4) * complex.re (cdot (X + X) ((ccl.dframe X m a).synthesize c) ((ccl.dframe X m a).synthesize c))
+    simp
+    linarith
+  rw [e2, cdot.self_re, cdot.self_re, sum_below.split.real]
+  have s1 : (∑ p < X, complex.norm_sq ((ccl.dframe X m a).synthesize c p)) = ∑ p < X, complex.norm_sq (y p)
+    apply sum_below.congr; intro p hp
+    rw [lo p hp, complex.norm_sq_conj]
+  have s2 : (∑ p < X, complex.norm_sq ((ccl.dframe X m a).synthesize c (X + p))) = ∑ p < X, complex.norm_sq (y p)
+    apply sum_below.congr; intro p hp
+    rw [hi p hp]
+  rw [s1, s2]
+  ring
+
++ ccl.conj_zero : complex.conj complex.zero = complex.zero
+  apply complex.ext <;> simp
+
+-- The metric ¼·id is positive definite.
++ ccl.metric_pd (N : ℕ) : cmat.is_pd N ccl.metric
+  constructor
+  · intro i hi j hj
+    unfold ccl.metric cmat.id
+    by_cases e : i = j
+    · have e' : j = i := by omega
+      rw [if_pos e, if_pos e', complex.conj_mul, complex.conj_of_real, complex.conj_one]
+    · have e' : ¬ (j = i) := by omega
+      rw [if_neg e, if_neg e', complex.conj_mul, complex.conj_of_real, ccl.conj_zero]
+  · intro v nz
+    obtain ⟨k, hk, vk⟩ := nz
+    unfold ccl.metric
+    rw [cmat.pairing_scalar_id N (complex.of_real (1/4)) v v]
+    have e2 : complex.re (complex.mul (complex.of_real (1/4)) (cdot N v v)) = (1/4) * complex.re (cdot N v v)
+      simp
+      linarith
+    rw [e2, cdot.self_re]
+    have pk := complex.norm_sq_pos (v k) vk
+    have le := single_le_sum.real (fun i => complex.norm_sq (v i)) N k (fun i _ => complex.norm_sq_nonneg (v i)) hk
+    simp at le
+    linarith
+
+-- Positive definiteness of the frame from injectivity of the columns (both conjugations).
++ ccl.dframe_pd (X m : ℕ) (a : ℕ → ℕ → ℂ)
+    (inj : ∀ v : ℕ → ℂ, (∀ p < X, csum m (fun j => complex.mul (a p j) (v j)) = complex.zero) →
+      (∀ p < X, csum m (fun j => complex.mul (complex.conj (a p j)) (v j)) = complex.zero) → ∀ j < m, v j = complex.zero) :
+    cmat.is_pd (ccl.dframe X m a).dim (ccl.dframe X m a).gram
+  have mpd : cmat.is_pd (ccl.dframe X m a).ambient (ccl.dframe X m a).metric
+    rw [ccl.dframe_ambient, ccl.dframe_metric]; exact ccl.metric_pd (X + X)
+  have ind : (ccl.dframe X m a).independent
+    unfold MetricFrame.independent
+    intro z hz r hr
+    rw [ccl.dframe_dim] at hr
+    have h1 : ∀ p < X, csum m (fun j => complex.mul (a p j) (z j)) = complex.zero
+      intro p hp
+      have amb : X + p < (ccl.dframe X m a).ambient := by rw [ccl.dframe_ambient]; omega
+      have e := hz (X + p) amb
+      rw [ccl.synth_hi] at e
+      exact e
+    have h2 : ∀ p < X, csum m (fun j => complex.mul (complex.conj (a p j)) (z j)) = complex.zero
+      intro p hp
+      have amb : p < (ccl.dframe X m a).ambient := by rw [ccl.dframe_ambient]; omega
+      have e := hz p amb
+      rw [ccl.synth_eq] at e
+      have e3 : csum m (fun j => complex.mul (ccl.dbasis X a p j) (z j)) = csum m (fun j => complex.mul (complex.conj (a p j)) (z j))
+        apply csum.congr; intro j hj
+        unfold ccl.dbasis
+        rw [if_pos hp]
+      rw [← e3]; exact e
+    exact inj z h1 h2 r hr
+  have reg := MetricFrame.regular_of_independent (ccl.dframe X m a) mpd ind
+  exact MetricFrame.gram_pd (ccl.dframe X m a) reg mpd
+
+-- ====================================================================================
+-- SECTION 2: BLOCK SUMS AND VANDERMONDE INJECTIVITY
+-- ====================================================================================
+
++ ccl.rect (m M : ℕ) (F : ℕ → ℂ) : csum (m * M) F = csum m (fun a => csum M (fun b => F (a * M + b)))
+  induction m with k ih
+  · rw [zero_mul.nat, csum.zero, csum.zero]
+  · rw [succ_eq_add_one.nat]
+    have sz : (k + 1) * M = k * M + M := by ring
+    rw [sz, csum.split_add, ih, csum.succ]
+
++ ccl.divmod (M a b : ℕ) (hb : b < M) : (a * M + b) / M = a ∧ (a * M + b) % M = b
+  have u := div_mod_unique.nat (a * M + b) M a b (by ring) hb
+  exact ⟨u.1.symm, u.2.symm⟩
+
+-- A sum over n blocks of length M, with an indicator of the block q, is the sum over that block.
++ ccl.block (n M q : ℕ) (hq : q < n) (K : ℕ → ℂ) :
+    csum (n * M) (fun j => if j / M = q then K j else complex.zero) = csum M (fun h => K (q * M + h))
+  rw [ccl.rect]
+  set S := csum M (fun h => K (q * M + h)) with hS
+  have inner : ∀ a < n, csum M (fun b => if (a * M + b) / M = q then K (a * M + b) else complex.zero) = (fun (a : ℕ) => if a = q then S else complex.zero) a
+    intro a ha
+    by_cases e : a = q
+    · have r : (fun (a : ℕ) => if a = q then S else complex.zero) a = S := by rw [if_pos e]
+      rw [r, hS]
+      apply csum.congr; intro b hb
+      have dm := (ccl.divmod M a b hb).1
+      rw [dm, if_pos e, e]
+    · have r : (fun (a : ℕ) => if a = q then S else complex.zero) a = complex.zero := by rw [if_neg e]
+      rw [r]
+      apply csum.zero_of_all_zero; intro b hb
+      have dm := (ccl.divmod M a b hb).1
+      rw [dm, if_neg e]
+  rw [csum.congr n _ _ inner]
+  exact csum.single n q (fun _ => S) hq
+
+-- A Vandermonde system with distinct nodes has only the trivial solution.
++ ccl.vander_inj (f : ℕ) (x : ℕ → ℂ) (hdist : ∀ i < f, ∀ j < i, x i ≠ x j) (w : ℕ → ℂ)
+    (h : ∀ t < f, csum f (fun j => complex.mul (cpow_nat (x t) j) (w j)) = complex.zero) : ∀ j < f, w j = complex.zero
+  set A := cmat.transpose (vander_T x) with hA
+  have det : cmat.det f A ≠ complex.zero := by rw [hA, cmat.det_transpose]; exact cmat.det_vandermonde_ne_zero f x hdist
+  have e := cmat.inverse_energy f A det w
+  have y0 : ∀ t < f, cmat.apply f A w t = complex.zero
+    intro t ht
+    rw [← h t ht]
+    unfold cmat.apply
+    apply csum.congr; intro j hj
+    rw [hA]; unfold cmat.transpose vander_T; trivial
+  have c0 : cdot f (cmat.apply f A w) (cmat.apply f A w) = complex.zero
+    unfold cdot; apply csum.zero_of_all_zero; intro t ht
+    rw [y0 t ht, complex.mul_zero]
+  rw [c0, cdot.self_re] at e
+  simp at e
+  intro j hj
+  by_contra nz
+  have pj := complex.norm_sq_pos (w j) nz
+  have le := single_le_sum.real (fun i => complex.norm_sq (w i)) f j (fun i _ => complex.norm_sq_nonneg (w i)) hj
+  simp at le
+  linarith
+
+-- ====================================================================================
+-- SECTION 3: THE CM COLUMNS.  Lattice index j = q·2f + h (q < n a coordinate, h < 2f a basis element of 𝓞_E,
+-- f = φ(N1)); archimedean row p = t·n + q (t < f a place of the CM type).  The column j at the row p is
+-- κ D⁻¹ Φ_t(b_h) if j and p have the same coordinate q, else 0.
+-- ====================================================================================
+
+-> ccl.sc (d D : ℕ) : ℂ := complex.mul (ctd.kap d) (ccm_box.fraction D)
+
+-> ccl.col (d N1 n D p j : ℕ) : ℂ :=
+  if j / (2 * euler_totient N1) = p % n then complex.mul (ccl.sc d D) (ctp.emb d N1 (p / n) (cm_lattice_basis d N1 (j % (2 * euler_totient N1)))) else complex.zero
+
++ ccl.sc_ne_zero (d D : ℕ) (hd : 1 ≤ d) (hD : 1 ≤ D) : ccl.sc d D ≠ complex.zero
+  intro z
+  unfold ccl.sc at z
+  have k0 := crp.kap_ne_zero d hd
+  have f0 : ccm_box.fraction D ≠ complex.zero
+    unfold ccm_box.fraction
+    exact complex.inv_ne_zero (ccm_box.den D) (ccm_box.den_ne_zero D hD)
+  have e : complex.mul (complex.inv (ctd.kap d)) (complex.mul (ctd.kap d) (ccm_box.fraction D)) = ccm_box.fraction D
+    rw [← complex.mul_assoc, complex.inv_mul_cancel (ctd.kap d) k0, complex.mul_one_l]
+  rw [z, complex.mul_zero] at e
+  exact f0 e.symm
+
+-- Generic block evaluation of a column sum.
++ ccl.block_mul (n M q : ℕ) (hq : q < n) (s : ℂ) (E v : ℕ → ℂ) :
+    csum (n * M) (fun j => complex.mul (if j / M = q then complex.mul s (E (j % M)) else complex.zero) (v j)) =
+      complex.mul s (csum M (fun h => complex.mul (E h) (v (q * M + h))))
+  have pw : ∀ j < n * M, complex.mul (if j / M = q then complex.mul s (E (j % M)) else complex.zero) (v j) =
+      (fun (j : ℕ) => if j / M = q then complex.mul s (complex.mul (E (j % M)) (v j)) else complex.zero) j
+    intro j hj
+    by_cases e : j / M = q
+    · rw [if_pos e, if_pos e, complex.mul_assoc]
+    · rw [if_neg e, if_neg e, complex.zero_mul]
+  rw [csum.congr (n * M) _ _ pw, ccl.block n M q hq (fun j => complex.mul s (complex.mul (E (j % M)) (v j))), ← csum.scale_left]
+  apply csum.congr; intro h hh
+  have dm := (ccl.divmod M q h hh).2
+  rw [dm]
+
++ ccl.col_sum (d N1 n D p : ℕ) (hn : 1 ≤ n) (v : ℕ → ℂ) :
+    csum (n * (2 * euler_totient N1)) (fun j => complex.mul (ccl.col d N1 n D p j) (v j)) =
+      complex.mul (ccl.sc d D) (csum (2 * euler_totient N1) (fun h => complex.mul (ctp.emb d N1 (p / n) (cm_lattice_basis d N1 h)) (v (p % n * (2 * euler_totient N1) + h))))
+  have q := mod_lt.nat p n (by omega)
+  unfold ccl.col
+  exact ccl.block_mul n (2 * euler_totient N1) (p % n) q (ccl.sc d D) (fun h => ctp.emb d N1 (p / n) (cm_lattice_basis d N1 h)) v
+
++ ccl.col_conj_sum (d N1 n D p : ℕ) (hn : 1 ≤ n) (v : ℕ → ℂ) :
+    csum (n * (2 * euler_totient N1)) (fun j => complex.mul (complex.conj (ccl.col d N1 n D p j)) (v j)) =
+      complex.mul (complex.conj (ccl.sc d D)) (csum (2 * euler_totient N1) (fun h => complex.mul (complex.conj (ctp.emb d N1 (p / n) (cm_lattice_basis d N1 h))) (v (p % n * (2 * euler_totient N1) + h))))
+  have q := mod_lt.nat p n (by omega)
+  have pw : ∀ j < n * (2 * euler_totient N1), complex.mul (complex.conj (ccl.col d N1 n D p j)) (v j) =
+      complex.mul (if j / (2 * euler_totient N1) = p % n then complex.mul (complex.conj (ccl.sc d D)) (complex.conj (ctp.emb d N1 (p / n) (cm_lattice_basis d N1 (j % (2 * euler_totient N1))))) else complex.zero) (v j)
+    intro j hj
+    unfold ccl.col
+    by_cases e : j / (2 * euler_totient N1) = p % n
+    · rw [if_pos e, if_pos e, complex.conj_mul]
+    · rw [if_neg e, if_neg e, ccl.conj_zero]
+  rw [csum.congr (n * (2 * euler_totient N1)) _ _ pw]
+  exact ccl.block_mul n (2 * euler_totient N1) (p % n) q (complex.conj (ccl.sc d D)) (fun h => complex.conj (ctp.emb d N1 (p / n) (cm_lattice_basis d N1 h))) v
+
++ ccl.cancel (s z : ℂ) (hs : s ≠ complex.zero) (h : complex.mul s z = complex.zero) : z = complex.zero
+  by_contra nz
+  exact complex.mul_ne_zero s z hs nz h
+
++ ccl.c0_sub (d : ℕ) : complex.sub (quad_c0 d) (complex.conj (quad_c0 d)) = quad_sqrt_neg d
+  unfold quad_c0 quad_sqrt_neg
+  apply complex.ext <;> simp <;> ring
+
+-- The node of the place t: ζ^(place t).
+-> ccl.node (N1 t : ℕ) : ℂ := cpow_nat (zeta_q N1) (ctp.place N1 t)
+
++ ccl.emb_lo (d N1 t h : ℕ) (hF : ctp.field_ok d N1) (ht : t < euler_totient N1) (hh : h < euler_totient N1) :
+    ctp.emb d N1 t (cm_lattice_basis d N1 h) = cpow_nat (ccl.node N1 t) h
+  have pl := ctp.place_spec N1 t ht
+  have zf := cm_field.zeta_mem d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  unfold ctp.emb ccl.node
+  rw [cm_lattice_basis.lt d N1 h hh, cm_gal.map_pow d N1 (ctp.place N1 t) hF.prime hF.d4 hF.N1_pos hF.not_dvd pl.2.1 (zeta_q N1) zf h]
+  rw [cm_gal.zeta d N1 (ctp.place N1 t) hF.prime hF.d4 hF.N1_pos hF.not_dvd pl.2.1]
+
++ ccl.emb_hi (d N1 t h : ℕ) (hF : ctp.field_ok d N1) (ht : t < euler_totient N1) :
+    ctp.emb d N1 t (cm_lattice_basis d N1 (euler_totient N1 + h)) = complex.mul (quad_c0 d) (cpow_nat (ccl.node N1 t) h)
+  have pl := ctp.place_spec N1 t ht
+  have zf := cm_field.zeta_mem d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have qc : quad_field d (quad_c0 d) := quad_int.to_quad_field d (quad_c0 d) (quad_int.c0_mem d)
+  have cf : cm_field d N1 (quad_c0 d) := cm_field.of_quad d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd (quad_c0 d) qc
+  have pf : cm_field d N1 (cpow_nat (zeta_q N1) h) := cm_int.to_cm_field d N1 _ (cm_int.pow_zeta_mem d N1 hF.d4 hF.N1_pos h)
+  unfold ctp.emb ccl.node
+  rw [cm_lattice_basis.ge d N1 h, cm_gal.map_mul d N1 (ctp.place N1 t) hF.prime hF.d4 hF.N1_pos hF.not_dvd pl.2.1 (quad_c0 d) (cpow_nat (zeta_q N1) h) cf pf]
+  rw [cm_gal.fix_quad d N1 (ctp.place N1 t) hF.prime hF.d4 hF.N1_pos hF.not_dvd pl.2.1 (quad_c0 d) qc]
+  rw [cm_gal.map_pow d N1 (ctp.place N1 t) hF.prime hF.d4 hF.N1_pos hF.not_dvd pl.2.1 (zeta_q N1) zf h]
+  rw [cm_gal.zeta d N1 (ctp.place N1 t) hF.prime hF.d4 hF.N1_pos hF.not_dvd pl.2.1]
+
++ ccl.node_dist (d N1 : ℕ) (hF : ctp.field_ok d N1) : ∀ i < euler_totient N1, ∀ j < i, ccl.node N1 i ≠ ccl.node N1 j
+  intro i hi j hj same
+  have pi := ctp.place_spec N1 i hi
+  have pj := ctp.place_spec N1 j (by omega)
+  unfold ccl.node at same
+  have eq := zeta_q.pow_inj N1 hF.N1_pos (ctp.place N1 i) (ctp.place N1 j) pi.1 pj.1 same
+  have e2 : ctp.idx N1 (ctp.place N1 i) = ctp.idx N1 (ctp.place N1 j) := by rw [eq]
+  rw [pi.2.2, pj.2.2] at e2
+  omega
+
++ ccl.node_conj_dist (d N1 : ℕ) (hF : ctp.field_ok d N1) : ∀ i < euler_totient N1, ∀ j < i, complex.conj (ccl.node N1 i) ≠ complex.conj (ccl.node N1 j)
+  intro i hi j hj same
+  have e : ccl.node N1 i = ccl.node N1 j := by rw [← complex.conj_conj (ccl.node N1 i), same, complex.conj_conj]
+  exact ccl.node_dist d N1 hF i hi j hj e
+
++ ccl.conj_pow (z : ℂ) (k : ℕ) : complex.conj (cpow_nat z k) = cpow_nat (complex.conj z) k
+  induction k with j ih
+  · have e : ∀ w : ℂ, cpow_nat w 0 = complex.one := by intro w; rfl
+    rw [e, e, complex.conj_one]
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_eq, cpow_nat.succ_eq, complex.conj_mul, ih]
+
++ ccl.split_two (f : ℕ) (G : ℕ → ℂ) : csum (2 * f) G = complex.add (csum f G) (csum f (fun h => G (f + h)))
+  have two : 2 * f = f + f := by ring
+  rw [two, csum.split_add]
+
+-- The columns are injective in both conjugations (𝓞_E ⊗ ℝ ≅ ℂ^Φ: the Vandermonde systems at the nodes ζ^(place t) and
+-- at their conjugates, and c0 ≠ conj c0).
++ ccl.col_inj (d N1 n D : ℕ) (hF : ctp.field_ok d N1) (hn : 1 ≤ n) (hD : 1 ≤ D) (v : ℕ → ℂ)
+    (h1 : ∀ p < euler_totient N1 * n, csum (n * (2 * euler_totient N1)) (fun j => complex.mul (ccl.col d N1 n D p j) (v j)) = complex.zero)
+    (h2 : ∀ p < euler_totient N1 * n, csum (n * (2 * euler_totient N1)) (fun j => complex.mul (complex.conj (ccl.col d N1 n D p j)) (v j)) = complex.zero) :
+    ∀ j < n * (2 * euler_totient N1), v j = complex.zero
+  have hd : 1 ≤ d := by have hp := hF.prime.1; omega
+  have fpos := euler_totient.pos N1 hF.N1_pos
+  have s0 := ccl.sc_ne_zero d D hd hD
+  have cs0 : complex.conj (ccl.sc d D) ≠ complex.zero
+    intro z
+    apply s0
+    rw [← complex.conj_conj (ccl.sc d D), z, ccl.conj_zero]
+  have key : ∀ q < n, ∀ h < euler_totient N1, v (q * (2 * euler_totient N1) + h) = complex.zero ∧ v (q * (2 * euler_totient N1) + (euler_totient N1 + h)) = complex.zero
+    intro q hq
+    have A : ∀ t < euler_totient N1, csum (euler_totient N1) (fun h => complex.mul (cpow_nat (ccl.node N1 t) h) (complex.add (v (q * (2 * euler_totient N1) + h)) (complex.mul (quad_c0 d) (v (q * (2 * euler_totient N1) + (euler_totient N1 + h)))))) = complex.zero
+      intro t ht
+      have pp : t * n + q < euler_totient N1 * n := by nlinarith
+      have dm := ccl.divmod n t q hq
+      have e := h1 (t * n + q) pp
+      rw [ccl.col_sum d N1 n D (t * n + q) hn v, dm.1, dm.2] at e
+      have e2 := ccl.cancel (ccl.sc d D) _ s0 e
+      rw [ccl.split_two] at e2
+      rw [← e2, ← csum.add]
+      apply csum.congr; intro h hh
+      rw [ccl.emb_lo d N1 t h hF ht hh, ccl.emb_hi d N1 t h hF ht]
+      ring
+    have B : ∀ t < euler_totient N1, csum (euler_totient N1) (fun h => complex.mul (cpow_nat (complex.conj (ccl.node N1 t)) h) (complex.add (v (q * (2 * euler_totient N1) + h)) (complex.mul (complex.conj (quad_c0 d)) (v (q * (2 * euler_totient N1) + (euler_totient N1 + h)))))) = complex.zero
+      intro t ht
+      have pp : t * n + q < euler_totient N1 * n := by nlinarith
+      have dm := ccl.divmod n t q hq
+      have e := h2 (t * n + q) pp
+      rw [ccl.col_conj_sum d N1 n D (t * n + q) hn v, dm.1, dm.2] at e
+      have e2 := ccl.cancel (complex.conj (ccl.sc d D)) _ cs0 e
+      rw [ccl.split_two] at e2
+      rw [← e2, ← csum.add]
+      apply csum.congr; intro h hh
+      rw [ccl.emb_lo d N1 t h hF ht hh, ccl.emb_hi d N1 t h hF ht, complex.conj_mul, ccl.conj_pow]
+      ring
+    have wA := ccl.vander_inj (euler_totient N1) (ccl.node N1) (ccl.node_dist d N1 hF) _ A
+    have wB := ccl.vander_inj (euler_totient N1) (fun t => complex.conj (ccl.node N1 t)) (ccl.node_conj_dist d N1 hF) _ B
+    intro h hh
+    have a := wA h hh
+    have b := wB h hh
+    simp at a b
+    have diff : complex.mul (quad_sqrt_neg d) (v (q * (2 * euler_totient N1) + (euler_totient N1 + h))) = complex.zero
+      rw [← ccl.c0_sub d]
+      have r : complex.mul (complex.sub (quad_c0 d) (complex.conj (quad_c0 d))) (v (q * (2 * euler_totient N1) + (euler_totient N1 + h))) = complex.sub (complex.add (v (q * (2 * euler_totient N1) + h)) (complex.mul (quad_c0 d) (v (q * (2 * euler_totient N1) + (euler_totient N1 + h))))) (complex.add (v (q * (2 * euler_totient N1) + h)) (complex.mul (complex.conj (quad_c0 d)) (v (q * (2 * euler_totient N1) + (euler_totient N1 + h)))))
+        ring
+      rw [r, a, b, complex.sub_self]
+    have z2 := ccl.cancel (quad_sqrt_neg d) _ (quad_sqrt_neg.ne_zero d hd) diff
+    refine ⟨?_, z2⟩
+    rw [z2, complex.mul_zero, complex.add_zero] at a
+    exact a
+  intro j hj
+  have dp : 0 < 2 * euler_totient N1 := by omega
+  have hq : j / (2 * euler_totient N1) < n := (div_lt_iff_lt_mul.nat j n (2 * euler_totient N1) dp).mpr hj
+  have hr := mod_lt.nat j (2 * euler_totient N1) dp
+  have dam := div_add_mod.nat j (2 * euler_totient N1)
+  have ej : j / (2 * euler_totient N1) * (2 * euler_totient N1) + j % (2 * euler_totient N1) = j := by rw [mul_comm.nat]; exact dam
+  by_cases lo : j % (2 * euler_totient N1) < euler_totient N1
+  · have k := (key (j / (2 * euler_totient N1)) hq (j % (2 * euler_totient N1)) lo).1
+    rw [ej] at k
+    exact k
+  · have hlt : j % (2 * euler_totient N1) - euler_totient N1 < euler_totient N1 := by omega
+    have k := (key (j / (2 * euler_totient N1)) hq (j % (2 * euler_totient N1) - euler_totient N1) hlt).2
+    have e3 : euler_totient N1 + (j % (2 * euler_totient N1) - euler_totient N1) = j % (2 * euler_totient N1) := by omega
+    rw [e3, ej] at k
+    exact k
+
+-- ====================================================================================
+-- SECTION 4: THE LATTICE POINTS γ_k = D⁻¹ (∑_h z_(q·2f+h) b_h)_(q < n), z = integer_box.point (n·2f) k, AND THEIR IMAGES
+-- ====================================================================================
+
+-> ccl.pt (d N1 n D k i : ℕ) : ℂ :=
+  if i < n then complex.mul (ccm_box.fraction D) (ccm_box.entry (euler_totient N1) (cm_lattice_basis d N1) n k i) else complex.zero
+
++ ccl.fraction_quad (d D : ℕ) (hD : 1 ≤ D) : quad_field d (ccm_box.fraction D)
+  unfold ccm_box.fraction
+  apply quad_field.of_crat
+  apply crat.inv (ccm_box.den D) (crat.of_nat D) (ccm_box.den_ne_zero D hD)
+
++ ccl.rows (d N1 n : ℕ) (hF : ctp.field_ok d N1) :
+    ccm_box.enumerates (cm_field d N1) n (n * (2 * euler_totient N1)) (ccm_box.entry (euler_totient N1) (cm_lattice_basis d N1) n) :=
+  ccm_lattice.integer_rows (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) (euler_totient N1) (cm_lattice_basis d N1)
+    (cm_field.ccm_lattice_basis d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd) n
+
+-- Φ_t of an integer combination of the basis.
++ ccl.emb_entry (d N1 n k q t : ℕ) (hF : ctp.field_ok d N1) (ht : t < euler_totient N1) :
+    ctp.emb d N1 t (ccm_box.entry (euler_totient N1) (cm_lattice_basis d N1) n k q) =
+      csum (2 * euler_totient N1) (fun h => complex.mul (ctp.emb d N1 t (cm_lattice_basis d N1 h)) (integer_box.coordinates (n * (2 * euler_totient N1)) k (q * (2 * euler_totient N1) + h)))
+  have pl := ctp.place_spec N1 t ht
+  have hE := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have bint := (cm_field.int_basis d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd).1
+  have zi : ∀ z : ℤ, quad_field d (c_of_int z) := by intro z; exact quad_field.of_crat d (c_of_int z) (crat.of_int z)
+  have mem : ∀ h < 2 * euler_totient N1, cm_field d N1 (complex.mul (c_of_int (integer_box.point (n * (2 * euler_totient N1)) k (q * (2 * euler_totient N1) + h))) (cm_lattice_basis d N1 h))
+    intro h hh
+    have a := cm_field.of_quad d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd _ (zi (integer_box.point (n * (2 * euler_totient N1)) k (q * (2 * euler_totient N1) + h)))
+    exact hE.1.2.2.2.2 _ _ a (bint h hh).1
+  unfold ccm_box.entry cint_comb ctp.emb
+  rw [cm_gal.map_csum d N1 (ctp.place N1 t) hF.prime hF.d4 hF.N1_pos hF.not_dvd pl.2.1 (2 * euler_totient N1) _ mem]
+  apply csum.congr; intro h hh
+  have a := cm_field.of_quad d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd _ (zi (integer_box.point (n * (2 * euler_totient N1)) k (q * (2 * euler_totient N1) + h)))
+  rw [cm_gal.map_mul d N1 (ctp.place N1 t) hF.prime hF.d4 hF.N1_pos hF.not_dvd pl.2.1 _ _ a (bint h hh).1]
+  rw [cm_gal.fix_quad d N1 (ctp.place N1 t) hF.prime hF.d4 hF.N1_pos hF.not_dvd pl.2.1 _ (zi (integer_box.point (n * (2 * euler_totient N1)) k (q * (2 * euler_totient N1) + h)))]
+  unfold integer_box.coordinates
+  ring
+
++ ccl.pt_lo (d N1 n D k i : ℕ) (hi : i < n) :
+    ccl.pt d N1 n D k i = complex.mul (ccm_box.fraction D) (ccm_box.entry (euler_totient N1) (cm_lattice_basis d N1) n k i)
+  unfold ccl.pt; rw [if_pos hi]
+
+-- The column sums at the integer coordinates are the archimedean image of the lattice point.
++ ccl.row (d N1 n D k p : ℕ) (hF : ctp.field_ok d N1) (hn : 1 ≤ n) (hD : 1 ≤ D) (hp : p < euler_totient N1 * n) :
+    csum (n * (2 * euler_totient N1)) (fun j => complex.mul (ccl.col d N1 n D p j) (integer_box.coordinates (n * (2 * euler_totient N1)) k j)) =
+      ctd.real_image d N1 n (ccl.pt d N1 n D k) p
+  have q := mod_lt.nat p n (by omega)
+  have t : p / n < euler_totient N1 := (div_lt_iff_lt_mul.nat p (euler_totient N1) n (by omega)).mpr hp
+  have pl := ctp.place_spec N1 (p / n) t
+  have frQ := ccl.fraction_quad d D hD
+  have frE := cm_field.of_quad d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd _ frQ
+  have entE := ((ccl.rows d N1 n hF).integral k (p % n)).1
+  rw [ccl.col_sum d N1 n D p hn _]
+  unfold ctd.real_image
+  rw [if_pos hp]
+  unfold ctp.coord
+  rw [ccl.pt_lo d N1 n D k (p % n) q]
+  have em : ctp.emb d N1 (p / n) (complex.mul (ccm_box.fraction D) (ccm_box.entry (euler_totient N1) (cm_lattice_basis d N1) n k (p % n))) =
+      complex.mul (ccm_box.fraction D) (ctp.emb d N1 (p / n) (ccm_box.entry (euler_totient N1) (cm_lattice_basis d N1) n k (p % n)))
+    unfold ctp.emb
+    rw [cm_gal.map_mul d N1 (ctp.place N1 (p / n)) hF.prime hF.d4 hF.N1_pos hF.not_dvd pl.2.1 _ _ frE entE]
+    rw [cm_gal.fix_quad d N1 (ctp.place N1 (p / n)) hF.prime hF.d4 hF.N1_pos hF.not_dvd pl.2.1 _ frQ]
+  rw [em, ccl.emb_entry d N1 n k (p % n) (p / n) hF t]
+  unfold ccl.sc
+  rw [complex.mul_assoc]
+
+-- ====================================================================================
+-- SECTION 5: THE LATTICE CHART OF D⁻¹ 𝓞_Eⁿ.  One frame, one box-ordered coordinate sequence and one enumeration γ_k of
+-- the lattice D⁻¹ 𝓞_Eⁿ; it is a `cthj.lattice_enum` for every test vanishing at α⁻¹γ unless D γ ∈ 𝓞_Eⁿ.
+-- ====================================================================================
+
++ ccl.coords_real (m k : ℕ) : ∀ j < m, complex.conj (integer_box.coordinates m k j) = integer_box.coordinates m k j
+  intro j hj
+  unfold integer_box.coordinates
+  exact crat.conj_eq (c_of_int (integer_box.point m k j)) (crat.of_int (integer_box.point m k j))
+
++ ccl.pt_rat (d N1 n D k : ℕ) (hF : ctp.field_ok d N1) (hD : 1 ≤ D) : cthj.rat_vec d N1 n (ccl.pt d N1 n D k)
+  have hE := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have frE := cm_field.of_quad d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd _ (ccl.fraction_quad d D hD)
+  unfold cthj.rat_vec
+  constructor
+  · intro i hi
+    rw [ccl.pt_lo d N1 n D k i hi]
+    exact hE.1.2.2.2.2 _ _ frE ((ccl.rows d N1 n hF).integral k i).1
+  · intro i hi
+    have nlt : ¬ (i < n) := by omega
+    unfold ccl.pt
+    rw [if_neg nlt]
+
++ ccl.pt_inj (d N1 n D : ℕ) (hF : ctp.field_ok d N1) (hn : 1 ≤ n) (hD : 1 ≤ D) (k l : ℕ) (e : ccl.pt d N1 n D k = ccl.pt d N1 n D l) : k = l
+  have fpos := euler_totient.pos N1 hF.N1_pos
+  have r1 : 1 ≤ n * (2 * euler_totient N1) := by nlinarith
+  have big := cthj.box_cut_big (n * (2 * euler_totient N1)) (k + l + 1) r1
+  have kk : k < gaussian.box_cut (n * (2 * euler_totient N1)) (k + l + 1) := by omega
+  have ll : l < gaussian.box_cut (n * (2 * euler_totient N1)) (k + l + 1) := by omega
+  apply (ccl.rows d N1 n hF).unique (k + l + 1) k kk l ll
+  intro q hq
+  have eq : ccl.pt d N1 n D k q = ccl.pt d N1 n D l q := by rw [e]
+  rw [ccl.pt_lo d N1 n D k q hq, ccl.pt_lo d N1 n D l q hq] at eq
+  rw [← (ccm_box.scale_cancel D hD (ccm_box.entry (euler_totient N1) (cm_lattice_basis d N1) n k q)).1, eq]
+  exact (ccm_box.scale_cancel D hD (ccm_box.entry (euler_totient N1) (cm_lattice_basis d N1) n l q)).1
+
++ ccl.pt_cover (d N1 n D : ℕ) (hF : ctp.field_ok d N1) (hD : 1 ≤ D) (g : ℕ → ℂ) (hg : cthj.rat_vec d N1 n g)
+    (hint : ∀ i < n, cnf_int (cm_field d N1) (complex.mul (ccm_box.den D) (g i))) : ∃ k : ℕ, ccl.pt d N1 n D k = g
+  have fr := ccm_box.enumerates.fractional (cm_field d N1) n (n * (2 * euler_totient N1)) (ccm_box.entry (euler_totient N1) (cm_lattice_basis d N1) n) (ccl.rows d N1 n hF) D hD
+  obtain ⟨s, k, kk, eq⟩ := fr.2.2 g hint
+  refine ⟨k, ?_⟩
+  funext i
+  by_cases hi : i < n
+  · rw [ccl.pt_lo d N1 n D k i hi]
+    exact eq i hi
+  · have nlt : ¬ (i < n) := hi
+    unfold ccl.pt
+    rw [if_neg nlt, hg.2 i (by omega)]
+
+-- The frame of the chart (X = φ(N1)·n archimedean coordinates, rank n·2φ(N1)).
+-> ccl.frame (d N1 n D : ℕ) : MetricFrame := ccl.dframe (euler_totient N1 * n) (n * (2 * euler_totient N1)) (ccl.col d N1 n D)
+
++ ccl.frame_def (d N1 n D : ℕ) : ccl.frame d N1 n D = ccl.dframe (euler_totient N1 * n) (n * (2 * euler_totient N1)) (ccl.col d N1 n D) := by rfl
+
+-- THE CHART: for every test F that vanishes at α⁻¹γ unless D γ ∈ 𝓞_Eⁿ.
++ ccl.enum (d N1 n D : ℕ) (hF : ctp.field_ok d N1) (hn : 1 ≤ n) (hD : 1 ≤ D) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (supp : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → F (cm_adelic.diagonal d N1 g) ≠ complex.zero → ∀ i < n, cnf_int (cm_field d N1) (complex.mul (ccm_box.den D) (g i))) :
+    cthj.lattice_enum (ccl.frame d N1 n D) (integer_box.coordinates (n * (2 * euler_totient N1))) (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) F (ccl.pt d N1 n D)
+  have fpos := euler_totient.pos N1 hF.N1_pos
+  rw [ccl.frame_def]
+  have hdim : 1 ≤ (ccl.dframe (euler_totient N1 * n) (n * (2 * euler_totient N1)) (ccl.col d N1 n D)).dim
+    rw [ccl.dframe_dim]; nlinarith
+  have hamb : euler_totient N1 * n ≤ (ccl.dframe (euler_totient N1 * n) (n * (2 * euler_totient N1)) (ccl.col d N1 n D)).ambient
+    rw [ccl.dframe_ambient]; omega
+  have inj : ∀ v : ℕ → ℂ, (∀ p < euler_totient N1 * n, csum (n * (2 * euler_totient N1)) (fun j => complex.mul (ccl.col d N1 n D p j) (v j)) = complex.zero) →
+      (∀ p < euler_totient N1 * n, csum (n * (2 * euler_totient N1)) (fun j => complex.mul (complex.conj (ccl.col d N1 n D p j)) (v j)) = complex.zero) → ∀ j < n * (2 * euler_totient N1), v j = complex.zero
+    intro v h1 h2
+    exact ccl.col_inj d N1 n D hF hn hD v h1 h2
+  have hpd := ccl.dframe_pd (euler_totient N1 * n) (n * (2 * euler_totient N1)) (ccl.col d N1 n D) inj
+  have hsh := MetricFrame.integer_box_shells (ccl.dframe (euler_totient N1 * n) (n * (2 * euler_totient N1)) (ccl.col d N1 n D))
+  have hrat : ∀ k : ℕ, cthj.rat_vec d N1 n (ccl.pt d N1 n D k) := by intro k; exact ccl.pt_rat d N1 n D k hF hD
+  have hinj : ∀ k l : ℕ, ccl.pt d N1 n D k = ccl.pt d N1 n D l → k = l := by intro k l e; exact ccl.pt_inj d N1 n D hF hn hD k l e
+  have hcov : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → F (cm_adelic.diagonal d N1 g) ≠ complex.zero → ∃ k : ℕ, ccl.pt d N1 n D k = g
+    intro g hg nz
+    exact ccl.pt_cover d N1 n D hF hD g hg (supp g hg nz)
+  have hco : ∀ k : ℕ, ∀ i < euler_totient N1 * n, (ccl.dframe (euler_totient N1 * n) (n * (2 * euler_totient N1)) (ccl.col d N1 n D)).synthesize (integer_box.coordinates (n * (2 * euler_totient N1)) k) i = complex.conj (ctd.real_image d N1 n (ccl.pt d N1 n D k) i)
+    intro k i hi
+    rw [ccl.synth_lo (euler_totient N1 * n) (n * (2 * euler_totient N1)) (ccl.col d N1 n D) (integer_box.coordinates (n * (2 * euler_totient N1)) k) (ccl.coords_real (n * (2 * euler_totient N1)) k) i hi]
+    rw [ccl.row d N1 n D k i hF hn hD hi]
+  have hhi : ∀ k : ℕ, ∀ p < euler_totient N1 * n, (ccl.dframe (euler_totient N1 * n) (n * (2 * euler_totient N1)) (ccl.col d N1 n D)).synthesize (integer_box.coordinates (n * (2 * euler_totient N1)) k) (euler_totient N1 * n + p) = ctd.real_image d N1 n (ccl.pt d N1 n D k) p
+    intro k p hp
+    rw [ccl.synth_hi, ccl.row d N1 n D k p hF hn hD hp]
+  have hen : ∀ k : ℕ, complex.re (cmat.pairing (ccl.dframe (euler_totient N1 * n) (n * (2 * euler_totient N1)) (ccl.col d N1 n D)).dim (ccl.dframe (euler_totient N1 * n) (n * (2 * euler_totient N1)) (ccl.col d N1 n D)).gram (integer_box.coordinates (n * (2 * euler_totient N1)) k) (integer_box.coordinates (n * (2 * euler_totient N1)) k)) = complex.re (cdot (euler_totient N1 * n) (ctd.real_image d N1 n (ccl.pt d N1 n D k)) (ctd.real_image d N1 n (ccl.pt d N1 n D k))) / 2
+    intro k
+    exact ccl.energy (euler_totient N1 * n) (n * (2 * euler_totient N1)) (ccl.col d N1 n D) (integer_box.coordinates (n * (2 * euler_totient N1)) k) (ctd.real_image d N1 n (ccl.pt d N1 n D k)) (hco k) (hhi k)
+  exact ⟨hdim, hamb, hpd, hsh, hrat, hinj, hcov, hco, hen⟩
+
+-- Charts from a support condition and a bound at the rational points.
++ ccl.charted_of (d N1 n D : ℕ) (hF : ctp.field_ok d N1) (hn : 1 ≤ n) (hD : 1 ≤ D) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (supp : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → F (cm_adelic.diagonal d N1 g) ≠ complex.zero → ∀ i < n, cnf_int (cm_field d N1) (complex.mul (ccm_box.den D) (g i)))
+    (M : ℝ) (bd : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → complex.abs (F (cm_adelic.diagonal d N1 g)) ≤ M) :
+    crp.charted d N1 n F
+  have ch := ccl.enum d N1 n D hF hn hD F supp
+  have b : ∀ k : ℕ, complex.abs (F (cm_adelic.diagonal d N1 (ccl.pt d N1 n D k))) ≤ M := by intro k; exact bd (ccl.pt d N1 n D k) (ccl.pt_rat d N1 n D k hF hD)
+  unfold crp.charted
+  exact ⟨ccl.frame d N1 n D, integer_box.coordinates (n * (2 * euler_totient N1)), ccl.pt d N1 n D, M, ch, b⟩
+
+-- ====================================================================================
+-- SECTION 6: SUPPORTS AND BOUNDS OF THE VACUUM AND ITS TRANSLATES
+-- ====================================================================================
+
++ ccl.vac_abs_le (d N n : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ) : complex.abs (cm_adelic.vacuum d N n z) ≤ 1
+  unfold cm_adelic.vacuum
+  by_cases c : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, w (z w i) ≤ 1
+  · rw [if_pos c, cm_finite_phase.unit]; linarith
+  · rw [if_neg c, complex.abs_zero]; linarith
+
++ ccl.bichar_abs (d N n : ℕ) (y x : (ℂ → ℝ) → ℕ → ℂ) : complex.abs (cm_adelic.bicharacter d N n y x) = 1
+  unfold cm_adelic.bicharacter
+  exact cm_finite_phase.unit d N _
+
+-- ϱ(α⁻¹g) f at α⁻¹γ.
++ ccl.rho_diag (d N1 n : ℕ) (g : ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (γ : ℕ → ℂ) :
+    ctd.rho d N1 n g f (cm_adelic.diagonal d N1 γ) = complex.mul (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 g) (cm_adelic.diagonal d N1 γ)) (f (cm_adelic.diagonal d N1 (fun i => complex.add (γ i) (g i))))
+  have sh : cm_adelic.shift (cm_adelic.diagonal d N1 γ) (cm_adelic.diagonal d N1 g) = cm_adelic.diagonal d N1 (fun i => complex.add (γ i) (g i))
+    funext w
+    funext i
+    unfold cm_adelic.shift cm_adelic.diagonal
+    ring
+  unfold ctd.rho cm_adelic.heisenberg
+  rw [sh]
+
+-- The support of the vacuum: vac(α⁻¹γ) ≠ 0 forces N1 γ ∈ 𝓞_Eⁿ (𝔞₀ ⊂ N1⁻¹ 𝓞_E).
++ ccl.vac_supp (N0 d s n : ℕ) (hP : cm_params N0 d) (g : ℕ → ℂ) (hg : cthj.rat_vec d (cm_N1 N0 s) n g)
+    (nz : cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) g) ≠ complex.zero) :
+    ∀ i < n, cnf_int (cm_field d (cm_N1 N0 s)) (complex.mul (ccm_box.den (cm_N1 N0 s)) (g i))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hE := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have c : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, w (cm_adelic.diagonal d (cm_N1 N0 s) g w i) ≤ 1
+    by_contra no
+    apply nz
+    unfold cm_adelic.vacuum
+    rw [if_neg no]
+  intro i hi
+  have dE : cm_field d (cm_N1 N0 s) (ccm_box.den (cm_N1 N0 s)) := csubfield.of_nat_mem (cm_field d (cm_N1 N0 s)) hE (cm_N1 N0 s)
+  refine ⟨hE.1.2.2.2.2 _ _ dE (hg.1 i hi), ?_⟩
+  intro l v hv
+  set A := cm_weil_alpha_at d (cm_N1 N0 s) v with hA
+  have A0 : A ≠ complex.zero := by rw [hA]; exact ctf.alpha_ne_zero d (cm_N1 N0 s) hF.N1_pos v
+  have i1 : complex.mul (complex.inv A) A = complex.one := complex.inv_mul_cancel A A0
+  have key : complex.mul (ccm_box.den (cm_N1 N0 s)) (g i) = complex.mul (complex.mul (ccm_box.den (cm_N1 N0 s)) A) (complex.mul (complex.inv A) (g i))
+    calc complex.mul (ccm_box.den (cm_N1 N0 s)) (g i) = complex.mul (complex.mul (complex.inv A) A) (complex.mul (ccm_box.den (cm_N1 N0 s)) (g i)) := by rw [i1]; ring
+      _ = complex.mul (complex.mul (ccm_box.den (cm_N1 N0 s)) A) (complex.mul (complex.inv A) (g i)) := by ring
+  rw [key, cpadic_place.mul l v hv]
+  have b1 : v (complex.mul (ccm_box.den (cm_N1 N0 s)) A) ≤ 1
+    have sp := (cm_weil_alpha_at.spec N0 d s l v hP hv).2.1
+    rw [← hA] at sp
+    unfold ccm_box.den
+    exact sp
+  have b2 : v (complex.mul (complex.inv A) (g i)) ≤ 1
+    have h := c v ⟨l, hv⟩ i hi
+    unfold cm_adelic.diagonal at h
+    rw [← hA] at h
+    exact h
+  have n1 := cpadic_place.nonneg l v hv (complex.mul (ccm_box.den (cm_N1 N0 s)) A)
+  have n2 := cpadic_place.nonneg l v hv (complex.mul (complex.inv A) (g i))
+  nlinarith
+
++ ccl.den_mul (D D' : ℕ) : ccm_box.den (D * D') = complex.mul (ccm_box.den D) (ccm_box.den D')
+  unfold ccm_box.den
+  rw [cast_mul.real, complex.of_real_mul]
+
+-- Support transfer: if F vanishes at α⁻¹γ unless D γ ∈ 𝓞_Eⁿ and D' g ∈ 𝓞_Eⁿ, then ϱ(α⁻¹g) F vanishes at α⁻¹γ unless
+-- D D' γ ∈ 𝓞_Eⁿ.
++ ccl.supp_rho (d N1 n D D' : ℕ) (hF : ctp.field_ok d N1) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (g : ℕ → ℂ) (hg : cthj.rat_vec d N1 n g)
+    (hD' : ∀ i < n, cnf_int (cm_field d N1) (complex.mul (ccm_box.den D') (g i)))
+    (supp : ∀ γ : ℕ → ℂ, cthj.rat_vec d N1 n γ → F (cm_adelic.diagonal d N1 γ) ≠ complex.zero → ∀ i < n, cnf_int (cm_field d N1) (complex.mul (ccm_box.den D) (γ i))) :
+    ∀ γ : ℕ → ℂ, cthj.rat_vec d N1 n γ → ctd.rho d N1 n g F (cm_adelic.diagonal d N1 γ) ≠ complex.zero → ∀ i < n, cnf_int (cm_field d N1) (complex.mul (ccm_box.den (D * D')) (γ i))
+  intro γ hγ nz i hi
+  have hE := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have R := cnf_int.subring (cm_field d N1) hE
+  have hs : cthj.rat_vec d N1 n (fun i => complex.add (γ i) (g i)) := (ctd.std_datum d N1 n hF).add γ g hγ hg
+  have nz2 : F (cm_adelic.diagonal d N1 (fun i => complex.add (γ i) (g i))) ≠ complex.zero
+    intro z
+    apply nz
+    rw [ccl.rho_diag, z, complex.mul_zero]
+  have a := supp (fun i => complex.add (γ i) (g i)) hs nz2 i hi
+  have b := hD' i hi
+  have dD := cnf_int.of_nat (cm_field d N1) hE D
+  have dD' := cnf_int.of_nat (cm_field d N1) hE D'
+  have t1 := R.2.2.2.2 _ _ dD' a
+  have t2 := R.2.2.2.1 _ (R.2.2.2.2 _ _ dD b)
+  have t3 := R.2.2.1 _ _ t1 t2
+  have e : complex.mul (ccm_box.den (D * D')) (γ i) = complex.add (complex.mul (complex.of_real (D' : ℝ)) (complex.mul (ccm_box.den D) (complex.add (γ i) (g i)))) (complex.neg (complex.mul (complex.of_real (D : ℝ)) (complex.mul (ccm_box.den D') (g i))))
+    rw [ccl.den_mul]
+    unfold ccm_box.den
+    ring
+  rw [e]
+  exact t3
+
+-- One positive denominator for finitely many rational vectors.
++ ccl.denom (d N1 n K : ℕ) (hF : ctp.field_ok d N1) (hn : 1 ≤ n) (g : ℕ → ℕ → ℂ) (hg : ∀ k < K, cthj.rat_vec d N1 n (g k)) :
+    ∃ D : ℕ, 1 ≤ D ∧ ∀ k < K, ∀ i < n, cnf_int (cm_field d N1) (complex.mul (ccm_box.den D) (g k i))
+  have nf := cm_field.cnf d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have mem : ∀ r < K * n, cm_field d N1 ((fun (r : ℕ) => g (r / n) (r % n)) r)
+    intro r hr
+    have a : r / n < K := (div_lt_iff_lt_mul.nat r K n (by omega)).mpr hr
+    have b := mod_lt.nat r n (by omega)
+    exact (hg (r / n) a).1 (r % n) b
+  obtain ⟨D, hD, hint⟩ := cnf.common_denominator (cm_field d N1) (2 * euler_totient N1) nf (K * n) (fun (r : ℕ) => g (r / n) (r % n)) mem
+  refine ⟨D, hD, ?_⟩
+  intro k hk i hi
+  have r : k * n + i < K * n := by nlinarith
+  have h := hint (k * n + i) r
+  have dm := ccl.divmod n k i hi
+  rw [dm.1, dm.2] at h
+  unfold ccm_box.den
+  exact h
+
+-- ====================================================================================
+-- SECTION 7: MAIN RESULTS
+-- ====================================================================================
+
+-- ITEM 1.  The finite vacuum is charted (hypothesis `hch` of modular/cm_theta_nonzero.sat).
++ ccl.charted_vacuum (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) :
+    crp.charted d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have supp : ∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g → cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) g) ≠ complex.zero →
+      ∀ i < n, cnf_int (cm_field d (cm_N1 N0 s)) (complex.mul (ccm_box.den (cm_N1 N0 s)) (g i))
+    intro g hg nz
+    exact ccl.vac_supp N0 d s n hP g hg nz
+  have bd : ∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g → complex.abs (cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) g)) ≤ 1
+    intro g hg
+    exact ccl.vac_abs_le d (cm_N1 N0 s) n _
+  exact ccl.charted_of d (cm_N1 N0 s) n (cm_N1 N0 s) hF hn hF.N1_pos (cm_adelic.vacuum d (cm_N1 N0 s) n) supp 1 bd
+
+-- Bounds of translates at the rational points.
++ ccl.rho_bound (d N1 n : ℕ) (hF : ctp.field_ok d N1) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (B : ℝ)
+    (bd : ∀ γ : ℕ → ℂ, cthj.rat_vec d N1 n γ → complex.abs (f (cm_adelic.diagonal d N1 γ)) ≤ B) (g : ℕ → ℂ) (hg : cthj.rat_vec d N1 n g) :
+    ∀ γ : ℕ → ℂ, cthj.rat_vec d N1 n γ → complex.abs (ctd.rho d N1 n g f (cm_adelic.diagonal d N1 γ)) ≤ B
+  intro γ hγ
+  have hs : cthj.rat_vec d N1 n (fun i => complex.add (γ i) (g i)) := (ctd.std_datum d N1 n hF).add γ g hγ hg
+  rw [ccl.rho_diag, complex.abs_mul, ccl.bichar_abs]
+  have b := bd (fun i => complex.add (γ i) (g i)) hs
+  linarith
+
+-- A single rational vector has a denominator.
++ ccl.denom_one (d N1 n : ℕ) (hF : ctp.field_ok d N1) (hn : 1 ≤ n) (g : ℕ → ℂ) (hg : cthj.rat_vec d N1 n g) :
+    ∃ D : ℕ, 1 ≤ D ∧ ∀ i < n, cnf_int (cm_field d N1) (complex.mul (ccm_box.den D) (g i))
+  have h1 : ∀ k < 1, cthj.rat_vec d N1 n ((fun (_ : ℕ) => g) k)
+    intro k hk
+    exact hg
+  obtain ⟨D, hD, h⟩ := ccl.denom d N1 n 1 hF hn (fun _ => g) h1
+  refine ⟨D, hD, ?_⟩
+  intro i hi
+  exact h 0 (by omega) i hi
+
+-- ITEM 2.  Every rational translate of the finite vacuum is charted.
++ ccl.charted_rho_vacuum (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (g : ℕ → ℂ) (hg : cthj.rat_vec d (cm_N1 N0 s) n g) :
+    crp.charted d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n g (cm_adelic.vacuum d (cm_N1 N0 s) n))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  obtain ⟨D', hD', hint⟩ := ccl.denom_one d (cm_N1 N0 s) n hF hn g hg
+  have supp0 : ∀ γ : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n γ → cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) γ) ≠ complex.zero →
+      ∀ i < n, cnf_int (cm_field d (cm_N1 N0 s)) (complex.mul (ccm_box.den (cm_N1 N0 s)) (γ i))
+    intro γ hγ nz
+    exact ccl.vac_supp N0 d s n hP γ hγ nz
+  have supp := ccl.supp_rho d (cm_N1 N0 s) n (cm_N1 N0 s) D' hF (cm_adelic.vacuum d (cm_N1 N0 s) n) g hg hint supp0
+  have bd0 : ∀ γ : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n γ → complex.abs (cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) γ)) ≤ 1
+    intro γ hγ
+    exact ccl.vac_abs_le d (cm_N1 N0 s) n _
+  have bd := ccl.rho_bound d (cm_N1 N0 s) n hF (cm_adelic.vacuum d (cm_N1 N0 s) n) 1 bd0 g hg
+  have hD : 1 ≤ cm_N1 N0 s * D' := by have a := hF.N1_pos; nlinarith
+  exact ccl.charted_of d (cm_N1 N0 s) n (cm_N1 N0 s * D') hF hn hD (ctd.rho d (cm_N1 N0 s) n g (cm_adelic.vacuum d (cm_N1 N0 s) n)) supp 1 bd
+
+-- ITEM 3 (criterion).  Finitely many tests, bounded by B at the rational points and each vanishing at α⁻¹γ unless
+-- D γ ∈ 𝓞_Eⁿ, are charted on ONE enumeration (frame, coordinates, points and bound shared).
++ ccl.common_charts_of (d N1 n D K : ℕ) (hF : ctp.field_ok d N1) (hn : 1 ≤ n) (hD : 1 ≤ D) (f : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (B : ℝ)
+    (supp : ∀ k < K, ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → f k (cm_adelic.diagonal d N1 g) ≠ complex.zero → ∀ i < n, cnf_int (cm_field d N1) (complex.mul (ccm_box.den D) (g i)))
+    (bd : ∀ k < K, ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → complex.abs (f k (cm_adelic.diagonal d N1 g)) ≤ B) :
+    ∃ (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (gm : ℕ → ℕ → ℂ) (B' : ℝ), ∀ k < K, cthj.lattice_enum Fr u (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) (f k) gm ∧ ∀ j : ℕ, complex.abs (f k (cm_adelic.diagonal d N1 (gm j))) ≤ B'
+  have all : ∀ k < K, cthj.lattice_enum (ccl.frame d N1 n D) (integer_box.coordinates (n * (2 * euler_totient N1))) (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) (f k) (ccl.pt d N1 n D) ∧ ∀ j : ℕ, complex.abs (f k (cm_adelic.diagonal d N1 (ccl.pt d N1 n D j))) ≤ B
+    intro k hk
+    constructor
+    · exact ccl.enum d N1 n D hF hn hD (f k) (supp k hk)
+    · intro j
+      exact bd k hk (ccl.pt d N1 n D j) (ccl.pt_rat d N1 n D j hF hD)
+  exact ⟨ccl.frame d N1 n D, integer_box.coordinates (n * (2 * euler_totient N1)), ccl.pt d N1 n D, B, all⟩
+
+-- The body of `cti.common_charts d N1 n f` for any test f bounded at the rational points and vanishing at α⁻¹γ unless
+-- D0 γ ∈ 𝓞_Eⁿ: every finite family of rational translates of f is charted on one enumeration.
++ ccl.common_charts_body (d N1 n D0 : ℕ) (hF : ctp.field_ok d N1) (hn : 1 ≤ n) (hD0 : 1 ≤ D0) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (B0 : ℝ)
+    (supp : ∀ γ : ℕ → ℂ, cthj.rat_vec d N1 n γ → f (cm_adelic.diagonal d N1 γ) ≠ complex.zero → ∀ i < n, cnf_int (cm_field d N1) (complex.mul (ccm_box.den D0) (γ i)))
+    (bd : ∀ γ : ℕ → ℂ, cthj.rat_vec d N1 n γ → complex.abs (f (cm_adelic.diagonal d N1 γ)) ≤ B0) :
+    ∀ (K : ℕ) (g : ℕ → ℕ → ℂ), (∀ k < K, cthj.rat_vec d N1 n (g k)) → ∃ (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (gm : ℕ → ℕ → ℂ) (B : ℝ), ∀ k < K, cthj.lattice_enum Fr u (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) (ctd.rho d N1 n (g k) f) gm ∧ ∀ j : ℕ, complex.abs (ctd.rho d N1 n (g k) f (cm_adelic.diagonal d N1 (gm j))) ≤ B
+  intro K g hg
+  obtain ⟨D', hD', hint⟩ := ccl.denom d N1 n K hF hn g hg
+  have hD : 1 ≤ D0 * D' := by nlinarith
+  have supp2 : ∀ k < K, ∀ γ : ℕ → ℂ, cthj.rat_vec d N1 n γ → (fun (k : ℕ) => ctd.rho d N1 n (g k) f) k (cm_adelic.diagonal d N1 γ) ≠ complex.zero → ∀ i < n, cnf_int (cm_field d N1) (complex.mul (ccm_box.den (D0 * D')) (γ i))
+    intro k hk γ hγ nz
+    exact ccl.supp_rho d N1 n D0 D' hF f (g k) (hg k hk) (hint k hk) supp γ hγ nz
+  have bd2 : ∀ k < K, ∀ γ : ℕ → ℂ, cthj.rat_vec d N1 n γ → complex.abs ((fun (k : ℕ) => ctd.rho d N1 n (g k) f) k (cm_adelic.diagonal d N1 γ)) ≤ B0
+    intro k hk γ hγ
+    exact ccl.rho_bound d N1 n hF f B0 bd (g k) (hg k hk) γ hγ
+  exact ccl.common_charts_of d N1 n (D0 * D') K hF hn hD (fun (k : ℕ) => ctd.rho d N1 n (g k) f) B0 supp2 bd2
+
+-- The modulated vacuum f_δ = vac·B(α⁻¹δ, ·)², with the same body as `ctn.tw` (modular/cm_theta_nonzero.sat).
+-> ccl.tw (d N1 n : ℕ) (δ : ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  complex.mul (cm_adelic.vacuum d N1 n z) (complex.mul (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 δ) z) (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 δ) z))
+
++ ccl.tw_def (d N1 n : ℕ) (δ : ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    ccl.tw d N1 n δ z = complex.mul (cm_adelic.vacuum d N1 n z) (complex.mul (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 δ) z) (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 δ) z)) := by rfl
+
+-- ITEM 3 (instance for cti), for any test T given pointwise by the body of f_δ (so `ctn.tw_def` discharges hT): for
+-- f* = ϱ(α⁻¹δ) T (δ rational) the unfolded body of `cti.common_charts d N1 n f*`.
++ ccl.common_charts_twisted (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (δ : ℕ → ℂ) (hδ : cthj.rat_vec d (cm_N1 N0 s) n δ) (T : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hT : ∀ z : (ℂ → ℝ) → ℕ → ℂ, T z = complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n z) (complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) δ) z) (cm_adelic.bicharacter d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) δ) z))) :
+    ∀ (K : ℕ) (g : ℕ → ℕ → ℂ), (∀ k < K, cthj.rat_vec d (cm_N1 N0 s) n (g k)) → ∃ (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (gm : ℕ → ℕ → ℂ) (B : ℝ), ∀ k < K, cthj.lattice_enum Fr u (euler_totient (cm_N1 N0 s) * n) (cthj.rat_vec d (cm_N1 N0 s) n) (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (ctd.rho d (cm_N1 N0 s) n (g k) (ctd.rho d (cm_N1 N0 s) n δ T)) gm ∧ ∀ j : ℕ, complex.abs (ctd.rho d (cm_N1 N0 s) n (g k) (ctd.rho d (cm_N1 N0 s) n δ T) (cm_adelic.diagonal d (cm_N1 N0 s) (gm j))) ≤ B
+  have hF := ctf.field_ok_of_params N0 d s hP
+  obtain ⟨Dδ, hDδ, hint⟩ := ccl.denom_one d (cm_N1 N0 s) n hF hn δ hδ
+  have supp0 : ∀ γ : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n γ → T (cm_adelic.diagonal d (cm_N1 N0 s) γ) ≠ complex.zero →
+      ∀ i < n, cnf_int (cm_field d (cm_N1 N0 s)) (complex.mul (ccm_box.den (cm_N1 N0 s)) (γ i))
+    intro γ hγ nz
+    have v : cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) γ) ≠ complex.zero
+      intro z
+      apply nz
+      rw [hT, z, complex.zero_mul]
+    exact ccl.vac_supp N0 d s n hP γ hγ v
+  have supp := ccl.supp_rho d (cm_N1 N0 s) n (cm_N1 N0 s) Dδ hF T δ hδ hint supp0
+  have bd0 : ∀ γ : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n γ → complex.abs (T (cm_adelic.diagonal d (cm_N1 N0 s) γ)) ≤ 1
+    intro γ hγ
+    rw [hT, complex.abs_mul, complex.abs_mul, ccl.bichar_abs]
+    have v := ccl.vac_abs_le d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) γ)
+    linarith
+  have bd := ccl.rho_bound d (cm_N1 N0 s) n hF T 1 bd0 δ hδ
+  have hD : 1 ≤ cm_N1 N0 s * Dδ := by have a := hF.N1_pos; nlinarith
+  exact ccl.common_charts_body d (cm_N1 N0 s) n (cm_N1 N0 s * Dδ) hF hn hD (ctd.rho d (cm_N1 N0 s) n δ T) 1 supp bd
+
+-- The instance with the local copy ccl.tw of f_δ.
++ ccl.common_charts_star (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (δ : ℕ → ℂ) (hδ : cthj.rat_vec d (cm_N1 N0 s) n δ) :
+    ∀ (K : ℕ) (g : ℕ → ℕ → ℂ), (∀ k < K, cthj.rat_vec d (cm_N1 N0 s) n (g k)) → ∃ (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (gm : ℕ → ℕ → ℂ) (B : ℝ), ∀ k < K, cthj.lattice_enum Fr u (euler_totient (cm_N1 N0 s) * n) (cthj.rat_vec d (cm_N1 N0 s) n) (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (ctd.rho d (cm_N1 N0 s) n (g k) (ctd.rho d (cm_N1 N0 s) n δ (ccl.tw d (cm_N1 N0 s) n δ))) gm ∧ ∀ j : ℕ, complex.abs (ctd.rho d (cm_N1 N0 s) n (g k) (ctd.rho d (cm_N1 N0 s) n δ (ccl.tw d (cm_N1 N0 s) n δ)) (cm_adelic.diagonal d (cm_N1 N0 s) (gm j))) ≤ B
+  exact ccl.common_charts_twisted N0 d s n hP hn δ hδ (ccl.tw d (cm_N1 N0 s) n δ) (ccl.tw_def d (cm_N1 N0 s) n δ)
+
+-- The same for the finite vacuum itself: every finite family of rational translates of vac is charted on one enumeration.
++ ccl.common_charts_vacuum (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) :
+    ∀ (K : ℕ) (g : ℕ → ℕ → ℂ), (∀ k < K, cthj.rat_vec d (cm_N1 N0 s) n (g k)) → ∃ (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (gm : ℕ → ℕ → ℂ) (B : ℝ), ∀ k < K, cthj.lattice_enum Fr u (euler_totient (cm_N1 N0 s) * n) (cthj.rat_vec d (cm_N1 N0 s) n) (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (ctd.rho d (cm_N1 N0 s) n (g k) (cm_adelic.vacuum d (cm_N1 N0 s) n)) gm ∧ ∀ j : ℕ, complex.abs (ctd.rho d (cm_N1 N0 s) n (g k) (cm_adelic.vacuum d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s) (gm j))) ≤ B
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have supp : ∀ γ : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n γ → cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) γ) ≠ complex.zero →
+      ∀ i < n, cnf_int (cm_field d (cm_N1 N0 s)) (complex.mul (ccm_box.den (cm_N1 N0 s)) (γ i))
+    intro γ hγ nz
+    exact ccl.vac_supp N0 d s n hP γ hγ nz
+  have bd : ∀ γ : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n γ → complex.abs (cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) γ)) ≤ 1
+    intro γ hγ
+    exact ccl.vac_abs_le d (cm_N1 N0 s) n _
+  exact ccl.common_charts_body d (cm_N1 N0 s) n (cm_N1 N0 s) hF hn hF.N1_pos (cm_adelic.vacuum d (cm_N1 N0 s) n) 1 supp bd
+
+-- ITEM 4.  For n = 0 no test is charted: the only rational vector is 0, so no enumeration is injective.
++ ccl.not_charted_zero (d N1 : ℕ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : ¬ crp.charted d N1 0 F
+  intro h
+  unfold crp.charted at h
+  obtain ⟨Fr, u, gm, M, ch, hM⟩ := h
+  have z : ∀ k : ℕ, gm k = (fun (_ : ℕ) => complex.zero)
+    intro k
+    funext i
+    exact (ch.rat k).2 i (by omega)
+  have e : gm 0 = gm 1 := by rw [z 0, z 1]
+  have c := ch.inj 0 1 e
+  omega
+
+#axioms ccl.enum
+#axioms ccl.charted_of
+#axioms ccl.charted_vacuum
+#axioms ccl.charted_rho_vacuum
+#axioms ccl.common_charts_of
+#axioms ccl.common_charts_body
+#axioms ccl.common_charts_twisted
+#axioms ccl.common_charts_star
+#axioms ccl.common_charts_vacuum
+#axioms ccl.not_charted_zero

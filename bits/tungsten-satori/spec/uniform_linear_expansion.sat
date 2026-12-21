@@ -1,0 +1,7 @@
+import modular.uniform_linear_expansion
+
+#axioms expansion.first
+#axioms expansion.product_bound
+#axioms expansion.sum_bound
+#axioms expansion.point.add
+#axioms expansion.point.mul

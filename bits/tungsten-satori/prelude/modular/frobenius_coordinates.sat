@@ -1,0 +1,55 @@
+-- A complex square matrix as two blocks of real coordinates.
+import modular.frobenius_radius
+import modular.packing_coordinates
+
+-> fcoord.read (n : ℕ) (x : ℕ → ℝ) (i j : ℕ) : ℂ :=
+  complex.mk (x (n*i+j)) (x (n*n+(n*i+j)))
+
+-> fcoord.write (n : ℕ) (A : ℕ → ℕ → ℂ) (k : ℕ) : ℝ :=
+  if k<n*n then complex.re (A (k/n) (k%n)) else complex.im (A ((k-n*n)/n) ((k-n*n)%n))
+
++ fcoord.index (n i j : ℕ) (hi : i<n) (hj : j<n) :
+    n*i+j<n*n ∧ n*n+(n*i+j)<2*(n*n)
+  have h := mul_le_mul_left.nat n (i+1) n (by omega)
+  constructor <;> nlinarith
+
++ fcoord.recover (n : ℕ) (A : ℕ → ℕ → ℂ) :
+    cmat.eq_on n (fcoord.read n (fcoord.write n A)) A
+  intro i hi j hj
+  have ix := fcoord.index n i j hi hj
+  have b : ¬(n*n+(n*i+j)<n*n) := by omega
+  have d := div_mod_unique.nat (n*i+j) n i j (by rfl) hj
+  have e : n*n+(n*i+j)-n*n=n*i+j := by omega
+  unfold fcoord.read fcoord.write
+  rw [if_pos ix.1,if_neg b,e,←d.1,←d.2,complex.eta]
+
++ fcoord.seminorm (n : ℕ) :
+    box_seminorm (2*(n*n)) (fun x => cmat.radius n (fcoord.read n x))
+  refine ⟨?_,?_,?_⟩
+  · intro x y e; apply cmat.radius.congr; intro i hi j hj
+    have ix := fcoord.index n i j hi hj
+    unfold fcoord.read; rw [e _ (by have h := ix.1; omega),e _ ix.2]
+  · intro a x
+    have e : fcoord.read n (fun i => a*x i)=(fun i j => complex.smul a (fcoord.read n x i j))
+      funext i; funext j; unfold fcoord.read complex.smul; rfl
+    rw [e,cmat.radius.smul]
+  intro x y
+  have e : fcoord.read n (fun i => x i+y i)=(fun i j => complex.add (fcoord.read n x i j) (fcoord.read n y i j))
+    funext i; funext j; unfold fcoord.read complex.add; rfl
+  rw [e]; exact cmat.frob_add_le n (fcoord.read n x) (fcoord.read n y)
+
+-> fcoord.chart (n : ℕ) (F : α → ℕ → ℕ → ℂ) : RuleChart α :=
+  RuleChart.mk (2*(n*n)) (fun x => cmat.radius n (fcoord.read n x)) (fun a => fcoord.write n (F a))
+
++ fcoord.chart.size (n : ℕ) (F : α → ℕ → ℕ → ℂ) (a : α) :
+    (fcoord.chart n F).size a=cmat.radius n (F a)
+  exact cmat.radius.congr n _ _ (fcoord.recover n (F a))
+
++ fcoord.chart.dist (n : ℕ) (F : α → ℕ → ℕ → ℂ) (a b : α) :
+    (fcoord.chart n F).dist a b=cmat.radius n (dsnear.mat_sub (F b) (F a))
+  have eq : cmat.eq_on n (fcoord.read n (fun i => fcoord.write n (F b) i-fcoord.write n (F a) i)) (dsnear.mat_sub (F b) (F a))
+    intro i hi j hj
+    have h : ∀ x y : ℕ → ℝ, fcoord.read n (fun i => x i-y i) i j=complex.sub (fcoord.read n x i j) (fcoord.read n y i j)
+      intro x y; unfold fcoord.read complex.sub; rfl
+    rw [h,fcoord.recover n (F b) i hi j hj,fcoord.recover n (F a) i hi j hj]; rfl
+  exact cmat.radius.congr n _ _ eq

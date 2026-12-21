@@ -1,0 +1,7 @@
+import modular.accretive_integral
+
+#axioms dsnear.accretive.limit
+#axioms dsnear.accretive.translate
+#axioms cmat.accretive.left_regular
+#axioms dsnear.accretive.unique
+#axioms dsnear.splitting.iff

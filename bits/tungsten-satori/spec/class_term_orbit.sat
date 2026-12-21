@@ -1,0 +1,7 @@
+import modular.class_term_orbit
+
+#axioms amp.coset.symm
+#axioms amp.coset.trans
+#axioms amp.coset.factor
+#axioms amp.link.symm
+#axioms amp.coset.cell

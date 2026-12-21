@@ -1,0 +1,77 @@
+-- Represented unitary changes between full bases of equal Gram.
+import modular.finite_frame_vectors
+import modular.compact_matrix_approximation
+
++ fher.gram_right (n : ℕ) (X Y B : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (e : frame_ring.equal_gram n n X Y) :
+    frame_ring.equal_gram n n (frame_ring.prod n X B) (frame_ring.prod n Y B)
+  intro w fw i hi j hj
+  change frame_ring.prod n (frame_ring.star_mat (frame_ring.prod n X B)) (frame_ring.prod n X B) w i j=
+    frame_ring.prod n (frame_ring.star_mat (frame_ring.prod n Y B)) (frame_ring.prod n Y B) w i j
+  rw [←fher.prod_star,←fher.prod_star]
+  unfold frame_ring.prod
+  rw [cmat.mul_assoc,cmat.mul_assoc]; apply cmat.mul_congr_right; intro l hl
+  rw [←cmat.mul_assoc,←cmat.mul_assoc]
+  apply cmat.mul_congr_left; exact e w fw l hl
+
+-> fher.change (n : ℕ) (B Y : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) : ℕ → ℕ → ℂ :=
+  if cfin_place w then frame_ring.prod n Y B w else cmat.id
+
++ fher.change_maps (n : ℕ) (X B Y : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (left : ∀ w, cmat.eq_on n (frame_ring.prod n B X w) cmat.id) :
+    frame_ring.maps n n (fher.change n B Y) X Y
+  intro w fw i hi j hj; unfold fher.change; rw [if_pos fw]
+  exact cmat.cancel_right_entries n (Y w) (B w) (X w) (left w) i j hj
+
++ fher.change_ok (d N h n : ℕ) (nf : cnf (cm_field d N) h) (X B Y : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (left : ∀ w, cmat.eq_on n (frame_ring.prod n B X w) cmat.id)
+    (rep : fher.rep (cm_field d N) n n B) (out : fher.rep (cm_field d N) n n Y)
+    (gram : frame_ring.equal_gram n n Y X) :
+    cwct.ok d N n (fher.change n B Y)
+  constructor
+  · intro w
+    unfold fher.change
+    by_cases fw : cfin_place w
+    · rw [if_pos fw,if_pos (frame_ring.at_conj w fw)]
+      have right : ∀ v, cmat.eq_on n (frame_ring.prod n X B v) cmat.id
+        intro v; exact cmat.right_inverse_of_left n (X v) (B v) (left v)
+      have adj := fher.star_id n (frame_ring.prod n X B) w (right _)
+      intro i hi j hj
+      rw [fher.gram_right n Y X B gram w fw i hi j hj]
+      have row : ∀ l<n, cmat.adj (frame_ring.prod n X B (cm_conj_place w)) i l=cmat.id i l := adj i hi
+      rw [cmat.mul_congr_left n _ _ _ i j row,cmat.mul_id_left n _ i j hi]; exact right w i hi j hj
+    have off : ¬cfin_place (cm_conj_place w)
+      intro h; have z := frame_ring.at_conj _ h; rw [cwfc.conj_twice] at z; exact fw z
+    rw [if_neg fw,if_neg off]; exact cwct.id_unitary n
+  · intro i hi j hj
+    obtain ⟨A,a,eq⟩ := fher.rep.mul _ h n n n nf Y B out rep i hi j hj
+    refine ⟨A,a,?_⟩; intro w fw; unfold fher.change; rw [if_pos fw]; exact eq w fw
+
+-- Independent column multipliers that preserve every nonzero pairing.
+-> fher.scale_cols (L : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (c : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (i j : ℕ) : ℂ :=
+  complex.mul (c w j) (L w i j)
+
++ fher.scale_rep (E : ℂ → Prop) (field : csubfield E) (n : ℕ) (L : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (c : (ℂ → ℝ) → ℕ → ℂ)
+    (rep : fher.rep E n n L) (r : ∀ j<n, cm_finite_phase.represented E (fun w => c w j)) :
+    fher.rep E n n (fher.scale_cols L c)
+  intro i hi j hj
+  exact cm_finite_phase.represented.mul E field (fun w => c w j) (fun w => L w i j) (r j hj) (rep i hi j hj)
+
++ fher.scale_gram (n : ℕ) (L : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (c : (ℂ → ℝ) → ℕ → ℂ)
+    (pair : ∀ w, cfin_place w → ∀ i<n, ∀ j<n,
+      cmat.mul n (frame_ring.star_mat L w) (L w) i j≠complex.zero →
+      complex.mul (c w j) (complex.conj (c (cm_conj_place w) i))=complex.one) :
+    frame_ring.equal_gram n n (fher.scale_cols L c) L
+  intro w fw i hi j hj
+  have e : cmat.mul n (frame_ring.star_mat (fher.scale_cols L c) w) (fher.scale_cols L c w) i j=
+      complex.mul (complex.mul (c w j) (complex.conj (c (cm_conj_place w) i))) (cmat.mul n (frame_ring.star_mat L w) (L w) i j)
+    unfold cmat.mul; rw [←csum.scale_left]; apply csum.congr; intro l hl
+    unfold frame_ring.star_mat cmat.adj fher.scale_cols; rw [complex.conj_mul]; ring
+  by_cases z : cmat.mul n (frame_ring.star_mat L w) (L w) i j=complex.zero
+  · rw [z,complex.mul_zero,←z] at e; exact e
+  rw [pair w fw i hi j hj z,complex.one_mul] at e; exact e
+
++ fher.scale_product (n : ℕ) (L : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (c : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (T : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n T (fher.scale_cols L c w) i j=complex.mul (c w j) (cmat.mul n T (L w) i j)
+  unfold cmat.mul; rw [←csum.scale_left]; apply csum.congr; intro l hl
+  unfold fher.scale_cols; ring

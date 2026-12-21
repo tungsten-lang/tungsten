@@ -1,0 +1,978 @@
+-- Class points acting on standard data (K2 of the Theorem A gap map, satori-rh/THEOREM_A_CM_MAP.md; Lean
+-- `pairWeil_mem_standardData` / `omega_mem_standardData`).  Conventions as in modular/cm_standard_data_rep.sat (csdr.) and
+-- modular/cm_left_unitary_std.sat / cm_left_unitary_family.sat (clus., cluf.): N1 = cm_N1 N0 s, E = cm_field d N1,
+-- represented points z (`csdr.rep_pt`), α⁻¹x = `cm_adelic.diagonal d N1 x`, the family F_j = f*_(y_j) =
+-- `ctn.star_test d N1 n (y j)` for a representative system y_j (j < M) of ½𝔞₀ⁿ/𝔞₀ⁿ, act g f = f ∘ g (`clus.act`), where g is
+-- a place matrix (w ↦ g(w) ∈ Mat_n), left unitary (`cm_adelic.left_unitary`: g(w̄)† g(w) = 1), with entries in E
+-- (represented place families).  "Integral" means `cm_adelic.integral_at cfin_place n` (integral at every finite place).
+--
+-- This module proves:
+--   1. Phases at represented points are p-adic units and nonzero (`ccpa.v_bichar`, `ccpa.v_semichar`, `_ne_zero`); the
+--      doubled pairing B(m, x)² = 1 for integral represented m, x (`ccpa.bichar_sq`); vac(z + m) = vac(z) vac(m) B(m, z) for
+--      m integral and z only represented (`ccpa.vac_add`).
+--   2. The translates T(c, b) = H(c)(vac · B(b, ·)²) at represented c, b (`ccpa.T`, `ccpa.tw`): every generator of csdr
+--      standard data is κ S(α⁻¹x) B(α⁻¹y, α⁻¹x) T(α⁻¹(x + y), α⁻¹y) (`ccpa.gen_eq`); covariance T(gc, gb, gz) = T(c, b, z)
+--      for g left unitary and compact at the finite places (`ccpa.T_mv`); periodicity under integral represented points:
+--      T(c, b + ν) = T(c, b) (`ccpa.T_twist`) and B(m, c) T(c + m, b) = vac(m) B(b, m)² T(c, b) (`ccpa.T_shift`).
+--   3. Place matrices: g⁻¹ = g(w̄)† is a two-sided inverse at the finite places, integral there, with represented entries
+--      (`ccpa.ginv_left/right/int/rep`); strong approximation: every represented point is α⁻¹x + (integral) with x ∈ Eⁿ
+--      (`ccpa.approx`), and is g(α⁻¹x) + (integral) for compact g (`ccpa.exists_pre`).
+--   4. MAIN `ccpa.act_std_data_kp` (all p, p = 2 included): for g left unitary, with entries in E and in GL_n(𝒪_w) at
+--      EVERY finite place w, and scales κ_j constant along g (κ_j' = κ_j when g α⁻¹y_j' ≡ α⁻¹y_j mod integral points),
+--      act g maps csdr standard data on {κ_j f*_(y_j)} to csdr standard data on the same family with the same δ (δ a
+--      quadratic integer).  Translation points stay rational: a represented translation is moved to a rational one by
+--      strong approximation, the integral remainder being absorbed by the periodicity of T with a p-adic unit phase.
+--      `ccpa.act_std_data` (one common κ, no condition), `ccpa.act_gen` (one generator), `ccpa.norm_jet_act_le_one_kp`
+--      (the jet bound of `csdr.norm_jet_jet_series_le_one_mixed` for act g f).
+--   5. NO-GO `ccpa.act_not_std`: compactness at every finite place cannot be weakened to "compact above p".  On integral
+--      points every csdr standard datum f satisfies f(z + 2m) vac(z) = f(z) vac(z + 2m) (`ccpa.std_data_two`); if g·(2m) is
+--      not integral for one integral represented m (e.g. g(w) ∉ M_n(𝒪_w) at an odd place w, which the brief's
+--      hypotheses allow at every w not above p), then for the generator f = H(−α⁻¹y_j)(κ_j f*_(y_j)) (standard data
+--      whenever κ_j ≠ 0 and δα⁻¹y_j is integral above p) act g f is NOT standard data.
+--
+-- Deviation from the brief.  The brief asks for `ccpa.act_std_data` for g compact only above p (`cmat.is_val_gl` at the
+-- places above p).  With act g f = f ∘ g (Satori's `clus.act`) and standard data compared at represented points that
+-- statement is false (item 5).  Lean's ω(1, g) is NOT f ↦ f ∘ g⁻¹ for non-compact g: `omega_vacElem_sum` writes ω(g)vac as
+-- Δ_f(g)/|Δ_f(g)|² Σ_{q ∈ Λ/(Λ ∩ g⁻¹Λ)} ϱ_f(g q) vac, which is the projection of vac ∘ g⁻¹ to Lean's reproducing space 𝒮(V),
+-- not vac ∘ g⁻¹ itself.  The statement is proved here with compactness at every finite place (case (i) of the brief),
+-- which covers p = 2 and odd p at once.  The class-point step of the K2 plan needs a Satori operator realising Lean's ω(g)
+-- for g non-compact outside p (e.g. defined by the finite sum above, or as act g followed by the vacuum projection at the
+-- finitely many places where g is not integral); `ccpa.T_shift`/`ccpa.exists_pre`/`ccpa.approx` are the tools for it.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_left_unitary_family
+import modular.global_vacuum_fiber
+import modular.cm_packet_local_units
+import modular.divided_input_approximation
+
+-- ====================================================================================
+-- SECTION 1: PHASES AT REPRESENTED POINTS ARE p-ADIC UNITS
+-- ====================================================================================
+
++ ccpa.char_unit (d N p : ℕ) (hF : ctp.field_ok d N) (v : ℂ → ℝ) (hv : cpadic_place p v) (X : (ℂ → ℝ) → ℂ)
+    (hX : cm_finite_phase.represented (cm_field d N) X) : v (cm_finite_phase.char d N X) = 1
+  obtain ⟨Y, fam, loc⟩ := hX
+  have e : cm_finite_phase.char d N X = cm_finite_phase.char d N Y
+    apply cm_finite_phase.char_congr_integral
+    intro q w qw
+    rw [loc w ⟨q, qw⟩, complex.sub_self, cpadic_place.zero q w qw]
+    norm_num
+  rw [e]
+  exact cm_finite_phase.padic_unit d N p hF v hv Y fam
+
++ ccpa.char_ne_zero (d N : ℕ) (X : (ℂ → ℝ) → ℂ) : cm_finite_phase.char d N X ≠ complex.zero
+  intro z
+  have a := cm_finite_phase.unit d N X
+  rw [z, complex.abs_zero] at a
+  norm_num at a
+
++ ccpa.v_bichar (d N n p : ℕ) (hF : ctp.field_ok d N) (v : ℂ → ℝ) (hv : cpadic_place p v) (y x : (ℂ → ℝ) → ℕ → ℂ)
+    (hy : csdr.rep_pt d N n y) (hx : csdr.rep_pt d N n x) : v (cm_adelic.bicharacter d N n y x) = 1
+  have field := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  unfold csdr.rep_pt at hy hx
+  have r := cm_adelic.argument_represented d N n hF.prime hF.d4 hF.N1_pos hF.not_dvd complex.one field.1.2.1 y x hy hx
+  unfold cm_adelic.bicharacter
+  exact ccpa.char_unit d N p hF v hv _ r
+
++ ccpa.v_semichar (d N n p : ℕ) (hF : ctp.field_ok d N) (v : ℂ → ℝ) (hv : cpadic_place p v) (x : (ℂ → ℝ) → ℕ → ℂ)
+    (hx : csdr.rep_pt d N n x) : v (ctd.semichar d N n x) = 1
+  have ec := cm_int.to_cm_field d N _ (cm_int.of_quad_int d N hF.d4 hF.N1_pos _ (quad_int.c0_mem d))
+  unfold csdr.rep_pt at hx
+  have r := cm_adelic.argument_represented d N n hF.prime hF.d4 hF.N1_pos hF.not_dvd (quad_c0 d) ec x x hx hx
+  unfold ctd.semichar
+  exact ccpa.char_unit d N p hF v hv _ r
+
++ ccpa.bichar_ne_zero (d N n : ℕ) (y x : (ℂ → ℝ) → ℕ → ℂ) : cm_adelic.bicharacter d N n y x ≠ complex.zero
+  unfold cm_adelic.bicharacter
+  exact ccpa.char_ne_zero d N _
+
++ ccpa.semichar_ne_zero (d N n : ℕ) (x : (ℂ → ℝ) → ℕ → ℂ) : ctd.semichar d N n x ≠ complex.zero
+  unfold ctd.semichar
+  exact ccpa.char_ne_zero d N _
+
+-- At an integral point the vacuum is the semicharacter.
++ ccpa.vac_int (d N n : ℕ) (m : (ℂ → ℝ) → ℕ → ℂ) (im : cm_adelic.integral_at cfin_place n m) :
+    cm_adelic.vacuum d N n m = ctd.semichar d N n m
+  rw [cm_adelic.vacuum_eq, if_pos im]
+  unfold ctd.semichar
+  trivial
+
+-- ====================================================================================
+-- SECTION 2: THE VACUUM AT REPRESENTED POINTS, ONE ARGUMENT INTEGRAL
+-- ====================================================================================
+
+-- B(m, x)² = 1 for represented points m, x integral at every finite place (the doubled pairing).
++ ccpa.bichar_sq (N0 d s n : ℕ) (hP : cm_params N0 d) (m x : (ℂ → ℝ) → ℕ → ℂ) (hm : csdr.rep_pt d (cm_N1 N0 s) n m) (hx : csdr.rep_pt d (cm_N1 N0 s) n x)
+    (im : cm_adelic.integral_at cfin_place n m) (ix : cm_adelic.integral_at cfin_place n x) :
+    complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n m x) (cm_adelic.bicharacter d (cm_N1 N0 s) n m x) = complex.one
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have field := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  set R := fun (z : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) => cm_finite_phase.representative (cm_field d (cm_N1 N0 s)) (fun v => z v i) w with hR
+  have data : ∀ z, csdr.rep_pt d (cm_N1 N0 s) n z → (∀ i < n, cm_finite_phase.family (cm_field d (cm_N1 N0 s)) (fun w => R z w i)) ∧ ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, z w i = R z w i
+    intro z fz
+    rw [hR]
+    exact ⟨by intro i ii; exact (cm_finite_phase.representative_spec (cm_field d (cm_N1 N0 s)) _ (fz i ii)).1, by intro w fw i ii; exact (cm_finite_phase.representative_spec (cm_field d (cm_N1 N0 s)) _ (fz i ii)).2 w fw⟩
+  have M := data m hm
+  have X := data x hx
+  have iM : cm_adelic.integral_at cfin_place n (R m)
+    intro w fw i ii
+    rw [← M.2 w fw i ii]
+    exact im w fw i ii
+  have iX : cm_adelic.integral_at cfin_place n (R x)
+    intro w fw i ii
+    rw [← X.2 w fw i ii]
+    exact ix w fw i ii
+  have c1 : cm_int d (cm_N1 N0 s) complex.one := cm_int.of_quad_int d (cm_N1 N0 s) hF.d4 hF.N1_pos complex.one (quad_int.subring d hF.d4).2.1
+  have t := cm_adelic.doubled_integral_pairing N0 d s n hP complex.one (R m) (R x)
+  have u := t c1 M.1 X.1 iM iX
+  have pc := cm_adelic.phase_congr_finite d (cm_N1 N0 s) n (complex.add complex.one complex.one) m (R m) x (R x) M.2 X.2
+  unfold csdr.rep_pt at hm hx
+  have r := cm_adelic.argument_represented d (cm_N1 N0 s) n hF.prime hF.d4 hF.N1_pos hF.not_dvd complex.one field.1.2.1 m x hm hx
+  have sq := cm_finite_phase.add_represented d (cm_N1 N0 s) hF _ _ r r
+  have e : (fun w => complex.add (cm_adelic.phase_argument d (cm_N1 N0 s) n complex.one m x w) (cm_adelic.phase_argument d (cm_N1 N0 s) n complex.one m x w)) = cm_adelic.phase_argument d (cm_N1 N0 s) n (complex.add complex.one complex.one) m x
+    funext w
+    rw [cm_adelic.phase_argument_scalar d (cm_N1 N0 s) n (complex.add complex.one complex.one) m x w]
+    ring
+  rw [e, pc, u] at sq
+  unfold cm_adelic.bicharacter
+  rw [← sq]
+
+-- vac(z) B(m, z)² = vac(z) for m integral (z represented).
++ ccpa.vac_twist (N0 d s n : ℕ) (hP : cm_params N0 d) (m z : (ℂ → ℝ) → ℕ → ℂ) (hm : csdr.rep_pt d (cm_N1 N0 s) n m) (hz : csdr.rep_pt d (cm_N1 N0 s) n z)
+    (im : cm_adelic.integral_at cfin_place n m) :
+    complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n z) (complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n m z) (cm_adelic.bicharacter d (cm_N1 N0 s) n m z)) = cm_adelic.vacuum d (cm_N1 N0 s) n z
+  by_cases iz : cm_adelic.integral_at cfin_place n z
+  · rw [ccpa.bichar_sq N0 d s n hP m z hm hz im iz, complex.mul_one]
+  · rw [cm_adelic.vacuum_eq, if_neg iz, complex.zero_mul]
+
+-- vac(z + m) = vac(z) vac(m) B(m, z) for m integral (z represented, not necessarily integral).
++ ccpa.vac_add (N0 d s n : ℕ) (hP : cm_params N0 d) (z m : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) (hm : csdr.rep_pt d (cm_N1 N0 s) n m)
+    (im : cm_adelic.integral_at cfin_place n m) :
+    cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.shift z m) = complex.mul (complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n z) (cm_adelic.vacuum d (cm_N1 N0 s) n m)) (cm_adelic.bicharacter d (cm_N1 N0 s) n m z)
+  by_cases iz : cm_adelic.integral_at cfin_place n z
+  · exact cluf.vac_add N0 d s n hP z m hz hm iz im
+  · have comm : cm_adelic.shift z m = cm_adelic.shift m z
+      funext w
+      funext i
+      unfold cm_adelic.shift
+      ring
+    have iff0 := cm_adelic.integral_shift_iff n m z im
+    have off : ¬ cm_adelic.integral_at cfin_place n (cm_adelic.shift z m)
+      intro h
+      rw [comm] at h
+      exact iz (iff0.mp h)
+    rw [cm_adelic.vacuum_eq, if_neg off, cm_adelic.vacuum_eq d (cm_N1 N0 s) n z, if_neg iz, complex.zero_mul, complex.zero_mul]
+
+-- ====================================================================================
+-- SECTION 3: THE TRANSLATES T(c, b) = H(c)(vac · B(b, ·)²) AT REPRESENTED POINTS
+-- ====================================================================================
+
+-- The twisted vacuum vac · B(b, ·)² at a represented point b (Satori's `ctn.tw` is the case b = α⁻¹δ).
+-> ccpa.tw (d N n : ℕ) (b z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  complex.mul (cm_adelic.vacuum d N n z) (complex.mul (cm_adelic.bicharacter d N n b z) (cm_adelic.bicharacter d N n b z))
+
+-- Its Heisenberg translate by c.
+-> ccpa.T (d N n : ℕ) (c b z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  complex.mul (cm_adelic.bicharacter d N n c z) (ccpa.tw d N n b (cm_adelic.shift z c))
+
++ ccpa.tw_def (d N n : ℕ) (b z : (ℂ → ℝ) → ℕ → ℂ) :
+    ccpa.tw d N n b z = complex.mul (cm_adelic.vacuum d N n z) (complex.mul (cm_adelic.bicharacter d N n b z) (cm_adelic.bicharacter d N n b z)) := by rfl
+
++ ccpa.T_def (d N n : ℕ) (c b z : (ℂ → ℝ) → ℕ → ℂ) :
+    ccpa.T d N n c b z = complex.mul (cm_adelic.bicharacter d N n c z) (ccpa.tw d N n b (cm_adelic.shift z c)) := by rfl
+
++ ccpa.heis_apply (d N n : ℕ) (y : (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    cm_adelic.heisenberg d N n y f z = complex.mul (cm_adelic.bicharacter d N n y z) (f (cm_adelic.shift z y))
+  unfold cm_adelic.heisenberg
+  trivial
+
+-- H(u) H(v) = B(v, u) H(u + v) at represented points.
++ ccpa.heis_heis (d N n : ℕ) (hF : ctp.field_ok d N) (u v z : (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hu : csdr.rep_pt d N n u) (hv : csdr.rep_pt d N n v) (hz : csdr.rep_pt d N n z) :
+    complex.mul (cm_adelic.bicharacter d N n u z) (complex.mul (cm_adelic.bicharacter d N n v (cm_adelic.shift z u)) (f (cm_adelic.shift (cm_adelic.shift z u) v))) =
+      complex.mul (cm_adelic.bicharacter d N n v u) (complex.mul (cm_adelic.bicharacter d N n (cm_adelic.shift u v) z) (f (cm_adelic.shift z (cm_adelic.shift u v))))
+  have b1 := (cm_adelic.bicharacter_add_represented d N n hF u v z hu hv hz).1
+  have b2 := (cm_adelic.bicharacter_add_represented d N n hF z u v hz hu hv).2
+  rw [b1, b2, csdr.shift_assoc]
+  ring
+
+-- H(m) tw_b = vac(m) B(b, m)² tw_b for m integral.
++ ccpa.alg_eig (bmz vz vm bbz bbm : ℂ) (h : complex.mul vz (complex.mul bmz bmz) = vz) :
+    complex.mul bmz (complex.mul (complex.mul (complex.mul vz vm) bmz) (complex.mul (complex.mul bbz bbm) (complex.mul bbz bbm))) =
+      complex.mul (complex.mul vm (complex.mul bbm bbm)) (complex.mul vz (complex.mul bbz bbz))
+  have e : complex.mul bmz (complex.mul (complex.mul (complex.mul vz vm) bmz) (complex.mul (complex.mul bbz bbm) (complex.mul bbz bbm))) =
+      complex.mul (complex.mul vz (complex.mul bmz bmz)) (complex.mul (complex.mul vm (complex.mul bbm bbm)) (complex.mul bbz bbz)) := by ring
+  rw [e, h]
+  ring
+
++ ccpa.tw_eig (N0 d s n : ℕ) (hP : cm_params N0 d) (m b z : (ℂ → ℝ) → ℕ → ℂ) (hm : csdr.rep_pt d (cm_N1 N0 s) n m) (hb : csdr.rep_pt d (cm_N1 N0 s) n b)
+    (hz : csdr.rep_pt d (cm_N1 N0 s) n z) (im : cm_adelic.integral_at cfin_place n m) :
+    complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n m z) (ccpa.tw d (cm_N1 N0 s) n b (cm_adelic.shift z m)) =
+      complex.mul (complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n m) (complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n b m) (cm_adelic.bicharacter d (cm_N1 N0 s) n b m))) (ccpa.tw d (cm_N1 N0 s) n b z)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have va := ccpa.vac_add N0 d s n hP z m hz hm im
+  have b1 := (cm_adelic.bicharacter_add_represented d (cm_N1 N0 s) n hF z m b hz hm hb).2
+  have tv := ccpa.vac_twist N0 d s n hP m z hm hz im
+  rw [ccpa.tw_def, ccpa.tw_def, va, b1]
+  exact ccpa.alg_eig _ _ _ _ _ tv
+
+-- tw_(b + ν) = tw_b for ν integral.
++ ccpa.alg_tw (vz bbz bnz : ℂ) (h : complex.mul vz (complex.mul bnz bnz) = vz) :
+    complex.mul vz (complex.mul (complex.mul bbz bnz) (complex.mul bbz bnz)) = complex.mul vz (complex.mul bbz bbz)
+  have e : complex.mul vz (complex.mul (complex.mul bbz bnz) (complex.mul bbz bnz)) = complex.mul (complex.mul vz (complex.mul bnz bnz)) (complex.mul bbz bbz) := by ring
+  rw [e, h]
+
++ ccpa.tw_shift (N0 d s n : ℕ) (hP : cm_params N0 d) (b ν z : (ℂ → ℝ) → ℕ → ℂ) (hb : csdr.rep_pt d (cm_N1 N0 s) n b) (hν : csdr.rep_pt d (cm_N1 N0 s) n ν)
+    (hz : csdr.rep_pt d (cm_N1 N0 s) n z) (iν : cm_adelic.integral_at cfin_place n ν) :
+    ccpa.tw d (cm_N1 N0 s) n (cm_adelic.shift b ν) z = ccpa.tw d (cm_N1 N0 s) n b z
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have b1 := (cm_adelic.bicharacter_add_represented d (cm_N1 N0 s) n hF b ν z hb hν hz).1
+  have tv := ccpa.vac_twist N0 d s n hP ν z hν hz iν
+  rw [ccpa.tw_def, ccpa.tw_def, b1]
+  exact ccpa.alg_tw _ _ _ tv
+
+-- The generator of κ f*_y at x, in T-form: H(α⁻¹x)(κ f*_y)·semichar = κ S(a) B(b, a) T(a + b, b) (a = α⁻¹x, b = α⁻¹y).
++ ccpa.star_eq (d N n : ℕ) (y : ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    ctn.star_test d N n y z = complex.mul (cm_adelic.bicharacter d N n (cm_adelic.diagonal d N y) z) (ccpa.tw d N n (cm_adelic.diagonal d N y) (cm_adelic.shift z (cm_adelic.diagonal d N y)))
+  rw [ctn.star_test_def, cluf.rho_apply, ctn.tw_def, ccpa.tw_def]
+
++ ccpa.alg_swap (a b k c t : ℂ) :
+    complex.mul a (complex.mul b (complex.mul k (complex.mul c t))) = complex.mul k (complex.mul a (complex.mul b (complex.mul c t))) := by ring
+
++ ccpa.gen_eq (d N n : ℕ) (hF : ctp.field_ok d N) (y x : ℕ → ℂ) (κ : ℂ) (z : (ℂ → ℝ) → ℕ → ℂ)
+    (hy : cthj.rat_vec d N n y) (hx : cthj.rat_vec d N n x) (hz : csdr.rep_pt d N n z) :
+    csd.gen d N n (ctn.star_test d N n y) κ x z =
+      complex.mul κ (complex.mul (ctd.semichar d N n (cm_adelic.diagonal d N x)) (complex.mul (cm_adelic.bicharacter d N n (cm_adelic.diagonal d N y) (cm_adelic.diagonal d N x))
+        (ccpa.T d N n (cm_adelic.shift (cm_adelic.diagonal d N x) (cm_adelic.diagonal d N y)) (cm_adelic.diagonal d N y) z)))
+  have ra := csdr.rep_pt_diag d N n hF x hx
+  have rb := csdr.rep_pt_diag d N n hF y hy
+  have hh := ccpa.heis_heis d N n hF (cm_adelic.diagonal d N x) (cm_adelic.diagonal d N y) z (ccpa.tw d N n (cm_adelic.diagonal d N y)) ra rb hz
+  rw [csdr.gen_apply, ccpa.star_eq, ccpa.T_def]
+  rw [ccpa.alg_swap, hh]
+
+-- Covariance: T(g c, g b, g z) = T(c, b, z) for g left unitary and compact at every finite place.
++ ccpa.T_mv (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (g w)) (c b z : (ℂ → ℝ) → ℕ → ℂ) :
+    ccpa.T d N n (clus.mv n g c) (clus.mv n g b) (clus.mv n g z) = ccpa.T d N n c b z
+  rw [ccpa.T_def, ccpa.T_def, ccpa.tw_def, ccpa.tw_def, ← clus.mv_shift n g z c, clus.bichar_mv d N n g unit c z, clus.bichar_mv d N n g unit b (cm_adelic.shift z c), clus.vacuum_mv d N n g unit compact (cm_adelic.shift z c)]
+
+-- T(c, b + ν) = T(c, b) for ν integral.
++ ccpa.T_twist (N0 d s n : ℕ) (hP : cm_params N0 d) (c b ν z : (ℂ → ℝ) → ℕ → ℂ) (hc : csdr.rep_pt d (cm_N1 N0 s) n c) (hb : csdr.rep_pt d (cm_N1 N0 s) n b)
+    (hν : csdr.rep_pt d (cm_N1 N0 s) n ν) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) (iν : cm_adelic.integral_at cfin_place n ν) :
+    ccpa.T d (cm_N1 N0 s) n c (cm_adelic.shift b ν) z = ccpa.T d (cm_N1 N0 s) n c b z
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hzc := csdr.rep_pt_shift d (cm_N1 N0 s) n hF z c hz hc
+  rw [ccpa.T_def, ccpa.T_def, ccpa.tw_shift N0 d s n hP b ν (cm_adelic.shift z c) hb hν hzc iν]
+
+-- B(m, c) T(c + m, b) = vac(m) B(b, m)² T(c, b) for m integral.
++ ccpa.T_shift (N0 d s n : ℕ) (hP : cm_params N0 d) (c m b z : (ℂ → ℝ) → ℕ → ℂ) (hc : csdr.rep_pt d (cm_N1 N0 s) n c) (hm : csdr.rep_pt d (cm_N1 N0 s) n m)
+    (hb : csdr.rep_pt d (cm_N1 N0 s) n b) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) (im : cm_adelic.integral_at cfin_place n m) :
+    complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n m c) (ccpa.T d (cm_N1 N0 s) n (cm_adelic.shift c m) b z) =
+      complex.mul (complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n m) (complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n b m) (cm_adelic.bicharacter d (cm_N1 N0 s) n b m))) (ccpa.T d (cm_N1 N0 s) n c b z)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hzc := csdr.rep_pt_shift d (cm_N1 N0 s) n hF z c hz hc
+  have hh := ccpa.heis_heis d (cm_N1 N0 s) n hF c m z (ccpa.tw d (cm_N1 N0 s) n b) hc hm hz
+  have eg := ccpa.tw_eig N0 d s n hP m b (cm_adelic.shift z c) hm hb hzc im
+  rw [eg] at hh
+  rw [ccpa.T_def, ccpa.T_def, ← hh]
+  ring
+
+-- ====================================================================================
+-- SECTION 4: PLACE MATRICES (inverse, integrality, represented points)
+-- ====================================================================================
+
+-- The inverse of a left-unitary place matrix: g⁻¹(w) = g(w̄)†.
+-> ccpa.ginv (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (i j : ℕ) : ℂ := cmat.adj (g (cm_conj_place w)) i j
+
++ ccpa.ginv_eq (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) : ccpa.ginv g w = cmat.adj (g (cm_conj_place w))
+  funext i
+  funext j
+  rfl
+
++ ccpa.ginv_left (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (w : ℂ → ℝ) :
+    cmat.eq_on n (cmat.mul n (ccpa.ginv g w) (g w)) cmat.id
+  rw [ccpa.ginv_eq]
+  exact unit w
+
+-- At a finite place where g is in GL_n of the integers, g(w̄)† is the two-sided inverse K of g(w).
++ ccpa.ginv_K (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (w : ℂ → ℝ) (K : ℕ → ℕ → ℂ)
+    (h1 : cmat.eq_on n (cmat.mul n (g w) K) cmat.id) : cmat.eq_on n (ccpa.ginv g w) K
+  have left := ccpa.ginv_left n g unit w
+  intro i hi j hj
+  have a1 : ccpa.ginv g w i j = cmat.mul n (ccpa.ginv g w) cmat.id i j := (cmat.mul_id_right n (ccpa.ginv g w) i j hj).symm
+  have a2 : cmat.mul n (ccpa.ginv g w) cmat.id i j = cmat.mul n (ccpa.ginv g w) (cmat.mul n (g w) K) i j
+    apply cmat.mul_congr_right
+    intro k hk
+    exact (h1 k hk j hj).symm
+  have a3 : cmat.mul n (cmat.mul n (ccpa.ginv g w) (g w)) K i j = cmat.mul n cmat.id K i j
+    apply cmat.mul_congr_left
+    intro k hk
+    exact left i hi k hk
+  rw [a1, a2, ← cmat.mul_assoc, a3, cmat.mul_id_left n K i j hi]
+
++ ccpa.ginv_right (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (g w)) (w : ℂ → ℝ) (fw : cfin_place w) :
+    cmat.eq_on n (cmat.mul n (g w) (ccpa.ginv g w)) cmat.id
+  have c := compact w fw
+  obtain ⟨gi, K, Ki, h1, h2⟩ := c
+  have e := ccpa.ginv_K n g unit w K h1
+  intro i hi j hj
+  have a : cmat.mul n (g w) (ccpa.ginv g w) i j = cmat.mul n (g w) K i j
+    apply cmat.mul_congr_right
+    intro k hk
+    exact e k hk j hj
+  rw [a]
+  exact h1 i hi j hj
+
++ ccpa.ginv_int (n p : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (g w)) (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    ∀ i < n, ∀ j < n, w (ccpa.ginv g w i j) ≤ 1
+  have c := compact w ⟨p, pw⟩
+  obtain ⟨gi, K, Ki, h1, h2⟩ := c
+  have e := ccpa.ginv_K n g unit w K h1
+  intro i hi j hj
+  rw [e i hi j hj]
+  exact Ki i hi j hj
+
++ ccpa.g_int (n p : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (g w)) (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    ∀ i < n, ∀ j < n, w (g w i j) ≤ 1
+  have c := compact w ⟨p, pw⟩
+  exact c.1
+
++ ccpa.ginv_rep (d N n : ℕ) (hF : ctp.field_ok d N) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d N) (fun w => g w i k)) :
+    ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d N) (fun w => ccpa.ginv g w i k)
+  have closed := cm_field.conj_closed d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have adj : ∀ w : ℂ → ℝ, cmat.eq_on n (cmat.adj (g (cm_conj_place w))) (ccpa.ginv g w)
+    intro w i hi j hj
+    rfl
+  exact cmat.adjoint_represented (cm_field d N) closed n g (ccpa.ginv g) hgr adj
+
+-- A place matrix with represented entries maps represented points to represented points.
++ ccpa.rep_mv (d N n : ℕ) (hF : ctp.field_ok d N) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hA : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d N) (fun w => A w i k))
+    (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d N n z) : csdr.rep_pt d N n (clus.mv n A z)
+  have nf := cm_field.cnf d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  intro i hi
+  have row : ∀ k < n, cm_finite_phase.represented (cm_field d N) (fun w => A w i k)
+    intro k hk
+    exact hA i hi k hk
+  have col : ∀ k < n, cm_finite_phase.represented (cm_field d N) (fun w => cm_adelic.unflatten 1 z w k 0)
+    intro k hk
+    have e : (fun w => cm_adelic.unflatten 1 z w k 0) = (fun w => z w k)
+      funext w
+      have e1 : k * 1 + 0 = k := by omega
+      unfold cm_adelic.unflatten
+      rw [e1]
+    rw [e]
+    exact hz k hk
+  have pr := cmat.place_product_represented (cm_field d N) (2 * euler_totient N) nf n A (cm_adelic.unflatten 1 z) i 0 row col
+  have e : (fun w => clus.mv n A z w i) = (fun w => cmat.place_product n A (cm_adelic.unflatten 1 z) w i 0)
+    funext w
+    unfold clus.mv cmat.place_product cmat.mul cm_adelic.unflatten
+    apply csum.congr
+    intro k hk
+    have e1 : k * 1 + 0 = k := by omega
+    rw [e1]
+  rw [e]
+  exact pr
+
++ ccpa.mv_vec (n : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (X : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) (hi : i < n) :
+    clus.mv n A X w i = clus.vec n (A w) (X w) i
+  unfold clus.mv clus.vec
+  rw [if_pos hi]
+
+-- A(B X) = X when A(w) B(w) = 1.
++ ccpa.mv_mv (n : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (X : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (inv : cmat.eq_on n (cmat.mul n (A w) (B w)) cmat.id)
+    (i : ℕ) (hi : i < n) : clus.mv n A (clus.mv n B X) w i = X w i
+  have e : clus.mv n A (clus.mv n B X) w i = clus.vec n (A w) (clus.vec n (B w) (X w)) i
+    unfold clus.mv clus.vec
+    rw [if_pos hi]
+    apply csum.congr
+    intro k hk
+    rw [if_pos hk]
+  rw [e]
+  exact clus.vec_vec n (A w) (B w) inv (X w) i hi
+
++ ccpa.mv_int (n p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (X : (ℂ → ℝ) → ℕ → ℂ)
+    (hA : ∀ i < n, ∀ k < n, w (A w i k) ≤ 1) (hX : ∀ k < n, w (X w k) ≤ 1) (i : ℕ) (hi : i < n) : w (clus.mv n A X w i) ≤ 1
+  unfold clus.mv
+  apply cpadic_place.csum_le p w pw n _ 1 (by norm_num)
+  intro k hk
+  exact nfres.mul_le_one p w pw _ _ (hA i hi k hk) (hX k hk)
+
++ ccpa.mv_sub (n : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (X Y : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) :
+    clus.mv n A (fun v k => complex.sub (X v k) (Y v k)) w i = complex.sub (clus.mv n A X w i) (clus.mv n A Y w i)
+  unfold clus.mv
+  rw [← csum.sub]
+  apply csum.congr
+  intro k hk
+  ring
+
++ ccpa.mv_smul (n : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (X : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) :
+    clus.mv n A (fun v k => complex.mul c (X v k)) w i = complex.mul c (clus.mv n A X w i)
+  unfold clus.mv
+  rw [← csum.scale_left]
+  apply csum.congr
+  intro k hk
+  ring
+
+-- ====================================================================================
+-- SECTION 5: STRONG APPROXIMATION (rational points modulo the integral points)
+-- ====================================================================================
+
++ ccpa.alg_approx (ia a b y : ℂ) (h : complex.mul ia a = complex.one) :
+    complex.sub (complex.mul ia b) y = complex.mul ia (complex.neg (complex.sub (complex.mul a y) b))
+  have e1 : complex.mul ia (complex.neg (complex.sub (complex.mul a y) b)) = complex.sub (complex.mul ia b) (complex.mul (complex.mul ia a) y) := by ring
+  rw [e1, h, complex.one_mul]
+
+-- Every represented point u is α⁻¹x modulo points integral at every finite place, with x ∈ Eⁿ.
++ ccpa.approx (N0 d s n : ℕ) (hP : cm_params N0 d) (u : (ℂ → ℝ) → ℕ → ℂ) (hu : csdr.rep_pt d (cm_N1 N0 s) n u) :
+    ∃ x : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n x ∧ cm_adelic.integral_at cfin_place n (fun w i => complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) x w i) (u w i))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have field := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have af : cm_finite_phase.family (cm_field d (cm_N1 N0 s)) (fun w => cm_weil_alpha_at d (cm_N1 N0 s) w) := cm_weil_alpha_at.family_map d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd (fun a => a) (by intro a ea nz; exact ea)
+  set Y := fun (i : ℕ) (w : ℂ → ℝ) => cm_finite_phase.representative (cm_field d (cm_N1 N0 s)) (fun v => u v i) w with hY
+  have Yspec : ∀ i < n, cm_finite_phase.family (cm_field d (cm_N1 N0 s)) (Y i) ∧ ∀ w : ℂ → ℝ, cfin_place w → u w i = Y i w
+    intro i hi
+    rw [hY]
+    exact cm_finite_phase.representative_spec (cm_field d (cm_N1 N0 s)) _ (hu i hi)
+  set P := fun (i : ℕ) (w : ℂ → ℝ) => complex.mul (cm_weil_alpha_at d (cm_N1 N0 s) w) (Y i w) with hPd
+  set b := fun (i : ℕ) => choice (cm_finite_phase.rep d (cm_N1 N0 s) (P i)) with hb
+  have bspec : ∀ i < n, cm_finite_phase.rep d (cm_N1 N0 s) (P i) (b i)
+    intro i hi
+    have fam : cm_finite_phase.family (cm_field d (cm_N1 N0 s)) (P i)
+      rw [hPd]
+      exact cm_finite_phase.family.mul (cm_field d (cm_N1 N0 s)) field _ _ af (Yspec i hi).1
+    have ex := cm_finite_phase.family.rep d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd (P i) fam
+    rw [hb]
+    exact choice.spec (cm_finite_phase.rep d (cm_N1 N0 s) (P i)) ex
+  refine ⟨fun i => if i < n then b i else complex.zero, ?_, ?_⟩
+  · refine ⟨?_, ?_⟩
+    · intro i hi
+      rw [if_pos hi]
+      exact (bspec i hi).1
+    · intro i hi
+      have c : ¬ (i < n) := by omega
+      rw [if_neg c]
+  · intro w fw i hi
+    obtain ⟨p, pw⟩ := fw
+    have ai : complex.mul (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w)) (cm_weil_alpha_at d (cm_N1 N0 s) w) = complex.one := complex.inv_mul_cancel _ (ctf.alpha_ne_zero d (cm_N1 N0 s) hF.N1_pos w)
+    have err := (bspec i hi).2 p w pw
+    have ia := (cm_weil_alpha_at.spec N0 d s p w hP pw).1
+    have ey : u w i = Y i w := (Yspec i hi).2 w ⟨p, pw⟩
+    have e : complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => if i < n then b i else complex.zero) w i) (u w i) = complex.mul (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w)) (complex.neg (complex.sub (P i w) (b i)))
+      rw [ctf.fin_image_eq, if_pos hi, ey, hPd]
+      exact ccpa.alg_approx _ _ _ _ ai
+    rw [e]
+    apply nfres.mul_le_one p w pw _ _ ia
+    rw [cpadic_place.neg p w pw]
+    exact err
+
+-- For g compact and left unitary with represented entries: every represented point c is g(α⁻¹x) modulo integral points.
++ ccpa.exists_pre (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (g w))
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (c : (ℂ → ℝ) → ℕ → ℂ) (hc : csdr.rep_pt d (cm_N1 N0 s) n c) :
+    ∃ x : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n x ∧ cm_adelic.integral_at cfin_place n (fun w i => complex.sub (clus.mv n g (cm_adelic.diagonal d (cm_N1 N0 s) x) w i) (c w i))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have ru := ccpa.rep_mv d (cm_N1 N0 s) n hF (ccpa.ginv g) (ccpa.ginv_rep d (cm_N1 N0 s) n hF g hgr) c hc
+  have ap := ccpa.approx N0 d s n hP (clus.mv n (ccpa.ginv g) c) ru
+  obtain ⟨x, hx, hint⟩ := ap
+  refine ⟨x, hx, ?_⟩
+  intro w fw i hi
+  obtain ⟨p, pw⟩ := fw
+  have e1 := ccpa.mv_sub n g (cm_adelic.diagonal d (cm_N1 N0 s) x) (clus.mv n (ccpa.ginv g) c) w i
+  have e2 := ccpa.mv_mv n g (ccpa.ginv g) c w (ccpa.ginv_right n g unit compact w ⟨p, pw⟩) i hi
+  rw [e2] at e1
+  rw [← e1]
+  have hX : ∀ k < n, w (complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) x w k) (clus.mv n (ccpa.ginv g) c w k)) ≤ 1
+    intro k hk
+    exact hint w ⟨p, pw⟩ k hk
+  exact ccpa.mv_int n p w pw g (fun v k => complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) x v k) (clus.mv n (ccpa.ginv g) c v k)) (ccpa.g_int n p g compact w pw) hX i hi
+
+-- ====================================================================================
+-- SECTION 6: ONE GENERATOR
+-- ====================================================================================
+
++ ccpa.alg_main (k sa bba bmc u iu w1 w2 iw t t' : ℂ) (hiu : complex.mul iu u = complex.one) (hiw : complex.mul iw (complex.mul w1 w2) = complex.one)
+    (h : complex.mul bmc t' = complex.mul u t) :
+    complex.mul k (complex.mul sa (complex.mul bba t)) = complex.mul (complex.mul (complex.mul sa (complex.mul bba bmc)) (complex.mul iu iw)) (complex.mul k (complex.mul w1 (complex.mul w2 t')))
+  have ht : t = complex.mul iu (complex.mul bmc t')
+    rw [h, ← complex.mul_assoc, hiu, complex.one_mul]
+  rw [ht]
+  have e : complex.mul (complex.mul (complex.mul sa (complex.mul bba bmc)) (complex.mul iu iw)) (complex.mul k (complex.mul w1 (complex.mul w2 t'))) =
+      complex.mul (complex.mul k (complex.mul sa (complex.mul bba (complex.mul iu (complex.mul bmc t'))))) (complex.mul iw (complex.mul w1 w2)) := by ring
+  rw [e, hiw, complex.mul_one]
+
+-- The diagonal is additive.
++ ccpa.diag_sub (d N : ℕ) (x y : ℕ → ℂ) :
+    cm_adelic.diagonal d N (fun i => complex.add (x i) (complex.neg (y i))) = (fun w i => complex.sub (cm_adelic.diagonal d N x w i) (cm_adelic.diagonal d N y w i))
+  funext w
+  funext i
+  unfold cm_adelic.diagonal
+  ring
+
++ ccpa.shift_sub (X Y : (ℂ → ℝ) → ℕ → ℂ) : cm_adelic.shift X (fun w i => complex.sub (Y w i) (X w i)) = Y
+  funext w
+  funext i
+  unfold cm_adelic.shift
+  ring
+
+-- For a generator H(α⁻¹x)(κ_j f*_(y_j)) of standard data, act g of it is a unit multiple of a generator
+-- H(α⁻¹x')(κ_j' f*_(y_j')) at every represented point; hence it is standard data.
++ ccpa.act_gen (N0 d s n p : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (g w))
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ctd.rep_system (ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2)) (ctd.lattice d (cm_N1 N0 s) n) M y)
+    (kp : ℕ → ℂ) (hkp : ∀ j < M, ∀ j' < M, cm_adelic.integral_at cfin_place n (fun w i => complex.sub (clus.mv n g (cm_adelic.diagonal d (cm_N1 N0 s) (y j')) w i) (cm_adelic.diagonal d (cm_N1 N0 s) (y j) w i)) → kp j' = kp j)
+    (δ : ℂ) (hδ : quad_int d δ) (j : ℕ) (hj : j < M) (x : ℕ → ℂ) (hx : cthj.rat_vec d (cm_N1 N0 s) n x) (hxi : csd.int_after d (cm_N1 N0 s) n p δ x) :
+    csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ (clus.act n g (csd.gen d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (y j)) (kp j) x))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have R := ctd.std_datum d (cm_N1 N0 s) n hF
+  have field := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have hyj := hy.mem j hj
+  have ea : ∃ a : (ℂ → ℝ) → ℕ → ℂ, a = cm_adelic.diagonal d (cm_N1 N0 s) x := ⟨cm_adelic.diagonal d (cm_N1 N0 s) x, by rfl⟩
+  obtain ⟨a, ha⟩ := ea
+  have eb : ∃ b : (ℂ → ℝ) → ℕ → ℂ, b = cm_adelic.diagonal d (cm_N1 N0 s) (y j) := ⟨cm_adelic.diagonal d (cm_N1 N0 s) (y j), by rfl⟩
+  obtain ⟨b, hb⟩ := eb
+  have ec : ∃ c : (ℂ → ℝ) → ℕ → ℂ, c = cm_adelic.shift a b := ⟨cm_adelic.shift a b, by rfl⟩
+  obtain ⟨c, hc⟩ := ec
+  have ra : csdr.rep_pt d (cm_N1 N0 s) n a := by rw [ha]; exact csdr.rep_pt_diag d (cm_N1 N0 s) n hF x hx
+  have rb : csdr.rep_pt d (cm_N1 N0 s) n b := by rw [hb]; exact csdr.rep_pt_diag d (cm_N1 N0 s) n hF (y j) hyj.1
+  have rc : csdr.rep_pt d (cm_N1 N0 s) n c := by rw [hc]; exact csdr.rep_pt_shift d (cm_N1 N0 s) n hF a b ra rb
+  have px := ccpa.exists_pre N0 d s n hP g unit compact hgr c rc
+  obtain ⟨x3, hx3, i3⟩ := px
+  have py := ccpa.exists_pre N0 d s n hP g unit compact hgr b rb
+  obtain ⟨y3, hy3, j3⟩ := py
+  -- y3 lies in ½𝔞₀ⁿ
+  have e2 : cm_field d (cm_N1 N0 s) (ccm_box.den 2) := csubfield.of_nat_mem (cm_field d (cm_N1 N0 s)) field 2
+  have r2 : cthj.rat_vec d (cm_N1 N0 s) n (fun i => complex.mul (ccm_box.den 2) (y3 i))
+    refine ⟨?_, ?_⟩
+    · intro i hi
+      exact field.1.2.2.2.2 _ _ e2 (hy3.1 i hi)
+    · intro i hi
+      rw [hy3.2 i hi, complex.mul_zero]
+  have i2 : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, w (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.mul (ccm_box.den 2) (y3 i)) w i) ≤ 1
+    intro w fw i hi
+    obtain ⟨q, qw⟩ := fw
+    have v2 : w (ccm_box.den 2) ≤ 1
+      unfold ccm_box.den
+      exact cpadic_place.nat_le_one q w qw 2
+    have back := ccpa.mv_mv n (ccpa.ginv g) g (cm_adelic.diagonal d (cm_N1 N0 s) y3) w (ccpa.ginv_left n g unit w) i hi
+    have sm := ccpa.mv_smul n (ccpa.ginv g) (ccm_box.den 2) (clus.mv n g (cm_adelic.diagonal d (cm_N1 N0 s) y3)) w i
+    rw [back] at sm
+    have e : cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.mul (ccm_box.den 2) (y3 i)) w i = complex.mul (ccm_box.den 2) (cm_adelic.diagonal d (cm_N1 N0 s) y3 w i)
+      unfold cm_adelic.diagonal
+      ring
+    rw [e, ← sm]
+    have hX : ∀ k < n, w (complex.mul (ccm_box.den 2) (clus.mv n g (cm_adelic.diagonal d (cm_N1 N0 s) y3) w k)) ≤ 1
+      intro k hk
+      have e3 : complex.mul (ccm_box.den 2) (clus.mv n g (cm_adelic.diagonal d (cm_N1 N0 s) y3) w k) = complex.add (complex.mul (ccm_box.den 2) (complex.sub (clus.mv n g (cm_adelic.diagonal d (cm_N1 N0 s) y3) w k) (b w k))) (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.mul (ccm_box.den 2) (y j i)) w k)
+        rw [hb]
+        unfold cm_adelic.diagonal
+        ring
+      rw [e3]
+      apply nfres.add_le q w qw _ _ 1
+      · exact nfres.mul_le_one q w qw _ _ v2 (j3 w ⟨q, qw⟩ k hk)
+      · exact ctd.lattice_integral d (cm_N1 N0 s) n _ hyj.2 w ⟨q, qw⟩ k hk
+    exact ccpa.mv_int n q w qw (ccpa.ginv g) (fun v k => complex.mul (ccm_box.den 2) (clus.mv n g (cm_adelic.diagonal d (cm_N1 N0 s) y3) v k)) (ccpa.ginv_int n q g unit compact w qw) hX i hi
+  have hl3 : ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) y3 := ⟨hy3, ctd.lattice_of_integral d (cm_N1 N0 s) n _ r2 i2⟩
+  have uq := hy.unique y3 hl3
+  obtain ⟨j', hj', hl', uniq⟩ := uq
+  have hyj' := hy.mem j' hj'
+  -- ν = g α⁻¹y_j' − α⁻¹y_j is integral
+  have iν : cm_adelic.integral_at cfin_place n (fun w i => complex.sub (clus.mv n g (cm_adelic.diagonal d (cm_N1 N0 s) (y j')) w i) (b w i))
+    intro w fw i hi
+    obtain ⟨q, qw⟩ := fw
+    have ms := ccpa.mv_sub n g (cm_adelic.diagonal d (cm_N1 N0 s) y3) (cm_adelic.diagonal d (cm_N1 N0 s) (y j')) w i
+    rw [← ccpa.diag_sub d (cm_N1 N0 s) y3 (y j')] at ms
+    have e : complex.sub (clus.mv n g (cm_adelic.diagonal d (cm_N1 N0 s) (y j')) w i) (b w i) = complex.sub (complex.sub (clus.mv n g (cm_adelic.diagonal d (cm_N1 N0 s) y3) w i) (b w i)) (clus.mv n g (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.add (y3 i) (complex.neg (y j' i)))) w i)
+      rw [ms]
+      ring
+    rw [e]
+    apply nfres.sub_le q w qw _ _ 1 (j3 w ⟨q, qw⟩ i hi)
+    have hX : ∀ k < n, w (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.add (y3 i) (complex.neg (y j' i))) w k) ≤ 1
+      intro k hk
+      exact ctd.lattice_integral d (cm_N1 N0 s) n _ hl' w ⟨q, qw⟩ k hk
+    exact ccpa.mv_int n q w qw g (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.add (y3 i) (complex.neg (y j' i)))) (ccpa.g_int n q g compact w qw) hX i hi
+  have iνy : cm_adelic.integral_at cfin_place n (fun w i => complex.sub (clus.mv n g (cm_adelic.diagonal d (cm_N1 N0 s) (y j')) w i) (cm_adelic.diagonal d (cm_N1 N0 s) (y j) w i))
+    rw [← hb]
+    exact iν
+  have hk' : kp j' = kp j := hkp j hj j' hj' iνy
+  -- the new translation point x' = x3 − y_j'
+  have hx' : cthj.rat_vec d (cm_N1 N0 s) n (fun i => complex.add (x3 i) (complex.neg (y j' i))) := R.add x3 (fun i => complex.neg (y j' i)) hx3 (R.neg (y j') hyj'.1)
+  have hxi' : csd.int_after d (cm_N1 N0 s) n p δ (fun i => complex.add (x3 i) (complex.neg (y j' i)))
+    intro i hi w pw
+    have vδ : w δ ≤ 1 := cm_int.padic_le_one d (cm_N1 N0 s) p w hF.d4 hF.N1_pos pw δ (cm_int.of_quad_int d (cm_N1 N0 s) hF.d4 hF.N1_pos δ hδ)
+    have back := ccpa.mv_mv n (ccpa.ginv g) g (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.add (x3 i) (complex.neg (y j' i)))) w (ccpa.ginv_left n g unit w) i hi
+    have sm := ccpa.mv_smul n (ccpa.ginv g) δ (clus.mv n g (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.add (x3 i) (complex.neg (y j' i))))) w i
+    rw [back] at sm
+    rw [← sm]
+    have hX : ∀ k < n, w (complex.mul δ (clus.mv n g (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.add (x3 i) (complex.neg (y j' i)))) w k)) ≤ 1
+      intro k hk
+      have ms := ccpa.mv_sub n g (cm_adelic.diagonal d (cm_N1 N0 s) x3) (cm_adelic.diagonal d (cm_N1 N0 s) (y j')) w k
+      rw [← ccpa.diag_sub d (cm_N1 N0 s) x3 (y j')] at ms
+      rw [ms]
+      have e : complex.mul δ (complex.sub (clus.mv n g (cm_adelic.diagonal d (cm_N1 N0 s) x3) w k) (clus.mv n g (cm_adelic.diagonal d (cm_N1 N0 s) (y j')) w k)) =
+          complex.add (complex.sub (complex.mul δ (complex.sub (clus.mv n g (cm_adelic.diagonal d (cm_N1 N0 s) x3) w k) (c w k))) (complex.mul δ (complex.sub (clus.mv n g (cm_adelic.diagonal d (cm_N1 N0 s) (y j')) w k) (b w k)))) (complex.mul δ (a w k))
+        rw [hc]
+        unfold cm_adelic.shift
+        ring
+      rw [e]
+      apply nfres.add_le p w pw _ _ 1
+      · apply nfres.sub_le p w pw _ _ 1
+        · exact nfres.mul_le_one p w pw _ _ vδ (i3 w ⟨p, pw⟩ k hk)
+        · exact nfres.mul_le_one p w pw _ _ vδ (iν w ⟨p, pw⟩ k hk)
+      · rw [ha]
+        exact hxi k hk w pw
+    exact ccpa.mv_int n p w pw (ccpa.ginv g) (fun v k => complex.mul δ (clus.mv n g (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.add (x3 i) (complex.neg (y j' i)))) v k)) (ccpa.ginv_int n p g unit compact w pw) hX i hi
+  -- the points μ, ν and the comparison constant
+  have ec' : ∃ c' : (ℂ → ℝ) → ℕ → ℂ, c' = cm_adelic.diagonal d (cm_N1 N0 s) x3 := ⟨cm_adelic.diagonal d (cm_N1 N0 s) x3, by rfl⟩
+  obtain ⟨c', hc'⟩ := ec'
+  have eb' : ∃ b' : (ℂ → ℝ) → ℕ → ℂ, b' = cm_adelic.diagonal d (cm_N1 N0 s) (y j') := ⟨cm_adelic.diagonal d (cm_N1 N0 s) (y j'), by rfl⟩
+  obtain ⟨b', hb'⟩ := eb'
+  have ea' : ∃ a' : (ℂ → ℝ) → ℕ → ℂ, a' = cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.add (x3 i) (complex.neg (y j' i))) := ⟨cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.add (x3 i) (complex.neg (y j' i))), by rfl⟩
+  obtain ⟨a', ha'⟩ := ea'
+  have eμ : ∃ μ : (ℂ → ℝ) → ℕ → ℂ, μ = (fun w i => complex.sub (clus.mv n g c' w i) (c w i)) := ⟨fun w i => complex.sub (clus.mv n g c' w i) (c w i), by rfl⟩
+  obtain ⟨μ, hμ⟩ := eμ
+  have eν : ∃ ν : (ℂ → ℝ) → ℕ → ℂ, ν = (fun w i => complex.sub (clus.mv n g b' w i) (b w i)) := ⟨fun w i => complex.sub (clus.mv n g b' w i) (b w i), by rfl⟩
+  obtain ⟨ν, hν⟩ := eν
+  have rc' : csdr.rep_pt d (cm_N1 N0 s) n c' := by rw [hc']; exact csdr.rep_pt_diag d (cm_N1 N0 s) n hF x3 hx3
+  have rb' : csdr.rep_pt d (cm_N1 N0 s) n b' := by rw [hb']; exact csdr.rep_pt_diag d (cm_N1 N0 s) n hF (y j') hyj'.1
+  have ra' : csdr.rep_pt d (cm_N1 N0 s) n a' := by rw [ha']; exact csdr.rep_pt_diag d (cm_N1 N0 s) n hF _ hx'
+  have rgc := ccpa.rep_mv d (cm_N1 N0 s) n hF g hgr c' rc'
+  have rgb := ccpa.rep_mv d (cm_N1 N0 s) n hF g hgr b' rb'
+  have rμ : csdr.rep_pt d (cm_N1 N0 s) n μ
+    intro i hi
+    rw [hμ]
+    exact cm_finite_phase.represented.sub (cm_field d (cm_N1 N0 s)) field _ _ (rgc i hi) (rc i hi)
+  have rν : csdr.rep_pt d (cm_N1 N0 s) n ν
+    intro i hi
+    rw [hν]
+    exact cm_finite_phase.represented.sub (cm_field d (cm_N1 N0 s)) field _ _ (rgb i hi) (rb i hi)
+  have iμ : cm_adelic.integral_at cfin_place n μ := by rw [hμ, hc']; exact i3
+  have iν2 : cm_adelic.integral_at cfin_place n ν := by rw [hν, hb']; exact iν
+  have sμ : cm_adelic.shift c μ = clus.mv n g c' := by rw [hμ]; exact ccpa.shift_sub c (clus.mv n g c')
+  have sν : cm_adelic.shift b ν = clus.mv n g b' := by rw [hν]; exact ccpa.shift_sub b (clus.mv n g b')
+  have rcμ : csdr.rep_pt d (cm_N1 N0 s) n (cm_adelic.shift c μ) := by rw [sμ]; exact rgc
+  have sab : cm_adelic.shift a' b' = c'
+    rw [ha', hb', hc', ccpa.diag_sub d (cm_N1 N0 s) x3 (y j')]
+    funext w
+    funext i
+    unfold cm_adelic.shift
+    ring
+  have eU : ∃ U : ℂ, U = complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n μ) (complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n b μ) (cm_adelic.bicharacter d (cm_N1 N0 s) n b μ)) := ⟨complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n μ) (complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n b μ) (cm_adelic.bicharacter d (cm_N1 N0 s) n b μ)), by rfl⟩
+  obtain ⟨U, hU⟩ := eU
+  have vm : cm_adelic.vacuum d (cm_N1 N0 s) n μ = ctd.semichar d (cm_N1 N0 s) n μ := ccpa.vac_int d (cm_N1 N0 s) n μ iμ
+  have Unz : U ≠ complex.zero
+    rw [hU, vm]
+    exact complex.mul_ne_zero _ _ (ccpa.semichar_ne_zero d (cm_N1 N0 s) n μ) (complex.mul_ne_zero _ _ (ccpa.bichar_ne_zero d (cm_N1 N0 s) n b μ) (ccpa.bichar_ne_zero d (cm_N1 N0 s) n b μ))
+  have Wnz : complex.mul (ctd.semichar d (cm_N1 N0 s) n a') (cm_adelic.bicharacter d (cm_N1 N0 s) n b' a') ≠ complex.zero := complex.mul_ne_zero _ _ (ccpa.semichar_ne_zero d (cm_N1 N0 s) n a') (ccpa.bichar_ne_zero d (cm_N1 N0 s) n b' a')
+  have ecoef : ∃ coef : ℂ, coef = complex.mul (complex.mul (ctd.semichar d (cm_N1 N0 s) n a) (complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n b a) (cm_adelic.bicharacter d (cm_N1 N0 s) n μ c))) (complex.mul (complex.inv U) (complex.inv (complex.mul (ctd.semichar d (cm_N1 N0 s) n a') (cm_adelic.bicharacter d (cm_N1 N0 s) n b' a')))) := ⟨complex.mul (complex.mul (ctd.semichar d (cm_N1 N0 s) n a) (complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n b a) (cm_adelic.bicharacter d (cm_N1 N0 s) n μ c))) (complex.mul (complex.inv U) (complex.inv (complex.mul (ctd.semichar d (cm_N1 N0 s) n a') (cm_adelic.bicharacter d (cm_N1 N0 s) n b' a')))), by rfl⟩
+  obtain ⟨coef, hcoef⟩ := ecoef
+  have vU : v U = 1
+    rw [hU, vm, cpadic_place.mul p v hv, cpadic_place.mul p v hv, ccpa.v_semichar d (cm_N1 N0 s) n p hF v hv μ rμ, ccpa.v_bichar d (cm_N1 N0 s) n p hF v hv b μ rb rμ]
+    norm_num
+  have vW : v (complex.mul (ctd.semichar d (cm_N1 N0 s) n a') (cm_adelic.bicharacter d (cm_N1 N0 s) n b' a')) = 1
+    rw [cpadic_place.mul p v hv, ccpa.v_semichar d (cm_N1 N0 s) n p hF v hv a' ra', ccpa.v_bichar d (cm_N1 N0 s) n p hF v hv b' a' rb' ra']
+    norm_num
+  have vc : v coef ≤ 1
+    rw [hcoef, cpadic_place.mul p v hv, cpadic_place.mul p v hv, cpadic_place.mul p v hv, cpadic_place.mul p v hv]
+    rw [cpadic_place.inv p v hv U Unz, cpadic_place.inv p v hv _ Wnz, vU, vW]
+    rw [ccpa.v_semichar d (cm_N1 N0 s) n p hF v hv a ra, ccpa.v_bichar d (cm_N1 N0 s) n p hF v hv b a rb ra, ccpa.v_bichar d (cm_N1 N0 s) n p hF v hv μ c rμ rc]
+    norm_num
+  have base := csdr.gen_mem d (cm_N1 N0 s) n p v hv M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ j' hj' (fun i => complex.add (x3 i) (complex.neg (y j' i))) hx' hxi'
+  have sm := csdr.std_data.smul d (cm_N1 N0 s) n p v hv M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ coef vc _ base
+  apply csdr.std_data.congr d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ _ _ sm
+  intro z hz
+  have hgz := ccpa.rep_mv d (cm_N1 N0 s) n hF g hgr z hz
+  -- the T-identity B(μ, c) T(c', b', z) = U T(c, b, g z)
+  have t1 := ccpa.T_mv d (cm_N1 N0 s) n g unit compact c' b' z
+  rw [← sμ, ← sν] at t1
+  have t2 := ccpa.T_twist N0 d s n hP (cm_adelic.shift c μ) b ν (clus.mv n g z) rcμ rb rν hgz iν2
+  have t3 := ccpa.T_shift N0 d s n hP c μ b (clus.mv n g z) rc rμ rb hgz iμ
+  rw [t2] at t1
+  rw [t1] at t3
+  have g1 := ccpa.gen_eq d (cm_N1 N0 s) n hF (y j) x (kp j) (clus.mv n g z) hyj.1 hx hgz
+  have g2 := ccpa.gen_eq d (cm_N1 N0 s) n hF (y j') (fun i => complex.add (x3 i) (complex.neg (y j' i))) (kp j') z hyj'.1 hx' hz
+  rw [← ha, ← hb, ← hc] at g1
+  rw [← ha', ← hb', sab] at g2
+  rw [clus.act_def, g1, g2, hk', hcoef]
+  have hiu : complex.mul (complex.inv U) U = complex.one := complex.inv_mul_cancel U Unz
+  have hiw := complex.inv_mul_cancel _ Wnz
+  rw [← hU] at t3
+  exact ccpa.alg_main (hiu := hiu) (hiw := hiw) (h := t3)
+
+-- ====================================================================================
+-- SECTION 7: MAIN THEOREM
+-- ====================================================================================
+
+-- MAIN (all p, including p = 2).  g a left-unitary place matrix with entries in E (represented) that is in GL_n of the
+-- integers at EVERY finite place; y_j (j < M) a representative system of ½𝔞₀ⁿ/𝔞₀ⁿ; scalars κ_j constant along g
+-- (κ_j' = κ_j whenever g α⁻¹y_j' ≡ α⁻¹y_j modulo the points integral at every finite place); δ a quadratic integer.
+-- Then act g maps standard data on the family {κ_j f*_(y_j)} (compared at represented points) to standard data on the
+-- same family with the same δ.
++ ccpa.act_std_data_kp (N0 d s n p : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (g w))
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ctd.rep_system (ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2)) (ctd.lattice d (cm_N1 N0 s) n) M y)
+    (kp : ℕ → ℂ) (hkp : ∀ j < M, ∀ j' < M, cm_adelic.integral_at cfin_place n (fun w i => complex.sub (clus.mv n g (cm_adelic.diagonal d (cm_N1 N0 s) (y j')) w i) (cm_adelic.diagonal d (cm_N1 N0 s) (y j) w i)) → kp j' = kp j)
+    (δ : ℂ) (hδ : quad_int d δ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hf : csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ f) :
+    csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ (clus.act n g f)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  obtain ⟨K, a, xs, jj, hk, hval⟩ := hf
+  have hG : ∀ k < K, csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ (clus.act n g (csd.gen d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (y (jj k))) (kp (jj k)) (xs k)))
+    intro k hk2
+    have h := hk k hk2
+    exact ccpa.act_gen N0 d s n p hP v hv g unit compact hgr M y hy kp hkp δ hδ (jj k) h.2.2.2 (xs k) h.2.1 h.2.2.1
+  have hc : ∀ k < K, v (a k) ≤ 1
+    intro k hk2
+    exact (hk k hk2).1
+  have S := csdr.std_data.csum d (cm_N1 N0 s) n p v hv M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ K a (fun k => clus.act n g (csd.gen d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (y (jj k))) (kp (jj k)) (xs k))) hc hG
+  apply csdr.std_data.congr d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ _ _ S
+  intro z hz
+  have hgz := ccpa.rep_mv d (cm_N1 N0 s) n hF g hgr z hz
+  rw [clus.act_def, hval (clus.mv n g z) hgz]
+  apply csum.congr
+  intro k hk2
+  rw [clus.act_def]
+
+-- The same with ONE scalar κ for the whole family (no condition on g).
++ ccpa.act_std_data (N0 d s n p : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (g w))
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ctd.rep_system (ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2)) (ctd.lattice d (cm_N1 N0 s) n) M y)
+    (κ δ : ℂ) (hδ : quad_int d δ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hf : csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) (fun _ => κ) δ f) :
+    csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) (fun _ => κ) δ (clus.act n g f)
+  have hkp : ∀ j < M, ∀ j' < M, cm_adelic.integral_at cfin_place n (fun w i => complex.sub (clus.mv n g (cm_adelic.diagonal d (cm_N1 N0 s) (y j')) w i) (cm_adelic.diagonal d (cm_N1 N0 s) (y j) w i)) → (fun (_ : ℕ) => κ) j' = (fun (_ : ℕ) => κ) j
+    intro j hj j' hj' hl
+    rfl
+  exact ccpa.act_std_data_kp N0 d s n p hP v hv g unit compact hgr M y hy (fun _ => κ) hkp δ hδ f hf
+
+-- `csdr.norm_jet_jet_series_le_one_mixed` for act g f (any p, including p = 2), with g-constant scales forming a family
+-- datum (`cluf.family_datum_kp`).
++ ccpa.norm_jet_act_le_one_kp (N0 d s n p : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (v : ℂ → ℝ) (hv : cpadic_place p v) (u : ℂ) (hu : v u = 1)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (g w))
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ctd.rep_system (ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2)) (ctd.lattice d (cm_N1 N0 s) n) M y)
+    (kp : ℕ → ℂ) (hkd : cluf.family_datum_kp N0 d s n M y kp)
+    (hkp : ∀ j < M, ∀ j' < M, cm_adelic.integral_at cfin_place n (fun w i => complex.sub (clus.mv n g (cm_adelic.diagonal d (cm_N1 N0 s) (y j')) w i) (cm_adelic.diagonal d (cm_N1 N0 s) (y j) w i)) → kp j' = kp j)
+    (δ : ℂ) (hδ : quad_int d δ) (hδ0 : δ ≠ complex.zero) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hf : csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ f)
+    (Q : (ℕ → ℕ) → ℂ) (hQ : ∀ e : ℕ → ℕ, v (Q e) ≤ 1) (D : ℕ) :
+    v (mv_jet (euler_totient (cm_N1 N0 s) * n) D Q (csd.jet_series d (cm_N1 N0 s) n (complex.mul (complex.mul (complex.conj δ) (complex.of_real (d : ℝ))) (ctf.jet_scale N0 d s u)) (clus.act n g f))) ≤ 1
+  have hD : ∀ j < M, csd.int_datum N0 d s n (ctn.star_test d (cm_N1 N0 s) n (y j)) (kp j) ∨ (cti.common_charts d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (y j)) ∧ ∀ x : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n x → ∀ w : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n x (ctn.star_test d (cm_N1 N0 s) n (y j))) w = complex.zero)
+    intro j hj
+    exact (hkd j hj).2
+  have st := ccpa.act_std_data_kp N0 d s n p hP v hv g unit compact hgr M y hy kp hkp δ hδ f hf
+  exact csdr.norm_jet_jet_series_le_one_mixed N0 d s n hP hn p v hv u hu M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp hD δ hδ hδ0 (clus.act n g f) st Q hQ D
+
+-- ====================================================================================
+-- SECTION 8: WHY COMPACTNESS AT EVERY FINITE PLACE IS NEEDED (a no-go for non-compact g)
+-- ====================================================================================
+
+-- On the integral points standard data are vac times a function of z modulo 2·(integral points):
+-- f(z + 2m) vac(z) = f(z) vac(z + 2m) for z, m represented and integral at every finite place.
+
++ ccpa.alg_T_int (bcu vu vc bbu bbc : ℂ) (h : complex.mul bcu bcu = complex.one) :
+    complex.mul bcu (complex.mul (complex.mul (complex.mul vu vc) bcu) (complex.mul (complex.mul bbu bbc) (complex.mul bbu bbc))) =
+      complex.mul vu (complex.mul vc (complex.mul (complex.mul bbu bbc) (complex.mul bbu bbc)))
+  have e : complex.mul bcu (complex.mul (complex.mul (complex.mul vu vc) bcu) (complex.mul (complex.mul bbu bbc) (complex.mul bbu bbc))) =
+      complex.mul (complex.mul bcu bcu) (complex.mul vu (complex.mul vc (complex.mul (complex.mul bbu bbc) (complex.mul bbu bbc)))) := by ring
+  rw [e, h, complex.one_mul]
+
++ ccpa.T_int (N0 d s n : ℕ) (hP : cm_params N0 d) (c b u : (ℂ → ℝ) → ℕ → ℂ) (hc : csdr.rep_pt d (cm_N1 N0 s) n c) (hb : csdr.rep_pt d (cm_N1 N0 s) n b)
+    (hu : csdr.rep_pt d (cm_N1 N0 s) n u) (ic : cm_adelic.integral_at cfin_place n c) (iu : cm_adelic.integral_at cfin_place n u) :
+    ccpa.T d (cm_N1 N0 s) n c b u = complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n u) (complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n c)
+      (complex.mul (complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n b u) (cm_adelic.bicharacter d (cm_N1 N0 s) n b c)) (complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n b u) (cm_adelic.bicharacter d (cm_N1 N0 s) n b c))))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have va := ccpa.vac_add N0 d s n hP u c hu hc ic
+  have b1 := (cm_adelic.bicharacter_add_represented d (cm_N1 N0 s) n hF u c b hu hc hb).2
+  rw [ccpa.T_def, ccpa.tw_def, va, b1]
+  exact ccpa.alg_T_int _ _ _ _ _ (ccpa.bichar_sq N0 d s n hP c u hc hu ic iu)
+
++ ccpa.T_not_int (d N n : ℕ) (c b u : (ℂ → ℝ) → ℕ → ℂ) (iu : cm_adelic.integral_at cfin_place n u) (nc : ¬ cm_adelic.integral_at cfin_place n c) :
+    ccpa.T d N n c b u = complex.zero
+  have iff0 := cm_adelic.integral_shift_iff n u c iu
+  have off : ¬ cm_adelic.integral_at cfin_place n (cm_adelic.shift u c)
+    intro h
+    exact nc (iff0.mp h)
+  rw [ccpa.T_def, ccpa.tw_def, cm_adelic.vacuum_eq, if_neg off, complex.zero_mul, complex.mul_zero]
+
++ ccpa.alg_two (vz' vc bbz q bbc vz : ℂ) (h : complex.mul q q = complex.one) :
+    complex.mul (complex.mul vz' (complex.mul vc (complex.mul (complex.mul (complex.mul bbz q) bbc) (complex.mul (complex.mul bbz q) bbc)))) vz =
+      complex.mul (complex.mul vz (complex.mul vc (complex.mul (complex.mul bbz bbc) (complex.mul bbz bbc)))) vz'
+  have e : complex.mul (complex.mul vz' (complex.mul vc (complex.mul (complex.mul (complex.mul bbz q) bbc) (complex.mul (complex.mul bbz q) bbc)))) vz =
+      complex.mul (complex.mul q q) (complex.mul (complex.mul vz (complex.mul vc (complex.mul (complex.mul bbz bbc) (complex.mul bbz bbc)))) vz') := by ring
+  rw [e, h, complex.one_mul]
+
++ ccpa.T_two (N0 d s n : ℕ) (hP : cm_params N0 d) (c b z m : (ℂ → ℝ) → ℕ → ℂ) (hc : csdr.rep_pt d (cm_N1 N0 s) n c) (hb : csdr.rep_pt d (cm_N1 N0 s) n b)
+    (hz : csdr.rep_pt d (cm_N1 N0 s) n z) (hm : csdr.rep_pt d (cm_N1 N0 s) n m) (iz : cm_adelic.integral_at cfin_place n z) (im : cm_adelic.integral_at cfin_place n m)
+    (ib2 : cm_adelic.integral_at cfin_place n (cm_adelic.shift b b)) :
+    complex.mul (ccpa.T d (cm_N1 N0 s) n c b (cm_adelic.shift z (cm_adelic.shift m m))) (cm_adelic.vacuum d (cm_N1 N0 s) n z) =
+      complex.mul (ccpa.T d (cm_N1 N0 s) n c b z) (cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.shift z (cm_adelic.shift m m)))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have rmm := csdr.rep_pt_shift d (cm_N1 N0 s) n hF m m hm hm
+  have rbb := csdr.rep_pt_shift d (cm_N1 N0 s) n hF b b hb hb
+  have rz' := csdr.rep_pt_shift d (cm_N1 N0 s) n hF z (cm_adelic.shift m m) hz rmm
+  have imm : cm_adelic.integral_at cfin_place n (cm_adelic.shift m m) := (cm_adelic.integral_shift_iff n m m im).mpr im
+  have iz' : cm_adelic.integral_at cfin_place n (cm_adelic.shift z (cm_adelic.shift m m)) := (cm_adelic.integral_shift_iff n z (cm_adelic.shift m m) iz).mpr imm
+  by_cases ic : cm_adelic.integral_at cfin_place n c
+  · rw [ccpa.T_int N0 d s n hP c b (cm_adelic.shift z (cm_adelic.shift m m)) hc hb rz' ic iz', ccpa.T_int N0 d s n hP c b z hc hb hz ic iz]
+    have b1 := (cm_adelic.bicharacter_add_represented d (cm_N1 N0 s) n hF z (cm_adelic.shift m m) b hz rmm hb).2
+    have b2 := (cm_adelic.bicharacter_add_represented d (cm_N1 N0 s) n hF m m b hm hm hb).2
+    have b3 := (cm_adelic.bicharacter_add_represented d (cm_N1 N0 s) n hF b b m hb hb hm).1
+    rw [b2, ← b3] at b1
+    rw [b1]
+    exact ccpa.alg_two _ _ _ _ _ _ (ccpa.bichar_sq N0 d s n hP (cm_adelic.shift b b) m rbb hm ib2 im)
+  · rw [ccpa.T_not_int d (cm_N1 N0 s) n c b (cm_adelic.shift z (cm_adelic.shift m m)) iz' ic, ccpa.T_not_int d (cm_N1 N0 s) n c b z iz ic, complex.zero_mul, complex.zero_mul]
+
++ ccpa.alg_gen (ak k sa bba t t' vz vz' : ℂ) (h : complex.mul t' vz = complex.mul t vz') :
+    complex.mul (complex.mul ak (complex.mul k (complex.mul sa (complex.mul bba t')))) vz = complex.mul (complex.mul ak (complex.mul k (complex.mul sa (complex.mul bba t)))) vz'
+  have e1 : complex.mul (complex.mul ak (complex.mul k (complex.mul sa (complex.mul bba t')))) vz = complex.mul (complex.mul ak (complex.mul k (complex.mul sa bba))) (complex.mul t' vz) := by ring
+  have e2 : complex.mul (complex.mul ak (complex.mul k (complex.mul sa (complex.mul bba t)))) vz' = complex.mul (complex.mul ak (complex.mul k (complex.mul sa bba))) (complex.mul t vz') := by ring
+  rw [e1, e2, h]
+
++ ccpa.shift_diag_self (d N n : ℕ) (y : ℕ → ℂ) (hy : ctd.inv_lattice d N n (ccm_box.den 2) y) :
+    cm_adelic.integral_at cfin_place n (cm_adelic.shift (cm_adelic.diagonal d N y) (cm_adelic.diagonal d N y))
+  have l := ctn.two_lattice d N n y hy
+  intro w fw i hi
+  have e : cm_adelic.shift (cm_adelic.diagonal d N y) (cm_adelic.diagonal d N y) w i = cm_adelic.diagonal d N (fun i => complex.add (y i) (y i)) w i
+    unfold cm_adelic.shift cm_adelic.diagonal
+    ring
+  rw [e]
+  exact ctd.lattice_integral d N n _ l w fw i hi
+
+-- Standard data (base tests f*_(y_j), y_j ∈ ½𝔞₀ⁿ) are "vac × (a function of z mod 2·integral points)" on integral points.
++ ccpa.std_data_two (N0 d s n p : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (M : ℕ) (y : ℕ → ℕ → ℂ)
+    (hyh : ∀ j < M, ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) (y j)) (kp : ℕ → ℂ) (δ : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hf : csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ f)
+    (z m : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) (hm : csdr.rep_pt d (cm_N1 N0 s) n m)
+    (iz : cm_adelic.integral_at cfin_place n z) (im : cm_adelic.integral_at cfin_place n m) :
+    complex.mul (f (cm_adelic.shift z (cm_adelic.shift m m))) (cm_adelic.vacuum d (cm_N1 N0 s) n z) =
+      complex.mul (f z) (cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.shift z (cm_adelic.shift m m)))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have rmm := csdr.rep_pt_shift d (cm_N1 N0 s) n hF m m hm hm
+  have rz' := csdr.rep_pt_shift d (cm_N1 N0 s) n hF z (cm_adelic.shift m m) hz rmm
+  obtain ⟨K, a, xs, jj, hk, hval⟩ := hf
+  rw [hval (cm_adelic.shift z (cm_adelic.shift m m)) rz', hval z hz, ← csum.scale_right, ← csum.scale_right]
+  apply csum.congr
+  intro k hk2
+  have h := hk k hk2
+  have hyk := hyh (jj k) h.2.2.2
+  have ra := csdr.rep_pt_diag d (cm_N1 N0 s) n hF (xs k) h.2.1
+  have rb := csdr.rep_pt_diag d (cm_N1 N0 s) n hF (y (jj k)) hyk.1
+  have rc := csdr.rep_pt_shift d (cm_N1 N0 s) n hF _ _ ra rb
+  have g1 := ccpa.gen_eq d (cm_N1 N0 s) n hF (y (jj k)) (xs k) (kp (jj k)) (cm_adelic.shift z (cm_adelic.shift m m)) hyk.1 h.2.1 rz'
+  have g2 := ccpa.gen_eq d (cm_N1 N0 s) n hF (y (jj k)) (xs k) (kp (jj k)) z hyk.1 h.2.1 hz
+  have t := ccpa.T_two N0 d s n hP _ _ z m rc rb hz hm iz im (ccpa.shift_diag_self d (cm_N1 N0 s) n (y (jj k)) hyk)
+  rw [g1, g2]
+  exact ccpa.alg_gen _ _ _ _ _ _ _ _ t
+
++ ccpa.shift_zero_left (X : (ℂ → ℝ) → ℕ → ℂ) : cm_adelic.shift (fun _ _ => complex.zero) X = X
+  funext w
+  funext i
+  unfold cm_adelic.shift
+  ring
+
++ ccpa.shift_zero_right (X : (ℂ → ℝ) → ℕ → ℂ) : cm_adelic.shift X (fun _ _ => complex.zero) = X
+  funext w
+  funext i
+  unfold cm_adelic.shift
+  ring
+
++ ccpa.mv_zero (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : clus.mv n g (fun _ _ => complex.zero) = (fun _ _ => complex.zero)
+  funext w
+  funext i
+  unfold clus.mv
+  apply csum.zero_of_all_zero
+  intro k hk
+  rw [complex.mul_zero]
+
++ ccpa.diag_neg_add (d N : ℕ) (y : ℕ → ℂ) :
+    cm_adelic.shift (cm_adelic.diagonal d N (fun i => complex.neg (y i))) (cm_adelic.diagonal d N y) = (fun _ _ => complex.zero)
+  funext w
+  funext i
+  unfold cm_adelic.shift cm_adelic.diagonal
+  ring
+
+-- NO-GO.  If g (left unitary, represented entries) is not integral at some finite place in the sense that g·(2m) is not
+-- integral for some integral represented m (e.g. g(w) ∉ M_n(𝒪_w) at an odd place w), then for every j with κ_j ≠ 0 and
+-- δ α⁻¹y_j integral above p (automatic for odd p up to the ramified places) there is standard data f — the generator
+-- H(−α⁻¹y_j)(κ_j f*_(y_j)) — such that act g f is NOT standard data, at any p.  So the hypothesis "g ∈ GL_n(𝒪_w) only above
+-- p" of the brief does not suffice for `clus.act` (f ↦ f ∘ g) on csdr standard data.
++ ccpa.act_not_std (N0 d s n p : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ctd.rep_system (ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2)) (ctd.lattice d (cm_N1 N0 s) n) M y)
+    (kp : ℕ → ℂ) (δ : ℂ) (j : ℕ) (hj : j < M) (hκ : kp j ≠ complex.zero) (hxi : csd.int_after d (cm_N1 N0 s) n p δ (fun i => complex.neg (y j i)))
+    (m : (ℂ → ℝ) → ℕ → ℂ) (hm : csdr.rep_pt d (cm_N1 N0 s) n m) (im : cm_adelic.integral_at cfin_place n m)
+    (hgm : ¬ cm_adelic.integral_at cfin_place n (clus.mv n g (cm_adelic.shift m m))) :
+    ∃ f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ f ∧
+      ¬ csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ (clus.act n g f)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have R := ctd.std_datum d (cm_N1 N0 s) n hF
+  have nf := cm_field.cnf d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have hyj := hy.mem j hj
+  have hneg : cthj.rat_vec d (cm_N1 N0 s) n (fun i => complex.neg (y j i)) := R.neg (y j) hyj.1
+  have hyh : ∀ j < M, ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) (y j)
+    intro j' hj'
+    exact hy.mem j' hj'
+  refine ⟨csd.gen d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (y j)) (kp j) (fun i => complex.neg (y j i)), ?_, ?_⟩
+  · exact csdr.gen_mem d (cm_N1 N0 s) n p v hv M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ j hj (fun i => complex.neg (y j i)) hneg hxi
+  · intro hs
+    have rZ : csdr.rep_pt d (cm_N1 N0 s) n (fun _ _ => complex.zero)
+      intro i hi
+      exact ⟨fun _ => complex.zero, cm_finite_phase.family.constant (cm_field d (cm_N1 N0 s)) _ nf complex.zero nf.1.1.1, by intro w fw; rfl⟩
+    have iZ : cm_adelic.integral_at cfin_place n (fun _ _ => complex.zero)
+      intro w fw i hi
+      obtain ⟨q, qw⟩ := fw
+      rw [cpadic_place.zero q w qw]
+      norm_num
+    have P := ccpa.std_data_two N0 d s n p hP v M y hyh kp δ _ hs (fun _ _ => complex.zero) m rZ hm iZ im
+    rw [ccpa.shift_zero_left, clus.act_def, clus.act_def, ccpa.mv_zero] at P
+    have rmm := csdr.rep_pt_shift d (cm_N1 N0 s) n hF m m hm hm
+    have imm : cm_adelic.integral_at cfin_place n (cm_adelic.shift m m) := (cm_adelic.integral_shift_iff n m m im).mpr im
+    have rgm := ccpa.rep_mv d (cm_N1 N0 s) n hF g hgr (cm_adelic.shift m m) rmm
+    have g1 := ccpa.gen_eq d (cm_N1 N0 s) n hF (y j) (fun i => complex.neg (y j i)) (kp j) (clus.mv n g (cm_adelic.shift m m)) hyj.1 hneg rgm
+    have g2 := ccpa.gen_eq d (cm_N1 N0 s) n hF (y j) (fun i => complex.neg (y j i)) (kp j) (fun _ _ => complex.zero) hyj.1 hneg rZ
+    rw [ccpa.diag_neg_add] at g1 g2
+    rw [g1, g2] at P
+    have t1 : ccpa.T d (cm_N1 N0 s) n (fun _ _ => complex.zero) (cm_adelic.diagonal d (cm_N1 N0 s) (y j)) (clus.mv n g (cm_adelic.shift m m)) = complex.zero
+      rw [ccpa.T_def, ccpa.tw_def, ccpa.shift_zero_right, cm_adelic.vacuum_eq, if_neg hgm, complex.zero_mul, complex.mul_zero]
+    have v0 : cm_adelic.vacuum d (cm_N1 N0 s) n (fun _ _ => complex.zero) ≠ complex.zero
+      rw [ccpa.vac_int d (cm_N1 N0 s) n _ iZ]
+      exact ccpa.semichar_ne_zero d (cm_N1 N0 s) n _
+    have t2 : ccpa.T d (cm_N1 N0 s) n (fun _ _ => complex.zero) (cm_adelic.diagonal d (cm_N1 N0 s) (y j)) (fun _ _ => complex.zero) ≠ complex.zero
+      rw [ccpa.T_def, ccpa.tw_def, ccpa.shift_zero_right]
+      have b0 := ccpa.bichar_ne_zero d (cm_N1 N0 s) n (fun _ _ => complex.zero) (fun _ _ => complex.zero)
+      have b1 := ccpa.bichar_ne_zero d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (y j)) (fun _ _ => complex.zero)
+      exact complex.mul_ne_zero _ _ b0 (complex.mul_ne_zero _ _ v0 (complex.mul_ne_zero _ _ b1 b1))
+    have v2 : cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.shift m m) ≠ complex.zero
+      rw [ccpa.vac_int d (cm_N1 N0 s) n _ imm]
+      exact ccpa.semichar_ne_zero d (cm_N1 N0 s) n _
+    rw [t1, complex.mul_zero, complex.mul_zero, complex.mul_zero, complex.zero_mul] at P
+    have s0 := ccpa.semichar_ne_zero d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.neg (y j i)))
+    have b2 := ccpa.bichar_ne_zero d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (y j)) (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.neg (y j i)))
+    have nz := complex.mul_ne_zero _ _ (complex.mul_ne_zero _ _ hκ (complex.mul_ne_zero _ _ s0 (complex.mul_ne_zero _ _ b2 t2))) v2
+    exact nz P.symm
+
+#axioms ccpa.v_bichar
+#axioms ccpa.v_semichar
+#axioms ccpa.bichar_sq
+#axioms ccpa.vac_add
+#axioms ccpa.T_mv
+#axioms ccpa.T_twist
+#axioms ccpa.T_shift
+#axioms ccpa.gen_eq
+#axioms ccpa.approx
+#axioms ccpa.exists_pre
+#axioms ccpa.act_gen
+#axioms ccpa.act_std_data_kp
+#axioms ccpa.act_std_data
+#axioms ccpa.std_data_two
+#axioms ccpa.act_not_std
+#axioms ccpa.norm_jet_act_le_one_kp

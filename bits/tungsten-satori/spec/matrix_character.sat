@@ -1,0 +1,15 @@
+import algebra.matrix_character
+
+#axioms cmat.gl_over.id
+#axioms cmat.gl_over.mul
+#axioms cmat.gl_over.transpose
+#axioms cmat.character.transpose
+#axioms cmat.gl_over.dilate
+#axioms cmat.dilate.right
+#axioms cmat.dilate.left
+#axioms cmat.det.elim_col
+#axioms cmat.gl_over.elim_col
+#axioms cmat.elim_col.double
+#axioms cmat.character.elim_col
+#axioms cmat.gl_over.elim_row
+#axioms cmat.character.elim_row

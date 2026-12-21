@@ -1,0 +1,11 @@
+import algebra.bessel_level
+
+#axioms galg.subgroup_phase.support
+#axioms galg.tensor.extend
+#axioms galg.pi_tensor.extend
+#axioms cm_data.bessel_set.live
+#axioms cm_data.level_matrix.action
+#axioms cm_data.bessel_set.kernel
+#axioms cm_data.middle_block.laws
+#axioms cm_data.middle_inverse.laws
+#axioms cm_data.middle_inverse.kernel

@@ -1,0 +1,46 @@
+-- The same samples must cover both the base region and the layers.
+import modular.positive_rule_layers
+import modular.positive_rule_packing
+import modular.two_factor_coefficients
+
+prop_structure BesselGraphSum.cover (G : BesselGraphSum) (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : (ℕ → ℕ → ℂ) → Prop) (j : (ℕ → ℕ → ℂ) → α) (B : (ℕ → ℕ → ℂ) → Prop) (level : (ℕ → ℕ → ℂ) → ℕ) :=
+  decay : ∀ S, C S → P.decay (j S)≤2/2^(level S)
+  samples : ∃ A : ℝ, 0<A ∧ ∀ K : ℕ, ∃ t, K≤t ∧ A≤(G.sample t).mass B ∧
+    (G.sample t).covered C B (P.beta^(16*P.N)) ((G.sample t).mass (fun S => P.small l l2 (j S))+A/P.beta^(20*P.N)) ∧
+    ∀ k, (G.sample t).covered C (fun S => level S=k) (2^(8*P.N+4*P.N*k)) (4*A)
+
++ BesselGraphSum.small_mass.of_cover (G : BesselGraphSum) (P : LaplacePair α) (l l2 : ℕ → ℤ)
+    (C : (ℕ → ℕ → ℂ) → Prop) (j : (ℕ → ℕ → ℂ) → α) (B : (ℕ → ℕ → ℂ) → Prop)
+    (level : (ℕ → ℕ → ℂ) → ℕ) (p : ∀ t, (G.sample t).positive C)
+    (h : P.factors l l2) (n : 1≤P.N) (beta : 16≤P.beta)
+    (cover : G.cover P l l2 C j B level) : G.small_mass P l l2 j
+  obtain ⟨A,pos,cofinal⟩ := cover.samples
+  refine ⟨A,pos,?_⟩; intro K
+  obtain ⟨t,ht,base,small,layers⟩ := cofinal K
+  have lo := AmpRule.covered.lower (G.sample t) C B (fun S => P.small l l2 (j S)) (p t) P.N P.beta A n beta pos base small
+  have decay : ∀ S, C S → 0≤P.decay (j S) ∧ P.decay (j S)≤2/2^(level S)
+    intro S hs; exact ⟨h.hg (j S),cover.decay S hs⟩
+  have hi := AmpRule.layers.bound (G.sample t) C (p t) level (fun S => P.decay (j S)) P.N A n pos decay layers
+  exact ⟨t,ht,lo,hi⟩
+
+-- For a right Haar approximation, move X S is S times the inverse
+-- of X. The packing hypotheses do not depend on the sample number.
+prop_structure BesselGraphSum.packing (G : BesselGraphSum) (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : (ℕ → ℕ → ℂ) → Prop) (j : (ℕ → ℕ → ℂ) → α) (B : (ℕ → ℕ → ℂ) → Prop) (level : (ℕ → ℕ → ℂ) → ℕ) (move : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) :=
+  decay : ∀ S, C S → P.decay (j S)≤2/2^(level S)
+  near : rule_packing C B (fun X S => P.small l l2 (j (move X S))) (P.beta^(16*P.N))
+  far : ∀ k, rule_packing C (fun S => level S=k) (fun X S => B (move X S)) (2^(8*P.N+4*P.N*k))
+  weights : ∃ A : ℝ, 0<A ∧ ∀ K : ℕ, ∃ t, K≤t ∧ A≤(G.sample t).mass B ∧ (G.sample t).mass B≤3*A ∧
+    (∀ X, C X → B X → (G.sample t).mass (fun S => P.small l l2 (j (move X S)))≤(G.sample t).mass (fun S => P.small l l2 (j S))+A/P.beta^(20*P.N)) ∧
+    ∀ X, C X → (G.sample t).mass (fun S => B (move X S))≤(G.sample t).mass B+A
+
++ BesselGraphSum.cover.of_packing (G : BesselGraphSum) (P : LaplacePair α) (l l2 : ℕ → ℤ)
+    (C : (ℕ → ℕ → ℂ) → Prop) (j : (ℕ → ℕ → ℂ) → α) (B : (ℕ → ℕ → ℂ) → Prop)
+    (level : (ℕ → ℕ → ℂ) → ℕ) (move : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (h : G.packing P l l2 C j B level move) : G.cover P l l2 C j B level
+  obtain ⟨A,pos,cofinal⟩ := h.weights
+  refine ⟨h.decay,A,pos,?_⟩; intro K
+  obtain ⟨t,ht,base,up,near,far⟩ := cofinal K
+  have low := AmpRule.covered.of_packing (G.sample t) C B (fun X S => P.small l l2 (j (move X S))) _ _ h.near near
+  refine ⟨t,ht,base,low,?_⟩; intro k
+  apply AmpRule.covered.of_packing (G.sample t) C (fun S => level S=k) (fun X S => B (move X S)) _ _ (h.far k)
+  intro X c hk; linarith [far X c]

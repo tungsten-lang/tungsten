@@ -1,0 +1,77 @@
+-- The same finite coefficient table combines the original field periods and their signed products.
+import modular.cartan_class_period_frames
+
++ cfam_abs.csum (field : α → Prop) (row : ℕ → α → ℂ) (count : ℕ) :
+    (∀ k<count, ∃ b : ℝ, cfam_abs field (row k) b) → ∃ B : ℝ, cfam_abs field (fun X => csum count (fun k => row k X)) B
+  induction count with zero k ih rows
+  · use 0; intro K x xs; have van : (fun i => complex.abs (csum 0 (fun k => row k (x i))))=(fun _ => (0 : ℝ)) := by funext i; rw [csum.zero,complex.abs_zero]
+    rw [van,sum_const.real]; linarith
+  · obtain ⟨b,bd⟩ := ih (by intro i ii; exact rows i (by omega)); obtain ⟨d,dd⟩ := rows k (by omega)
+    use b+d; have add := cfam_abs.add field (fun X => csum k (fun l => row l X)) (row k) b d bd dd
+    have split : (fun X => csum (k+1) (fun l => row l X))=(fun X => complex.add (csum k (fun l => row l X)) (row k X)) := by funext X; rw [csum.succ]
+    rw [succ_eq_add_one.nat,split]; exact add
+
++ cfam_sum.signed_row_sum (field : α → Prop) (count : ℕ) (p : ℕ → α → ℂ) (c value : ℕ → ℂ) (line : ℂ)
+    (rows : ∀ j<count, ∃ (b : ℝ) (z : ℂ), cfam_abs field (p j) b ∧ cfam_sum field (p j) z ∧ value j=complex.conj (complex.mul line z)) :
+    let term := fun X => csum count (fun j => complex.mul (c j) (p j X)) in let z := cfam_sum.total field term in
+    (∃ B : ℝ, cfam_abs field term B) ∧ cfam_sum field term z ∧ csum count (fun j => complex.mul (complex.conj (c j)) (value j))=complex.conj (complex.mul line z)
+  set part := fun j => cfam_sum.total field (p j) with hp
+  have each : ∀ j<count, (∃ b : ℝ, cfam_abs field (p j) b) ∧ cfam_sum field (p j) (part j) ∧ value j=complex.conj (complex.mul line (part j))
+    intro j jj; obtain ⟨b,z,ab,su,eq⟩ := rows j jj; have same : cfam_sum.total field (p j)=z := cfam_sum.unique field (p j) _ _ (cfam_abs.has_total field (p j) b ab) su
+    rw [hp,same]; exact ⟨⟨b,ab⟩,su,eq⟩
+  set f := fun j X => complex.mul (c j) (p j X) with hf; set term := fun X => csum count (fun j => f j X) with ht
+  set z := cfam_sum.total field term with hz
+  obtain ⟨B,ab⟩ := cfam_abs.csum field f count (by intro j jj; obtain ⟨b,bd⟩ := (each j jj).1; rw [hf]; exact ⟨complex.abs (c j)*b,cfam_abs.const_mul field (p j) b (c j) bd⟩)
+  have su := cfam_sum.csum field count f (fun j => complex.mul (c j) (part j)) (by intro j jj; rw [hf]; exact cfam_sum.const_mul field (p j) (part j) (c j) (each j jj).2.1)
+  rw [←ht] at su ab; have actual : cfam_sum field term z := by rw [hz]; exact cfam_abs.has_total field term B ab
+  have total := cfam_sum.unique field term _ _ actual su
+  have result : csum count (fun j => complex.mul (complex.conj (c j)) (value j))=complex.conj (complex.mul line z)
+    rw [total,←csum.scale_left,csum.conj]; apply csum.congr; intro j jj; rw [(each j jj).2.2,complex.conj_mul,complex.conj_mul,complex.conj_mul]; ring
+  simp only [hz,ht,hf] at result actual ab; exact ⟨⟨B,ab⟩,actual,result⟩
+
+#axioms cfam_abs.csum
+#axioms cfam_sum.signed_row_sum
+
+structure GluedThetaRow α :=
+  (cartan : CartanBlock)
+  (field cell : α → Prop)
+  (physical residue : α → ℂ)
+  (weyl : α → Vec cartan.weight → ℂ)
+  (beta line : ℂ)
+  (product : Vec cartan.p → Vec cartan.q → ℂ)
+  (readout : Vec cartan.p → Vec cartan.q → Prop)
+
+-> GluedThetaRow.physical_term (R : GluedThetaRow α) (v : Vec R.cartan.p) (w : Vec R.cartan.q) (X : α) : ℂ :=
+  complex.mul (R.physical X) (R.weyl X (fun k => complex.conj (R.cartan.vector v w k)))
+
+-> GluedThetaRow.matches (R : GluedThetaRow α) (v : Vec R.cartan.p) (w : Vec R.cartan.q) : Prop :=
+  let raw := fun X => complex.mul (R.residue X) (R.weyl X (fun k => complex.conj (R.cartan.vector v w k))) in
+  R.cartan.class_period_match R.field R.cell R.physical R.residue R.weyl R.beta v w ∧
+    (R.product v w=complex.conj (complex.mul (complex.mul R.line R.beta) (cfam_sum.total R.cell raw)) ∧ R.readout v w)
+
++ GluedThetaRow.physical_period (R : GluedThetaRow α) (v : Vec R.cartan.p) (w : Vec R.cartan.q) (same : R.matches v w) :
+    let p := R.physical_term v w in ∃ (b : ℝ) (z : ℂ), cfam_abs R.field p b ∧ cfam_sum R.field p z ∧
+      cfam_abs R.cell p b ∧ cfam_sum R.cell p z ∧ R.product v w=complex.conj (complex.mul R.line z)
+  unfold GluedThetaRow.matches at same; unfold GluedThetaRow.physical_term
+  exact CartanBlock.class_period_match.signed R.cartan R.field R.cell R.physical R.residue R.weyl R.beta R.line (R.product v w) v w same.1 same.2.1
+
++ GluedThetaRow.weighted_sum (field : α → Prop) (line : ℂ) (count : ℕ) (row : ℕ → GluedThetaRow α) (v w : ℕ → ℕ → ℂ) (coeff : ℕ → ℂ)
+    (domains : ∀ k<count, (row k).field=field) (lines : ∀ k<count, (row k).line=line) (matches : ∀ k<count, (row k).matches (v k) (w k)) :
+    let term := fun X => csum count (fun k => complex.mul (coeff k) ((row k).physical_term (v k) (w k) X)) in
+    let z := cfam_sum.total field term in (∃ b : ℝ, cfam_abs field term b) ∧ cfam_sum field term z ∧
+      csum count (fun k => complex.mul (complex.conj (coeff k)) ((row k).product (v k) (w k)))=complex.conj (complex.mul line z)
+  apply cfam_sum.signed_row_sum field count (fun k => (row k).physical_term (v k) (w k)) coeff (fun k => (row k).product (v k) (w k)) line
+  intro k kk; obtain ⟨b,z,ab,su,_,_,eq⟩ := GluedThetaRow.physical_period (row k) (v k) (w k) (matches k kk)
+  rw [domains k kk] at ab su; rw [lines k kk] at eq; exact ⟨b,z,ab,su,eq⟩
+
+#axioms GluedThetaRow.physical_period
+#axioms GluedThetaRow.weighted_sum
+
++ GluedThetaRow.matches_mk (C : CartanBlock) (field cell : α → Prop) (physical residue : α → ℂ) (weyl : α → Vec C.weight → ℂ)
+    (beta line : ℂ) (product : Vec C.p → Vec C.q → ℂ) (readout : Vec C.p → Vec C.q → Prop) (v : Vec C.p) (w : Vec C.q) :
+    let R := GluedThetaRow.mk C field cell physical residue weyl beta line product readout in
+    R.matches v w ↔ C.class_period_match field cell physical residue weyl beta v w ∧
+      (product v w=complex.conj (complex.mul (complex.mul line beta) (cfam_sum.total cell (fun X => complex.mul (residue X) (weyl X (fun k => complex.conj (C.vector v w k)))))) ∧ readout v w)
+  unfold GluedThetaRow.matches; constructor <;> intro eq <;> exact eq
+
+#axioms GluedThetaRow.matches_mk

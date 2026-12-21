@@ -1,0 +1,113 @@
+-- Test the physical split packet directly on its undivided source.
+import modular.divided_source_character
+import modular.vacuum_period_balance
+import analysis.series_functional_eq
+
+-> DividedBlock.source_column (B : DividedBlock) (e : ℕ) (pi : ℂ) (s X : ℕ → ℕ → ℂ) (w : ℂ → ℝ) (j : ℕ) : Prop :=
+  let Y := B.upper_residual X in
+  (∀ a<e, w (cmat.mul B.large s Y a j)≤w pi) ∧
+  (∀ l<B.large, w (Y l j)≤1) ∧
+  (∀ l<B.small, w (complex.mul (cmat.split_weight pi (cmat.marked B.columns B.marked) l) (X (B.large+l) j))≤w pi)
+
++ DividedBlock.source_column_ball (B : DividedBlock) (e p : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (X : ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (pw : cpadic_place p w) (chosen : cm_split.divided_support piG w) (j : ℕ) :
+    B.in_inverse_ball e piG s w (w (complex.conj piG)) X (fun _ _ => complex.zero) j ↔ B.source_column e (complex.conj piG) (s w) X w j
+  set pi := complex.conj piG with hpi; set Y := B.upper_residual X with hY
+  have pos : 0<w pi := by rw [hpi]; obtain ⟨q,place,positive,rest⟩ := chosen; exact positive
+  have sub : ∀ x : ℂ, complex.sub x complex.zero=x := by intro x; ring
+  have shape := DividedBlock.inverse_ball_rows B e p piG s w pw chosen (w pi) X (fun _ _ => complex.zero) j (by linarith) (by intro i ii; rfl)
+  simp only [←hpi,←hY,cmat.stack_action_ball p e B.large w pw pi (s w) Y j (w pi),sub] at shape
+  rw [shape]; unfold DividedBlock.source_column; simp only [←hY]; constructor
+  · intro both; refine ⟨both.1.1,?_,both.2⟩; intro l ll; have b := both.1.2 l ll; nlinarith
+  · intro both; refine ⟨⟨both.1,?_⟩,both.2.2⟩; intro l ll; have b := both.2.1 l ll; nlinarith
+
+#axioms DividedBlock.source_column_ball
+
++ DividedBlock.inverse_source_column (B : DividedBlock) (e p : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (X : ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (pw : cpadic_place p w) (chosen : cm_split.divided_support piG w) (j : ℕ) :
+    let L := B.lattice e piG s in
+    (∀ i<B.large+B.small, w (cmat.mul (B.large+B.small) (L.inverse w) X i j)≤1) ↔ B.source_column e (complex.conj piG) (s w) X w j
+  set L := B.lattice e piG s with hL; set n := B.large+B.small with hn
+  set pi := complex.conj piG with hpi
+  have pos : 0<w pi := by rw [hpi]; obtain ⟨q,place,positive,rest⟩ := chosen; exact positive
+  have sub : ∀ x : ℂ, complex.sub x complex.zero=x := by intro x; ring
+  have sel : L.chosen w := by rw [hL]; exact chosen
+  have gen : L.generator w=pi := by unfold SplitDividedLattice.generator; rw [if_pos sel,hL,hpi]; rfl
+  have inv : B.in_inverse_ball e piG s w (w pi) X (fun _ _ => complex.zero) j ↔ (∀ i<n, w (cmat.mul n (L.inverse w) X i j)≤1)
+    unfold DividedBlock.in_inverse_ball; simp only [←hL,←hn,sub,SplitDividedLattice.scaled_inverse,cmat.scalar_multiple_mul,gen,cpadic_place.mul p w pw]
+    constructor
+    · intro all i ii; have b := all i ii; nlinarith
+    · intro all i ii; have b := all i ii; nlinarith
+  have ball := DividedBlock.source_column_ball B e p piG s X w pw chosen j; simp only [←hpi] at ball; rw [←inv]; exact ball
+
+#axioms DividedBlock.inverse_source_column
+
++ DividedBlock.chosen_source_column (B : DividedBlock) (e p : ℕ) (piG : ℂ) (s g U : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (pw : cpadic_place p w) (chosen : cm_split.divided_support piG w) (j : ℕ) :
+    let L := B.lattice e piG s in let r := B.columns in let Z := cmat.place_product r U g in
+    (∀ i<B.large+B.small, w (L.pair_argument r g U w i j)≤1) ↔ B.source_column e (complex.conj piG) (s w) (Z w) w j
+  set L := B.lattice e piG s with hL; set n := B.large+B.small with hn; set r := B.columns with hr
+  set Z := cmat.place_product r U g with hZ; have rank : L.rank=n := by rw [hL,hn]; rfl
+  have arg : ∀ i : ℕ, L.pair_argument r g U w i j=cmat.mul n (L.inverse w) (Z w) i j
+    intro i; change cmat.mul r (cmat.mul L.rank (L.inverse w) (U w)) (g w) i j=cmat.mul n (L.inverse w) (Z w) i j; rw [rank,cmat.mul_rect_assoc,hZ]; rfl
+  have law := DividedBlock.inverse_source_column B e p piG s (Z w) w pw chosen j
+  simp only [←hL,←hn] at law; simp only [arg]; exact law
+
+#axioms DividedBlock.chosen_source_column
+
+-> SplitPrincipalPlaces.source_prime_domain (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ)
+    (s Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  let m := (B.large+B.small)*B.columns in
+  (∀ k<V.count, ∀ j<B.columns, B.source_column e (complex.conj piG) (s (V.place k)) (Z (V.place k)) (V.place k) j) ∧
+  V.conjugate_integral B d N Z ∧ nfmk.divisible_frequency (V.count*m) (V.frequency_radix m)
+    (V.gamma_frequency B e piG s (V.pair_frequency B d N Z))
+
++ SplitPrincipalPlaces.divided_prime_domain_on_source (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t e : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (s g U : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in let Z := cmat.place_product r U g in
+    let M := (B.lattice e piG s).pair_argument r g U in V.at_split d N piG → E (complex.conj piG) →
+    (∀ k<V.count, ∀ i<e, ∀ l<B.large, E (s (V.place k) i l)) → (∀ w : ℂ → ℝ, cm_split.divided_support piG w → ∀ i<e, ∀ l<B.large, w (s w i l)≤1) →
+    (∀ a<n*r, cm_finite_phase.represented E (fun w => cm_adelic.flatten r Z w a)) →
+    (∀ a<n*r, cm_finite_phase.represented E (fun w => cm_adelic.flatten r M w a)) →
+    (V.prime_pair_domain B M ↔ V.source_prime_domain B d N e piG s Z)
+  intro split ep entries ints fz fm
+  set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr
+  set Z := cmat.place_product r U g with hZ; set M := (B.lattice e piG s).pair_argument r g U with hM
+  have test := SplitPrincipalPlaces.inflated_pair_domain V B N0 d t piG par M; simp only [←hN,←hn,←hr,←hE] at test
+  have criterion := test split (by intro k kk i ii j jj; exact cm_adelic.flatten_entry_mem E n r M fm (cm_conj_place (V.place k)) ⟨V.prime k,cm_conj_place.is_place _ _ (split.valid k kk)⟩ i ii j jj)
+  have rec := SplitPrincipalPlaces.conjugate_source_integral_of_prime_pair V B N0 d t e piG par s g U; simp only [←hN,←hr,←hM,←hZ] at rec
+  have transport := SplitPrincipalPlaces.divided_pair_frequency V B N0 d t e piG s par g U; simp only [←hN,←hE,←hn,←hr,←hM,←hZ] at transport
+  have freq := transport split ep entries (by intro k kk; exact ints (V.place k) (split.chosen k kk)) fz
+  have column : ∀ k<V.count, ∀ j : ℕ, (∀ i<n, V.place k (M (V.place k) i j)≤1) ↔ B.source_column e (complex.conj piG) (s (V.place k)) (Z (V.place k)) (V.place k) j
+    intro k kk j; have eq := DividedBlock.chosen_source_column B e (V.prime k) piG s g U (V.place k) (split.valid k kk) (split.chosen k kk) j
+    simp only [←hn,←hr,←hZ,←hM] at eq; exact eq
+  unfold SplitPrincipalPlaces.source_prime_domain; simp only [←hn,←hr]; constructor
+  · intro hit; have base := rec split ints hit; have data := criterion.mpr hit; have h := (freq base).2
+    refine ⟨?_,base,?_⟩
+    · intro k kk j jj; exact (column k kk j).mp (by intro i ii; exact (data.1 k kk i (by rw [←hn]; exact ii) j (by rw [←hr]; exact jj)).1)
+    · rw [←h]; exact data.2
+  · intro data; have ft := freq data.2.1
+    apply criterion.mp; constructor
+    · intro k kk i ii j jj; exact ⟨(column k kk j).mpr (data.1 k kk j (by rw [hr]; exact jj)) i (by rw [hn]; exact ii),ft.1 k kk i ii j jj⟩
+    · rw [ft.2]; exact data.2.2
+
+#axioms SplitPrincipalPlaces.divided_prime_domain_on_source
+
+-> SplitPrincipalPlaces.source_packet_weight (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N e : ℕ) (piG : ℂ)
+    (s Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  if V.source_prime_domain B d N e piG s Z then complex.mul (V.source_residue_character B d N e piG Z)
+    (V.complement_value T d N ((B.large+B.small)*B.columns) (cm_adelic.flatten B.columns Z)) else complex.zero
+
++ complex.scaled_point_comparison (C beta value source product fixed target line : ℂ)
+    (cn : C≠complex.zero) (bn : beta≠complex.zero) (physical : complex.mul C value=complex.mul beta source)
+    (unit : product=complex.mul beta fixed) (signed : complex.conj (complex.mul line product)=target) :
+    (complex.conj (complex.mul line value)=target ↔ line=complex.zero ∨ source=complex.mul C fixed)
+  have same : value=product ↔ source=complex.mul C fixed
+    constructor
+    · intro eq; apply sfe.mul_left_cancel beta source (complex.mul C fixed) bn
+      rw [←physical,eq,unit]; ring
+    · intro eq; apply sfe.mul_left_cancel C value product cn
+      rw [physical,eq,unit]; ring
+  rw [complex.conj_point_eq line value product target signed,same]
+
+#axioms complex.scaled_point_comparison

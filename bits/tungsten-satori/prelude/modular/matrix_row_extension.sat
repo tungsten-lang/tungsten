@@ -1,0 +1,28 @@
+-- Apply a single linear extension after forming the finite rows.
+-- Fixed matrix actions commute with this operation.
+import modular.ultralimit_graph
+import matrix
+
+-> ltest.mean : (ℕ → ℂ) → ℂ := choice ltest.controlled
+
++ ltest.mean.spec : ltest.controlled ltest.mean
+  have g := ltest.ultralimit.graph (fun t => t) (by intro i; omega)
+  obtain ⟨L,p,r⟩ := ltest.total _ g
+  have ex : ∃ L, ltest.controlled L := ⟨L,ltest.ultralimit.control (fun t => t) L p r⟩
+  unfold ltest.mean; exact choice.spec _ ex
+
++ ltest.apply_row (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L)
+    (n : ℕ) (A : Mat n n) (X : ℕ → ℕ → ℂ) (i : ℕ) :
+    L (fun t => cmat.apply n A (X t) i)=cmat.apply n A (fun j => L (fun t => X t j)) i
+  unfold cmat.apply
+  rw [ltest.sum L h n (fun t j => complex.mul (A i j) (X t j))]
+  apply csum.congr; intro j hj
+  exact ltest.scale L h (fun t => X t j) (A i j)
+
++ ltest.covariance (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L)
+    (n : ℕ) (A : Mat n n) (X Y : ℕ → ℕ → ℂ)
+    (law : ∀ t, ∀ i<n, Y t i=cmat.apply n A (X t) i) :
+    ∀ i<n, L (fun t => Y t i)=cmat.apply n A (fun j => L (fun t => X t j)) i
+  intro i hi
+  have e : (fun t => Y t i)=(fun t => cmat.apply n A (X t) i) := by funext t; exact law t i hi
+  rw [e]; exact ltest.apply_row L h n A X i

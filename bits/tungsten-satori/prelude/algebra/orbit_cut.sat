@@ -1,0 +1,234 @@
+-- Two simultaneous actions. In the application, X is the space of
+-- level cosets, V is S/(S ∩ A) and o is the unit coset. No finiteness
+-- of S, X or V is required.
+import algebra.orbit_prime_support
+
+structure OrbitCutSite α β γ :=
+  (S : α → Prop)
+  (X : α → β → β)
+  (V : α → γ → γ)
+  (o : γ)
+
+prop_structure OrbitCutSite.laws (B : OrbitCutSite α β γ) :=
+  id : ∃ e, B.S e ∧ (∀ x, B.X e x=x) ∧ ∀ v, B.V e v=v
+  comp : ∀ g h, B.S g → B.S h → ∃ k, B.S k ∧ (∀ x, B.X k x=B.X g (B.X h x)) ∧ ∀ v, B.V k v=B.V g (B.V h v)
+  inv : ∀ g, B.S g → ∃ h, B.S h ∧ (∀ x, B.X h (B.X g x)=x ∧ B.X g (B.X h x)=x) ∧ ∀ v, B.V h (B.V g v)=v ∧ B.V g (B.V h v)=v
+
+-> OrbitCutSite.orbit (B : OrbitCutSite α β γ) (x y : β) : Prop := ∃ g, B.S g ∧ B.X g x=y
+
+-> OrbitCutSite.sweep (B : OrbitCutSite α β γ) (D : β → Prop) (x : β) : Prop :=
+  ∃ (g : α) (c : β), B.S g ∧ B.V g B.o=B.o ∧ D c ∧ B.X g c=x
+
+-- v labels a translate of T containing x.
+-> OrbitCutSite.fibre (B : OrbitCutSite α β γ) (T : β → Prop) (x : β) (v : γ) : Prop :=
+  ∃ (g : α) (t : β), B.S g ∧ T t ∧ B.X g t=x ∧ B.V g B.o=v
+
+-> OrbitCutSite.stab (B : OrbitCutSite α β γ) (c : β) (g : α) : Prop := B.S g ∧ B.X g c=c
+
+-> OrbitCutSite.index_set (B : OrbitCutSite α β γ) (c : β) (v : γ) : Prop :=
+  ∃ g, B.stab c g ∧ B.V g B.o=v
+
++ OrbitCutSite.common (B : OrbitCutSite α β γ) (L : B.laws) :
+    ∀ x y z, B.orbit x y → B.orbit x z → B.orbit y z
+  intro x y z a b
+  obtain ⟨g,hg,e⟩ := a; obtain ⟨h,hh,d⟩ := b
+  obtain ⟨u,hu,i,_⟩ := L.inv g hg
+  obtain ⟨k,hk,m,_⟩ := L.comp h u hh hu
+  refine ⟨k,hk,?_⟩; rw [m,←e,(i x).1,d]
+
++ OrbitCutSite.sweep_stable (B : OrbitCutSite α β γ) (L : B.laws)
+    (C : β → Prop) (g : α) (hg : B.S g) (fix : B.V g B.o=B.o) (x : β) (hx : B.sweep C x) :
+    B.sweep C (B.X g x)
+  obtain ⟨u,c,hu,f,hc,eq⟩ := hx
+  obtain ⟨k,hk,m,v⟩ := L.comp g u hg hu
+  exact ⟨k,c,hk,by rw [v,f,fix],hc,by rw [m,eq]⟩
+
++ OrbitCutSite.fibre_move (B : OrbitCutSite α β γ) (L : B.laws) (T : β → Prop)
+    (g : α) (hg : B.S g) (x : β) (v : γ) (hv : B.fibre T x v) : B.fibre T (B.X g x) (B.V g v)
+  obtain ⟨h,t,hh,ht,eq,d⟩ := hv
+  obtain ⟨u,hu,m,j⟩ := L.comp g h hg hh
+  exact ⟨u,t,hu,ht,by rw [m,eq],by rw [j,d]⟩
+
++ OrbitCutSite.fibre_list (B : OrbitCutSite α β γ) (L : B.laws) (T : β → Prop)
+    (g : α) (hg : B.S g) (x : β) (n : ℕ) (f : ℕ → γ)
+    (list : transversal (B.fibre T x) (fun a b => a=b) n f) :
+    transversal (B.fibre T (B.X g x)) (fun a b => a=b) n (fun i => B.V g (f i))
+  obtain ⟨h,hh,ix,iv⟩ := L.inv g hg
+  obtain ⟨ok,inj,onto⟩ := list
+  refine ⟨fun i hi => OrbitCutSite.fibre_move B L T g hg x _ (ok i hi),?_,?_⟩
+  · intro i hi j hj eq
+    apply inj i hi j hj
+    rw [←(iv (f i)).1,eq,(iv (f j)).1]
+  · intro v hv
+    have moved := OrbitCutSite.fibre_move B L T h hh _ _ hv
+    rw [(ix x).1] at moved
+    obtain ⟨i,hi,eq⟩ := onto _ moved
+    exact ⟨i,hi,by rw [eq,(iv v).2]⟩
+
+-- One seed per S-orbit is essential here.
++ OrbitCutSite.fibre_seed (B : OrbitCutSite α β γ) (L : B.laws)
+    (C : β → Prop) (thin : ∀ x y, C x → C y → B.orbit x y → x=y) (c : β) (hc : C c) :
+    B.fibre (B.sweep C) c=B.index_set c
+  funext v; constructor
+  · intro h
+    obtain ⟨g,t,hg,ht,x,y⟩ := h
+    obtain ⟨u,d,hu,fix,hd,z⟩ := ht
+    obtain ⟨k,hk,m,j⟩ := L.comp g u hg hu
+    have eq : B.X k d=c := by rw [m,z,x]
+    have same := thin d c hd hc ⟨k,hk,eq⟩
+    rw [same] at eq
+    exact ⟨k,⟨hk,eq⟩,by rw [j,fix,y]⟩
+  · intro h
+    obtain ⟨g,hg,y⟩ := h
+    obtain ⟨e,he,a,b⟩ := L.id
+    exact ⟨g,c,hg.1,⟨e,c,he,b B.o,hc,a c⟩,hg.2,y⟩
+
++ OrbitCutSite.index_primes (B : OrbitCutSite α β γ) (L : B.laws)
+    (c : β) (n : ℕ) (f : ℕ → γ) (list : transversal (B.index_set c) (fun u v => u=v) n f)
+    (q : ℕ) (returns : ∀ g, B.stab c g → ∃ j : ℕ, interval_action.iter (B.V g) B.o (q^j)=B.o) :
+    0<n ∧ ∀ p : ℕ, is_prime_nat p → p∣n → p∣q
+  obtain ⟨e,he,a,b⟩ := L.id
+  have unit : B.stab c e := ⟨he,a c⟩
+  have base : B.index_set c B.o := ⟨e,unit,b B.o⟩
+  obtain ⟨y,hy,_⟩ := list.2.2 _ base
+  have mul : ∀ g h, B.stab c g → B.stab c h → ∃ k, B.stab c k ∧ ∀ v, B.V k v=B.V g (B.V h v)
+    intro g h hg hh
+    obtain ⟨k,hk,m,j⟩ := L.comp g h hg.1 hh.1
+    exact ⟨k,⟨hk,by rw [m,hh.2,hg.2]⟩,j⟩
+  have maps : ∀ g, B.stab c g → ∀ v, B.index_set c v → B.index_set c (B.V g v)
+    intro g hg v hv
+    obtain ⟨h,hh,eq⟩ := hv
+    obtain ⟨k,hk,j⟩ := mul g h hg hh
+    exact ⟨k,hk,by rw [j,eq]⟩
+  have inv : ∀ g, B.stab c g → ∃ h, B.stab c h ∧ ∀ v, B.V h (B.V g v)=v ∧ B.V g (B.V h v)=v
+    intro g hg
+    obtain ⟨h,hh,i,j⟩ := L.inv g hg.1
+    have eq := (i c).1
+    rw [hg.2] at eq; exact ⟨h,⟨hh,eq⟩,j⟩
+  refine ⟨by omega,?_⟩
+  have identity : ∃ k, B.stab c k ∧ ∀ v, B.V k v=v := ⟨e,unit,b⟩
+  have reach : ∀ v, B.index_set c v → ∃ g, B.stab c g ∧ B.V g B.o=v := fun v hv => hv
+  exact transversal.orbit_prime_support n (B.stab c) (fun g v => B.V g v) (B.index_set c) f list maps identity mul inv B.o base reach q returns
+
+-> OrbitCutSite.mult (B : OrbitCutSite α β γ) (T : β → Prop) (x : β) : ℕ :=
+  choice (fun n => ∃ f : ℕ → γ, transversal (B.fibre T x) (fun u v => u=v) n f)
+
++ OrbitCutSite.mult_eq (B : OrbitCutSite α β γ) (T : β → Prop) (x : β)
+    (n : ℕ) (f : ℕ → γ) (list : transversal (B.fibre T x) (fun u v => u=v) n f) : B.mult T x=n
+  have ex : ∃ k : ℕ, ∃ u : ℕ → γ, transversal (B.fibre T x) (fun a b => a=b) k u := ⟨n,f,list⟩
+  have spec : ∃ u : ℕ → γ, transversal (B.fibre T x) (fun a b => a=b) (B.mult T x) u
+    unfold OrbitCutSite.mult; exact choice.spec _ ex
+  obtain ⟨u,hu⟩ := spec
+  exact transversal.card_eq (B.fibre T x) (fun a b => a=b) (by intro a b c h k; rw [←h,k]) _ n u f hu list
+
+-> OrbitCutSite.good (B : OrbitCutSite α β γ) (q : ℕ) (T : β → Prop) (x : β) : Prop :=
+  let n := B.mult T x in
+  (∃ f : ℕ → γ, transversal (B.fibre T x) (fun a b => a=b) n f) ∧
+  0<n ∧ ∀ p : ℕ, is_prime_nat p → p∣n → p∣q
+
++ OrbitCutSite.good_move (B : OrbitCutSite α β γ) (L : B.laws)
+    (q : ℕ) (T : β → Prop) (g : α) (hg : B.S g) (x : β) (hx : B.good q T x) :
+    B.mult T (B.X g x)=B.mult T x ∧ B.good q T (B.X g x)
+  obtain ⟨cert,support⟩ := hx
+  obtain ⟨f,list⟩ := cert
+  have moved := OrbitCutSite.fibre_list B L T g hg x _ f list
+  have eq := OrbitCutSite.mult_eq B T _ _ _ moved
+  refine ⟨eq,?_⟩; unfold OrbitCutSite.good; rw [eq]
+  exact ⟨⟨fun i => B.V g (f i),moved⟩,support⟩
+
+-- D is a compact region projected to level cosets. W is the support
+-- that has to be covered. Enumeration bounds can include duplicates.
+prop_structure OrbitCutSite.region (B : OrbitCutSite α β γ) (q K : ℕ) (D W : β → Prop) :=
+  finite : ∃ s : ℕ → β, ∀ x, B.sweep D x → ∃ i<K, s i=x
+  reaches : ∀ x, W x → ∃ c, D c ∧ B.orbit c x
+  index : ∀ c, D c → ∃ (n : ℕ) (v : ℕ → γ), ∀ u, B.index_set c u → ∃ j<n, v j=u
+  returns : ∀ c, D c → ∀ g, B.stab c g → ∃ j : ℕ, interval_action.iter (B.V g) B.o (q^j)=B.o
+
+prop_structure OrbitCutSite.cut (B : OrbitCutSite α β γ) (q K : ℕ) (D W T : β → Prop) (n : ℕ) (f : ℕ → β) :=
+  bound : n≤K
+  list : transversal T (fun a b => a=b) n f
+  subset : ∀ x, T x → B.sweep D x
+  stable : ∀ g, B.S g → B.V g B.o=B.o → ∀ x, T x → T (B.X g x)
+  good : ∀ x, T x ∨ W x → B.good q T x
+
++ OrbitCutSite.enumerate (P : β → Prop) (K : ℕ) (s : ℕ → β)
+    (finite : ∀ x, P x → ∃ i<K, s i=x) :
+    ∃ n≤K, ∃ f : ℕ → β, transversal P (fun a b => a=b) n f
+  apply transversal.extract P (fun a b => a=b) (by intro a b c h e; rw [←h,e]) s K
+  intro x hx; obtain ⟨i,hi,eq⟩ := finite x hx
+  exact ⟨i,hi,by rw [eq]; exact hx,eq⟩
+
++ OrbitCutSite.select (B : OrbitCutSite α β γ) (L : B.laws)
+    (q K : ℕ) (D W : β → Prop) (R : B.region q K D W) :
+    ∃ C : β → Prop, (∀ x, C x → D x) ∧
+      (∀ x y, C x → C y → B.orbit x y → x=y) ∧
+      ∀ x, W x → ∃ c, C c ∧ B.orbit c x
+  obtain ⟨s,cover⟩ := R.finite
+  obtain ⟨e,he,a,b⟩ := L.id
+  have all : ∀ x, D x → ∃ i<K, D (s i) ∧ B.orbit (s i) x
+    intro x hx
+    obtain ⟨i,hi,eq⟩ := cover x ⟨e,x,he,b B.o,hx,a x⟩
+    use i; refine ⟨hi,?_⟩; rw [eq]; exact ⟨hx,e,he,a x⟩
+  obtain ⟨m,le,r,good,inj,onto⟩ := transversal.extract D B.orbit (OrbitCutSite.common B L) s K all
+  use (fun x => ∃ i<m, r i=x)
+  refine ⟨?_,?_,?_⟩
+  · intro x h; obtain ⟨i,hi,eq⟩ := h; rw [←eq]; exact good i hi
+  · intro x y hx hy h
+    obtain ⟨i,hi,ei⟩ := hx; obtain ⟨j,hj,ej⟩ := hy
+    rw [←ei,←ej] at h ⊢; rw [inj i hi j hj h]
+  · intro x hx
+    obtain ⟨c,hc,g,hg,eq⟩ := R.reaches x hx
+    obtain ⟨i,hi,h,hh,d⟩ := onto c hc
+    obtain ⟨k,hk,mul,_⟩ := L.comp g h hg hh
+    exact ⟨r i,⟨i,hi,rfl⟩,k,hk,by rw [mul,d,eq]⟩
+
++ OrbitCutSite.exists_cut (B : OrbitCutSite α β γ) (L : B.laws)
+    (q K : ℕ) (D W : β → Prop) (R : B.region q K D W) :
+    ∃ (T : β → Prop) (n : ℕ) (f : ℕ → β), B.cut q K D W T n f
+  obtain ⟨C,sub,thin,reach⟩ := OrbitCutSite.select B L q K D W R
+  have subset : ∀ x, B.sweep C x → B.sweep D x
+    intro x hx; obtain ⟨g,c,hg,fix,hc,eq⟩ := hx
+    exact ⟨g,c,hg,fix,sub c hc,eq⟩
+  obtain ⟨s,cover⟩ := R.finite
+  obtain ⟨n,le,f,list⟩ := OrbitCutSite.enumerate (B.sweep C) K s (fun x hx => cover x (subset x hx))
+  refine ⟨B.sweep C,n,f,le,list,subset,(fun g hg fix x hx => OrbitCutSite.sweep_stable B L C g hg fix x hx),?_⟩
+  intro x hx
+  have seed : ∃ c, C c ∧ B.orbit c x
+    cases hx with a b
+    · obtain ⟨g,c,hg,fix,hc,eq⟩ := a; exact ⟨c,hc,g,hg,eq⟩
+    · exact reach x b
+  obtain ⟨c,hc,g,hg,eq⟩ := seed
+  obtain ⟨k,v,finite⟩ := R.index c (sub c hc)
+  obtain ⟨m,lt,r,hr⟩ := OrbitCutSite.enumerate (B.index_set c) k v finite
+  have primes := OrbitCutSite.index_primes B L c m r hr q (R.returns c (sub c hc))
+  have good : B.good q (B.sweep C) c
+    rw [←OrbitCutSite.fibre_seed B L C thin c hc] at hr
+    unfold OrbitCutSite.good
+    rw [OrbitCutSite.mult_eq B (B.sweep C) c m r hr]
+    exact ⟨⟨r,hr⟩,primes⟩
+  rw [←eq]; exact (OrbitCutSite.good_move B L q (B.sweep C) g hg c good).2
+
+-- A column preserving the base coset permutes the finite cut and
+-- preserves its multiplicity at every slot.
+-> OrbitCutSite.move (B : OrbitCutSite α β γ) (n : ℕ) (f : ℕ → β) (g : α) (i : ℕ) : ℕ :=
+  choice (fun j => j<n ∧ f j=B.X g (f i))
+
++ OrbitCutSite.permute (B : OrbitCutSite α β γ) (L : B.laws)
+    (q K : ℕ) (D W T : β → Prop) (n : ℕ) (f : ℕ → β) (cut : B.cut q K D W T n f)
+    (g : α) (hg : B.S g) (fix : B.V g B.o=B.o) :
+    let p := B.move n f g in
+    (∀ i<n, p i<n ∧ f (p i)=B.X g (f i) ∧ B.mult T (f (p i))=B.mult T (f i)) ∧
+    ∀ i<n, ∀ j<n, p i=p j → i=j
+  obtain ⟨ok,inj,onto⟩ := cut.list
+  have perm : ∀ i<n, B.move n f g i<n ∧ f (B.move n f g i)=B.X g (f i)
+    intro i hi; unfold OrbitCutSite.move
+    exact choice.spec _ (onto _ (cut.stable g hg fix _ (ok i hi)))
+  constructor
+  · intro i hi
+    obtain ⟨lt,eq⟩ := perm i hi
+    refine ⟨lt,eq,?_⟩; rw [eq]
+    exact (OrbitCutSite.good_move B L q T g hg _ (cut.good (f i) (by left; exact ok i hi))).1
+  · intro i hi j hj eq
+    obtain ⟨h,hh,a,b⟩ := L.inv g hg
+    apply inj i hi j hj
+    rw [←(a (f i)).1,←(perm i hi).2,eq,(perm j hj).2,(a (f j)).1]

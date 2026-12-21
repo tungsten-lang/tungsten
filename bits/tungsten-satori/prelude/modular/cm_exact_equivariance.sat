@@ -1,0 +1,776 @@
+-- Exact (unit-1) equivariance of the concrete jet datum ccjd.Jm from θ-invariance, cmko's target equivariance heq, the neat level
+-- (aut ≡ 1), and the split-place lift `cspa.stage_full_exact` with all three derived.  Conventions of modular/cm_split_pairing.sat
+-- (cspa.), modular/cm_concrete_jet_datum.sat (ccjd.: J = ccjd.Jm Φ, T = ccjd.T Φ = ω(g, h)Φ = `chwp.om`), modular/cm_hom_weil_pair.sat
+-- (chwp.: the hom point pt(g, h) = kron(h⁻¹, gᵀ), exact two-sided group law `chwp.om_mul`), modular/cm_weil_exact_equivariance.sat
+-- (cwee.: θ-invariance `cwee.theta_inv`, taken as a HYPOTHESIS; it is proved elsewhere or not at all, never here).
+-- N1 = cm_N1 N0 s, E = cm_field d N1, Φ(x)_τ = `ckgp.emb_fam` (CM-type images), ρ_e(G) = `schur.weyl_rep_fam` … e G,
+-- γ̄ = `cmat.map complex.conj γ` (entrywise conjugate), e* = `cxeq.we` (e*_τ = det_exp(n, N, κ_τ), the Schur determinant exponent).
+--
+-- This module proves (0 custom axioms):
+--   1. θ-LEVEL MOVE `cxeq.theta_pair`: for admissible (g, h), rational unitary γ (rank n), ε (rank N), Φ ∈ cwfc.fin and θ-invariance
+--      in rank N n:  Θ_(T(γ g, ε h))(y) = 1 · Θ_(T(g, h))(M y),  M = arch matrix of the constant hom point
+--      pt(γ, ε) = kron(ε̄ᵀ, γ̄†) (`cxeq.pt_const`).  Via `chwp.om_mul` (no cocycle), T(g, h) in the rational class (`cxeq.cls_Om`),
+--      a common source list (`cwfc.common_sources`, `cwtq.sources_comb`) and `cwee.theta_move` with χ = 1.
+--   2. JET LEVEL `cxeq.jet_move` (the per-pair core of `cwtq.equivariant_of_theta`) and HEADLINE `cxeq.exact_pair`:
+--        J(γ g, ε h) · ρ_(e*)(Φ(γ̄)) = ρ_0(Φ(ε̄)) · J(g, h)   (on vectors, UNIT EXACTLY 1),
+--      the block action of the hom point being Z_τ ↦ Φ_τ(ε̄) Z_τ Φ_τ(γ̄)⁻¹ (`clus.arch_matrix.hom_gauge` at (ε̄, γ̄)) and the
+--      determinant bookkeeping ∏ det Φ_τ(γ̄)^(e*_τ − e*_τ) = 1 (`cxeq.unit_one`).
+--   3. GOAL 1 `cxeq.exact_of_theta_inv`: θ-invariance ⇒ `cxeq.exact_src` (J(γ g, h) ρ_(e*)(Φ(γ̄)) = J(g, h) for admissible g, h).
+--      `cxeq.jeq`: the Jeq input of `cspa.stage_full` for ρ(δ) = ρ_(e*)(Φ(m̄ δ)) (cf. `cspa.jeq_of_exact`).
+--   4. GOAL 2 `cxeq.heq_of_theta_inv`: cmko's target exact equivariance `cmko.exact_eq` for ccjd.Jm (one Hecke operator, Rn = 1),
+--      from target decompositions R_t l β_i = ε_(l,i) R_t(σ l i) u_(l,i) (ε rational unitary, u admissible with ω(1, u)Φ = Φ),
+--      W l i = ρ_0(Φ(ε̄_(l,i))); via `cxeq.target_step` (exact_pair at γ = 1) and target right invariance `cxeq.Jm_kinv_t`.
+--   5. GOAL 3 `cxeq.neat`: at the principal level K(D) (g ≡ 1 mod D³, `cm_adelic.principal_congruence`) with 2n < D³, for every
+--      admissible representative G the rational unitary stabilizer Γ ∩ G K(D) G⁻¹ is {1} and every duplicate-free complete list
+--      of it has length 1 (`cm_adelic.principal_stabilizer.mass_one` instantiated at E = cm_field, with its CM type);
+--      `cxeq.weight_one`: a class weight given by such a list (`cxeq.weight_list`) is 1.
+--   6. HEADLINE (GOAL 4) `cxeq.stage_full`: `chtr.stage` for J_e = ccjd.Jm Φ — `cspa.stage_full_exact` with Jeq (from
+--      θ-invariance), cmko's heq (from θ-invariance + target decompositions) and aut ≡ 1 (from the neat level) all derived.
+--
+-- CORRECTIONS TO THE BRIEF / TO cspa (what is false or not derivable as stated, and what changes downstream).
+--   (a) CONJUGATE, NOT γ: `cspa.exact_src` asks for J(γ g, h) ρ_e(Φ(γ)) = J(g, h).  What θ-invariance gives is ρ at Φ(γ̄)
+--       (= the complex conjugate / contragredient Φ(γ)^(−T) of Φ(γ), since γ†γ = 1): the hom point kron(h⁻¹, gᵀ) of (γ, 1) moves
+--       the jet variables by Z ↦ Z Φ(γᵀ) and Φ(γᵀ) is the inverse of Φ(γ̄), not of Φ(γ).  Combining, `cspa.exact_src` would force
+--       J(g, h) ρ_(e*)(Φ(γ̄ γ⁻¹)) = J(g, h) for every rational unitary γ (γ̄ γ⁻¹ = conj(γ γᵀ) ≠ 1 in general, e.g. γ = diag(ζ, 1),
+--       ζ ∈ E¹ non-real), so it
+--       is false for any datum whose jets are not fixed by those matrices; this refutation is NOT formalised (it needs an explicit
+--       nonzero jet).  Downstream: ρ is a free parameter of `cspa.stage_full`, so only the identification changes —
+--       ρ(δ) = ρ_(e*)(Φ(m̄ δ)) (δ ↦ m̄ δ is again a homomorphism into U_n(E)), the source Hecke weights are Ws = ρ(ε), and the
+--       target weights are Wt = ρ_0(Φ(ε̄t)).
+--   (b) THE WEIGHT IS PINNED: unit 1 needs the source weight e = e*; for general e the unit is the character
+--       ∏_τ det Φ_τ(γ̄)^(e_τ − e*_τ) (`cxeq.jet_move` with `cxeq.unit_one`), i.e. "μ is a character, not 1" off e*.  The target
+--       weight is 0 (ρ_0 = the Schur functor); a target weight ea multiplies the right side by ∏ det Φ_τ(ε̄)^(ea_τ).
+--   (c) ADMISSIBLE POINTS ONLY: `cspa.exact_src` quantifies over all place families g, h; `chwp.om_mul` holds for admissible
+--       points (`cwct.ok`), so `cxeq.exact_src` is stated there (all uses in cspa are at admissible points).
+--   (d) The neat level is the prelude's principal congruence mod D³ with 2n < D³ (not "K(M), M ≥ 3"); the uniqueness clause of
+--       `cspa.classes` (abstract δ determined) is still an input: deriving it from `cxeq.neat` needs the realisation of the
+--       abstract level as K(D) and of Γ as U_n(E) (as in cspa's deviation (c)).
+-- Remaining inputs of the headline: θ-invariance `cwee.theta_inv N0 d s (N n)`, the abstract double-coset data and realisation ι, m
+-- of `cspa.stage_full`, the target decompositions (εt, ut) and sphericity (hsph, hsphT), hop, hA, hAs, and the class-weight lists.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_split_pairing
+import modular.definite_principal_stabilizer
+
+-- ====================================================================================
+-- SECTION 1: CONJUGATE MATRICES AND THE HOM POINT OF A RATIONAL PAIR
+-- ====================================================================================
+
++ cxeq.conj_aut : cfield_aut complex.conj := ⟨complex.conj_one, complex.conj_add, complex.conj_mul, complex.conj, fun y => ⟨complex.conj_conj y, complex.conj_conj y⟩⟩
+
+-- γ̄ (entrywise conjugate) of a rational unitary γ is rational unitary.
++ cxeq.ru_conj (N0 d s n : ℕ) (hP : cm_params N0 d) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ) (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) :
+    cmat.is_unitary n cmat.id (cmat.map complex.conj γ) ∧ ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (cmat.map complex.conj γ i j)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  constructor
+  · exact cmat.unitary_map_on_field n γ hu (cm_field d (cm_N1 N0 s)) complex.conj cxeq.conj_aut hE (by intro z hz; rfl)
+  · intro i hi j hj
+    unfold cmat.map
+    exact cm_field.conj_closed d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd (γ i j) (hE i hi j hj)
+
+-- The Hom point of the constant pair (γ, ε) is the constant matrix kron(ε̄ᵀ, γ̄†) = kron(ε†, γᵀ).
++ cxeq.pt_const (n : ℕ) (γ ε : ℕ → ℕ → ℂ) :
+    chwp.pt n (fun _ => γ) (fun _ => ε) = (fun _ => cmat.kronecker n (cmat.transpose (cmat.map complex.conj ε)) (cmat.adj (cmat.map complex.conj γ)))
+  funext w
+  funext p
+  funext q
+  rw [chwp.pt_w, ccpa.ginv_eq]
+  unfold cmat.kronecker cmat.adj cmat.transpose cmat.map
+  rw [complex.conj_conj]
+
+-- The left action of a constant matrix as a place family product.
++ cxeq.lmul_eq (m : ℕ) (γ : ℕ → ℕ → ℂ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ckgp.lmul m γ g = (fun w => cmat.mul m ((fun (_ : ℂ → ℝ) => γ) w) (g w))
+  funext w
+  unfold ckgp.lmul
+  trivial
+
+-- A rational unitary matrix is an admissible constant point.
++ cxeq.ok_const (N0 d s n : ℕ) (hP : cm_params N0 d) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ) (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) :
+    cwct.ok d (cm_N1 N0 s) n (fun _ => γ)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  exact ⟨cwte.unit n γ hu, cwte.rep_const d (cm_N1 N0 s) n hF γ hE⟩
+
+-- ω_act(G) F lies in the class of `cwee.theta_inv` (rational vacuum translates), as in `ckch.cls_Om`.
++ cxeq.cls_Om (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k)) (c : ℂ)
+    (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) n F) :
+    ∃ (J : ℕ) (a : ℕ → ℂ) (t : ℕ → ℕ → ℂ), (∀ j < J, cthj.rat_vec d (cm_N1 N0 s) n (t j)) ∧
+      ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n z → cwfc.Om d (cm_N1 N0 s) n g c F z = cwte.comb d (cm_N1 N0 s) n J a t z
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have R := ctd.std_datum d (cm_N1 N0 s) n hF
+  have sp := cwfc.src_spec N0 d s n hP g unit hgr F hf
+  refine ⟨(cwfc.src d (cm_N1 N0 s) n g F).1, cwte.coef d (cm_N1 N0 s) n (cwte.ocoef d (cm_N1 N0 s) n g c (cwfc.src d (cm_N1 N0 s) n g F).2 F) (cwfc.src d (cm_N1 N0 s) n g F).2,
+      fun k i => complex.neg (cwte.approx d (cm_N1 N0 s) n ((cwfc.src d (cm_N1 N0 s) n g F).2 k) i), ?_, ?_⟩
+  · intro k hk
+    have ap := cwte.approx_spec N0 d s n hP ((cwfc.src d (cm_N1 N0 s) n g F).2 k) (sp.rep k hk)
+    unfold cwte.is_approx at ap
+    exact R.neg _ ap.1
+  · intro z hz
+    rw [cwfc.Om_def, cwte.omega_eq_sum, cwte.ker_sum_expand N0 d s n hP (cwfc.src d (cm_N1 N0 s) n g F).1 (cwte.ocoef d (cm_N1 N0 s) n g c (cwfc.src d (cm_N1 N0 s) n g F).2 F) (cwfc.src d (cm_N1 N0 s) n g F).2 sp.rep z hz, cwte.comb_def]
+    apply csum.congr
+    intro k hk
+    rw [cwte.tr_def]
+
+-- A rational vacuum translate is a represented vacuum translate.
++ cxeq.rho_fin (d N n : ℕ) (hF : ctp.field_ok d N) (t : ℕ → ℂ) (ht : cthj.rat_vec d N n t) : cwfc.fin d N n (ctd.rho d N n t (cm_adelic.vacuum d N n))
+  have e : ctd.rho d N n t (cm_adelic.vacuum d N n) = cm_adelic.vacuum_translate d N n (cm_adelic.diagonal d N t)
+    funext z
+    unfold ctd.rho cm_adelic.vacuum_translate
+    trivial
+  rw [e]
+  exact cwfc.fin_translate d N n (cm_adelic.diagonal d N t) (csdr.rep_pt_diag d N n hF t ht)
+
+-- A test agreeing with a rational combination at represented points is in cwfc.fin.
++ cxeq.comb_fin (d N n : ℕ) (hF : ctp.field_ok d N) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (J : ℕ) (a : ℕ → ℂ) (t : ℕ → ℕ → ℂ) (ht : ∀ j < J, cthj.rat_vec d N n (t j))
+    (hFc : ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n z → F z = cwte.comb d N n J a t z) : cwfc.fin d N n F
+  refine ⟨J, a, fun j => cm_adelic.diagonal d N (t j), ?_, ?_⟩
+  · intro j hj
+    exact csdr.rep_pt_diag d N n hF (t j) (ht j hj)
+  · intro z hz
+    rw [hFc z hz, cwte.comb_def, cwfc.comb_def]
+    apply csum.congr
+    intro j hj
+    unfold ctd.rho cm_adelic.vacuum_translate
+    trivial
+
+#axioms cxeq.ru_conj
+#axioms cxeq.pt_const
+#axioms cxeq.cls_Om
+
+-- ====================================================================================
+-- SECTION 2: θ-LEVEL MOVE OF THE CONCRETE TEST MAP UNDER A RATIONAL PAIR (γ, ε), FROM θ-INVARIANCE
+-- ====================================================================================
+
+-- For admissible (g, h), rational unitary γ (rank n), ε (rank N) and Φ ∈ cwfc.fin: the two-sided group law
+-- ω(γ, ε) ω(g, h) = ω(γ g, ε h) (`chwp.om_mul`) and θ-invariance in rank N n (`cwee.theta_inv`, via `cwee.theta_move`) give
+-- Θ_(T(γ g, ε h))(y) = Θ_(T(g, h))(M y) with M = `clus.arch_matrix` of the Hom point kron(ε̄ᵀ, γ̄†) — scalar exactly 1.
++ cxeq.theta_pair (N0 d s N n : ℕ) (hP : cm_params N0 d) (hn : 0 < n) (hinv : cwee.theta_inv N0 d s (N * n))
+    (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hΦ : cwfc.fin d (cm_N1 N0 s) (N * n) Φ)
+    (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (og : cwct.ok d (cm_N1 N0 s) n g) (oh : cwct.ok d (cm_N1 N0 s) N h)
+    (γ ε : ℕ → ℕ → ℂ) (hγu : cmat.is_unitary n cmat.id γ) (hγE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j))
+    (hεu : cmat.is_unitary N cmat.id ε) (hεE : ∀ i < N, ∀ j < N, cm_field d (cm_N1 N0 s) (ε i j)) (y : ℕ → ℂ) :
+    ctd.theta d (cm_N1 N0 s) (N * n) (ccjd.T N0 d s N n Φ (ckgp.lmul n γ g) (ckgp.lmul N ε h)) y =
+      complex.mul complex.one (ctd.theta d (cm_N1 N0 s) (N * n) (ccjd.T N0 d s N n Φ g h)
+        (fun p => csum (euler_totient (cm_N1 N0 s) * (N * n)) (fun q => complex.mul (clus.arch_matrix d (cm_N1 N0 s) (N * n) (cmat.kronecker n (cmat.transpose (cmat.map complex.conj ε)) (cmat.adj (cmat.map complex.conj γ))) p q) (y q))))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have oγ := cxeq.ok_const N0 d s n hP γ hγu hγE
+  have oε := cxeq.ok_const N0 d s N hP ε hεu hεE
+  have cγ := cxeq.ru_conj N0 d s n hP γ hγu hγE
+  have cε := cxeq.ru_conj N0 d s N hP ε hεu hεE
+  have hg := clus.arch_matrix.hom_gauge d (cm_N1 N0 s) N n (cmat.map complex.conj ε) (cmat.map complex.conj γ) hF hn cε.1 cγ.1 cε.2 cγ.2
+  obtain ⟨hΓu, hΓE, hGi, hM⟩ := hg
+  have opt := chwp.pt_ok N0 d s N n hP (fun _ => γ) (fun _ => ε) oγ oε
+  rw [cxeq.pt_const n γ ε] at opt
+  have ogh := chwp.pt_ok N0 d s N n hP g h og oh
+  have cls := cxeq.cls_Om N0 d s (N * n) hP (chwp.pt n g h) ogh.1 ogh.2 (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h)) Φ hΦ
+  have eT : ccjd.T N0 d s N n Φ g h = cwfc.Om d (cm_N1 N0 s) (N * n) (chwp.pt n g h) (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h)) Φ
+    rw [ccjd.T_eq, chwp.om_fun]
+  rw [← eT] at cls
+  obtain ⟨J, a, t, ht, hFc⟩ := cls
+  have fins : ∀ j < J, cwfc.fin d (cm_N1 N0 s) (N * n) ((fun j => ctd.rho d (cm_N1 N0 s) (N * n) (t j) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n))) j)
+    intro j hj
+    exact cxeq.rho_fin d (cm_N1 N0 s) (N * n) hF (t j) (ht j hj)
+  have cs := cwfc.common_sources N0 d s (N * n) hP (fun _ => cmat.kronecker n (cmat.transpose (cmat.map complex.conj ε)) (cmat.adj (cmat.map complex.conj γ))) opt.1 opt.2 J
+      (fun j => ctd.rho d (cm_N1 N0 s) (N * n) (t j) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n))) fins
+  obtain ⟨K, u, hsys, hus⟩ := cs
+  have hFc2 : ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) z → ccjd.T N0 d s N n Φ g h z = csum J (fun j => complex.mul (a j) ((fun j => ctd.rho d (cm_N1 N0 s) (N * n) (t j) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n))) j z))
+    intro z hz
+    rw [hFc z hz, cwte.comb_def]
+  have hFs := cwtq.sources_comb d (cm_N1 N0 s) (N * n) hF (fun _ => cmat.kronecker n (cmat.transpose (cmat.map complex.conj ε)) (cmat.adj (cmat.map complex.conj γ))) opt.2 J a
+      (fun j => ctd.rho d (cm_N1 N0 s) (N * n) (t j) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n))) K u hsys hus (ccjd.T N0 d s N n Φ g h) hFc2
+  have finF := cxeq.comb_fin d (cm_N1 N0 s) (N * n) hF (ccjd.T N0 d s N n Φ g h) J a t ht hFc
+  have hmv : ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) z → ccjd.T N0 d s N n Φ (ckgp.lmul n γ g) (ckgp.lmul N ε h) z =
+      complex.mul complex.one (cwop.omega d (cm_N1 N0 s) (N * n) (fun _ => cmat.kronecker n (cmat.transpose (cmat.map complex.conj ε)) (cmat.adj (cmat.map complex.conj γ)))
+        (cwop.act_scalar N0 d s (N * n) (fun _ => cmat.kronecker n (cmat.transpose (cmat.map complex.conj ε)) (cmat.adj (cmat.map complex.conj γ)))) K u (ccjd.T N0 d s N n Φ g h) z)
+    intro z hz
+    rw [complex.one_mul, ccjd.T_eq, cxeq.lmul_eq n γ g, cxeq.lmul_eq N ε h]
+    rw [← chwp.om_mul N0 d s N n hP hn (fun _ => γ) g (fun _ => ε) h oγ og oε oh Φ hΦ z hz]
+    have eT2 : chwp.om N0 d s N n g h Φ = ccjd.T N0 d s N n Φ g h := (ccjd.T_eq N0 d s N n Φ g h).symm
+    rw [eT2, chwp.om_fun N0 d s N n (fun _ => γ) (fun _ => ε) (ccjd.T N0 d s N n Φ g h), cxeq.pt_const n γ ε]
+    exact cwfc.Om_eq N0 d s (N * n) hP (fun _ => cmat.kronecker n (cmat.transpose (cmat.map complex.conj ε)) (cmat.adj (cmat.map complex.conj γ))) opt.1 opt.2
+        (cwop.act_scalar N0 d s (N * n) (fun _ => cmat.kronecker n (cmat.transpose (cmat.map complex.conj ε)) (cmat.adj (cmat.map complex.conj γ)))) (ccjd.T N0 d s N n Φ g h) finF K u hFs z hz
+  have harch : ∀ y2 : ℕ → ℂ, ∀ p : ℕ, csum (euler_totient (cm_N1 N0 s) * (N * n)) (fun q => complex.mul (clus.arch_matrix d (cm_N1 N0 s) (N * n) (cmat.kronecker n (cmat.transpose (cmat.map complex.conj ε)) (cmat.adj (cmat.map complex.conj γ))) p q) (y2 q)) =
+      clus.arch d (cm_N1 N0 s) (N * n) (cmat.kronecker n (cmat.transpose (cmat.map complex.conj ε)) (cmat.adj (cmat.map complex.conj γ))) y2 p
+    intro y2 p
+    rw [clus.arch_matrix.apply d (cm_N1 N0 s) (N * n) (cmat.kronecker n (cmat.transpose (cmat.map complex.conj ε)) (cmat.adj (cmat.map complex.conj γ))) y2]
+  exact cwee.theta_move N0 d s (N * n) hP hinv (cmat.kronecker n (cmat.transpose (cmat.map complex.conj ε)) (cmat.adj (cmat.map complex.conj γ))) hΓu hΓE complex.one
+      (clus.arch_matrix d (cm_N1 N0 s) (N * n) (cmat.kronecker n (cmat.transpose (cmat.map complex.conj ε)) (cmat.adj (cmat.map complex.conj γ)))) J a t ht K u
+      (ccjd.T N0 d s N n Φ g h) (ccjd.T N0 d s N n Φ (ckgp.lmul n γ g) (ckgp.lmul N ε h)) hFc hsys.1 hus hmv harch y
+
+#axioms cxeq.theta_pair
+
+-- ====================================================================================
+-- SECTION 3: FROM THE θ-LEVEL MOVE TO THE JET MATRICES (one pair of tests; the per-pair core of `cwtq.equivariant_of_theta`)
+-- ====================================================================================
+
+-- If Θ_g(y) = μ0 Θ_f(M y), Mᵀ acts blockwise by Z_τ ↦ A_τ Z_τ Gi_τ and Gi_τ G_τ = 1, then
+-- jet(g) ρ_e(G) = μ ρ_ea(A) jet(f) on vectors, for any μ with μ ∏ det(A_τ)^(ea τ) = μ0 ∏ det(Gi_τ)^(e'_τ) ∏ det(G_τ)^(e τ).
++ cxeq.jet_move (d N1 N n : ℕ) (κ : ℕ → ℕ → ℕ) (hF : ∀ τ < euler_totient N1, schur.fits_ranks n N (κ τ)) (e ea : ℕ → ℤ) (c : ℂ)
+    (f g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : crp.charted d N1 (N * n) f) (hg : crp.charted d N1 (N * n) g)
+    (μ0 μ : ℂ) (M : ℕ → ℕ → ℂ) (A Gi G : ℕ → ℕ → ℕ → ℂ)
+    (hGi : ∀ τ < euler_totient N1, ∀ r < n, ∀ s < n, cmat.mul n (Gi τ) (G τ) r s = cmat.id r s)
+    (hM : ∀ x : ℕ → ℂ, ∀ τ < euler_totient N1, ∀ b < N, ∀ a < n, csum (euler_totient N1 * (N * n)) (fun w => complex.mul (cmat.transpose M ((τ * N + b) * n + a) w) (x w)) =
+      cmat.mul n (cmat.mul N (A τ) (csm.zblock N n x τ)) (Gi τ) b a)
+    (hθ : ∀ y : ℕ → ℂ, ctd.theta d N1 (N * n) g y = complex.mul μ0 (ctd.theta d N1 (N * n) f (fun p => csum (euler_totient N1 * (N * n)) (fun q => complex.mul (M p q) (y q)))))
+    (hsc : complex.mul μ (cwtq.dpow (euler_totient N1) N ea A) = complex.mul μ0 (complex.mul (cwtq.dbar (euler_totient N1) N n κ Gi) (cwtq.dpow (euler_totient N1) n e G))) :
+    ∀ ξ : ℕ → ℂ, ∀ a < schur.fam_dim (euler_totient N1) (fun _ => N) κ,
+      cmat.apply (schur.fam_dim (euler_totient N1) (fun _ => n) κ) (ckg.jet_mat (euler_totient N1) N n κ (csd.jet_series d N1 (N * n) c g))
+          (cmat.apply (schur.fam_dim (euler_totient N1) (fun _ => n) κ) (schur.weyl_rep_fam (euler_totient N1) (fun _ => n) κ e G) ξ) a =
+        complex.mul μ (cmat.apply (schur.fam_dim (euler_totient N1) (fun _ => N) κ) (schur.weyl_rep_fam (euler_totient N1) (fun _ => N) κ ea A)
+          (cmat.apply (schur.fam_dim (euler_totient N1) (fun _ => n) κ) (ckg.jet_mat (euler_totient N1) N n κ (csd.jet_series d N1 (N * n) c f)) ξ) a)
+  intro ξ a ha
+  rw [ckg.fam_dim_eq N κ (euler_totient N1)] at ha
+  rw [ckg.fam_dim_eq n κ (euler_totient N1), ckg.fam_dim_eq N κ (euler_totient N1)]
+  unfold cmat.apply
+  have h1 : ∀ J < schur.fam_card (euler_totient N1) n κ, ckg.jet_mat (euler_totient N1) N n κ (csd.jet_series d N1 (N * n) c g) a J =
+      complex.mul μ0 (csum (schur.fam_card (euler_totient N1) N κ) (fun T' => csum (schur.fam_card (euler_totient N1) n κ) (fun T0 => complex.mul (complex.mul (cwtq.dbar (euler_totient N1) N n κ Gi)
+        (complex.mul (cwtq.SA (euler_totient N1) N κ A a T') (cwtq.SA (euler_totient N1) n κ Gi T0 J))) (ckg.jet_mat (euler_totient N1) N n κ (csd.jet_series d N1 (N * n) c f) T' T0))))
+    intro J hJ
+    rw [cwtq.jm_def, cwtq.schur_jet_lin d N1 N n κ hF c μ0 M A Gi hM f g hf hg hθ
+      (schur.fam_index (euler_totient N1) N κ a) (schur.fam_index (euler_totient N1) n κ J) (schur.fam_index.is_weyl_index (euler_totient N1) N κ a ha) (schur.fam_index.is_weyl_index (euler_totient N1) n κ J hJ)]
+    have e2 : ∀ T' < schur.fam_card (euler_totient N1) N κ, csum (schur.fam_card (euler_totient N1) n κ) (fun T0 => complex.mul (cwtq.scoef (euler_totient N1) N n κ A Gi (schur.fam_index (euler_totient N1) N κ a) (schur.fam_index (euler_totient N1) n κ J) T' T0)
+        (schur_jet (euler_totient N1) N n κ (csd.jet_series d N1 (N * n) c f) (schur.fam_index (euler_totient N1) N κ T') (schur.fam_index (euler_totient N1) n κ T0))) =
+        csum (schur.fam_card (euler_totient N1) n κ) (fun T0 => complex.mul (complex.mul (cwtq.dbar (euler_totient N1) N n κ Gi) (complex.mul (cwtq.SA (euler_totient N1) N κ A a T') (cwtq.SA (euler_totient N1) n κ Gi T0 J)))
+          (ckg.jet_mat (euler_totient N1) N n κ (csd.jet_series d N1 (N * n) c f) T' T0))
+      intro T' hT'
+      apply csum.congr
+      intro T0 hT0
+      rw [cwtq.scoef_split, cwtq.jm_def]
+    rw [csum.congr _ _ _ e2]
+  have h2 : ∀ T0 < schur.fam_card (euler_totient N1) n κ, ∀ K < schur.fam_card (euler_totient N1) n κ, csum (schur.fam_card (euler_totient N1) n κ) (fun J => complex.mul (cwtq.SA (euler_totient N1) n κ Gi T0 J) (schur.weyl_rep_fam (euler_totient N1) (fun _ => n) κ e G J K)) =
+      complex.mul (cwtq.dpow (euler_totient N1) n e G) (cmat.id T0 K)
+    intro T0 hT0 K hK
+    exact cwtq.SB_wrf (euler_totient N1) n κ e Gi G hGi T0 K hT0 hK
+  have core := cwtq.eq_core (schur.fam_card (euler_totient N1) N κ) (schur.fam_card (euler_totient N1) n κ) a
+    (ckg.jet_mat (euler_totient N1) N n κ (csd.jet_series d N1 (N * n) c g))
+    (ckg.jet_mat (euler_totient N1) N n κ (csd.jet_series d N1 (N * n) c f))
+    (cwtq.SA (euler_totient N1) N κ A) (cwtq.SA (euler_totient N1) n κ Gi)
+    (schur.weyl_rep_fam (euler_totient N1) (fun _ => n) κ e G) ξ μ0 (cwtq.dbar (euler_totient N1) N n κ Gi) (cwtq.dpow (euler_totient N1) n e G) h1 h2
+  rw [core]
+  have r : csum (schur.fam_card (euler_totient N1) N κ) (fun T' => complex.mul (schur.weyl_rep_fam (euler_totient N1) (fun _ => N) κ ea A a T') (csum (schur.fam_card (euler_totient N1) n κ) (fun T0 => complex.mul (ckg.jet_mat (euler_totient N1) N n κ (csd.jet_series d N1 (N * n) c f) T' T0) (ξ T0)))) =
+      complex.mul (cwtq.dpow (euler_totient N1) N ea A) (csum (schur.fam_card (euler_totient N1) N κ) (fun T' => complex.mul (cwtq.SA (euler_totient N1) N κ A a T') (csum (schur.fam_card (euler_totient N1) n κ) (fun T0 => complex.mul (ckg.jet_mat (euler_totient N1) N n κ (csd.jet_series d N1 (N * n) c f) T' T0) (ξ T0)))))
+    rw [← csum.scale_left]
+    apply csum.congr
+    intro T' hT'
+    rw [cwtq.wrf_SA (euler_totient N1) N κ ea A a T' ha hT', complex.mul_assoc]
+  rw [r, ← hsc]
+  exact complex.mul_assoc _ _ _
+
+#axioms cxeq.jet_move
+
+-- ====================================================================================
+-- SECTION 4: EXACT (UNIT-1) PAIR EQUIVARIANCE OF ccjd.Jm FROM θ-INVARIANCE
+-- ====================================================================================
+
++ cxeq.cpow_int_nat (z : ℂ) (k : ℕ) : cpow_int z (k : ℤ) = cpow_nat z k
+  have a1 := (nat_of_int_le (-(k : ℤ)) 0).mpr (by omega)
+  have a2 : nat_of_int (-(k : ℤ)) = 0 := by omega
+  have a3 := nat_of_int.split (k : ℤ)
+  rw [a2] at a3
+  have a4 : nat_of_int (k : ℤ) = k := by omega
+  unfold cpow_int
+  rw [a4, a2, cpow_nat.zero_eq, complex.inv_one, complex.mul_one]
+
+-- The source weight e*_τ = det_exp(n, N, κ_τ) (the Schur determinant exponent of `cwtq.dbar`).
+-> cxeq.we (n N : ℕ) (κ : ℕ → ℕ → ℕ) (τ : ℕ) : ℤ := (schur.det_exp n N (κ τ) : ℤ)
+
+-- At e = e* the determinant bookkeeping is exactly 1: ∏ det(Gi_τ)^(e'_τ) ∏ det(G_τ)^(e*_τ) = 1 when Gi_τ G_τ = 1.
++ cxeq.unit_one (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (Gi G : ℕ → ℕ → ℕ → ℂ) (hGi : ∀ τ < nP, ∀ r < n, ∀ s < n, cmat.mul n (Gi τ) (G τ) r s = cmat.id r s) :
+    complex.mul (cwtq.dbar nP N n κ Gi) (cwtq.dpow nP n (cxeq.we n N κ) G) = complex.one
+  unfold cwtq.dbar cwtq.dpow
+  rw [← cprod_c.mul]
+  apply cwtq.cprod_ones
+  intro τ hτ
+  unfold cxeq.we
+  rw [cxeq.cpow_int_nat, ← cpow_nat.mul_dist, ← cmat.det_mul, cmat.det_congr n (cmat.mul n (Gi τ) (G τ)) cmat.id (hGi τ hτ), cmat.det_id, cpow_nat.one]
+
++ cxeq.dpow_zero (nP n : ℕ) (G : ℕ → ℕ → ℕ → ℂ) : cwtq.dpow nP n (fun _ => 0) G = complex.one
+  unfold cwtq.dpow
+  apply cwtq.cprod_ones
+  intro τ hτ
+  exact cpow_int.zero _
+
++ cxeq.Jm_jet (N0 d s N n : ℕ) (κ : ℕ → ℕ → ℕ) (c : ℂ) (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    ccjd.Jm N0 d s N n κ c Φ g h = ckg.jet_mat (euler_totient (cm_N1 N0 s)) N n κ (csd.jet_series d (cm_N1 N0 s) (N * n) c (ccjd.T N0 d s N n Φ g h))
+  funext x
+  funext y
+  unfold ccjd.Jm ctch.jet
+  trivial
+
+-- HEADLINE (exact pair equivariance, unit 1).  Under θ-invariance in rank N n, for Φ ∈ cwfc.fin, admissible (g, h) and rational
+-- unitary γ (rank n), ε (rank N):   J(γ g, ε h) · ρ_(e*)(Φ(γ̄)) = ρ_0(Φ(ε̄)) · J(g, h)   on vectors, J = ccjd.Jm Φ,
+-- ρ_e(G) = `schur.weyl_rep_fam` … e (G_τ), Φ(x)_τ = `ckgp.emb_fam` (the CM-type images), γ̄ = entrywise conjugate.  The unit is
+-- exactly 1 at the source weight e* = `cxeq.we`.  NOTE THE CONJUGATES: the hom point of (γ, ε) acts on the jet variables by
+-- Z_τ ↦ Φ_τ(ε̄) Z_τ Φ_τ(γᵀ) (`clus.arch_matrix.hom_gauge`), and Φ_τ(γᵀ) is the inverse of Φ_τ(γ̄), not of Φ_τ(γ).
++ cxeq.exact_pair (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (κ : ℕ → ℕ → ℕ)
+    (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ)) (c : ℂ) (hinv : cwee.theta_inv N0 d s (N * n))
+    (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hΦ : cwfc.fin d (cm_N1 N0 s) (N * n) Φ)
+    (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (og : cwct.ok d (cm_N1 N0 s) n g) (oh : cwct.ok d (cm_N1 N0 s) N h)
+    (γ ε : ℕ → ℕ → ℂ) (hγu : cmat.is_unitary n cmat.id γ) (hγE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j))
+    (hεu : cmat.is_unitary N cmat.id ε) (hεE : ∀ i < N, ∀ j < N, cm_field d (cm_N1 N0 s) (ε i j)) :
+    ∀ ξ : ℕ → ℂ, ∀ a < schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => N) κ,
+      cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ (ckgp.lmul n γ g) (ckgp.lmul N ε h))
+          (cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj γ))) ξ) a =
+        cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => N) κ) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => N) κ (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj ε)))
+          (cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ g h) ξ) a
+  intro ξ a ha
+  have hn : 0 < n
+    by_contra no
+    have z : n = 0 := by omega
+    rw [z, mul_zero.nat] at hNn
+    omega
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have oγ := cxeq.ok_const N0 d s n hP γ hγu hγE
+  have oε := cxeq.ok_const N0 d s N hP ε hεu hεE
+  have cγ := cxeq.ru_conj N0 d s n hP γ hγu hγE
+  have cε := cxeq.ru_conj N0 d s N hP ε hεu hεE
+  have hg := clus.arch_matrix.hom_gauge d (cm_N1 N0 s) N n (cmat.map complex.conj ε) (cmat.map complex.conj γ) hF hn cε.1 cγ.1 cε.2 cγ.2
+  obtain ⟨hΓu, hΓE, hGi, hM⟩ := hg
+  have og2 := cwct.ok_mul N0 d s n hP (fun _ => γ) g oγ og
+  have oh2 := cwct.ok_mul N0 d s N hP (fun _ => ε) h oε oh
+  rw [← cxeq.lmul_eq n γ g] at og2
+  rw [← cxeq.lmul_eq N ε h] at oh2
+  have ch1 := ccjd.om_charted N0 d s N n hP hNn g h og oh Φ hΦ
+  have ch2 := ccjd.om_charted N0 d s N n hP hNn (ckgp.lmul n γ g) (ckgp.lmul N ε h) og2 oh2 Φ hΦ
+  rw [← ccjd.T_eq] at ch1
+  rw [← ccjd.T_eq] at ch2
+  have hθ : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) (N * n) (ccjd.T N0 d s N n Φ (ckgp.lmul n γ g) (ckgp.lmul N ε h)) y =
+      complex.mul complex.one (ctd.theta d (cm_N1 N0 s) (N * n) (ccjd.T N0 d s N n Φ g h)
+        (fun p => csum (euler_totient (cm_N1 N0 s) * (N * n)) (fun q => complex.mul (clus.arch_matrix d (cm_N1 N0 s) (N * n) (cmat.kronecker n (cmat.transpose (cmat.map complex.conj ε)) (cmat.adj (cmat.map complex.conj γ))) p q) (y q))))
+    intro y
+    exact cxeq.theta_pair N0 d s N n hP hn hinv Φ hΦ g h og oh γ ε hγu hγE hεu hεE y
+  have hsc : complex.mul complex.one (cwtq.dpow (euler_totient (cm_N1 N0 s)) N (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj ε))) =
+      complex.mul complex.one (complex.mul (cwtq.dbar (euler_totient (cm_N1 N0 s)) N n κ (ckgp.emb_fam d (cm_N1 N0 s) (cmat.adj (cmat.map complex.conj γ)))) (cwtq.dpow (euler_totient (cm_N1 N0 s)) n (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj γ))))
+    rw [cxeq.dpow_zero, cxeq.unit_one (euler_totient (cm_N1 N0 s)) N n κ (ckgp.emb_fam d (cm_N1 N0 s) (cmat.adj (cmat.map complex.conj γ))) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj γ)) hGi]
+  have X := cxeq.jet_move d (cm_N1 N0 s) N n κ hκ (cxeq.we n N κ) (fun _ => 0) c (ccjd.T N0 d s N n Φ g h) (ccjd.T N0 d s N n Φ (ckgp.lmul n γ g) (ckgp.lmul N ε h)) ch1 ch2
+      complex.one complex.one (clus.arch_matrix d (cm_N1 N0 s) (N * n) (cmat.kronecker n (cmat.transpose (cmat.map complex.conj ε)) (cmat.adj (cmat.map complex.conj γ))))
+      (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj ε)) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.adj (cmat.map complex.conj γ))) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj γ)) hGi hM hθ hsc ξ a ha
+  rw [cxeq.Jm_jet, cxeq.Jm_jet, X, complex.one_mul]
+
+#axioms cxeq.unit_one
+#axioms cxeq.exact_pair
+
+-- ====================================================================================
+-- SECTION 5: THE SOURCE FORM (GOAL 1): EXACT Γ-EQUIVARIANCE IN THE SOURCE VARIABLE
+-- ====================================================================================
+
++ cxeq.cpow_int_one (k : ℤ) : cpow_int complex.one k = complex.one
+  unfold cpow_int
+  rw [cpow_nat.one, cpow_nat.one, complex.inv_one, complex.mul_one]
+
+-- ρ_e of a family that is the identity on every block is the identity matrix (any weight e).
++ cxeq.wrf_id (nP m : ℕ) (κ : ℕ → ℕ → ℕ) (e : ℕ → ℤ) (G : ℕ → ℕ → ℕ → ℂ) (hG : ∀ τ < nP, ∀ r < m, ∀ s < m, G τ r s = cmat.id r s)
+    (T K : ℕ) (hT : T < schur.fam_card nP m κ) (hK : K < schur.fam_card nP m κ) :
+    schur.weyl_rep_fam nP (fun _ => m) κ e G T K = cmat.id T K
+  rw [ckgp.wrf_prod m κ e G nP T hT K hK]
+  have iT := schur.fam_index.is_weyl_index nP m κ T hT
+  have iK := schur.fam_index.is_weyl_index nP m κ K hK
+  have per : ∀ τ < nP, schur.weyl_rep m (κ τ) (e τ) (G τ) (schur.fam_index nP m κ T τ) (schur.fam_index nP m κ K τ) = cmat.id (schur.fam_index nP m κ T τ) (schur.fam_index nP m κ K τ)
+    intro τ hτ
+    have hiT := iT τ hτ
+    have hiK := iK τ hτ
+    unfold schur.weyl_rep
+    rw [cmat.det_congr m (G τ) cmat.id (hG τ hτ), cmat.det_id, cxeq.cpow_int_one, schur.mat_congr m (κ τ) (G τ) cmat.id (hG τ hτ) _ _ hiT hiK, schur.mat_one m (κ τ) _ _ hiT hiK, complex.one_mul]
+  rw [cprod_c.congr nP _ _ per]
+  by_cases hTK : T = K
+  · rw [hTK]
+    have o : ∀ τ < nP, cmat.id (schur.fam_index nP m κ K τ) (schur.fam_index nP m κ K τ) = complex.one
+      intro τ hτ
+      exact cwtq.id_self (schur.fam_index nP m κ K τ)
+    rw [cwtq.cprod_ones nP _ o, cwtq.id_self K]
+  · have ex : ∃ τ : ℕ, τ < nP ∧ schur.fam_index nP m κ T τ ≠ schur.fam_index nP m κ K τ
+      by_contra hn
+      apply hTK
+      apply ckgp.fam_index_inj nP m κ T K hT hK
+      intro τ hτ
+      by_contra hne
+      exact hn ⟨τ, hτ, hne⟩
+    obtain ⟨τ0, hτ0, hne⟩ := ex
+    have z : cmat.id (schur.fam_index nP m κ T τ0) (schur.fam_index nP m κ K τ0) = complex.zero
+      unfold cmat.id
+      rw [if_neg hne]
+    rw [cwtq.cprod_zero nP τ0 (fun x => cmat.id (schur.fam_index nP m κ T x) (schur.fam_index nP m κ K x)) hτ0 z]
+    unfold cmat.id
+    rw [if_neg hTK]
+
+-- A matrix whose row a is the identity row acts trivially at a.
++ cxeq.apply_id (D : ℕ) (W : ℕ → ℕ → ℂ) (v : ℕ → ℂ) (a : ℕ) (ha : a < D) (hW : ∀ b < D, W a b = cmat.id a b) : cmat.apply D W v a = v a
+  unfold cmat.apply
+  have e : ∀ b < D, complex.mul (W a b) (v b) = complex.mul (v b) (cmat.id b a)
+    intro b hb
+    rw [hW b hb, cwtq.id_symm a b, complex.mul_comm]
+  rw [csum.congr D _ _ e]
+  exact cwtq.csum_id D a ha v
+
++ cxeq.id_unitary (n : ℕ) : cmat.is_unitary n cmat.id cmat.id
+  intro i hi j hj
+  rw [cmat.mul_congr_left n (cmat.mul n (cmat.adj cmat.id) cmat.id) (cmat.adj cmat.id) cmat.id i j (by intro k kk; exact cmat.mul_id_right n _ i k kk)]
+  rw [cmat.mul_id_right n (cmat.adj cmat.id) i j hj]
+  exact cmat.adj_id i j
+
++ cxeq.id_field (N0 d s n : ℕ) (hP : cm_params N0 d) : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (cmat.id i j)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have field := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  intro i hi j hj
+  unfold cmat.id
+  by_cases e : i = j
+  · rw [if_pos e]
+    exact field.1.2.1
+  · rw [if_neg e]
+    exact field.1.1
+
+-- Φ(1̄) is the identity family.
++ cxeq.emb_conj_id (N0 d s : ℕ) (hP : cm_params N0 d) : ∀ τ < euler_totient (cm_N1 N0 s), ∀ r s2 : ℕ, ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj cmat.id) τ r s2 = cmat.id r s2
+  have hF := ctf.field_ok_of_params N0 d s hP
+  intro τ hτ r s2
+  have e := cmat.adj_id s2 r
+  unfold cmat.adj at e
+  unfold ckgp.emb_fam cmat.map
+  rw [e, cwtq.id_symm s2 r]
+  unfold cmat.id
+  by_cases q : r = s2
+  · rw [if_pos q]
+    exact csv.emb_one d (cm_N1 N0 s) τ hF hτ
+  · rw [if_neg q]
+    exact csv.emb_zero d (cm_N1 N0 s) τ hF hτ
+
+-- GOAL 1, CORRECTED FORM.  Exact source equivariance with unit 1 at admissible points: for rational unitary γ,
+--   J(γ g, h) · ρ_(e*)(Φ(γ̄)) = J(g, h)   (J = ccjd.Jm Φ, e* = `cxeq.we`).
+-- Differences from `cspa.exact_src`: (i) ρ is evaluated at Φ(γ̄), not Φ(γ) (the hom point acts on jet variables by Z ↦ Z Φ(γᵀ),
+-- and Φ(γᵀ) = Φ(γ̄)⁻¹ for unitary γ); (ii) only admissible (g, h) (`cwct.ok`, where the two-sided group law `chwp.om_mul` holds);
+-- (iii) the weight is pinned to e*: for any other e the unit is the character ∏_τ det Φ_τ(γ̄)^(e_τ − e*_τ) (`cxeq.jet_move`).
+-> cxeq.exact_src (N0 d s N n : ℕ) (κ : ℕ → ℕ → ℕ) (c : ℂ) (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : Prop :=
+  ∀ γ : ℕ → ℕ → ℂ, (∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) → cmat.is_unitary n cmat.id γ →
+    ∀ g h : (ℂ → ℝ) → ℕ → ℕ → ℂ, cwct.ok d (cm_N1 N0 s) n g → cwct.ok d (cm_N1 N0 s) N h → ∀ ξ : ℕ → ℂ,
+    ∀ a < schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => N) κ,
+      cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ (ckgp.lmul n γ g) h)
+          (cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj γ))) ξ) a =
+        cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ g h) ξ a
+
+-- HEADLINE GOAL 1: θ-invariance (rank N n) ⇒ exact source equivariance with unit exactly 1.
++ cxeq.exact_of_theta_inv (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (κ : ℕ → ℕ → ℕ)
+    (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ)) (c : ℂ) (hinv : cwee.theta_inv N0 d s (N * n))
+    (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hΦ : cwfc.fin d (cm_N1 N0 s) (N * n) Φ) :
+    cxeq.exact_src N0 d s N n κ c Φ
+  intro γ hγE hγu g h og oh ξ a ha
+  have oI := cxeq.ok_const N0 d s N hP cmat.id (cxeq.id_unitary N) (cxeq.id_field N0 d s N hP)
+  have oh2 := cwct.ok_mul N0 d s N hP (fun _ => cmat.id) h oI oh
+  rw [← cxeq.lmul_eq N cmat.id h] at oh2
+  have oγ := cxeq.ok_const N0 d s n hP γ hγu hγE
+  have og2 := cwct.ok_mul N0 d s n hP (fun _ => γ) g oγ og
+  rw [← cxeq.lmul_eq n γ g] at og2
+  have eh : ∀ w : ℂ → ℝ, cmat.eq_on N (ckgp.lmul N cmat.id h w) (h w)
+    intro w i hi j hj
+    unfold ckgp.lmul
+    exact cmat.mul_id_left N (h w) i j hi
+  have eg : ∀ w : ℂ → ℝ, cmat.eq_on n (ckgp.lmul n γ g w) (ckgp.lmul n γ g w)
+    intro w i hi j hj
+    rfl
+  have eJ : ccjd.Jm N0 d s N n κ c Φ (ckgp.lmul n γ g) (ckgp.lmul N cmat.id h) = ccjd.Jm N0 d s N n κ c Φ (ckgp.lmul n γ g) h
+    funext x
+    funext y
+    have H : ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) z → chwp.om N0 d s N n (ckgp.lmul n γ g) (ckgp.lmul N cmat.id h) Φ z = chwp.om N0 d s N n (ckgp.lmul n γ g) h Φ z
+      intro z hz
+      exact chwp.om_agree N0 d s N n hP (ckgp.lmul n γ g) (ckgp.lmul n γ g) (ckgp.lmul N cmat.id h) h og2 og2 oh2 oh eg eh Φ hΦ z hz
+    exact ccjd.Jm_congr N0 d s N n hP κ c Φ Φ (ckgp.lmul n γ g) (ckgp.lmul N cmat.id h) (ckgp.lmul n γ g) h H x y
+  have X := cxeq.exact_pair N0 d s N n hP hNn κ hκ c hinv Φ hΦ g h og oh γ cmat.id hγu hγE (cxeq.id_unitary N) (cxeq.id_field N0 d s N hP) ξ a ha
+  rw [eJ] at X
+  rw [X]
+  rw [ckg.fam_dim_eq N κ (euler_totient (cm_N1 N0 s))] at ha
+  rw [ckg.fam_dim_eq N κ (euler_totient (cm_N1 N0 s))]
+  have hW : ∀ b < schur.fam_card (euler_totient (cm_N1 N0 s)) N κ, schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => N) κ (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj cmat.id)) a b = cmat.id a b
+    intro b hb
+    have hG : ∀ τ < euler_totient (cm_N1 N0 s), ∀ r < N, ∀ s2 < N, ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj cmat.id) τ r s2 = cmat.id r s2
+      intro τ hτ r hr s2 hs2
+      exact cxeq.emb_conj_id N0 d s hP τ hτ r s2
+    exact cxeq.wrf_id (euler_totient (cm_N1 N0 s)) N κ (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj cmat.id)) hG a b ha hb
+  exact cxeq.apply_id (schur.fam_card (euler_totient (cm_N1 N0 s)) N κ) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => N) κ (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj cmat.id)))
+      (cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ g h) ξ) a ha hW
+
+#axioms cxeq.wrf_id
+#axioms cxeq.exact_of_theta_inv
+
+-- ====================================================================================
+-- SECTION 6: Jeq FOR cspa (SOURCE) AND cmko's heq (TARGET, GOAL 2) FROM θ-INVARIANCE
+-- ====================================================================================
+
+-- Jeq FROM THE EXACT SOURCE FORM (cf. `cspa.jeq_of_exact`): Γ realised by rational unitary matrices m δ acting on the left of the
+-- realised points, ρ(δ) = ρ_(e*)(Φ(m̄ δ)).  Then J(ι y, h) = J(ι(δ y), h) · ρ(δ) at every admissible target point h.
++ cxeq.jeq (N0 d s N n : ℕ) (hP : cm_params N0 d) (κ : ℕ → ℕ → ℕ) (c : ℂ) (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hΦ : cwfc.fin d (cm_N1 N0 s) (N * n) Φ)
+    (hex : cxeq.exact_src N0 d s N n κ c Φ)
+    (Gc Γ : α → Prop) (mul : α → α → α) (hmul : ∀ δ y : α, Γ δ → Gc y → Gc (mul δ y)) (ι : α → (ℂ → ℝ) → ℕ → ℕ → ℂ) (hιok : ∀ y : α, Gc y → cwct.ok d (cm_N1 N0 s) n (ι y))
+    (m : α → ℕ → ℕ → ℂ) (hm : ∀ δ : α, Γ δ → (∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (m δ i j)) ∧ cmat.is_unitary n cmat.id (m δ))
+    (hιl : ∀ δ y : α, Γ δ → Gc y → ∀ w : ℂ → ℝ, cmat.eq_on n (ι (mul δ y) w) (ckgp.lmul n (m δ) (ι y) w))
+    (ρ : α → ℕ → ℕ → ℂ) (hρ : ∀ δ : α, Γ δ → ρ δ = schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj (m δ))))
+    (h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (oh : cwct.ok d (cm_N1 N0 s) N h) :
+    ∀ δ y : α, Γ δ → Gc y → ∀ a < schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => N) κ, ∀ z < schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ,
+      ccjd.Jm N0 d s N n κ c Φ (ι y) h a z = cmat.mul (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ (ι (mul δ y)) h) (ρ δ) a z
+  intro δ y hδ hy a ha z hz
+  have okm := hιok (mul δ y) (hmul δ y hδ hy)
+  have okl := cspa.ok_congr d (cm_N1 N0 s) n (ι (mul δ y)) (ckgp.lmul n (m δ) (ι y)) okm (hιl δ y hδ hy)
+  have ag := cspa.Jm_agree N0 d s N n hP κ c Φ hΦ (ι (mul δ y)) (ckgp.lmul n (m δ) (ι y)) h okm okl oh (hιl δ y hδ hy)
+  have hm2 := hm δ hδ
+  have X := hex (m δ) hm2.1 hm2.2 (ι y) h (hιok y hy) oh
+  have ap : ∀ ξ : ℕ → ℂ, cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (cmat.mul (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ (ι (mul δ y)) h) (ρ δ)) ξ a =
+      cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ (ι y) h) ξ a
+    intro ξ
+    rw [cmko.apply_mul_rect (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ (ι (mul δ y)) h) (ρ δ) ξ a]
+    have r1 : ∀ j < schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ, ccjd.Jm N0 d s N n κ c Φ (ι (mul δ y)) h a j = ccjd.Jm N0 d s N n κ c Φ (ckgp.lmul n (m δ) (ι y)) h a j
+      intro j hj
+      exact ag a j
+    have r2 : ∀ j < schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ, cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ρ δ) ξ j = cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ρ δ) ξ j
+      intro j hj
+      rfl
+    rw [ckgp.apply_congr (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ (ι (mul δ y)) h) (ccjd.Jm N0 d s N n κ c Φ (ckgp.lmul n (m δ) (ι y)) h) (cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ρ δ) ξ) (cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ρ δ) ξ) a r1 r2]
+    rw [hρ δ hδ]
+    exact X ξ a ha
+  exact (cspa.mat_of_apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ (ι y) h) (cmat.mul (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ (ι (mul δ y)) h) (ρ δ)) a (fun ξ => (ap ξ).symm) z hz)
+
+-- TARGET RIGHT INVARIANCE (cf. `cspa.Jm_kinv`): if ω(1, u)Φ = Φ at represented points, J(g, h u) = J(g, h).
++ cxeq.Jm_kinv_t (N0 d s N n : ℕ) (hP : cm_params N0 d) (hn : 0 < n) (κ : ℕ → ℕ → ℕ) (c : ℂ) (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hΦ : cwfc.fin d (cm_N1 N0 s) (N * n) Φ)
+    (g h u : (ℂ → ℝ) → ℕ → ℕ → ℂ) (og : cwct.ok d (cm_N1 N0 s) n g) (oh : cwct.ok d (cm_N1 N0 s) N h) (ou : cwct.ok d (cm_N1 N0 s) N u)
+    (hsph : ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) z → ccjd.wt N0 d s N n u Φ z = Φ z) (x y : ℕ) :
+    ccjd.Jm N0 d s N n κ c Φ g (cmko.rmul N h u) x y = ccjd.Jm N0 d s N n κ c Φ g h x y
+  rw [ccjd.hgrp N0 d s N n hP hn κ c Φ hΦ g h u og oh ou x y]
+  have fw := ccjd.wt_fin N0 d s N n hP Φ hΦ u ou
+  have pt := chwp.pt_ok N0 d s N n hP g h og oh
+  have H : ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) z → chwp.om N0 d s N n g h (ccjd.wt N0 d s N n u Φ) z = chwp.om N0 d s N n g h Φ z
+    intro z hz
+    rw [chwp.om_fun, chwp.om_fun]
+    exact cwfc.Om_congr N0 d s (N * n) hP (chwp.pt n g h) pt.1 pt.2 (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h)) (ccjd.wt N0 d s N n u Φ) Φ fw hsph z hz
+  exact ccjd.Jm_congr N0 d s N n hP κ c (ccjd.wt N0 d s N n u Φ) Φ g h g h H x y
+
++ cxeq.rmul_eq (N : ℕ) (h b : (ℂ → ℝ) → ℕ → ℕ → ℂ) : cmko.rmul N h b = (fun w => cmat.mul N (h w) (b w))
+  funext w
+  unfold cmko.rmul
+  trivial
+
+-- One target step: if h1 = ε h2 on blocks (ε rational unitary), then J(g, h1) = ρ_0(Φ(ε̄)) J(g, h2) entrywise.
++ cxeq.target_step (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (κ : ℕ → ℕ → ℕ)
+    (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ)) (c : ℂ) (hinv : cwee.theta_inv N0 d s (N * n))
+    (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hΦ : cwfc.fin d (cm_N1 N0 s) (N * n) Φ)
+    (g h1 h2 : (ℂ → ℝ) → ℕ → ℕ → ℂ) (og : cwct.ok d (cm_N1 N0 s) n g) (oh1 : cwct.ok d (cm_N1 N0 s) N h1) (oh2 : cwct.ok d (cm_N1 N0 s) N h2)
+    (ε : ℕ → ℕ → ℂ) (hεu : cmat.is_unitary N cmat.id ε) (hεE : ∀ i < N, ∀ j < N, cm_field d (cm_N1 N0 s) (ε i j))
+    (hb : ∀ w : ℂ → ℝ, cmat.eq_on N (h1 w) (ckgp.lmul N ε h2 w)) :
+    ∀ a < schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => N) κ, ∀ z < schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ,
+      ccjd.Jm N0 d s N n κ c Φ g h1 a z = cmat.mul (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => N) κ) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => N) κ (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj ε))) (ccjd.Jm N0 d s N n κ c Φ g h2) a z
+  intro a ha z hz
+  have hn : 0 < n
+    by_contra no
+    have z0 : n = 0 := by omega
+    rw [z0, mul_zero.nat] at hNn
+    omega
+  have oI := cxeq.ok_const N0 d s n hP cmat.id (cxeq.id_unitary n) (cxeq.id_field N0 d s n hP)
+  have og2 := cwct.ok_mul N0 d s n hP (fun _ => cmat.id) g oI og
+  rw [← cxeq.lmul_eq n cmat.id g] at og2
+  have oε := cxeq.ok_const N0 d s N hP ε hεu hεE
+  have oh3 := cwct.ok_mul N0 d s N hP (fun _ => ε) h2 oε oh2
+  rw [← cxeq.lmul_eq N ε h2] at oh3
+  have eg : ∀ w : ℂ → ℝ, cmat.eq_on n (ckgp.lmul n cmat.id g w) (g w)
+    intro w i hi j hj
+    unfold ckgp.lmul
+    exact cmat.mul_id_left n (g w) i j hi
+  have egg : ∀ w : ℂ → ℝ, cmat.eq_on n (g w) (g w)
+    intro w i hi j hj
+    rfl
+  have H1 : ∀ zz : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) zz → chwp.om N0 d s N n g h1 Φ zz = chwp.om N0 d s N n g (ckgp.lmul N ε h2) Φ zz
+    intro zz hzz
+    exact chwp.om_agree N0 d s N n hP g g h1 (ckgp.lmul N ε h2) og og oh1 oh3 egg hb Φ hΦ zz hzz
+  have e1 : ∀ x y : ℕ, ccjd.Jm N0 d s N n κ c Φ g h1 x y = ccjd.Jm N0 d s N n κ c Φ g (ckgp.lmul N ε h2) x y
+    intro x y
+    exact ccjd.Jm_congr N0 d s N n hP κ c Φ Φ g h1 g (ckgp.lmul N ε h2) H1 x y
+  have e2 : ∀ x y : ℕ, ccjd.Jm N0 d s N n κ c Φ (ckgp.lmul n cmat.id g) (ckgp.lmul N ε h2) x y = ccjd.Jm N0 d s N n κ c Φ g (ckgp.lmul N ε h2) x y
+    intro x y
+    exact cspa.Jm_agree N0 d s N n hP κ c Φ hΦ (ckgp.lmul n cmat.id g) g (ckgp.lmul N ε h2) og2 og oh3 eg x y
+  have X := cxeq.exact_pair N0 d s N n hP hNn κ hκ c hinv Φ hΦ g h2 og oh2 cmat.id ε (cxeq.id_unitary n) (cxeq.id_field N0 d s n hP) hεu hεE
+  have ap : ∀ ξ : ℕ → ℂ, cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ g h1) ξ a =
+      cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (cmat.mul (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => N) κ) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => N) κ (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj ε))) (ccjd.Jm N0 d s N n κ c Φ g h2)) ξ a
+    intro ξ
+    rw [cmko.apply_mul_rect (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => N) κ) (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ)]
+    rw [← X ξ a ha]
+    have r1 : ∀ j < schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ, ccjd.Jm N0 d s N n κ c Φ g h1 a j = ccjd.Jm N0 d s N n κ c Φ (ckgp.lmul n cmat.id g) (ckgp.lmul N ε h2) a j
+      intro j hj
+      rw [e1 a j, e2 a j]
+    have r2 : ∀ j < schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ, ξ j = cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj cmat.id))) ξ j
+      intro j hj
+      have hj2 := hj
+      rw [ckg.fam_dim_eq n κ (euler_totient (cm_N1 N0 s))] at hj2
+      rw [ckg.fam_dim_eq n κ (euler_totient (cm_N1 N0 s))]
+      have hW : ∀ b < schur.fam_card (euler_totient (cm_N1 N0 s)) n κ, schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj cmat.id)) j b = cmat.id j b
+        intro b hb
+        have hG : ∀ τ < euler_totient (cm_N1 N0 s), ∀ r < n, ∀ s2 < n, ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj cmat.id) τ r s2 = cmat.id r s2
+          intro τ hτ r hr s2 hs2
+          exact cxeq.emb_conj_id N0 d s hP τ hτ r s2
+        exact cxeq.wrf_id (euler_totient (cm_N1 N0 s)) n κ (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj cmat.id)) hG j b hj2 hb
+      exact (cxeq.apply_id (schur.fam_card (euler_totient (cm_N1 N0 s)) n κ) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj cmat.id))) ξ j hj2 hW).symm
+    exact ckgp.apply_congr (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ g h1) (ccjd.Jm N0 d s N n κ c Φ (ckgp.lmul n cmat.id g) (ckgp.lmul N ε h2)) ξ
+        (cmat.apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj cmat.id))) ξ) a r1 r2
+  exact cspa.mat_of_apply (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (ccjd.Jm N0 d s N n κ c Φ g h1)
+      (cmat.mul (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => N) κ) (schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => N) κ (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj ε))) (ccjd.Jm N0 d s N n κ c Φ g h2)) a ap z hz
+
+#axioms cxeq.jeq
+#axioms cxeq.Jm_kinv_t
+#axioms cxeq.target_step
+
+-- HEADLINE GOAL 2 (cmko's target exact equivariance `heq` for ccjd.Jm, one Hecke operator, Rn = 1).  Target decompositions
+-- R_t l · β_i = ε_(l,i) · R_t(σ l i) · u_(l,i) on blocks, ε rational unitary (rank N), u admissible and fixing Φ (ω(1, u)Φ = Φ at
+-- represented points), weights W l i = ρ_0(Φ(ε̄_(l,i))).  Then `cmko.exact_eq` holds with D = the Schur dimensions of ranks n, N.
++ cxeq.heq_of_theta_inv (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (κ : ℕ → ℕ → ℕ)
+    (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ)) (c : ℂ) (hinv : cwee.theta_inv N0 d s (N * n))
+    (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hΦ : cwfc.fin d (cm_N1 N0 s) (N * n) Φ)
+    (Cs Ct M : ℕ) (Rs Rt : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (hRs : ∀ k < Cs, cwct.ok d (cm_N1 N0 s) n (Rs k)) (hRt : ∀ l < Ct, cwct.ok d (cm_N1 N0 s) N (Rt l))
+    (β : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (hβ : ∀ i < M, cwct.ok d (cm_N1 N0 s) N (β i))
+    (σ : ℕ → ℕ → ℕ) (ε : ℕ → ℕ → ℕ → ℕ → ℂ) (u : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (hσ : ∀ l < Ct, ∀ i < M, σ l i < Ct)
+    (hεu : ∀ l < Ct, ∀ i < M, cmat.is_unitary N cmat.id (ε l i)) (hεE : ∀ l < Ct, ∀ i < M, ∀ a < N, ∀ b < N, cm_field d (cm_N1 N0 s) (ε l i a b))
+    (hu : ∀ l < Ct, ∀ i < M, cwct.ok d (cm_N1 N0 s) N (u l i))
+    (hsph : ∀ l < Ct, ∀ i < M, ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) z → ccjd.wt N0 d s N n (u l i) Φ z = Φ z)
+    (hdec : ∀ l < Ct, ∀ i < M, ∀ w : ℂ → ℝ, cmat.eq_on N (cmko.rmul N (Rt l) (β i) w) (ckgp.lmul N (ε l i) (cmko.rmul N (Rt (σ l i)) (u l i)) w))
+    (W : ℕ → ℕ → ℕ → ℕ → ℂ) (hW : ∀ l < Ct, ∀ i < M, W l i = schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => N) κ (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj (ε l i)))) :
+    cmko.exact_eq (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => N) κ) Cs Ct N 1
+      (fun _ => M) (fun _ => σ) (fun _ => W) (fun _ => β) Rs Rt (ccjd.Jm N0 d s N n κ c Φ)
+  have hn : 0 < n
+    by_contra no
+    have z0 : n = 0 := by omega
+    rw [z0, mul_zero.nat] at hNn
+    omega
+  unfold cmko.exact_eq
+  intro r hr k hk l hl i hi x hx y hy
+  have o1 := cwct.ok_mul N0 d s N hP (Rt l) (β i) (hRt l hl) (hβ i hi)
+  rw [← cxeq.rmul_eq N (Rt l) (β i)] at o1
+  have o2 := cwct.ok_mul N0 d s N hP (Rt (σ l i)) (u l i) (hRt (σ l i) (hσ l hl i hi)) (hu l hl i hi)
+  rw [← cxeq.rmul_eq N (Rt (σ l i)) (u l i)] at o2
+  have T := cxeq.target_step N0 d s N n hP hNn κ hκ c hinv Φ hΦ (Rs k) (cmko.rmul N (Rt l) (β i)) (cmko.rmul N (Rt (σ l i)) (u l i)) (hRs k hk) o1 o2
+      (ε l i) (hεu l hl i hi) (hεE l hl i hi) (hdec l hl i hi) x hx y hy
+  rw [T, hW l hl i hi]
+  apply cmat.mul_congr_right
+  intro j hj
+  exact cxeq.Jm_kinv_t N0 d s N n hP hn κ c Φ hΦ (Rs k) (Rt (σ l i)) (u l i) (hRs k hk) (hRt (σ l i) (hσ l hl i hi)) (hu l hl i hi) (hsph l hl i hi) j y
+
+#axioms cxeq.heq_of_theta_inv
+
+-- ====================================================================================
+-- SECTION 7: THE NEAT LEVEL (GOAL 3): Γ ∩ G K(D) G⁻¹ = 1 FOR THE DEFINITE UNITARY GROUP, SO EVERY CLASS WEIGHT IS 1
+-- ====================================================================================
+
++ cxeq.regular (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (w : ℂ → ℝ) : cmat.det n (g w) ≠ complex.zero
+  have det := cmat.det_congr n (cmat.mul n (cmat.adj (g (cm_conj_place w))) (g w)) cmat.id (unit w)
+  intro bad
+  rw [cmat.det_mul, cmat.det_id, bad, complex.mul_zero_r] at det
+  exact complex.one_ne_zero det.symm
+
+-- HEADLINE GOAL 3 (neat level, E = cm_field d N1, U_n(E) definite).  At the principal level K(D) (`cm_adelic.principal_congruence`,
+-- g ≡ 1 mod b³, b = D) with 2n < D³, for every admissible class representative G the rational unitary stabilizer
+-- Γ ∩ G K(D) G⁻¹ (`cm_adelic.principal_stabilizer`) is {1}; hence every duplicate-free complete list of it has length 1, i.e. the
+-- class weight aut = |Γ ∩ G K G⁻¹| is 1.  (Trace argument of `cm_adelic.principal_stabilizer.rigid`: tr U − n ∈ D³ O_E has all
+-- conjugates of size ≤ 2n < D³, so it is 0, and a unitary matrix of trace n is 1.)
++ cxeq.neat (N0 d s n D : ℕ) (hP : cm_params N0 d) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (oG : cwct.ok d (cm_N1 N0 s) n G) (deep : 2 * n < D * D * D) :
+    (∀ U : ℕ → ℕ → ℂ, cm_adelic.principal_stabilizer (cm_field d (cm_N1 N0 s)) n D G U ↔ cmat.eq_on n U cmat.id) ∧
+      ∀ (k : ℕ) (A : ℕ → ℕ → ℕ → ℂ), (∀ u < k, cm_adelic.principal_stabilizer (cm_field d (cm_N1 N0 s)) n D G (A u)) →
+        (∀ u < k, ∀ v < k, cmat.eq_on n (A u) (A v) → u = v) →
+        (∀ U : ℕ → ℕ → ℂ, cm_adelic.principal_stabilizer (cm_field d (cm_N1 N0 s)) n D G U → ∃ u < k, cmat.eq_on n (A u) U) → k = 1
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have nf := cm_field.cnf d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have cm := cm_field.ccm_type d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have reg : ∀ w : ℂ → ℝ, cfin_place w → cmat.det n (G w) ≠ complex.zero
+    intro w fw
+    exact cxeq.regular n G oG.1 w
+  exact cm_adelic.principal_stabilizer.mass_one (nf := nf) (cm := cm) (G := G) (regular := reg) (deep := deep)
+
+-- The class weight of a representative, as the length of a duplicate-free complete list of its rational stabilizer at level K(D).
+-> cxeq.weight_list (N0 d s n D : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (k : ℕ) : Prop :=
+  ∃ A : ℕ → ℕ → ℕ → ℂ, (∀ u < k, cm_adelic.principal_stabilizer (cm_field d (cm_N1 N0 s)) n D G (A u)) ∧
+    (∀ u < k, ∀ v < k, cmat.eq_on n (A u) (A v) → u = v) ∧
+    (∀ U : ℕ → ℕ → ℂ, cm_adelic.principal_stabilizer (cm_field d (cm_N1 N0 s)) n D G U → ∃ u < k, cmat.eq_on n (A u) U)
+
++ cxeq.weight_one (N0 d s n D : ℕ) (hP : cm_params N0 d) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (oG : cwct.ok d (cm_N1 N0 s) n G) (deep : 2 * n < D * D * D)
+    (k : ℕ) (hk : cxeq.weight_list N0 d s n D G k) : k = 1
+  obtain ⟨A, mem, inj, cov⟩ := hk
+  have nt := cxeq.neat N0 d s n D hP G oG deep
+  exact nt.2 k A mem inj cov
+
+#axioms cxeq.neat
+#axioms cxeq.weight_one
+
+-- ====================================================================================
+-- SECTION 8: HEADLINE (GOAL 4): ONE LIFT WITH (P), Jeq, heq AND aut ≡ 1 ALL DERIVED
+-- ====================================================================================
+
+-- HEADLINE `cxeq.stage_full`: `chtr.stage` for J_e = ccjd.Jm Φ = `cspa.stage_full_exact` with
+--   * Jeq derived from θ-invariance in rank N n (`cxeq.exact_of_theta_inv` + `cxeq.jeq`), ρ(δ) = ρ_(e*)(Φ(m̄ δ));
+--   * cmko's heq derived from θ-invariance (`cxeq.heq_of_theta_inv`) given target decompositions R_t l β_(i,t) = ε u (εt rational
+--     unitary, ut admissible fixing Φ) with Wt = ρ_0(Φ(ε̄t));
+--   * aut ≡ 1 derived from the neat level (`cxeq.weight_one`): aut e k is the length of a duplicate-free complete list of the
+--     rational stabilizer of R e k at the principal level K(Dl), 2n < Dl³.
+-- Remaining inputs: those of `cspa.stage_full` other than Jeq/heq/haut (abstract double-coset data, realisation ι, sphericity
+-- hsph, operator identity hop, hA, hAs), the realisation m of Γ by rational unitary matrices, and θ-invariance `cwee.theta_inv`.
++ cxeq.stage_full (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (κ : ℕ → ℕ → ℕ) (c : ℂ)
+    (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (lam : ℕ → ℂ) (K e : ℕ)
+    (hRt : ∀ l < C (e + 1), cwct.ok d (cm_N1 N0 s) N (R (e + 1) l))
+    (Mt : ℕ → ℕ) (σt : ℕ → ℕ → ℕ → ℕ) (Wt : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (βt : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (st : ℕ → ℂ)
+    (hβt : ∀ i < K, ∀ t < Mt i, cwct.ok d (cm_N1 N0 s) N (βt i t))
+    (hA : ∀ i < K, ∀ ψ : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1), A (e + 1) i ψ l a = complex.mul (st i) (cmko.hk (D (e + 1)) 1 (fun _ => Mt i) (fun _ => complex.one) (fun _ => σt i) (fun _ => Wt i) ψ l a))
+    (εt : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (ut : ℕ → ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hσt : ∀ i < K, ∀ l < C (e + 1), ∀ t < Mt i, σt i l t < C (e + 1))
+    (hεu : ∀ i < K, ∀ l < C (e + 1), ∀ t < Mt i, cmat.is_unitary N cmat.id (εt i l t))
+    (hεE : ∀ i < K, ∀ l < C (e + 1), ∀ t < Mt i, ∀ a < N, ∀ b < N, cm_field d (cm_N1 N0 s) (εt i l t a b))
+    (hut : ∀ i < K, ∀ l < C (e + 1), ∀ t < Mt i, cwct.ok d (cm_N1 N0 s) N (ut i l t))
+    (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hΦ : cwfc.fin d (cm_N1 N0 s) (N * n) Φ) (hJ : J e = ccjd.Jm N0 d s N n κ c Φ)
+    (hsphT : ∀ i < K, ∀ l < C (e + 1), ∀ t < Mt i, ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) z → ccjd.wt N0 d s N n (ut i l t) Φ z = Φ z)
+    (hdecT : ∀ i < K, ∀ l < C (e + 1), ∀ t < Mt i, ∀ w : ℂ → ℝ,
+      cmat.eq_on N (cmko.rmul N (R (e + 1) l) (βt i t) w) (ckgp.lmul N (εt i l t) (cmko.rmul N (R (e + 1) (σt i l t)) (ut i l t)) w))
+    (hWt : ∀ i < K, ∀ l < C (e + 1), ∀ t < Mt i, Wt i l t = schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => N) κ (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj (εt i l t))))
+    (Ms : ℕ → ℕ) (γs : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ss : ℕ → ℂ)
+    (hop : ∀ i < K, ∀ p : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) p →
+      complex.mul (st i) (csum (Mt i) (fun t => ccjd.wt N0 d s N n (βt i t) Φ p)) =
+        csum K (fun b => complex.mul (complex.mul (chtr.cv (Q e) i b) (cpow_nat (lam e) b)) (complex.mul (ss b) (csum (Ms b) (fun t => ccjd.ws N0 d s N n (γs b t) Φ p)))))
+    (σs : ℕ → ℕ → ℕ → ℕ) (Ws : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (hAs : ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ k < C e, ∀ y < D e, A e b F k y = complex.mul (ss b) (cmko.hk (D e) 1 (fun _ => Ms b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y))
+    (Gc Γ Kl : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv)
+    (hΓ : cspa.sub Gc Γ one mul inv) (hKl : cspa.sub Gc Kl one mul inv) (r : ℕ → α) (hcl : cspa.classes Gc Γ Kl mul (C e) r)
+    (Dl : ℕ) (hdeep : 2 * n < Dl * Dl * Dl) (hautl : ∀ k < C e, cxeq.weight_list N0 d s n Dl (R e k) (aut e k))
+    (x : ℕ → α) (hx : ∀ b < K, Gc (x b)) (g β : ℕ → ℕ → α) (hg : ∀ b < K, cspa.dreps Gc Kl mul inv (x b) (Ms b) (g b))
+    (hβ : ∀ b < K, cspa.dreps Gc Kl mul inv (inv (x b)) (Ms b) (β b)) (ε : ℕ → ℕ → ℕ → α)
+    (hdec : ∀ b < K, ∀ k < C e, ∀ t < Ms b, σs b k t < C e ∧ Γ (ε b k t) ∧ ∃ w : α, Kl w ∧ mul (r k) (β b t) = mul (mul (ε b k t) (r (σs b k t))) w)
+    (ρ : α → ℕ → ℕ → ℂ) (hW : ∀ b < K, ∀ k < C e, ∀ t < Ms b, ∀ y < D e, ∀ z < D e, Ws b k t y z = ρ (ε b k t) y z)
+    (ι : α → (ℂ → ℝ) → ℕ → ℕ → ℂ) (hιok : ∀ y : α, Gc y → cwct.ok d (cm_N1 N0 s) n (ι y))
+    (hιmul : ∀ y y2 : α, Gc y → Gc y2 → ∀ w : ℂ → ℝ, cmat.eq_on n (ι (mul y y2) w) (cmat.mul n (ι y w) (ι y2 w)))
+    (hRι : ∀ k < C e, R e k = ι (r k)) (hγι : ∀ b < K, ∀ t < Ms b, γs b t = ι (g b t))
+    (hsph : ∀ u : α, Kl u → ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) z → ccjd.ws N0 d s N n (ι u) Φ z = Φ z)
+    (hDs : D e = schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => n) κ) (hDt : D (e + 1) = schur.fam_dim (euler_totient (cm_N1 N0 s)) (fun _ => N) κ)
+    (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ)) (hinv : cwee.theta_inv N0 d s (N * n)) (m : α → ℕ → ℕ → ℂ)
+    (hm : ∀ δ : α, Γ δ → (∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (m δ i j)) ∧ cmat.is_unitary n cmat.id (m δ))
+    (hιl : ∀ δ y : α, Γ δ → Gc y → ∀ w : ℂ → ℝ, cmat.eq_on n (ι (mul δ y) w) (ckgp.lmul n (m δ) (ι y) w))
+    (hρ : ∀ δ : α, Γ δ → ρ δ = schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (cxeq.we n N κ) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj (m δ)))) :
+    chtr.stage D C aut R J A Q lam K e
+  have hmul : ∀ δ y : α, Γ δ → Gc y → Gc (mul δ y)
+    intro δ y hδ hy
+    exact hG.mul_in δ y (hΓ.le δ hδ) hy
+  have hcl0 := hcl
+  unfold cspa.classes at hcl0
+  obtain ⟨hRg, hexc, huq⟩ := hcl0
+  have hRs : ∀ k < C e, cwct.ok d (cm_N1 N0 s) n (R e k)
+    intro k hk
+    rw [hRι k hk]
+    exact hιok (r k) (hRg k hk)
+  have haut : ∀ k < C e, aut e k = 1
+    intro k hk
+    exact cxeq.weight_one N0 d s n Dl hP (R e k) (hRs k hk) hdeep (aut e k) (hautl k hk)
+  have hex := cxeq.exact_of_theta_inv N0 d s N n hP hNn κ hκ c hinv Φ hΦ
+  have Jeq : ∀ δ y : α, Γ δ → Gc y → ∀ l < C (e + 1), ∀ a < D (e + 1), ∀ z < D e,
+      ccjd.Jm N0 d s N n κ c Φ (ι y) (R (e + 1) l) a z = cmat.mul (D e) (ccjd.Jm N0 d s N n κ c Φ (ι (mul δ y)) (R (e + 1) l)) (ρ δ) a z
+    intro δ y hδ hy l hl a ha z hz
+    rw [hDt] at ha
+    rw [hDs] at hz
+    rw [hDs]
+    exact cxeq.jeq N0 d s N n hP κ c Φ hΦ hex Gc Γ mul hmul ι hιok m hm hιl ρ hρ (R (e + 1) l) (hRt l hl) δ y hδ hy a ha z hz
+  have heq : ∀ i < K, cmko.exact_eq (D e) (D (e + 1)) (C e) (C (e + 1)) N 1 (fun _ => Mt i) (fun _ => σt i) (fun _ => Wt i) (fun _ => βt i) (R e) (R (e + 1)) (J e)
+    intro i hi
+    rw [hJ, hDs, hDt]
+    exact cxeq.heq_of_theta_inv N0 d s N n hP hNn κ hκ c hinv Φ hΦ (C e) (C (e + 1)) (Mt i) (R e) (R (e + 1)) hRs hRt (βt i) (hβt i hi) (σt i) (εt i) (ut i)
+        (hσt i hi) (hεu i hi) (hεE i hi) (hut i hi) (hsphT i hi) (hdecT i hi) (Wt i) (hWt i hi)
+  exact cspa.stage_full N0 d s N n hP hNn κ c D C aut R J A Q lam K e hRt Mt σt Wt βt st hβt hA heq Φ hΦ hJ Ms γs ss hop σs Ws hAs
+      Gc Γ Kl one mul inv hG hΓ hKl r hcl haut x hx g β hg hβ ε hdec ρ hW ι hιok hιmul hRι hγι hsph Jeq
+
+#axioms cxeq.stage_full

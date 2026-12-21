@@ -1,0 +1,44 @@
+-- Apply the upper-level comparison to the two signs separately.
+import modular.localized_packing_sums
+
++ packing.parts (n : ℕ) (u : ℕ → ℝ) :
+    (∑ i<n, u i)=(∑ i<n, max (u i) 0)-(∑ i<n, max (-(u i)) 0)
+  rw [←sum_sub.real]; apply sum_congr.real; intro i hi
+  by_cases p : 0≤u i
+  · rw [max_eq_left.real _ _ p,max_eq_right.real (-(u i)) 0 (by linarith)]; ring
+  rw [max_eq_right.real (u i) 0 (by linarith),max_eq_left.real (-(u i)) 0 (by linarith)]; ring
+
++ packing.transport.signed (C : α → Prop) (E : α → α → Prop) (n : ℕ) (F : ℕ → α)
+    (sym : ∀ x y, C x → C y → E x y → E y x) (h : packing.list C E n F) (top : packing.top C E n)
+    (T U : α → α) (f g : α → ℂ) (w : α → ℝ) (nn : ∀ x, C x → 0≤w x)
+    (a : packing.transport C E T f g w) (b : packing.transport C E U g f w)
+    (L : ℂ → ℝ) (bd : ∀ z, |L z|≤complex.abs z) (sub : ∀ x y, L (complex.sub x y)=L x-L y) :
+    (∑ i<n, L (f (F i)))-(∑ i<n, L (g (F i)))≤2*(∑ i<n, w (F i))
+  have p : ∀ z, L z≤complex.abs z := by intro z; exact ((abs_le.real _ _).mp (bd z)).2
+  have q : ∀ z, -(L z)≤complex.abs z := by intro z; linarith [((abs_le.real _ _).mp (bd z)).1]
+  have r : ∀ x y, -(L (complex.sub x y))= -(L x)- -(L y)
+    intro x y; rw [sub]; ring
+  have u := packing.transport.part C E n F sym h top T f g w nn a L p sub
+  have v := packing.transport.part C E n F sym h top U g f w nn b (fun z => -(L z)) q r
+  rw [packing.parts n (fun i => L (f (F i))),packing.parts n (fun i => L (g (F i)))]
+  linarith
+
++ packing.transport.coord (C : α → Prop) (E : α → α → Prop) (n : ℕ) (F : ℕ → α)
+    (sym : ∀ x y, C x → C y → E x y → E y x) (h : packing.list C E n F) (top : packing.top C E n)
+    (T U : α → α) (f g : α → ℂ) (w : α → ℝ) (nn : ∀ x, C x → 0≤w x)
+    (a : packing.transport C E T f g w) (b : packing.transport C E U g f w)
+    (L : ℂ → ℝ) (bd : ∀ z, |L z|≤complex.abs z) (sub : ∀ x y, L (complex.sub x y)=L x-L y) :
+    |(∑ i<n, L (f (F i)))-(∑ i<n, L (g (F i)))|≤2*(∑ i<n, w (F i))
+  have u := packing.transport.signed C E n F sym h top T U f g w nn a b L bd sub
+  have v := packing.transport.signed C E n F sym h top U T g f w nn b a L bd sub
+  apply (abs_le.real _ _).mpr; constructor <;> linarith
++ packing.transport.complex (C : α → Prop) (E : α → α → Prop) (n : ℕ) (F : ℕ → α)
+    (sym : ∀ x y, C x → C y → E x y → E y x) (h : packing.list C E n F) (top : packing.top C E n)
+    (T U : α → α) (f g : α → ℂ) (w : α → ℝ) (nn : ∀ x, C x → 0≤w x)
+    (a : packing.transport C E T f g w) (b : packing.transport C E U g f w) :
+    complex.abs (complex.sub (csum n (fun i => f (F i))) (csum n (fun i => g (F i))))≤4*(∑ i<n, w (F i))
+  have x := packing.transport.coord C E n F sym h top T U f g w nn a b complex.re complex.re_abs_le (by intro r s; simp)
+  have y := packing.transport.coord C E n F sym h top T U f g w nn a b complex.im complex.im_abs_le (by intro r s; simp)
+  apply le_trans.real _ _ _ (complex.abs_le_re_im (complex.sub (csum n (fun i => f (F i))) (csum n (fun i => g (F i)))))
+  simp
+  linarith

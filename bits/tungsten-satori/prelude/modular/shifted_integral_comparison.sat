@@ -1,0 +1,61 @@
+-- Compare the local quotient with the polar integral by moving
+-- first the compact factor, then the two triangular factors.
+import modular.accretive_factor_shift
+
++ cmat.accretive.change (n : ℕ) (X Y : Mat n n) (e : cmat.eq_on n X Y) (h : cmat.is_accretive n X) :
+    cmat.is_accretive n Y
+  intro v ne
+  have a : cmat.pairing n Y v v=cmat.pairing n X v v
+    unfold cmat.pairing cdot cmat.apply
+    apply csum.congr; intro i hi; congr 1
+    apply csum.congr; intro j hj; rw [e i hi j hj]
+  rw [a]; exact h v ne
+
++ dsnear.mean.polar (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (g : Mat n n)
+    (sign : cmat.is_sign_vec n s) (split : dsnear.splitting n s l)
+    (hg : cmat.is_indef_unitary n s g) (a : cmat.is_accretive n g) :
+    dsnear.mean n s l cmat.id g (dsnear.polar.integral n s l g)
+  obtain ⟨K,Z,Y,k,z,p,lie,expZ,e⟩ := cmat.exists_polar_indef_unitary n s sign g hg
+  have L := dsnear.polar.limit n s l g K Z sign hg k z p e
+  have h := dsnear.polar.integral.spec n s l g sign hg
+  unfold dsnear.polar.at at h; rw [h K Z k z p e] at L
+  have d : cmat.eq_on n g (cmat.mul n K Z) := e
+  have b := cmat.accretive.change n g (cmat.mul n K Z) d a
+  have block := (cmat.mem_max_compact_iff n s sign K k.1).mp k
+  have M := split K Z block p.2 b (dsnear.polar.integral n s l g) L
+  exact dsnear.mean.change n s l cmat.id (cmat.mul n K Z) g _ (by intro i hi j hj; exact (e i hi j hj).symm) M
+
++ dsnear.mean.shift (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (g : Mat n n)
+    (sign : cmat.is_sign_vec n s) (reg : ∀ i<n, ∀ j<n, l i=l j → i=j)
+    (dom : hds.is_k_dominant n s (fun i => -l i) (dsnear.lowest_k_type n s l))
+    (split : dsnear.splitting n s l) (hg : cmat.is_indef_unitary n s g)
+    (near : sqrt (cmat.frob_norm_sq n (dsnear.mat_sub g cmat.id))<1/1000) :
+    dsnear.mean n s l cmat.id (dsnear.shifted_near_one n s l g) (dsnear.polar.integral n s l g)
+  obtain ⟨⟨a,b,c,_⟩,_,_⟩ := dsnear.exists_principal_minor_eq_exp n s sign l reg g hg near
+  have M := dsnear.mean.polar n s l g sign split hg a
+  have P := dsnear.mean.left n s l g _ _ sign reg dom split (dsnear.upper.left n s l (dsnear.mat_sub g cmat.id)) a b M
+  unfold dsnear.shifted_near_one at c ⊢
+  exact dsnear.mean.right n s l _ _ _ sign reg dom split (dsnear.upper.right n s l (dsnear.mat_sub g cmat.id)) b c P
+
++ dsnear.local.of_splitting (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (g : Mat n n)
+    (dim : 1≤n) (sign : cmat.is_sign_vec n s) (reg : ∀ i<n, ∀ j<n, l i=l j → i=j)
+    (dom : hds.is_k_dominant n s (fun i => -l i) (dsnear.lowest_k_type n s l))
+    (split : dsnear.splitting n s l) (hg : cmat.is_indef_unitary n s g)
+    (near : sqrt (cmat.frob_norm_sq n (dsnear.mat_sub g cmat.id))<1/1000) :
+    dsnear.local.value n s l g=dsnear.polar.integral n s l g
+  have h := dsnear.mean.shift n s l g sign reg dom split hg near
+  have k := dsnear.local.limit n s l g dim sign reg hg near
+  have e : dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) cmat.id (dsnear.shifted_near_one n s l g)=dsnear.quotient n s l g
+    funext x; rw [dsnear.polar.unframed]; unfold dsnear.quotient dsnear.mass dsnear.den; trivial
+  unfold dsnear.mean at h; rw [e] at h
+  exact ctends_to.unique _ _ _ k h
+
++ dsnear.matching.of_splitting (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (T : ℝ)
+    (dim : 1≤n) (sign : cmat.is_sign_vec n s) (reg : ∀ i<n, ∀ j<n, l i=l j → i=j)
+    (dom : hds.is_k_dominant n s (fun i => -l i) (dsnear.lowest_k_type n s l))
+    (split : dsnear.splitting n s l) (time : 1≤T) :
+    dsnear.matching n s l T
+  intro g hg near
+  have lo : (1/(10 : ℝ)^13)/T<1/10000
+    apply (div_lt_iff.real _ _ _ (by linarith)).mpr; linarith
+  exact dsnear.local.of_splitting n s l g dim sign reg dom split hg (by linarith)

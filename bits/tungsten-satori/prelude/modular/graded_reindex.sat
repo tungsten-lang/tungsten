@@ -1,0 +1,57 @@
+-- Relabel one side of a Hermitian isometry, keeping track of the
+-- grades on both bases. A finite injection suffices.
+import modular.graded_basis_transport
+
+-> cuwa.respects (n : ℕ) (d e : ℕ → ℕ) (X : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, ∀ j<n, X i j≠complex.zero → d i=e j
+
++ cuwa.respects.mul (n : ℕ) (d e f : ℕ → ℕ) (A B : ℕ → ℕ → ℂ)
+    (a : cuwa.respects n d e A) (b : cuwa.respects n e f B) :
+    cuwa.respects n d f (cmat.mul n A B)
+  intro i hi j hj z; by_contra h; apply z
+  unfold cmat.mul; apply csum.zero_of_all_zero; intro k hk
+  by_cases q : A i k=complex.zero
+  · rw [q,complex.zero_mul]
+  · have t : B k j=complex.zero
+      by_contra v; apply h; rw [a i hi k hk q,b k hk j hj v]
+    rw [t,complex.mul_zero]
+
++ cuwa.respects.identity (n : ℕ) (d : ℕ → ℕ) : cuwa.respects n d d cmat.id
+  intro i hi j hj ne; by_cases h : i=j
+  · rw [h]
+  · exfalso; apply ne; unfold cmat.id; rw [if_neg h]
+
+-> cuwa.rows (σ : ℕ → ℕ) (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := A (σ i) j
+-> cuwa.cols (σ : ℕ → ℕ) (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := A i (σ j)
+
+prop_structure cuwa.reindex (n : ℕ) (σ : ℕ → ℕ) :=
+  bound : ∀ i<n, σ i<n
+  inj : ∀ i<n, ∀ j<n, σ i=σ j → i=j
+
++ cuwa.reindex.id (n : ℕ) (σ : ℕ → ℕ) (s : cuwa.reindex n σ) (i j : ℕ) (hi : i<n) (hj : j<n) :
+    cmat.id (σ i) (σ j)=cmat.id i j
+  by_cases e : i=j
+  · rw [e]; unfold cmat.id; trivial
+  · have a : σ i≠σ j := by intro t; exact e (s.inj i hi j hj t)
+    unfold cmat.id; rw [if_neg a,if_neg e]
+
++ cuwa.reindex.inverse (n : ℕ) (σ : ℕ → ℕ) (s : cuwa.reindex n σ) (J T : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n J T) cmat.id) :
+    cmat.eq_on n (cmat.mul n (cuwa.rows σ J) (cuwa.cols σ T)) cmat.id
+  intro i hi j hj
+  change cmat.mul n J T (σ i) (σ j)=cmat.id i j
+  rw [inv _ (s.bound i hi) _ (s.bound j hj),cuwa.reindex.id n σ s i j hi hj]
+
++ cuwa.reindex.gram (n : ℕ) (σ : ℕ → ℕ) (s : cuwa.reindex n σ) (H T V : ℕ → ℕ → ℂ)
+    (g : cmat.eq_on n (cuwa.gram n H T V) cmat.id) :
+    cmat.eq_on n (cuwa.gram n H (cuwa.cols σ T) (cuwa.cols σ V)) cmat.id
+  intro i hi j hj
+  change cuwa.gram n H T V (σ i) (σ j)=cmat.id i j
+  rw [g _ (s.bound i hi) _ (s.bound j hj),cuwa.reindex.id n σ s i j hi hj]
+
++ cuwa.reindex.compatible (n : ℕ) (σ : ℕ → ℕ) (s : cuwa.reindex n σ) (d e : ℕ → ℕ) (r : ℕ → ℕ → Prop)
+    (J T : ℕ → ℕ → ℂ) (j : cuwa.respects n e d J) (t : cuwa.respects n d e T)
+    (order : ∀ a<n, ∀ b<n, r a b → e (σ a)<e (σ b)) :
+    cuwa.compatible n d r (cuwa.cols σ T) (cuwa.rows σ J)
+  intro i hi k hk a ha b hb u v h
+  rw [t i hi _ (s.bound a ha) u,←j _ (s.bound b hb) k hk v]; exact order a ha b hb h

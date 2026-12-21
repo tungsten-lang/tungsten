@@ -1,0 +1,55 @@
+-- Clearing denominators before or after an additive change of coordinates.
+import modular.finite_symplectic_kernel
+
+-> cwfc.bounded (d N m : ℕ) (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) : Prop :=
+  ∀ D : ℕ, 1≤D → ∃ B : ℕ, 1≤B ∧ ∀ x, csdr.rep_pt d N m x → finlim.cleared m D x → finlim.cleared m B (G x)
+
++ cwfc.difference (F : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ))
+    (add : ∀ x y, F (cm_adelic.shift x y)=cm_adelic.shift (F x) (F y)) (x y : ((ℂ → ℝ) → ℕ → ℂ)) :
+    F (cm_adelic.difference x y)=cm_adelic.difference (F x) (F y)
+  have eq : cm_adelic.shift x (cm_adelic.difference x y)=y
+    funext w; funext i; unfold cm_adelic.shift cm_adelic.difference; ring
+  have h := add x (cm_adelic.difference x y)
+  rw [eq] at h
+  funext w; funext i
+  rw [h]; unfold cm_adelic.shift cm_adelic.difference; ring
+
++ cwfc.cleared_map (m n D : ℕ) (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ))
+    (add : ∀ x y, G (cm_adelic.shift x y)=cm_adelic.shift (G x) (G y))
+    (lat : ∀ x, cm_adelic.integral_at cfin_place m x → cm_adelic.integral_at cfin_place n (G x))
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (cl : finlim.cleared m D x) : finlim.cleared n D (G x)
+  rw [finlim.grid.cleared,←finlim.grid.commutes G (cwfc.difference G add)]
+  exact lat _ ((finlim.grid.cleared m D x).mp cl)
+
++ cwfc.matrix_bound (d N m : ℕ) (field : ctp.field_ok d N) (B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (b : fher.rep (cm_field d N) m m B) :
+    cwfc.bounded d N m (clus.mv m B)
+  obtain ⟨E,ep,h⟩ := finlim.vectors.clear d N m field (fun i n w j => B w i j) m (by intro i hi; exact finlim.vec_const d N m (fun w j => B w i j) (by intro j hj; exact b i hi j hj))
+  intro D dp; refine ⟨D*E,by nlinarith,?_⟩; intro x rx cl
+  exact finlim.cleared.mv m m D E B (by intro i hi; exact h i hi 0) x cl
+
++ cwfc.bounded.back (d N m : ℕ) (G H : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (r : ∀ x, csdr.rep_pt d N m x → csdr.rep_pt d N m (G x))
+    (b : cwfc.bounded d N m H)
+    (inv : ∀ x, csdr.rep_pt d N m x → ∀ w, cfin_place w → ∀ i<m, H (G x) w i=x w i)
+    (D : ℕ) (dp : 1≤D) :
+    ∃ B : ℕ, 1≤B ∧ ∀ x, csdr.rep_pt d N m x → finlim.cleared m D (G x) → finlim.cleared m B x
+  obtain ⟨B,bp,h⟩ := b D dp
+  refine ⟨B,bp,?_⟩; intro x rx c i hi p w pw
+  have e := h _ (r x rx) c i hi p w pw
+  rw [inv x rx w ⟨p,pw⟩ i hi] at e; exact e
+
++ cwfc.symplectic.reverse (d N m : ℕ) (G H : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (g : cwfc.symplectic d N m G)
+    (r : ∀ x, csdr.rep_pt d N m x → csdr.rep_pt d N m (H x))
+    (add : ∀ x y, H (cm_adelic.shift x y)=cm_adelic.shift (H x) (H y))
+    (b : cwfc.bounded d N m H)
+    (inv : ∀ x, csdr.rep_pt d N m x → ∀ w, cfin_place w → ∀ i<m, G (H x) w i=x w i) :
+    cwfc.symplectic d N m H
+  refine ⟨r,cwfc.difference H add,?_,?_,b,?_⟩
+  · intro x y rx ry
+    rw [←g.bi _ _ (r x rx) (r y ry)]
+    exact cm_adelic.phase_congr_finite d N m complex.one _ _ _ _ (inv x rx) (inv y ry)
+  · intro x rx ix ih
+    have lat : cm_adelic.integral_at cfin_place m (G (H x))
+      intro w fw i hi; rw [inv x rx w fw i hi]; exact ix w fw i hi
+    rw [←g.sign _ (r x rx) ih lat]
+    exact cm_adelic.phase_congr_finite d N m (quad_c0 d) _ _ _ _ (inv x rx) (inv x rx)
+  · intro D dp; exact cwfc.bounded.back d N m H G r g.bound inv D dp

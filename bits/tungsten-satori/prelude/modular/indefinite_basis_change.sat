@@ -1,0 +1,47 @@
+-- Intertwining a regular change of basis with a group preserving
+-- an arbitrary form. The two forms may have either signature.
+import modular.prefix_unitary_embedding
+
++ cmat.in_basis.isometry (n : ℕ) (S H W g : ℕ → ℕ → ℂ)
+    (reg : cmat.det n W≠complex.zero) (gram : cmat.eq_on n (cmat.cross_gram n S W W) H)
+    (u : cmat.is_unitary n H g) : cmat.is_unitary n S (cmat.in_basis n W g)
+  have a : cmat.eq_on n (cmat.pull_metric n W S) H := gram
+  have e : cmat.eq_on n (cmat.pull_metric n (cmat.mul n W g) S) (cmat.pull_metric n W S)
+    have l := cmat.pull_metric.product n W g S
+    have r := cmat.pull_metric.congr n g g _ H (cmat.eq_on_refl n g) a
+    intro i hi j hj
+    rw [l i hi j hj,r i hi j hj,a i hi j hj]; exact u i hi j hj
+  have inv : cmat.eq_on n (cmat.mul n W (cmat.inv n W)) cmat.id := cmat.mul_inv_eq_id n W reg
+  have t := cmat.pull_metric.congr n _ _ _ _ (cmat.eq_on_refl n (cmat.inv n W)) e
+  have b := cmat.pull_metric.congr n _ _ _ _ inv (cmat.eq_on_refl n S)
+  have id : cmat.eq_on n (cmat.pull_metric n cmat.id S) S := unitary.id_mem n S
+  have goal : cmat.eq_on n (cmat.pull_metric n (cmat.in_basis n W g) S) S
+    intro i hi j hj; unfold cmat.in_basis
+    have l := cmat.pull_metric.product n (cmat.mul n W g) (cmat.inv n W) S
+    have r := cmat.pull_metric.product n W (cmat.inv n W) S
+    rw [l i hi j hj,t i hi j hj,←r i hi j hj,b i hi j hj,id i hi j hj]
+  exact goal
+
++ cmat.in_basis.fixed (n : ℕ) (W g : ℕ → ℕ → ℂ) (reg : cmat.det n W≠complex.zero)
+    (e : cmat.eq_on n (cmat.mul n W g) (cmat.mul n g W)) :
+    cmat.eq_on n (cmat.in_basis n W g) g
+  have a := cmat.mul_eq_on n _ _ _ _ e (cmat.eq_on_refl n (cmat.inv n W))
+  have z : cmat.eq_on n (cmat.mul n W (cmat.inv n W)) cmat.id := cmat.mul_inv_eq_id n W reg
+  have b := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n g) z
+  intro i hi j hj; unfold cmat.in_basis
+  rw [a i hi j hj,cmat.mul_assoc,b i hi j hj,cmat.mul_id_right n g i j hj]
+
++ cmat.in_basis.prefix (d n : ℕ) (U g : ℕ → ℕ → ℂ) (reg : cmat.det (d+n) (cmat.block_diag d cmat.id U)≠complex.zero) :
+    cmat.eq_on (d+n) (cmat.in_basis (d+n) (cmat.block_diag d cmat.id U) (cmat.block_diag d g cmat.id)) (cmat.block_diag d g cmat.id)
+  have t : ∀ (m : ℕ) (A : ℕ → ℕ → ℂ), cmat.eq_on m (cmat.mul m cmat.id A) (cmat.mul m A cmat.id)
+    intro m A i hi j hj; rw [cmat.mul_id_left m A i j hi,cmat.mul_id_right m A i j hj]
+  have e := cmat.block_diag_eq_on d n _ _ _ _ (t d g) (cmat.eq_on_symm n _ _ (t n U))
+  apply cmat.in_basis.fixed _ _ _ reg
+  intro i hi j hj
+  rw [cmat.block_diag_mul d n _ _ _ _ i hi j hj,cmat.block_diag_mul d n _ _ _ _ i hi j hj,e i hi j hj]
+
++ bframe.prefix.shift (d n : ℕ) (U g : ℕ → ℕ → ℂ) (reg : cmat.det (d+n) (cmat.block_diag d cmat.id U)≠complex.zero) :
+    cmat.eq_on (d+n) (dsnear.mat_sub (cmat.in_basis (d+n) (cmat.block_diag d cmat.id U) (cmat.block_diag d g cmat.id)) cmat.id)
+      (btwo.embed_block d (fun t => t) (dsnear.mat_sub g cmat.id))
+  intro i hi j hj; rw [←btwo.embed_block.shift]
+  unfold dsnear.mat_sub; rw [cmat.in_basis.prefix d n U g reg i hi j hj]

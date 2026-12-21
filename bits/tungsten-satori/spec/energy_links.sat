@@ -1,0 +1,9 @@
+import algebra.energy_links
+
+#axioms l2.total.pair
+#axioms l2.total.energy
+#axioms l2.total.bound
+#axioms l2.energy.closure
+#axioms l2.links.energy
+#axioms l2.levels.energy
+#axioms l2.levels.fixing

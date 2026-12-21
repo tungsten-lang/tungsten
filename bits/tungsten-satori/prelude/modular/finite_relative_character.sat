@@ -1,0 +1,99 @@
+-- A map of finite oscillator tests that preserves the value of
+-- the vacuum at the origin determines its intertwining scalar.
+import modular.finite_oscillator_inverse
+
+prop_structure cwfc.response (d N m k : ℕ) (F : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) :=
+  fin : ∀ f, cwfc.fin d N m f → cwfc.fin d N k (F f)
+  congr : ∀ f h, cwfc.fin d N m f → cwfc.fin d N m h →
+    (∀ x, csdr.rep_pt d N m x → f x=h x) → ∀ y, csdr.rep_pt d N k y → F f y=F h y
+  origin : F (cm_adelic.vacuum d N m) (fun _ _ => complex.zero)=complex.one
+
+-> cwfc.normalized (N0 d s m : ℕ) (G : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ) :=
+  cwfc.Om d (cm_N1 N0 s) m G (cwop.act_scalar N0 d s m G)
+
+-> cwfc.relative (N0 d s m k : ℕ) (F : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (G g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : ℂ) : Prop :=
+  let N := cm_N1 N0 s in
+  ∀ f, cwfc.fin d N m f → ∀ y, csdr.rep_pt d N k y →
+    F (cwfc.normalized N0 d s m G f) y=complex.mul a (cwfc.normalized N0 d s k g (F f) y)
+
++ cwfc.relative.of_scalar (N0 d s m k : ℕ) (par : cm_params N0 d)
+    (F : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (G g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) k g) (c : ℂ)
+    (h : ∀ f, cwfc.fin d (cm_N1 N0 s) m f → ∀ y, csdr.rep_pt d (cm_N1 N0 s) k y →
+      F (cwfc.normalized N0 d s m G f) y=complex.mul c (cwfc.Om d (cm_N1 N0 s) k g complex.one (F f) y)) :
+    cwfc.relative N0 d s m k F G g (complex.mul c (complex.inv (cwop.act_scalar N0 d s k g)))
+  have nz := cwfc.act_ne_zero N0 d s k par g ok.1 ok.2
+  intro f hf y ry; rw [h f hf y ry]; unfold cwfc.normalized
+  rw [cwfc.Om_scalar d _ k g (cwop.act_scalar N0 d s k g),complex.mul_assoc,←complex.mul_assoc (complex.inv (cwop.act_scalar N0 d s k g)),complex.inv_mul_cancel _ nz,complex.one_mul]
+
++ cwfc.normalized.product (N0 d s m : ℕ) (par : cm_params N0 d) (A B C : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (a : cwct.ok d (cm_N1 N0 s) m A) (b : cwct.ok d (cm_N1 N0 s) m B) (c : cwct.ok d (cm_N1 N0 s) m C)
+    (eq : ∀ w, cmat.eq_on m (frame_ring.prod m A B w) (C w))
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) m f) (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) m x) :
+    cwfc.normalized N0 d s m B (cwfc.normalized N0 d s m A f) x=cwfc.normalized N0 d s m C f x
+  exact finlim.pull_product N0 d s m par A B C a b c eq _ (finlim.linear.at d _ m x rx) f hf
+
++ cwfc.normalized.id (N0 d s m : ℕ) (par : cm_params N0 d)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) m f) (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) m x) :
+    cwfc.normalized N0 d s m (fun _ => cmat.id) f x=f x
+  exact finlim.pull_identity N0 d s m par _ (finlim.linear.at d _ m x rx) f hf
+
++ cwfc.normalized.op (N0 d s m : ℕ) (par : cm_params N0 d) (G : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) m G) :
+    cwfc.op d (cm_N1 N0 s) m (cwfc.normalized N0 d s m G) (clus.mv m G)
+  exact cwfc.Om_op N0 d s m par G ok.1 ok.2 (cwop.act_scalar N0 d s m G)
+
++ cwfc.relative.product (N0 d s m k : ℕ) (par : cm_params N0 d)
+    (F : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (resp : cwfc.response d (cm_N1 N0 s) m k F)
+    (A B C a b c : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (hA : cwct.ok d (cm_N1 N0 s) m A) (hB : cwct.ok d (cm_N1 N0 s) m B) (hC : cwct.ok d (cm_N1 N0 s) m C)
+    (ha : cwct.ok d (cm_N1 N0 s) k a) (hb : cwct.ok d (cm_N1 N0 s) k b) (hc : cwct.ok d (cm_N1 N0 s) k c)
+    (eq : ∀ w, cmat.eq_on m (frame_ring.prod m A B w) (C w))
+    (sm : ∀ w, cmat.eq_on k (frame_ring.prod k a b w) (c w))
+    (u v : ℂ) (first : cwfc.relative N0 d s m k F A a u) (last : cwfc.relative N0 d s m k F B b v) :
+    cwfc.relative N0 d s m k F C c (complex.mul u v)
+  intro f hf y ry
+  have fA := (cwfc.normalized.op N0 d s m par A hA).fin f hf
+  have fB := (cwfc.normalized.op N0 d s m par B hB).fin _ fA
+  have fC := (cwfc.normalized.op N0 d s m par C hC).fin f hf
+  have fa := (cwfc.normalized.op N0 d s k par a ha).fin _ (resp.fin f hf)
+  have op := cwfc.normalized.op N0 d s k par b hb
+  have e := resp.congr _ _ fB fC (cwfc.normalized.product N0 d s m par A B C hA hB hC eq f hf) y ry
+  have q := op.congr _ _ (resp.fin _ fA) (first f hf) y ry
+  rw [←e,last _ fA y ry,q,op.smul u _ fa y ry,cwfc.normalized.product N0 d s k par a b c ha hb hc sm _ (resp.fin f hf) y ry]
+  ring
+
+-- The same inverse translate tests every possible scalar for G,g.
++ cwfc.relative.detect (N0 d s m k : ℕ) (par : cm_params N0 d)
+    (F : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (resp : cwfc.response d (cm_N1 N0 s) m k F)
+    (G g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (big : cwct.ok d (cm_N1 N0 s) m G)
+    (a : ℂ) (h : cwfc.relative N0 d s m k F G g a) :
+    let f := cwfc.normalized N0 d s m (ccpa.ginv G) (cm_adelic.vacuum d (cm_N1 N0 s) m) in
+    complex.mul a (cwfc.normalized N0 d s k g (F f) (fun _ _ => complex.zero))=complex.one
+  have field := ctf.field_ok_of_params N0 d s par
+  have zero := cwop.rep_zero d _ k field
+  have v := cwfc.fin_vac d _ m field
+  have inv : cwct.ok d (cm_N1 N0 s) m (ccpa.ginv G) := ⟨cwfc.ginv_unitary m G big.1,ccpa.ginv_rep d _ m field G big.2⟩
+  have w := (cwfc.normalized.op N0 d s m par _ inv).fin _ v
+  have p := (cwfc.normalized.op N0 d s m par _ big).fin _ w
+  have e := cwfc.normalized.product N0 d s m par _ G (fun _ => cmat.id) inv big (chwp.one_ok N0 d s m par) (ccpa.ginv_left m G big.1) _ v
+  have eq := resp.congr _ _ p v (by intro x rx; rw [e x rx,cwfc.normalized.id N0 d s m par _ v x rx]) _ zero
+  rw [←h _ w _ zero,eq,resp.origin]
+
++ cwfc.relative.ne (N0 d s m k : ℕ) (par : cm_params N0 d)
+    (F : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (resp : cwfc.response d (cm_N1 N0 s) m k F)
+    (G g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (big : cwct.ok d (cm_N1 N0 s) m G)
+    (a : ℂ) (h : cwfc.relative N0 d s m k F G g a) : a≠complex.zero
+  intro eq
+  have e := cwfc.relative.detect N0 d s m k par F resp G g big a h
+  rw [eq,complex.zero_mul] at e; exact complex.one_ne_zero e.symm
+
++ cwfc.relative.unique (N0 d s m k : ℕ) (par : cm_params N0 d)
+    (F : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (resp : cwfc.response d (cm_N1 N0 s) m k F)
+    (G g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (big : cwct.ok d (cm_N1 N0 s) m G)
+    (a b : ℂ) (h : cwfc.relative N0 d s m k F G g a) (t : cwfc.relative N0 d s m k F G g b) : a=b
+  have e := cwfc.relative.detect N0 d s m k par F resp G g big a h
+  have u := cwfc.relative.detect N0 d s m k par F resp G g big b t
+  have cancel : ∀ x, complex.mul a x=complex.one → complex.mul b x=complex.one → a=b
+    intro x ha hb
+    have q : complex.mul a (complex.mul b x)=complex.mul b (complex.mul a x) := by ring
+    rw [hb,ha,complex.mul_one,complex.mul_one] at q; exact q
+  exact cancel _ e u

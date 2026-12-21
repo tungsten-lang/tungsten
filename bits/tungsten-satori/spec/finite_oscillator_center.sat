@@ -1,0 +1,7 @@
+import modular.finite_oscillator_center
+
+#axioms finlim.centered.congr
+#axioms finlim.centered.shift
+#axioms finlim.centered.fixed
+#axioms finlim.centered.test
+#axioms finlim.centered.target

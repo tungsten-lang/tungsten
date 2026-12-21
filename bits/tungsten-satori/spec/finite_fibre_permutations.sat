@@ -1,0 +1,6 @@
+import algebra.finite_fibre_permutations
+
+#axioms fibre_perm.indices
+#axioms fibre_perm.digits
+#axioms fibre_perm.combine
+#axioms fibre_perm.lift

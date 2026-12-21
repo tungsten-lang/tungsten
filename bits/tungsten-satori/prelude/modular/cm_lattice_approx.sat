@@ -1,0 +1,90 @@
+-- Simultaneous approximation in a CM integral basis. A single multiplier
+-- works for every entry at every embedding of the CM type.
+import modular.cm_short_basis_constants
+import number_theory.minkowski_lattice
+
++ cm_approx.clear (D Q q : ℕ) (m p : ℤ) (hd : 1≤D) (hq : 1≤Q)
+    (err : |(q : ℝ)*((m : ℝ)/(D : ℝ)) - (p : ℝ)| < 1/(Q : ℝ)) :
+    - (D : ℤ) ≤ (Q : ℤ)*((q : ℤ)*m - (D : ℤ)*p) ∧ (Q : ℤ)*((q : ℤ)*m - (D : ℤ)*p) ≤ (D : ℤ)
+  have d0 : (0 : ℝ)<(D : ℝ) := (cast_pos.real D).mpr (by omega)
+  have q0 : (0 : ℝ)<(Q : ℝ) := (cast_pos.real Q).mpr (by omega)
+  have x0 := mul_pos.real (Q : ℝ) (D : ℝ) q0 d0
+  have ed : ((Q : ℝ)*(D : ℝ)) * ((q : ℝ)*((m : ℝ)/(D : ℝ)) - (p : ℝ)) =
+      (Q : ℝ)*((q : ℝ)*(m : ℝ)-(D : ℝ)*(p : ℝ)) := by field_simp
+  have eq : ((Q : ℝ)*(D : ℝ)) * (1/(Q : ℝ))=(D : ℝ) := by field_simp
+  obtain ⟨lo,hi⟩ := (abs_lt.real _ _).mp err
+  have left := mul_lt_mul_of_pos_left.real _ _ _ lo x0
+  have right := mul_lt_mul_of_pos_left.real _ _ _ hi x0
+  rw [ed] at left right
+  constructor
+  · apply (int_cast_le.real _ _).mp
+    have neg : -(D : ℤ)=0-(D : ℤ) := by omega
+    rw [neg,int_cast_sub.real,int_cast_zero.real,int_cast_mul.real,int_cast_sub.real,int_cast_mul.real,int_cast_mul.real]
+    linarith
+  · apply (int_cast_le.real _ _).mp
+    rw [int_cast_mul.real,int_cast_sub.real,int_cast_mul.real,int_cast_mul.real]
+    linarith
+
++ cm_approx.coefficients (n r D Q : ℕ) (hn : 1≤n) (hr : 1≤r) (hd : 1≤D) (hq : 1≤Q)
+    (m : ℕ → ℕ → ℤ) :
+    ∃ (q : ℕ) (p : ℕ → ℕ → ℤ), 1≤q ∧ q≤Q^(n*r) ∧
+      ∀ i<n, ∀ j<r, -(D : ℤ)≤(Q : ℤ)*((q : ℤ)*m i j-(D : ℤ)*p i j) ∧
+        (Q : ℤ)*((q : ℤ)*m i j-(D : ℤ)*p i j)≤(D : ℤ)
+  obtain ⟨q,p,h1,h2,h3⟩ := minkowski.simultaneous_diophantine (n*r) Q (fun a => ((m (a/r) (a%r) : ℤ) : ℝ)/(D : ℝ)) (by nlinarith) hq
+  refine ⟨q,fun i j => p (r*i+j),h1,h2,?_⟩
+  intro i hi j hj
+  have lt : r*i+j<n*r := by nlinarith
+  have h := h3 (r*i+j) lt
+  have ij := div_mod_unique.nat (r*i+j) r i j (by rfl) hj
+  rw [←ij.1,←ij.2] at h
+  exact cm_approx.clear D Q q (m i j) (p (r*i+j)) hd hq h
+
++ cm_approx.one (d N D Q q : ℕ) (F : ctp.field_ok d N) (hd : 1≤D) (hq : 1≤Q) (x : ℂ)
+    (m p : ℕ → ℤ)
+    (rep : complex.mul (complex.of_real (D : ℝ)) x=cint_comb (2*euler_totient N) (cm_lattice_basis d N) m)
+    (close : ∀ j<2*euler_totient N, -(D : ℤ)≤(Q : ℤ)*((q : ℤ)*m j-(D : ℤ)*p j) ∧
+        (Q : ℤ)*((q : ℤ)*m j-(D : ℤ)*p j)≤(D : ℤ)) :
+    cscb.small d N (csbk.Bd d N/(Q : ℝ)) (complex.sub (cint_comb (2*euler_totient N) (cm_lattice_basis d N) p) (complex.mul (complex.of_real (q : ℝ)) x))
+  set u := cint_comb (2*euler_totient N) (cm_lattice_basis d N) p with hu
+  set z := complex.sub u (complex.mul (complex.of_real (q : ℝ)) x) with hz
+  have key : complex.mul (complex.of_real (D : ℝ)) (complex.mul (complex.of_real (Q : ℝ)) (complex.neg z)) =
+      cint_comb (2*euler_totient N) (cm_lattice_basis d N) (fun j => (Q : ℤ)*((q : ℤ)*m j-(D : ℤ)*p j))
+    have swap : complex.mul (complex.of_real (D : ℝ)) (complex.mul (complex.of_real (Q : ℝ)) (complex.neg z)) =
+        complex.mul (complex.of_real (Q : ℝ)) (complex.sub (complex.mul (complex.of_real (q : ℝ)) (complex.mul (complex.of_real (D : ℝ)) x)) (complex.mul (complex.of_real (D : ℝ)) u))
+      rw [hz]; ring
+    rw [swap,rep,hu,cscb.comb_scale,cscb.comb_scale,cint_comb.sub,cscb.comb_scale]
+  intro j hj unit
+  have bound := (csbk.comb_ok_explicit d N F).2 (fun i => (Q : ℤ)*((q : ℤ)*m i-(D : ℤ)*p i)) D close j hj unit
+  have aut := (cm_gal_aut.spec d N j F.prime F.d4 F.N1_pos F.not_dvd unit).1
+  rw [←key,aut.2.2.1,aut.2.2.1,cfield_aut.of_nat (cm_gal_aut d N j) aut D,cfield_aut.of_nat (cm_gal_aut d N j) aut Q,cfield_aut.neg (cm_gal_aut d N j) aut z,complex.abs_mul,complex.abs_mul,complex.abs_neg,complex.abs_of_real_nonneg (D : ℝ) (cast_nonneg.real D),complex.abs_of_real_nonneg (Q : ℝ) (cast_nonneg.real Q)] at bound
+  have d0 := (cast_pos.real D).mpr (by omega)
+  have q0 := (cast_pos.real Q).mpr (by omega)
+  have le : (Q : ℝ)*complex.abs (cm_gal_aut d N j z)≤csbk.Bd d N
+    by_contra h
+    have g : csbk.Bd d N<(Q : ℝ)*complex.abs (cm_gal_aut d N j z) := by linarith
+    nlinarith
+  have e : (Q : ℝ)*(csbk.Bd d N/(Q : ℝ))=csbk.Bd d N := by field_simp
+  by_contra h
+  have g : csbk.Bd d N/(Q : ℝ)<complex.abs (cm_gal_aut d N j z) := by linarith
+  nlinarith
+
++ cm_approx.simultaneous (d N n Q : ℕ) (F : ctp.field_ok d N) (hn : 1≤n) (hq : 1≤Q)
+    (x : ℕ → ℂ) (mem : ∀ i<n, cm_field d N (x i)) :
+    ∃ (q : ℕ) (u : ℕ → ℂ), 1≤q ∧ q≤Q^(n*(2*euler_totient N)) ∧
+      (∀ i<n, cnf_int (cm_field d N) (u i)) ∧ ∀ i<n, cscb.small d N (csbk.Bd d N/(Q : ℝ))
+        (complex.sub (u i) (complex.mul (complex.of_real (q : ℝ)) (x i)))
+  have nf := cm_field.cnf d N F.prime F.d4 F.N1_pos F.not_dvd
+  have L := cm_field.ccm_lattice_basis d N F.prime F.d4 F.N1_pos F.not_dvd
+  obtain ⟨D,hd,int⟩ := cnf.common_denominator (cm_field d N) (2*euler_totient N) nf n x mem
+  have all : ∀ i : ℕ, ∃ m, i<n → complex.mul (complex.of_real (D : ℝ)) (x i)=cint_comb (2*euler_totient N) (cm_lattice_basis d N) m
+    intro i
+    by_cases hi : i<n
+    · obtain ⟨m,hm⟩ := L.basis_span _ (int i hi)
+      use m; intro _; exact hm
+    · use fun _ => (0 : ℤ); intro h; exfalso; exact hi h
+  obtain ⟨m,rep⟩ := choice.function (fun i m => i<n → complex.mul (complex.of_real (D : ℝ)) (x i)=cint_comb (2*euler_totient N) (cm_lattice_basis d N) m) all
+  have one := euler_totient.pos N F.N1_pos
+  obtain ⟨q,p,lo,hi,close⟩ := cm_approx.coefficients n (2*euler_totient N) D Q hn (by omega) hd hq m
+  refine ⟨q,fun i => cint_comb (2*euler_totient N) (cm_lattice_basis d N) (p i),lo,hi,?_,?_⟩
+  · intro i ii; exact cint_comb.int (cm_field d N) N (zmod.is_unit N) (cm_gal_aut d N) (euler_totient N) (cm_lattice_basis d N) L (p i)
+  · intro i ii; exact cm_approx.one d N D Q q F hd hq (x i) (m i) (p i) (rep i ii) (close i ii)

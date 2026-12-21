@@ -1,0 +1,128 @@
+-- Frobenius distance and right translation by an inverse.
+import modular.rotated_quadrature
+import algebra.discrete_series_near_one
+
+-> cmat.radius (n : ℕ) (A : ℕ → ℕ → ℂ) : ℝ := sqrt (cmat.frob_norm_sq n A)
+
++ cmat.radius.nn (n : ℕ) (A : ℕ → ℕ → ℂ) : 0≤cmat.radius n A := sqrt_nonneg _
+
++ cmat.radius.square (n : ℕ) (A : ℕ → ℕ → ℂ) :
+    cmat.radius n A*cmat.radius n A=cmat.frob_norm_sq n A
+  unfold cmat.radius; rw [←pow_two.real]; apply sq_sqrt; unfold cmat.frob_norm_sq
+  apply sum_nonneg.real; intro i hi; apply sum_nonneg.real; intro j hj
+  exact complex.norm_sq_nonneg _
+
++ cmat.radius.congr (n : ℕ) (A B : ℕ → ℕ → ℂ) (eq : cmat.eq_on n A B) :
+    cmat.radius n A=cmat.radius n B
+  unfold cmat.radius; rw [cmat.frob_congr_on n A B eq]
+
++ cmat.radius.mul (n : ℕ) (X Y : ℕ → ℕ → ℂ) :
+    cmat.radius n (cmat.mul n X Y)≤cmat.radius n X*cmat.radius n Y
+  have le := cmat.frob_mul_le n X Y
+  rw [←cmat.radius.square,←cmat.radius.square,←cmat.radius.square] at le
+  have nn := mul_nonneg.real _ _ (cmat.radius.nn n X) (cmat.radius.nn n Y)
+  nlinarith [cmat.radius.nn n (cmat.mul n X Y)]
+
++ cmat.radius.smul (n : ℕ) (r : ℝ) (X : ℕ → ℕ → ℂ) :
+    cmat.radius n (fun i j => complex.smul r (X i j))=|r|*cmat.radius n X
+  have e : cmat.frob_norm_sq n (fun i j => complex.smul r (X i j))=(r*r)*cmat.frob_norm_sq n X
+    unfold cmat.frob_norm_sq; rw [←sum_const_mul.real]; apply sum_congr.real; intro i hi
+    rw [←sum_const_mul.real]; apply sum_congr.real; intro j hj
+    unfold complex.smul complex.norm_sq; simp; ring
+  have nn := mul_nonneg.real _ _ (abs_nonneg.real r) (cmat.radius.nn n X)
+  apply sqrt_eq_of_mul_self (cmat.frob_norm_sq n (fun i j => complex.smul r (X i j))) _ nn
+  rw [e,←cmat.radius.square,←abs_sq.real r]; ring
+
++ cmat.radius.entry (n : ℕ) (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s)
+    (X : ℕ → ℕ → ℂ) (unit : cmat.is_indef_unitary n s X) (i j : ℕ) (hi : i<n) (hj : j<n) :
+    complex.abs (cmat.inv n X i j)=complex.abs (X j i)
+  have sign : ∀ a<n, complex.abs (complex.of_real (s a))=1
+    intro a ha; rw [complex.abs_of_real]
+    have h := hs a ha; cases h with e e
+    · rw [e,abs_of_nonneg.real _ (by linarith)]
+    rw [e,abs_of_nonpos.real _ (by linarith)]; ring
+  have left : cmat.mul n (cmat.diag_real s) (cmat.adj X) i j=complex.mul (complex.of_real (s i)) (cmat.adj X i j)
+    unfold cmat.mul
+    rw [←csum.single n i (fun k => complex.mul (complex.of_real (s k)) (cmat.adj X k j)) hi]
+    apply csum.congr; intro k hk; unfold cmat.diag_real
+    by_cases h : k=i
+    · rw [h,if_pos (by rfl),if_pos (by rfl)]
+    rw [if_neg (by omega),if_neg h]; ring
+  have right : ∀ Y, cmat.mul n Y (cmat.diag_real s) i j=complex.mul (Y i j) (complex.of_real (s j))
+    intro Y; unfold cmat.mul
+    rw [←csum.single n j (fun k => complex.mul (Y i k) (complex.of_real (s k))) hj]
+    apply csum.congr; intro k hk; unfold cmat.diag_real
+    by_cases h : k=j
+    · rw [h,if_pos (by rfl),if_pos (by rfl)]
+    rw [if_neg h,if_neg h]; ring
+  have inv := cmat.indef_unitary_inv_eq n s hs X unit
+  rw [inv.2 i hi j hj,right,left,complex.abs_mul,complex.abs_mul,sign i hi,sign j hj]
+  unfold cmat.adj; rw [complex.abs_conj]; ring
+
++ cmat.radius.inv (n : ℕ) (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s)
+    (X : ℕ → ℕ → ℂ) (unit : cmat.is_indef_unitary n s X) :
+    cmat.radius n (cmat.inv n X)=cmat.radius n X
+  have e : cmat.frob_norm_sq n (cmat.inv n X)=cmat.frob_norm_sq n X
+    unfold cmat.frob_norm_sq; rw [sum_swap_real]
+    apply sum_congr.real; intro i hi; apply sum_congr.real; intro j hj
+    rw [←complex.abs_sq,←complex.abs_sq,cmat.radius.entry n s hs X unit j i hj hi]
+  unfold cmat.radius; rw [e]
+
++ cmat.radius.low (n : ℕ) (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s)
+    (X : ℕ → ℕ → ℂ) (unit : cmat.is_indef_unitary n s X) :
+    sqrt (n : ℝ)≤cmat.radius n X
+  have row : ∀ i<n, 1≤∑ j<n, complex.norm_sq (X i j)
+    intro i hi
+    have inv := cmat.mul_inv_eq_id n X (cmat.indef_unitary_inv_eq n s hs X unit).1 i hi i hi
+    have e : cmat.id i i=complex.one := by unfold cmat.id; rfl
+    rw [e] at inv; unfold cmat.mul at inv
+    have le := csum.abs_le n (fun j => complex.mul (X i j) (cmat.inv n X j i))
+    have one : complex.one=complex.of_real 1 := by rfl
+    rw [inv,one,complex.abs_of_real,abs_of_nonneg.real 1 (by linarith)] at le
+    apply le_trans.real _ _ _ le; apply sum_le_sum_real_m50; intro j hj
+    rw [complex.abs_mul,cmat.radius.entry n s hs X unit j i hj hi,complex.abs_sq]; linarith
+  have total := sum_le.real (fun _ => 1) (fun i => ∑ j<n, complex.norm_sq (X i j)) n row
+  rw [sum_const.real] at total
+  have le : (n : ℝ)≤cmat.frob_norm_sq n X
+    unfold cmat.frob_norm_sq; linarith
+  exact sqrt_le_sqrt (n : ℝ) _ (by positivity) le
+
++ cmat.radius.shift (n : ℕ) (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s)
+    (X Y Z : ℕ → ℕ → ℂ) (unit : cmat.is_indef_unitary n s X)
+    (shift : cmat.eq_on n Z (cmat.mul n Y (cmat.inv n X))) :
+    cmat.radius n (dsnear.mat_sub Z cmat.id)≤cmat.radius n (dsnear.mat_sub Y X)*cmat.radius n X
+  have eq : cmat.eq_on n (dsnear.mat_sub Z cmat.id) (cmat.mul n (dsnear.mat_sub Y X) (cmat.inv n X))
+    intro i hi j hj; unfold dsnear.mat_sub
+    rw [shift i hi j hj,←cmat.mul_inv_eq_id n X (cmat.indef_unitary_inv_eq n s hs X unit).1 i hi j hj]
+    unfold cmat.mul; rw [←csum.sub]; apply csum.congr; intro k hk; unfold dsnear.mat_sub; ring
+  rw [cmat.radius.congr n _ _ eq]
+  have le := cmat.radius.mul n (dsnear.mat_sub Y X) (cmat.inv n X)
+  rw [cmat.radius.inv n s hs X unit] at le; exact le
+
++ cmat.radius.id (n : ℕ) : cmat.radius n cmat.id=sqrt (n : ℝ)
+  have row : ∀ i<n, (∑ j<n, complex.norm_sq (cmat.id i j))=1
+    intro i hi
+    have h := sum_below.single.real (fun _ => 1) n i hi
+    have e : (fun j => complex.norm_sq (cmat.id i j))=(fun j => 1*(if j=i then 1 else 0))
+      funext j; unfold cmat.id
+      by_cases a : i=j
+      · rw [if_pos a,if_pos (by omega)]; unfold complex.norm_sq; simp <;> ring
+      rw [if_neg a,if_neg (by omega)]; unfold complex.norm_sq; simp <;> ring
+    rw [e]; exact h
+  have total := sum_congr.real (fun i => ∑ j<n, complex.norm_sq (cmat.id i j)) (fun _ => 1) n row
+  unfold cmat.radius cmat.frob_norm_sq; rw [total,sum_const.real,mul_one.real]
+
++ cmat.radius.unitary (n : ℕ) (X : ℕ → ℕ → ℂ) (u : cmat.is_unitary n cmat.id X) :
+    cmat.radius n X=sqrt (n : ℝ)
+  have e : cmat.eq_on n (cmat.mul n X cmat.id) X
+    intro i hi j hj; exact cmat.mul_id_right n X i j hj
+  have f := cmat.frob_left_unitary n cmat.id X u
+  rw [cmat.frob_congr_on n _ _ e] at f
+  rw [←cmat.radius.id]; unfold cmat.radius; rw [f]
+
++ cmat.radius.from_id (n : ℕ) (X : ℕ → ℕ → ℂ) :
+    cmat.radius n X≤cmat.radius n (dsnear.mat_sub X cmat.id)+sqrt (n : ℝ)
+  have e : (fun i j => complex.add (dsnear.mat_sub X cmat.id i j) (cmat.id i j))=X
+    funext i; funext j; unfold dsnear.mat_sub; ring
+  have tri := cmat.frob_add_le n (dsnear.mat_sub X cmat.id) cmat.id
+  rw [e] at tri; rw [←cmat.radius.id]; exact tri

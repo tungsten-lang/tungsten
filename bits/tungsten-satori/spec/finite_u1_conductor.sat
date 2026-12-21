@@ -1,0 +1,4 @@
+import modular.finite_u1_conductor
+
+#axioms cu1_finite.eval.conductor
+#axioms cu1_finite.eval.det_conductor

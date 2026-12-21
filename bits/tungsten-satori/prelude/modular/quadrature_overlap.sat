@@ -1,0 +1,81 @@
+-- Two ways of selecting one point in each class. The overlap
+-- table has a single possible contributor in each row or column
+-- for each sample. The selected point may vary between samples.
+import modular.quadrature_margins
+
+-> cfam_sum.section (P : α → Prop) (R : α → α → Prop) (C : α → Prop) : Prop :=
+  ∀ a, P a → ∃ b, R a b ∧ C b ∧ ∀ d, R a d → C d → d=b
+
+-> cfam_sum.overlap (C D : α → Prop) (V : α → ℂ) (z : α × α) : ℂ :=
+  if C (fst z) ∧ D (snd z) then V (fst z) else complex.zero
+
++ cfam_sum.overlap.row (P : α → Prop) (R : α → α → Prop) (C D : α → Prop) (V : α → ℂ)
+    (h : cfam_sum.section P R D) (a : α) (ha : P a) :
+    cfam_sum (fun z => R (fst z) (snd z) ∧ fst z=a) (cfam_sum.overlap C D V) (if C a then V a else complex.zero)
+  obtain ⟨b,rel,hb,only⟩ := h a ha
+  have off : ∀ z : α × α, R (fst z) (snd z) ∧ fst z=a → z≠(a,b) → cfam_sum.overlap C D V z=complex.zero
+    intro z hz ne
+    have no : ¬(C (fst z) ∧ D (snd z))
+      intro hit; have r := hz.1; rw [hz.2] at r
+      have e : z=(fst z,snd z) := by cases z with x y; rfl
+      apply ne; rw [e]; congr 1
+      · exact hz.2
+      exact only _ r hit.2
+    unfold cfam_sum.overlap; rw [if_neg no]
+  have s := cfam_sum.of_single_support (fun z => R (fst z) (snd z) ∧ fst z=a) (cfam_sum.overlap C D V) (a,b) ⟨rel,by rfl⟩ off
+  have e : cfam_sum.overlap C D V (a,b)=(if C a then V a else complex.zero)
+    change (if C a ∧ D b then V a else complex.zero)=(if C a then V a else complex.zero)
+    by_cases u : C a
+    · rw [if_pos ⟨u,hb⟩,if_pos u]
+    rw [if_neg (by intro t; exact u t.1),if_neg u]
+  rw [e] at s; exact s
+
++ cfam_sum.overlap.col (P : α → Prop) (R : α → α → Prop) (C D : α → Prop) (V : α → ℂ)
+    (sym : ∀ a b, R a b → R b a) (same : ∀ a b, R a b → V a=V b)
+    (h : cfam_sum.section P R C) (b : α) (hb : P b) :
+    cfam_sum (fun z => R (fst z) (snd z) ∧ snd z=b) (cfam_sum.overlap C D V) (if D b then V b else complex.zero)
+  obtain ⟨a,rel,ha,only⟩ := h b hb
+  have off : ∀ z : α × α, R (fst z) (snd z) ∧ snd z=b → z≠(a,b) → cfam_sum.overlap C D V z=complex.zero
+    intro z hz ne
+    have no : ¬(C (fst z) ∧ D (snd z))
+      intro hit; have r := hz.1; rw [hz.2] at r
+      have e : z=(fst z,snd z) := by cases z with x y; rfl
+      apply ne; rw [e]; congr 1
+      · exact only _ (sym _ _ r) hit.1
+      exact hz.2
+    unfold cfam_sum.overlap; rw [if_neg no]
+  have s := cfam_sum.of_single_support (fun z => R (fst z) (snd z) ∧ snd z=b) (cfam_sum.overlap C D V) (a,b) ⟨sym _ _ rel,by rfl⟩ off
+  have e : cfam_sum.overlap C D V (a,b)=(if D b then V b else complex.zero)
+    change (if C a ∧ D b then V a else complex.zero)=(if D b then V b else complex.zero)
+    by_cases u : D b
+    · rw [if_pos ⟨ha,u⟩,if_pos u,same b a rel]
+    rw [if_neg (by intro t; exact u t.2),if_neg u]
+  rw [e] at s; exact s
+
+-> cfam_sum.overlap.table (k : ℕ → ℕ) (C D : ℕ → ℕ → α → Prop) (V : ℕ → ℕ → α → ℂ) (t : ℕ) (z : α × α) : ℂ :=
+  csum (k t) (fun l => cfam_sum.overlap (C t l) (D t l) (V t l) z)
+
+-> cfam_sum.quadrature (k : ℕ → ℕ) (F : ℕ → ℕ → α → ℂ) (a : α) (t : ℕ) : ℂ :=
+  csum (k t) (fun l => F t l a)
+
++ cfam_sum.overlap.limit (P : α → Prop) (R : α → α → Prop)
+    (sub : ∀ a b, R a b → P a ∧ P b) (sym : ∀ a b, R a b → R b a)
+    (k : ℕ → ℕ) (C D : ℕ → ℕ → α → Prop) (V F G : ℕ → ℕ → α → ℂ)
+    (old : ∀ t, ∀ l<k t, cfam_sum.section P R (C t l))
+    (new : ∀ t, ∀ l<k t, cfam_sum.section P R (D t l))
+    (same : ∀ t, ∀ l<k t, ∀ a b, R a b → V t l a=V t l b)
+    (row : ∀ t, ∀ l<k t, ∀ a, P a → F t l a=(if C t l a then V t l a else complex.zero))
+    (col : ∀ t, ∀ l<k t, ∀ b, P b → G t l b=(if D t l b then V t l b else complex.zero))
+    (lim : cfam_abs.converges (fun z => R (fst z) (snd z)) (cfam_sum.overlap.table k C D V)) :
+    let f := cfam_sum.quadrature k F in let g := cfam_sum.quadrature k G in
+    cfam_sum.redistribute P P (fun a => clim (f a)) (fun b => clim (g b)) ∧
+    (∀ a, P a → ctends_to (f a) (clim (f a))) ∧ (∀ b, P b → ctends_to (g b) (clim (g b)))
+  apply cfam_sum.redistribute.limit P P (fun z => R (fst z) (snd z)) (by intro z h; exact sub _ _ h) _ _ _ lim
+  · intro a ha t; unfold cfam_sum.overlap.table cfam_sum.quadrature
+    apply cfam_sum.csum _ (k t) (fun l => cfam_sum.overlap (C t l) (D t l) (V t l)) (fun l => F t l a)
+    intro l hl; rw [row t hl a ha]
+    exact cfam_sum.overlap.row P R _ _ _ (new t hl) a ha
+  intro b hb t; unfold cfam_sum.overlap.table cfam_sum.quadrature
+  apply cfam_sum.csum _ (k t) (fun l => cfam_sum.overlap (C t l) (D t l) (V t l)) (fun l => G t l b)
+  intro l hl; rw [col t hl b hb]
+  exact cfam_sum.overlap.col P R _ _ _ sym (same t hl) (old t hl) b hb

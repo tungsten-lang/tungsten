@@ -1,0 +1,37 @@
+-- The distortion of a fixed basis change is independent of
+-- the matrix to which it is applied.
+import modular.ambient_bessel_matrices
+import modular.matrix_patch_limits
+import modular.graded_basis_transport
+
+-> bframe.distortion (n : ℕ) (W : Mat n n) : ℝ :=
+  cmat.radius n (cmat.inv n W)*cmat.radius n W
+
++ bframe.distortion.nn (n : ℕ) (W : Mat n n) : 0≤bframe.distortion n W
+  exact mul_nonneg.real _ _ (cmat.radius.nn n (cmat.inv n W)) (cmat.radius.nn n W)
+
++ bframe.matrix.error (n : ℕ) (W X : Mat n n) (reg : cmat.det n W≠complex.zero) :
+    cmat.eq_on n (dsnear.mat_sub X cmat.id)
+      (cuwa.position n (cmat.inv n W) W (cuwa.msub (bframe.matrix n W X) cmat.id))
+  have l : cmat.eq_on n (cmat.mul n (cmat.inv n W) W) cmat.id := cmat.inv_mul_eq_id n W reg
+  have t := cuwa.position.undo n (cmat.inv n W) W (chsp.trunc n X) l
+  have e := cmat.eq_on_trans n _ _ _ t (chsp.trunc.eq n X)
+  have a : cmat.eq_on n (cmat.mul n (cmat.inv n W) (cuwa.msub (bframe.matrix n W X) cmat.id))
+      (cuwa.msub (cmat.mul n (cmat.inv n W) (bframe.matrix n W X)) (cmat.inv n W))
+    intro i hi j hj; rw [cuwa.mul_sub_r,cmat.mul_id_right n _ i j hj]; rfl
+  have h := cmat.mul_eq_on n _ _ _ _ a (cmat.eq_on_refl n W)
+  intro i hi j hj
+  unfold cuwa.position; rw [h i hi j hj,cuwa.mul_sub_l,l i hi j hj]
+  have r : cmat.mul n (cmat.mul n (cmat.inv n W) (bframe.matrix n W X)) W i j=X i j := e i hi j hj
+  rw [r]; rfl
+
++ bframe.matrix.control (n : ℕ) (W X : Mat n n) (reg : cmat.det n W≠complex.zero) :
+    cmat.radius n (dsnear.mat_sub X cmat.id)≤
+      cmat.radius n (dsnear.mat_sub (bframe.matrix n W X) cmat.id)*bframe.distortion n W
+  have eq := cmat.radius.congr n _ _ (bframe.matrix.error n W X reg)
+  rw [eq]
+  set Y := cuwa.msub (bframe.matrix n W X) cmat.id with hY
+  have u := cmat.radius.mul n (cmat.mul n (cmat.inv n W) Y) W
+  have v := mul_le_mul_of_nonneg_right.real _ _ _ (cmat.radius.mul n (cmat.inv n W) Y) (cmat.radius.nn n W)
+  have e : dsnear.mat_sub (bframe.matrix n W X) cmat.id=Y := by rw [hY]; rfl
+  rw [e]; unfold cuwa.position bframe.distortion; linarith

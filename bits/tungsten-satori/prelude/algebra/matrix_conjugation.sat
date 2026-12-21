@@ -1,0 +1,112 @@
+-- The indexed general linear group acts on all q^(n*n) matrices.
+import algebra.gl_density
+import algebra.inner_conjugation
+
+-> fmat.code_mul (q : ℕ) (add mul : ℕ → ℕ → ℕ) (n a b : ℕ) : ℕ :=
+  fmat.encode q n (fmat.mul add mul n (fmat.decode q n a) (fmat.decode q n b))
+
++ fmat.code_mul.decode (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (a b : ℕ) :
+    fmat.eq_on n (fmat.decode q n (fmat.code_mul q add mul n a b)) (fmat.mul add mul n (fmat.decode q n a) (fmat.decode q n b))
+  have pos := FinField.zero_lt q add neg mul inv F
+  unfold fmat.code_mul
+  exact fmat.decode_encode q n pos _ (fmat.mul_valid q add neg mul inv F n _ _ (fmat.decode_valid q n a pos) (fmat.decode_valid q n b pos))
+
++ fmat.codes.monoid (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) :
+    FinMonoid (q^(n*n)) (fmat.encode q n fmat.id) (fmat.code_mul q add mul n)
+  have pos := FinField.zero_lt q add neg mul inv F
+  have V : ∀ a, fmat.valid q n (fmat.decode q n a) := fun a => fmat.decode_valid q n a pos
+  have I := fmat.id_valid q add neg mul inv F n
+  have D := fmat.decode_encode q n pos fmat.id I
+  unfold fmat.eq_on at D
+  refine ⟨fmat.encode_lt q n pos fmat.id I,?_,?_,?_,?_⟩
+  · intro a ha b hb
+    exact fmat.encode_lt q n pos _ (fmat.mul_valid q add neg mul inv F n _ _ (V a) (V b))
+  · intro a ha b hb c hc
+    have L := fmat.code_mul.decode q add neg mul inv F n a b
+    have R := fmat.code_mul.decode q add neg mul inv F n b c
+    have assoc := fmat.mul_assoc q add neg mul inv F n _ _ _ (V a) (V b) (V c)
+    unfold fmat.code_mul at L R ⊢
+    unfold fmat.eq_on at L R
+    unfold fmat.mul at L R
+    apply fmat.encode_congr; intro i hi j hj
+    have l := rmat.mul_congr 0 add mul n _ _ (fmat.decode q n c) (fmat.decode q n c) L (by intro x hx y hy; rfl) i hi j hj
+    have r := rmat.mul_congr 0 add mul n (fmat.decode q n a) (fmat.decode q n a) _ _ (by intro x hx y hy; rfl) R i hi j hj
+    unfold fmat.mul at assoc ⊢
+    rw [l,r]; exact assoc i hi j hj
+  · intro a ha
+    have eq : fmat.code_mul q add mul n (fmat.encode q n fmat.id) a=fmat.encode q n (fmat.decode q n a)
+      unfold fmat.code_mul; apply fmat.encode_congr; intro i hi j hj
+      have h := rmat.mul_congr 0 add mul n _ _ (fmat.decode q n a) (fmat.decode q n a) D (by intro x hx y hy; rfl) i hi j hj
+      unfold fmat.mul; rw [h]; exact fmat.id_mul q add neg mul inv F n _ (V a) i hi j hj
+    rw [eq,fmat.encode_decode q n a pos ha]
+  · intro a ha
+    have eq : fmat.code_mul q add mul n a (fmat.encode q n fmat.id)=fmat.encode q n (fmat.decode q n a)
+      unfold fmat.code_mul; apply fmat.encode_congr; intro i hi j hj
+      have h := rmat.mul_congr 0 add mul n (fmat.decode q n a) (fmat.decode q n a) _ _ (by intro x hx y hy; rfl) D i hi j hj
+      unfold fmat.mul; rw [h]; exact fmat.mul_id q add neg mul inv F n _ (V a) i hi j hj
+    rw [eq,fmat.encode_decode q n a pos ha]
+
++ fmat.gl_code.idx (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (A : ℕ → ℕ → ℕ)
+    (valid : fmat.valid q n A) (unit : fmat.det add neg mul n A≠0) :
+    fmat.gl_code q add neg mul n (fmat.gl_idx q add neg mul n A)=fmat.encode q n A
+  have h := fmat.gl_idx_spec q add neg mul inv F n A valid unit
+  have lt := fmat.gl_code.lt q add neg mul n _ h.1
+  have eq := fmat.encode_congr q n _ A h.2
+  unfold fmat.gl_mat at eq
+  unfold fmat.gl_code at lt ⊢
+  rw [fmat.encode_decode q n _ (FinField.zero_lt q add neg mul inv F) lt] at eq
+  exact eq
+
++ fmat.gl_code.rep (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) :
+    FinMonoid.rep (fmat.gl_card q add neg mul n) (fmat.gl_one q add neg mul n) (fmat.gl_mul q add neg mul n)
+      (q^(n*n)) (fmat.encode q n fmat.id) (fmat.code_mul q add mul n) (fmat.gl_code q add neg mul n)
+  refine ⟨fun i hi => fmat.gl_code.lt q add neg mul n i hi,?_,?_⟩
+  · unfold fmat.gl_one
+    apply fmat.gl_code.idx q add neg mul inv F n _ (fmat.id_valid q add neg mul inv F n)
+    rw [fmat.det_id q add neg mul inv F n]; omega
+  intro i hi j hj
+  have a := fmat.gl_mat_spec q add neg mul inv F n i hi
+  have b := fmat.gl_mat_spec q add neg mul inv F n j hj
+  have unit : fmat.det add neg mul n (fmat.mul add mul n (fmat.gl_mat q add neg mul n i) (fmat.gl_mat q add neg mul n j))≠0
+    rw [fmat.det_mul q add neg mul inv F n _ _ a.1 b.1]
+    intro h
+    obtain x | y := (FinField.mul_eq_zero_iff q add neg mul inv F _ _ (fmat.det_lt q add neg mul inv F n _ a.1) (fmat.det_lt q add neg mul inv F n _ b.1)).mp h
+    · exact a.2.1 x
+    exact b.2.1 y
+  unfold fmat.gl_mul
+  exact fmat.gl_code.idx q add neg mul inv F n _ (fmat.mul_valid q add neg mul inv F n _ _ a.1 b.1) unit
+
+-> fmat.code_trace (q : ℕ) (add : ℕ → ℕ → ℕ) (n a : ℕ) : ℕ :=
+  scr.sum 0 add n (fun i => fmat.decode q n a i i)
+
++ fmat.code_trace.cyclic (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (a b : ℕ) :
+    fmat.code_trace q add n (fmat.code_mul q add mul n a b)=fmat.code_trace q add n (fmat.code_mul q add mul n b a)
+  have pos := FinField.zero_lt q add neg mul inv F
+  have A := fmat.decode_valid q n a pos
+  have B := fmat.decode_valid q n b pos
+  have eq : ∀ x y, fmat.code_trace q add n (fmat.code_mul q add mul n x y)=scr.sum 0 add n (fun i => scr.sum 0 add n (fun j => mul (fmat.decode q n x i j) (fmat.decode q n y j i)))
+    intro x y; unfold fmat.code_trace
+    apply scr.sum_congr; intro i hi; exact fmat.code_mul.decode q add neg mul inv F n x y i hi i hi
+  have swap := scr.sum_swap (fun a => a<q) 0 1 add neg mul (FinField.to_sub_comm_ring q add neg mul inv F) n n (fun i j => mul (fmat.decode q n a i j) (fmat.decode q n b j i)) (by intro i hi j hj; exact F.mul_lt _ (A i hi j hj) _ (B j hj i hi))
+  rw [eq a b,eq b a,swap]; apply scr.sum_congr; intro j hj; apply scr.sum_congr; intro i hi
+  exact F.mul_comm _ (A i hi j hj) _ (B j hj i hi)
+
+-> fmat.code_conj (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (n : ℕ) : ℕ → ℕ → ℕ :=
+  FinMonoid.inner (fmat.code_mul q add mul n) (fmat.gl_code q add neg mul n) (fmat.gl_inv q add neg mul inv n)
+
+-> fmat.trace_kernel (q : ℕ) (add mul : ℕ → ℕ → ℕ) (n : ℕ) (ψ : ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  FinMonoid.trace_kernel (fmat.code_mul q add mul n) (fun a => ψ (fmat.code_trace q add n a))
+
++ fmat.code_conj.dual (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (ψ : ℕ → ℂ) :
+    galg.dual_action (fmat.gl_card q add neg mul n) (fmat.gl_mul q add neg mul n) (fmat.gl_inv q add neg mul inv n)
+      (q^(n*n)) (fmat.trace_kernel q add mul n ψ) (fmat.gl_code q add neg mul n) (fmat.code_conj q add neg mul inv n)
+  have G := fmat.gl_is_group q add neg mul inv F n
+  have H := fmat.codes.monoid q add neg mul inv F n
+  have U := fmat.gl_code.rep q add neg mul inv F n
+  exact FinMonoid.inner.dual _ _ _ _ G _ _ _ H _ U (fun a => ψ (fmat.code_trace q add n a)) (by intro a ha b hb; rw [fmat.code_trace.cyclic q add neg mul inv F n a b])

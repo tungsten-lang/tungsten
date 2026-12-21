@@ -1,0 +1,60 @@
+-- Finite covers of sample points. The cells may overlap, and the
+-- estimate for their weights may include a translation error.
+import modular.laplace_quadrature
+
+-> AmpRule.covered (R : AmpRule α) (C D : α → Prop) (K b : ℝ) : Prop :=
+  ∃ n : ℕ, ∃ E : ℕ → α → Prop, (n : ℝ)≤K ∧
+    (∀ x, C x → D x → ∃ j<n, E j x) ∧ ∀ j<n, R.mass (E j)≤b
+
++ AmpRule.covered.bound (R : AmpRule α) (C D : α → Prop) (pos : R.positive C)
+    (K b : ℝ) (nn : 0≤b) (cover : R.covered C D K b) :
+    R.mass D≤K*b
+  obtain ⟨n,E,card,all,each⟩ := cover
+  have upper : (∑ j<n, R.mass (E j))≤K*b
+    have le := sum_le.real (fun j => R.mass (E j)) (fun _ => b) n each
+    rw [sum_const.real] at le
+    linarith [mul_le_mul_of_nonneg_right.real _ _ b card nn]
+  apply le_trans.real _ _ _ _ upper
+  unfold AmpRule.mass
+  rw [sum_swap_real]
+  apply sum_le_sum_real_m50; intro i hi
+  obtain ⟨c,r,rp,w⟩ := pos.2 i hi
+  have re : complex.re (R.weight i)=r := by rw [w]; simp
+  rw [re]
+  have nn' : ∀ j<n, 0≤(if E j (R.point i) then r else 0)
+    intro j hj; by_cases h : E j (R.point i)
+    · rw [if_pos h]; linarith
+    rw [if_neg h]; linarith
+  by_cases h : D (R.point i)
+  · obtain ⟨j,hj,e⟩ := all _ c h
+    have one := single_le_sum.real (fun j => if E j (R.point i) then r else 0) n j nn' hj
+    rw [if_pos e] at one; rw [if_pos h]; exact one
+  rw [if_neg h]; exact sum_nonneg.real _ n nn'
+
++ AmpRule.mass.nonnegative (R : AmpRule α) (C D : α → Prop) (p : R.positive C) : 0≤R.mass D
+  unfold AmpRule.mass; apply sum_nonneg.real; intro i hi
+  obtain ⟨c,r,rp,w⟩ := p.2 i hi
+  by_cases d : D (R.point i)
+  · rw [if_pos d,w]; simp; linarith
+  rw [if_neg d]; linarith
+
++ AmpRule.covered.lower (R : AmpRule α) (C B D : α → Prop) (p : R.positive C)
+    (N : ℕ) (β A : ℝ) (n : 1≤N) (beta : 16≤β) (pos : 0<A) (base : A≤R.mass B)
+    (cover : R.covered C B (β^(16*N)) (R.mass D+A/β^(20*N))) :
+    A/β^(20*N)≤R.mass D
+  have x := pow_pos.real β (16*N) (by linarith)
+  have y := pow_pos.real β (20*N) (by linarith)
+  have z := div_pos.real A (β^(20*N)) pos y
+  have nn : 0≤R.mass D+A/β^(20*N) := by linarith [AmpRule.mass.nonnegative R C D p]
+  have upper := AmpRule.covered.bound R C B p _ _ nn cover
+  have hi : 2*β^(16*N)≤β^(20*N)
+    have le := pow_le_pow_right.real β 1 (4*N) (by linarith) (by omega)
+    rw [pow_one.real] at le
+    have e : 20*N=16*N+4*N := by omega
+    rw [e,pow_add.real]
+    have l := mul_le_mul_of_nonneg_left.real 2 (β^(4*N)) (β^(16*N)) (by linarith) (by linarith)
+    linarith
+  have h := mul_le_mul_of_nonneg_left.real _ _ _ hi (le_of_lt.real _ _ z)
+  rw [mul_div_cancel.real A _ (by linarith)] at h
+  by_contra no; have bad := mul_lt_mul_of_pos_left.real _ _ _ (not_le.real _ _ no) x
+  linarith

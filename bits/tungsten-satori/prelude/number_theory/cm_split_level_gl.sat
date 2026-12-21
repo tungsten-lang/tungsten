@@ -1,0 +1,2040 @@
+-- Split-Level GL_m Lifting, Adelic Unitary Gluing, Conjugated Mirabolic Subgroup,
+-- Central Scalar Generators, and Concrete Instantiation of `clrs.sys`, `clrs.pres`,
+-- and `clrs.pairs_eq_smul` at a Split Level Prime `N ≡ 1 (mod N1 · d)`.
+--
+-- Ports the split-level GL_m and scalar-lifting layer of:
+--   * `New/Seesaw/NamesAtSplitLevel.lean:25-189, 364-473`
+--     (`IsSplitLevel`, `inclGL`, `reductionGL`, `liftGL`, `diagN`, `diagNInv`,
+--      `lastRowDatum_conj_u₀`, `embedGL`, `atPlaces_embedGL`,
+--      `mem_integralAbove_of_inclGL_eq`, `exists_embedGL_scalar_eq_scalarFin`,
+--      `diagN_eq_sdiff_mul`, `exists_sub_residueOverN_mem_iff`);
+--   * `New/Seesaw/LiftCharacters.lean:55-109`
+--     (`nonInducedPlaces`, `isSplitLevel_nonInducedPlaces`, `diagPointN`,
+--      `conjEmbedGL`, `lastColDatum_conj_ne_zero_iff`, `atPlaces_conj_mem_mirabolic`);
+--   * `prelude/modular/cm_cartan_double_coset.sat` (`ccdc.unram` at good/split primes);
+--   * `prelude/modular/cm_lift_residues.sat` (`hlift`, `hsc`, `hInt1`, `hone`, `hsr`,
+--      `hxr`, `hxu`, `hxw`, `hxi` of `clrs.sys`, `clrs.pres`, and `clrs.pairs_eq_smul`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms, 0 sorry, 0 auto).
+
+import modular.cm_lift_residues
+import modular.cm_split_residue
+import modular.cm_cartan_double_coset
+import modular.finite_unitary_determinant
+import number_theory.cm_norm_formula
+import number_theory.hecke_padic_valuation
+
+-- ====================================================================================
+-- SECTION 1: UNRAMIFIEDNESS (`ccdc.unram`) AT GOOD & SPLIT PRIMES AND `IsSplitLevel`
+-- ====================================================================================
+
+-- Every prime `p ∤ 2 · d · N1` is unramified in `E = cm_field d N1` in the sense of `ccdc.unram`
+-- (`∀ z ∈ E, v z < 1 → p · v z ≤ 1`), discharging Deviation (b) of `cm_cartan_double_coset.sat`.
++ cslg.unram_good (d N1 p : ℕ) (F : ctp.field_ok d N1) (hp : is_prime_nat p)
+    (hpN1 : ¬ (p ∣ N1)) (hpd : p ≠ d) (hp2 : p ≠ 2) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    ccdc.unram (cm_field d N1) p v
+  have hunif := cm_field.unramified d N1 F.prime F.d4 F.N1_pos F.not_dvd p hp hpN1 hpd hp2 v hv
+  have hvp := ccdc.v_p_mul p v hv
+  have hp_pos : (0 : ℝ) < (p : ℝ) := (cast_pos.real p).mpr (by have h2 := hp.1; omega)
+  intro z hz hlt
+  have hle : v z ≤ v (complex.of_real (p : ℝ)) := hunif.2.2.2 z hz hlt
+  have hm := mul_le_mul_of_nonneg_left.real (v z) (v (complex.of_real (p : ℝ))) (p : ℝ) hle (by linarith)
+  linarith
+
+-- Every split prime `p % (N1 * d) = 1` automatically satisfies `p ≠ 2`, `p ≠ d`, `¬ (p ∣ N1)`.
++ cslg.split_prime_coprime (d N1 p : ℕ) (F : ctp.field_ok d N1) (hp : is_prime_nat p)
+    (hsplit : p % (N1 * d) = 1) : ¬ (p ∣ N1) ∧ p ≠ d ∧ p ≠ 2 ∧ 2 < N1 * d
+  have hd2 : 2 ≤ d := F.prime.1
+  have hd3 : 3 ≤ d := by have hm := F.d4; omega
+  have hN1_pos : 1 ≤ N1 := F.N1_pos
+  have hprod_gt : 2 < N1 * d := by nlinarith
+  have hp_gt : N1 * d < p
+    have hdm := div_add_mod.nat p (N1 * d)
+    rw [hsplit] at hdm
+    by_cases hq0 : p / (N1 * d) = 0
+    · exfalso
+      rw [hq0] at hdm
+      have hp2 := hp.1
+      omega
+    · have hq1 : 1 ≤ p / (N1 * d) := by omega
+      nlinarith
+  refine ⟨?_, ?_, ?_, hprod_gt⟩
+  · intro hdvd
+    obtain ⟨k, hk⟩ := (dvd.iff_exists p N1 (by have h2 := hp.1; omega)).mp hdvd
+    by_cases hk0 : k = 0
+    · rw [hk0] at hk
+      nlinarith
+    · nlinarith
+  · intro heq
+    rw [heq] at hp_gt
+    nlinarith
+  · intro heq
+    rw [heq] at hp_gt
+    omega
+
++ cslg.unram_split (d N1 p : ℕ) (F : ctp.field_ok d N1) (hp : is_prime_nat p)
+    (hsplit : p % (N1 * d) = 1) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    ccdc.unram (cm_field d N1) p v
+  have hcop := cslg.split_prime_coprime d N1 p F hp hsplit
+  exact cslg.unram_good d N1 p F hp hcop.1 hcop.2.1 hcop.2.2.1 v hv
+
+#axioms cslg.unram_good
+#axioms cslg.unram_split
+
+-- Equivalence between `cm_same_place d N1` and `cnf_same (cm_field d N1)` at split primes `p % (N1 * d) = 1`.
++ cslg.same_place_iff_cnf_same (d N1 p : ℕ) (F : ctp.field_ok d N1) (hp : is_prime_nat p)
+    (hsplit : p % (N1 * d) = 1) (v1 v2 : ℂ → ℝ) (hv1 : cpadic_place p v1) (hv2 : cpadic_place p v2) :
+    cm_same_place d N1 v1 v2 ↔ cnf_same (cm_field d N1) v1 v2
+  constructor
+  · intro hsame
+    obtain ⟨i, hi, hJi, htr⟩ := cm_field.places_transitive d N1 F.prime F.d4 F.N1_pos F.not_dvd p v1 v2 hv1 hv2
+    have htr_cm : cm_same_place d N1 v2 (fun z => v1 (cm_full_gal d N1 i z)) :=
+      cnf_same.cm_same_place d N1 v2 _ htr
+    by_cases hilt : i < N1
+    · have hu : zmod.is_unit N1 i := (zmod.is_unit_mod N1 i).mp hJi
+      have hgal_eq : (fun z => v1 (cm_full_gal d N1 i z)) = cm_gal_place d N1 i v1
+        funext z
+        unfold cm_gal_place
+        rw [cm_full_gal.lt d N1 i hilt]
+      rw [hgal_eq] at htr htr_cm
+      have hs1 : cm_same_place d N1 (cm_gal_place d N1 i v1) (cm_gal_place d N1 (1 % N1) v1)
+        have h1u : zmod.is_unit N1 (1 % N1) := (zmod.is_unit_mod N1 1).mpr (zmod.unit_one_all N1 F.N1_pos)
+        have h1_id : cm_same_place d N1 v1 (cm_gal_place d N1 (1 % N1) v1)
+          have hmod1 : cm_same_place d N1 (cm_gal_place d N1 1 v1) (cm_gal_place d N1 (1 % N1) v1) := cm_gal_place.mod d N1 1 (1 % N1) v1 F.prime F.d4 F.N1_pos F.not_dvd (zmod.unit_one_all N1 F.N1_pos) h1u (zmod.mod_mod 1 N1).symm
+          have hone_sym : cm_same_place d N1 v1 (cm_gal_place d N1 1 v1) := cm_same_place.symm d N1 (cm_gal_place d N1 1 v1) v1 (cm_gal_place.one d N1 v1 F.prime F.d4 F.N1_pos F.not_dvd)
+          exact cm_same_place.trans d N1 v1 (cm_gal_place d N1 1 v1) (cm_gal_place d N1 (1 % N1) v1) hone_sym hmod1
+        have hstep1 : cm_same_place d N1 (cm_gal_place d N1 i v1) v1 := cm_same_place.trans d N1 (cm_gal_place d N1 i v1) v2 v1 (cm_same_place.symm d N1 v2 (cm_gal_place d N1 i v1) htr_cm) (cm_same_place.symm d N1 v1 v2 hsame)
+        exact cm_same_place.trans d N1 (cm_gal_place d N1 i v1) v1 (cm_gal_place d N1 (1 % N1) v1) hstep1 h1_id
+      have h1u : zmod.is_unit N1 (1 % N1) := (zmod.is_unit_mod N1 1).mpr (zmod.unit_one_all N1 F.N1_pos)
+      have heq_mod := (cm_split.gal_place_eq_iff d N1 p i (1 % N1) v1 F.prime F.d4 F.N1_pos F.not_dvd hp hsplit hu h1u hv1).mp hs1
+      rw [zmod.mod_mod 1 N1, cspr.small_mod i N1 hilt] at heq_mod
+      have hid_same : cnf_same (cm_field d N1) (cm_gal_place d N1 i v1) v1
+        intro z hz
+        unfold cm_gal_place
+        rw [(cm_gal_aut.spec d N1 i F.prime F.d4 F.N1_pos F.not_dvd hu).2 z hz, heq_mod, cm_gal.mod d N1 1 F.N1_pos z, cm_gal.one d N1 F.prime F.d4 F.N1_pos F.not_dvd z hz]
+      exact cnf_same.symm (cm_field d N1) v2 v1 (cnf_same.trans (cm_field d N1) v2 _ v1 htr hid_same)
+    · exfalso
+      set u := i - N1 with hu_def
+      have hi_eq : i = N1 + u := by omega
+      have hu_lt : u < N1 := by omega
+      have hu : zmod.is_unit N1 u
+        have hm : (N1 + u) % N1 = u % N1
+          have h1 : N1 + u = u + N1 * 1 := by ring
+          rw [h1, add_mul_mod.nat]
+        rw [hi_eq, hm] at hJi
+        exact (zmod.is_unit_mod N1 u).mp hJi
+      have hgal_eq : (fun z => v1 (cm_full_gal d N1 i z)) = cm_gal_place d N1 u (cm_conj_place v1)
+        funext z
+        rw [hi_eq, cm_full_gal.ge_apply d N1 u z]
+        rfl
+      rw [hgal_eq] at htr_cm
+      have hcomm := cm_gal_place.conj_comm d N1 u v1 F.prime F.d4 F.N1_pos F.not_dvd hu
+      have hs_conj : cm_same_place d N1 v1 (cm_conj_place (cm_gal_place d N1 u v1)) :=
+        cm_same_place.trans d N1 v1 v2 _ hsame
+          (cm_same_place.trans d N1 v2 _ _ htr_cm (cm_same_place.symm d N1 _ _ hcomm))
+      have hs_conj2 : cm_same_place d N1 (cm_conj_place v1) (cm_gal_place d N1 u v1)
+        have hcc : cm_conj_place (cm_conj_place (cm_gal_place d N1 u v1)) = cm_gal_place d N1 u v1 :=
+          cuwa.conj_place_twice _
+        have hiff := (cm_conj_place.same_place_iff d N1 F.d4 F.N1_pos v1 (cm_conj_place (cm_gal_place d N1 u v1))).mpr hs_conj
+        rw [hcc] at hiff
+        exact hiff
+      have hs_conj3 := cm_same_place.symm d N1 _ _ hs_conj2
+      exact cm_split.gal_place_ne_conj d N1 p u v1 F.prime F.d4 F.N1_pos F.not_dvd hp hsplit hu hv1 hs_conj3
+  · intro hs
+    exact cnf_same.cm_same_place d N1 v1 v2 hs
+
+#axioms cslg.same_place_iff_cnf_same
+
+-- Concrete `IsSplitLevel` structure (`NamesAtSplitLevel.lean:25`):
+-- `wP 0, ..., wP (nP - 1)` are pairwise distinct, conjugate-disjoint degree-1 unramified places
+-- of `E = cm_field d N1` above prime `N`.
+prop_structure cslg.is_split_level (d N1 N nP : ℕ) (wP : ℕ → ℂ → ℝ) :=
+  N_prime : is_prime_nat N
+  places : ∀ u < nP, cpadic_place N (wP u)
+  deg1 : ∀ u < nP, cspr.deg1 (cm_field d N1) N (wP u)
+  unram : ∀ u < nP, ccdc.unram (cm_field d N1) N (wP u)
+  distinct : ∀ u1 < nP, ∀ u2 < nP, u1 ≠ u2 → ¬ cnf_same (cm_field d N1) (wP u1) (wP u2)
+  star_not_mem : ∀ u1 < nP, ∀ u2 < nP, ¬ cnf_same (cm_field d N1) (cm_conj_place (wP u1)) (wP u2)
+
+-- Full split level covering ALL places above `N` (`natCast_mem_iff`: `P ∪ P̄` = places above `N`).
+-> cslg.covers_above (d N1 N nP : ℕ) (wP : ℕ → ℂ → ℝ) : Prop :=
+  ∀ v : ℂ → ℝ, cpadic_place N v →
+    ∃ u < nP, cnf_same (cm_field d N1) v (wP u) ∨ cnf_same (cm_field d N1) (cm_conj_place v) (wP u)
+
+-- Any `cplace_family (cm_field d N1) nP wP` of places above a split prime `N % (N1 * d) = 1`
+-- automatically satisfies `cslg.is_split_level`!
++ cslg.is_split_level_of_family (d N1 N nP : ℕ) (F : ctp.field_ok d N1) (hN : is_prime_nat N)
+    (hsplit : N % (N1 * d) = 1) (wP : ℕ → ℂ → ℝ)
+    (hplaces : ∀ u < nP, cpadic_place N (wP u))
+    (hfam : cplace_family (cm_field d N1) nP wP) :
+    cslg.is_split_level d N1 N nP wP
+  refine ⟨hN, hplaces, ?_, ?_, ?_, ?_⟩
+  · intro u hu
+    exact cspr.deg1_split d N1 N (wP u) F.prime F.d4 F.N1_pos F.not_dvd hsplit (hplaces u hu)
+  · intro u hu
+    exact cslg.unram_split d N1 N F hN hsplit (wP u) (hplaces u hu)
+  · intro u1 hu1 u2 hu2 hne hs
+    exact hfam.2 u1 hu1 u2 hu2 hne (by unfold cplace_rel; left; exact hs)
+  · intro u1 hu1 u2 hu2 hs
+    by_cases heq : u1 = u2
+    · rw [heq] at hs
+      exact cswn.conj_not_same d N1 N F.prime F.d4 F.N1_pos F.not_dvd hsplit (wP u2) (hplaces u2 hu2) hs
+    · have hclosed := cm_field.conj_closed d N1 F.prime F.d4 F.N1_pos F.not_dvd
+      have hs2 : cnf_same (cm_field d N1) (wP u1) (cplace_conj (wP u2))
+        have h1 := cnf_same.conjugate (cm_field d N1) hclosed (cm_conj_place (wP u1)) (wP u2) hs
+        have hcc : cm_conj_place (cm_conj_place (wP u1)) = wP u1 := cuwa.conj_place_twice (wP u1)
+        rw [hcc] at h1
+        exact h1
+      exact hfam.2 u1 hu1 u2 hu2 heq (by unfold cplace_rel; right; exact hs2)
+
+-- Canonical `induced_places` and `non_induced_places` (`LiftCharacters.lean:55-62`).
+-> cslg.induced_places (d N1 : ℕ) (v0 : ℂ → ℝ) (τ : ℕ) : ℂ → ℝ :=
+  cm_gal_place d N1 (ctp.place N1 τ) v0
+
+-> cslg.non_induced_places (d N1 : ℕ) (v0 : ℂ → ℝ) (τ : ℕ) : ℂ → ℝ :=
+  cm_conj_place (cm_gal_place d N1 (ctp.place N1 τ) v0)
+
++ cslg.is_split_level_induced (d N1 N : ℕ) (F : ctp.field_ok d N1) (hN : is_prime_nat N)
+    (hsplit : N % (N1 * d) = 1) (v0 : ℂ → ℝ) (hv0 : cpadic_place N v0) :
+    cslg.is_split_level d N1 N (euler_totient N1) (cslg.induced_places d N1 v0) ∧
+      cslg.covers_above d N1 N (euler_totient N1) (cslg.induced_places d N1 v0)
+  have hpl : ∀ τ < euler_totient N1, cpadic_place N (cslg.induced_places d N1 v0 τ)
+    intro τ hτ
+    unfold cslg.induced_places
+    exact cm_gal_place.is_place d N1 (ctp.place N1 τ) N v0 F.prime F.d4 F.N1_pos F.not_dvd (ctp.place_spec N1 τ hτ).2.1 hv0
+  constructor
+  · refine ⟨hN, hpl, ?_, ?_, ?_, ?_⟩
+    · intro τ hτ
+      exact cspr.deg1_split d N1 N _ F.prime F.d4 F.N1_pos F.not_dvd hsplit (hpl τ hτ)
+    · intro τ hτ
+      exact cslg.unram_split d N1 N F hN hsplit _ (hpl τ hτ)
+    · intro τ1 hτ1 τ2 hτ2 hne hs
+      have hcm := cnf_same.cm_same_place d N1 _ _ hs
+      have hp1 := ctp.place_spec N1 τ1 hτ1
+      have hp2 := ctp.place_spec N1 τ2 hτ2
+      unfold cslg.induced_places at hcm
+      have hmeq := (cm_split.gal_place_eq_iff d N1 N (ctp.place N1 τ1) (ctp.place N1 τ2) v0
+        F.prime F.d4 F.N1_pos F.not_dvd hN hsplit hp1.2.1 hp2.2.1 hv0).mp hcm
+      rw [cspr.small_mod _ N1 hp1.1, cspr.small_mod _ N1 hp2.1] at hmeq
+      have hidx : ctp.idx N1 (ctp.place N1 τ1) = ctp.idx N1 (ctp.place N1 τ2) := by rw [hmeq]
+      rw [hp1.2.2, hp2.2.2] at hidx
+      exact hne hidx
+    · intro τ1 hτ1 τ2 hτ2 hs
+      have hp1 := ctp.place_spec N1 τ1 hτ1
+      have hp2 := ctp.place_spec N1 τ2 hτ2
+      have hcm := cnf_same.cm_same_place d N1 _ _ hs
+      unfold cslg.induced_places at hcm
+      obtain ⟨ui2, hui2_lt, hui2_mul⟩ := hp2.2.1
+      have hN1_0 : 0 < N1 := by have h := F.N1_pos; omega
+      have hui2_u : zmod.is_unit N1 ui2
+        refine ⟨ctp.place N1 τ2 % N1, mod_lt.nat _ N1 hN1_0, ?_⟩
+        have hc : ui2 * ctp.place N1 τ2 = ctp.place N1 τ2 * ui2 := by ring
+        rw [mul_mod.nat, zmod.mod_mod, ← mul_mod.nat, hc]
+        exact hui2_mul
+      set w2 := cm_gal_place d N1 (ctp.place N1 τ2) v0 with hw2_def
+      have hw2_pl : cpadic_place N w2
+        rw [hw2_def]; exact hpl τ2 hτ2
+      set u := (ui2 * ctp.place N1 τ1) % N1 with hu_def
+      have hu_unit : zmod.is_unit N1 u
+        rw [hu_def]
+        exact (zmod.is_unit_mod N1 _).mpr ((zmod.is_unit_mul_iff N1 ui2 (ctp.place N1 τ1) hN1_0).mpr ⟨hui2_u, hp1.2.1⟩)
+      have hcomp1 := cm_gal_place.comp d N1 u (ctp.place N1 τ2) v0 F.prime F.d4 F.N1_pos F.not_dvd hu_unit hp2.2.1
+      have hprod_mod : (u * ctp.place N1 τ2) % N1 = ctp.place N1 τ1 % N1
+        have hc0 : u * ctp.place N1 τ2 = ctp.place N1 τ2 * u := by ring
+        rw [hc0, hu_def, mul_mod.nat, zmod.mod_mod, ← mul_mod.nat]
+        have hassoc : ctp.place N1 τ2 * (ui2 * ctp.place N1 τ1) = (ctp.place N1 τ2 * ui2) * ctp.place N1 τ1 := by ring
+        rw [hassoc, mul_mod.nat, hui2_mul, ← mul_mod.nat, one_mul.nat]
+      have hpu_unit : zmod.is_unit N1 (u * ctp.place N1 τ2) := (zmod.is_unit_mul_iff N1 _ _ hN1_0).mpr ⟨hu_unit, hp2.2.1⟩
+      have hmod_same := cm_gal_place.mod d N1 (u * ctp.place N1 τ2) (ctp.place N1 τ1) v0 F.prime F.d4 F.N1_pos F.not_dvd hpu_unit hp1.2.1 hprod_mod
+      have hcomp1' : cm_same_place d N1 (cm_gal_place d N1 u w2) (cm_gal_place d N1 (u * ctp.place N1 τ2) v0)
+        rw [hw2_def]; exact hcomp1
+      have hleft : cm_same_place d N1 (cm_gal_place d N1 u w2) (cm_gal_place d N1 (ctp.place N1 τ1) v0) := cm_same_place.trans d N1 (cm_gal_place d N1 u w2) (cm_gal_place d N1 (u * ctp.place N1 τ2) v0) (cm_gal_place d N1 (ctp.place N1 τ1) v0) hcomp1' hmod_same
+      have hconj_l : cm_same_place d N1 (cm_conj_place (cm_gal_place d N1 u w2)) (cm_conj_place (cm_gal_place d N1 (ctp.place N1 τ1) v0)) := (cm_conj_place.same_place_iff d N1 F.d4 F.N1_pos (cm_gal_place d N1 u w2) (cm_gal_place d N1 (ctp.place N1 τ1) v0)).mpr hleft
+      have hbad : cm_same_place d N1 (cm_conj_place (cm_gal_place d N1 u w2)) w2 := cm_same_place.trans d N1 (cm_conj_place (cm_gal_place d N1 u w2)) (cm_conj_place (cm_gal_place d N1 (ctp.place N1 τ1) v0)) w2 hconj_l hcm
+      have hbad2 : cm_same_place d N1 (cm_gal_place d N1 u w2) (cm_conj_place w2)
+        have hiff := (cm_conj_place.same_place_iff d N1 F.d4 F.N1_pos (cm_conj_place (cm_gal_place d N1 u w2)) w2).mpr hbad
+        rw [cuwa.conj_place_twice] at hiff
+        exact hiff
+      exact cm_split.gal_place_ne_conj d N1 N u w2 F.prime F.d4 F.N1_pos F.not_dvd hN hsplit hu_unit hw2_pl hbad2
+  · intro v hv
+    obtain ⟨u, hu_lt, hu_unit, hor⟩ := cm_split.exists_gal_eq_or_conj d N1 N v0 v F.prime F.d4 F.N1_pos F.not_dvd hN hsplit hv0 hv
+    have hτ_lt : ctp.idx N1 u < euler_totient N1 := ctp.idx_lt_total N1 u hu_unit hu_lt
+    have hpl_u : ctp.place N1 (ctp.idx N1 u) = u := ctp.place_idx N1 u hu_unit hu_lt
+    refine ⟨ctp.idx N1 u, hτ_lt, ?_⟩
+    unfold cslg.induced_places
+    rw [hpl_u]
+    have hgu_pl := cm_gal_place.is_place d N1 u N v0 F.prime F.d4 F.N1_pos F.not_dvd hu_unit hv0
+    obtain h1 | h2 := hor
+    · left
+      exact cnf_same.symm (cm_field d N1) _ _ ((cslg.same_place_iff_cnf_same d N1 N F hN hsplit _ v hgu_pl hv).mp h1)
+    · right
+      have h2' : cm_same_place d N1 (cm_gal_place d N1 u v0) (cm_conj_place v)
+        have hiff := (cm_conj_place.same_place_iff d N1 F.d4 F.N1_pos (cm_conj_place (cm_gal_place d N1 u v0)) v).mpr h2
+        rw [cuwa.conj_place_twice] at hiff
+        exact hiff
+      exact cnf_same.symm (cm_field d N1) _ _ ((cslg.same_place_iff_cnf_same d N1 N F hN hsplit _ (cm_conj_place v) hgu_pl (cm_conj_place.is_place N v hv)).mp h2')
+
++ cslg.is_split_level_non_induced (d N1 N : ℕ) (F : ctp.field_ok d N1) (hN : is_prime_nat N)
+    (hsplit : N % (N1 * d) = 1) (v0 : ℂ → ℝ) (hv0 : cpadic_place N v0) :
+    cslg.is_split_level d N1 N (euler_totient N1) (cslg.non_induced_places d N1 v0) ∧
+      cslg.covers_above d N1 N (euler_totient N1) (cslg.non_induced_places d N1 v0)
+  obtain ⟨hind, hcov⟩ := cslg.is_split_level_induced d N1 N F hN hsplit v0 hv0
+  have hclosed := cm_field.conj_closed d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  have hpl : ∀ τ < euler_totient N1, cpadic_place N (cslg.non_induced_places d N1 v0 τ)
+    intro τ hτ
+    unfold cslg.non_induced_places
+    exact cm_conj_place.is_place N _ (hind.places τ hτ)
+  constructor
+  · refine ⟨hN, hpl, ?_, ?_, ?_, ?_⟩
+    · intro τ hτ
+      exact cspr.deg1_split d N1 N _ F.prime F.d4 F.N1_pos F.not_dvd hsplit (hpl τ hτ)
+    · intro τ hτ
+      exact cslg.unram_split d N1 N F hN hsplit _ (hpl τ hτ)
+    · intro τ1 hτ1 τ2 hτ2 hne hs
+      apply hind.distinct τ1 hτ1 τ2 hτ2 hne
+      have hc := cnf_same.conjugate (cm_field d N1) hclosed _ _ hs
+      unfold cslg.non_induced_places at hc
+      rw [cuwa.conj_place_twice, cuwa.conj_place_twice] at hc
+      exact hc
+    · intro τ1 hτ1 τ2 hτ2 hs
+      unfold cslg.non_induced_places at hs
+      rw [cuwa.conj_place_twice] at hs
+      exact hind.star_not_mem τ2 hτ2 τ1 hτ1 (cnf_same.symm (cm_field d N1) _ _ hs)
+  · intro v hv
+    obtain ⟨τ, hτ, hor⟩ := hcov v hv
+    refine ⟨τ, hτ, ?_⟩
+    unfold cslg.non_induced_places
+    unfold cslg.induced_places at hor
+    obtain h1 | h2 := hor
+    · right
+      exact cnf_same.conjugate (cm_field d N1) hclosed v _ h1
+    · left
+      have hc := cnf_same.conjugate (cm_field d N1) hclosed (cm_conj_place v) _ h2
+      rw [cuwa.conj_place_twice] at hc
+      exact hc
+
+#axioms cslg.is_split_level_induced
+#axioms cslg.is_split_level_non_induced
+
+-- Cofactor split level (`IndexTypes.lean:178` `piPlaces` when `c = 1`, `π π̄ = N`):
+-- Given `a ∈ cm_int d N1` with `a · conj a = N · c` and `N ∤ c` at split prime `N % (N1 * d) = 1`,
+-- produces a `φ(N1)`-element split-level place family `wP` covering all places above `N` with `wP τ a = 1 / N`.
++ cslg.exists_cofactor_split_level (d N1 N c : ℕ) (F : ctp.field_ok d N1) (hN : is_prime_nat N)
+    (hsplit : N % (N1 * d) = 1) (a : ℂ) (ha : cm_int d N1 a) (hnd_c : ¬ (N ∣ c))
+    (hmul : complex.mul a (complex.conj a) = complex.of_real ((N * c : ℕ) : ℝ)) :
+    ∃ wP : ℕ → ℂ → ℝ,
+      cslg.is_split_level d N1 N (euler_totient N1) wP ∧
+      cslg.covers_above d N1 N (euler_totient N1) wP ∧
+      (∀ τ < euler_totient N1, cm_prime_ideal d N1 (wP τ) a ∧ wP τ a = 1 / (N : ℝ) ∧ wP τ (complex.conj a) = 1)
+  obtain ⟨W, hW_props, hW_nc, hW_inj, hW_surj⟩ :=
+    cm_split.cofactor_places_bijection d N1 N c a F.prime F.d4 F.N1_pos F.not_dvd hN hsplit ha hnd_c hmul
+  set wP : ℕ → ℂ → ℝ := fun τ => W (ctp.place N1 τ) with hwP_def
+  have hpl : ∀ τ < euler_totient N1, cpadic_place N (wP τ)
+    intro τ hτ
+    rw [hwP_def]
+    exact (hW_props (ctp.place N1 τ) (ctp.place_spec N1 τ hτ).2.1).1
+  refine ⟨wP, ⟨hN, hpl, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+  · intro τ hτ
+    exact cspr.deg1_split d N1 N _ F.prime F.d4 F.N1_pos F.not_dvd hsplit (hpl τ hτ)
+  · intro τ hτ
+    exact cslg.unram_split d N1 N F hN hsplit _ (hpl τ hτ)
+  · intro τ1 hτ1 τ2 hτ2 hne hs
+    have hp1 := ctp.place_spec N1 τ1 hτ1
+    have hp2 := ctp.place_spec N1 τ2 hτ2
+    have hcm := cnf_same.cm_same_place d N1 _ _ hs
+    rw [hwP_def] at hcm
+    have hmeq := (hW_inj _ _ hp1.2.1 hp2.2.1).mp hcm
+    rw [cspr.small_mod _ N1 hp1.1, cspr.small_mod _ N1 hp2.1] at hmeq
+    have hidx : ctp.idx N1 (ctp.place N1 τ1) = ctp.idx N1 (ctp.place N1 τ2) := by rw [hmeq]
+    rw [hp1.2.2, hp2.2.2] at hidx
+    exact hne hidx
+  · intro τ1 hτ1 τ2 hτ2 hs
+    have hp1 := ctp.place_spec N1 τ1 hτ1
+    have hp2 := ctp.place_spec N1 τ2 hτ2
+    have hcm := cm_same_place.symm d N1 _ _ (cnf_same.cm_same_place d N1 _ _ hs)
+    rw [hwP_def] at hcm
+    exact hW_nc _ _ hp2.2.1 hp1.2.1 hcm
+  · intro v hv
+    by_cases hmem : cm_prime_ideal d N1 v a
+    · obtain ⟨u, hu_lt, hu_u, hsame⟩ := hW_surj v hv hmem
+      have hτ : ctp.idx N1 u < euler_totient N1 := ctp.idx_lt_total N1 u hu_u hu_lt
+      refine ⟨ctp.idx N1 u, hτ, ?_⟩
+      left
+      rw [hwP_def, ctp.place_idx N1 u hu_u hu_lt]
+      have hWu_pl := (hW_props u hu_u).1
+      exact cnf_same.symm (cm_field d N1) _ _ ((cslg.same_place_iff_cnf_same d N1 N F hN hsplit (W u) v hWu_pl hv).mp hsame)
+    · have hca : cm_prime_ideal d N1 v (complex.conj a) :=
+        (cm_split.cofactor_star_mem_iff d N1 N c v a F.prime F.d4 F.N1_pos hN hsplit hv ha hnd_c hmul).mpr hmem
+      have hmc : cm_prime_ideal d N1 (cm_conj_place v) a :=
+        (cm_conj_place.mem_iff d N1 F.d4 F.N1_pos v a).mpr hca
+      have hcv : cpadic_place N (cm_conj_place v) := cm_conj_place.is_place N v hv
+      obtain ⟨u, hu_lt, hu_u, hsame⟩ := hW_surj (cm_conj_place v) hcv hmc
+      have hτ : ctp.idx N1 u < euler_totient N1 := ctp.idx_lt_total N1 u hu_u hu_lt
+      refine ⟨ctp.idx N1 u, hτ, ?_⟩
+      right
+      rw [hwP_def, ctp.place_idx N1 u hu_u hu_lt]
+      have hWu_pl := (hW_props u hu_u).1
+      exact cnf_same.symm (cm_field d N1) _ _ ((cslg.same_place_iff_cnf_same d N1 N F hN hsplit (W u) (cm_conj_place v) hWu_pl hcv).mp hsame)
+  · intro τ hτ
+    have hp := hW_props (ctp.place N1 τ) (ctp.place_spec N1 τ hτ).2.1
+    rw [hwP_def]
+    exact ⟨hp.2.1, hp.2.2.1, hp.2.2.2.1⟩
+
+#axioms cslg.exists_cofactor_split_level
+
+-- ====================================================================================
+-- SECTION 2: RESIDUE OVER `N` CHARACTERIZATION (`NamesAtSplitLevel.lean:467`)
+-- ====================================================================================
+
+-- `exists_sub_residueOverN_mem_iff`: at a degree-1 unramified place `w` of `E` above prime `N`,
+-- for every `z ∈ E` there is `b < N` such that for all `y < N`,
+-- `w (z - y / N) ≤ 1 ↔ (w (N · z) ≤ 1 ∧ b = y)`.
+-> cslg.res_over_N_digit (N : ℕ) (w : ℂ → ℝ) (z : ℂ) : ℕ :=
+  if w (complex.mul (complex.of_real (N : ℝ)) z) ≤ 1
+  then cspr.red N w (complex.mul (complex.of_real (N : ℝ)) z)
+  else 0
+
++ cslg.exists_sub_residue_over_N_iff (E : ℂ → Prop) (hE : csubfield E) (N : ℕ)
+    (w : ℂ → ℝ) (hd1 : cspr.deg1 E N w) (hunram : ccdc.unram E N w) (z : ℂ) (hz : E z) :
+    cslg.res_over_N_digit N w z < N ∧
+      ∀ y < N, (w (complex.sub z (complex.mul (complex.of_real (y : ℝ)) (complex.inv (complex.of_real (N : ℝ))))) ≤ 1
+        ↔ (w (complex.mul (complex.of_real (N : ℝ)) z) ≤ 1 ∧ cslg.res_over_N_digit N w z = y))
+  have hw : cpadic_place N w := hd1.1
+  have hN2 : 2 ≤ N := hw.1.1
+  have hN_pos : (0 : ℝ) < (N : ℝ) := (cast_pos.real N).mpr (by omega)
+  have hN_ne : complex.of_real (N : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero N (by omega)
+  have hvN := ccdc.v_p_mul N w hw
+  have hNz_E : E (complex.mul (complex.of_real (N : ℝ)) z) :=
+    hE.1.2.2.2.2 _ _ (csubfield.of_nat_mem E hE N) hz
+  constructor
+  · unfold cslg.res_over_N_digit
+    by_cases hle : w (complex.mul (complex.of_real (N : ℝ)) z) ≤ 1
+    · rw [if_pos hle]
+      exact (cspr.red_spec E N w hd1 _ hNz_E hle).1
+    · rw [if_neg hle]; omega
+  · intro y hy
+    have hy_E : E (complex.of_real (y : ℝ)) := csubfield.of_nat_mem E hE y
+    have hdiff_E : E (complex.sub (complex.mul (complex.of_real (N : ℝ)) z) (complex.of_real (y : ℝ))) :=
+      csubring.sub_mem E hE.1 _ _ hNz_E hy_E
+    have halg : complex.mul (complex.of_real (N : ℝ))
+          (complex.sub z (complex.mul (complex.of_real (y : ℝ)) (complex.inv (complex.of_real (N : ℝ)))))
+        = complex.sub (complex.mul (complex.of_real (N : ℝ)) z) (complex.of_real (y : ℝ))
+      have h1 : complex.mul (complex.of_real (N : ℝ))
+            (complex.sub z (complex.mul (complex.of_real (y : ℝ)) (complex.inv (complex.of_real (N : ℝ)))))
+          = complex.sub (complex.mul (complex.of_real (N : ℝ)) z)
+              (complex.mul (complex.of_real (y : ℝ)) (complex.mul (complex.of_real (N : ℝ)) (complex.inv (complex.of_real (N : ℝ))))) := by ring
+      rw [h1, complex.mul_inv_cancel (complex.of_real (N : ℝ)) hN_ne]; ring
+    have hval_rel : w (complex.sub (complex.mul (complex.of_real (N : ℝ)) z) (complex.of_real (y : ℝ)))
+        = w (complex.of_real (N : ℝ)) * w (complex.sub z (complex.mul (complex.of_real (y : ℝ)) (complex.inv (complex.of_real (N : ℝ)))))
+      rw [← cpadic_place.mul N w hw, halg]
+    constructor
+    · intro hsub_le
+      -- Multiply `hval_rel` by `N`: `N * w(N*z - y) = (N * w N) * w(z - y/N) = w(z - y/N) ≤ 1`,
+      -- so `w(N*z - y) ≤ 1/N < 1`!
+      have hN_mul_le : (N : ℝ) * w (complex.sub (complex.mul (complex.of_real (N : ℝ)) z) (complex.of_real (y : ℝ))) ≤ 1
+        have heq : (N : ℝ) * w (complex.sub (complex.mul (complex.of_real (N : ℝ)) z) (complex.of_real (y : ℝ)))
+            = ((N : ℝ) * w (complex.of_real (N : ℝ))) * w (complex.sub z (complex.mul (complex.of_real (y : ℝ)) (complex.inv (complex.of_real (N : ℝ)))))
+          rw [hval_rel]; ring
+        rw [heq, hvN, one_mul.real]
+        exact hsub_le
+      have hlt1 : w (complex.sub (complex.mul (complex.of_real (N : ℝ)) z) (complex.of_real (y : ℝ))) < 1
+        have h2r : (2 : ℝ) ≤ (N : ℝ) := (cast_le.real 2 N).mpr hN2
+        have hnn := cpadic_place.nonneg N w hw (complex.sub (complex.mul (complex.of_real (N : ℝ)) z) (complex.of_real (y : ℝ)))
+        nlinarith
+      have hNz_le : w (complex.mul (complex.of_real (N : ℝ)) z) ≤ 1
+        have hsum_eq : complex.mul (complex.of_real (N : ℝ)) z
+            = complex.add (complex.sub (complex.mul (complex.of_real (N : ℝ)) z) (complex.of_real (y : ℝ))) (complex.of_real (y : ℝ)) := by ring
+        rw [hsum_eq]
+        exact nfres.add_le N w hw _ _ 1 (by linarith) (cpadic_place.nat_le_one N w hw y)
+      refine ⟨hNz_le, ?_⟩
+      unfold cslg.res_over_N_digit
+      rw [if_pos hNz_le]
+      exact cspr.red_eq N w hw (complex.mul (complex.of_real (N : ℝ)) z) y hy hlt1
+    · intro hpair
+      obtain ⟨hNz_le, hdig_eq⟩ := hpair
+      unfold cslg.res_over_N_digit at hdig_eq
+      rw [if_pos hNz_le] at hdig_eq
+      have hsp := cspr.red_spec E N w hd1 (complex.mul (complex.of_real (N : ℝ)) z) hNz_E hNz_le
+      have hcong : w (complex.sub (complex.mul (complex.of_real (N : ℝ)) z) (complex.of_real (y : ℝ))) < 1
+        rw [← hdig_eq]
+        exact hsp.2
+      have hunr := hunram _ hdiff_E hcong
+      have heq : (N : ℝ) * w (complex.sub (complex.mul (complex.of_real (N : ℝ)) z) (complex.of_real (y : ℝ)))
+          = w (complex.sub z (complex.mul (complex.of_real (y : ℝ)) (complex.inv (complex.of_real (N : ℝ)))))
+        rw [hval_rel]
+        have h1 : (N : ℝ) * (w (complex.of_real (N : ℝ)) * w (complex.sub z (complex.mul (complex.of_real (y : ℝ)) (complex.inv (complex.of_real (N : ℝ))))))
+            = ((N : ℝ) * w (complex.of_real (N : ℝ))) * w (complex.sub z (complex.mul (complex.of_real (y : ℝ)) (complex.inv (complex.of_real (N : ℝ))))) := by ring
+        rw [h1, hvN, one_mul.real]
+      linarith
+
+#axioms cslg.exists_sub_residue_over_N_iff
+
+-- ====================================================================================
+-- SECTION 3: SPLIT-LEVEL `embedGL`, `inclGL`, AND `liftGL` (`NamesAtSplitLevel.lean:71-83, 364-392`)
+-- ====================================================================================
+
+-- The coherent place set `Q` of a split-level family `(nP, wP)` and its index selector `idx`.
+-> cslg.Q (E : ℂ → Prop) (nP : ℕ) (wP : ℕ → ℂ → ℝ) (v : ℂ → ℝ) : Prop :=
+  cfin_place v ∧ ∃ u < nP, cnf_same E v (wP u)
+
+-> cslg.idx (E : ℂ → Prop) (nP : ℕ) (wP : ℕ → ℂ → ℝ) (v : ℂ → ℝ) : ℕ :=
+  choice (fun u : ℕ => u < nP ∧ cnf_same E v (wP u))
+
++ cslg.idx_spec (E : ℂ → Prop) (nP : ℕ) (wP : ℕ → ℂ → ℝ) (v : ℂ → ℝ)
+    (hq : cslg.Q E nP wP v) : cslg.idx E nP wP v < nP ∧ cnf_same E v (wP (cslg.idx E nP wP v))
+  unfold cslg.idx
+  exact choice.spec _ hq.2
+
++ cslg.idx_eq (d N1 N nP : ℕ) (wP : ℕ → ℂ → ℝ) (hL : cslg.is_split_level d N1 N nP wP)
+    (v : ℂ → ℝ) (fv : cfin_place v) (u : ℕ) (hu : u < nP)
+    (hs : cnf_same (cm_field d N1) v (wP u)) :
+    cslg.idx (cm_field d N1) nP wP v = u
+  have hq : cslg.Q (cm_field d N1) nP wP v := ⟨fv, u, hu, hs⟩
+  have hsp := cslg.idx_spec (cm_field d N1) nP wP v hq
+  by_contra hne
+  have h12 : cnf_same (cm_field d N1) (wP (cslg.idx (cm_field d N1) nP wP v)) (wP u) :=
+    cnf_same.trans (cm_field d N1) _ v (wP u) (cnf_same.symm (cm_field d N1) v _ hsp.2) hs
+  exact hL.distinct _ hsp.1 u hu hne h12
+
++ cslg.Q_above (d N1 N nP : ℕ) (F : ctp.field_ok d N1) (wP : ℕ → ℂ → ℝ)
+    (hL : cslg.is_split_level d N1 N nP wP) (v : ℂ → ℝ) (hq : cslg.Q (cm_field d N1) nP wP v) :
+    cpadic_place N v
+  obtain ⟨fv, u, hu, hs⟩ := hq
+  exact cswn.Q_above d N1 N F.prime F.d4 F.N1_pos F.not_dvd (wP u) (hL.places u hu) v ⟨fv, hs⟩
+
++ cslg.Q_split (d N1 N nP : ℕ) (F : ctp.field_ok d N1) (wP : ℕ → ℂ → ℝ)
+    (hL : cslg.is_split_level d N1 N nP wP) (v : ℂ → ℝ) (hq : cslg.Q (cm_field d N1) nP wP v) :
+    ¬ cslg.Q (cm_field d N1) nP wP (cm_conj_place v)
+  intro hqc
+  obtain ⟨_, u1, hu1, hs1⟩ := hq
+  obtain ⟨_, u2, hu2, hs2⟩ := hqc
+  have hclosed := cm_field.conj_closed d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  have hs1c : cnf_same (cm_field d N1) (cm_conj_place v) (cm_conj_place (wP u1)) :=
+    cnf_same.conjugate (cm_field d N1) hclosed v (wP u1) hs1
+  have hbad : cnf_same (cm_field d N1) (cm_conj_place (wP u1)) (wP u2) :=
+    cnf_same.trans (cm_field d N1) _ (cm_conj_place v) (wP u2) (cnf_same.symm (cm_field d N1) _ _ hs1c) hs2
+  exact hL.star_not_mem u1 hu1 u2 hu2 hbad
+
++ cslg.Q_same (E : ℂ → Prop) (nP : ℕ) (wP : ℕ → ℂ → ℝ) (v w : ℂ → ℝ)
+    (fv : cfin_place v) (fw : cfin_place w) (hs : cnf_same E v w) :
+    cslg.Q E nP wP v ↔ cslg.Q E nP wP w
+  constructor
+  · intro hq
+    obtain ⟨_, u, hu, hvu⟩ := hq
+    exact ⟨fw, u, hu, cnf_same.trans E w v (wP u) (cnf_same.symm E v w hs) hvu⟩
+  · intro hq
+    obtain ⟨_, u, hu, hwu⟩ := hq
+    exact ⟨fv, u, hu, cnf_same.trans E v w (wP u) hs hwu⟩
+
+-- `embedGL`: places `G u` at `wP u`, `cmat.adj (Gi u)` at `cm_conj_place (wP u)`, and `cmat.id` elsewhere.
+-> cslg.embed_gl (E : ℂ → Prop) (nP : ℕ) (wP : ℕ → ℂ → ℝ)
+    (G Gi : ℕ → ℕ → ℕ → ℂ) : (ℂ → ℝ) → ℕ → ℕ → ℂ :=
+  ccdc.glue (cslg.Q E nP wP) (fun v => G (cslg.idx E nP wP v)) (fun v => Gi (cslg.idx E nP wP v)) ccdc.one
+
++ cslg.embed_gl_at (d N1 N nP : ℕ) (F : ctp.field_ok d N1) (wP : ℕ → ℂ → ℝ)
+    (hL : cslg.is_split_level d N1 N nP wP) (G Gi : ℕ → ℕ → ℕ → ℂ) (u : ℕ) (hu : u < nP) :
+    cslg.embed_gl (cm_field d N1) nP wP G Gi (wP u) = G u ∧
+      cslg.embed_gl (cm_field d N1) nP wP G Gi (cm_conj_place (wP u)) = cmat.adj (Gi u)
+  have hfw : cfin_place (wP u) := ⟨N, hL.places u hu⟩
+  have hq : cslg.Q (cm_field d N1) nP wP (wP u) := ⟨hfw, u, hu, cnf_same.refl (cm_field d N1) (wP u)⟩
+  have hidx := cslg.idx_eq d N1 N nP wP hL (wP u) hfw u hu (cnf_same.refl (cm_field d N1) (wP u))
+  constructor
+  · unfold cslg.embed_gl
+    rw [ccdc.glue_pos _ _ _ _ (wP u) hq, hidx]
+  · unfold cslg.embed_gl
+    have hnq : ¬ cslg.Q (cm_field d N1) nP wP (cm_conj_place (wP u)) :=
+      cslg.Q_split d N1 N nP F wP hL (wP u) hq
+    have hqc : cslg.Q (cm_field d N1) nP wP (cm_conj_place (cm_conj_place (wP u)))
+      rw [cuwa.conj_place_twice]
+      exact hq
+    rw [ccdc.glue_conj _ _ _ _ (cm_conj_place (wP u)) hnq hqc, cuwa.conj_place_twice, hidx]
+
++ cslg.embed_gl_off (E : ℂ → Prop) (nP : ℕ) (wP : ℕ → ℂ → ℝ) (G Gi : ℕ → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (h1 : ¬ cslg.Q E nP wP w) (h2 : ¬ cslg.Q E nP wP (cm_conj_place w)) :
+    cslg.embed_gl E nP wP G Gi w = cmat.id
+  unfold cslg.embed_gl
+  rw [ccdc.glue_none _ _ _ _ w h1 h2]
+  funext i; funext j; rfl
+
++ cslg.embed_gl_ok (d N1 N nP n : ℕ) (F : ctp.field_ok d N1) (wP : ℕ → ℂ → ℝ)
+    (hL : cslg.is_split_level d N1 N nP wP) (G Gi : ℕ → ℕ → ℕ → ℂ)
+    (hE_ent : ∀ u < nP, ∀ i < n, ∀ j < n, cm_field d N1 (G u i j) ∧ cm_field d N1 (Gi u i j))
+    (hinv : ∀ u < nP, cmat.eq_on n (cmat.mul n (Gi u) (G u)) cmat.id) :
+    cwct.ok d N1 n (cslg.embed_gl (cm_field d N1) nP wP G Gi)
+  have hfield := cm_field.subfield d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  have hclosed := cm_field.conj_closed d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  constructor
+  · unfold cslg.embed_gl
+    apply ccdc.glue_unitary n (cslg.Q (cm_field d N1) nP wP)
+    · exact cslg.Q_split d N1 N nP F wP hL
+    · intro w hq
+      have hsp := cslg.idx_spec (cm_field d N1) nP wP w hq
+      exact hinv _ hsp.1
+    · intro w
+      have ho1 : ccdc.one (cm_conj_place w) = cmat.id := by funext a; funext b; rfl
+      have ho2 : ccdc.one w = cmat.id := by funext a; funext b; rfl
+      intro i hi j hj
+      rw [ho1, ho2]
+      have hid_adj : cmat.eq_on n (cmat.adj cmat.id) cmat.id
+        intro a ha b hb; exact cmat.adj_id a b
+      rw [cmat.mul_congr_left n (cmat.adj cmat.id) cmat.id cmat.id i j (hid_adj i hi)]
+      exact cmat.mul_id_left n cmat.id i j hi
+  · unfold cslg.embed_gl
+    apply ccdc.glue_rep (cm_field d N1) hclosed N n (cslg.Q (cm_field d N1) nP wP)
+    · exact cslg.Q_above d N1 N nP F wP hL
+    · exact cslg.Q_same (cm_field d N1) nP wP
+    · intro w hq i hi j hj
+      have hsp := cslg.idx_spec (cm_field d N1) nP wP w hq
+      exact hE_ent _ hsp.1 i hi j hj
+    · intro v w fv fw hs hqv
+      have hsp := cslg.idx_spec (cm_field d N1) nP wP v hqv
+      have hws : cnf_same (cm_field d N1) w (wP (cslg.idx (cm_field d N1) nP wP v)) :=
+        cnf_same.trans (cm_field d N1) w v _ (cnf_same.symm (cm_field d N1) v w hs) hsp.2
+      have heq_idx := cslg.idx_eq d N1 N nP wP hL w fw _ hsp.1 hws
+      rw [heq_idx]
+      exact ⟨by rfl, by rfl⟩
+    · exact ccdc.one_rep (cm_field d N1) hfield n
+
+-- `embed_gl` is a group homomorphism (`embed_gl_mul`, `embed_gl_inv`, `embed_gl_one`).
++ cslg.embed_gl_one (E : ℂ → Prop) (nP : ℕ) (wP : ℕ → ℂ → ℝ) (n : ℕ) (w : ℂ → ℝ) :
+    cmat.eq_on n (cslg.embed_gl E nP wP (fun _ => cmat.id) (fun _ => cmat.id) w) cmat.id
+  unfold cslg.embed_gl
+  by_cases hq1 : cslg.Q E nP wP w
+  · rw [ccdc.glue_pos _ _ _ _ w hq1]
+    exact cmat.eq_on_refl n cmat.id
+  · by_cases hq2 : cslg.Q E nP wP (cm_conj_place w)
+    · rw [ccdc.glue_conj _ _ _ _ w hq1 hq2]
+      intro i hi j hj; exact cmat.adj_id i j
+    · rw [ccdc.glue_none _ _ _ _ w hq1 hq2]
+      exact cmat.eq_on_refl n cmat.id
+
++ cslg.embed_gl_mul (d N1 N nP n : ℕ) (F : ctp.field_ok d N1) (wP : ℕ → ℂ → ℝ)
+    (hL : cslg.is_split_level d N1 N nP wP)
+    (G1 Gi1 G2 Gi2 : ℕ → ℕ → ℕ → ℂ) (w : ℂ → ℝ) :
+    cmat.eq_on n
+      (cslg.embed_gl (cm_field d N1) nP wP (fun u => cmat.mul n (G1 u) (G2 u)) (fun u => cmat.mul n (Gi2 u) (Gi1 u)) w)
+      (cmat.mul n (cslg.embed_gl (cm_field d N1) nP wP G1 Gi1 w) (cslg.embed_gl (cm_field d N1) nP wP G2 Gi2 w))
+  unfold cslg.embed_gl
+  by_cases hq1 : cslg.Q (cm_field d N1) nP wP w
+  · rw [ccdc.glue_pos _ _ _ _ w hq1, ccdc.glue_pos _ _ _ _ w hq1, ccdc.glue_pos _ _ _ _ w hq1]
+    exact cmat.eq_on_refl n _
+  · by_cases hq2 : cslg.Q (cm_field d N1) nP wP (cm_conj_place w)
+    · rw [ccdc.glue_conj _ _ _ _ w hq1 hq2, ccdc.glue_conj _ _ _ _ w hq1 hq2, ccdc.glue_conj _ _ _ _ w hq1 hq2]
+      intro i hi j hj
+      exact cmat.adj_mul n (Gi2 (cslg.idx (cm_field d N1) nP wP (cm_conj_place w))) (Gi1 (cslg.idx (cm_field d N1) nP wP (cm_conj_place w))) i j
+    · rw [ccdc.glue_none _ _ _ _ w hq1 hq2, ccdc.glue_none _ _ _ _ w hq1 hq2, ccdc.glue_none _ _ _ _ w hq1 hq2]
+      have ho : ccdc.one w = cmat.id := by funext a; funext b; rfl
+      rw [ho]
+      intro i hi j hj
+      exact (cmat.mul_id_left n cmat.id i j hi).symm
+
++ cslg.embed_gl_inv (d N1 N nP n : ℕ) (F : ctp.field_ok d N1) (wP : ℕ → ℂ → ℝ)
+    (hL : cslg.is_split_level d N1 N nP wP) (G Gi : ℕ → ℕ → ℕ → ℂ) (w : ℂ → ℝ) :
+    cmat.eq_on n
+      (cmat.adj (cslg.embed_gl (cm_field d N1) nP wP G Gi (cm_conj_place w)))
+      (cslg.embed_gl (cm_field d N1) nP wP Gi G w)
+  unfold cslg.embed_gl
+  by_cases hq1 : cslg.Q (cm_field d N1) nP wP w
+  · have hnq2 : ¬ cslg.Q (cm_field d N1) nP wP (cm_conj_place w) := cslg.Q_split d N1 N nP F wP hL w hq1
+    have hqcc : cslg.Q (cm_field d N1) nP wP (cm_conj_place (cm_conj_place w))
+      rw [cuwa.conj_place_twice]; exact hq1
+    rw [ccdc.glue_conj _ _ _ _ (cm_conj_place w) hnq2 hqcc, cuwa.conj_place_twice,
+        ccdc.glue_pos _ _ _ _ w hq1, ccdc.adj_fun]
+    exact cmat.eq_on_refl n _
+  · by_cases hq2 : cslg.Q (cm_field d N1) nP wP (cm_conj_place w)
+    · rw [ccdc.glue_pos _ _ _ _ (cm_conj_place w) hq2, ccdc.glue_conj _ _ _ _ w hq1 hq2]
+      exact cmat.eq_on_refl n _
+    · have hnqcc : ¬ cslg.Q (cm_field d N1) nP wP (cm_conj_place (cm_conj_place w))
+        rw [cuwa.conj_place_twice]; exact hq1
+      rw [ccdc.glue_none _ _ _ _ (cm_conj_place w) hq2 hnqcc, ccdc.glue_none _ _ _ _ w hq1 hq2]
+      have ho1 : ccdc.one (cm_conj_place w) = cmat.id := by funext a; funext b; rfl
+      have ho2 : ccdc.one w = cmat.id := by funext a; funext b; rfl
+      rw [ho1, ho2]
+      intro i hi j hj; exact cmat.adj_id i j
+
+-- Compactness away from `N` (for ALL `G, Gi`), and compactness at ALL finite places when `G u, Gi u`
+-- are `(wP u)`-integral (`mem_integralAbove_of_inclGL_eq`, `NamesAtSplitLevel.lean:387`).
++ cslg.embed_gl_compact_off_N (d N1 N nP n : ℕ) (F : ctp.field_ok d N1) (wP : ℕ → ℂ → ℝ)
+    (hL : cslg.is_split_level d N1 N nP wP) (G Gi : ℕ → ℕ → ℕ → ℂ)
+    (p : ℕ) (hpN : p ≠ N) (w : ℂ → ℝ) (hw : cpadic_place p w) :
+    cmat.is_val_gl w n (cslg.embed_gl (cm_field d N1) nP wP G Gi w)
+  have hnq1 : ¬ cslg.Q (cm_field d N1) nP wP w
+    intro hq
+    have hNw := cslg.Q_above d N1 N nP F wP hL w hq
+    have heq := cpadic_place.prime_unique p N w hw hNw
+    exact hpN heq
+  have hnq2 : ¬ cslg.Q (cm_field d N1) nP wP (cm_conj_place w)
+    intro hqc
+    have hNwc := cslg.Q_above d N1 N nP F wP hL (cm_conj_place w) hqc
+    have heq := cpadic_place.prime_unique p N (cm_conj_place w) (cm_conj_place.is_place p w hw) hNwc
+    exact hpN heq
+  rw [cslg.embed_gl_off (cm_field d N1) nP wP G Gi w hnq1 hnq2]
+  exact cmat.is_val_gl_id w (cpadic_place.ultrametric p w hw) n
+
++ cslg.embed_gl_compact_all (d N1 N nP n : ℕ) (F : ctp.field_ok d N1) (wP : ℕ → ℂ → ℝ)
+    (hL : cslg.is_split_level d N1 N nP wP) (G Gi : ℕ → ℕ → ℕ → ℂ)
+    (hE_ent : ∀ u < nP, ∀ i < n, ∀ j < n, cm_field d N1 (G u i j) ∧ cm_field d N1 (Gi u i j))
+    (hint : ∀ u < nP, cmat.is_val_int (wP u) n (G u) ∧ cmat.is_val_int (wP u) n (Gi u))
+    (hinv : ∀ u < nP, cmat.eq_on n (cmat.mul n (G u) (Gi u)) cmat.id ∧ cmat.eq_on n (cmat.mul n (Gi u) (G u)) cmat.id)
+    (w : ℂ → ℝ) (fw : cfin_place w) :
+    cmat.is_val_gl w n (cslg.embed_gl (cm_field d N1) nP wP G Gi w)
+  obtain ⟨p, pw⟩ := fw
+  by_cases hpN : p = N
+  · rw [hpN] at pw
+    unfold cslg.embed_gl
+    have hP_gl : ∀ v : ℂ → ℝ, cslg.Q (cm_field d N1) nP wP v →
+        (∀ i < n, ∀ j < n, v (G (cslg.idx (cm_field d N1) nP wP v) i j) ≤ 1) ∧
+        (∀ i < n, ∀ j < n, v (Gi (cslg.idx (cm_field d N1) nP wP v) i j) ≤ 1) ∧
+        cmat.eq_on n (cmat.mul n (G (cslg.idx (cm_field d N1) nP wP v)) (Gi (cslg.idx (cm_field d N1) nP wP v))) cmat.id ∧
+        cmat.eq_on n (cmat.mul n (Gi (cslg.idx (cm_field d N1) nP wP v)) (G (cslg.idx (cm_field d N1) nP wP v))) cmat.id
+      intro v hqv
+      have hsp := cslg.idx_spec (cm_field d N1) nP wP v hqv
+      set u := cslg.idx (cm_field d N1) nP wP v with hu_def
+      refine ⟨?_, ?_, (hinv u hsp.1).1, (hinv u hsp.1).2⟩
+      · intro i hi j hj
+        rw [hsp.2 (G u i j) (hE_ent u hsp.1 i hi j hj).1]
+        exact (hint u hsp.1).1 i hi j hj
+      · intro i hi j hj
+        rw [hsp.2 (Gi u i j) (hE_ent u hsp.1 i hi j hj).2]
+        exact (hint u hsp.1).2 i hi j hj
+    have hH_gl : ∀ v : ℂ → ℝ, cpadic_place N v → ¬ cslg.Q (cm_field d N1) nP wP v → ¬ cslg.Q (cm_field d N1) nP wP (cm_conj_place v) → cmat.is_val_gl v n (ccdc.one v)
+      intro v pv _ _
+      have ho : ccdc.one v = cmat.id := by funext a; funext b; rfl
+      rw [ho]
+      exact cmat.is_val_gl_id v (cpadic_place.ultrametric N v pv) n
+    exact ccdc.glue_gl N n (cslg.Q (cm_field d N1) nP wP) (fun v => G (cslg.idx (cm_field d N1) nP wP v)) (fun v => Gi (cslg.idx (cm_field d N1) nP wP v)) ccdc.one hP_gl hH_gl w pw
+  · exact cslg.embed_gl_compact_off_N d N1 N nP n F wP hL G Gi p hpN w pw
+
+#axioms cslg.embed_gl_ok
+#axioms cslg.embed_gl_mul
+#axioms cslg.embed_gl_inv
+#axioms cslg.embed_gl_compact_all
+
+private + cslg_scr_sum_congr (fadd : ℕ → ℕ → ℕ) (n : ℕ) (f g : ℕ → ℕ) (h : ∀ k < n, f k = g k) :
+    scr.sum 0 fadd n f = scr.sum 0 fadd n g
+  induction n with h0 r ih hr
+  · rw [scr.sum.zero, scr.sum.zero]
+  · rw [succ_eq_add_one.nat] at hr ⊢
+    have hprev : ∀ k < r, f k = g k
+      intro k hk; exact hr k (by omega)
+    rw [scr.sum.succ, scr.sum.succ, ih hprev, hr r (by omega)]
+
+-- Integer matrix representative of a residue matrix `A : ℕ → ℕ → ℕ` mod `N`, and its Cramer inverse.
+-> cslg.mat_lift (N n : ℕ) (A : ℕ → ℕ → ℕ) (i j : ℕ) : ℂ :=
+  if i < n ∧ j < n then complex.of_real ((A i j % N : ℕ) : ℝ)
+  else (if i = j then complex.one else complex.zero)
+
+-> cslg.mat_lift_inv (N n : ℕ) (A : ℕ → ℕ → ℕ) : ℕ → ℕ → ℂ :=
+  cmat.inv n (cslg.mat_lift N n A)
+
++ cslg.mat_lift_crat (N n : ℕ) (A : ℕ → ℕ → ℕ) (i j : ℕ) : crat (cslg.mat_lift N n A i j)
+  unfold cslg.mat_lift
+  by_cases hij : i < n ∧ j < n
+  · rw [if_pos hij]
+    exact crat.of_nat (A i j % N)
+  · rw [if_neg hij]
+    by_cases heq : i = j
+    · rw [if_pos heq]; exact crat.subfield.1.2.1
+    · rw [if_neg heq]; exact crat.subfield.1.1
+
++ cslg.mat_lift_val_int (N n : ℕ) (v : ℂ → ℝ) (hv : cpadic_place N v) (A : ℕ → ℕ → ℕ) :
+    cmat.is_val_int v n (cslg.mat_lift N n A)
+  intro i hi j hj
+  unfold cslg.mat_lift
+  rw [if_pos ⟨hi, hj⟩]
+  exact cpadic_place.nat_le_one N v hv (A i j % N)
+
++ cslg.mat_lift_red (N n : ℕ) (v : ℂ → ℝ) (hv : cpadic_place N v) (A : ℕ → ℕ → ℕ)
+    (i j : ℕ) (hi : i < n) (hj : j < n) :
+    cspr.red N v (cslg.mat_lift N n A i j) = A i j % N
+  have hN2 : 2 ≤ N := hv.1.1
+  have hlt : A i j % N < N := mod_lt.nat (A i j) N (by omega)
+  have hrefl := nfres.cong.refl N v hv (complex.of_real ((A i j % N : ℕ) : ℝ))
+  unfold cslg.mat_lift
+  rw [if_pos ⟨hi, hj⟩]
+  exact cspr.red_eq N v hv (complex.of_real ((A i j % N : ℕ) : ℝ)) (A i j % N) hlt hrefl
+
+-- Key local lifting lemma: if `fmat.is_inv N (zmod.add N) (zmod.mul N) n A`, then at any degree-1
+-- place `v` of `E` above `N`, `cslg.mat_lift N n A` is in `GL_n(O_v)` with `v(det) = 1` and
+-- rational Cramer inverse `cslg.mat_lift_inv N n A` also in `GL_n(O_v)` and over `ℚ ⊆ E`!
++ cslg.mat_lift_gl (E : ℂ → Prop) (hE : csubfield E) (N n : ℕ) (v : ℂ → ℝ) (hd1 : cspr.deg1 E N v)
+    (A : ℕ → ℕ → ℕ) (hinv : fmat.is_inv N (zmod.add N) (zmod.mul N) n A) :
+    cmat.field_inverse E n (cslg.mat_lift N n A) (cslg.mat_lift_inv N n A) ∧
+      cmat.is_val_int v n (cslg.mat_lift N n A) ∧
+      cmat.is_val_int v n (cslg.mat_lift_inv N n A) ∧
+      v (cmat.det n (cslg.mat_lift N n A)) = 1 ∧
+      ∀ i < n, ∀ j < n, cspr.red N v (cslg.mat_lift N n A i j) = A i j
+  have hv : cpadic_place N v := hd1.1
+  have hv_ult := cpadic_place.ultrametric N v hv
+  have hN2 : 2 ≤ N := hv.1.1
+  obtain ⟨hA_val, B, hB_val, hAB, _⟩ := hinv
+  set M := cslg.mat_lift N n A with hM_def
+  set Mb := cslg.mat_lift N n B with hMb_def
+  have hM_E : ∀ i < n, ∀ j < n, E (M i j)
+    intro i _ j _
+    rw [hM_def]
+    exact csubfield.contains_crat E hE (cslg.mat_lift N n A i j) (cslg.mat_lift_crat N n A i j)
+  have hMb_E : ∀ i < n, ∀ j < n, E (Mb i j)
+    intro i _ j _
+    rw [hMb_def]
+    exact csubfield.contains_crat E hE (cslg.mat_lift N n B i j) (cslg.mat_lift_crat N n B i j)
+  have hM_int : cmat.is_val_int v n M
+    rw [hM_def]; exact cslg.mat_lift_val_int N n v hv A
+  have hMb_int : cmat.is_val_int v n Mb
+    rw [hMb_def]; exact cslg.mat_lift_val_int N n v hv B
+  have hM_red : ∀ i < n, ∀ j < n, cspr.red N v (M i j) = A i j
+    intro i hi j hj
+    rw [hM_def, cslg.mat_lift_red N n v hv A i j hi hj]
+    exact cspr.small_mod (A i j) N (hA_val i hi j hj)
+  have hMb_red : ∀ i < n, ∀ j < n, cspr.red N v (Mb i j) = B i j
+    intro i hi j hj
+    rw [hMb_def, cslg.mat_lift_red N n v hv B i j hi hj]
+    exact cspr.small_mod (B i j) N (hB_val i hi j hj)
+  -- Product `M * Mb` has residue `fmat.mul ... A B = fmat.id`, so `M * Mb = I_n + F` with `v (F i j) < 1`!
+  have hprod_small : ∀ i < n, ∀ j < n, v (complex.sub (cmat.mul n M Mb i j) (cmat.id i j)) < 1
+    intro i hi j hj
+    have hprod_E : E (cmat.mul n M Mb i j)
+      unfold cmat.mul
+      have hterm : ∀ k < n, E (complex.mul (M i k) (Mb k j))
+        intro k hk
+        exact hE.1.2.2.2.2 _ _ (hM_E i hi k hk) (hMb_E k hk j hj)
+      exact csubring.csum_mem E hE.1 n _ hterm
+    have hprod_int : v (cmat.mul n M Mb i j) ≤ 1
+      have hle := cmat.is_val_int_mul v hv_ult n M Mb hM_int hMb_int i hi j hj
+      exact hle
+    have hA_ent : ∀ k < n, E (M i k) ∧ v (M i k) ≤ 1
+      intro k hk; exact ⟨hM_E i hi k hk, hM_int i hi k hk⟩
+    have hB_ent : ∀ k < n, E (Mb k j) ∧ v (Mb k j) ≤ 1
+      intro k hk; exact ⟨hMb_E k hk j hj, hMb_int k hk j hj⟩
+    have hrm := cspr.redm_mul E N v hd1 n M Mb i j hA_ent hB_ent
+    have hrm_eq : fmat.mul (zmod.add N) (zmod.mul N) n (cspr.redm N v M) (cspr.redm N v Mb) i j
+        = fmat.id i j
+      have hcon : fmat.mul (zmod.add N) (zmod.mul N) n (cspr.redm N v M) (cspr.redm N v Mb) i j
+          = fmat.mul (zmod.add N) (zmod.mul N) n A B i j
+        unfold fmat.mul rmat.mul
+        apply cslg_scr_sum_congr
+        intro k hk
+        unfold cspr.redm
+        rw [hM_red i hi k hk, hMb_red k hk j hj]
+      rw [hcon]
+      exact hAB i hi j hj
+    rw [hrm_eq] at hrm
+    have hsp := cspr.red_spec E N v hd1 (cmat.mul n M Mb i j) hprod_E hprod_int
+    rw [hrm] at hsp
+    have hid_eq : complex.of_real ((fmat.id i j : ℕ) : ℝ) = cmat.id i j
+      unfold fmat.id rmat.id cmat.id
+      by_cases he : i = j
+      · rw [if_pos he, if_pos he, cast_one.real, complex.of_real_one]
+      · rw [if_neg he, if_neg he, cast_zero.real, complex.of_real_zero]
+    rw [hid_eq] at hsp
+    exact hsp.2
+  set F : ℕ → ℕ → ℂ := cuwa.msub (cmat.mul n M Mb) cmat.id with hF_def
+  have hF_small : ∀ i < n, ∀ j < n, v (F i j) < 1
+    intro i hi j hj; rw [hF_def]; exact hprod_small i hi j hj
+  have hK_gl : cmat.is_val_gl v n (cuwa.madd cmat.id F) :=
+    cuwa.gl_of_small N v hv n F hF_small
+  have hK_eq : cmat.eq_on n (cuwa.madd cmat.id F) (cmat.mul n M Mb)
+    intro i hi j hj
+    rw [hF_def]; unfold cuwa.madd cuwa.msub; ring
+  obtain ⟨_, Ki, hKi_int, hKKi, _⟩ := hK_gl
+  set Mi' := cmat.mul n Mb Ki with hMi'_def
+  have hMi'_int : cmat.is_val_int v n Mi'
+    rw [hMi'_def]; exact cmat.is_val_int_mul v hv_ult n Mb Ki hMb_int hKi_int
+  have hMMi' : cmat.eq_on n (cmat.mul n M Mi') cmat.id
+    rw [hMi'_def]
+    have ha1 := cmat.eq_on_symm n _ _ (ckgn.assoc n M Mb Ki)
+    have ha2 := cmat.mul_eq_on n (cmat.mul n M Mb) (cuwa.madd cmat.id F) Ki Ki (cmat.eq_on_symm n _ _ hK_eq) (cmat.eq_on_refl n Ki)
+    exact cmat.eq_on_trans n _ _ _ ha1 (cmat.eq_on_trans n _ _ _ ha2 hKKi)
+  have hMi'M : cmat.eq_on n (cmat.mul n Mi' M) cmat.id :=
+    cmat.right_inverse_of_left n Mi' M hMMi'
+  have hM_gl : cmat.is_val_gl v n M := ⟨hM_int, Mi', hMi'_int, hMMi', hMi'M⟩
+  have hdet1 : v (cmat.det n M) = 1 := cmat.is_val_gl_det_eq_one v hv_ult n M hM_gl
+  have hdet_ne : cmat.det n M ≠ complex.zero
+    intro hz; rw [hz, cpadic_place.zero N v hv] at hdet1; linarith
+  have hfi := cmat.field_inverse.of_det E hE n M hM_E hdet_ne
+  have hinv_int : cmat.is_val_int v n (cmat.inv n M) :=
+    (cmat.is_val_gl_inv v hv_ult n M hM_gl).1
+  unfold cslg.mat_lift_inv
+  rw [← hM_def]
+  exact ⟨hfi, hM_int, hinv_int, hdet1, hM_red⟩
+
+#axioms cslg.mat_lift_gl
+
+-- Concrete `liftGL` (`NamesAtSplitLevel.lean:80` composed with `inclGL` & `embedGL`):
+-- Lifts any family `k : ℕ → ℕ → ℕ → ℕ` of mod-`N` invertible matrices at `wP 0, ..., wP (nP - 1)`
+-- to an everywhere-compact, left-unitary, `E`-represented adelic point reducing to `k u` at `wP u`
+-- and equal to `I_n` off `P ∪ P̄`!
+-> cslg.lift_gl (E : ℂ → Prop) (N nP : ℕ) (wP : ℕ → ℂ → ℝ) (n : ℕ) (k : ℕ → ℕ → ℕ → ℕ) :
+    (ℂ → ℝ) → ℕ → ℕ → ℂ :=
+  cslg.embed_gl E nP wP (fun u => cslg.mat_lift N n (k u)) (fun u => cslg.mat_lift_inv N n (k u))
+
++ cslg.lift_gl_spec (d N1 N nP n : ℕ) (F : ctp.field_ok d N1) (wP : ℕ → ℂ → ℝ)
+    (hL : cslg.is_split_level d N1 N nP wP) (k : ℕ → ℕ → ℕ → ℕ)
+    (hk : ∀ u < nP, fmat.is_inv N (zmod.add N) (zmod.mul N) n (k u)) :
+    cwct.ok d N1 n (cslg.lift_gl (cm_field d N1) N nP wP n k) ∧
+      (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (cslg.lift_gl (cm_field d N1) N nP wP n k w)) ∧
+      (∀ w : ℂ → ℝ, ¬ cslg.Q (cm_field d N1) nP wP w → ¬ cslg.Q (cm_field d N1) nP wP (cm_conj_place w) →
+        cslg.lift_gl (cm_field d N1) N nP wP n k w = cmat.id) ∧
+      (∀ u < nP, ∀ i < n, ∀ j < n,
+        cspr.red N (wP u) (cslg.lift_gl (cm_field d N1) N nP wP n k (wP u) i j) = k u i j)
+  have hE := cm_field.subfield d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  have hloc : ∀ u < nP,
+      cmat.field_inverse (cm_field d N1) n (cslg.mat_lift N n (k u)) (cslg.mat_lift_inv N n (k u)) ∧
+      cmat.is_val_int (wP u) n (cslg.mat_lift N n (k u)) ∧
+      cmat.is_val_int (wP u) n (cslg.mat_lift_inv N n (k u)) ∧
+      (wP u) (cmat.det n (cslg.mat_lift N n (k u))) = 1 ∧
+      ∀ i < n, ∀ j < n, cspr.red N (wP u) (cslg.mat_lift N n (k u) i j) = k u i j
+    intro u hu
+    exact cslg.mat_lift_gl (cm_field d N1) hE N n (wP u) (hL.deg1 u hu) (k u) (hk u hu)
+  have hE_ent : ∀ u < nP, ∀ i < n, ∀ j < n,
+      cm_field d N1 (cslg.mat_lift N n (k u) i j) ∧ cm_field d N1 (cslg.mat_lift_inv N n (k u) i j)
+    intro u hu i hi j hj
+    exact ⟨(hloc u hu).1.entries i hi j hj, (hloc u hu).1.inverse_entries i hi j hj⟩
+  have hint : ∀ u < nP,
+      cmat.is_val_int (wP u) n (cslg.mat_lift N n (k u)) ∧ cmat.is_val_int (wP u) n (cslg.mat_lift_inv N n (k u))
+    intro u hu
+    exact ⟨(hloc u hu).2.1, (hloc u hu).2.2.1⟩
+  have hinv : ∀ u < nP,
+      cmat.eq_on n (cmat.mul n (cslg.mat_lift N n (k u)) (cslg.mat_lift_inv N n (k u))) cmat.id ∧
+      cmat.eq_on n (cmat.mul n (cslg.mat_lift_inv N n (k u)) (cslg.mat_lift N n (k u))) cmat.id
+    intro u hu
+    exact ⟨(hloc u hu).1.right, (hloc u hu).1.left⟩
+  unfold cslg.lift_gl
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · exact cslg.embed_gl_ok d N1 N nP n F wP hL _ _ hE_ent (fun u hu => (hinv u hu).2)
+  · exact cslg.embed_gl_compact_all d N1 N nP n F wP hL _ _ hE_ent hint hinv
+  · intro w h1 h2
+    exact cslg.embed_gl_off (cm_field d N1) nP wP _ _ w h1 h2
+  · intro u hu i hi j hj
+    rw [(cslg.embed_gl_at d N1 N nP F wP hL _ _ u hu).1]
+    exact (hloc u hu).2.2.2.2 i hi j hj
+
+#axioms cslg.lift_gl_spec
+
+-- ====================================================================================
+-- SECTION 4: `diagN`, `diagNInv`, `conjEmbedGL`, `lastRowDatum_conj_u₀`, & `mirabolic`
+--            (`NamesAtSplitLevel.lean:48-88, 161, 460`, `LiftCharacters.lean:65-102`)
+-- ====================================================================================
+
+-- Local `(m + 1) × (m + 1)` diagonal matrices `diag(1, ..., 1, N)` (when `S u`) and `diag(1, ..., 1, N⁻¹)`.
+-> cslg.diag_N_mat (N m : ℕ) (S : ℕ → Prop) (u : ℕ) : ℕ → ℕ → ℂ :=
+  cmat.diag (fun i => if i = m ∧ S u then complex.of_real (N : ℝ) else complex.one)
+
+-> cslg.diag_N_inv_mat (N m : ℕ) (S : ℕ → Prop) (u : ℕ) : ℕ → ℕ → ℂ :=
+  cmat.diag (fun i => if i = m ∧ S u then complex.inv (complex.of_real (N : ℝ)) else complex.one)
+
+-- Adelic unitary `diagN` and `diagNInv` (`NamesAtSplitLevel.lean:48, 86`).
+-> cslg.diag_N (E : ℂ → Prop) (N nP : ℕ) (wP : ℕ → ℂ → ℝ) (m : ℕ) (S : ℕ → Prop) :
+    (ℂ → ℝ) → ℕ → ℕ → ℂ :=
+  cslg.embed_gl E nP wP (cslg.diag_N_mat N m S) (cslg.diag_N_inv_mat N m S)
+
+-> cslg.diag_N_inv (E : ℂ → Prop) (N nP : ℕ) (wP : ℕ → ℂ → ℝ) (m : ℕ) (S : ℕ → Prop) :
+    (ℂ → ℝ) → ℕ → ℕ → ℂ :=
+  cslg.embed_gl E nP wP (cslg.diag_N_inv_mat N m S) (cslg.diag_N_mat N m S)
+
++ cslg.diag_N_mat_inv (N m : ℕ) (hN0 : 0 < N) (S : ℕ → Prop) (u : ℕ) :
+    cmat.eq_on (m + 1) (cmat.mul (m + 1) (cslg.diag_N_inv_mat N m S u) (cslg.diag_N_mat N m S u)) cmat.id ∧
+    cmat.eq_on (m + 1) (cmat.mul (m + 1) (cslg.diag_N_mat N m S u) (cslg.diag_N_inv_mat N m S u)) cmat.id
+  have hN_ne : complex.of_real (N : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero N hN0
+  constructor
+  · intro i hi j hj
+    unfold cslg.diag_N_inv_mat cslg.diag_N_mat
+    rw [ccdc.mul_diag_l (m + 1) _ _ i j hi]
+    unfold cmat.diag cmat.id
+    by_cases hij : i = j
+    · rw [if_pos hij, if_pos hij]
+      by_cases hc : i = m ∧ S u
+      · rw [if_pos hc, if_pos hc]
+        exact complex.inv_mul_cancel (complex.of_real (N : ℝ)) hN_ne
+      · rw [if_neg hc, if_neg hc, complex.mul_one]
+    · rw [if_neg hij, if_neg hij, complex.mul_zero]
+  · intro i hi j hj
+    unfold cslg.diag_N_inv_mat cslg.diag_N_mat
+    rw [ccdc.mul_diag_l (m + 1) _ _ i j hi]
+    unfold cmat.diag cmat.id
+    by_cases hij : i = j
+    · rw [if_pos hij, if_pos hij]
+      by_cases hc : i = m ∧ S u
+      · rw [if_pos hc, if_pos hc]
+        exact complex.mul_inv_cancel (complex.of_real (N : ℝ)) hN_ne
+      · rw [if_neg hc, if_neg hc, complex.mul_one]
+    · rw [if_neg hij, if_neg hij, complex.mul_zero]
+
++ cslg.diag_N_ok (d N1 N nP m : ℕ) (F : ctp.field_ok d N1) (wP : ℕ → ℂ → ℝ)
+    (hL : cslg.is_split_level d N1 N nP wP) (S : ℕ → Prop) :
+    cwct.ok d N1 (m + 1) (cslg.diag_N (cm_field d N1) N nP wP m S) ∧
+    cwct.ok d N1 (m + 1) (cslg.diag_N_inv (cm_field d N1) N nP wP m S)
+  have hE := cm_field.subfield d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  have hN2 : 2 ≤ N := hL.N_prime.1
+  have hN_ne : complex.of_real (N : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero N (by omega)
+  have hN_E : cm_field d N1 (complex.of_real (N : ℝ)) := csubfield.of_nat_mem (cm_field d N1) hE N
+  have hNi_E : cm_field d N1 (complex.inv (complex.of_real (N : ℝ))) := hE.2 _ hN_E hN_ne
+  have hent1 : ∀ u < nP, ∀ i < m + 1, ∀ j < m + 1,
+      cm_field d N1 (cslg.diag_N_mat N m S u i j) ∧ cm_field d N1 (cslg.diag_N_inv_mat N m S u i j)
+    intro u _ i _ j _
+    unfold cslg.diag_N_mat cslg.diag_N_inv_mat cmat.diag
+    by_cases hij : i = j
+    · rw [if_pos hij, if_pos hij]
+      by_cases hc : i = m ∧ S u
+      · rw [if_pos hc, if_pos hc]; exact ⟨hN_E, hNi_E⟩
+      · rw [if_neg hc, if_neg hc]; exact ⟨hE.1.2.1, hE.1.2.1⟩
+    · rw [if_neg hij, if_neg hij]; exact ⟨hE.1.1, hE.1.1⟩
+  have hent2 : ∀ u < nP, ∀ i < m + 1, ∀ j < m + 1,
+      cm_field d N1 (cslg.diag_N_inv_mat N m S u i j) ∧ cm_field d N1 (cslg.diag_N_mat N m S u i j)
+    intro u hu i hi j hj
+    exact ⟨(hent1 u hu i hi j hj).2, (hent1 u hu i hi j hj).1⟩
+  unfold cslg.diag_N cslg.diag_N_inv
+  exact ⟨cslg.embed_gl_ok d N1 N nP (m + 1) F wP hL _ _ hent1 (fun u _ => (cslg.diag_N_mat_inv N m (by omega) S u).1),
+         cslg.embed_gl_ok d N1 N nP (m + 1) F wP hL _ _ hent2 (fun u _ => (cslg.diag_N_mat_inv N m (by omega) S u).2)⟩
+
+-- `diagN_eq_sdiff_mul` (`NamesAtSplitLevel.lean:460`):
+-- `diag_N ... (fun _ => True) = diag_N ... (fun u => ¬ S u) * diag_N ... S` at every place `w`.
++ cslg.diag_N_sdiff_mul (d N1 N nP m : ℕ) (F : ctp.field_ok d N1) (wP : ℕ → ℂ → ℝ)
+    (hL : cslg.is_split_level d N1 N nP wP) (S : ℕ → Prop) (w : ℂ → ℝ) :
+    cmat.eq_on (m + 1)
+      (cslg.diag_N (cm_field d N1) N nP wP m (fun _ => True) w)
+      (cmat.mul (m + 1)
+        (cslg.diag_N (cm_field d N1) N nP wP m (fun u => ¬ S u) w)
+        (cslg.diag_N (cm_field d N1) N nP wP m S w))
+  have hm := cslg.embed_gl_mul d N1 N nP (m + 1) F wP hL (cslg.diag_N_mat N m (fun u => ¬ S u)) (cslg.diag_N_inv_mat N m (fun u => ¬ S u)) (cslg.diag_N_mat N m S) (cslg.diag_N_inv_mat N m S) w
+  have hmid : cmat.eq_on (m + 1)
+      (cslg.diag_N (cm_field d N1) N nP wP m (fun _ => True) w)
+      (cslg.embed_gl (cm_field d N1) nP wP
+        (fun u => cmat.mul (m + 1) (cslg.diag_N_mat N m (fun u1 => ¬ S u1) u) (cslg.diag_N_mat N m S u))
+        (fun u => cmat.mul (m + 1) (cslg.diag_N_inv_mat N m S u) (cslg.diag_N_inv_mat N m (fun u1 => ¬ S u1) u)) w)
+    unfold cslg.diag_N cslg.embed_gl
+    by_cases hq1 : cslg.Q (cm_field d N1) nP wP w
+    · rw [ccdc.glue_pos _ _ _ _ w hq1, ccdc.glue_pos _ _ _ _ w hq1]
+      set u := cslg.idx (cm_field d N1) nP wP w
+      intro i hi j hj
+      unfold cslg.diag_N_mat
+      rw [ccdc.mul_diag_l (m + 1) _ _ i j hi]
+      unfold cmat.diag
+      by_cases hij : i = j
+      · rw [← hij]
+        have hii : i = i := by rfl
+        rw [if_pos hii, if_pos hii]
+        by_cases him : i = m
+        · rw [if_pos him, him]
+          by_cases hSu : S u
+          · have hc1 : ¬ (m = m ∧ ¬ S u) := by intro h; exact h.2 hSu
+            have hc2 : m = m ∧ S u := ⟨by rfl, hSu⟩
+            rw [if_neg hc1, if_pos hc2, complex.one_mul]
+          · have hc1 : m = m ∧ ¬ S u := ⟨by rfl, hSu⟩
+            have hc2 : ¬ (m = m ∧ S u) := by intro h; exact hSu h.2
+            rw [if_pos hc1, if_neg hc2, complex.mul_one]
+        · have hc1 : ¬ (i = m ∧ ¬ S u) := by intro h; exact him h.1
+          have hc2 : ¬ (i = m ∧ S u) := by intro h; exact him h.1
+          rw [if_neg him, if_neg hc1, if_neg hc2, complex.mul_one]
+      · rw [if_neg hij, if_neg hij, complex.mul_zero]
+    · by_cases hq2 : cslg.Q (cm_field d N1) nP wP (cm_conj_place w)
+      · rw [ccdc.glue_conj _ _ _ _ w hq1 hq2, ccdc.glue_conj _ _ _ _ w hq1 hq2]
+        set u := cslg.idx (cm_field d N1) nP wP (cm_conj_place w)
+        apply ccdc.adj_eq_on (m + 1)
+        intro i hi j hj
+        unfold cslg.diag_N_inv_mat
+        rw [ccdc.mul_diag_l (m + 1) _ _ i j hi]
+        unfold cmat.diag
+        by_cases hij : i = j
+        · rw [← hij]
+          have hii : i = i := by rfl
+          rw [if_pos hii, if_pos hii]
+          by_cases him : i = m
+          · rw [if_pos him, him]
+            by_cases hSu : S u
+            · have hc1 : m = m ∧ S u := ⟨by rfl, hSu⟩
+              have hc2 : ¬ (m = m ∧ ¬ S u) := by intro h; exact h.2 hSu
+              rw [if_pos hc1, if_neg hc2, complex.mul_one]
+            · have hc1 : ¬ (m = m ∧ S u) := by intro h; exact hSu h.2
+              have hc2 : m = m ∧ ¬ S u := ⟨by rfl, hSu⟩
+              rw [if_neg hc1, if_pos hc2, complex.one_mul]
+          · have hc1 : ¬ (i = m ∧ S u) := by intro h; exact him h.1
+            have hc2 : ¬ (i = m ∧ ¬ S u) := by intro h; exact him h.1
+            rw [if_neg him, if_neg hc1, if_neg hc2, complex.mul_one]
+        · rw [if_neg hij, if_neg hij, complex.mul_zero]
+      · rw [ccdc.glue_none _ _ _ _ w hq1 hq2, ccdc.glue_none _ _ _ _ w hq1 hq2]
+        exact cmat.eq_on_refl (m + 1) (ccdc.one w)
+  exact cmat.eq_on_trans (m + 1) _ _ _ hmid hm
+
+#axioms cslg.diag_N_ok
+#axioms cslg.diag_N_sdiff_mul
+
+-- `lastRowDatum_conj_u₀` (`NamesAtSplitLevel.lean:161`):
+-- At a degree-1 unramified place `w` of `E` above prime `N`, for any `(mt + 1) × (ms + 1)` matrix `T`
+-- with entries in `E`:
+-- `diag(1, ..., 1, N) * T * diag(1, ..., 1, N⁻¹)` is `w`-integral with last row reducing mod `N`
+-- to `e_{ms}` IF AND ONLY IF `T` is `w`-integral with last column reducing mod `N` to `e_{mt}`!
+-> cslg.all_u (u : ℕ) : Prop := True
+
+-> cslg.conj_u0_rect (N ms mt : ℕ) (T : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul (ms + 1)
+    (cmat.mul (mt + 1) (cslg.diag_N_mat N mt cslg.all_u 0) T)
+    (cslg.diag_N_inv_mat N ms cslg.all_u 0)
+
++ cslg.conj_u0_rect_entry (N ms mt : ℕ) (hN0 : 0 < N) (T : ℕ → ℕ → ℂ)
+    (i : ℕ) (hi : i < mt + 1) (j : ℕ) (hj : j < ms + 1) :
+    cslg.conj_u0_rect N ms mt T i j =
+      (if i < mt ∧ j < ms then T i j
+       else if i < mt ∧ j = ms then complex.mul (T i ms) (complex.inv (complex.of_real (N : ℝ)))
+       else if i = mt ∧ j < ms then complex.mul (complex.of_real (N : ℝ)) (T mt j)
+       else T mt ms)
+  have hN_ne : complex.of_real (N : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero N hN0
+  unfold cslg.conj_u0_rect cslg.diag_N_mat cslg.diag_N_inv_mat
+  rw [ccdc.mul_diag_r (ms + 1) _ _ i j hj, ccdc.mul_diag_l (mt + 1) _ _ i j hi]
+  unfold cslg.all_u
+  by_cases him : i < mt
+  · have hni : ¬ (i = mt) := by omega
+    rw [if_neg hni]
+    by_cases hjm : j < ms
+    · have hnj : ¬ (j = ms) := by omega
+      rw [if_pos ⟨him, hjm⟩, if_neg hnj, complex.one_mul, complex.mul_one]
+    · have hj_eq : j = ms := by omega
+      have hnc1 : ¬ (i < mt ∧ j < ms) := by intro h; omega
+      have hc2 : i < mt ∧ j = ms := ⟨him, hj_eq⟩
+      rw [if_neg hnc1, if_pos hc2, if_pos hj_eq, hj_eq, complex.one_mul]
+  · have hi_eq : i = mt := by omega
+    rw [if_pos hi_eq]
+    by_cases hjm : j < ms
+    · have hnj : ¬ (j = ms) := by omega
+      have hnc1 : ¬ (i < mt ∧ j < ms) := by intro h; omega
+      have hnc2 : ¬ (i < mt ∧ j = ms) := by intro h; omega
+      have hc3 : i = mt ∧ j < ms := ⟨hi_eq, hjm⟩
+      rw [if_neg hnc1, if_neg hnc2, if_pos hc3, if_neg hnj, hi_eq, complex.mul_one]
+    · have hj_eq : j = ms := by omega
+      have hnc1 : ¬ (i < mt ∧ j < ms) := by intro h; omega
+      have hnc2 : ¬ (i < mt ∧ j = ms) := by intro h; omega
+      have hnc3 : ¬ (i = mt ∧ j < ms) := by intro h; omega
+      rw [if_neg hnc1, if_neg hnc2, if_neg hnc3, if_pos hj_eq, hi_eq, hj_eq]
+      have hcanc : complex.mul (complex.mul (complex.of_real (N : ℝ)) (T mt ms)) (complex.inv (complex.of_real (N : ℝ)))
+          = complex.mul (T mt ms) (complex.mul (complex.of_real (N : ℝ)) (complex.inv (complex.of_real (N : ℝ)))) := by ring
+      rw [hcanc, complex.mul_inv_cancel (complex.of_real (N : ℝ)) hN_ne, complex.mul_one]
+
++ cslg.last_row_conj_u0_iff (E : ℂ → Prop) (hE : csubfield E) (N ms mt : ℕ)
+    (w : ℂ → ℝ) (hd1 : cspr.deg1 E N w) (hunram : ccdc.unram E N w)
+    (T : ℕ → ℕ → ℂ) (hTE : ∀ i < mt + 1, ∀ j < ms + 1, E (T i j)) :
+    ((∀ i < mt + 1, ∀ j < ms + 1, w (cslg.conj_u0_rect N ms mt T i j) ≤ 1) ∧
+      (∀ j < ms + 1, cspr.red N w (cslg.conj_u0_rect N ms mt T mt j) = (if j = ms then 1 else 0)))
+    ↔
+    ((∀ i < mt + 1, ∀ j < ms + 1, w (T i j) ≤ 1) ∧
+      (∀ i < mt + 1, cspr.red N w (T i ms) = (if i = mt then 1 else 0)))
+  have hw : cpadic_place N w := hd1.1
+  have hN2 : 2 ≤ N := hw.1.1
+  have hN_pos : (0 : ℝ) < (N : ℝ) := (cast_pos.real N).mpr (by omega)
+  have hN_ne : complex.of_real (N : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero N (by omega)
+  have hvN := ccdc.v_p_mul N w hw
+  have hrh := cspr.red_hom E hE.1 N w hd1
+  constructor
+  · intro hL
+    obtain ⟨hint, hrow⟩ := hL
+    have hT_int : ∀ i < mt + 1, ∀ j < ms + 1, w (T i j) ≤ 1
+      intro i hi j hj
+      have hij := hint i hi j hj
+      rw [cslg.conj_u0_rect_entry N ms mt (by omega) T i hi j hj] at hij
+      by_cases him : i < mt
+      · by_cases hjm : j < ms
+        · rw [if_pos ⟨him, hjm⟩] at hij; exact hij
+        · have hj_eq : j = ms := by omega
+          have hnc1 : ¬ (i < mt ∧ j < ms) := by intro h; omega
+          rw [if_neg hnc1, if_pos ⟨him, hj_eq⟩] at hij
+          -- `w (T i ms * N⁻¹) ≤ 1` ⇒ `w (T i ms) * (1 / w N) ≤ 1` ⇒ `w (T i ms) ≤ w N < 1`!
+          rw [cpadic_place.mul N w hw, cpadic_place.inv N w hw _ hN_ne] at hij
+          have hwN_pos : 0 < w (complex.of_real (N : ℝ)) := hw.2.2 _ hN_ne
+          have hmul_N : w (T i ms) * (1 / w (complex.of_real (N : ℝ))) * w (complex.of_real (N : ℝ)) = w (T i ms)
+            field_simp
+          have hm := mul_le_mul_of_nonneg_right.real _ 1 (w (complex.of_real (N : ℝ))) hij (by linarith)
+          rw [hmul_N, one_mul.real] at hm
+          have hwN_lt1 := nfres.val_l_lt_one N w hw
+          rw [← hj_eq] at hm
+          linarith
+      · have hi_eq : i = mt := by omega
+        by_cases hjm : j < ms
+        · have hnc1 : ¬ (i < mt ∧ j < ms) := by intro h; omega
+          have hnc2 : ¬ (i < mt ∧ j = ms) := by intro h; omega
+          rw [if_neg hnc1, if_neg hnc2, if_pos ⟨hi_eq, hjm⟩] at hij
+          -- Last row `mt, j` (`j < ms`): `cspr.red N w (N * T mt j) = 0`, so `w (N * T mt j) < 1`,
+          -- so by `hunram`, `N * w (N * T mt j) ≤ 1`, and `(N * w N) * w (T mt j) = w (T mt j) ≤ 1`!
+          have hrj := hrow j hj
+          rw [cslg.conj_u0_rect_entry N ms mt (by omega) T mt (by omega) j hj] at hrj
+          have hnc1' : ¬ (mt < mt ∧ j < ms) := by intro h; omega
+          have hnc2' : ¬ (mt < mt ∧ j = ms) := by intro h; omega
+          have hc3' : mt = mt ∧ j < ms := ⟨by rfl, hjm⟩
+          have hne_ms : ¬ (j = ms) := by omega
+          rw [if_neg hnc1', if_neg hnc2', if_pos hc3', if_neg hne_ms] at hrj
+          have hNT_E : E (complex.mul (complex.of_real (N : ℝ)) (T mt j)) :=
+            hE.1.2.2.2.2 _ _ (csubfield.of_nat_mem E hE N) (hTE mt (by omega) j hj)
+          have hlt1 := (hrh.2.2.2.2.2.2.2.2 _ hNT_E hij).mp hrj
+          have hun := hunram _ hNT_E hlt1
+          rw [cpadic_place.mul N w hw] at hun
+          have heq : (N : ℝ) * (w (complex.of_real (N : ℝ)) * w (T mt j))
+              = ((N : ℝ) * w (complex.of_real (N : ℝ))) * w (T mt j) := by ring
+          rw [heq, hvN, one_mul.real, ← hi_eq] at hun
+          exact hun
+        · have hj_eq : j = ms := by omega
+          have hnc1 : ¬ (i < mt ∧ j < ms) := by intro h; omega
+          have hnc2 : ¬ (i < mt ∧ j = ms) := by intro h; omega
+          have hnc3 : ¬ (i = mt ∧ j < ms) := by intro h; omega
+          rw [if_neg hnc1, if_neg hnc2, if_neg hnc3, ← hi_eq, ← hj_eq] at hij
+          exact hij
+    refine ⟨hT_int, ?_⟩
+    intro i hi
+    by_cases him : i < mt
+    · have hni : ¬ (i = mt) := by omega
+      rw [if_neg hni]
+      have hij := hint i hi ms (by omega)
+      rw [cslg.conj_u0_rect_entry N ms mt (by omega) T i hi ms (by omega)] at hij
+      have hnc1 : ¬ (i < mt ∧ ms < ms) := by intro h; omega
+      have hc2 : i < mt ∧ ms = ms := ⟨him, by rfl⟩
+      rw [if_neg hnc1, if_pos hc2, cpadic_place.mul N w hw, cpadic_place.inv N w hw _ hN_ne] at hij
+      have hwN_pos : 0 < w (complex.of_real (N : ℝ)) := hw.2.2 _ hN_ne
+      have hmul_N : w (T i ms) * (1 / w (complex.of_real (N : ℝ))) * w (complex.of_real (N : ℝ)) = w (T i ms)
+        field_simp
+      have hm := mul_le_mul_of_nonneg_right.real _ 1 (w (complex.of_real (N : ℝ))) hij (by linarith)
+      rw [hmul_N, one_mul.real] at hm
+      have hwN_lt1 := nfres.val_l_lt_one N w hw
+      exact (hrh.2.2.2.2.2.2.2.2 (T i ms) (hTE i hi ms (by omega)) (hT_int i hi ms (by omega))).mpr (by linarith)
+    · have hi_eq : i = mt := by omega
+      rw [hi_eq, if_pos (by rfl)]
+      have hr := hrow ms (by omega)
+      rw [cslg.conj_u0_rect_entry N ms mt (by omega) T mt (by omega) ms (by omega)] at hr
+      have hnc1 : ¬ (mt < mt ∧ ms < ms) := by intro h; omega
+      have hnc2 : ¬ (mt < mt ∧ ms = ms) := by intro h; omega
+      have hnc3 : ¬ (mt = mt ∧ ms < ms) := by intro h; omega
+      rw [if_neg hnc1, if_neg hnc2, if_neg hnc3, if_pos (by rfl)] at hr
+      exact hr
+  · intro hR
+    obtain ⟨hT_int, hcol⟩ := hR
+    have hint : ∀ i < mt + 1, ∀ j < ms + 1, w (cslg.conj_u0_rect N ms mt T i j) ≤ 1
+      intro i hi j hj
+      rw [cslg.conj_u0_rect_entry N ms mt (by omega) T i hi j hj]
+      by_cases him : i < mt
+      · by_cases hjm : j < ms
+        · rw [if_pos ⟨him, hjm⟩]; exact hT_int i hi j hj
+        · have hj_eq : j = ms := by omega
+          have hnc1 : ¬ (i < mt ∧ j < ms) := by intro h; omega
+          rw [if_neg hnc1, if_pos ⟨him, hj_eq⟩]
+          have hni : ¬ (i = mt) := by omega
+          have hci := hcol i hi
+          rw [if_neg hni] at hci
+          have hlt1 := (hrh.2.2.2.2.2.2.2.2 (T i ms) (hTE i hi ms (by omega)) (hT_int i hi ms (by omega))).mp hci
+          have hun := hunram (T i ms) (hTE i hi ms (by omega)) hlt1
+          rw [cpadic_place.mul N w hw, cpadic_place.inv N w hw _ hN_ne]
+          have hwN_pos : 0 < w (complex.of_real (N : ℝ)) := hw.2.2 _ hN_ne
+          have h1div : 1 / w (complex.of_real (N : ℝ)) = (N : ℝ)
+            field_simp; linarith
+          rw [h1div]; linarith
+      · have hi_eq : i = mt := by omega
+        by_cases hjm : j < ms
+        · have hnc1 : ¬ (i < mt ∧ j < ms) := by intro h; omega
+          have hnc2 : ¬ (i < mt ∧ j = ms) := by intro h; omega
+          rw [if_neg hnc1, if_neg hnc2, if_pos ⟨hi_eq, hjm⟩, cpadic_place.mul N w hw]
+          have hle1 := cpadic_place.nat_le_one N w hw N
+          have hle2 := hT_int mt (by omega) j hj
+          have hnn1 := cpadic_place.nonneg N w hw (complex.of_real (N : ℝ))
+          have hnn2 := cpadic_place.nonneg N w hw (T mt j)
+          nlinarith
+        · have hnc1 : ¬ (i < mt ∧ j < ms) := by intro h; omega
+          have hnc2 : ¬ (i < mt ∧ j = ms) := by intro h; omega
+          have hnc3 : ¬ (i = mt ∧ j < ms) := by intro h; omega
+          rw [if_neg hnc1, if_neg hnc2, if_neg hnc3]
+          exact hT_int mt (by omega) ms (by omega)
+    refine ⟨hint, ?_⟩
+    intro j hj
+    rw [cslg.conj_u0_rect_entry N ms mt (by omega) T mt (by omega) j hj]
+    by_cases hjm : j < ms
+    · have hnc1 : ¬ (mt < mt ∧ j < ms) := by intro h; omega
+      have hnc2 : ¬ (mt < mt ∧ j = ms) := by intro h; omega
+      have hc3 : mt = mt ∧ j < ms := ⟨by rfl, hjm⟩
+      have hnj : ¬ (j = ms) := by omega
+      rw [if_neg hnc1, if_neg hnc2, if_pos hc3, if_neg hnj]
+      have hNT_E : E (complex.mul (complex.of_real (N : ℝ)) (T mt j)) :=
+        hE.1.2.2.2.2 _ _ (csubfield.of_nat_mem E hE N) (hTE mt (by omega) j hj)
+      have hNT_lt1 : w (complex.mul (complex.of_real (N : ℝ)) (T mt j)) < 1
+        rw [cpadic_place.mul N w hw]
+        have hwN_lt := nfres.val_l_lt_one N w hw
+        have hTj_le := hT_int mt (by omega) j hj
+        have hnn1 := cpadic_place.nonneg N w hw (complex.of_real (N : ℝ))
+        have hnn2 := cpadic_place.nonneg N w hw (T mt j)
+        nlinarith
+      exact (hrh.2.2.2.2.2.2.2.2 _ hNT_E (by linarith)).mpr hNT_lt1
+    · have hj_eq : j = ms := by omega
+      have hnc1 : ¬ (mt < mt ∧ j < ms) := by intro h; omega
+      have hnc2 : ¬ (mt < mt ∧ j = ms) := by intro h; omega
+      have hnc3 : ¬ (mt = mt ∧ j < ms) := by intro h; omega
+      rw [if_neg hnc1, if_neg hnc2, if_neg hnc3, hj_eq, if_pos (by rfl)]
+      have hcm := hcol mt (by omega)
+      rw [if_pos (by rfl)] at hcm
+      exact hcm
+
+#axioms cslg.last_row_conj_u0_iff
+
+-- Conjugated mirabolic criterion (`LiftCharacters.lean:84-102`, `lastColDatum_conj_ne_zero_iff`
+-- and `atPlaces_conj_mem_mirabolic`):
+-- At a degree-1 unramified place `w` above `N`, for `K ∈ GL_{m+1}(O_w)` over `E`,
+-- `(diag_N_inv_mat * K * diag_N_mat)` is `w`-integral with last column `≡ e_m mod N` iff:
+--   * when `S u` holds: the last ROW of `K` reduces mod `N` to `e_m` (`∀ b < m+1, red (K m b) = [b=m]`);
+--   * when `¬ S u` holds: the last COLUMN of `K` reduces mod `N` to `e_m` (`∀ i < m+1, red (K i m) = [i=m]`).
+-> cslg.conj_diag_N_local (N m : ℕ) (S : ℕ → Prop) (u : ℕ) (K : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul (m + 1) (cmat.mul (m + 1) (cslg.diag_N_inv_mat N m S u) K) (cslg.diag_N_mat N m S u)
+
++ cslg.conj_diag_N_local_entry (N m : ℕ) (hN0 : 0 < N) (S : ℕ → Prop) (u : ℕ) (K : ℕ → ℕ → ℂ)
+    (i : ℕ) (hi : i < m + 1) (j : ℕ) (hj : j < m + 1) :
+    cslg.conj_diag_N_local N m S u K i j =
+      (if S u then
+        (if i < m ∧ j < m then K i j
+         else if i < m ∧ j = m then complex.mul (K i m) (complex.of_real (N : ℝ))
+         else if i = m ∧ j < m then complex.mul (complex.inv (complex.of_real (N : ℝ))) (K m j)
+         else K m m)
+       else K i j)
+  have hN_ne : complex.of_real (N : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero N hN0
+  unfold cslg.conj_diag_N_local cslg.diag_N_inv_mat cslg.diag_N_mat
+  rw [ccdc.mul_diag_r (m + 1) _ _ i j hj, ccdc.mul_diag_l (m + 1) _ _ i j hi]
+  by_cases hSu : S u
+  · rw [if_pos hSu]
+    by_cases him : i < m
+    · have hni : ¬ (i = m ∧ S u) := by intro h; omega
+      rw [if_neg hni]
+      by_cases hjm : j < m
+      · have hnj : ¬ (j = m ∧ S u) := by intro h; omega
+        rw [if_pos ⟨him, hjm⟩, if_neg hnj, complex.one_mul, complex.mul_one]
+      · have hj_eq : j = m := by omega
+        have hnc1 : ¬ (i < m ∧ j < m) := by intro h; omega
+        rw [if_neg hnc1, if_pos ⟨him, hj_eq⟩, if_pos ⟨hj_eq, hSu⟩, hj_eq, complex.one_mul]
+    · have hi_eq : i = m := by omega
+      rw [if_pos ⟨hi_eq, hSu⟩]
+      by_cases hjm : j < m
+      · have hnj : ¬ (j = m ∧ S u) := by intro h; omega
+        have hnc1 : ¬ (i < m ∧ j < m) := by intro h; omega
+        have hnc2 : ¬ (i < m ∧ j = m) := by intro h; omega
+        rw [if_neg hnc1, if_neg hnc2, if_pos ⟨hi_eq, hjm⟩, if_neg hnj, hi_eq, complex.mul_one]
+      · have hj_eq : j = m := by omega
+        have hnc1 : ¬ (i < m ∧ j < m) := by intro h; omega
+        have hnc2 : ¬ (i < m ∧ j = m) := by intro h; omega
+        have hnc3 : ¬ (i = m ∧ j < m) := by intro h; omega
+        rw [if_neg hnc1, if_neg hnc2, if_neg hnc3, if_pos ⟨hj_eq, hSu⟩, hi_eq, hj_eq]
+        have hcanc : complex.mul (complex.mul (complex.inv (complex.of_real (N : ℝ))) (K m m)) (complex.of_real (N : ℝ))
+            = complex.mul (K m m) (complex.mul (complex.inv (complex.of_real (N : ℝ))) (complex.of_real (N : ℝ))) := by ring
+        rw [hcanc, complex.inv_mul_cancel (complex.of_real (N : ℝ)) hN_ne, complex.mul_one]
+  · rw [if_neg hSu]
+    have hni : ¬ (i = m ∧ S u) := by intro h; exact hSu h.2
+    have hnj : ¬ (j = m ∧ S u) := by intro h; exact hSu h.2
+    rw [if_neg hni, if_neg hnj, complex.one_mul, complex.mul_one]
+
++ cslg.conj_mirabolic_local_iff (E : ℂ → Prop) (hE : csubfield E) (N m : ℕ)
+    (w : ℂ → ℝ) (hd1 : cspr.deg1 E N w) (hunram : ccdc.unram E N w)
+    (S : ℕ → Prop) (u : ℕ) (K : ℕ → ℕ → ℂ)
+    (hKE : ∀ i < m + 1, ∀ j < m + 1, E (K i j))
+    (hK_int : cmat.is_val_int w (m + 1) K) :
+    (cmat.is_val_int w (m + 1) (cslg.conj_diag_N_local N m S u K) ∧
+      ∀ i < m + 1, cspr.red N w (cslg.conj_diag_N_local N m S u K i m) = (if i = m then 1 else 0))
+    ↔
+    (if S u then ∀ b < m + 1, cspr.red N w (K m b) = (if b = m then 1 else 0)
+     else ∀ i < m + 1, cspr.red N w (K i m) = (if i = m then 1 else 0))
+  have hw : cpadic_place N w := hd1.1
+  have hN2 : 2 ≤ N := hw.1.1
+  have hN_ne : complex.of_real (N : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero N (by omega)
+  have hvN := ccdc.v_p_mul N w hw
+  have hrh := cspr.red_hom E hE.1 N w hd1
+  by_cases hSu : S u
+  · rw [if_pos hSu]
+    constructor
+    · intro hL b hb
+      obtain ⟨hc_int, hc_col⟩ := hL
+      by_cases hbm : b < m
+      · have hnb : ¬ (b = m) := by omega
+        rw [if_neg hnb]
+        have hij := hc_int m (by omega) b hb
+        rw [cslg.conj_diag_N_local_entry N m (by omega) S u K m (by omega) b hb, if_pos hSu] at hij
+        have hnc1 : ¬ (m < m ∧ b < m) := by intro h; omega
+        have hnc2 : ¬ (m < m ∧ b = m) := by intro h; omega
+        have hc3 : m = m ∧ b < m := ⟨by rfl, hbm⟩
+        rw [if_neg hnc1, if_neg hnc2, if_pos hc3, cpadic_place.mul N w hw, cpadic_place.inv N w hw _ hN_ne] at hij
+        have hwN_pos : 0 < w (complex.of_real (N : ℝ)) := hw.2.2 _ hN_ne
+        have hmul : (1 / w (complex.of_real (N : ℝ)) * w (K m b)) * w (complex.of_real (N : ℝ)) = w (K m b)
+          field_simp
+        have hm := mul_le_mul_of_nonneg_right.real _ 1 (w (complex.of_real (N : ℝ))) hij (by linarith)
+        rw [hmul, one_mul.real] at hm
+        have hwN_lt := nfres.val_l_lt_one N w hw
+        exact (hrh.2.2.2.2.2.2.2.2 (K m b) (hKE m (by omega) b hb) (hK_int m (by omega) b hb)).mpr (by linarith)
+      · have hb_eq : b = m := by omega
+        rw [hb_eq, if_pos (by rfl)]
+        have hcm := hc_col m (by omega)
+        rw [cslg.conj_diag_N_local_entry N m (by omega) S u K m (by omega) m (by omega), if_pos hSu] at hcm
+        have hnc1 : ¬ (m < m ∧ m < m) := by intro h; omega
+        have hnc2 : ¬ (m < m ∧ m = m) := by intro h; omega
+        have hnc3 : ¬ (m = m ∧ m < m) := by intro h; omega
+        rw [if_neg hnc1, if_neg hnc2, if_neg hnc3, if_pos (by rfl)] at hcm
+        exact hcm
+    · intro hrow
+      refine ⟨?_, ?_⟩
+      · intro i hi j hj
+        rw [cslg.conj_diag_N_local_entry N m (by omega) S u K i hi j hj, if_pos hSu]
+        by_cases him : i < m
+        · by_cases hjm : j < m
+          · rw [if_pos ⟨him, hjm⟩]; exact hK_int i hi j hj
+          · have hj_eq : j = m := by omega
+            have hnc1 : ¬ (i < m ∧ j < m) := by intro h; omega
+            rw [if_neg hnc1, if_pos ⟨him, hj_eq⟩, cpadic_place.mul N w hw]
+            have h1 := hK_int i hi m (by omega)
+            have h2 := cpadic_place.nat_le_one N w hw N
+            have hnn1 := cpadic_place.nonneg N w hw (K i m)
+            have hnn2 := cpadic_place.nonneg N w hw (complex.of_real (N : ℝ))
+            nlinarith
+        · have hi_eq : i = m := by omega
+          by_cases hjm : j < m
+          · have hnc1 : ¬ (i < m ∧ j < m) := by intro h; omega
+            have hnc2 : ¬ (i < m ∧ j = m) := by intro h; omega
+            rw [if_neg hnc1, if_neg hnc2, if_pos ⟨hi_eq, hjm⟩]
+            have hnb : ¬ (j = m) := by omega
+            have hrj := hrow j hj
+            rw [if_neg hnb] at hrj
+            have hlt1 := (hrh.2.2.2.2.2.2.2.2 (K m j) (hKE m (by omega) j hj) (hK_int m (by omega) j hj)).mp hrj
+            have hun := hunram (K m j) (hKE m (by omega) j hj) hlt1
+            rw [cpadic_place.mul N w hw, cpadic_place.inv N w hw _ hN_ne]
+            have hwN_pos : 0 < w (complex.of_real (N : ℝ)) := hw.2.2 _ hN_ne
+            have h1div : 1 / w (complex.of_real (N : ℝ)) = (N : ℝ)
+              field_simp; linarith
+            rw [h1div]; exact hun
+          · have hnc1 : ¬ (i < m ∧ j < m) := by intro h; omega
+            have hnc2 : ¬ (i < m ∧ j = m) := by intro h; omega
+            have hnc3 : ¬ (i = m ∧ j < m) := by intro h; omega
+            rw [if_neg hnc1, if_neg hnc2, if_neg hnc3]
+            exact hK_int m (by omega) m (by omega)
+      · intro i hi
+        rw [cslg.conj_diag_N_local_entry N m (by omega) S u K i hi m (by omega), if_pos hSu]
+        by_cases him : i < m
+        · have hnc1 : ¬ (i < m ∧ m < m) := by intro h; omega
+          have hc2 : i < m ∧ m = m := ⟨him, by rfl⟩
+          have hni : ¬ (i = m) := by omega
+          rw [if_neg hnc1, if_pos hc2, if_neg hni]
+          have hKN_E : E (complex.mul (K i m) (complex.of_real (N : ℝ))) :=
+            hE.1.2.2.2.2 _ _ (hKE i hi m (by omega)) (csubfield.of_nat_mem E hE N)
+          have hKN_lt : w (complex.mul (K i m) (complex.of_real (N : ℝ))) < 1
+            rw [cpadic_place.mul N w hw]
+            have h1 := hK_int i hi m (by omega)
+            have h2 := nfres.val_l_lt_one N w hw
+            have hnn1 := cpadic_place.nonneg N w hw (K i m)
+            have hnn2 := cpadic_place.nonneg N w hw (complex.of_real (N : ℝ))
+            nlinarith
+          exact (hrh.2.2.2.2.2.2.2.2 _ hKN_E (by linarith)).mpr hKN_lt
+        · have hi_eq : i = m := by omega
+          have hnc1 : ¬ (i < m ∧ m < m) := by intro h; omega
+          have hnc2 : ¬ (i < m ∧ m = m) := by intro h; omega
+          have hnc3 : ¬ (i = m ∧ m < m) := by intro h; omega
+          rw [if_neg hnc1, if_neg hnc2, if_neg hnc3, hi_eq, if_pos (by rfl)]
+          have hrm := hrow m (by omega)
+          rw [if_pos (by rfl)] at hrm
+          exact hrm
+  · rw [if_neg hSu]
+    constructor
+    · intro hL i hi
+      have hci := hL.2 i hi
+      rw [cslg.conj_diag_N_local_entry N m (by omega) S u K i hi m (by omega), if_neg hSu] at hci
+      exact hci
+    · intro hcol
+      refine ⟨?_, ?_⟩
+      · intro i hi j hj
+        rw [cslg.conj_diag_N_local_entry N m (by omega) S u K i hi j hj, if_neg hSu]
+        exact hK_int i hi j hj
+      · intro i hi
+        rw [cslg.conj_diag_N_local_entry N m (by omega) S u K i hi m (by omega), if_neg hSu]
+        exact hcol i hi
+
+#axioms cslg.conj_mirabolic_local_iff
+
+-- ====================================================================================
+-- SECTION 5: SCALAR POINTS `scalar_fin`, `central_gen`, AND CONCRETE INSTANTIATION OF
+--            `clrs.sys`, `clrs.pres`, & `clrs.pairs_eq_smul` AT A SPLIT LEVEL PRIME `N`
+-- ====================================================================================
+
+-- Any integral finite norm-one idele is automatically a `v`-adic unit at EVERY finite place!
++ cslg.norm_one_unit_of_int (E : ℂ → Prop) (ν : (ℂ → ℝ) → ℂ) (hν : cm_finite_norm_one E ν)
+    (hint : ∀ w : ℂ → ℝ, cfin_place w → w (ν w) ≤ 1)
+    (w : ℂ → ℝ) (fw : cfin_place w) : w (ν w) = 1
+  obtain ⟨p, pw⟩ := fw
+  have hnorm := hν.norm w ⟨p, pw⟩
+  have hmul : w (ν w) * (cplace_conj w) (ν (cplace_conj w)) = 1
+    have h1 : w (complex.conj (ν (cplace_conj w))) = (cplace_conj w) (ν (cplace_conj w)) := by rfl
+    rw [← h1, ← cpadic_place.mul p w pw, hnorm, cpadic_place.one p w pw]
+  have hle1 : w (ν w) ≤ 1 := hint w ⟨p, pw⟩
+  have hle2 : (cplace_conj w) (ν (cplace_conj w)) ≤ 1 := hint (cplace_conj w) ⟨p, cm_conj_place.is_place p w pw⟩
+  have hnn1 := cpadic_place.nonneg p w pw (ν w)
+  have hnn2 := cpadic_place.nonneg p (cplace_conj w) (cm_conj_place.is_place p w pw) (ν (cplace_conj w))
+  nlinarith
+
+-- Scalar adelic unitary point `scalar_fin n ν` and idele inverse `nu_inv ν`.
+-- Guarding by `cfin_place w` ensures `cm_adelic.left_unitary` holds at ALL `w : ℂ → ℝ`,
+-- while agreeing with `ν w · I_n` at every finite place `w`.
+-> cslg.scalar_fin (n : ℕ) (ν : (ℂ → ℝ) → ℂ) (w : ℂ → ℝ) : ℕ → ℕ → ℂ :=
+  if cfin_place w then cmat.scalar_multiple (ν w) cmat.id else cmat.id
+
+-> cslg.nu_inv (ν : (ℂ → ℝ) → ℂ) (w : ℂ → ℝ) : ℂ :=
+  if cfin_place w then complex.conj (ν (cm_conj_place w)) else complex.one
+
++ cslg.fin_place_conj_iff (w : ℂ → ℝ) : cfin_place (cm_conj_place w) ↔ cfin_place w
+  constructor
+  · intro hfc
+    have hcc := ccdc.fin_conj (cm_conj_place w) hfc
+    rw [cuwa.conj_place_twice] at hcc
+    exact hcc
+  · intro hf
+    exact ccdc.fin_conj w hf
+
+private + cslg_conj_zero : complex.conj complex.zero = complex.zero
+  apply complex.ext <;> simp
+
++ cslg.scalar_fin_ok (d N1 n : ℕ) (F : ctp.field_ok d N1) (ν : (ℂ → ℝ) → ℂ)
+    (hν : cm_finite_norm_one (cm_field d N1) ν) :
+    cwct.ok d N1 n (cslg.scalar_fin n ν)
+  have hE := cm_field.subfield d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  have hrep_f := cuwa.rep_facts (cm_field d N1) ν hν.represented
+  obtain ⟨Y, hfam, heqY⟩ := hν.represented
+  obtain ⟨B, hB⟩ := hfam.restricted
+  constructor
+  · intro w i hi j hj
+    unfold cslg.scalar_fin
+    by_cases hfw : cfin_place w
+    · have hfwc : cfin_place (cm_conj_place w) := ccdc.fin_conj w hfw
+      rw [if_pos hfw, if_pos hfwc]
+      have hadj : cmat.eq_on n (cmat.adj (cmat.scalar_multiple (ν (cm_conj_place w)) cmat.id))
+          (cmat.scalar_multiple (complex.conj (ν (cm_conj_place w))) cmat.id)
+        intro a ha b hb
+        unfold cmat.adj cmat.scalar_multiple cmat.id
+        by_cases hab : b = a
+        · rw [if_pos hab, if_pos hab.symm, complex.conj_mul, complex.conj_one]
+        · have hba : ¬ (a = b) := by intro e; exact hab e.symm
+          rw [if_neg hab, if_neg hba, complex.mul_zero, cslg_conj_zero, complex.mul_zero]
+      rw [cmat.mul_congr_left n _ _ _ i j (hadj i hi)]
+      rw [cuwa.mul_sc_l n _ cmat.id _ i j, cuwa.mul_sc_r n _ cmat.id cmat.id i j, cmat.mul_id_left n cmat.id i j hi]
+      have hmul1 : complex.mul (complex.conj (ν (cm_conj_place w))) (complex.mul (ν w) (cmat.id i j))
+          = complex.mul (complex.mul (ν w) (complex.conj (ν (cplace_conj w)))) (cmat.id i j)
+        have heq_conj : cm_conj_place w = cplace_conj w := by rfl
+        rw [heq_conj]; ring
+      rw [hmul1, hν.norm w hfw, complex.one_mul]
+    · have hnfwc : ¬ cfin_place (cm_conj_place w)
+        intro hfc; exact hfw ((cslg.fin_place_conj_iff w).mp hfc)
+      rw [if_neg hfw, if_neg hnfwc]
+      have hid_adj : cmat.eq_on n (cmat.adj cmat.id) cmat.id
+        intro a ha b hb; exact cmat.adj_id a b
+      rw [cmat.mul_congr_left n (cmat.adj cmat.id) cmat.id cmat.id i j (hid_adj i hi)]
+      exact cmat.mul_id_left n cmat.id i j hi
+  · intro i hi j hj
+    apply cm_finite_phase.represented_of_finite
+    · intro w fw
+      unfold cslg.scalar_fin
+      rw [if_pos fw]
+      unfold cmat.scalar_multiple cmat.id
+      by_cases hij : i = j
+      · rw [if_pos hij, complex.mul_one]; exact hrep_f.1 w fw
+      · rw [if_neg hij, complex.mul_zero]; exact hE.1.1
+    · intro v w fv fw hs
+      unfold cslg.scalar_fin
+      rw [if_pos fv, if_pos fw]
+      unfold cmat.scalar_multiple
+      rw [hrep_f.2 v w fv fw hs]
+    · refine ⟨B, ?_⟩
+      intro p w pw hBp
+      have hfw : cfin_place w := ⟨p, pw⟩
+      unfold cslg.scalar_fin
+      rw [if_pos hfw]
+      unfold cmat.scalar_multiple cmat.id
+      by_cases hij : i = j
+      · rw [if_pos hij, complex.mul_one, heqY w hfw]
+        exact hB p w pw hBp
+      · rw [if_neg hij, complex.mul_zero, cpadic_place.zero p w pw]
+        linarith
+
++ cslg.scalar_fin_compact (E : ℂ → Prop) (n : ℕ) (ν : (ℂ → ℝ) → ℂ)
+    (hν : cm_finite_norm_one E ν) (hint : ∀ w : ℂ → ℝ, cfin_place w → w (ν w) ≤ 1)
+    (w : ℂ → ℝ) (fw : cfin_place w) :
+    cmat.is_val_gl w n (cslg.scalar_fin n ν w)
+  have hfw : cfin_place w := fw
+  obtain ⟨p, pw⟩ := fw
+  have hv_ult := cpadic_place.ultrametric p w pw
+  have hu1 := cslg.norm_one_unit_of_int E ν hν hint w hfw
+  have hui1 : w (cslg.nu_inv ν w) = 1
+    unfold cslg.nu_inv
+    rw [if_pos hfw]
+    have h1 : w (complex.conj (ν (cm_conj_place w))) = (cm_conj_place w) (ν (cm_conj_place w)) := by rfl
+    rw [h1]
+    exact cslg.norm_one_unit_of_int E ν hν hint (cm_conj_place w) (ccdc.fin_conj w hfw)
+  unfold cslg.scalar_fin
+  rw [if_pos hfw]
+  refine ⟨?_, cmat.scalar_multiple (cslg.nu_inv ν w) cmat.id, ?_, ?_, ?_⟩
+  · intro i hi j hj
+    unfold cmat.scalar_multiple cmat.id
+    by_cases hij : i = j
+    · rw [if_pos hij, complex.mul_one, hu1]; linarith
+    · rw [if_neg hij, complex.mul_zero, cpadic_place.zero p w pw]; linarith
+  · intro i hi j hj
+    unfold cmat.scalar_multiple cmat.id
+    by_cases hij : i = j
+    · rw [if_pos hij, complex.mul_one, hui1]; linarith
+    · rw [if_neg hij, complex.mul_zero, cpadic_place.zero p w pw]; linarith
+  · intro i hi j hj
+    rw [cuwa.mul_sc_l n _ cmat.id _ i j, cuwa.mul_sc_r n _ cmat.id cmat.id i j, cmat.mul_id_left n cmat.id i j hi]
+    unfold cslg.nu_inv
+    rw [if_pos hfw]
+    have hnorm := hν.norm w hfw
+    have heq : cm_conj_place w = cplace_conj w := by rfl
+    rw [heq, ← complex.mul_assoc, hnorm, complex.one_mul]
+  · intro i hi j hj
+    rw [cuwa.mul_sc_l n _ cmat.id _ i j, cuwa.mul_sc_r n _ cmat.id cmat.id i j, cmat.mul_id_left n cmat.id i j hi]
+    unfold cslg.nu_inv
+    rw [if_pos hfw]
+    have hnorm := hν.norm w hfw
+    have heq : cm_conj_place w = cplace_conj w := by rfl
+    have hc : complex.mul (complex.conj (ν (cplace_conj w))) (ν w) = complex.mul (ν w) (complex.conj (ν (cplace_conj w))) := by ring
+    rw [heq, ← complex.mul_assoc, hc, hnorm, complex.one_mul]
+
+-- `exists_embedGL_scalar_eq_scalarFin` (`NamesAtSplitLevel.lean:402`):
+-- If `ν` is a finite norm-one idele equal to `1` at all finite places outside `P ∪ P̄`
+-- (e.g., supported on `{wP u0, cm_conj_place (wP u0)}` for some `u0 < nP`), then `scalar_fin n ν`
+-- equals `embed_gl` of the local scalar matrices `(ν(wP u) · I_n)` at EVERY finite place `w`!
++ cslg.embed_gl_scalar_eq (d N1 N nP n : ℕ) (F : ctp.field_ok d N1) (wP : ℕ → ℂ → ℝ)
+    (hL : cslg.is_split_level d N1 N nP wP) (ν : (ℂ → ℝ) → ℂ)
+    (hν : cm_finite_norm_one (cm_field d N1) ν)
+    (hoff : ∀ w : ℂ → ℝ, cfin_place w → ¬ cslg.Q (cm_field d N1) nP wP w →
+      ¬ cslg.Q (cm_field d N1) nP wP (cm_conj_place w) → ν w = complex.one)
+    (w : ℂ → ℝ) (fw : cfin_place w) :
+    cmat.eq_on n
+      (cslg.embed_gl (cm_field d N1) nP wP
+        (fun u => cmat.scalar_multiple (ν (wP u)) cmat.id)
+        (fun u => cmat.scalar_multiple (cslg.nu_inv ν (wP u)) cmat.id) w)
+      (cslg.scalar_fin n ν w)
+  have hrep_f := cuwa.rep_facts (cm_field d N1) ν hν.represented
+  unfold cslg.scalar_fin
+  rw [if_pos fw]
+  unfold cslg.embed_gl
+  by_cases hq1 : cslg.Q (cm_field d N1) nP wP w
+  · rw [ccdc.glue_pos _ _ _ _ w hq1]
+    have hsp := cslg.idx_spec (cm_field d N1) nP wP w hq1
+    set u := cslg.idx (cm_field d N1) nP wP w
+    have hfu : cfin_place (wP u) := ⟨N, hL.places u hsp.1⟩
+    have heq_u : ν w = ν (wP u) := hrep_f.2 w (wP u) fw hfu hsp.2
+    rw [heq_u]
+    exact cmat.eq_on_refl n _
+  · by_cases hq2 : cslg.Q (cm_field d N1) nP wP (cm_conj_place w)
+    · rw [ccdc.glue_conj _ _ _ _ w hq1 hq2]
+      have hsp := cslg.idx_spec (cm_field d N1) nP wP (cm_conj_place w) hq2
+      set u := cslg.idx (cm_field d N1) nP wP (cm_conj_place w)
+      have hfu : cfin_place (wP u) := ⟨N, hL.places u hsp.1⟩
+      have hf_cw : cfin_place (cm_conj_place w) := ccdc.fin_conj w fw
+      have hclosed := cm_field.conj_closed d N1 F.prime F.d4 F.N1_pos F.not_dvd
+      -- `cm_conj_place (wP u)` agrees on `E` with `w`!
+      have hs_wc : cnf_same (cm_field d N1) w (cm_conj_place (wP u))
+        have hc := cnf_same.conjugate (cm_field d N1) hclosed (cm_conj_place w) (wP u) hsp.2
+        rw [cuwa.conj_place_twice] at hc
+        exact hc
+      have hf_cu : cfin_place (cm_conj_place (wP u)) := ccdc.fin_conj (wP u) hfu
+      have hnu_eq : ν w = ν (cm_conj_place (wP u)) := hrep_f.2 w (cm_conj_place (wP u)) fw hf_cu hs_wc
+      intro i hi j hj
+      unfold cmat.adj cmat.scalar_multiple cslg.nu_inv cmat.id
+      rw [if_pos hfu]
+      by_cases hij : i = j
+      · rw [if_pos hij, if_pos hij.symm, complex.mul_one, complex.mul_one, complex.conj_conj, hnu_eq]
+      · have hji : ¬ (j = i) := by intro e; exact hij e.symm
+        rw [if_neg hji, if_neg hij, complex.mul_zero, cslg_conj_zero, complex.mul_zero]
+    · rw [ccdc.glue_none _ _ _ _ w hq1 hq2, hoff w fw hq1 hq2]
+      intro i hi j hj
+      unfold ccdc.one cmat.scalar_multiple
+      rw [complex.one_mul]
+
+#axioms cslg.scalar_fin_ok
+#axioms cslg.scalar_fin_compact
+#axioms cslg.embed_gl_scalar_eq
+
+-- Concrete residue map `cslg.red_pt` at `(N, nP, wP)` and concrete scalar residue `cslg.nu_red`.
+-- Guarding `u < nP` by `(if i = k then 1 else 0)` outside `{0, ..., nP - 1}` satisfies the
+-- unguarded `∀ w i k : ℕ` hypotheses `hone` and `hsr` of `clrs.sys` / `clrs.pres` / `clrs.pairs_eq_smul`.
+-> cslg.red_pt (N nP : ℕ) (wP : ℕ → ℂ → ℝ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u i k : ℕ) : ℕ :=
+  if u < nP then cspr.red N (wP u) (g (wP u) i k) else (if i = k then 1 else 0)
+
+-> cslg.nu_red (N nP : ℕ) (wP : ℕ → ℂ → ℝ) (ν : (ℂ → ℝ) → ℂ) (u : ℕ) : ℕ :=
+  if u < nP then cspr.red N (wP u) (ν (wP u)) else 1
+
+-- Stage integrality predicate `cslg.stage_int`: `cwct.ok` and compact at all finite places.
+-> cslg.stage_int (d N1 : ℕ) (X : ℕ → ℕ) (j : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  cwct.ok d N1 (X j + 1) g ∧ ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w (X j + 1) (g w)
+
+-- Concrete central scalar generator supported at `{wP w0, cm_conj_place (wP w0)}` with residue
+-- `1 + a % (N - 1) ∈ {1, ..., N - 1}` at `wP w0` (`LiftCharacters.lean:105-108`).
+-> cslg.unit_val (N a : ℕ) : ℕ := 1 + a % (N - 1)
+
+-> cslg.central_gen (E : ℂ → Prop) (N nP : ℕ) (wP : ℕ → ℂ → ℝ) (w0 a : ℕ) (v : ℂ → ℝ) : ℂ :=
+  if w0 < nP then
+    (if cfin_place v ∧ cnf_same E v (wP w0) then complex.of_real ((cslg.unit_val N a : ℕ) : ℝ)
+     else if cfin_place v ∧ cnf_same E (cm_conj_place v) (wP w0) then complex.inv (complex.of_real ((cslg.unit_val N a : ℕ) : ℝ))
+     else complex.one)
+  else complex.one
+
++ cslg.central_gen_spec (d N1 N nP : ℕ) (F : ctp.field_ok d N1) (wP : ℕ → ℂ → ℝ)
+    (hL : cslg.is_split_level d N1 N nP wP) (w0 a : ℕ) :
+    cm_finite_norm_one (cm_field d N1) (cslg.central_gen (cm_field d N1) N nP wP w0 a) ∧
+      (∀ w : ℂ → ℝ, cfin_place w → w (cslg.central_gen (cm_field d N1) N nP wP w0 a w) = 1) ∧
+      (w0 < nP → cspr.red N (wP w0) (cslg.central_gen (cm_field d N1) N nP wP w0 a (wP w0)) = cslg.unit_val N a) ∧
+      (∀ u < nP, u ≠ w0 → cspr.red N (wP u) (cslg.central_gen (cm_field d N1) N nP wP w0 a (wP u)) = 1)
+  have hE := cm_field.subfield d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  have hclosed := cm_field.conj_closed d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  have hN2 : 2 ≤ N := hL.N_prime.1
+  set c := cslg.unit_val N a with hc_def
+  have hc_pos : 0 < c := by rw [hc_def]; unfold cslg.unit_val; omega
+  have hc_lt : c < N
+    rw [hc_def]; unfold cslg.unit_val
+    have hm := mod_lt.nat a (N - 1) (by omega)
+    omega
+  have hc_ne : complex.of_real (c : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero c hc_pos
+  have hc_E : cm_field d N1 (complex.of_real (c : ℝ)) := csubfield.of_nat_mem (cm_field d N1) hE c
+  have hci_E : cm_field d N1 (complex.inv (complex.of_real (c : ℝ))) := hE.2 _ hc_E hc_ne
+  -- Unit valuation at every finite place `w`
+  have hunit_all : ∀ w : ℂ → ℝ, cfin_place w → w (cslg.central_gen (cm_field d N1) N nP wP w0 a w) = 1
+    intro w fw
+    obtain ⟨p, pw⟩ := fw
+    unfold cslg.central_gen
+    rw [← hc_def]
+    by_cases hw0 : w0 < nP
+    · rw [if_pos hw0]
+      by_cases hc1 : cfin_place w ∧ cnf_same (cm_field d N1) w (wP w0)
+      · rw [if_pos hc1]
+        have hNw : cpadic_place N w := cswn.Q_above d N1 N F.prime F.d4 F.N1_pos F.not_dvd (wP w0) (hL.places w0 hw0) w hc1
+        exact cspr.nat_unit_small N w hNw c hc_pos hc_lt
+      · rw [if_neg hc1]
+        by_cases hc2 : cfin_place w ∧ cnf_same (cm_field d N1) (cm_conj_place w) (wP w0)
+        · rw [if_pos hc2]
+          have hNcw : cpadic_place N (cm_conj_place w) :=
+            cswn.Q_above d N1 N F.prime F.d4 F.N1_pos F.not_dvd (wP w0) (hL.places w0 hw0) (cm_conj_place w) ⟨ccdc.fin_conj w ⟨p, pw⟩, hc2.2⟩
+          have hpN : p = N := cpadic_place.prime_unique p N (cm_conj_place w) (cm_conj_place.is_place p w pw) hNcw
+          rw [hpN] at pw
+          rw [cpadic_place.inv N w pw _ hc_ne, cspr.nat_unit_small N w pw c hc_pos hc_lt]
+          norm_num
+        · rw [if_neg hc2, cpadic_place.one p w pw]
+    · rw [if_neg hw0, cpadic_place.one p w pw]
+  refine ⟨⟨?_, ?_, ?_⟩, hunit_all, ?_, ?_⟩
+  · -- represented over `cm_field d N1`
+    apply cm_finite_phase.represented_of_finite
+    · intro w fw
+      unfold cslg.central_gen
+      rw [← hc_def]
+      by_cases hw0 : w0 < nP
+      · rw [if_pos hw0]
+        by_cases hc1 : cfin_place w ∧ cnf_same (cm_field d N1) w (wP w0)
+        · rw [if_pos hc1]; exact hc_E
+        · rw [if_neg hc1]
+          by_cases hc2 : cfin_place w ∧ cnf_same (cm_field d N1) (cm_conj_place w) (wP w0)
+          · rw [if_pos hc2]; exact hci_E
+          · rw [if_neg hc2]; exact hE.1.2.1
+      · rw [if_neg hw0]; exact hE.1.2.1
+    · intro v w fv fw hs
+      unfold cslg.central_gen
+      by_cases hw0 : w0 < nP
+      · rw [if_pos hw0, if_pos hw0]
+        have hsc : cnf_same (cm_field d N1) (cm_conj_place v) (cm_conj_place w) :=
+          cnf_same.conjugate (cm_field d N1) hclosed v w hs
+        by_cases hc1 : cfin_place v ∧ cnf_same (cm_field d N1) v (wP w0)
+        · have hc1w : cfin_place w ∧ cnf_same (cm_field d N1) w (wP w0) :=
+            ⟨fw, cnf_same.trans (cm_field d N1) w v (wP w0) (cnf_same.symm (cm_field d N1) v w hs) hc1.2⟩
+          rw [if_pos hc1, if_pos hc1w]
+        · have hnc1w : ¬ (cfin_place w ∧ cnf_same (cm_field d N1) w (wP w0))
+            intro h; exact hc1 ⟨fv, cnf_same.trans (cm_field d N1) v w (wP w0) hs h.2⟩
+          rw [if_neg hc1, if_neg hnc1w]
+          by_cases hc2 : cfin_place v ∧ cnf_same (cm_field d N1) (cm_conj_place v) (wP w0)
+          · have hc2w : cfin_place w ∧ cnf_same (cm_field d N1) (cm_conj_place w) (wP w0) :=
+              ⟨fw, cnf_same.trans (cm_field d N1) (cm_conj_place w) (cm_conj_place v) (wP w0) (cnf_same.symm (cm_field d N1) _ _ hsc) hc2.2⟩
+            rw [if_pos hc2, if_pos hc2w]
+          · have hnc2w : ¬ (cfin_place w ∧ cnf_same (cm_field d N1) (cm_conj_place w) (wP w0))
+              intro h; exact hc2 ⟨fv, cnf_same.trans (cm_field d N1) (cm_conj_place v) (cm_conj_place w) (wP w0) hsc h.2⟩
+            rw [if_neg hc2, if_neg hnc2w]
+      · rw [if_neg hw0, if_neg hw0]
+    · refine ⟨N, ?_⟩
+      intro p w pw _
+      rw [hunit_all w ⟨p, pw⟩]; linarith
+  · -- norm `= 1` at all finite places `w`
+    intro w fw
+    have hfcw : cfin_place (cplace_conj w) := ccdc.fin_conj w fw
+    have heq_conj : cplace_conj w = cm_conj_place w := by rfl
+    rw [heq_conj] at hfcw ⊢
+    unfold cslg.central_gen
+    rw [← hc_def]
+    by_cases hw0 : w0 < nP
+    · rw [if_pos hw0, if_pos hw0]
+      by_cases hc1 : cfin_place w ∧ cnf_same (cm_field d N1) w (wP w0)
+      · rw [if_pos hc1]
+        have hnc1' : ¬ (cfin_place (cm_conj_place w) ∧ cnf_same (cm_field d N1) (cm_conj_place w) (wP w0))
+          intro h
+          have hs_bad : cnf_same (cm_field d N1) (cm_conj_place (wP w0)) (wP w0)
+            have hc_s := cnf_same.conjugate (cm_field d N1) hclosed w (wP w0) hc1.2
+            exact cnf_same.trans (cm_field d N1) _ (cm_conj_place w) (wP w0) (cnf_same.symm (cm_field d N1) _ _ hc_s) h.2
+          exact hL.star_not_mem w0 hw0 w0 hw0 hs_bad
+        have hc2' : cfin_place (cm_conj_place w) ∧ cnf_same (cm_field d N1) (cm_conj_place (cm_conj_place w)) (wP w0)
+          rw [cuwa.conj_place_twice]; exact ⟨hfcw, hc1.2⟩
+        rw [if_neg hnc1', if_pos hc2']
+        have hconj_inv : complex.conj (complex.inv (complex.of_real (c : ℝ))) = complex.inv (complex.of_real (c : ℝ))
+          rw [complex.conj_inv, complex.conj_of_real]
+        rw [hconj_inv]
+        exact complex.mul_inv_cancel (complex.of_real (c : ℝ)) hc_ne
+      · rw [if_neg hc1]
+        by_cases hc2 : cfin_place w ∧ cnf_same (cm_field d N1) (cm_conj_place w) (wP w0)
+        · rw [if_pos hc2]
+          have hc1' : cfin_place (cm_conj_place w) ∧ cnf_same (cm_field d N1) (cm_conj_place w) (wP w0) :=
+            ⟨hfcw, hc2.2⟩
+          rw [if_pos hc1', complex.conj_of_real]
+          exact complex.inv_mul_cancel (complex.of_real (c : ℝ)) hc_ne
+        · rw [if_neg hc2]
+          have hnc1' : ¬ (cfin_place (cm_conj_place w) ∧ cnf_same (cm_field d N1) (cm_conj_place w) (wP w0))
+            intro h; exact hc2 ⟨fw, h.2⟩
+          have hnc2' : ¬ (cfin_place (cm_conj_place w) ∧ cnf_same (cm_field d N1) (cm_conj_place (cm_conj_place w)) (wP w0))
+            rw [cuwa.conj_place_twice]
+            intro h; exact hc1 ⟨fw, h.2⟩
+          rw [if_neg hnc1', if_neg hnc2', complex.conj_one, complex.mul_one]
+    · rw [if_neg hw0, if_neg hw0, complex.conj_one, complex.mul_one]
+  · -- units_above
+    refine ⟨N, ?_⟩
+    intro p w pw _
+    exact hunit_all w ⟨p, pw⟩
+  · -- residue at `wP w0`
+    intro hw0
+    have hfw0 : cfin_place (wP w0) := ⟨N, hL.places w0 hw0⟩
+    unfold cslg.central_gen
+    have hc1_w0 : cfin_place (wP w0) ∧ cnf_same (cm_field d N1) (wP w0) (wP w0) := ⟨hfw0, cnf_same.refl (cm_field d N1) (wP w0)⟩
+    have hrefl_c := nfres.cong.refl N (wP w0) (hL.places w0 hw0) (complex.of_real (c : ℝ))
+    rw [if_pos hw0, if_pos hc1_w0, ← hc_def]
+    exact cspr.red_eq N (wP w0) (hL.places w0 hw0) (complex.of_real (c : ℝ)) c hc_lt hrefl_c
+  · -- residue `= 1` at `wP u` (`u ≠ w0`)
+    intro u hu hne
+    have hfu : cfin_place (wP u) := ⟨N, hL.places u hu⟩
+    unfold cslg.central_gen
+    by_cases hw0 : w0 < nP
+    · rw [if_pos hw0]
+      have hnc1 : ¬ (cfin_place (wP u) ∧ cnf_same (cm_field d N1) (wP u) (wP w0))
+        intro h; exact hL.distinct u hu w0 hw0 hne h.2
+      have hnc2 : ¬ (cfin_place (wP u) ∧ cnf_same (cm_field d N1) (cm_conj_place (wP u)) (wP w0))
+        intro h; exact hL.star_not_mem u hu w0 hw0 h.2
+      rw [if_neg hnc1, if_neg hnc2]
+      exact (cspr.red_hom (cm_field d N1) hE.1 N (wP u) (hL.deg1 u hu)).2.2.2.2.2.2.1
+    · rw [if_neg hw0]
+      exact (cspr.red_hom (cm_field d N1) hE.1 N (wP u) (hL.deg1 u hu)).2.2.2.2.2.2.1
+
+#axioms cslg.central_gen_spec
+
+-- Packaged split-level residue/lifting/scalar side conditions for `clrs.sys`, `clrs.pres`, and `clrs.pairs_eq_smul`.
++ cslg.split_level_residue_facts (d N1 N nP : ℕ) (F : ctp.field_ok d N1) (wP : ℕ → ℂ → ℝ)
+    (hL : cslg.is_split_level d N1 N nP wP) (X : ℕ → ℕ)
+    (ν_of : η → (ℂ → ℝ) → ℂ) (xi : η → η) (xw : ℕ → η → Prop)
+    (hν_ok : ∀ x : η, cm_finite_norm_one (cm_field d N1) (ν_of x) ∧
+      ∀ w : ℂ → ℝ, cfin_place w → w (ν_of x w) ≤ 1)
+    (hν_xi : ∀ x : η, ∀ u < nP, complex.mul (ν_of (xi x) (wP u)) (ν_of x (wP u)) = complex.one)
+    (hν_xw : ∀ w < nP, ∀ x : η, xw w x → ∀ w1 < nP, w1 ≠ w → nfres.cong (wP w1) (ν_of x (wP w1)) complex.one) :
+    (∀ j : ℕ, ∀ x : η, cslg.stage_int d N1 X j (cslg.scalar_fin (X j + 1) (ν_of x))) ∧
+    (∀ j : ℕ, cslg.stage_int d N1 X j ccdc.one) ∧
+    (∀ w i k : ℕ, cslg.red_pt N nP wP ccdc.one w i k % N = (if i = k then 1 else 0)) ∧
+    (∀ j : ℕ, ∀ k : ℕ → ℕ → ℕ → ℕ,
+      (∀ w < nP, fmat.is_inv N (zmod.add N) (zmod.mul N) (X j + 1) (k w)) →
+      cslg.stage_int d N1 X j (cslg.lift_gl (cm_field d N1) N nP wP (X j + 1) k) ∧
+      ∀ w < nP, ∀ i < X j + 1, ∀ l < X j + 1,
+        cslg.red_pt N nP wP (cslg.lift_gl (cm_field d N1) N nP wP (X j + 1) k) w i l % N = k w i l) ∧
+    (∀ j : ℕ, ∀ x : η, ∀ w i k : ℕ,
+      cslg.red_pt N nP wP (cslg.scalar_fin (X j + 1) (ν_of x)) w i k % N =
+        (if i = k then cslg.nu_red N nP wP (ν_of x) w else 0)) ∧
+    (∀ x : η, ∀ w : ℕ, cslg.nu_red N nP wP (ν_of x) w < N) ∧
+    (∀ x : η, ∀ w : ℕ, cslg.nu_red N nP wP (ν_of x) w ≠ 0) ∧
+    (∀ w < nP, ∀ x : η, xw w x → ∀ w1 < nP, w1 ≠ w → cslg.nu_red N nP wP (ν_of x) w1 = 1) ∧
+    (∀ x : η, ∀ w : ℕ,
+      zmod.mul N (cslg.nu_red N nP wP (ν_of (xi x)) w) (cslg.nu_red N nP wP (ν_of x) w) = 1)
+  have hN2 : 2 ≤ N := hL.N_prime.1
+  have hE := cm_field.subfield d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  have hsc : ∀ j : ℕ, ∀ x : η, cslg.stage_int d N1 X j (cslg.scalar_fin (X j + 1) (ν_of x))
+    intro j x
+    exact ⟨cslg.scalar_fin_ok d N1 (X j + 1) F (ν_of x) (hν_ok x).1,
+           cslg.scalar_fin_compact (cm_field d N1) (X j + 1) (ν_of x) (hν_ok x).1 (hν_ok x).2⟩
+  have hInt1 : ∀ j : ℕ, cslg.stage_int d N1 X j ccdc.one
+    intro j
+    refine ⟨⟨?_, ccdc.one_rep (cm_field d N1) hE (X j + 1)⟩, ?_⟩
+    · intro w i hi l hl
+      have ho1 : ccdc.one (cm_conj_place w) = cmat.id := by funext a; funext b; rfl
+      have ho2 : ccdc.one w = cmat.id := by funext a; funext b; rfl
+      rw [ho1, ho2]
+      have hid_adj : cmat.eq_on (X j + 1) (cmat.adj cmat.id) cmat.id
+        intro a ha b hb; exact cmat.adj_id a b
+      rw [cmat.mul_congr_left (X j + 1) (cmat.adj cmat.id) cmat.id cmat.id i l (hid_adj i hi)]
+      exact cmat.mul_id_left (X j + 1) cmat.id i l hi
+    · intro w fw
+      obtain ⟨p, pw⟩ := fw
+      have ho : ccdc.one w = cmat.id := by funext a; funext b; rfl
+      rw [ho]
+      exact cmat.is_val_gl_id w (cpadic_place.ultrametric p w pw) (X j + 1)
+  have hone : ∀ w i k : ℕ, cslg.red_pt N nP wP ccdc.one w i k % N = (if i = k then 1 else 0)
+    intro w i k
+    unfold cslg.red_pt
+    by_cases hw : w < nP
+    · rw [if_pos hw]
+      have hrh := cspr.red_hom (cm_field d N1) hE.1 N (wP w) (hL.deg1 w hw)
+      unfold ccdc.one cmat.id
+      by_cases hik : i = k
+      · rw [if_pos hik, hrh.2.2.2.2.2.2.1, cspr.small_mod 1 N (by omega), if_pos hik]
+      · rw [if_neg hik, hrh.2.2.2.2.2.1, cspr.small_mod 0 N (by omega), if_neg hik]
+    · rw [if_neg hw]
+      by_cases hik : i = k
+      · rw [if_pos hik, cspr.small_mod 1 N (by omega)]
+      · rw [if_neg hik, cspr.small_mod 0 N (by omega)]
+  have hlift : ∀ j : ℕ, ∀ k : ℕ → ℕ → ℕ → ℕ,
+      (∀ w < nP, fmat.is_inv N (zmod.add N) (zmod.mul N) (X j + 1) (k w)) →
+      cslg.stage_int d N1 X j (cslg.lift_gl (cm_field d N1) N nP wP (X j + 1) k) ∧
+      ∀ w < nP, ∀ i < X j + 1, ∀ l < X j + 1,
+        cslg.red_pt N nP wP (cslg.lift_gl (cm_field d N1) N nP wP (X j + 1) k) w i l % N = k w i l
+    intro j k hk
+    have hsp := cslg.lift_gl_spec d N1 N nP (X j + 1) F wP hL k hk
+    refine ⟨⟨hsp.1, hsp.2.1⟩, ?_⟩
+    intro w hw i hi l hl
+    unfold cslg.red_pt
+    rw [if_pos hw, hsp.2.2.2 w hw i hi l hl]
+    exact cspr.small_mod (k w i l) N ((hk w hw).1 i hi l hl)
+  have hν_E_unit : ∀ x : η, ∀ u < nP, cm_field d N1 (ν_of x (wP u)) ∧ (wP u) (ν_of x (wP u)) = 1
+    intro x u hu
+    have hfw : cfin_place (wP u) := ⟨N, hL.places u hu⟩
+    have hrf := cuwa.rep_facts (cm_field d N1) (ν_of x) (hν_ok x).1.represented
+    exact ⟨hrf.1 (wP u) hfw, cslg.norm_one_unit_of_int (cm_field d N1) (ν_of x) (hν_ok x).1 (hν_ok x).2 (wP u) hfw⟩
+  have hxr : ∀ x : η, ∀ w : ℕ, cslg.nu_red N nP wP (ν_of x) w < N
+    intro x w
+    unfold cslg.nu_red
+    by_cases hw : w < nP
+    · rw [if_pos hw]
+      have heu := hν_E_unit x w hw
+      exact (cspr.red_spec (cm_field d N1) N (wP w) (hL.deg1 w hw) (ν_of x (wP w)) heu.1 (by linarith)).1
+    · rw [if_neg hw]; omega
+  have hxu : ∀ x : η, ∀ w : ℕ, cslg.nu_red N nP wP (ν_of x) w ≠ 0
+    intro x w
+    unfold cslg.nu_red
+    by_cases hw : w < nP
+    · rw [if_pos hw]
+      have heu := hν_E_unit x w hw
+      have hrh := cspr.red_hom (cm_field d N1) hE.1 N (wP w) (hL.deg1 w hw)
+      intro hr0
+      have hlt := (hrh.2.2.2.2.2.2.2.2 (ν_of x (wP w)) heu.1 (by linarith)).mp hr0
+      linarith
+    · rw [if_neg hw]; omega
+  have hsr : ∀ j : ℕ, ∀ x : η, ∀ w i k : ℕ,
+      cslg.red_pt N nP wP (cslg.scalar_fin (X j + 1) (ν_of x)) w i k % N =
+        (if i = k then cslg.nu_red N nP wP (ν_of x) w else 0)
+    intro j x w i k
+    unfold cslg.red_pt cslg.nu_red
+    by_cases hw : w < nP
+    · rw [if_pos hw, if_pos hw]
+      have hfw : cfin_place (wP w) := ⟨N, hL.places w hw⟩
+      have heu := hν_E_unit x w hw
+      have hrh := cspr.red_hom (cm_field d N1) hE.1 N (wP w) (hL.deg1 w hw)
+      unfold cslg.scalar_fin
+      rw [if_pos hfw]
+      unfold cmat.scalar_multiple cmat.id
+      by_cases hik : i = k
+      · rw [if_pos hik, complex.mul_one, if_pos hik]
+        have hlt := (cspr.red_spec (cm_field d N1) N (wP w) (hL.deg1 w hw) (ν_of x (wP w)) heu.1 (by linarith)).1
+        exact cspr.small_mod _ N hlt
+      · rw [if_neg hik, complex.mul_zero, hrh.2.2.2.2.2.1, cspr.small_mod 0 N (by omega), if_neg hik]
+    · rw [if_neg hw, if_neg hw]
+      by_cases hik : i = k
+      · rw [if_pos hik, cspr.small_mod 1 N (by omega)]
+      · rw [if_neg hik, cspr.small_mod 0 N (by omega)]
+  have hxw : ∀ w < nP, ∀ x : η, xw w x → ∀ w1 < nP, w1 ≠ w → cslg.nu_red N nP wP (ν_of x) w1 = 1
+    intro w hw x hxw_x w1 hw1 hne
+    unfold cslg.nu_red
+    rw [if_pos hw1]
+    have hc1 := hν_xw w hw x hxw_x w1 hw1 hne
+    have h1_eq : complex.one = complex.of_real ((1 : ℕ) : ℝ)
+      rw [cast_one.real, complex.of_real_one]
+    rw [h1_eq] at hc1
+    exact cspr.red_eq N (wP w1) (hL.places w1 hw1) (ν_of x (wP w1)) 1 (by omega) hc1
+  have hxi : ∀ x : η, ∀ w : ℕ,
+      zmod.mul N (cslg.nu_red N nP wP (ν_of (xi x)) w) (cslg.nu_red N nP wP (ν_of x) w) = 1
+    intro x w
+    unfold cslg.nu_red
+    by_cases hw : w < nP
+    · rw [if_pos hw, if_pos hw]
+      have heu1 := hν_E_unit (xi x) w hw
+      have heu2 := hν_E_unit x w hw
+      have hrh := cspr.red_hom (cm_field d N1) hE.1 N (wP w) (hL.deg1 w hw)
+      have hm := hrh.2.2.2.1 (ν_of (xi x) (wP w)) (ν_of x (wP w)) heu1.1 (by linarith) heu2.1 (by linarith)
+      rw [hν_xi x w hw, hrh.2.2.2.2.2.2.1] at hm
+      exact hm.symm
+    · rw [if_neg hw, if_neg hw]
+      unfold zmod.mul
+      exact cspr.small_mod 1 N (by omega)
+  exact ⟨hsc, hInt1, hone, hlift, hsr, hxr, hxu, hxw, hxi⟩
+
+-- Standalone `cllw.sys` at split level `N`:
++ cslg.sys_split_level (d N1 N nP : ℕ) (F : ctp.field_ok d N1) (wP : ℕ → ℂ → ℝ)
+    (hL : cslg.is_split_level d N1 N nP wP) (X : ℕ → ℕ)
+    (π : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (L : ℕ → ((ℕ → ℕ → ℕ → ℕ) → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (u0 : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (γ : ℕ → ℂ) (ψN : (ℕ → ℕ) → ℂ)
+    (ν_of : η → (ℂ → ℝ) → ℂ) (xi : η → η) (xw : ℕ → η → Prop)
+    (hν_ok : ∀ x : η, cm_finite_norm_one (cm_field d N1) (ν_of x) ∧
+      ∀ w : ℂ → ℝ, cfin_place w → w (ν_of x w) ≤ 1)
+    (hν_xi : ∀ x : η, ∀ u < nP, complex.mul (ν_of (xi x) (wP u)) (ν_of x (wP u)) = complex.one)
+    (hν_xw : ∀ w < nP, ∀ x : η, xw w x → ∀ w1 < nP, w1 ≠ w → nfres.cong (wP w1) (ν_of x (wP w1)) complex.one)
+    (reps : ∀ j : ℕ, cllw.rep (π j) ccdc.one (fun x => cslg.scalar_fin (X j + 1) (ν_of x)) xi)
+    (laws : ∀ j : ℕ, cllw.law (π j) (π (j + 1))
+      (cslg.stage_int d N1 X j) (cslg.stage_int d N1 X (j + 1))
+      (clrs.actS N (zmod.add N) (zmod.mul N) X (cslg.red_pt N nP wP) j)
+      (L j) (u0 j) (u0 (j + 1)) (clrs.ES N X nP j) (clrs.BeS N X nP j) (γ j)) :
+    cllw.sys π ccdc.one (cslg.stage_int d N1 X)
+      (clrs.actS N (zmod.add N) (zmod.mul N) X (cslg.red_pt N nP wP))
+      L u0 (clrs.ES N X nP) (clrs.BeS N X nP) (clrs.ChS N X nP ψN) (clrs.gNS N X nP ψN) γ
+      (clrs.nYS N X nP) (clrs.cS N X nP ψN)
+      (clrs.kS (zmod.add N) (zmod.mul N) (fp.finv N) N X nP ccdc.one
+        (fun j => cslg.lift_gl (cm_field d N1) N nP wP (X j + 1)))
+      (clrs.RwS N X nP) (clrs.ClS N X nP)
+      (fun j x => cslg.scalar_fin (X j + 1) (ν_of x)) xi xw nP (clrs.gwS N X nP ψN)
+  obtain ⟨hsc, hInt1, hone, hlift, hsr, hxr, hxu, hxw, hxi⟩ :=
+    cslg.split_level_residue_facts d N1 N nP F wP hL X ν_of xi xw hν_ok hν_xi hν_xw
+  exact clrs.sys N (zmod.add N) (zmod.neg N) (zmod.mul N) (fp.finv N) (FinField.fp N hL.N_prime) nP X π ccdc.one (cslg.stage_int d N1 X) (cslg.red_pt N nP wP) L u0 γ ψN (fun j => cslg.lift_gl (cm_field d N1) N nP wP (X j + 1)) (fun j x => cslg.scalar_fin (X j + 1) (ν_of x)) xi xw (fun x => cslg.nu_red N nP wP (ν_of x)) reps laws hsc hInt1 hone hlift hsr hxr hxu hxw hxi
+
+-- Standalone `cllw.pres` at split level `N`:
++ cslg.pres_split_level (d N1 N nP : ℕ) (F : ctp.field_ok d N1) (wP : ℕ → ℂ → ℝ)
+    (hL : cslg.is_split_level d N1 N nP wP) (X : ℕ → ℕ) (ψN : (ℕ → ℕ) → ℂ)
+    (ν_of : η → (ℂ → ℝ) → ℂ) (xi : η → η) (xw : ℕ → η → Prop)
+    (hν_ok : ∀ x : η, cm_finite_norm_one (cm_field d N1) (ν_of x) ∧
+      ∀ w : ℂ → ℝ, cfin_place w → w (ν_of x w) ≤ 1)
+    (hν_xi : ∀ x : η, ∀ u < nP, complex.mul (ν_of (xi x) (wP u)) (ν_of x (wP u)) = complex.one)
+    (hν_xw : ∀ w < nP, ∀ x : η, xw w x → ∀ w1 < nP, w1 ≠ w → nfres.cong (wP w1) (ν_of x (wP w1)) complex.one) :
+    cllw.pres ccdc.one (cslg.stage_int d N1 X)
+      (clrs.actS N (zmod.add N) (zmod.mul N) X (cslg.red_pt N nP wP))
+      (clrs.BeS N X nP) (clrs.ChS N X nP ψN)
+      (fun j x => cslg.scalar_fin (X j + 1) (ν_of x)) xw nP
+      (clrs.nPS N X nP) (clrs.goodS N X nP)
+      (clrs.CyS N (zmod.add N) (zmod.mul N) X nP ψN) (clrs.ByS N X nP)
+  obtain ⟨_, _, hone, hlift, hsr, hxr, hxu, hxw, _⟩ :=
+    cslg.split_level_residue_facts d N1 N nP F wP hL X ν_of xi xw hν_ok hν_xi hν_xw
+  exact clrs.pres N (zmod.add N) (zmod.neg N) (zmod.mul N) (fp.finv N) (FinField.fp N hL.N_prime) nP X ccdc.one (cslg.stage_int d N1 X) (cslg.red_pt N nP wP) ψN (fun j => cslg.lift_gl (cm_field d N1) N nP wP (X j + 1)) (fun j x => cslg.scalar_fin (X j + 1) (ν_of x)) xw (fun x => cslg.nu_red N nP wP (ν_of x)) hone hlift hsr hxr hxu hxw
+
+-- HEADLINE (`NamesAtSplitLevel.lean:233`, `cm_lift_residues.sat:1806`):
+-- Concrete split-level instantiation of `clrs.pairs_eq_smul`!
++ cslg.pairs_eq_smul_split_level (d N1 N nP : ℕ) (F : ctp.field_ok d N1) (wP : ℕ → ℂ → ℝ)
+    (hL : cslg.is_split_level d N1 N nP wP) (X : ℕ → ℕ)
+    (π : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (L : ℕ → ((ℕ → ℕ → ℕ → ℕ) → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (u0 : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (γ : ℕ → ℂ) (ψN : (ℕ → ℕ) → ℂ)
+    (ν_of : η → (ℂ → ℝ) → ℂ) (xi : η → η) (xw : ℕ → η → Prop)
+    (hν_ok : ∀ x : η, cm_finite_norm_one (cm_field d N1) (ν_of x) ∧
+      ∀ w : ℂ → ℝ, cfin_place w → w (ν_of x w) ≤ 1)
+    (hν_xi : ∀ x : η, ∀ u < nP, complex.mul (ν_of (xi x) (wP u)) (ν_of x (wP u)) = complex.one)
+    (hν_xw : ∀ w < nP, ∀ x : η, xw w x → ∀ w1 < nP, w1 ≠ w → nfres.cong (wP w1) (ν_of x (wP w1)) complex.one)
+    (reps : ∀ j : ℕ, cllw.rep (π j) ccdc.one (fun x => cslg.scalar_fin (X j + 1) (ν_of x)) xi)
+    (laws : ∀ j : ℕ, cllw.law (π j) (π (j + 1))
+      (cslg.stage_int d N1 X j) (cslg.stage_int d N1 X (j + 1))
+      (clrs.actS N (zmod.add N) (zmod.mul N) X (cslg.red_pt N nP wP) j)
+      (L j) (u0 j) (u0 (j + 1)) (clrs.ES N X nP j) (clrs.BeS N X nP j) (γ j))
+    (dq : ℕ → ℂ) (φ : ℕ → ℕ → ℂ)
+    (hφ : cllw.rams π (fun j x => cslg.scalar_fin (X j + 1) (ν_of x)) xw nP 0 φ) :
+    ∀ p : ℕ,
+      clpt.comp (cllw.Ps π u0 L dq (clrs.nPS N X nP) (clrs.CyS N (zmod.add N) (zmod.mul N) X nP ψN) (clrs.ByS N X nP)) φ p =
+        clpt.fsmul (clpt.pscal dq (clrs.ocnt N X nP) γ p)
+          (clpt.comp (cllw.Bs L (clrs.BeS N X nP))
+            (clpt.iterv (cllw.Fs π u0 (clrs.nYS N X nP) (clrs.cS N X nP ψN)
+              (clrs.kS (zmod.add N) (zmod.mul N) (fp.finv N) N X nP ccdc.one
+                (fun j => cslg.lift_gl (cm_field d N1) N nP wP (X j + 1))) 0) p φ) (2 * p))
+  obtain ⟨hsc, hInt1, hone, hlift, hsr, hxr, hxu, hxw, hxi⟩ :=
+    cslg.split_level_residue_facts d N1 N nP F wP hL X ν_of xi xw hν_ok hν_xi hν_xw
+  exact clrs.pairs_eq_smul N (zmod.add N) (zmod.neg N) (zmod.mul N) (fp.finv N) (FinField.fp N hL.N_prime) nP X π ccdc.one (cslg.stage_int d N1 X) (cslg.red_pt N nP wP) L u0 γ ψN (fun j => cslg.lift_gl (cm_field d N1) N nP wP (X j + 1)) (fun j x => cslg.scalar_fin (X j + 1) (ν_of x)) xi xw (fun x => cslg.nu_red N nP wP (ν_of x)) reps laws hsc hInt1 hone hlift hsr hxr hxu hxw hxi dq φ hφ
+
+#axioms cslg.sys_split_level
+#axioms cslg.pres_split_level
+#axioms cslg.pairs_eq_smul_split_level

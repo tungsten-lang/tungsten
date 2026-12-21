@@ -1,0 +1,150 @@
+-- Factor a family of class kernel functions through its actual finite image.
+import modular.stabilizer_frame
+import modular.fock_signed_covariance
+import algebra.finite_function_samples
+
+-> FunctionSamples.readout (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (G : Mat n n) (q : ℕ) (x : α) : ℂ :=
+  (I.evaluation n e G).coordinates (fun i => e i x) q
+
++ FunctionSamples.basis.image (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (D : α → Prop) (basis : I.basis n e D)
+    (G : Mat n n) (pd : cmat.is_pd n G) :
+    let F := I.evaluation n e G in F.regular ∧
+    (∀ x, D x → F.contains (fun i => e i x)) ∧
+    (∀ x, D x → ∀ i<n, period.synthesis I.size (I.readout n e G) (I.values (e i)) x=e i x) ∧
+    (∀ q<I.size, ∀ k<I.size, I.readout n e G k (I.point q)=cmat.id k q)
+  set F := I.evaluation n e G with hF
+  have amb : F.ambient=n := by rw [hF]; rfl
+  have dim : F.dim=I.size := by rw [hF]; rfl
+  have col : ∀ i k, F.basis i k=e i (I.point k) := by intro i k; rw [hF]; rfl
+  have reg := FunctionSamples.basis.regular I n e D G (base := basis) (pd := pd); rw [←hF] at reg
+  have single : ∀ i<n, ∀ x : α, period.synthesis n e (fun k => cmat.id k i) x=e i x
+    intro i hi x; exact cmat.mul_id_right n (fun _ k => e k x) 0 i hi
+  have mem : ∀ x, D x → F.contains (fun i => e i x)
+    intro x dx; use fun q => period.columns n e (I.cardinals n e) q x; intro i hi; rw [amb] at hi
+    have expand := FunctionSamples.basis.reconstruct I n e D (fun k => cmat.id k i) x (base := basis) (dx := dx)
+    have f : period.synthesis n e (fun k => cmat.id k i)=e i := by funext z; exact single i hi z
+    rw [f] at expand; rw [expand]; unfold MetricFrame.synthesize period.synthesis cmat.apply FunctionSamples.values; rw [dim]
+    apply csum.congr; intro q hq; rw [col]; ring
+  refine ⟨reg,mem,?_,?_⟩
+  · intro x dx i hi; have exact_at := (MetricFrame.mem_iff_project_eq F reg (fun k => e k x)).mp (mem x dx) i (by rw [amb]; exact hi)
+    rw [←exact_at]; unfold MetricFrame.project MetricFrame.synthesize FunctionSamples.readout period.synthesis FunctionSamples.values cmat.apply; rw [←hF,dim]
+    apply csum.congr; intro q hq; rw [col]; ring
+  · intro q hq k hk
+    have at_site : (fun i => e i (I.point q))=F.synthesize (fun j => cmat.id j q)
+      funext i; unfold MetricFrame.synthesize cmat.apply; rw [dim]; change e i (I.point q)=cmat.mul I.size F.basis cmat.id i q; rw [cmat.mul_id_right I.size F.basis i q hq,col]
+    unfold FunctionSamples.readout; rw [←hF,at_site,MetricFrame.coordinates_synthesize F reg _ k (by rw [dim]; exact hk)]
+
+#axioms FunctionSamples.basis.image
+
++ FunctionSamples.common_test (D : α → Prop) (n m : ℕ) (u v : ℕ → α → ℂ) :
+    ∃ J : FunctionSamples α, J.size≤n+m ∧ (∀ j<J.size, D (J.point j)) ∧ ∀ a b : ℕ → ℂ,
+      (∀ x, D x → period.synthesis n u a x=period.synthesis m v b x) ↔
+      (∀ j<J.size, period.synthesis n u a (J.point j)=period.synthesis m v b (J.point j))
+  set e := fun i x => if i<n then u i x else v (i-n) x with he
+  obtain ⟨J,base⟩ := FunctionSamples.exists_basis D (n+m) e
+  use J; refine ⟨base.bound,base.domain,?_⟩; intro a b
+  set w := fun i => if i<n then a i else complex.neg (b (i-n)) with hw
+  have gap : ∀ x, period.synthesis (n+m) e w x=complex.sub (period.synthesis n u a x) (period.synthesis m v b x)
+    intro x; unfold period.synthesis; rw [csum.split_add]
+    have first : csum n (fun i => complex.mul (e i x) (w i))=csum n (fun i => complex.mul (u i x) (a i)) := by apply csum.congr; intro i hi; simp only [he,hw,if_pos hi]
+    have last : csum m (fun j => complex.mul (e (n+j) x) (w (n+j)))=complex.neg (csum m (fun j => complex.mul (v j x) (b j)))
+      rw [←csum.neg]; apply csum.congr; intro j hj; have far : ¬n+j<n := by omega; have same : n+j-n=j := by omega
+      simp only [he,hw,if_neg far,same]; ring
+    rw [first,last]; ring
+  constructor
+  · intro all j hj; exact all (J.point j) (base.domain j hj)
+  · intro hits x dx; have zero := base.detect w (by intro j hj; rw [gap,hits j hj,complex.sub_self]) x dx
+    rw [gap] at zero
+    calc
+      period.synthesis n u a x=complex.add (complex.sub (period.synthesis n u a x) (period.synthesis m v b x)) (period.synthesis m v b x) := by ring
+      _=period.synthesis m v b x := by rw [zero,complex.zero_add]
+
+#axioms FunctionSamples.common_test
+
+-- The density is supplied independently of any source functions or theta matrix.
+structure ClassThetaKernel α :=
+  (forms : ClassValueFrame)
+  (density : α → ℕ → ℕ → ℂ)
+
+-> ClassThetaKernel.rows (K : ClassThetaKernel α) (r : ℕ) (x : α) : ℂ := K.forms.theta_row (K.density x) r
+-> ClassThetaKernel.sites (K : ClassThetaKernel α) (D : α → Prop) : FunctionSamples α :=
+  choice (fun I : FunctionSamples α => I.basis K.forms.space.dim K.rows D)
+-> ClassThetaKernel.image_frame (K : ClassThetaKernel α) (D : α → Prop) : MetricFrame :=
+  (K.sites D).evaluation K.forms.space.dim K.rows cmat.id
+-> ClassThetaKernel.source (K : ClassThetaKernel α) (D : α → Prop) (q : ℕ) (x : α) : ℂ :=
+  (K.image_frame D).coordinates (fun i => K.rows i x) q
+-> ClassThetaKernel.matrix (K : ClassThetaKernel α) (D : α → Prop) (q r : ℕ) : ℂ := K.rows r ((K.sites D).point q)
+
++ ClassThetaKernel.factorization (K : ClassThetaKernel α) (D : α → Prop) :
+    let I := K.sites D in let F := K.image_frame D in I.size≤K.forms.space.dim ∧ (∀ q<I.size, D (I.point q)) ∧ F.regular ∧
+    (∀ x, D x → ∀ r<K.forms.space.dim, period.columns I.size (K.source D) (K.matrix D) r x=K.rows r x) ∧
+    (∀ q<I.size, ∀ k<I.size, K.source D k (I.point q)=cmat.id k q) ∧
+    (∀ x, D x → ∀ v : Vec (K.forms.space.dim), period.synthesis I.size (K.source D) ((K.matrix D : Mat I.size (K.forms.space.dim))*v) x=
+      K.forms.pair (K.density x) (K.forms.space.synthesize v))
+  set I := K.sites D with hI; set n := K.forms.space.dim with hn
+  have basis : I.basis n K.rows D := by rw [hI]; unfold ClassThetaKernel.sites; rw [←hn]; exact choice.spec (fun I : FunctionSamples α => I.basis n K.rows D) (FunctionSamples.exists_basis D n K.rows)
+  have image := FunctionSamples.basis.image I n K.rows D cmat.id (basis := basis) (pd := cmat.pd_identity n)
+  have frame : K.image_frame D=I.evaluation n K.rows cmat.id := by rw [hI,hn]; rfl
+  have source : K.source D=I.readout n K.rows cmat.id := by funext q; funext x; unfold ClassThetaKernel.source FunctionSamples.readout; rw [frame]
+  have matrix : ∀ q r, K.matrix D q r=K.rows r (I.point q) := by intro q r; rw [hI]; rfl
+  have cols : ∀ x, D x → ∀ r<n, period.columns I.size (K.source D) (K.matrix D) r x=K.rows r x
+    intro x dx r hr; have eq := image.2.2.1 x dx r hr
+    have v : (fun q => K.matrix D q r)=I.values (K.rows r) := by funext q; exact matrix q r
+    unfold period.columns; rw [source,v]; exact eq
+  refine ⟨basis.bound,basis.domain,?_,cols,?_,?_⟩
+  · rw [frame]; exact image.1
+  · intro q hq k hk; rw [source]; exact image.2.2.2 q hq k hk
+  · intro x dx v; rw [←period.synthesis_columns I.size n (K.source D) (K.matrix D) v x,←ClassValueFrame.pair_synthesize K.forms (K.density x) v]
+    unfold period.synthesis; rw [←hn]; apply csum.congr; intro r hr; rw [cols x dx r hr]; rfl
+
++ ClassThetaKernel.compare_source (K : ClassThetaKernel α) (D : α → Prop) (S : MetricFrame) (e : ℕ → α → ℂ) :
+    let I := K.sites D in ∃ J : FunctionSamples α, J.size≤S.ambient+I.size ∧ (∀ j<J.size, D (J.point j)) ∧
+    ∀ M : Mat (S.ambient) (K.forms.space.dim), (∀ x, D x → ∀ r<K.forms.space.dim, period.columns S.ambient e M r x=K.rows r x) ↔
+      (∀ j<J.size, ∀ r<K.forms.space.dim, period.columns S.ambient e M r (J.point j)=K.rows r (J.point j))
+  set I := K.sites D with hI
+  obtain ⟨J,bound,domain,test⟩ := FunctionSamples.common_test D S.ambient I.size e (K.source D)
+  have fact := ClassThetaKernel.factorization K D; rw [←hI] at fact; have col := fact.2.2.2.1
+  use J; refine ⟨bound,domain,?_⟩; intro M; constructor
+  · intro same j hj; exact same (J.point j) (domain j hj)
+  · intro hits x dx r hr
+    have sampled : ∀ j<J.size, period.columns S.ambient e M r (J.point j)=period.columns I.size (K.source D) (K.matrix D) r (J.point j)
+      intro j hj; rw [col (J.point j) (domain j hj) r hr]; exact hits j hj r hr
+    unfold period.columns at sampled
+    have eq := (test (fun i => M i r) (fun q => K.matrix D q r)).mpr sampled x dx
+    calc
+      period.columns S.ambient e M r x=period.columns I.size (K.source D) (K.matrix D) r x := by unfold period.columns; exact eq
+      _=K.rows r x := col x dx r hr
+
+#axioms ClassThetaKernel.factorization
+#axioms ClassThetaKernel.compare_source
+
++ ClassThetaKernel.stabilizer_point (W : ClassValueFrame) (rho : ℕ → ℕ → Mat (W.fiber) (W.fiber))
+    (pd : cmat.is_pd (W.classes*W.fiber) W.space.metric) (density : α → ℕ → ℕ → ℂ) (D : α → Prop) (c : ℕ) (hc : c<W.classes) (u : Vec (W.fiber)) :
+    let F := W.stabilizer_frame rho in let K := ClassThetaKernel.mk F density in let I := K.sites D in
+    let v := fun t => cmat.apply W.fiber (rho c t) u in let z := F.point_coordinates c v in
+    ∀ x, D x → period.synthesis I.size (K.source D) ((K.matrix D : Mat I.size (F.space.dim))*(z : Vec (F.space.dim))) x=
+      def_forms.class_sum W.classes W.aut (fun b => csum W.fiber (fun i => complex.mul (density x b i) (def_forms.delta_values W.aut c v b i)))
+  set F := W.stabilizer_frame rho with hF; set K := ClassThetaKernel.mk F density with hK
+  set v := fun t => cmat.apply W.fiber (rho c t) u with hv; set z := F.point_coordinates c v with hz
+  have point := ClassValueFrame.stabilizer_point_values W rho c u (pd := pd) (hc := hc); rw [←hF,←hv,←hz] at point
+  have fields : F.classes=W.classes ∧ F.aut=W.aut ∧ F.fiber=W.fiber := by rw [hF]; exact ⟨rfl,rfl,rfl⟩
+  have slot : F.slot=W.slot := by funext b; funext i; unfold ClassValueFrame.slot; rw [fields.2.2]
+  have forms : K.forms=F := by rw [hK]; rfl
+  have dens : K.density=density := by rw [hK]; rfl
+  intro x dx
+  have factor := (ClassThetaKernel.factorization K D).2.2.2.2.2 x dx z
+  rw [forms,dens] at factor; rw [factor]; unfold ClassValueFrame.pair; rw [fields.1,fields.2.1,fields.2.2,slot]
+  apply def_forms.class_sum_congr; intro b hb; apply csum.congr; intro i hi; rw [point b hb i hi]
+
+#axioms ClassThetaKernel.stabilizer_point
+
++ ClassThetaKernel.apply_columns (K : ClassThetaKernel α) (D : α → Prop) (S : MetricFrame) (e : ℕ → α → ℂ)
+    (M : Mat (S.ambient) (K.forms.space.dim)) (x : α) (dx : D x) (v : Vec (K.forms.space.dim))
+    (cols : ∀ r<K.forms.space.dim, period.columns S.ambient e M r x=K.rows r x) :
+    let I := K.sites D in period.synthesis K.forms.space.dim (period.columns S.ambient e M) v x=
+      period.synthesis I.size (K.source D) ((K.matrix D : Mat I.size (K.forms.space.dim))*v) x
+  have factor := (ClassThetaKernel.factorization K D).2.2.2.2.2 x dx v
+  rw [factor,←ClassValueFrame.pair_synthesize K.forms (K.density x) v]; unfold period.synthesis
+  apply csum.congr; intro r hr; rw [cols r hr]; rfl
+
+#axioms ClassThetaKernel.apply_columns

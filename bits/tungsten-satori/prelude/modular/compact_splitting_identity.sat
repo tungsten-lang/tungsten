@@ -1,0 +1,44 @@
+-- A unitary preserving the diagonal form commutes with it.
+-- No restriction on the entries of the diagonal is needed.
+import modular.compact_root_entries
+
++ cmat.block.of_compact (n : ℕ) (s : ℕ → ℝ) (x : Mat n n) (k : cmat.in_max_compact n s x) :
+    cmat.in_block_diag_alg n s x
+  have u : cmat.eq_on n (cmat.mul n x (cmat.adj x)) cmat.id := cmat.unitary_mul_adj_eq_id n x k.2.2
+  have v : cmat.eq_on n (cmat.mul n (cmat.mul n (cmat.adj x) (cmat.diag_real s)) x) (cmat.diag_real s) := k.1
+  have b := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n x) v
+  simp only [←cmat.mul.assoc] at b
+  have l : cmat.eq_on n (cmat.mul n (cmat.mul n x (cmat.adj x)) (cmat.diag_real s)) (cmat.diag_real s)
+    intro i hi j hj; rw [cmat.mul_congr_left n (cmat.mul n x (cmat.adj x)) cmat.id (cmat.diag_real s) i j (fun r hr => u i hi r hr),cmat.mul_id_left n _ i j hi]
+  apply (cmat.in_block_diag_alg_iff_commute n s x).mpr
+  have c := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_symm n _ _ l) (cmat.eq_on_refl n x)
+  exact cmat.eq_on_trans n _ _ _ c b
+
++ cmat.orbit_value.block (n : ℕ) (s : ℕ → ℝ) (B x : Mat n n) (k : cmat.in_max_compact n s x)
+    (b : cmat.in_block_diag_alg n s B) :
+    cmat.in_block_diag_alg n s (cmat.orbit_value n B x)
+  have a := cmat.block.of_compact n s x k
+  have u : cmat.in_block_diag_alg n s (cmat.adj x)
+    intro i hi j hj d; unfold cmat.adj
+    rw [a j hj i hi (by intro e; exact d e.symm)]
+    apply complex.ext <;> simp
+  unfold cmat.orbit_value
+  exact cmat.block.mul n s _ _ (cmat.block.mul n s _ _ u b) a
+
++ dsnear.divergence_identity.of_order (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ)
+    (p : dsnear.ordered n s l (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l)) :
+    dsnear.divergence_identity n s l
+  intro A X B D a h b d x k
+  have u := dsnear.ordered.entries n s l _ _ A X x D p a h k d
+  have v := cmat.orbit_value.block n s B x k b
+  rw [cmat.divergence.split]
+  exact dsnear.entry_rule.sum n s l _ _ (D x) _ _ u v (d.1 x)
+
++ dsnear.divergence_identity.of_gap (n : ℕ) (ε l : ℕ → ℤ) (h : ℕ) (gap : orb.has_gap n ε l h) :
+    dsnear.divergence_identity n (fun i => (ε i : ℝ)) l
+  exact dsnear.divergence_identity.of_order n _ l (dsnear.ordered.of_gap n ε l h gap)
+
++ dsnear.splitting.of_gap (n : ℕ) (ε l : ℕ → ℤ) (h : ℕ) (gap : orb.has_gap n ε l h) :
+    dsnear.splitting n (fun i => (ε i : ℝ)) l
+  have a := dsnear.divergence_identity.of_gap n ε l h gap
+  exact dsnear.splitting.of_zero_mean n _ l (dsnear.zero_mean.of_divergence n _ l a)

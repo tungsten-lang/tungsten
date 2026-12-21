@@ -1,0 +1,8 @@
+import modular.elementary_pair_variation
+
+#axioms expansion.matrix.fixed_line
+#axioms first_order.at.local
+#axioms first_order.at.power
+#axioms pair_diff.has.power
+#axioms first_order.at.constant
+#axioms pair_diff.has.left_fixed

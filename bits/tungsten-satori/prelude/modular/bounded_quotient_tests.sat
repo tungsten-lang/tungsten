@@ -1,0 +1,48 @@
+-- Uniform bounds for quotients and conjugate tests.
+import modular.bounded_complex_tests
+import complex_analysis
+
++ ctest.congr (C : α → Prop) (d : α → α → ℝ) (f g : α → ℂ) (h : ctest C d f)
+    (e : ∀ x, C x → g x=f x) : ctest C d g
+  obtain ⟨B,p,b,l⟩ := h
+  refine ⟨B,p,?_,?_⟩
+  · intro x k; rw [e x k]; exact b x k
+  intro x y k j; rw [e x k,e y j]; exact l x y k j
+
++ ctest.conj (C : α → Prop) (d : α → α → ℝ) (f : α → ℂ) (h : ctest C d f) :
+    ctest C d (fun x => complex.conj (f x))
+  obtain ⟨B,p,b,l⟩ := h
+  refine ⟨B,p,?_,?_⟩
+  · intro x k; rw [complex.abs_conj]; exact b x k
+  intro x y k j; rw [←complex.conj_sub,complex.abs_conj]; exact l x y k j
+
++ ctest.inv (C : α → Prop) (d : α → α → ℝ) (nn : ∀ x y, C x → C y → 0≤d x y)
+    (f : α → ℂ) (h : ctest C d f) (r : ℝ) (p : 0<r) (bound : ∀ x, C x → r≤complex.abs (f x)) :
+    ctest C d (fun x => complex.inv (f x))
+  obtain ⟨B,pos,b,lip⟩ := h
+  have ne : ∀ x, C x → f x≠complex.zero
+    intro x k e; have a := bound x k; rw [e,complex.abs_zero] at a; linarith
+  have one : complex.abs complex.one=1 := by unfold complex.abs complex.norm_sq; simp; exact sqrt_one
+  have u : 0<1/r := div_pos.real _ _ (by linarith) p
+  have t : ∀ x, C x → complex.abs (complex.inv (f x))≤1/r
+    intro x k; apply (le_div_iff.real _ _ _ p).mpr
+    have e := complex.abs_mul (complex.inv (f x)) (f x)
+    rw [complex.inv_mul_cancel _ (ne x k),one] at e
+    linarith [mul_le_mul_of_nonneg_left.real _ _ _ (bound x k) (complex.abs_nonneg (complex.inv (f x)))]
+  have q := mul_pos.real _ _ u u
+  have v := mul_pos.real _ _ q pos
+  refine ⟨1/r+1/r*(1/r)*B,by linarith,fun x k => by linarith [t x k],?_⟩
+  intro x y k j
+  have id : complex.sub (complex.inv (f x)) (complex.inv (f y))=
+      complex.mul (complex.mul (complex.inv (f x)) (complex.inv (f y))) (complex.sub (f y) (f x))
+    have a := complex.inv_mul_cancel _ (ne x k)
+    have b := complex.inv_mul_cancel _ (ne y j)
+    have h : complex.sub (complex.inv (f x)) (complex.inv (f y))=complex.sub (complex.mul (complex.inv (f x)) (complex.mul (complex.inv (f y)) (f y))) (complex.mul (complex.inv (f y)) (complex.mul (complex.inv (f x)) (f x))) := by rw [a,b]; ring
+    rw [h]; ring
+  rw [id,complex.abs_mul,complex.abs_mul,complex.abs_sub_comm (f y)]
+  have m : complex.abs (complex.inv (f x))*complex.abs (complex.inv (f y))≤1/r*(1/r)
+    have a := mul_le_mul_of_nonneg_right.real _ _ _ (t x k) (complex.abs_nonneg (complex.inv (f y)))
+    linarith [mul_le_mul_of_nonneg_left.real _ _ (1/r) (t y j) (by linarith)]
+  have a := mul_le_mul_of_nonneg_right.real _ _ _ m (complex.abs_nonneg (complex.sub (f x) (f y)))
+  have z := mul_le_mul_of_nonneg_left.real _ _ (1/r*(1/r)) (lip x y k j) (by linarith)
+  linarith [mul_nonneg.real _ _ (le_of_lt.real _ _ u) (nn x y k j)]

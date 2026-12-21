@@ -1,0 +1,3 @@
+import modular.positive_rule_packing
+
+#axioms AmpRule.covered.of_packing

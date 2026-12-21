@@ -1,0 +1,44 @@
+-- A finite union over the residue labels costs at most the group
+-- order. A bounded test multiplier can be inserted before summing.
+import modular.unfold_period_product
+
++ cfam_abs.labels (P : α → Prop) (n : ℕ) (a : α → ℕ) (f : α → ℂ) (B : ℝ)
+    (lt : ∀ x, P x → a x<n)
+    (b : ∀ i<n, cfam_abs (fun x => P x ∧ a x=i) f B) :
+    cfam_abs P f ((n:ℝ)*B)
+  set A := fun i x => P x ∧ a x=i with ha
+  have dis : ∀ i<n, ∀ j<n, i≠j → ∀ x, ¬(A i x ∧ A j x)
+    intro i hi j hj ne x h; rw [ha] at h; apply ne; rw [←h.1.2,h.2.2]
+  have h : ∀ i<n, cfam_abs (A i) f B := by rw [ha]; exact b
+  have v := cfam_abs.finite_union f n A (fun _ => B) dis h
+  have e : (fun x => ∃ i<n, A i x)=P
+    funext x; rw [ha]; constructor
+    · intro t; obtain ⟨i,hi,w⟩ := t; exact w.1
+    intro p; exact ⟨a x,lt x p,p,by rfl⟩
+  rw [e,sum_const.real] at v; exact v
+
++ amp.full_fiber.bound (N : ℕ) (Γ K : α → Prop) (mul : α → α → α) (inv : α → α)
+    (red : α → ℕ) (lt : ∀ a, K a → red a<N)
+    (pull : α → β → β) (C : β → Prop) (z w : α) (y : β) (W V : β → ℂ) (A B : ℝ)
+    (source : ∀ i<N, cfam_abs (fun a => amp.fiber Γ K mul inv red z w i a ∧ C (pull a y)) (fun a => W (pull a y)) A)
+    (target : ∀ t, complex.abs (V t)≤B) :
+    cfam_abs (fun a => amp.full_fiber Γ K mul inv z w a ∧ C (pull a y))
+      (fun a => complex.mul (W (pull a y)) (complex.conj (V (pull a y)))) (((N:ℝ)*A)*B)
+  set P := fun a => amp.full_fiber Γ K mul inv z w a ∧ C (pull a y) with hp
+  set l := fun a => red (mul (mul (inv z) a) w) with hl
+  have bounded : cfam_abs P (fun a => W (pull a y)) ((N:ℝ)*A)
+    apply cfam_abs.labels P N l _ A
+    · intro a ha; rw [hp] at ha; rw [hl]; exact lt _ ha.1.2
+    intro i hi
+    have eq : (fun a => P a ∧ l a=i)=(fun a => amp.fiber Γ K mul inv red z w i a ∧ C (pull a y))
+      funext u; rw [hp,hl]; unfold amp.full_fiber amp.fiber
+      constructor
+      · intro x; exact ⟨⟨x.1.1.1,x.1.1.2,x.2⟩,x.1.2⟩
+      intro x; exact ⟨⟨⟨x.1.1,x.1.2.1⟩,x.2⟩,x.1.2.2⟩
+    rw [eq]; exact source i hi
+  intro n x hx
+  have nn : 0≤B := le_trans.real _ _ _ (complex.abs_nonneg (V y)) (target y)
+  have h := mul_le_mul_of_nonneg_right.real _ _ B (bounded n x hx) nn
+  apply le_trans.real _ _ _ _ h; rw [←sum_mul_const.real]
+  apply sum_le.real; intro i hi; rw [complex.abs_mul,complex.abs_conj]
+  exact mul_le_mul_of_nonneg_left.real _ _ _ (target (pull (x i) y)) (complex.abs_nonneg (W (pull (x i) y)))

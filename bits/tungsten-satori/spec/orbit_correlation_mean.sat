@@ -1,0 +1,5 @@
+import modular.orbit_correlation_mean
+
+#axioms galg.correlation.mean.positive
+#axioms galg.orbit_table.positive_congr
+#axioms galg.orbit_table.positive_iff

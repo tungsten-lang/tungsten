@@ -1,0 +1,32 @@
+-- Differentiate the framed integrand uniformly over the compact
+-- group. The chosen derivative matters only on the group.
+import modular.compact_matrix_expansion
+
++ dsnear.framed.expandable (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (g A H : Mat n n)
+    (reg : cmat.det n g≠complex.zero) (h : cmat.is_accretive n (cmat.mul n (cmat.inv n g) A)) :
+    expandable (cmat.in_max_compact n s) (fun t => dsnear.framed.term n s l g (cmat.line A H t)) (dsnear.framed.term n s l g A)
+  have ne := (cmat.is_accretive_inv_mul n g A reg h).1
+  have left := expandable.numerator n s (dsnear.lowest_k_type n s l) A H ne
+  have u : ctest.matrix (cmat.in_max_compact n s) (cmat.dist n) n (fun x => x)
+    intro i hi j hj; exact cmat.compact.entry n s i j hi hj
+  have v := cmat.compact.unit_weight n s (dsnear.lowest_k_type n s l) _ u (fun x hx => hx.2.1)
+  obtain ⟨B,pos,b,lip⟩ := ctest.conj _ _ _ v
+  have right := expandable.constant _ _ B pos b
+  have d := expandable.denominator n s (fun i => -(-(dsnear.param_add_rho n l i))) A H (cmat.inv n g) h
+  have t := expandable.mul _ _ _ _ _ (expandable.mul _ _ _ _ _ left right) d
+  have e : ∀ M, dsnear.framed.term n s l g M=(fun x => complex.mul
+      (complex.mul (hmat.weight_minors n (dsnear.lowest_k_type n s l) (cmat.mul n M x)) (complex.conj (hmat.weight_minors n (dsnear.lowest_k_type n s l) x)))
+      (complex.inv (hmat.weight_minors n (fun i => -(-(dsnear.param_add_rho n l i))) (cmat.mul n (cmat.mul n (cmat.adj x) (cmat.mul n (cmat.inv n g) M)) x))))
+    intro M; funext x; unfold dsnear.framed.term dsnear.polar.term complex.div; trivial
+  simp only [e]; exact t
+
+-> dsnear.framed.derivative (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (g A H : Mat n n) : Mat n n → ℂ :=
+  choice (fun D => expansion (cmat.in_max_compact n s)
+    (fun t => dsnear.framed.term n s l g (cmat.line A H t)) (dsnear.framed.term n s l g A) D)
+
++ dsnear.framed.derivative.spec (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (g A H : Mat n n)
+    (reg : cmat.det n g≠complex.zero) (h : cmat.is_accretive n (cmat.mul n (cmat.inv n g) A)) :
+    first_order (cmat.in_max_compact n s) (fun t => dsnear.framed.term n s l g (cmat.line A H t)) (dsnear.framed.term n s l g A) (dsnear.framed.derivative n s l g A H)
+  have k := dsnear.framed.expandable n s l g A H reg h
+  unfold expandable at k
+  apply expansion.first; unfold dsnear.framed.derivative; exact choice.spec _ k

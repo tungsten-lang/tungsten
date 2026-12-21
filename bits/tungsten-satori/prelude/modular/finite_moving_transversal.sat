@@ -1,0 +1,40 @@
+-- Take a single set of indices for all sufficiently late stages of a
+-- finite table of Cauchy sequences, even when several rows coalesce.
+import modular.finite_vector_values
+import finite_transversal
+
++ finlim.vector.residue (d N m : ℕ) (field : ctp.field_ok d N)
+    (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (x : finlim.vector d N m X) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ k : ℕ, cwop.near m (X (n+k)) (X n)
+  obtain ⟨K,h⟩ := finlim.threshold m (fun i n => ∀ k : ℕ, ∀ w, cfin_place w → w (complex.sub (X (n+k) w i) (X n w i))≤1) (fun i hi => finlim.uniform d N field _ (x i hi))
+  refine ⟨K,?_⟩
+  intro n hn k w fw i hi
+  unfold cm_adelic.shift; rw [←complex.sub_eq_add_neg]
+  exact h n hn i hi k w fw
+
++ finlim.table.residue (d N m L : ℕ) (field : ctp.field_ok d N)
+    (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (r : ∀ i<L, finlim.vector d N m (fun n => R n i)) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ i<L, cwop.near m (R n i) (R (K+1) i)
+  obtain ⟨K,h⟩ := finlim.threshold L (fun i n => ∀ k : ℕ, cwop.near m (R (n+k) i) (R n i)) (fun i hi => finlim.vector.residue d N m field _ (r i hi))
+  refine ⟨K,?_⟩
+  intro n hn i hi
+  have e := h (K+1) (by omega) i hi (n-(K+1))
+  have eq : K+1+(n-(K+1))=n := by omega
+  rw [eq] at e; exact e
+
++ finlim.table.select (d N m L : ℕ) (field : ctp.field_ok d N)
+    (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (r : ∀ i<L, finlim.vector d N m (fun n => R n i)) :
+    ∃ l≤L, ∃ f : ℕ → ℕ, (∀ i<l, f i<L) ∧ ∃ K : ℕ, ∀ n : ℕ, K<n →
+      transversal (fun i => i<L) (fun i j => cwop.near m (R n i) (R n j)) l f
+  obtain ⟨K,h⟩ := finlim.table.residue d N m L field R r
+  obtain ⟨l,hl,f,t⟩ := transversal.extract (fun i => i<L) (fun i j => cwop.near m (R (K+1) i) (R (K+1) j)) (fun a b c u v => cwop.near_trans m _ _ _ (cwop.near_symm m _ _ u) v) (fun i => i) L (fun i hi => ⟨i,hi,hi,cwop.near_refl m _⟩)
+  refine ⟨l,hl,f,t.1,K,?_⟩
+  intro n hn; refine ⟨t.1,?_,?_⟩
+  · intro i hi j hj u
+    have x := h n hn _ (t.1 i hi)
+    have y := h n hn _ (t.1 j hj)
+    exact t.2.1 i hi j hj (cwop.near_trans m _ _ _ (cwop.near_symm m _ _ x) (cwop.near_trans m _ _ _ u y))
+  · intro i hi
+    obtain ⟨j,hj,u⟩ := t.2.2 i hi
+    have y := h n hn _ (t.1 j hj)
+    exact ⟨j,hj,cwop.near_trans m _ _ _ y (cwop.near_trans m _ _ _ u (cwop.near_symm m _ _ (h n hn i hi)))⟩

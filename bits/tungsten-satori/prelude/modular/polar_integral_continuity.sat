@@ -1,0 +1,58 @@
+-- Uniform control of the integrand passes through the
+-- positive probability rules and then through their limits.
+import modular.polar_integrand_limits
+import modular.quadrature_first_order
+
++ AmpRule.sum.difference (R : AmpRule α) (F G : α → ℂ) :
+    complex.sub (R.sum F) (R.sum G)=R.sum (fun x => complex.sub (F x) (G x))
+  unfold AmpRule.sum; rw [←csum.sub]; apply csum.congr; intro i hi; ring
+
++ AmpRule.uniform_limit (C : α → Prop) (R : ℕ → AmpRule α)
+    (p : ∀ t, (R t).positive C) (unit : ∀ t, (R t).mean (fun _ => 1)=1)
+    (F : ℕ → α → ℂ) (G : α → ℂ) (a : ℕ → ℂ) (b : ℂ)
+    (f : ∀ t, ctends_to (fun j => (R j).sum (F t)) (a t))
+    (g : ctends_to (fun j => (R j).sum G) b)
+    (uniform : ∀ ε : ℝ, 0<ε → ∃ N : ℕ, ∀ t, N≤t → ∀ x, C x → complex.abs (complex.sub (F t x) (G x))≤ε) :
+    ctends_to a b
+  intro ε pos
+  obtain ⟨N,h⟩ := uniform (ε/2) (by linarith)
+  refine ⟨N,?_⟩; intro t ht
+  have u := ctends_to.sub _ _ _ _ (f t) g
+  have bound : complex.abs (complex.sub (a t) b)≤ε/2
+    apply cfk.abs_le_of_tends _ _ (ε/2) u
+    intro j; rw [AmpRule.sum.difference]
+    exact AmpRule.sum.bound (R j) C (p j) (unit j) _ _ (h t ht)
+  linarith
++ dsnear.polar.term.uniform (n : ℕ) (s : ℕ → ℝ) (w μ : ℕ → ℤ)
+    (K Z : ℕ → Mat n n) (A L Y : Mat n n) (hs : cmat.is_sign_vec n s)
+    (a : cmat.is_indef_unitary n s A) (v : cmat.polar.factors n s A L Y)
+    (k : cmat.tends n K L) (z : cmat.tends n Z Y) :
+    ∀ ε : ℝ, 0<ε → ∃ N : ℕ, ∀ t, N≤t → ∀ x, cmat.in_max_compact n s x →
+      complex.abs (complex.sub (dsnear.polar.term n w μ (K t) (Z t) x) (dsnear.polar.term n w μ L Y x))≤ε
+  have j : ∀ f : ℕ → ℕ, (∀ t, t≤f t) → ∀ X : ℕ → Mat n n, ∀ U, cmat.in_max_compact n s U →
+      cmat.tends n X U → ctends_to (fun t => complex.sub (dsnear.polar.term n w μ (K (f t)) (Z (f t)) (X t)) (dsnear.polar.term n w μ L Y (X t))) complex.zero
+    intro f hf X U u x
+    have r := dsnear.polar.term.tends n s hs w μ (fun t => K (f t)) (fun t => Z (f t)) X A L Y U a v u (cmat.tends.along n K L k f hf) (cmat.tends.along n Z Y z f hf) x
+    have l := dsnear.polar.term.tends n s hs w μ (fun _ => L) (fun _ => Y) X A L Y U a v u (cmat.tends.const n L) (cmat.tends.const n Y) x
+    have e := ctends_to.sub _ _ _ _ r l
+    have q : ∀ c, complex.sub c c=complex.zero := by intro c; ring
+    rw [q] at e; exact e
+  exact cmat.compact.uniform_limit n s (fun t => dsnear.polar.term n w μ (K t) (Z t)) (dsnear.polar.term n w μ L Y) j
+
++ dsnear.polar.integral.limit (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ)
+    (A L Y : Mat n n) (hs : cmat.is_sign_vec n s) (a : cmat.is_indef_unitary n s A) (v : cmat.polar.factors n s A L Y) :
+    ctends_to (fun j => (cmat.compact.rule n s j).sum
+      (dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) L Y)) (dsnear.polar.integral n s l A)
+  have h := dsnear.polar.integral.spec n s l A hs a
+  rw [←h L Y v.compact v.unit v.positive v.product]
+  exact dsnear.polar.limit n s l A L Y hs a v.compact v.unit v.positive v.product
++ dsnear.polar.integral.tends (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ)
+    (F K Z : ℕ → Mat n n) (A L Y : Mat n n) (hs : cmat.is_sign_vec n s) (unit : ∀ t, cmat.is_indef_unitary n s (F t))
+    (p : ∀ t, cmat.polar.factors n s (F t) (K t) (Z t))
+    (a : cmat.is_indef_unitary n s A) (v : cmat.polar.factors n s A L Y) (h : cmat.tends n F A) :
+    ctends_to (fun t => dsnear.polar.integral n s l (F t)) (dsnear.polar.integral n s l A)
+  have r := cmat.compact.rule.spec n s
+  obtain ⟨ck,cz⟩ := cmat.polar.factors.continuous n s F K Z A L Y hs p v h
+  have u := dsnear.polar.term.uniform n s (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) K Z A L Y hs a v ck cz
+  have lim := dsnear.polar.integral.limit n s l A L Y hs a v
+  exact AmpRule.uniform_limit (cmat.in_max_compact n s) (cmat.compact.rule n s) r.pos r.unit (fun t => dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) (K t) (Z t)) (dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) L Y) (fun t => dsnear.polar.integral n s l (F t)) (dsnear.polar.integral n s l A) (fun t => dsnear.polar.integral.limit n s l (F t) (K t) (Z t) hs (unit t) (p t)) lim u

@@ -1,0 +1,11 @@
+import algebra.matrix_character_descent
+
+#axioms cmat.gl_over.swap
+#axioms cmat.dilate.swap
+#axioms cmat.character.dilate
+#axioms cmat.block_ext.top
+#axioms cmat.block_ext.last
+#axioms cmat.det.block_ext
+#axioms cmat.gl_over.block
+#axioms cmat.character.block
+#axioms cmat.character.block_dilate

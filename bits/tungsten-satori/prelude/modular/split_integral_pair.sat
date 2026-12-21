@@ -1,0 +1,52 @@
+-- Use a single regular, parity-correct Harish-Chandra parameter
+-- and the change of splitting for its compact integral.
+import modular.canonical_pair
+import modular.shifted_integral_comparison
+import modular.compact_parameter_gap
+
++ btwo.steep.sign (d m : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (B : ℝ) (h : btwo.is_steep d m s w B) :
+    cmat.is_sign_vec (d+m) s
+  have alt : ∀ i : ℕ, (-1 : ℝ)^i=1 ∨ (-1 : ℝ)^i= -1
+    intro i; induction i with k ih
+    · left; exact pow_zero.real _
+    rw [succ_eq_add_one.nat,pow_succ.real]; cases ih with a b
+    · right; rw [a]; ring
+    left; rw [b]; ring
+  intro i hi; by_cases e : i<d
+  · left; exact h.1 i e
+  have b := h.2.1 (i-d) (by omega)
+  have k : d+(i-d)=i := by omega
+  rw [k] at b; rw [b]; exact alt _
+prop_structure LaplacePair.split (P : LaplacePair α) (u a : ℕ) (l : ℕ → ℤ) :=
+  H : btwo.is_two_factor P.one P.mul P.d P.r P.m P.sign P.sign2 P.w P.w2 P.j P.j2 P.tau P.B P.phase
+  hB : 1≤P.B
+  hh : (10 : ℝ)^30*(P.T*P.T*P.T)≤(P.gap : ℝ)
+  left : P.w=dsnear.lowest_k_type (P.d+P.r) P.sign l
+  sign : P.sign2=(fun _ => 1)
+  index : u<P.m
+  weight : ∀ i<P.m, P.w2 i=if i=u then (a : ℤ) else 0
+  formula : ∀ g, cmat.is_indef_unitary P.m P.sign2 g → P.psi2 g=complex.conj (cpow_nat (g u u) a)
+  dim : 1≤P.d+P.r
+  param : ∃ ε : ℕ → ℤ, P.sign=(fun i => (ε i : ℝ)) ∧ orb.has_gap (P.d+P.r) ε l P.gap
+  psi : ∀ g, cmat.is_indef_unitary (P.d+P.r) P.sign g → P.psi g=dsnear.psi (P.d+P.r) P.sign l g
+  move : dsnear.splitting (P.d+P.r) P.sign l
+  count : P.N=(P.d+P.r+P.m)^2
+  big : (10 : ℝ)^12≤P.beta
+  time : P.T=(P.N : ℝ)*log P.beta
+  norm : ∀ a, P.decay a*cmat.radius (P.d+P.r) (P.j a)=2*sqrt ((P.d+P.r : ℕ) : ℝ)
+
+
++ LaplacePair.split.canonical (P : LaplacePair α) (u a : ℕ) (l : ℕ → ℤ) (h : P.split u a l) :
+    P.canonical u a l
+  obtain ⟨ε,s,gap⟩ := h.param
+  have signs := btwo.steep.sign P.d P.r P.sign P.w P.B h.H.1
+  have time : 1≤P.T
+    have one : 1≤P.N
+      rw [h.count]; exact one_le_pow.nat _ _ (by have a := h.dim; omega)
+    have v := (cast_le.real _ _).mpr one; rw [cast_one.real] at v
+    rw [h.time]; nlinarith [(dsnear.scale.log P.beta h.big).1]
+  refine ⟨h.H,h.hB,h.hh,h.left,h.sign,h.index,h.weight,h.formula,h.dim,signs,gap.1,?_,h.psi,?_,h.count,h.big,h.time,h.norm⟩
+  · rw [s]; exact dsnear.param.separated (P.d+P.r) ε l P.gap gap
+  have dom := dsnear.lowest.dominant (P.d+P.r) ε l P.gap gap
+  rw [←s] at dom
+  exact dsnear.matching.of_splitting (P.d+P.r) P.sign l P.T h.dim signs gap.1 dom h.move time

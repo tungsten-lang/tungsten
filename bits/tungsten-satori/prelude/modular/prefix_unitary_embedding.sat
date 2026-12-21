@@ -1,0 +1,71 @@
+-- With the standard inclusion, the two-factor embedding is
+-- exactly extension by identity followed by subtraction of I.
+import modular.bessel_frame_group
+import modular.compact_block_identity
+
++ btwo.embed_block.prefix (d : ℕ) (X : ℕ → ℕ → ℂ) (i j : ℕ) :
+    btwo.embed_block d (fun t => t) X i j=
+      if i<d then (if j<d then X i j else complex.zero) else complex.zero
+  set V := btwo.incl_mat d (fun t => t) with hV
+  have v : ∀ r, ∀ t<d, V r t=cmat.id r t
+    intro r t ht; rw [hV]; unfold btwo.incl_mat cmat.id
+    by_cases a : r=t
+    · rw [if_pos ⟨ht,a⟩,if_pos a]
+    have b : ¬(t<d ∧ r=t) := by intro x; exact a x.2
+    rw [if_neg b,if_neg a]
+  unfold btwo.embed_block; rw [←hV,cmat.mul_congr_left d V cmat.id _ i j (v i)]
+  by_cases a : i<d
+  · rw [if_pos a,cmat.mul_id_left d _ i j a]
+    have e : ∀ t<d, cmat.adj V t j=cmat.id t j
+      intro t ht; rw [←cmat.adj_id t j]; unfold cmat.adj; rw [v j t ht]
+    rw [cmat.mul_congr_right d X _ cmat.id i j e]
+    by_cases b : j<d
+    · rw [if_pos b,cmat.mul_id_right d X i j b]
+    rw [if_neg b]; unfold cmat.mul; apply csum.zero_of_all_zero
+    intro t ht; unfold cmat.id; rw [if_neg (by omega)]; ring
+  rw [if_neg a]; unfold cmat.mul; apply csum.zero_of_all_zero
+  intro t ht; unfold cmat.id; rw [if_neg (by omega)]; ring
+
++ btwo.embed_block.shift (d : ℕ) (g : ℕ → ℕ → ℂ) (i j : ℕ) :
+    dsnear.mat_sub (cmat.block_diag d g cmat.id) cmat.id i j=
+    btwo.embed_block d (fun t => t) (dsnear.mat_sub g cmat.id) i j
+  rw [btwo.embed_block.prefix]
+  have z : cmat.block_diag d cmat.id cmat.id i j=cmat.id i j := by rw [cmat.block_identity]
+  unfold dsnear.mat_sub cmat.block_diag
+  by_cases a : i<d
+  · rw [if_pos a,if_pos a]
+    by_cases b : j<d
+    · rw [if_pos b,if_pos b]
+    rw [if_neg b,if_neg b]; unfold cmat.id; rw [if_neg (by omega)]; ring
+  unfold cmat.block_diag at z; rw [if_neg a] at z
+  rw [if_neg a,if_neg a,z]; ring
++ unitary.orthogonal_sum (d n : ℕ) (S H g r : ℕ → ℕ → ℂ)
+    (a : cmat.is_unitary d S g) (b : cmat.is_unitary n H r) :
+    cmat.is_unitary (d+n) (cmat.block_diag d S H) (cmat.block_diag d g r)
+  have t : cmat.eq_on (d+n) (cmat.mul (d+n) (cmat.adj (cmat.block_diag d g r)) (cmat.block_diag d S H))
+      (cmat.block_diag d (cmat.mul d (cmat.adj g) S) (cmat.mul n (cmat.adj r) H))
+    rw [cmat.block_diag_adj]; exact cmat.block_diag_mul d n _ _ _ _
+  have e := cmat.block_diag_eq_on d n (cmat.mul d (cmat.mul d (cmat.adj g) S) g) (cmat.mul n (cmat.mul n (cmat.adj r) H) r) S H a b
+  intro i hi j hj
+  rw [cmat.mul_congr_left (d+n) _ _ _ i j (t i hi),cmat.block_diag_mul d n _ _ _ _ i hi j hj,e i hi j hj]
+
++ unitary.prefix_regular (d n : ℕ) (g : ℕ → ℕ → ℂ) (u : cmat.is_unitary d cmat.id g) :
+    cmat.det (d+n) (cmat.block_diag d g cmat.id)≠complex.zero
+  rw [cmat.det_block_diag,cmat.det_id,complex.mul_one]
+  intro z; have h := cmat.det_unitary_norm_sq d g u
+  rw [(complex.norm_sq_eq_zero _).mpr z] at h; linarith
+
++ bframe.member.prefix (d k : ℕ) (N : ℝ) (g : ℕ → ℕ → ℂ) (u : cmat.is_unitary d cmat.id g) :
+    bframe.member d k N (cmat.block_diag d g cmat.id)
+  refine ⟨unitary.prefix_regular _ _ g u,?_,?_,?_⟩
+  · intro i hi j hj no
+    have z : cmat.block_diag d cmat.id cmat.id i j=cmat.id i j := by rw [cmat.block_identity]
+    unfold cmat.block_diag at z ⊢
+    by_cases a : i<d
+    · have b : ¬j<d
+        intro t; apply no; right; constructor <;> omega
+      rw [if_pos a,if_neg b] at z ⊢; exact z
+    rw [if_neg a] at z ⊢; exact z
+  · exact unitary.orthogonal_sum d (2*k+2) cmat.id (bframe.form k (complex.of_real N)) g cmat.id u (unitary.id_mem (2*k+2) (bframe.form k (complex.of_real N)))
+  have t := unitary.orthogonal_sum d 1 cmat.id cmat.id g cmat.id u (unitary.id_mem 1 cmat.id)
+  rw [cmat.block_identity] at t; exact t

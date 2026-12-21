@@ -1,0 +1,14 @@
+import modular.finite_unitary_local
+
+#axioms fpatch.place.side
+#axioms fpatch.local.at
+#axioms fpatch.local.off
+#axioms fpatch.unit_of_det
+#axioms fpatch.local.ok
+#axioms cwct.det_ne
+#axioms cwct.local_gl
+#axioms cwct.conj_eq
+#axioms cwct.conj_back
+#axioms fpatch.local.compare
+#axioms cwct.character.local
+#axioms cwct.character.local_det

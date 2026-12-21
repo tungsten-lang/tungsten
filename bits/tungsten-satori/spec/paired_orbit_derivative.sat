@@ -1,0 +1,7 @@
+import modular.paired_orbit_derivative
+
+#axioms cmat.mul.assoc
+#axioms cmat.mul.adjoint
+#axioms cmat.orbit_pair.sandwich
+#axioms cmat.orbit_pair.translate
+#axioms cmat.orbit_pair.has

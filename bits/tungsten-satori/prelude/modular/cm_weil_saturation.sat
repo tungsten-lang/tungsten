@@ -1,0 +1,336 @@
+-- Local lattice saturation certificates for the finite Weil multiplier.
+import algebra.smith_hecke
+import modular.cm_packet_conductor
+import modular.finite_source_clearing
+import algebra.valuation_row_basis
+import modular.cm_matrix_reindex
+import modular.cm_divided_character
+
+prop_structure cmat.val_saturator (v : ℂ → ℝ) (n : ℕ) (g U I : ℕ → ℕ → ℂ) :=
+  integral : cmat.is_val_int v n U
+  moved : cmat.is_val_int v n (cmat.mul n g U)
+  inverse : cmat.eq_on n (cmat.mul n U I) cmat.id
+  bezout : ∃ L M : ℕ → ℕ → ℂ, cmat.is_val_int v n L ∧ cmat.is_val_int v n M ∧
+    cmat.eq_on n I (fun i j => complex.add (L i j) (cmat.mul n M g i j))
+
++ cmat.val_saturator.inverse_integral (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n : ℕ) (g U I X : ℕ → ℕ → ℂ)
+    (sat : cmat.val_saturator v n g U I) (inside : cmat.is_val_int v n X) (moved : cmat.is_val_int v n (cmat.mul n g X)) :
+    cmat.is_val_int v n (cmat.mul n I X)
+  obtain ⟨L,M,lint,mint,eq⟩ := sat.bezout
+  have lb := cmat.is_val_int_mul v hv n L X lint inside
+  have rb := cmat.is_val_int_mul v hv n M (cmat.mul n g X) mint moved
+  intro i ii j jj
+  have e : cmat.mul n I X i j=complex.add (cmat.mul n L X i j) (cmat.mul n M (cmat.mul n g X) i j)
+    rw [cmat.mul_congr_left n I (fun i k => complex.add (L i k) (cmat.mul n M g i k)) X i j (eq i ii),←cmat.mul_assoc]
+    unfold cmat.mul
+    rw [←csum.add]; apply csum.congr; intro k kk; ring
+  have tri := hv.2.2 (cmat.mul n L X i j) (cmat.mul n M (cmat.mul n g X) i j)
+  rw [e]; exact le_trans.real _ _ _ tri (max_le.real _ _ _ (lb i ii j jj) (rb i ii j jj))
+
++ cmat.val_saturator.det_val (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n : ℕ) (g U I V J : ℕ → ℕ → ℂ)
+    (sat : cmat.val_saturator v n g U I) (other : cmat.val_saturator v n g V J) :
+    v (cmat.det n U)=v (cmat.det n V)
+  set B := cmat.mul n I V with hB; set C := cmat.mul n J U with hC
+  have bi := cmat.val_saturator.inverse_integral v hv n g U I V sat other.integral other.moved; rw [←hB] at bi
+  have ci := cmat.val_saturator.inverse_integral v hv n g V J U other sat.integral sat.moved; rw [←hC] at ci
+  have identity : ∀ A K X : ℕ → ℕ → ℂ, cmat.eq_on n (cmat.mul n A K) cmat.id →
+      cmat.eq_on n (cmat.mul n A (cmat.mul n K X)) X
+    intro A K X inv i ii j jj
+    rw [←cmat.mul_assoc,cmat.mul_congr_left n (cmat.mul n A K) cmat.id X i j (inv i ii),cmat.mul_id_left n X i j ii]
+  have ub := identity U I V sat.inverse; rw [←hB] at ub
+  have vc := identity V J U other.inverse; rw [←hC] at vc
+  have bc : cmat.eq_on n (cmat.mul n B C) cmat.id
+    intro i ii j jj
+    rw [hB,cmat.mul_assoc,cmat.mul_congr_right n I (cmat.mul n V C) U i j (by intro k kk; exact vc k kk j jj)]
+    exact cmat.right_inverse_of_left n I U sat.inverse i ii j jj
+  have cb : cmat.eq_on n (cmat.mul n C B) cmat.id
+    intro i ii j jj
+    rw [hC,cmat.mul_assoc,cmat.mul_congr_right n J (cmat.mul n U B) V i j (by intro k kk; exact ub k kk j jj)]
+    exact cmat.right_inverse_of_left n J V other.inverse i ii j jj
+  have bd := cmat.is_val_gl_det_eq_one v hv n B ⟨bi,C,ci,bc,cb⟩
+  rw [←cmat.det_congr n (cmat.mul n U B) V ub,cmat.det_mul,hv.1.2.2.2,bd,mul_one.real]
+
+#axioms cmat.val_saturator.inverse_integral
+#axioms cmat.val_saturator.det_val
+
+
+private + sat_diag_right (n : ℕ) (A : ℕ → ℕ → ℂ) (d : ℕ → ℂ) (i j : ℕ) (jj : j<n) :
+    cmat.mul n A (cmat.diag d) i j=complex.mul (A i j) (d j)
+  unfold cmat.mul cmat.diag
+  rw [←csum.single n j (fun k => complex.mul (A i k) (d j)) jj]; apply csum.congr; intro k kk
+  by_cases equal : k=j
+  · rw [if_pos equal,if_pos equal,equal]
+  · rw [if_neg equal,if_neg equal,complex.mul_zero]
+
+private + sat_diag_integral (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n : ℕ) (d : ℕ → ℂ) (vals : ∀ i<n, v (d i)≤1) :
+    cmat.is_val_int v n (cmat.diag d)
+  intro i ii j jj; unfold cmat.diag; by_cases equal : i=j
+  · rw [if_pos equal]; exact vals i ii
+  · rw [if_neg equal,hv.1.1]; linarith
+
++ cmat.val_saturator.diagonal (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n : ℕ) (d : ℕ → ℂ) :
+    let u := fun i => if v (d i)≤1 then complex.one else complex.inv (d i) in
+    let t := fun i => if v (d i)≤1 then complex.one else d i in
+    cmat.val_saturator v n (cmat.diag d) (cmat.diag u) (cmat.diag t) ∧
+      v (cmat.det n (cmat.diag u))=real_prod n (fun i => if v (d i)≤1 then (1 : ℝ) else 1/v (d i))
+  set u := fun i => if v (d i)≤1 then complex.one else complex.inv (d i) with hu
+  set t := fun i => if v (d i)≤1 then complex.one else d i with ht
+  set left := fun i => if v (d i)≤1 then complex.one else complex.zero with hl
+  set right := fun i => if v (d i)≤1 then complex.zero else complex.one with hr
+  have nonzero : ∀ i, ¬(v (d i)≤1) → d i≠complex.zero
+    intro i big zero; apply big; rw [zero,hv.1.1]; linarith
+  have val : ∀ i, v (u i)=if v (d i)≤1 then (1 : ℝ) else 1/v (d i)
+    intro i; rw [hu]; by_cases small : v (d i)≤1
+    · rw [if_pos small,if_pos small,hv.1.2.1]
+    · rw [if_neg small,if_neg small,is_mult_seminorm.inv_eq v hv.1 (d i) (nonzero i small)]
+  have int : ∀ i<n, v (u i)≤1
+    intro i ii; rw [val]; by_cases small : v (d i)≤1
+    · rw [if_pos small]; linarith
+    · rw [if_neg small]; have pos : 0<v (d i) := by linarith
+      have eq : (1/v (d i))*v (d i)=1 := by field_simp
+      by_contra too_large; nlinarith
+  have moved : ∀ i<n, v (complex.mul (d i) (u i))≤1
+    intro i ii; rw [hu]; by_cases small : v (d i)≤1
+    · rw [if_pos small,complex.mul_one]; exact small
+    · rw [if_neg small,complex.mul_inv_cancel (d i) (nonzero i small),hv.1.2.1]; linarith
+  have inv : ∀ i, complex.mul (u i) (t i)=complex.one
+    intro i; rw [hu,ht]; by_cases small : v (d i)≤1
+    · rw [if_pos small,if_pos small,complex.mul_one]
+    · rw [if_neg small,if_neg small,complex.inv_mul_cancel (d i) (nonzero i small)]
+  have bez : ∀ i, t i=complex.add (left i) (complex.mul (right i) (d i))
+    intro i; rw [ht,hl,hr]; by_cases small : v (d i)≤1
+    · rw [if_pos small,if_pos small,if_pos small,complex.zero_mul,complex.add_zero]
+    · rw [if_neg small,if_neg small,if_neg small,complex.one_mul,complex.zero_add]
+  have li : ∀ i<n, v (left i)≤1
+    intro i ii; rw [hl]; by_cases small : v (d i)≤1
+    · rw [if_pos small,hv.1.2.1]; linarith
+    · rw [if_neg small,hv.1.1]; linarith
+  have ri : ∀ i<n, v (right i)≤1
+    intro i ii; rw [hr]; by_cases small : v (d i)≤1
+    · rw [if_pos small,hv.1.1]; linarith
+    · rw [if_neg small,hv.1.2.1]; linarith
+  refine ⟨⟨sat_diag_integral v hv n u int,?_,?_,?_⟩,?_⟩
+  · intro i ii j jj; rw [sat_diag_right n (cmat.diag d) u i j jj]; unfold cmat.diag
+    by_cases equal : i=j
+    · rw [if_pos equal,←equal]; exact moved i ii
+    · rw [if_neg equal,complex.zero_mul,hv.1.1]; linarith
+  · intro i ii j jj; rw [sat_diag_right n (cmat.diag u) t i j jj]; unfold cmat.diag cmat.id
+    by_cases equal : i=j
+    · rw [if_pos equal,if_pos equal,←equal,inv]
+    · rw [if_neg equal,if_neg equal,complex.zero_mul]
+  · use cmat.diag left, cmat.diag right; refine ⟨sat_diag_integral v hv n left li,sat_diag_integral v hv n right ri,?_⟩
+    intro i ii j jj; rw [sat_diag_right n (cmat.diag right) d i j jj]; unfold cmat.diag
+    by_cases equal : i=j
+    · rw [if_pos equal,if_pos equal,if_pos equal,←equal,bez]
+    · rw [if_neg equal,if_neg equal,if_neg equal,complex.zero_mul,complex.zero_add]
+  · rw [cmat.det_diag,is_mult_seminorm.cprod_c v hv.1]
+    have e : (fun i => v (u i))=(fun i => if v (d i)≤1 then (1 : ℝ) else 1/v (d i)) := by funext i; exact val i
+    rw [e]
+
+#axioms cmat.val_saturator.diagonal
+
+
+
+private + sat_mul_assoc_fun (n : ℕ) (A B C : ℕ → ℕ → ℂ) :
+    cmat.mul n (cmat.mul n A B) C=cmat.mul n A (cmat.mul n B C)
+  funext i; funext j; exact cmat.mul_assoc n A B C i j
+
++ cmat.val_saturator.change_basis (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n : ℕ) (g b U I K L : ℕ → ℕ → ℂ)
+    (sat : cmat.val_saturator v n g U I) (kg : cmat.is_val_gl v n K) (lg : cmat.is_val_gl v n L)
+    (eq : cmat.eq_on n b (cmat.mul n (cmat.mul n K g) L)) :
+    ∃ U' I' : ℕ → ℕ → ℂ, cmat.val_saturator v n b U' I' ∧ v (cmat.det n U')=v (cmat.det n U)
+  obtain ⟨ki,Ki,kii,kki,kik⟩ := kg; obtain ⟨li,Li,lii,lli,lil⟩ := lg
+  obtain ⟨P,Q,pi,qi,bez⟩ := sat.bezout
+  set V := cmat.mul n Li U with hV; set J := cmat.mul n I L with hJ
+  have wv : cmat.eq_on n (cmat.mul n b V) (cmat.mul n K (cmat.mul n g U))
+    intro i ii j jj
+    rw [hV,cmat.mul_congr_left n b (cmat.mul n (cmat.mul n K g) L) (cmat.mul n Li U) i j (eq i ii)]
+    rw [cmat.mul_assoc,←sat_mul_assoc_fun n L Li U]
+    have cancel : ∀ k<n, cmat.mul n (cmat.mul n L Li) U k j=U k j
+      intro k kk; rw [cmat.mul_congr_left n (cmat.mul n L Li) cmat.id U k j (lli k kk),cmat.mul_id_left n U k j kk]
+    rw [cmat.mul_congr_right n (cmat.mul n K g) (cmat.mul n (cmat.mul n L Li) U) U i j cancel,cmat.mul_assoc n K g U i j]
+  have vi : cmat.is_val_int v n V := by rw [hV]; exact cmat.is_val_int_mul v hv n Li U lii sat.integral
+  have wi : cmat.is_val_int v n (cmat.mul n b V)
+    have kgU := cmat.is_val_int_mul v hv n K (cmat.mul n g U) ki sat.moved
+    intro i ii j jj; rw [wv i ii j jj]; exact kgU i ii j jj
+  have inv : cmat.eq_on n (cmat.mul n V J) cmat.id
+    intro i ii j jj
+    rw [hV,hJ,cmat.mul_assoc,←sat_mul_assoc_fun n U I L]
+    have cancel : ∀ k<n, cmat.mul n (cmat.mul n U I) L k j=L k j
+      intro k kk; rw [cmat.mul_congr_left n (cmat.mul n U I) cmat.id L k j (sat.inverse k kk),cmat.mul_id_left n L k j kk]
+    rw [cmat.mul_congr_right n Li _ L i j cancel]; exact lil i ii j jj
+  have eqb : cmat.eq_on n (cmat.mul n (cmat.mul n Q Ki) b) (cmat.mul n (cmat.mul n Q g) L)
+    intro i ii j jj
+    have replace := cmat.mul_congr_right n (cmat.mul n Q Ki) b (cmat.mul n (cmat.mul n K g) L) i j (by intro k kk; exact eq k kk j jj)
+    rw [replace,←cmat.mul_assoc,←sat_mul_assoc_fun n (cmat.mul n Q Ki) K g]
+    rw [sat_mul_assoc_fun n Q Ki K]
+    have cancel : ∀ k<n, cmat.mul n Q (cmat.mul n Ki K) i k=Q i k
+      intro k kk; rw [cmat.mul_congr_right n Q _ cmat.id i k (by intro t tt; exact kik t tt k kk),cmat.mul_id_right n Q i k kk]
+    exact cmat.mul_congr_left n _ _ L i j (by intro k kk; exact cmat.mul_congr_left n _ _ g i k cancel)
+  have expr : cmat.eq_on n J (fun i j => complex.add (cmat.mul n P L i j) (cmat.mul n (cmat.mul n Q Ki) b i j))
+    intro i ii j jj; rw [hJ,eqb i ii j jj]
+    rw [cmat.mul_congr_left n I (fun i k => complex.add (P i k) (cmat.mul n Q g i k)) L i j (bez i ii)]
+    unfold cmat.mul; rw [←csum.add]; apply csum.congr; intro k kk; ring
+  refine ⟨V,J,⟨vi,wi,inv,?_⟩,?_⟩
+  · exact ⟨cmat.mul n P L,cmat.mul n Q Ki,cmat.is_val_int_mul v hv n P L pi li,cmat.is_val_int_mul v hv n Q Ki qi kii,expr⟩
+  · have ldet := cmat.is_val_gl_det_eq_one v hv n Li ⟨lii,L,li,lil,lli⟩
+    rw [hV,cmat.det_mul,hv.1.2.2.2,ldet,one_mul.real]
+
+#axioms cmat.val_saturator.change_basis
+
+
++ cmat.val_saturator.exists_local (v : ℂ → ℝ) (hv : is_ultrametric_norm v)
+    (n : ℕ) (g : ℕ → ℕ → ℂ) :
+    ∃ U I : ℕ → ℕ → ℂ, cmat.val_saturator v n g U I
+  have positive : ∀ z : ℂ, z≠complex.zero → 0<v z := by intro z nz; exact is_mult_seminorm.pos_of_ne_zero v hv.1 z nz
+  obtain ⟨K,L,d,kg,lg,eq,order⟩ := cmat.smith_normal_form_of_ultrametric v hv positive n g
+  have data := cmat.val_saturator.diagonal v hv n d
+  obtain ⟨U,I,sat,det⟩ := cmat.val_saturator.change_basis v hv n (cmat.diag d) g _ _ K L data.1 kg lg eq
+  exact ⟨U,I,sat⟩
+
++ cmat.val_saturator.det_val_of_smith (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n : ℕ) (g U I K L : ℕ → ℕ → ℂ)
+    (d : ℕ → ℂ) (sat : cmat.val_saturator v n g U I)
+    (kg : cmat.is_val_gl v n K) (lg : cmat.is_val_gl v n L)
+    (eq : cmat.eq_on n g (cmat.mul n (cmat.mul n K (cmat.diag d)) L)) :
+    v (cmat.det n U)=real_prod n (fun i => if v (d i)≤1 then (1 : ℝ) else 1/v (d i))
+  have data := cmat.val_saturator.diagonal v hv n d
+  obtain ⟨V,J,other,value⟩ := cmat.val_saturator.change_basis v hv n (cmat.diag d) g _ _ K L data.1 kg lg eq
+  have same :=  cmat.val_saturator.det_val v hv n g U I V J sat other
+  rw [same,value]; exact data.2
+
++ cmat.val_saturator.of_integral (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n : ℕ) (g : ℕ → ℕ → ℂ)
+    (int : cmat.is_val_int v n g) : cmat.val_saturator v n g cmat.id cmat.id
+  have idint := cmat.is_val_int_id v hv n
+  refine ⟨idint,?_,?_,?_⟩
+  · intro i ii j jj; rw [cmat.mul_id_right n g i j jj]; exact int i ii j jj
+  · intro i ii j jj; exact cmat.mul_id_right n cmat.id i j jj
+  · set Z := fun (i j : ℕ) => complex.zero with hZ
+    have zi : cmat.is_val_int v n Z := by intro i ii j jj; rw [hZ,hv.1.1]; linarith
+    use cmat.id,Z; refine ⟨idint,zi,?_⟩
+    intro i ii j jj
+    have vanish : cmat.mul n Z g i j=complex.zero
+      unfold cmat.mul; apply csum.zero_of_all_zero; intro k kk; rw [hZ,complex.zero_mul]
+    rw [vanish,complex.add_zero]
+
+#axioms cmat.val_saturator.exists_local
+#axioms cmat.val_saturator.det_val_of_smith
+#axioms cmat.val_saturator.of_integral
+
+
+-> cmat.saturation_det_val (v : ℂ → ℝ) (n : ℕ) (g : ℕ → ℕ → ℂ) : ℝ :=
+  choice (fun x : ℝ => ∃ U I : ℕ → ℕ → ℂ, cmat.val_saturator v n g U I ∧ x=v (cmat.det n U))
+
++ cmat.saturation_det_val.spec (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n : ℕ) (g U I : ℕ → ℕ → ℂ)
+    (sat : cmat.val_saturator v n g U I) : cmat.saturation_det_val v n g=v (cmat.det n U)
+  set P := fun x : ℝ => ∃ U I : ℕ → ℕ → ℂ, cmat.val_saturator v n g U I ∧ x=v (cmat.det n U) with hP
+  have exists : ∃ x : ℝ, P x := by rw [hP]; exact ⟨v (cmat.det n U),U,I,sat,by rfl⟩
+  have value := choice.spec P exists; rw [hP] at value
+  obtain ⟨V,J,other,eq⟩ := value
+  have e : cmat.saturation_det_val v n g=choice P := by unfold cmat.saturation_det_val; rw [hP]
+  rw [e,hP,eq]; exact cmat.val_saturator.det_val v hv n g V J U I other sat
+
++ cmat.saturation_det_val.bounds (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n : ℕ) (g : ℕ → ℕ → ℂ) :
+    0<cmat.saturation_det_val v n g ∧ cmat.saturation_det_val v n g≤1
+  obtain ⟨U,I,sat⟩ := cmat.val_saturator.exists_local v hv n g
+  rw [cmat.saturation_det_val.spec v hv n g U I sat]
+  have e := cmat.det_congr n (cmat.mul n U I) cmat.id sat.inverse; rw [cmat.det_mul,cmat.det_id] at e
+  have det : cmat.det n U≠complex.zero
+    intro zero; rw [zero,complex.zero_mul] at e; exact complex.one_ne_zero e.symm
+  have bound := is_ultrametric_norm.det_le v hv n U 1 (by linarith) sat.integral
+  have one : ∀ m : ℕ, (1 : ℝ)^m=1 := by intro m; induction m with k ih; (rw [pow_zero.real]); (rw [succ_eq_add_one.nat,pow_succ.real,ih,mul_one.real])
+  rw [one n] at bound
+  exact ⟨is_mult_seminorm.pos_of_ne_zero v hv.1 (cmat.det n U) det,bound⟩
+
++ cmat.saturation_det_val.of_integral (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n : ℕ) (g : ℕ → ℕ → ℂ) (int : cmat.is_val_int v n g) :
+    cmat.saturation_det_val v n g=1
+  rw [cmat.saturation_det_val.spec v hv n g cmat.id cmat.id (cmat.val_saturator.of_integral v hv n g int),cmat.det_id,hv.1.2.1]
+
+#axioms cmat.saturation_det_val.spec
+#axioms cmat.saturation_det_val.bounds
+#axioms cmat.saturation_det_val.of_integral
+
+
++ cmat.saturation_det_val.finite_gl (E : ℂ → Prop) (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (rep : cmat.represented_finite_gl E n g) :
+    ∃ B : ℕ, ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w →
+      (0<cmat.saturation_det_val w n (g w) ∧ cmat.saturation_det_val w n (g w)≤1) ∧
+      (B<p → cmat.saturation_det_val w n (g w)=1)
+  obtain ⟨B,integral⟩ := rep.restricted
+  use B; intro p w pw; have hv := cpadic_place.ultrametric p w pw
+  refine ⟨cmat.saturation_det_val.bounds w hv n (g w),?_⟩
+  intro after
+  exact cmat.saturation_det_val.of_integral w hv n (g w) (integral p w pw after).1
+
+#axioms cmat.saturation_det_val.finite_gl
+
+
++ cmat.val_saturator.exists_field (E : ℂ → Prop) (field : csubfield E) (v : ℂ → ℝ) (hv : is_ultrametric_norm v)
+    (n : ℕ) (g : ℕ → ℕ → ℂ) (entries : ∀ i<n, ∀ j<n, E (g i j)) :
+    ∃ U I : ℕ → ℕ → ℂ, cmat.val_saturator v n g U I ∧ cmat.field_inverse E n I U
+  set S := cmat.stack_uniformizer n g complex.one with hS
+  have bottom : ∀ i j, S (n+i) j=cmat.id i j
+    intro i j; rw [hS,cmat.stack_bottom]; unfold cmat.scalar_multiple; rw [complex.one_mul]
+  have identity : cmat.eq_on n (fun i j => S (n+i) j) cmat.id := by intro i ii j jj; exact bottom i j
+  have seed : 0<v (cmat.det n (fun i j => S (n+i) j))
+    rw [cmat.det_congr n (fun i j => S (n+i) j) cmat.id (by intro i ii j jj; exact identity i ii j jj),cmat.det_id,hv.1.2.1]; linarith
+  obtain ⟨pick,U,inside,pos,inv,bound⟩ := auerbach.exists_dual_basis (n+n) n S v hv.1 (fun i => n+i) (by intro i ii; omega) seed
+  set I := fun i j => S (pick i) j with hI
+  have it : cmat.is_val_int v n U
+    intro i ii j jj; have top := bound (n+i) (by omega) j jj
+    change v (cmat.mul n S U (n+i) j)≤1 at top
+    have replace := cmat.mul_congr_left n S (fun a b => cmat.id (a-n) b) U (n+i) j (by intro k kk; rw [bottom]; have e : n+i-n=i := by omega; rw [e])
+    rw [replace] at top
+    have same : cmat.mul n (fun a b => cmat.id (a-n) b) U (n+i) j=cmat.mul n cmat.id U i j
+      unfold cmat.mul; have e : n+i-n=i := by omega; rw [e]
+    rw [same,cmat.mul_id_left n U i j ii] at top; exact top
+  have gt : cmat.is_val_int v n (cmat.mul n g U)
+    intro i ii j jj; have top := bound i (by omega) j jj
+    change v (cmat.mul n S U i j)≤1 at top
+    have e := cmat.mul_congr_left n S g U i j (by intro k kk; rw [hS]; unfold cmat.stack_uniformizer; rw [if_pos ii])
+    rw [e] at top; exact top
+  have nz : cmat.det n I≠complex.zero := by intro bad; rw [bad,hv.1.1] at pos; linarith
+  have im : ∀ i<n, ∀ j<n, E (I i j)
+    intro i ii j jj; rw [hI,hS]; unfold cmat.stack_uniformizer; by_cases a : pick i<n
+    · rw [if_pos a]; exact entries _ a j jj
+    · rw [if_neg a]; unfold cmat.diag; by_cases equal : pick i-n=j
+      · rw [if_pos equal]; exact field.1.2.1
+      · rw [if_neg equal]; exact field.1.1
+  have left : cmat.eq_on n (cmat.mul n I U) cmat.id := by intro i ii j jj; unfold cmat.mul; rw [hI]; exact inv i ii j jj
+  have right : cmat.eq_on n (cmat.mul n U I) cmat.id := cmat.right_inverse_of_left n U I left
+  have eq_i := cmat.inv_eq_of_mul_id n I U nz left
+  have fi := cmat.field_inverse.of_det E field n I im nz
+  refine ⟨U,I,⟨it,gt,right,?_⟩,?_⟩
+  · set L := fun i j => if pick i<n then complex.zero else cmat.id (pick i-n) j with hL
+    set M := fun i j => if pick i<n then cmat.id (pick i) j else complex.zero with hM
+    have idi := cmat.is_val_int_id v hv n
+    have li : cmat.is_val_int v n L
+      intro i ii j jj; rw [hL]; by_cases a : pick i<n
+      · rw [if_pos a,hv.1.1]; linarith
+      · rw [if_neg a]; exact idi _ (by have h := inside i ii; omega) j jj
+    have mi : cmat.is_val_int v n M
+      intro i ii j jj; rw [hM]; by_cases a : pick i<n
+      · rw [if_pos a]; exact idi _ a j jj
+      · rw [if_neg a,hv.1.1]; linarith
+    use L,M; refine ⟨li,mi,?_⟩
+    intro i ii j jj; rw [hI,hS,hL]; unfold cmat.stack_uniformizer
+    by_cases a : pick i<n
+    · rw [if_pos a,if_pos a,complex.zero_add]
+      unfold cmat.mul; rw [hM,if_pos a]; exact (cmat.mul_id_left n g (pick i) j a).symm
+    · rw [if_neg a,if_neg a]
+      have vanish : cmat.mul n M g i j=complex.zero
+        unfold cmat.mul; rw [hM,if_neg a]; apply csum.zero_of_all_zero; intro k kk; rw [complex.zero_mul]
+      rw [vanish,complex.add_zero]; unfold cmat.diag cmat.id; trivial
+  · exact ⟨im,(by intro i ii j jj; rw [eq_i i ii j jj]; exact fi.inverse_entries i ii j jj),left,right⟩
+
+#axioms cmat.val_saturator.exists_field
+
+
++ cmat.saturation_det_val.field_value (E : ℂ → Prop) (field : csubfield E) (v : ℂ → ℝ) (hv : is_ultrametric_norm v)
+    (n : ℕ) (g : ℕ → ℕ → ℂ) (entries : ∀ i<n, ∀ j<n, E (g i j)) :
+    ∃ z : ℂ, E z ∧ z≠complex.zero ∧ cmat.saturation_det_val v n g=v z
+  obtain ⟨U,I,sat,fi⟩ := cmat.val_saturator.exists_field E field v hv n g entries
+  have det := cmat.det_congr n (cmat.mul n U I) cmat.id sat.inverse; rw [cmat.det_mul,cmat.det_id] at det
+  have nz : cmat.det n U≠complex.zero := by intro zero; rw [zero,complex.zero_mul] at det; exact complex.one_ne_zero det.symm
+  exact ⟨cmat.det n U,csubring.det_bounded E field.1 n U fi.inverse_entries,nz,cmat.saturation_det_val.spec v hv n g U I sat⟩
+
+#axioms cmat.saturation_det_val.field_value

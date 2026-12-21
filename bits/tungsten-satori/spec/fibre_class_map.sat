@@ -1,0 +1,4 @@
+import algebra.fibre_class_map
+
+#axioms fibre_class.eq
+#axioms fibre_class.bijection

@@ -1,0 +1,44 @@
+-- A translated sample need only land in the truncation when
+-- its contribution exceeds the assigned error.
+import modular.translated_packing_bounds
+
++ packing.top.partial (C : α → Prop) (E : α → α → Prop) (n : ℕ) (F : ℕ → α)
+    (sym : ∀ x y, C x → C y → E x y → E y x) (h : packing.list C E n F) (top : packing.top C E n)
+    (T : α → α) (reflect : ∀ x y, C x → C y → E (T x) (T y) → E x y)
+    (u v : α → ℝ) (nn : ∀ x, C x → 0≤v x)
+    (inside : ∀ x, C x → 0<u x → C (T x))
+    (near : ∀ x y, C x → C y → 0<u x → E (T x) y → u x≤v y) :
+    (∑ i<n, u (F i))≤∑ i<n, v (F i)
+  apply tail_order.sum n (fun i => u (F i)) (fun i => v (F i))
+  intro t
+  by_cases neg : t<0
+  · have full : ∀ i<n, t<v (F i) := by intro i hi; linarith [nn _ (h.1 i hi)]
+    rw [tail_order.full n _ t full]; apply tail_order.upper
+  apply packing.count.compare C E sym n F h top n F (fun x => t<u x) (fun y => t<v y) T
+  · intro i hi a; exact inside _ (h.1 i hi) (by linarith)
+  · intro i hi j hj a b e; exact h.2 i hi j hj (reflect _ _ (h.1 i hi) (h.1 j hj) e)
+  intro i hi j hj a e; linarith [near _ _ (h.1 i hi) (h.1 j hj) (by linarith) e]
+
+prop_structure packing.transport (C : α → Prop) (E : α → α → Prop) (T : α → α) (f g : α → ℂ) (w : α → ℝ) :=
+  reflect : ∀ x y, C x → C y → E (T x) (T y) → E x y
+  inside : ∀ x, C x → w x<complex.abs (f x) → C (T x)
+  near : ∀ x y, C x → C y → w x<complex.abs (f x) → E (T x) y → complex.abs (complex.sub (f x) (g y))≤w x
++ packing.transport.part (C : α → Prop) (E : α → α → Prop) (n : ℕ) (F : ℕ → α)
+    (sym : ∀ x y, C x → C y → E x y → E y x) (h : packing.list C E n F) (top : packing.top C E n)
+    (T : α → α) (f g : α → ℂ) (w : α → ℝ) (nn : ∀ x, C x → 0≤w x) (tr : packing.transport C E T f g w)
+    (L : ℂ → ℝ) (bd : ∀ z, L z≤complex.abs z) (sub : ∀ a b, L (complex.sub a b)=L a-L b) :
+    (∑ i<n, max (L (f (F i))) 0)≤(∑ i<n, max (L (g (F i))) 0)+(∑ i<n, w (F i))
+  have active : ∀ x, C x → 0<max (L (f x)) 0-w x → max (L (f x)) 0=L (f x) ∧ w x<complex.abs (f x)
+    intro x c a; have z := nn x c
+    have p : 0≤L (f x)
+      by_contra no; rw [max_eq_right.real (L (f x)) 0 (by linarith)] at a; linarith
+    have e := max_eq_left.real (L (f x)) 0 p; exact ⟨e,by linarith [bd (f x)]⟩
+  have u : (∑ i<n, (max (L (f (F i))) 0-w (F i)))≤∑ i<n, max (L (g (F i))) 0
+    apply packing.top.partial C E n F sym h top T tr.reflect (fun x => max (L (f x)) 0-w x) (fun y => max (L (g y)) 0)
+    · intro x c; apply le_max_right.real
+    · intro x c a; exact tr.inside x c (active x c a).2
+    intro x y c d a e
+    have p := tr.near x y c d (active x c a).2 e
+    have q := bd (complex.sub (f x) (g y)); rw [sub] at q
+    rw [(active x c a).1]; linarith [le_max_left.real (L (g y)) 0]
+  rw [sum_sub.real] at u; linarith

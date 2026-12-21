@@ -1,0 +1,4 @@
+import modular.finite_oscillator_samples
+
+#axioms finlim.linear.weighted
+#axioms finlim.weighted_eval

@@ -1,0 +1,244 @@
+-- Interpolate the restriction of a finite-dimensional complex function space to a domain.
+import algebra.period_unfolding
+import algebra.column_span_frame
+
+structure FunctionSamples α :=
+  (size : ℕ)
+  (point : ℕ → α)
+
+prop_structure FunctionSamples.basis (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (D : α → Prop) :=
+  bound : I.size≤n
+  domain : ∀ j<I.size, D (I.point j)
+  interpolate : ∀ target : Vec (I.size), ∃ v : Vec n, ∀ j<I.size, period.synthesis n e v (I.point j)=target j
+  detect : ∀ v : Vec n, (∀ j<I.size, period.synthesis n e v (I.point j)=complex.zero) → ∀ x, D x → period.synthesis n e v x=complex.zero
+
++ period.synthesis_last (n : ℕ) (e : ℕ → α → ℂ) (v : ℕ → ℂ) (t : ℂ) (x : α) :
+    period.synthesis (n+1) e (fun i => if i=n then t else v i) x=complex.add (period.synthesis n e v x) (complex.mul (e n x) t)
+  unfold period.synthesis; rw [csum.succ,if_pos (by rfl)]; congr 1; apply csum.congr; intro i ii; rw [if_neg (by omega)]
+
++ period.synthesis_eliminate (n : ℕ) (e : ℕ → α → ℂ) (y : α) (nz : e n y≠complex.zero) :
+    let p := fun x => complex.mul (e n x) (complex.inv (e n y)) in let g := fun i x => complex.sub (e i x) (complex.mul (e i y) (p x)) in
+    (∀ v : Vec (n+1), ∀ x, period.synthesis (n+1) e v x=complex.add (period.synthesis n g v x) (complex.mul (p x) (period.synthesis (n+1) e v y))) ∧
+    (∀ (v : Vec n) (t : ℂ), ∃ w : Vec (n+1), period.synthesis (n+1) e w y=t ∧ ∀ x, period.synthesis (n+1) e w x=complex.add (period.synthesis n g v x) (complex.mul (p x) t))
+  set p := fun x => complex.mul (e n x) (complex.inv (e n y)) with hp; set g := fun i x => complex.sub (e i x) (complex.mul (e i y) (p x)) with hg
+  have reduced : ∀ (v : ℕ → ℂ) (x : α), period.synthesis n g v x=complex.sub (period.synthesis n e v x) (complex.mul (p x) (period.synthesis n e v y))
+    intro v x; unfold period.synthesis; rw [←csum.scale_left,←csum.sub]; apply csum.congr; intro i ii; rw [hg]; ring
+  have split : ∀ (v : ℕ → ℂ) (x : α), period.synthesis (n+1) e v x=complex.add (period.synthesis n e v x) (complex.mul (e n x) (v n)) := by intro v x; unfold period.synthesis; rw [csum.succ]
+  have cancel : ∀ x : α, complex.mul (p x) (e n y)=e n x := by intro x; rw [hp,complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.mul_one]
+  have val : ∀ (v : ℕ → ℂ) (x : α), period.synthesis (n+1) e v x=complex.add (period.synthesis n g v x) (complex.mul (p x) (period.synthesis (n+1) e v y))
+    intro v x; rw [reduced v x,split v x,split v y]
+    have alg : ∀ a b d h t : ℂ, complex.add (complex.sub a (complex.mul h b)) (complex.mul h (complex.add b (complex.mul d t)))=complex.add a (complex.mul (complex.mul h d) t) := by intro a b d h t; ring
+    rw [alg _ _ _ _ _,cancel x]
+  have full := val; rw [hg,hp] at full
+  refine ⟨full,?_⟩; intro v t
+  set z := complex.mul (complex.inv (e n y)) (complex.sub t (period.synthesis n e v y)) with hz
+  set w := fun i => if i=n then z else v i with hw
+  have at_y : period.synthesis (n+1) e w y=t := by rw [hw,period.synthesis_last,hz,←complex.mul_assoc,complex.mul_inv_cancel _ nz,complex.one_mul]; ring
+  use w; refine ⟨at_y,?_⟩; intro x; rw [full w x,at_y]; congr 1; unfold period.synthesis; apply csum.congr; intro i ii; rw [hw,if_neg (by omega)]
+
++ FunctionSamples.exists_basis (D : α → Prop) (n : ℕ) : ∀ e : ℕ → α → ℂ, ∃ I : FunctionSamples α, I.basis n e D
+  apply nat.induct (fun k => ∀ e : ℕ → α → ℂ, ∃ I : FunctionSamples α, I.basis k e D)
+  · intro e; use FunctionSamples.mk 0 (fun _ => choice (fun _ : α => True)); refine ⟨by change 0≤0; omega,?_,?_,?_⟩
+    · intro j jj; change j<0 at jj; omega
+    · intro target; use fun _ => complex.zero; intro j jj; change j<0 at jj; omega
+    · intro v tested x hx; unfold period.synthesis; rw [csum.zero]
+  · intro k ih e; by_cases hit : ∃ y : α, D y ∧ e k y≠complex.zero
+    · obtain ⟨y,dy,nz⟩ := hit
+      set p := fun x => complex.mul (e k x) (complex.inv (e k y)) with hp
+      set g := fun i x => complex.sub (e i x) (complex.mul (e i y) (p x)) with hg
+      obtain ⟨I,base⟩ := ih g
+      set sample := fun j => if j=I.size then y else I.point j with hsample
+      have old : ∀ j<I.size, sample j=I.point j := by intro j jj; rw [hsample,if_neg (by omega)]
+      have last : sample I.size=y := by rw [hsample,if_pos (by rfl)]
+      have law : (∀ (v : ℕ → ℂ) (x : α), period.synthesis (k+1) e v x=complex.add (period.synthesis k g v x) (complex.mul (p x) (period.synthesis (k+1) e v y))) ∧ (∀ (v : ℕ → ℂ) (t : ℂ), ∃ w : ℕ → ℂ, period.synthesis (k+1) e w y=t ∧ ∀ x, period.synthesis (k+1) e w x=complex.add (period.synthesis k g v x) (complex.mul (p x) t)) := by rw [hg,hp]; exact period.synthesis_eliminate k e y nz
+      use FunctionSamples.mk (I.size+1) sample; refine ⟨by change I.size+1≤k+1; have h := base.bound; omega,?_,?_,?_⟩
+      · intro j jj; change j<I.size+1 at jj; change D (sample j); by_cases eq : j=I.size; (rw [eq,last]; exact dy); rw [old j (by omega)]; exact base.domain j (by omega)
+      · intro target; set t := target I.size with ht
+        obtain ⟨v,exact_old⟩ := base.interpolate (fun j => complex.sub (target j) (complex.mul (p (I.point j)) t))
+        obtain ⟨w,wy,eval⟩ := law.2 v t; use w; intro j jj; change j<I.size+1 at jj; change period.synthesis (k+1) e w (sample j)=target j
+        by_cases eq : j=I.size; (rw [eq,last,wy,ht]); rw [old j (by omega),eval,exact_old j (by omega)]; ring
+      · intro v tested x dx; have vy := tested I.size (by change I.size<I.size+1; omega); change period.synthesis (k+1) e v (sample I.size)=complex.zero at vy; rw [last] at vy
+        have restrict_val : ∀ z : α, period.synthesis (k+1) e v z=period.synthesis k g v z := by intro z; rw [law.1 v z,vy,complex.mul_zero,complex.add_zero]
+        rw [restrict_val]; apply base.detect v; intro j jj; have zero := tested j (by change j<I.size+1; omega); change period.synthesis (k+1) e v (sample j)=complex.zero at zero; rw [old j jj,restrict_val] at zero; exact zero; exact dx
+    · have zero : ∀ x, D x → e k x=complex.zero := by intro x dx; by_contra nz; exact hit ⟨x,dx,nz⟩
+      obtain ⟨I,base⟩ := ih e
+      have drop : ∀ (v : ℕ → ℂ) (x : α), D x → period.synthesis (k+1) e v x=period.synthesis k e v x
+        intro v x dx; unfold period.synthesis; rw [csum.succ,zero x dx,complex.zero_mul,complex.add_zero]
+      use I; refine ⟨by have bound := base.bound; omega,base.domain,?_,?_⟩
+      · intro target; obtain ⟨v,values⟩ := base.interpolate target; use v; intro j jj; rw [drop v _ (base.domain j jj),values j jj]
+      · intro v tested x dx; rw [drop v x dx]; apply base.detect v; intro j jj; rw [←drop v _ (base.domain j jj)]; exact tested j jj; exact dx
+
+#axioms FunctionSamples.exists_basis
+
+-> FunctionSamples.values (I : FunctionSamples α) (f : α → ℂ) : Vec (I.size) := fun j => f (I.point j)
+
+-> FunctionSamples.frame (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (G : Mat (I.size) (I.size)) : MetricFrame :=
+  MetricFrame.span_columns I.size n G (fun j i => e i (I.point j))
+
+prop_structure FunctionSamples.test (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (D : α → Prop) (f : α → ℂ) :=
+  bound : I.size≤n+1
+  domain : ∀ j<I.size, D (I.point j)
+  exact_on : ∀ v : Vec n, (∀ x, D x → period.synthesis n e v x=f x) ↔ ∀ j<I.size, period.synthesis n e v (I.point j)=f (I.point j)
+
++ FunctionSamples.exists_test (D : α → Prop) (n : ℕ) (e : ℕ → α → ℂ) (f : α → ℂ) :
+    ∃ I : FunctionSamples α, I.test n e D f
+  set g := fun i x => if i=n then f x else e i x with hg
+  obtain ⟨I,base⟩ := FunctionSamples.exists_basis D (n+1) g
+  have diff : ∀ (v : Vec n) (x : α), period.synthesis (n+1) g (fun i => if i=n then complex.neg complex.one else v i) x=complex.sub (period.synthesis n e v x) (f x)
+    intro v x; rw [period.synthesis_last,hg,if_pos (by rfl)]
+    have prefix : period.synthesis n (fun i x => if i=n then f x else e i x) v x=period.synthesis n e v x
+      unfold period.synthesis; apply csum.congr; intro i ii; rw [if_neg (by omega)]
+    rw [prefix]; ring
+  use I; refine ⟨base.bound,base.domain,?_⟩; intro v; constructor
+  · intro all j jj; exact all (I.point j) (base.domain j jj)
+  · intro samples x dx
+    have z := base.detect (fun i => if i=n then complex.neg complex.one else v i)
+    have zero := z (by intro j jj; rw [diff,samples j jj]; ring) x dx
+    rw [diff] at zero
+    calc
+      period.synthesis n e v x=complex.add (complex.sub (period.synthesis n e v x) (f x)) (f x) := by ring
+      _=f x := by rw [zero,complex.zero_add]
+
++ FunctionSamples.test.project_iff (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (D : α → Prop) (f : α → ℂ) (ok : I.test n e D f)
+    (G : Mat (I.size) (I.size)) (pd : cmat.is_pd I.size G) :
+    let F := I.frame n e G in (∃ v : Vec n, ∀ x, D x → period.synthesis n e v x=f x) ↔ ∀ j<I.size, F.project (I.values f) j=I.values f j
+  set F := I.frame n e G with hF
+  have span : F.column_span I.size n G (fun j i => e i (I.point j)) := by rw [hF]; exact MetricFrame.span_columns_spec I.size n G (fun j i => e i (I.point j)) pd
+  have mem := MetricFrame.column_span_iff F I.size n G (fun j i => e i (I.point j)) span (I.values f)
+  have proj := MetricFrame.mem_iff_project_eq F span.regular (I.values f); rw [span.ambient] at proj
+  constructor
+  · intro solution; obtain ⟨v,all⟩ := solution; apply proj.mp; apply mem.mpr; use v; intro j jj; exact (all (I.point j) (ok.domain j jj)).symm
+  · intro fixed; obtain ⟨v,values⟩ := mem.mp (proj.mpr fixed); use v; apply (ok.exact_on v).mpr; intro j jj; exact (values j jj).symm
+
+#axioms FunctionSamples.exists_test
+#axioms FunctionSamples.test.project_iff
+
+-- The cardinal columns depend only on the source evaluations. Matrix
+-- multiplication then interpolates every target using the same columns.
+-> FunctionSamples.cardinals (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) : Mat n (I.size) :=
+  fun i j => (choice (fun v : Vec n => ∀ h<I.size, period.synthesis n e v (I.point h)=cmat.id h j)) i
+
++ FunctionSamples.basis.interpolate_values (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (D : α → Prop)
+    (base : I.basis n e D) (data : Vec (I.size)) (h : ℕ) (hh : h<I.size) :
+    period.synthesis n e ((I.cardinals n e : Mat n (I.size))*data) (I.point h)=data h
+  rw [←period.synthesis_columns]; unfold period.synthesis
+  have delta : ∀ j<I.size, period.columns n e (I.cardinals n e) j (I.point h)=cmat.id h j
+    intro j jj; have vec := choice.spec (fun v : Vec n => ∀ a<I.size, period.synthesis n e v (I.point a)=cmat.id a j) (base.interpolate (fun a => cmat.id a j))
+    exact vec h hh
+  calc
+    csum I.size (fun j => complex.mul (period.columns n e (I.cardinals n e) j (I.point h)) (data j))=cmat.apply I.size cmat.id data h := by unfold cmat.apply; apply csum.congr; intro j jj; rw [delta j jj]
+    _=data h := by exact cmat.apply_id_m50 I.size data h hh
+
++ FunctionSamples.basis.ext (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (D : α → Prop)
+    (base : I.basis n e D) (v w : Vec n) (same : ∀ h<I.size, period.synthesis n e v (I.point h)=period.synthesis n e w (I.point h)) :
+    ∀ x, D x → period.synthesis n e v x=period.synthesis n e w x
+  have diff : ∀ x : α, period.synthesis n e (fun i => complex.sub (v i) (w i)) x=complex.sub (period.synthesis n e v x) (period.synthesis n e w x)
+    intro x; unfold period.synthesis; rw [←csum.sub]; apply csum.congr; intro i ii; ring
+  intro x dx; have zero := base.detect (fun i => complex.sub (v i) (w i)) (by intro h hh; rw [diff,same h hh]; ring) x dx
+  rw [diff] at zero
+  calc
+    period.synthesis n e v x=complex.add (complex.sub (period.synthesis n e v x) (period.synthesis n e w x)) (period.synthesis n e w x) := by ring
+    _=period.synthesis n e w x := by rw [zero,complex.zero_add]
+
++ FunctionSamples.basis.reconstruct (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (D : α → Prop)
+    (base : I.basis n e D) (v : Vec n) (x : α) (dx : D x) :
+    period.synthesis n e v x=period.synthesis I.size (period.columns n e (I.cardinals n e)) (I.values (period.synthesis n e v)) x
+  rw [period.synthesis_columns]; apply FunctionSamples.basis.ext I n e D base v
+  · intro h hh; rw [FunctionSamples.basis.interpolate_values I n e D base _ h hh]; rfl
+  · exact dx
+
+#axioms FunctionSamples.basis.interpolate_values
+#axioms FunctionSamples.basis.reconstruct
+
+-- Evaluation vectors as columns in coefficient space, for specified sites.
+-- A regular Gram matrix gives the coefficients by extending the data row.
+-> FunctionSamples.evaluation (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (G : Mat n n) : MetricFrame :=
+  MetricFrame.mk n I.size G (fun i j => e i (I.point j))
+
++ FunctionSamples.extend_values (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (G : Mat n n)
+    (regular : (I.evaluation n e G).regular) (data : Vec (I.size)) (q : ℕ) (hq : q<I.size) :
+    period.synthesis n e ((I.evaluation n e G).extend_row data) (I.point q)=data q
+  set F := I.evaluation n e G with hF
+  have dim : F.dim=I.size := by rw [hF]; rfl
+  have amb : F.ambient=n := by rw [hF]; rfl
+  have basis : ∀ i j : ℕ, F.basis i j=e i (I.point j) := by intro i j; rw [hF]; rfl
+  have hit := MetricFrame.extend_row_on_basis F regular data q (by rw [dim]; exact hq); rw [amb] at hit
+  rw [←hit]; unfold period.synthesis; apply csum.congr; intro i ii; rw [basis i q]; ring
+
++ FunctionSamples.basis.regular (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (D : α → Prop) (base : I.basis n e D)
+    (G : Mat n n) (pd : cmat.is_pd n G) : (I.evaluation n e G).regular
+  set F := I.evaluation n e G with hF
+  have dim : F.dim=I.size := by rw [hF]; rfl
+  have amb : F.ambient=n := by rw [hF]; rfl
+  have metric : F.metric=G := by rw [hF]; rfl
+  have basis : ∀ i j : ℕ, F.basis i j=e i (I.point j) := by intro i j; rw [hF]; rfl
+  apply MetricFrame.regular_of_independent F (by rw [amb,metric]; exact pd)
+  intro z zero q hq; rw [dim] at hq
+  obtain ⟨v,delta⟩ := base.interpolate (fun j => cmat.id q j)
+  have sum : csum I.size (fun j => complex.mul (period.synthesis n e v (I.point j)) (z j))=z q
+    calc
+      csum I.size (fun j => complex.mul (period.synthesis n e v (I.point j)) (z j))=cmat.apply I.size cmat.id z q := by unfold cmat.apply; apply csum.congr; intro j jj; rw [delta j jj]
+      _=z q := by exact cmat.apply_id_m50 I.size z q hq
+  rw [←sum]; unfold period.synthesis
+  have expand : ∀ j : ℕ, complex.mul (csum n (fun i => complex.mul (e i (I.point j)) (v i))) (z j)=csum n (fun i => complex.mul (complex.mul (e i (I.point j)) (v i)) (z j))
+    intro j; exact (csum.scale_right n (z j) (fun i => complex.mul (e i (I.point j)) (v i))).symm
+  simp only [expand]; rw [csum.swap I.size n]; apply csum.zero_of_all_zero; intro i ii
+  have kill := zero i (by rw [amb]; exact ii); unfold MetricFrame.synthesize cmat.apply at kill; rw [dim] at kill
+  calc
+    csum I.size (fun j => complex.mul (complex.mul (e i (I.point j)) (v i)) (z j))=complex.mul (v i) (csum I.size (fun j => complex.mul (F.basis i j) (z j))) := by rw [←csum.scale_left]; apply csum.congr; intro j jj; rw [basis i j]; ring
+    _=complex.zero := by rw [kill,complex.mul_zero]
+
+#axioms FunctionSamples.extend_values
+#axioms FunctionSamples.basis.regular
+
+-> FunctionSamples.correct (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (G : Mat n n) (v : Vec n) (data : Vec (I.size)) : Vec n :=
+  fun i => complex.add (v i) ((I.evaluation n e G).extend_row (fun q => complex.sub (data q) (period.synthesis n e v (I.point q))) i)
+
++ FunctionSamples.correct_values (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (G : Mat n n) (regular : (I.evaluation n e G).regular)
+    (v : Vec n) (data : Vec (I.size)) (q : ℕ) (hq : q<I.size) :
+    period.synthesis n e (I.correct n e G v data) (I.point q)=data q
+  set r := fun j => complex.sub (data j) (period.synthesis n e v (I.point j)) with hr
+  set w := (I.evaluation n e G).extend_row r with hw
+  have value : period.synthesis n e w (I.point q)=r q := by rw [hw]; exact FunctionSamples.extend_values I n e G regular r q hq
+  have plus : period.synthesis n e (I.correct n e G v data) (I.point q)=complex.add (period.synthesis n e v (I.point q)) (period.synthesis n e w (I.point q))
+    have coeff : I.correct n e G v data=(fun i => complex.add (v i) (w i)) := by rw [hw,hr]; rfl
+    rw [coeff]; unfold period.synthesis; rw [←csum.add]; apply csum.congr; intro i ii; ring
+  rw [plus,value,hr]; ring
+
++ FunctionSamples.correct_fixed (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (G : Mat n n) (regular : (I.evaluation n e G).regular)
+    (v : Vec n) (data : Vec (I.size)) :
+    I.correct n e G v data=v ↔ ∀ q<I.size, period.synthesis n e v (I.point q)=data q
+  constructor
+  · intro fixed q hq; have hit := FunctionSamples.correct_values I n e G v data q (regular := regular) (hq := hq); rw [fixed] at hit; exact hit
+  · intro fits; funext i; unfold FunctionSamples.correct
+    have zero : (I.evaluation n e G).extend_row (fun q => complex.sub (data q) (period.synthesis n e v (I.point q))) i=complex.zero
+      unfold MetricFrame.extend_row cmat.mul
+      have dim : (I.evaluation n e G).dim=I.size := by rfl
+      rw [dim]; apply csum.zero_of_all_zero; intro q hq; rw [fits q hq,complex.sub_self,complex.zero_mul]
+    rw [zero,complex.add_zero]
+
+#axioms FunctionSamples.correct_values
+#axioms FunctionSamples.correct_fixed
+
++ period.synthesis_update (n : ℕ) (e : ℕ → α → ℂ) (v : Vec n) (r : ℕ) (hr : r<n) (z : ℂ) (x : α) :
+    period.synthesis n e (fun i => complex.add (v i) (if i=r then z else complex.zero)) x=
+      complex.add (period.synthesis n e v x) (complex.mul (e r x) z)
+  unfold period.synthesis
+  have upd : ∀ i : ℕ, complex.mul (e i x) (complex.add (v i) (if i=r then z else complex.zero))=complex.add (complex.mul (e i x) (v i)) (if i=r then complex.mul (e i x) z else complex.zero)
+    intro i; by_cases hit : i=r; (rw [if_pos hit,if_pos hit]; ring); rw [if_neg hit,if_neg hit]; ring
+  simp only [upd]; rw [csum.add,csum.single n r (fun i => complex.mul (e i x) z) hr]
+
++ period.synthesis_value_iff (n : ℕ) (e : ℕ → α → ℂ) (x : α) (z : ℂ) :
+    (∃ v : Vec n, period.synthesis n e v x=z) ↔ z=complex.zero ∨ ∃ i<n, e i x≠complex.zero
+  have zero : period.synthesis n e (fun _ => complex.zero) x=complex.zero := by unfold period.synthesis; apply csum.zero_of_all_zero; intro i ii; rw [complex.mul_zero]
+  constructor
+  · intro exists_v; obtain ⟨v,val⟩ := exists_v; by_cases hit : ∃ i<n, e i x≠complex.zero; (right; exact hit); left; rw [←val]; unfold period.synthesis
+    apply csum.zero_of_all_zero; intro i ii; have vanish : e i x=complex.zero := by by_contra nz; exact hit ⟨i,ii,nz⟩
+    rw [vanish,complex.zero_mul]
+  · intro possible; obtain zz | hit := possible
+    · use fun _ => complex.zero; rw [zz]; exact zero
+    · obtain ⟨r,hr,nz⟩ := hit; use fun i => complex.add complex.zero (if i=r then complex.mul (complex.inv (e r x)) z else complex.zero)
+      rw [period.synthesis_update n e (fun _ => complex.zero) r (complex.mul (complex.inv (e r x)) z) x (hr := hr),zero,complex.zero_add,←complex.mul_assoc,complex.mul_inv_cancel _ nz,complex.one_mul]
+
+#axioms period.synthesis_update
+#axioms period.synthesis_value_iff

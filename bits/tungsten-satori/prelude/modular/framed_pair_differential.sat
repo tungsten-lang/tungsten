@@ -1,0 +1,34 @@
+-- The compact variable and its adjoint enter independently.
+-- Here μ is the actual exponent in the denominator.
+import modular.compact_weight_pair
+import modular.compact_divergence
+
+-> dsnear.paired.term (n : ℕ) (w μ : ℕ → ℤ) (A X x P Q : Mat n n) : ℂ :=
+  complex.div (complex.mul (hmat.weight_minors n w (cmat.mul n A (cmat.mul n x P)))
+    (hmat.weight_minors n w (cmat.mul n Q (cmat.adj x))))
+    (hmat.weight_minors n μ (cmat.orbit_pair n X x P Q))
+
++ dsnear.paired.translate (n : ℕ) (w μ : ℕ → ℤ) (A X x U : Mat n n) :
+    dsnear.paired.term n w μ A X x U (cmat.adj U)=dsnear.polar.term n w (fun i => -μ i) A X (cmat.mul n x U)
+  have e : (fun i => -(-μ i))=μ := by funext i; omega
+  unfold dsnear.paired.term dsnear.polar.term
+  rw [e,cmat.orbit_pair.translate,←cmat.mul.adjoint,hmat.weight_minors.adjoint]
+  unfold cmat.orbit_value; trivial
+
++ dsnear.paired.diff (n : ℕ) (s : ℕ → ℝ) (w μ : ℕ → ℤ) (A X : Mat n n)
+    (a : cmat.det n A≠complex.zero) (h : cmat.is_accretive n X) :
+    pair_diff (cmat.in_max_compact n s) n (dsnear.paired.term n w μ A X) (dsnear.polar.term n w (fun i => -μ i) A X)
+  have l := pair_diff.matrix.left_weight n s w A a
+  have r := pair_diff.matrix.right_weight n s w
+  have b := cmat.orbit_pair.inverse_weight n s μ X h
+  have v := pair_diff.mul _ n _ _ _ _ (pair_diff.mul _ n _ _ _ _ l r) b
+  have e : (fun i => -(-μ i))=μ := by funext i; omega
+  have z : dsnear.polar.term n w (fun i => -μ i) A X=(fun x => complex.mul
+      (complex.mul (hmat.weight_minors n w (cmat.mul n A x)) (complex.conj (hmat.weight_minors n w x)))
+      (complex.inv (hmat.weight_minors n μ (cmat.mul n (cmat.mul n (cmat.adj x) X) x))))
+    funext x; unfold dsnear.polar.term complex.div; rw [e]
+  have y : dsnear.paired.term n w μ A X=(fun x P Q => complex.mul
+      (complex.mul (hmat.weight_minors n w (cmat.mul n A (cmat.mul n x P))) (hmat.weight_minors n w (cmat.mul n Q (cmat.adj x))))
+      (complex.inv (hmat.weight_minors n μ (cmat.orbit_pair n X x P Q))))
+    funext x; funext P; funext Q; unfold dsnear.paired.term complex.div; trivial
+  rw [z,y]; exact v

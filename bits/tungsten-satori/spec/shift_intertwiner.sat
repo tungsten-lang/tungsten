@@ -1,0 +1,8 @@
+import algebra.shift_intertwiner
+
+#axioms fmat.intertwine_first
+#axioms fmat.intertwine_last
+#axioms fmat.shift_flag.forced_left
+#axioms fmat.shift_flag.forced_right
+#axioms fmat.shift_flag.last_unique
+#axioms fmat.shift_flag.forced

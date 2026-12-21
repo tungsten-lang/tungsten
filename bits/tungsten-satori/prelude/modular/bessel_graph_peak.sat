@@ -1,0 +1,51 @@
+-- Scalar test for a nonzero graph coefficient. The two matrix
+-- coefficients occur with opposite conjugations.
+import modular.bessel_graph_translates
+
+-> BesselGraphSum.scalar (G : BesselGraphSum) (Y : ℕ → ℕ → ℂ) (τ : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (χ : (ℕ → ℕ → ℂ) → ℂ) (S : ℕ → ℕ → ℂ) : ℂ :=
+  complex.mul (complex.mul (G.kernel (cmat.mul G.n S Y))
+    (complex.conj (cdot G.m G.v (cmat.apply G.m (τ S) G.v)))) (χ S)
+
+-> BesselGraphSum.laplace (G : BesselGraphSum) (Y : ℕ → ℕ → ℂ) (τ : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (χ : (ℕ → ℕ → ℂ) → ℂ) (t : ℕ) : ℂ :=
+  csum (G.sample t).size (fun l => complex.mul ((G.sample t).weight l) (G.scalar Y τ χ ((G.sample t).point l)))
+
++ BesselGraphSum.scalar.eq (G : BesselGraphSum) (Y : ℕ → ℕ → ℂ) (τ : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (χ : (ℕ → ℕ → ℂ) → ℂ) (act : G.response=cuwa.response τ χ) (S : ℕ → ℕ → ℂ) :
+    G.scalar Y τ χ S=cdot G.m G.v (G.term Y S)
+  have e : G.term Y S=(fun i => complex.mul (G.kernel (cmat.mul G.n S Y)) (complex.mul (χ S) (cmat.apply G.m (cmat.adj (τ S)) G.v i)))
+    funext i; unfold BesselGraphSum.term; rw [act]
+    unfold cuwa.response cmat.apply cmat.scalar_multiple
+    congr 1; rw [←csum.scale_left]; apply csum.congr; intro j hj; ring
+  unfold BesselGraphSum.scalar
+  rw [e,cdot.scale_right,cdot.scale_right,cdot.conj_symm,cdot.apply_adj]; ring
+
++ BesselGraphSum.laplace.eq (G : BesselGraphSum) (Y : ℕ → ℕ → ℂ) (τ : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (χ : (ℕ → ℕ → ℂ) → ℂ) (act : G.response=cuwa.response τ χ) (t : ℕ) :
+    G.laplace Y τ χ t=cdot G.m G.v (fun i => G.integral (G.term Y) i t)
+  unfold BesselGraphSum.laplace BesselGraphSum.integral
+  simp only [BesselGraphSum.scalar.eq G Y τ χ act]
+  unfold cdot
+  have move : ∀ r : ℕ, ∀ x : ℂ, ∀ y : ℕ → ℂ, complex.mul x (csum r y)=csum r (fun i => complex.mul x (y i))
+    intro r x y; rw [csum.scale_left]
+  simp only [move]; rw [csum.swap]; apply csum.congr; intro i hi
+  apply csum.congr; intro l hl; ring
+
++ BesselGraphSum.laplace.hit (G : BesselGraphSum) (Y : ℕ → ℕ → ℂ) (τ : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (χ : (ℕ → ℕ → ℂ) → ℂ) (act : G.response=cuwa.response τ χ)
+    (hit : ¬ctends_to (G.laplace Y τ χ) complex.zero) :
+    ∃ j<G.m, ¬ctends_to (G.integral (G.term Y) j) complex.zero
+  by_contra no; apply hit
+  have coord : ∀ i<G.m, ctends_to (fun t => complex.mul (complex.conj (G.v i)) (G.integral (G.term Y) i t)) complex.zero
+    intro i hi
+    have lim : ctends_to (G.integral (G.term Y) i) complex.zero
+      by_contra bad; exact no ⟨i,hi,bad⟩
+    have r := ctends_to.const_mul (complex.conj (G.v i)) _ _ lim
+    rw [complex.mul_zero] at r; exact r
+  have sum := theta_block.tends_csum G.m (fun i t => complex.mul (complex.conj (G.v i)) (G.integral (G.term Y) i t)) (fun _ => complex.zero) coord
+  have nil : csum G.m (fun _ => complex.zero)=complex.zero
+    apply csum.zero_of_all_zero; intro i hi; rfl
+  have eq : G.laplace Y τ χ=(fun t => cdot G.m G.v (fun i => G.integral (G.term Y) i t))
+    funext t; exact BesselGraphSum.laplace.eq G Y τ χ act t
+  rw [nil] at sum; rw [eq]; unfold cdot; exact sum

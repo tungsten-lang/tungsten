@@ -1,0 +1,104 @@
+-- The pattern of A-I may include a full diagonal block.
+-- A two-step path is the only possible correction to addition.
+import modular.graded_cayley
+
++ cmat.supports_order.path (n : ℕ) (r : ℕ → ℕ → Prop) (A B : ℕ → ℕ → ℂ)
+    (a : cmat.supports_order n r A) (b : cmat.supports_order n r B)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (stop : ∀ k<n, r i k → ¬r k j) :
+    cmat.mul n A B i j=complex.add (A i j) (complex.sub (B i j) (cmat.id i j))
+  have h : cmat.mul n (cuwa.msub A cmat.id) (cuwa.msub B cmat.id) i j=complex.zero
+    unfold cmat.mul; apply csum.zero_of_all_zero; intro k hk
+    unfold cuwa.msub
+    by_cases e : r i k
+    · rw [b k hk j hj (stop k hk e),complex.sub_self,complex.mul_zero]
+    rw [a i hi k hk e,complex.sub_self,complex.zero_mul]
+  rw [cuwa.mul_sub_l,cuwa.mul_sub_r,cuwa.mul_sub_r,cmat.mul_id_right n A i j hj,cmat.mul_id_left n B i j hi,cmat.mul_id_left n cmat.id i j hi] at h
+  have solve : ∀ a b c d : ℂ, complex.sub (complex.sub a b) (complex.sub c d)=complex.zero → a=complex.add b (complex.sub c d)
+    intro a b c d t
+    have e : a=complex.add (complex.sub (complex.sub a b) (complex.sub c d)) (complex.add b (complex.sub c d)) := by ring
+    rw [e,t,complex.zero_add]
+  exact solve _ _ _ _ h
+
++ cmat.supports_order.mul (n : ℕ) (r : ℕ → ℕ → Prop)
+    (trans : ∀ i<n, ∀ k<n, ∀ j<n, r i k → r k j → r i j)
+    (A B : ℕ → ℕ → ℂ) (a : cmat.supports_order n r A) (b : cmat.supports_order n r B) :
+    cmat.supports_order n r (cmat.mul n A B)
+  intro i hi j hj no
+  have stop : ∀ k<n, r i k → ¬r k j := by intro k hk p q; exact no (trans i hi k hk j hj p q)
+  rw [cmat.supports_order.path n r A B a b i j hi hj stop,a i hi j hj no,b i hi j hj no,complex.sub_self,complex.add_zero]
+
+-> cuwa.block_order (d : ℕ → ℕ) (free : ℕ → Prop) (i j : ℕ) : Prop :=
+  d i<d j ∨ (free i ∧ free j)
+
++ cuwa.block_order.trans (n : ℕ) (d : ℕ → ℕ) (free : ℕ → Prop)
+    (same : ∀ i<n, ∀ j<n, free i → free j → d i=d j) :
+    ∀ i<n, ∀ k<n, ∀ j<n, cuwa.block_order d free i k → cuwa.block_order d free k j → cuwa.block_order d free i j
+  intro i hi k hk j hj a b
+  obtain a | a := a
+  · left; obtain b | b := b
+    · omega
+    rw [←same k hk j hj b.1 b.2]; exact a
+  obtain b | b := b
+  · left; rw [same i hi k hk a.1 a.2]; exact b
+  right; exact ⟨a.1,b.2⟩
+
++ cuwa.block_order.step (n : ℕ) (d : ℕ → ℕ) (free : ℕ → Prop) (A B : ℕ → ℕ → ℂ)
+    (a : cmat.supports_order n (cuwa.block_order d free) A) (b : cmat.supports_order n (cuwa.block_order d free) B)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (x : ¬free i) (y : ¬free j) (next : d j=d i+1) :
+    cmat.mul n A B i j=complex.add (A i j) (B i j)
+  have stop : ∀ k<n, cuwa.block_order d free i k → ¬cuwa.block_order d free k j
+    intro k hk p q
+    obtain p | p := p
+    · obtain q | q := q
+      · omega
+      exact y q.2
+    exact x p.1
+  have ne : i≠j := by intro e; rw [e] at next; omega
+  have off : cmat.id i j=complex.zero := by unfold cmat.id; rw [if_neg ne]
+  rw [cmat.supports_order.path n _ A B a b i j hi hj stop,off]; ring
+
+-- The first b coordinates form the free block at depth k.
+-- A string of one-dimensional spaces starts at index b.
+-> cuwa.string_grade (b k i : ℕ) : ℕ := if i<b then k else i-b
+
+-> cuwa.string_order (b k : ℕ) : ℕ → ℕ → Prop :=
+  cuwa.block_order (cuwa.string_grade b k) (fun i => i<b)
+
+-> cuwa.string_block (n b k : ℕ) (A : ℕ → ℕ → ℂ) : Prop :=
+  cmat.supports_order n (cuwa.string_order b k) A
+
++ cuwa.string_block.mul (n b k : ℕ) (A B : ℕ → ℕ → ℂ)
+    (a : cuwa.string_block n b k A) (r : cuwa.string_block n b k B) :
+    cuwa.string_block n b k (cmat.mul n A B)
+  have same : ∀ i<n, ∀ j<n, i<b → j<b → cuwa.string_grade b k i=cuwa.string_grade b k j
+    intro i hi j hj x y; unfold cuwa.string_grade; rw [if_pos x,if_pos y]
+  exact cmat.supports_order.mul n _ (cuwa.block_order.trans n (cuwa.string_grade b k) (fun i => i<b) same) A B a r
+
++ cuwa.string_block.step (n b k : ℕ) (len : b+k<n) (A B : ℕ → ℕ → ℂ)
+    (a : cuwa.string_block n b k A) (r : cuwa.string_block n b k B) (i : ℕ) (hi : i<k) :
+    cmat.mul n A B (b+i) (b+i+1)=complex.add (A (b+i) (b+i+1)) (B (b+i) (b+i+1))
+  have next : cuwa.string_grade b k (b+i+1)=cuwa.string_grade b k (b+i)+1
+    unfold cuwa.string_grade; rw [if_neg (by omega),if_neg (by omega)]; omega
+  exact cuwa.block_order.step n (cuwa.string_grade b k) (fun j => j<b) A B a r (b+i) (b+i+1) (by omega) (by omega) (by omega) (by omega) next
+
++ cuwa.string_block.project (n b k : ℕ) (len : b≤n) (A B : ℕ → ℕ → ℂ)
+    (a : cuwa.string_block n b k A) (r : cuwa.string_block n b k B) :
+    cmat.eq_on b (cmat.mul n A B) (cmat.mul b A B)
+  intro i hi j hj; unfold cmat.mul
+  rw [←csum.truncate b n len]; apply csum.congr; intro l hl
+  by_cases z : l<b
+  · rw [if_pos z]
+  rw [if_neg z]
+  by_cases p : k<l-b
+  · have stop : ¬cuwa.string_order b k l j
+      unfold cuwa.string_order cuwa.block_order cuwa.string_grade
+      rw [if_neg z,if_pos hj]; intro bad; obtain h | q := bad
+      · omega
+      exact z q.1
+    rw [r l hl j (by omega) stop]; unfold cmat.id; rw [if_neg (by omega),complex.mul_zero]
+  have stop : ¬cuwa.string_order b k i l
+    unfold cuwa.string_order cuwa.block_order cuwa.string_grade
+    rw [if_pos hi,if_neg z]; intro bad; obtain h | q := bad
+    · exact p h
+    exact z q.2
+  rw [a i (by omega) l hl stop]; unfold cmat.id; rw [if_neg (by omega),complex.zero_mul]

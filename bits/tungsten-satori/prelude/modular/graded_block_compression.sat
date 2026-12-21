@@ -1,0 +1,111 @@
+-- Read off the middle block despite a change of basis that mixes
+-- one of its coordinates with the central line.
+import modular.graded_block_order
+import modular.split_matrix_labels
+
++ cuwa.string_block.center (n b k : ℕ) (len : b+k<n) (A : ℕ → ℕ → ℂ) (a : cuwa.string_block n b k A)
+    (i : ℕ) (hi : i<b ∨ i=b+k) :
+    cuwa.msub A cmat.id i (b+k)=complex.zero ∧ cuwa.msub A cmat.id (b+k) i=complex.zero
+  have p : cuwa.string_grade b k (b+k)=k
+    unfold cuwa.string_grade; rw [if_neg (by omega)]; omega
+  have q : cuwa.string_grade b k i=k
+    obtain t | t := hi
+    · unfold cuwa.string_grade; rw [if_pos t]
+    rw [t,p]
+  have l : i<n := by obtain h | h := hi <;> omega
+  have x : ¬cuwa.string_order b k i (b+k)
+    intro e; obtain g | g := e
+    · rw [p,q] at g; omega
+    have y := g.2; omega
+  have y : ¬cuwa.string_order b k (b+k) i
+    intro e; obtain g | g := e
+    · rw [p,q] at g; omega
+    have z := g.1; omega
+  unfold cuwa.msub; rw [a i l (b+k) len x,a (b+k) len i l y,complex.sub_self,complex.sub_self]; exact ⟨rfl,rfl⟩
+
++ cuwa.string_block.compress (n b k : ℕ) (len : b+k<n) (A B C : ℕ → ℕ → ℂ)
+    (a : cuwa.string_block n b k A) (move : cmat.eq_on n (cmat.mul n A B) (cmat.mul n B C))
+    (t : ℕ → ℂ) (col : ∀ l<n, ∀ j<b, l≠b+k → B l j=complex.mul (cmat.id l j) (t j))
+    (i j : ℕ) (hi : i<b ∨ i=b+k) (hj : j<b) :
+    cmat.mul n B (cuwa.msub C cmat.id) i j=complex.mul (cuwa.msub A cmat.id i j) (t j)
+  have ii : i<n := by obtain p | p := hi <;> omega
+  have jj : j<n := by omega
+  have e : cmat.mul n (cuwa.msub A cmat.id) B i j=
+      complex.mul (cmat.mul n (cuwa.msub A cmat.id) cmat.id i j) (t j)
+    unfold cmat.mul; rw [←csum.scale_right]; apply csum.congr; intro l hl
+    by_cases r : l=b+k
+    · rw [r,(cuwa.string_block.center n b k len A a i hi).1,complex.zero_mul,complex.zero_mul,complex.zero_mul]
+    rw [col l hl j hj r,complex.mul_assoc]
+  rw [cmat.mul_id_right n _ i j jj,cuwa.mul_sub_l,move i ii j jj,cmat.mul_id_left n B i j ii] at e
+  rw [cuwa.mul_sub_r,cmat.mul_id_right n B i j jj]; exact e
+
++ cuwa.string_block.cancel (p u x y : ℂ) (nz : p≠complex.zero) (un : u≠complex.zero)
+    (row : complex.add (complex.mul (complex.mul u (complex.inv (complex.mul p (complex.conj p)))) x) (complex.mul u y)=complex.zero) :
+    complex.mul (complex.inv p) x=complex.mul (complex.neg (complex.conj p)) y
+  have c := complex.conj_ne_zero _ nz
+  rw [complex.inv_mul p _ nz c] at row
+  have e : complex.mul (complex.mul (complex.inv u) (complex.conj p)) (complex.add (complex.mul (complex.mul u (complex.mul (complex.inv p) (complex.inv (complex.conj p)))) x) (complex.mul u y))=
+      complex.mul (complex.mul (complex.inv u) u) (complex.add (complex.mul (complex.mul (complex.conj p) (complex.inv (complex.conj p))) (complex.mul (complex.inv p) x)) (complex.mul (complex.conj p) y)) := by ring
+  rw [row,complex.mul_zero,complex.inv_mul_cancel _ un,complex.mul_inv_cancel _ c,complex.one_mul,complex.one_mul] at e
+  have h : ∀ r z v : ℂ, complex.zero=complex.add r (complex.mul z v) → r=complex.mul (complex.neg z) v
+    intro r z v t
+    have id : r=complex.add (complex.add r (complex.mul z v)) (complex.mul (complex.neg z) v) := by ring
+    rw [id,←t,complex.zero_add]
+  exact h _ _ _ e
+
++ cuwa.string_block.last (n b k : ℕ) (len : b+k<n) (pos : 1≤b) (A B C : ℕ → ℕ → ℂ)
+    (a : cuwa.string_block n b k A) (move : cmat.eq_on n (cmat.mul n A B) (cmat.mul n B C))
+    (t : ℕ → ℂ) (col : ∀ l<n, ∀ j<b, l≠b+k → B l j=complex.mul (cmat.id l j) (t j))
+    (p u : ℂ) (nz : p≠complex.zero) (un : u≠complex.zero)
+    (row : ∀ j<b, cmat.mul n B (cuwa.msub C cmat.id) (b+k) j=
+      complex.add (complex.mul (complex.mul u (complex.inv (complex.mul p (complex.conj p)))) (cuwa.msub C cmat.id (b-1) j)) (complex.mul u (cuwa.msub C cmat.id (b+k) j)))
+    (j : ℕ) (hj : j<b) :
+    complex.mul (complex.inv p) (cuwa.msub C cmat.id (b-1) j)=complex.mul (complex.neg (complex.conj p)) (cuwa.msub C cmat.id (b+k) j)
+  have h := cuwa.string_block.compress n b k len A B C a move t col (b+k) j (by right; rfl) hj
+  rw [row j hj,(cuwa.string_block.center n b k len A a j (by left; exact hj)).2,complex.zero_mul] at h
+  exact cuwa.string_block.cancel p u _ _ nz un h
+
++ cuwa.string_block.integral (q n b k : ℕ) (len : b+k<n) (pos : 1≤b) (w : ℂ → ℝ) (pw : cpadic_place q w)
+    (p : ℂ) (nz : p≠complex.zero) (small : w p≤1) (star : w (complex.conj p)≤1)
+    (A C : ℕ → ℕ → ℂ) (int : cmat.is_val_int w n C)
+    (t : ℕ → ℂ) (scale : ∀ i<b, t i=if i+1=b then complex.inv p else complex.one)
+    (m : ∀ i<b, ∀ j<b, complex.mul (cuwa.msub A cmat.id i j) (t j)=complex.mul (t i) (cuwa.msub C cmat.id i j))
+    (last : ∀ j<b, complex.mul (complex.inv p) (cuwa.msub C cmat.id (b-1) j)=complex.mul (complex.neg (complex.conj p)) (cuwa.msub C cmat.id (b+k) j)) :
+    cmat.is_val_int w b A ∧ (w (complex.conj p)<1 → cmat.fixes_rows w b (b-1) A)
+  have hv := cpadic_place.ultrametric q w pw
+  have inc : ∀ i<n, ∀ j<b, w (cuwa.msub C cmat.id i j)≤1
+    intro i hi j hj
+    exact nfres.sub_le q w pw _ _ 1 (int i hi j (by omega)) (cmat.is_val_int_id w hv n i hi j (by omega))
+  have m1 : ∀ j<b, ∃ z, w z≤1 ∧ complex.mul (t j) z=complex.one
+    intro j hj; rw [scale j hj]
+    by_cases h : j+1=b
+    · rw [if_pos h]; exact ⟨p,small,complex.inv_mul_cancel p nz⟩
+    rw [if_neg h]; exact ⟨complex.one,by rw [cpadic_place.one q w pw]; norm_num,complex.one_mul _⟩
+  have endrow : ∀ j<b, ∃ z, w z≤1 ∧ cuwa.msub A cmat.id (b-1) j=complex.mul (complex.neg (complex.conj p)) z
+    intro j hj; obtain ⟨z,sz,tz⟩ := m1 j hj
+    have h := m (b-1) (by omega) j hj
+    rw [scale (b-1) (by omega),if_pos (by omega),last j hj] at h
+    refine ⟨complex.mul (cuwa.msub C cmat.id (b+k) j) z,nfres.mul_le_one q w pw _ _ (inc _ len j hj) sz,?_⟩
+    rw [←complex.mul_assoc,←h,complex.mul_assoc,tz,complex.mul_one]
+  have neg := cpadic_place.neg q w pw (complex.conj p)
+  constructor
+  · intro i hi j hj
+    have u : w (cuwa.msub A cmat.id i j)≤1
+      by_cases e : i+1=b
+      · obtain ⟨z,sz,h⟩ := endrow j hj
+        have eq : i=b-1 := by omega
+        rw [eq,h]; exact nfres.mul_le_one q w pw _ _ (by rw [neg]; exact star) sz
+      obtain ⟨z,sz,tz⟩ := m1 j hj
+      have h := m i hi j hj; rw [scale i hi,if_neg e,complex.one_mul] at h
+      have eq : cuwa.msub A cmat.id i j=complex.mul (cuwa.msub C cmat.id i j) z
+        rw [←h,complex.mul_assoc,tz,complex.mul_one]
+      rw [eq]; exact nfres.mul_le_one q w pw _ _ (inc i (by omega) j hj) sz
+    have v := nfres.add_le q w pw _ _ 1 u (cmat.is_val_int_id w hv b i hi j hj)
+    have eq : complex.add (cuwa.msub A cmat.id i j) (cmat.id i j)=A i j := by unfold cuwa.msub; ring
+    rw [eq] at v; exact v
+  intro hit i hi lo j hj; have eq : i=b-1 := by omega
+  obtain ⟨z,sz,h⟩ := endrow j hj
+  have e : w (cuwa.msub A cmat.id (b-1) j)<1
+    rw [h,cpadic_place.mul q w pw,neg]
+    exact nfres.mul_lt_one (w (complex.conj p)) (w z) (cpadic_place.nonneg q w pw (complex.conj p)) hit (cpadic_place.nonneg q w pw z) sz
+  rw [eq]; exact e

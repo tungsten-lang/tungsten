@@ -1,0 +1,68 @@
+-- Numerical conditions on doubled row parameters. The prefix
+-- has spacing two, while the string entries have spacing ≥4g.
+import modular.alternating_root_labels
+
+prop_structure bframe.rows (n d W g : ℕ) (l : ℕ → ℤ) :=
+  dim : d≤n
+  pos : 1≤n
+  scale : 2*n≤g
+  width : g≤W
+  prefix : ∀ i<d, l i=(d : ℤ)-1-2*(i : ℤ)
+  range : ∀ i<n, d≤i → -(4*(W : ℤ))≤l i ∧ l i≤ -(2*((W : ℤ)+(g : ℤ)))
+  space : ∀ i<n, ∀ j<n, d≤i → i<j → l j+4*(g : ℤ)≤l i
+
++ bframe.rows.control (n d W g : ℕ) (l : ℕ → ℤ) (h : bframe.rows n d W g l) :
+    (d : ℤ)≤(n : ℤ) ∧ 1≤(n : ℤ) ∧ 2*(n : ℤ)≤(g : ℤ) ∧ (g : ℤ)≤(W : ℤ)
+  have a := (cast_le.int d n).mpr h.dim
+  have b := (cast_le.int 1 n).mpr h.pos; rw [cast_one.int] at b
+  have c := (cast_le.int (2*n) g).mpr h.scale
+  have e : ((2 : ℕ) : ℤ)=2 := by norm_num
+  rw [cast_mul.int,e] at c
+  exact ⟨a,b,c,(cast_le.int g W).mpr h.width⟩
+
++ bframe.rows.cross (n d W g : ℕ) (l : ℕ → ℤ) (h : bframe.rows n d W g l)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (le : d≤j) (lt : i<j) :
+    l j+2*(g : ℤ)≤l i
+  by_cases a : i<d
+  · have v := (h.range j hj le).2; have t := (cast_lt.int i d).mpr a
+    obtain ⟨x,y,u,z⟩ := bframe.rows.control n d W g l h
+    rw [h.prefix i a]; linarith
+  have p := h.space i hi j hj (by omega) lt
+  have q := int_of_nat_nonneg g; linarith
+
++ bframe.rows.decreasing (n d W g : ℕ) (l : ℕ → ℤ) (h : bframe.rows n d W g l) :
+    ∀ i<n, ∀ j<n, l j<l i ↔ i<j
+  have dec : ∀ i<n, ∀ j<n, i<j → l j<l i
+    intro i hi j hj lt
+    by_cases a : j<d
+    · rw [h.prefix j a,h.prefix i (by omega)]
+      have b := (cast_lt.int i j).mpr lt; linarith
+    have t := bframe.rows.cross n d W g l h i j hi hj (by omega) lt
+    obtain ⟨x,y,u,z⟩ := bframe.rows.control n d W g l h
+    linarith
+  intro i hi j hj; constructor
+  · intro t; by_contra b; by_cases e : j=i
+    · rw [e] at t; omega
+    have f := dec j hj i hi (by omega); omega
+  exact dec i hi j hj
++ bframe.rows.gap (n d W g : ℕ) (l : ℕ → ℤ) (h : bframe.rows n d W g l)
+    (par : ∀ i<n, ∃ t : ℤ, l i+(n : ℤ)-1=2*t) :
+    orb.has_gap n (bframe.epsilon d) l g
+  have dec := bframe.rows.decreasing n d W g l h
+  have sep : ∀ i<n, ∀ j<n, bframe.epsilon d i≠bframe.epsilon d j → i≤j → 2*(g : ℤ)≤|l i-l j|
+    intro i hi j hj ne le
+    have gt : i<j
+      by_contra b; have a : i=j := by omega
+      apply ne; rw [a]
+    have t : d≤j
+      by_contra b; apply ne; unfold bframe.epsilon; rw [if_pos (by omega),if_pos (by omega)]
+    have f := bframe.rows.cross n d W g l h i j hi hj t gt
+    have a := (dec i hi j hj).mpr gt
+    rw [abs_of_pos.int _ (by linarith)]; linarith
+  refine ⟨?_,par,?_⟩
+  · intro i hi j hj eq; by_contra bad; by_cases a : i<j
+    · have b := (dec i hi j hj).mpr a; omega
+    have b := (dec j hj i hi).mpr (by omega); omega
+  intro i hi j hj ne; by_cases a : i≤j
+  · exact sep i hi j hj ne a
+  rw [abs_sub_comm.int]; exact sep j hj i hi (by intro e; exact ne e.symm) (by omega)

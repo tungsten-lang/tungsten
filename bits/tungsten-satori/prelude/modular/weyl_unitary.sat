@@ -1,0 +1,58 @@
+-- The Weyl action of a rational unitary matrix at every embedding
+-- preserves the Weyl Gram form. Use a single change of basis.
+import algebra.class_coefficients
+import modular.cm_left_unitary_std
+import modular.cm_kernel_gauge_points
+import modular.definite_level_forms
+
++ ckgp.emb_fam.mul (d N n : ℕ) (hF : ctp.field_ok d N)
+    (A B : ℕ → ℕ → ℂ) (a : cmat.entries_in (cm_field d N) n A) (b : cmat.entries_in (cm_field d N) n B)
+    (t : ℕ) (ht : t<euler_totient N) :
+    cmat.eq_on n (ckgp.emb_fam d N (cmat.mul n A B) t) (cmat.mul n (ckgp.emb_fam d N A t) (ckgp.emb_fam d N B t))
+  intro i hi j hj
+  exact clus.emb_csum_mul d N n t hF ht (A i) (fun k => B k j) (a i hi) (fun k hk => b k hk j hj)
+
++ ckgp.emb_fam.unitary (d N n : ℕ) (hF : ctp.field_ok d N)
+    (A : ℕ → ℕ → ℂ) (a : cmat.entries_in (cm_field d N) n A) (unit : cmat.is_unitary n cmat.id A)
+    (t : ℕ) (ht : t<euler_totient N) :
+    cmat.is_unitary n cmat.id (ckgp.emb_fam d N A t)
+  have adj : cmat.entries_in (cm_field d N) n (cmat.adj A)
+    intro i hi j hj
+    exact cm_field.conj_closed d N hF.prime hF.d4 hF.N1_pos hF.not_dvd _ (a j hj i hi)
+  have eq : cmat.eq_on n (cmat.mul n (cmat.adj A) A) cmat.id
+    intro i hi j hj; have h := unit i hi j hj
+    rw [cmat.mul_congr_left n (cmat.mul n (cmat.adj A) cmat.id) (cmat.adj A) A i j (fun k hk => cmat.mul_id_right n (cmat.adj A) i k hk)] at h; exact h
+  have conj : cmat.eq_on n (cmat.mul n (cmat.adj (ckgp.emb_fam d N A t)) cmat.id) (ckgp.emb_fam d N (cmat.adj A) t)
+    intro i hi j hj; rw [cmat.mul_id_right n _ i j hj]
+    exact (clus.emb_conj d N t hF ht _ (a j hj i hi)).symm
+  have mul := ckgp.emb_fam.mul d N n hF _ _ adj a t ht
+  intro i hi j hj
+  rw [cmat.mul_congr_left n _ _ (ckgp.emb_fam d N A t) i j (conj i hi),←mul i hi j hj]
+  unfold ckgp.emb_fam; rw [eq i hi j hj,clus.emb_id d N t hF ht i j]
+
++ schur.weyl_unitary_map (d N n : ℕ) (hF : ctp.field_ok d N)
+    (κ : ℕ → ℕ → ℕ) (e : ℕ → ℤ) (W : ℕ → ℕ → ℂ)
+    (basis : cmat.metric_basis (schur.fam_dim (euler_totient N) (fun _ => n) κ)
+      (schur.weyl_gram_fam (euler_totient N) (fun _ => n) κ) W) :
+    cmat.unitary_map_on (cm_field d N) n (schur.fam_dim (euler_totient N) (fun _ => n) κ)
+      (fun A => cmat.in_basis (schur.fam_dim (euler_totient N) (fun _ => n) κ) W (schur.weyl_rep_fam (euler_totient N) (fun _ => n) κ e (ckgp.emb_fam d N A)))
+  refine ⟨?_,?_,?_⟩
+  · intro A mem unit
+    have u := schur.weyl_rep_fam_is_unitary (euler_totient N) (fun _ => n) κ e (ckgp.emb_fam d N A) (ckgp.emb_fam.unitary d N n hF A mem unit)
+    exact cmat.in_basis.unitary _ _ _ _ basis u
+  · intro A _ _ one
+    apply cmat.in_basis.one _ W _ basis.1
+    have id : ∀ t<euler_totient N, ∀ i<n, ∀ j<n, ckgp.emb_fam d N A t i j=cmat.id i j
+      intro t ht i hi j hj; unfold ckgp.emb_fam
+      rw [one i hi j hj,clus.emb_id d N t hF ht i j]
+    intro i hi j hj
+    rw [def_forms.weyl_rep_fam_congr (euler_totient N) (fun _ => n) κ e (ckgp.emb_fam d N A) (fun _ => cmat.id) id i hi j hj]
+    exact schur.weyl_rep_fam_one (euler_totient N) (fun _ => n) κ e i hi j hj
+  intro A B C a b _ _ _ _ eq
+  apply cmat.in_basis.product _ W _ _ _ basis.1
+  have mul : ∀ t<euler_totient N, ∀ i<n, ∀ j<n, ckgp.emb_fam d N C t i j=cmat.mul n (ckgp.emb_fam d N A t) (ckgp.emb_fam d N B t) i j
+    intro t ht i hi j hj
+    rw [←ckgp.emb_fam.mul d N n hF A B a b t ht i hi j hj]; unfold ckgp.emb_fam; rw [eq i hi j hj]
+  intro i hi j hj
+  rw [def_forms.weyl_rep_fam_congr (euler_totient N) (fun _ => n) κ e (ckgp.emb_fam d N C) (fun t => cmat.mul n (ckgp.emb_fam d N A t) (ckgp.emb_fam d N B t)) mul i hi j hj]
+  exact schur.weyl_rep_fam_mul (euler_totient N) (fun _ => n) κ e (ckgp.emb_fam d N A) (ckgp.emb_fam d N B) i hi j hj

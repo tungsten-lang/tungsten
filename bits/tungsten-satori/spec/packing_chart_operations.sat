@@ -1,0 +1,10 @@
+import modular.packing_chart_operations
+
+#axioms RuleChart.pair.norm
+#axioms RuleChart.pair.front
+#axioms RuleChart.pair.back
+#axioms RuleChart.pair.size
+#axioms RuleChart.pair.dist
+#axioms RuleChart.scale.norm
+#axioms RuleChart.scale.size
+#axioms RuleChart.scale.dist

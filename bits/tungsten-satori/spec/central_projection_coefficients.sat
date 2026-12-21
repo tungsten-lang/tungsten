@@ -1,0 +1,14 @@
+import algebra.central_projection_coefficients
+#axioms cmat.trace_torsion
+#axioms galg.char_torsion
+#axioms galg.integral_weight.finite
+#axioms galg.central_proj_abs
+#axioms galg.integral_weight.arch
+#axioms galg.integral_weight.mass
+#axioms cmat.apply_weighted
+#axioms galg.weighted_translate
+#axioms galg.integral_weight.observe
+#axioms galg.packet.indices
+#axioms galg.packet.eval
+#axioms galg.packet.mass
+#axioms galg.packet.finite

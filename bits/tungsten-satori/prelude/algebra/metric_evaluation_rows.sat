@@ -1,0 +1,169 @@
+-- Evaluate an operator from its metric adjoint. A represented covector
+-- works for singular metrics as well as nonsingular ones.
+import algebra.finite_function_samples
+
+-> MetricFrame.represents_row (S : MetricFrame) (u k : Vec (S.ambient)) : Prop :=
+  ∀ i<S.ambient, (cmat.mul S.ambient (fun _ => k) S.metric) 0 i=u i
+
+-> MetricFrame.raise_row (S : MetricFrame) (u : Vec (S.ambient)) : Vec (S.ambient) :=
+  fun i => cmat.mul S.ambient (fun _ => u) (cmat.inv S.ambient S.metric) 0 i
+
++ MetricFrame.raise_row_spec (S : MetricFrame) (u : Vec (S.ambient)) (invertible : cmat.det S.ambient S.metric≠complex.zero) :
+    S.represents_row u (S.raise_row u)
+  intro i hi; unfold MetricFrame.raise_row
+  have assoc := cmat.mul_rect_assoc S.ambient S.ambient (fun _ => u) (cmat.inv S.ambient S.metric) S.metric 0 i
+  have collapse := cmat.mul_congr_right S.ambient (fun _ => u) (cmat.mul S.ambient (cmat.inv S.ambient S.metric) S.metric) cmat.id 0 i (by intro j hj; exact cmat.inv_mul_eq_id S.ambient S.metric invertible j hj i hi)
+  rw [collapse,cmat.mul_id_right S.ambient (fun _ => u) 0 i hi] at assoc; exact assoc
+
++ MetricFrame.evaluate_adjoint_row (S : MetricFrame) (m : ℕ) (H : Mat m m) (U : Mat m (S.ambient)) (R : Mat (S.ambient) m)
+    (u k : Vec (S.ambient)) (rep : S.represents_row u k)
+    (adjoint : ∀ i<S.ambient, ∀ a<m, cmat.frame_dual m H U i a=cmat.mul S.ambient S.metric R i a) (a : ℕ) (ha : a<m) :
+    cmat.mul S.ambient (fun _ => u) R 0 a=cmat.mul S.ambient (fun _ => k) (cmat.frame_dual m H U) 0 a
+  have left := cmat.mul_congr_left S.ambient (fun _ => u) (cmat.mul S.ambient (fun _ => k) S.metric) R 0 a (by intro i hi; exact (rep i hi).symm)
+  have right := cmat.mul_congr_right S.ambient (fun _ => k) (cmat.mul S.ambient S.metric R) (cmat.frame_dual m H U) 0 a (by intro i hi; exact (adjoint i hi a ha).symm)
+  rw [left,cmat.mul_rect_assoc,right]
+
+#axioms MetricFrame.raise_row_spec
+#axioms MetricFrame.evaluate_adjoint_row
+
+-- A functional descends through the measured rows exactly when it kills
+-- their common kernel. The cardinal columns give the descended functional
+-- from finitely many readings, including rank zero.
+-> FunctionSamples.observe (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (u : Vec n) (data : Vec (I.size)) : ℂ :=
+  cmat.apply I.size (cmat.mul n (fun _ => u) (I.cardinals n e)) data 0
+
++ FunctionSamples.basis.observe_iff (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (D : α → Prop) (base : I.basis n e D) (u : Vec n) :
+    (∀ v : Vec n, (∀ x, D x → period.synthesis n e v x=complex.zero) → cmat.apply n (fun _ => u) v 0=complex.zero) ↔
+    ∀ v : Vec n, cmat.apply n (fun _ => u) v 0=I.observe n e u (I.values (period.synthesis n e v))
+  constructor
+  · intro kill v; set data := I.values (period.synthesis n e v) with hd
+    set w := cmat.apply I.size (I.cardinals n e) data with hw
+    set r := fun i => complex.sub (v i) (w i) with hr
+    have diff : ∀ x : α, period.synthesis n e r x=complex.sub (period.synthesis n e v x) (period.synthesis n e w x)
+      intro x; unfold period.synthesis; rw [hr,←csum.sub]; apply csum.congr; intro i hi; ring
+    have vanish : ∀ x, D x → period.synthesis n e r x=complex.zero
+      apply base.detect r; intro q hq
+      have val : period.synthesis n e w (I.point q)=data q := by rw [hw]; exact FunctionSamples.basis.interpolate_values I n e D base data q hq
+      rw [diff,val,hd]; unfold FunctionSamples.values; ring
+    have z := kill r vanish
+    have gap : cmat.apply n (fun _ => u) r 0=complex.sub (cmat.apply n (fun _ => u) v 0) (cmat.apply n (fun _ => u) w 0)
+      unfold cmat.apply; rw [hr,←csum.sub]; apply csum.congr; intro i hi; ring
+    rw [gap] at z
+    have composed : I.observe n e u data=cmat.apply n (fun _ => u) w 0 := by unfold FunctionSamples.observe; rw [cmat.apply_mul_fun,hw]
+    rw [composed]
+    calc
+      cmat.apply n (fun _ => u) v 0=complex.add (complex.sub (cmat.apply n (fun _ => u) v 0) (cmat.apply n (fun _ => u) w 0)) (cmat.apply n (fun _ => u) w 0) := by ring
+      _=cmat.apply n (fun _ => u) w 0 := by rw [z,complex.zero_add]
+  · intro read v null; rw [read v]; unfold FunctionSamples.observe cmat.apply FunctionSamples.values; apply csum.zero_of_all_zero; intro q hq
+    rw [null (I.point q) (base.domain q hq),complex.mul_zero]
+
+#axioms FunctionSamples.basis.observe_iff
+
+-> MetricFrame.visible_row (S : MetricFrame) (u : Vec (S.ambient)) : Prop :=
+  ∀ v : Vec (S.ambient), (∀ i<S.ambient, cmat.apply S.ambient S.metric v i=complex.zero) → cmat.apply S.ambient (fun _ => u) v 0=complex.zero
+
++ MetricFrame.represents_row.visible (S : MetricFrame) (u k : Vec (S.ambient)) (rep : S.represents_row u k) : S.visible_row u
+  intro v zero
+  have val : cmat.apply S.ambient (fun _ => u) v 0=cmat.apply S.ambient (cmat.mul S.ambient (fun _ => k) S.metric) v 0
+    unfold cmat.apply; apply csum.congr; intro i hi; rw [rep i hi]
+  rw [val,cmat.apply_mul_fun]; unfold cmat.apply; apply csum.zero_of_all_zero; intro i hi
+  have z := zero i hi; unfold cmat.apply at z; rw [z,complex.mul_zero]
+
++ MetricFrame.visible_rows_of_invertible (S : MetricFrame) (inv : cmat.det S.ambient S.metric≠complex.zero) (u : Vec (S.ambient)) : S.visible_row u
+  exact MetricFrame.represents_row.visible S u (S.raise_row u) (MetricFrame.raise_row_spec S u inv)
+
++ MetricFrame.visible_rows_of_pd (S : MetricFrame) (pd : cmat.is_pd S.ambient S.metric) (u : Vec (S.ambient)) : S.visible_row u
+  apply MetricFrame.visible_rows_of_invertible S u; intro zero
+  have pos := (cmat.pd_det_pos S.ambient S.metric pd).2; rw [zero] at pos; exact (lt_irrefl.real 0) pos
+
+#axioms MetricFrame.represents_row.visible
+#axioms MetricFrame.visible_rows_of_pd
+
+-> MetricFrame.metric_samples (S : MetricFrame) : FunctionSamples ℕ :=
+  choice (fun I : FunctionSamples ℕ => I.basis S.ambient (fun r i => S.metric i r) (fun i => i<S.ambient))
+
++ MetricFrame.metric_samples_spec (S : MetricFrame) :
+    S.metric_samples.basis S.ambient (fun r i => S.metric i r) (fun i => i<S.ambient)
+  unfold MetricFrame.metric_samples; exact choice.spec _ (FunctionSamples.exists_basis (fun i => i<S.ambient) S.ambient (fun r i => S.metric i r))
+
+-> MetricFrame.read_row (S : MetricFrame) (u data : Vec (S.ambient)) : ℂ :=
+  S.metric_samples.observe S.ambient (fun r i => S.metric i r) u (S.metric_samples.values data)
+
++ MetricFrame.read_row_iff (S : MetricFrame) (u : Vec (S.ambient)) :
+    S.visible_row u ↔ ∀ v : Vec (S.ambient), cmat.apply S.ambient (fun _ => u) v 0=S.read_row u (cmat.apply S.ambient S.metric v)
+  have since := FunctionSamples.basis.observe_iff S.metric_samples S.ambient (fun r i => S.metric i r) (fun i => i<S.ambient) u (base := MetricFrame.metric_samples_spec S)
+  exact since
+
++ MetricFrame.read_row_congr (S : MetricFrame) (u d f : Vec (S.ambient)) (same : ∀ i<S.ambient, d i=f i) : S.read_row u d=S.read_row u f
+  set I := S.metric_samples with hI; have sample := MetricFrame.metric_samples_spec S; rw [←hI] at sample
+  unfold MetricFrame.read_row; rw [←hI]; unfold FunctionSamples.observe cmat.apply FunctionSamples.values
+  apply csum.congr; intro q hq; rw [same (I.point q) (sample.domain q hq)]
+
+#axioms MetricFrame.metric_samples_spec
+#axioms MetricFrame.read_row_iff
+
+-- The remainder of v after interpolation from its metric readings is in
+-- the actual kernel. It accounts for all information lost by a singular metric.
+-> MetricFrame.null_component (S : MetricFrame) (v : Vec (S.ambient)) : Vec (S.ambient) :=
+  let I := S.metric_samples in let e := fun r i => S.metric i r in
+  fun i => complex.sub (v i) (cmat.apply I.size (I.cardinals S.ambient e) (I.values (cmat.apply S.ambient S.metric v)) i)
+
++ MetricFrame.null_component_spec (S : MetricFrame) (u v : Vec (S.ambient)) :
+    (∀ i<S.ambient, cmat.apply S.ambient S.metric (S.null_component v) i=complex.zero) ∧
+    cmat.apply S.ambient (fun _ => u) v 0=complex.add (S.read_row u (cmat.apply S.ambient S.metric v)) (cmat.apply S.ambient (fun _ => u) (S.null_component v) 0)
+  set I := S.metric_samples with hI; set e := fun r i => S.metric i r with he
+  set w := cmat.apply I.size (I.cardinals S.ambient e) (I.values (cmat.apply S.ambient S.metric v)) with hw
+  have defn : S.null_component v=(fun i => complex.sub (v i) (w i)) := by rw [hw,hI,he]; rfl
+  have base := MetricFrame.metric_samples_spec S; rw [←hI] at base
+  have raw : ∀ (z : Vec (S.ambient)) (i : ℕ), period.synthesis S.ambient e z i=cmat.apply S.ambient S.metric z i := by intro z i; rw [he]; unfold period.synthesis cmat.apply; trivial
+  have same : ∀ q<I.size, period.synthesis S.ambient e w (I.point q)=period.synthesis S.ambient e v (I.point q)
+    intro q hq; rw [hw,raw v]; rw [he]; exact FunctionSamples.basis.interpolate_values I S.ambient (fun r i => S.metric i r) (fun i => i<S.ambient) base (I.values (cmat.apply S.ambient S.metric v)) q hq
+  have all : ∀ i<S.ambient, period.synthesis S.ambient e w i=period.synthesis S.ambient e v i := by rw [he] at same ⊢; exact FunctionSamples.basis.ext I S.ambient (fun r i => S.metric i r) (fun i => i<S.ambient) w v (base := base) (same := same)
+  have sub : ∀ k : Vec (S.ambient), cmat.apply S.ambient (fun _ => k) (S.null_component v) 0=complex.sub (cmat.apply S.ambient (fun _ => k) v 0) (cmat.apply S.ambient (fun _ => k) w 0) := by intro k; unfold cmat.apply; rw [defn,←csum.sub]; apply csum.congr; intro i hi; ring
+  constructor
+  · intro i hi; have eq := sub (S.metric i); have val := all i hi; rw [raw w,raw v] at val
+    change cmat.apply S.ambient S.metric (S.null_component v) i=complex.sub (cmat.apply S.ambient S.metric v i) (cmat.apply S.ambient S.metric w i) at eq; rw [eq,val,complex.sub_self]
+  · have read : S.read_row u (cmat.apply S.ambient S.metric v)=cmat.apply S.ambient (fun _ => u) w 0 := by unfold MetricFrame.read_row FunctionSamples.observe; rw [←hI,cmat.apply_mul_fun,hw,he]
+    rw [read,sub u]; ring
+
+#axioms MetricFrame.null_component_spec
+
+-> MetricFrame.from_adjoint (S : MetricFrame) (m : ℕ) (H : Mat m m) (U : Mat m (S.ambient)) : Mat (S.ambient) m :=
+  cmat.mul S.ambient (cmat.inv S.ambient S.metric) (cmat.frame_dual m H U)
+
++ MetricFrame.from_adjoint_spec (S : MetricFrame) (m : ℕ) (H : Mat m m) (U : Mat m (S.ambient))
+    (invertible : cmat.det S.ambient S.metric≠complex.zero) (i : ℕ) (ii : i<S.ambient) (a : ℕ) :
+    cmat.frame_dual m H U i a=((S.metric : Mat (S.ambient) (S.ambient)) * (S.from_adjoint m H U : Mat (S.ambient) m)) i a
+  unfold MetricFrame.from_adjoint
+  rw [←cmat.mul_rect_assoc]
+  have mul := cmat.mul_congr_left S.ambient (cmat.mul S.ambient S.metric (cmat.inv S.ambient S.metric)) cmat.id (cmat.frame_dual m H U) i a
+    (by intro j jj; exact cmat.mul_inv_eq_id S.ambient S.metric invertible i ii j jj)
+  rw [mul,cmat.mul_id_left S.ambient _ i a ii]
+
++ MetricFrame.from_adjoint_iff (S : MetricFrame) (m : ℕ) (H : Mat m m) (U : Mat m (S.ambient)) (M : Mat (S.ambient) m)
+    (invertible : cmat.det S.ambient S.metric≠complex.zero) :
+    (∀ i<S.ambient, ∀ a<m, cmat.frame_dual m H U i a=((S.metric : Mat (S.ambient) (S.ambient))*M) i a) ↔
+      ∀ i<S.ambient, ∀ a<m, S.from_adjoint m H U i a=M i a
+  constructor
+  · intro adj i ii a aa; unfold MetricFrame.from_adjoint
+    have eq := cmat.mul_congr_right S.ambient (cmat.inv S.ambient S.metric) (cmat.frame_dual m H U) ((S.metric : Mat (S.ambient) (S.ambient))*M) i a (by intro j jj; exact adj j jj a aa)
+    rw [eq,←cmat.mul_rect_assoc]
+    have mul := cmat.mul_congr_left S.ambient (cmat.mul S.ambient (cmat.inv S.ambient S.metric) S.metric) cmat.id M i a
+      (by intro j jj; exact cmat.inv_mul_eq_id S.ambient S.metric invertible i ii j jj)
+    rw [mul,cmat.mul_id_left S.ambient M i a ii]
+  · intro same i ii a aa; rw [MetricFrame.from_adjoint_spec S m H U invertible i ii a]
+    apply cmat.mul_congr_right; intro j jj; exact same j jj a aa
+
+#axioms MetricFrame.from_adjoint_spec
+#axioms MetricFrame.from_adjoint_iff
+
+-- This reading uses the supplied auxiliary matrix and the source metric directly.
++ MetricFrame.from_adjoint_column (S : MetricFrame) (m : ℕ) (H : Mat m m) (U : Mat m (S.ambient))
+    (invertible : cmat.det S.ambient S.metric≠complex.zero) (e : ℕ → α → ℂ) (r : ℕ) (rr : r<m) (x : α) :
+    period.columns S.ambient e (S.from_adjoint m H U) r x=
+      cmat.mul S.ambient (fun _ => S.raise_row (fun i => e i x)) (cmat.frame_dual m H U) 0 r
+  have law := MetricFrame.evaluate_adjoint_row S m H U (S.from_adjoint m H U) (fun i => e i x) (S.raise_row (fun i => e i x))
+    (MetricFrame.raise_row_spec S _ invertible) (by intro i ii a aa; exact MetricFrame.from_adjoint_spec S m H U invertible i ii a) r rr
+  exact law
+
+#axioms MetricFrame.from_adjoint_column

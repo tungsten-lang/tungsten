@@ -1,0 +1,40 @@
+-- Use the same coefficient on all matrices, including
+-- translations of points away from the Bessel subgroup.
+import modular.bessel_local_pair
+import modular.truncated_matrix_products
+
+-> bframe.coefficient (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (M S : ℕ → ℕ → ℂ) : ℂ :=
+  dsnear.psi n s l (cmat.in_basis n M (chsp.trunc n S))
+
++ bframe.coefficient.ext (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (M A B : ℕ → ℕ → ℂ)
+    (e : cmat.eq_on n A B) : bframe.coefficient n s l M A=bframe.coefficient n s l M B
+  unfold bframe.coefficient; rw [chsp.trunc.ext n A B e]
+
++ bframe.coefficient.id (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (M S : ℕ → ℕ → ℂ) :
+    bframe.coefficient n s l M (cmat.mul n S cmat.id)=bframe.coefficient n s l M S
+  apply bframe.coefficient.ext; intro i hi j hj; exact cmat.mul_id_right n S i j hj
+
++ fprec.adjacent.trunc (n b k : ℕ) (S : ℕ → ℕ → ℂ) (len : b+k<n) :
+    fprec.adjacent b k (chsp.trunc n S)=fprec.adjacent b k S
+  unfold fprec.adjacent; apply csum.congr; intro i hi
+  have h := chsp.trunc.eq n S; exact h (b+i) (by omega) (b+i+1) (by omega)
+
++ bframe.pair.evaluate (d k : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (a : ℕ) (N : ℝ) (p : ℂ)
+    (U S : ℕ → ℕ → ℂ) (B β : ℝ) (gap : ℕ) (h : bframe.member d k N S) :
+    let Q := bframe.pair d k s l a N p U B β gap in let x := chsp.trunc (d+(2*k+2)) S in
+    bframe.coefficient (d+(2*k+2)) s l (cmat.block_diag d cmat.id U) (cmat.mul (d+(2*k+2)) S cmat.id)=Q.psi (Q.j x) ∧
+    Q.j2 x d d=S d d ∧ Q.phase x=bframe.phase d k p S
+  have t := bframe.read.trunc d k N S h
+  have e : ∀ X, bframe.first d k N U X=cmat.in_basis (d+(2*k+2)) (cmat.block_diag d cmat.id U) (bframe.read d k N X)
+    intro X; unfold bframe.first; trivial
+  have j : (bframe.pair d k s l a N p U B β gap).j=bframe.first d k N U := by rfl
+  have y : (bframe.pair d k s l a N p U B β gap).j2=bframe.read d k N := by rfl
+  have v : (bframe.pair d k s l a N p U B β gap).phase=bframe.character d k N p := by rfl
+  have r : (bframe.pair d k s l a N p U B β gap).psi=dsnear.psi (d+(2*k+2)) s l := by rfl
+  rw [j,y,v,r]
+  constructor
+  · rw [bframe.coefficient.id,e,t]; unfold bframe.coefficient; trivial
+  constructor
+  · rw [t]; have z := chsp.trunc.eq (d+(2*k+2)) S; exact z d (by omega) d (by omega)
+  unfold bframe.character; rw [t]; unfold bframe.phase
+  rw [fprec.adjacent.trunc (d+(2*k+2)) (d+1) k S (by omega)]

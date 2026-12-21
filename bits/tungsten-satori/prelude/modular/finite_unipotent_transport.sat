@@ -1,0 +1,124 @@
+-- Transport U⁻¹F by a finite change of basis. A left inverse suffices.
+-- The determinant stays exactly one, even at places outside the level.
+import modular.graded_strong_approximation
+import modular.determinant_frequency_gauss
+import modular.compact_matrix_approximation
+import modular.split_matrix_labels
+
+-> cuwa.error (n : ℕ) (C Y U F : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul n (cmat.mul n (cmat.mul n C (cmat.inv n U)) F) Y
+
++ cuwa.error.id (n : ℕ) (d : ℕ → ℕ) (C Y U : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n C Y) cmat.id) (u : cuwa.unipotent n d U) :
+    cmat.eq_on n (cuwa.error n C Y U U) cmat.id
+  have a : cmat.eq_on n (cmat.mul n (cmat.mul n C (cmat.inv n U)) U) C
+    intro i hi j hj; rw [cmat.mul_assoc]
+    have e : cmat.mul n C (cmat.mul n (cmat.inv n U) U) i j=cmat.mul n C cmat.id i j
+      apply cmat.mul_congr_right; intro k hk; exact cmat.inv_mul_eq_id n U (cuwa.unipotent.det n d U u) k hk j hj
+    rw [e,cmat.mul_id_right n C i j hj]
+  have b := cmat.mul_eq_on n _ _ Y Y a (by intro i hi j hj; rfl)
+  intro i hi j hj; unfold cuwa.error; rw [b i hi j hj,inv i hi j hj]
+
++ cuwa.error.det (n : ℕ) (d : ℕ → ℕ) (C Y U F : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n C Y) cmat.id) (u : cuwa.unipotent n d U) (f : cuwa.unipotent n d F) :
+    cmat.det n (cuwa.error n C Y U F)=complex.one
+  have e := cmat.det_congr n (cuwa.error n C Y U U) cmat.id (by intro i hi j hj; have eq := cuwa.error.id n d C Y U inv u; exact eq i hi j hj)
+  rw [cmat.det_id] at e
+  unfold cuwa.error at e ⊢
+  rw [cmat.det_mul,cmat.det_mul,cmat.supports_order.det n d U u] at e
+  rw [cmat.det_mul,cmat.det_mul,cmat.supports_order.det n d F f]; exact e
+
++ cuwa.error.limit (E : ℂ → Prop) (r : ℕ) (nf : cnf E r) (n : ℕ) (d : ℕ → ℕ)
+    (C Y U : (ℂ → ℝ) → ℕ → ℕ → ℂ) (F : ℕ → ℕ → ℕ → ℂ)
+    (c : ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => C w i j))
+    (y : ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => Y w i j))
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (C w) (Y w)) cmat.id)
+    (u : ∀ w, cfin_place w → cuwa.unipotent n d (U w))
+    (a : fprec.matrix E n (fun t w => F t) U) :
+    fprec.matrix E n (fun t w => cuwa.error n (C w) (Y w) (U w) (F t)) (fun w => cmat.id)
+  have mc : fprec.matrix E n (fun t => C) C := by intro i hi j hj; exact fprec.constant _ _ (c i hi j hj)
+  have my : fprec.matrix E n (fun t => Y) Y := by intro i hi j hj; exact fprec.constant _ _ (y i hi j hj)
+  have mu : fprec.matrix E n (fun t => U) U := by intro i hi j hj; exact fprec.constant _ _ (a i hi j hj).rep
+  have det : ∀ w, cfin_place w → cmat.det n (U w)=complex.one
+    intro w fw; exact cmat.supports_order.det n d _ (u w fw)
+  have left := fprec.matrix.mul E r nf n _ _ _ _ mc (fprec.matrix.inv E r nf n _ _ mu (by intro t; exact det) det)
+  have prod := fprec.matrix.mul E r nf n _ _ _ _ (fprec.matrix.mul E r nf n _ _ _ _ left a) my
+  intro i hi j hj
+  apply fprec.limit.change E _ _ _ _ (prod i hi j hj)
+  · intro t w fw; rfl
+  · intro w fw; have h := cuwa.error.id n d _ _ _ (inv w fw) (u w fw)
+    exact h i hi j hj
+
++ fprec.divided (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (δ x : ℂ)
+    (nz : δ≠complex.zero) (e : w (complex.mul (complex.inv δ) x)≤1) : w x≤w δ
+  have a : complex.mul δ (complex.mul (complex.inv δ) x)=x
+    rw [←complex.mul_assoc,complex.mul_inv_cancel δ nz,complex.one_mul]
+  have b := cpadic_place.mul p w pw δ (complex.mul (complex.inv δ) x)
+  rw [a] at b
+  have m := cpadic_place.nonneg p w pw δ
+  rw [b]; nlinarith
+
++ fprec.level (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (n : ℕ)
+    (K : ℕ → ℕ → ℂ) (δ : ℂ) (nz : δ≠complex.zero) (int : w δ≤1)
+    (unit : cmat.det n K=complex.one)
+    (dif : ∀ i<n, ∀ j<n, w (complex.mul (complex.inv δ) (complex.sub (K i j) (cmat.id i j)))≤1) :
+    cmat.is_val_gl w n K ∧ (w δ<1 → ∀ i<n, ∀ j<n, nfres.cong w (K i j) (cmat.id i j))
+  have le : ∀ i<n, ∀ j<n, w (complex.sub (K i j) (cmat.id i j))≤w δ
+    intro i hi j hj; exact fprec.divided p w pw δ _ nz (dif i hi j hj)
+  constructor
+  · apply cmat.is_val_gl_of_unit_det p w pw n K
+    · intro i hi j hj
+      have e : K i j=complex.add (complex.sub (K i j) (cmat.id i j)) (cmat.id i j) := by ring
+      rw [e]; exact nfres.add_le p w pw _ _ 1 (by have a := le i hi j hj; linarith) (cmat.is_val_int_id w (cpadic_place.ultrametric p w pw) n i hi j hj)
+    · rw [unit,cpadic_place.one p w pw]
+  · intro small i hi j hj; unfold nfres.cong; have h := le i hi j hj; linarith
+
++ cuwa.error.level (E : ℂ → Prop) (r : ℕ) (nf : cnf E r) (n : ℕ) (d : ℕ → ℕ)
+    (C Y U : (ℂ → ℝ) → ℕ → ℕ → ℂ) (F : ℕ → ℕ → ℕ → ℂ)
+    (c : ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => C w i j))
+    (y : ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => Y w i j))
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (C w) (Y w)) cmat.id)
+    (u : ∀ w, cfin_place w → cuwa.unipotent n d (U w))
+    (a : fprec.matrix E n (fun t w => F t) U) (f : ∀ t : ℕ, 1≤t → cuwa.unipotent n d (F t))
+    (δ : ℂ) (e : E δ) (nz : δ≠complex.zero) (int : ∀ w, cfin_place w → w δ≤1) :
+    fprec.event (fun t => ∀ w, cfin_place w →
+      cmat.is_val_gl w n (cuwa.error n (C w) (Y w) (U w) (F t)) ∧
+      (w δ<1 → ∀ i<n, ∀ j<n, nfres.cong w (cuwa.error n (C w) (Y w) (U w) (F t) i j) (cmat.id i j)))
+  have lim := cuwa.error.limit E r nf n d C Y U F c y inv u a
+  have z := fprec.scalar E r nf (complex.inv δ) (nf.1.2 _ e nz)
+  obtain ⟨D,b,g⟩ := fprec.matrix.test E n _ _ lim _ z.rep
+  refine ⟨D,b,?_⟩; intro k hk w fw
+  have unit := cuwa.error.det n d _ _ _ _ (inv w fw) (u w fw) (f (D*k) (fprec.positive D k b hk))
+  have val := int w fw; obtain ⟨p,pw⟩ := fw
+  exact fprec.level p w pw n _ δ nz val unit (by intro i hi j hj; exact g k hk i hi j hj p w pw)
+
+-> cuwa.position (n : ℕ) (C Y U : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul n (cmat.mul n C U) Y
+
++ cuwa.error.transport (n : ℕ) (d : ℕ → ℕ) (C Y U Q : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n C Y) cmat.id) (u : cuwa.unipotent n d U) :
+    cmat.eq_on n (cmat.mul n (cuwa.position n C Y U) (cuwa.error n C Y U Q)) (cuwa.position n C Y Q)
+  have rev := cmat.right_inverse_of_left n Y C inv
+  have mul : cmat.eq_on n (cmat.mul n U (cmat.inv n U)) cmat.id
+    exact cmat.mul_inv_eq_id n U (cuwa.unipotent.det n d U u)
+  have a : cmat.eq_on n (cmat.mul n (cuwa.position n C Y U) C) (cmat.mul n C U)
+    intro i hi j hj; exact cmat.cancel_right_entries n (cmat.mul n C U) Y C rev i j hj
+  have b : cmat.eq_on n (cmat.mul n (cmat.mul n (cuwa.position n C Y U) C) (cmat.inv n U)) C
+    have eq := cmat.mul_eq_on n _ _ _ _ a (cmat.eq_on_refl n (cmat.inv n U))
+    intro i hi j hj; rw [eq i hi j hj]; exact cmat.cancel_right_entries n C U _ mul i j hj
+  have e := cmat.mul_eq_on n _ _ _ _ (cmat.mul_eq_on n _ _ _ _ b (cmat.eq_on_refl n Q)) (cmat.eq_on_refl n Y)
+  have assoc : ∀ A B T : ℕ → ℕ → ℂ, cmat.mul n A (cmat.mul n B T)=cmat.mul n (cmat.mul n A B) T
+    intro A B T; funext i; funext j; rw [cmat.mul_assoc]
+  unfold cuwa.error; rw [assoc,assoc,assoc]; exact e
+
++ cuwa.error.compact (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (n : ℕ) (d : ℕ → ℕ)
+    (C Y U Q : ℕ → ℕ → ℂ) (inv : cmat.eq_on n (cmat.mul n C Y) cmat.id) (u : cuwa.unipotent n d U)
+    (loc : cmat.is_val_gl w n (cuwa.position n C Y U)) (lev : cmat.is_val_gl w n (cuwa.error n C Y U Q)) :
+    cmat.is_val_gl w n (cuwa.position n C Y Q) ∧
+    (cmat.residue_close w n (cuwa.error n C Y U Q) cmat.id → cmat.residue_close w n (cuwa.position n C Y Q) (cuwa.position n C Y U))
+  have h := cuwa.error.transport n d C Y U Q inv u
+  constructor
+  · exact cmat.is_val_gl_congr w n _ _ h (cmat.is_val_gl_mul w (cpadic_place.ultrametric p w pw) n _ _ loc lev)
+  · intro same i hi j hj
+    have e := cmat.residue_close.left p w pw n _ _ _ loc.1 lev.1 same i hi j hj
+    rw [h i hi j hj,cmat.mul_id_right n _ i j hj] at e; exact e

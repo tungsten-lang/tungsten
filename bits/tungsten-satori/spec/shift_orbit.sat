@@ -1,0 +1,13 @@
+import algebra.shift_orbit
+
+#axioms FinMonoid.inner.change
+#axioms fmat.code_mul.eq
+#axioms fmat.decode.eq_code
+#axioms fmat.rep.entry
+#axioms fmat.rep.row
+#axioms fmat.rep.column
+#axioms fmat.decode.full_row
+#axioms fmat.decode.full_col
+#axioms fmat.rep.flag_family
+#axioms fmat.shift_set.count
+#axioms fmat.shift_phase.budget

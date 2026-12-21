@@ -1,0 +1,4 @@
+import modular.finite_oscillator_scalars
+
+#axioms finlim.linear.scale_eq
+#axioms finlim.linear.compare

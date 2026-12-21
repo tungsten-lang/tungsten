@@ -1,0 +1,42 @@
+-- No convention for matrix entries beyond the represented
+-- block is required. Uniform tests factor through the chart.
+import modular.bessel_model_samples
+import modular.laplace_translation_invariance
+
++ LaplacePair.both.same (P : LaplacePair α) (j : β → α) (x y : β) (e : j x=j y) :
+    (P.both j).dist x y=0
+  have a : (P.both j).v x=(P.both j).v y
+    have f : ∀ z i, (P.both j).v z i=if i<2*((P.d+P.r)*(P.d+P.r)) then fcoord.write (P.d+P.r) (P.j (j z)) i else fcoord.write P.m (P.j2 (j z)) (i-2*((P.d+P.r)*(P.d+P.r))) := by intro z i; rfl
+    funext i; rw [f,f,e]
+  have b : (P.both j).dist x y=(P.both j).dist y y := by unfold RuleChart.dist; rw [a]
+  rw [b]
+  exact RuleChart.dist.self (P.both j) (fcoord.together.norm (P.d+P.r) P.m (P.first j) (P.second j)) y
+
++ LaplacePair.uniform.ext (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move)
+    (b : 2400≤P.beta) (u : β → ℂ) (a : P.uniform C j move u) (x y : β) (cx : C x) (cy : C y) (eq : j x=j y) :
+    u x=u y
+  have v := LaplacePair.geometry.size_nn P j x
+  have zero : complex.abs (complex.sub (u x) (u y))=0
+    by_contra no
+    have p : 0<complex.abs (complex.sub (u x) (u y)) := by linarith [complex.abs_nonneg (complex.sub (u x) (u y))]
+    obtain ⟨s,hs⟩ := a (1+(P.both j).size x) (complex.abs (complex.sub (u x) (u y))/2) (by linarith) (by linarith)
+    have big := (LaplacePair.extent.bounds P b s).1
+    have z : P.patch j (200*(P.extent s)^5) (move x y)
+      apply LaplacePair.geometry.translate P l l2 C j move h g (P.extent s) (by linarith) x y cx cy
+      rw [LaplacePair.both.same P j x y eq]; linarith
+    linarith [hs s (by omega) x y cx cy (by linarith) z]
+  have e := (complex.abs_eq_zero _).mp zero
+  have z : ∀ r s, complex.add (complex.sub r s) s=r := by intro r s; ring
+  rw [←z (u x) (u y),e]; ring
++ bframe.move.forward (n d k : ℕ) (N : ℝ) (size : n=d+(2*k+2)) (A S : ℕ → ℕ → ℂ)
+    (a : bframe.member d k N A) :
+    chsp.trunc n (cmat.mul n S A)=chsp.trunc n (bframe.move n (cmat.inv n A) S)
+  unfold bframe.move; rw [size]
+  apply chsp.trunc.ext
+  exact cmat.mul_eq_on _ _ _ _ _ (cmat.eq_on_refl (d+(2*k+2)) S) (cmat.inv_inv_eq _ A a.regular)
+
++ bframe.move.backward (n d k : ℕ) (N : ℝ) (size : n=d+(2*k+2)) (A S : ℕ → ℕ → ℂ)
+    (a : bframe.member d k N A) :
+    chsp.trunc n S=chsp.trunc n (cmat.mul n (bframe.move n A S) A)
+  unfold bframe.move; rw [size,←chsp.trunc.product,chsp.trunc.cancel _ A S a.regular]

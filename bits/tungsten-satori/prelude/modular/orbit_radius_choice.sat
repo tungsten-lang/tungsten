@@ -1,0 +1,31 @@
+-- Choosing an orbit point within a factor two of the minimum
+-- only uses the lower bound one. No compactness is needed.
+import modular.relative_matrix_packing
+
++ packing.near_min (C : α → Prop) (r : α → ℝ) (a : α) (mem : C a) (low : ∀ x, C x → 1≤r x) :
+    ∃ x, C x ∧ ∀ y, C y → r x/2≤r y
+  obtain ⟨m,b⟩ := exists_nat_gt.real (r a)
+  obtain ⟨l,hit,least⟩ := nat.exists_least_of (fun k => ∃ x, C x ∧ r x<(k : ℝ)) m ⟨a,mem,b⟩
+  obtain ⟨x,hx,t⟩ := hit
+  refine ⟨x,hx,?_⟩
+  intro y hy
+  have p : 1≤l := by by_contra no; have e : l=0 := by omega; rw [e,cast_zero.real] at t; linarith [low x hx]
+  have prev : ¬r y<((l-1 : ℕ) : ℝ) := by intro z; exact least (l-1) (by omega) ⟨y,hy,z⟩
+  have h : ((l-1 : ℕ) : ℝ)+1=(l : ℝ)
+    have e : l-1+1=l := by omega
+    rw [←cast_succ.real,e]
+  linarith [low y hy]
+
++ packing.scale_decay (N : ℕ) (D r u B : ℝ) (d : 1≤D) (low : 1≤r) (nn : 0≤u)
+    (dec : u*(r/2)^(10*N)≤B) :
+    u≤(B*2^(10*N)*D^(8*N))*(1/(D*r))^(8*N)
+  have a : u*r^(10*N)≤B*2^(10*N)
+    rw [div_pow.real,←mul_div_assoc.real] at dec
+    exact (div_le_iff.real _ _ _ (pow_pos.real 2 (10*N) (by linarith))).mp dec
+  have g := mul_le_mul_of_nonneg_left.real _ _ _ (pow_le_pow_right.real r (8*N) (10*N) low (by omega)) nn
+  have p : 0<D*r := mul_pos.real _ _ (by linarith) (by linarith)
+  rw [div_pow.real,one_pow.real,←mul_div_assoc.real,mul_one.real]
+  apply (le_div_iff.real _ _ _ (pow_pos.real (D*r) (8*N) p)).mpr
+  rw [mul_pow.real]
+  have h : u*r^(8*N)≤B*2^(10*N) := by linarith
+  linarith [mul_le_mul_of_nonneg_right.real _ _ _ h (pow_nonneg.real D (8*N) (by linarith))]

@@ -1,0 +1,8 @@
+import modular.bessel_generators
+
+#axioms cuwa.string_block.border
+#axioms fgl.block.border
+#axioms fgl.isometry.border
+#axioms fgl.bessel.border
+#axioms cuwa.string_block.radical
+#axioms fgl.bessel.radical

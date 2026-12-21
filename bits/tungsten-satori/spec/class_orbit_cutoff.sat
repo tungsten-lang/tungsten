@@ -1,0 +1,7 @@
+import modular.class_orbit_cutoff
+
+#axioms amp.stabilizer.sub
+#axioms amp.orbit.translate
+#axioms amp.cell.separate
+#axioms amp.cell.cover
+#axioms amp.cell.sum

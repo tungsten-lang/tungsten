@@ -1,0 +1,6 @@
+import modular.separated_row_parameters
+
+#axioms bframe.rows.control
+#axioms bframe.rows.cross
+#axioms bframe.rows.decreasing
+#axioms bframe.rows.gap

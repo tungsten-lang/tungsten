@@ -1,0 +1,53 @@
+-- The action on the last target can pass through all earlier vertices.
+import modular.finite_weighted_actions
+import modular.finite_relative_character
+
++ cwct.rows.times_columns (a b : ℕ) (ap : 0<a) (g h : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) :
+    cmat.eq_on (b*a) (frame_ring.prod (b*a) (cwct.rows a (ccpa.ginv h)) (cwct.columns a (ccpa.ginv g)) w) (chwp.pt a g h w)
+  have r : cwct.rows a (ccpa.ginv h)=chwp.pt a (fun _ => cmat.id) h := cwct.rows.action a (ccpa.ginv h)
+  have m := chwp.pt_mul b a ap g (fun _ => cmat.id) (fun _ => cmat.id) h
+  have e := chwp.pt_congr b a (fun w => cmat.mul a (g w) cmat.id) g (fun w => cmat.mul b cmat.id (h w)) h (by intro v i hi j hj; exact cmat.mul_id_right a _ i j hj) (by intro v i hi j hj; exact cmat.mul_id_left b _ i j hi) w
+  rw [cwct.columns.action,r]; unfold frame_ring.prod
+  rw [←m] at e; exact e
+
++ chwp.arrows.finish_left (a b c : ℕ) (bp : 0<b) (g h k : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) :
+    cmat.eq_on (b*a+c*b)
+      (frame_ring.prod (b*a+c*b) (cwct.target a b (ccpa.ginv k)) (chwp.arrows a b g h (fun _ => cmat.id)) w)
+      (chwp.arrows a b g h k w)
+  unfold chwp.arrows cwct.target
+  apply cwct.blocks.product (b*a) (c*b)
+  · intro i hi j hj; exact cmat.mul_id_left (b*a) _ i j hi
+  · rw [←cwct.columns.action]; exact cwct.rows.times_columns b c bp h k w
+
++ chwp.arrows.pass_target (N0 d s a b c : ℕ) (par : cm_params N0 d) (bp : 0<b)
+    (g h k t : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (go : cwct.ok d (cm_N1 N0 s) a g) (ho : cwct.ok d (cm_N1 N0 s) b h)
+    (ko : cwct.ok d (cm_N1 N0 s) c k) (to : cwct.ok d (cm_N1 N0 s) c t)
+    (disjoint : k=(fun _ => cmat.id) ∨ t=(fun _ => cmat.id))
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) (b*a+c*b) f) (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) (b*a+c*b) x) :
+    cwfc.normalized N0 d s (b*a+c*b) (cwct.target a b (ccpa.ginv t)) (cwfc.normalized N0 d s (b*a+c*b) (chwp.arrows a b g h k) f) x=
+      cwfc.normalized N0 d s (b*a+c*b) (chwp.arrows a b g h k) (cwfc.normalized N0 d s (b*a+c*b) (cwct.target a b (ccpa.ginv t)) f) x
+  have aa := chwp.arrows.ok N0 d s a b c par g h k go ho ko
+  obtain e | e := disjoint
+  · have tt := cwct.target.ok d (cm_N1 N0 s) a b c (ctf.field_ok_of_params N0 d s par) (ccpa.ginv t) ⟨cwfc.ginv_unitary c t to.1,ccpa.ginv_rep d _ c (ctf.field_ok_of_params N0 d s par) _ to.2⟩
+    have both := chwp.arrows.ok N0 d s a b c par g h t go ho to
+    rw [e] at aa ⊢
+    rw [cwfc.normalized.product N0 d s (b*a+c*b) par _ _ _ aa tt both (chwp.arrows.finish a b c bp g h t) f hf x rx]
+    rw [cwfc.normalized.product N0 d s (b*a+c*b) par _ _ _ tt aa both (chwp.arrows.finish_left a b c bp g h t) f hf x rx]
+  have op := cwfc.normalized.op N0 d s (b*a+c*b) par _ aa
+  have id := cwfc.normalized.op N0 d s (b*a+c*b) par _ (chwp.one_ok N0 d s (b*a+c*b) par)
+  rw [e,cwct.target.identity a b bp,cwfc.normalized.id N0 d s (b*a+c*b) par _ (op.fin f hf) x rx]
+  exact (op.congr _ _ (id.fin f hf) (cwfc.normalized.id N0 d s (b*a+c*b) par f hf) x rx).symm
+
++ cwct.rows.diagonal (r : ℕ) (rp : 0<r) (D : (ℂ → ℝ) → ℕ → ℂ) :
+    cwct.rows r (fun w => cmat.diag (D w))=(fun w => cmat.diag (fun i => D w (i/r)))
+  funext w; funext i; funext j
+  have a := div_add_mod.nat i r; have b := div_add_mod.nat j r
+  unfold cwct.rows cmat.kron_rect cmat.id cmat.diag
+  by_cases same : i=j
+  · rw [same,if_pos (by rfl),if_pos (by rfl),if_pos (by rfl),complex.mul_one]
+  rw [if_neg same]
+  by_cases e : i/r=j/r
+  · have h : i%r≠j%r
+      intro q; rw [e,q] at a; omega
+    rw [if_neg h,complex.mul_zero]
+  rw [if_neg e,complex.zero_mul]

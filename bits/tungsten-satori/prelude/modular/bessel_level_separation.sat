@@ -1,0 +1,44 @@
+-- Detect the rational string pattern from a neighbourhood of the
+-- identity modulo the two real Bessel actions. The neighbourhood
+-- depends on the chart alone.
+import modular.rational_level_denominator
+import modular.cm_denominator_gap
+import modular.bessel_orbit_separation
+
+-> bframe.near (d k : ℕ) (N ε : ℝ) (X : ℕ → ℕ → ℂ) : Prop :=
+  let n := d+(2*k+2) in
+  ∃ A B, bframe.member d k N A ∧ bframe.member d k N B ∧
+    ∀ i<n, ∀ j<n, complex.abs (complex.sub (cuwa.position n A B X i j) (cmat.id i j))≤ε
+
++ fgl.level.gap (d N n : ℕ) (ok : ctp.field_ok d N) (J T : (ℂ → ℝ) → Mat n n)
+    (left : fher.rep (cm_field d N) n n J) (right : fher.rep (cm_field d N) n n T)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id) :
+    ∃ ε : ℝ, 0<ε ∧ ∀ X : Mat n n, cmat.entries_in (cm_field d N) n X →
+      fgl.level (cm_field d N) n (fgl.diagonal n J T X) →
+      ∀ i<n, ∀ j<n, (∀ t<euler_totient N, complex.abs (complex.sub (ctp.emb d N t (X i j)) (cmat.id i j))≤(n : ℝ)*((n : ℝ)*ε)) → X i j=cmat.id i j
+  obtain ⟨m,pos,u⟩ := fgl.level.denominator d N n ok J T left right inv
+  set a := 1+(m : ℝ)*(n : ℝ)*(n : ℝ) with ha
+  have g : 0<a := by rw [ha]; positivity
+  have p : 0<1/a := one_div_pos.real _ g
+  have q : (m : ℝ)*((n : ℝ)*((n : ℝ)*(1/a)))<1
+    have h := mul_div_cancel.real 1 a (by linarith)
+    have e : (m : ℝ)*((n : ℝ)*((n : ℝ)*(1/a)))=(1/a)*(1+(m : ℝ)*(n : ℝ)*(n : ℝ))-1/a := by ring
+    rw [e,←ha]; nlinarith
+  refine ⟨1/a,p,?_⟩
+  intro X ent x i hi j hj b
+  exact ctp.emb.gap d N ok m pos (X i j) (ent i hi j hj) (u X x i hi j hj) i j _ q b
+
++ fgl.level.separate (d N n r k : ℕ) (M : ℝ) (size : n=r+(2*k+2)) (ok : ctp.field_ok d N)
+    (J T : (ℂ → ℝ) → Mat n n)
+    (left : fher.rep (cm_field d N) n n J) (right : fher.rep (cm_field d N) n n T)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id) :
+    ∃ ε : ℝ, 0<ε ∧ ∀ X : Mat n n, cmat.entries_in (cm_field d N) n X →
+      fgl.level (cm_field d N) n (fgl.diagonal n J T X) →
+      (∀ t<euler_totient N, bframe.near r k M ε (cmat.map (ctp.emb d N t) X)) →
+      cuwa.string_block n (r+1) k X
+  obtain ⟨ε,pos,u⟩ := fgl.level.gap d N n ok J T left right inv
+  refine ⟨ε,pos,?_⟩
+  intro X ent x near
+  have disc := u X ent x
+  rw [size] at disc ⊢
+  exact bframe.member.separate r k M (euler_totient N) (ctp.emb d N) (by intro t ht; exact csv.emb_zero d N t ok ht) X ε (by linarith) disc near

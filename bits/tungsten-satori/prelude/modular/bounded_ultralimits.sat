@@ -1,0 +1,59 @@
+-- Use the same nonprincipal ultrafilter for all coordinates.
+import modular.nonprincipal_ultrafilter
+import modular.bounded_subsequence
+
++ nfilter.hyperfilter.hit (S : ℕ → Prop) (h : nfilter.hyperfilter S) : ∃ t, S t
+  by_contra no
+  apply nfilter.hyperfilter_spec.filter.not_empty
+  exact nfilter.hyperfilter_spec.filter.upward S (fun _ => False) h (fun t v => no ⟨t,v⟩)
+
++ nfilter.hyperfilter.all (S : ℕ → Prop) (h : ∀ t, S t) : nfilter.hyperfilter S
+  have u := nfilter.hyperfilter_spec.filter
+  exact u.upward (fun _ => True) S u.univ_mem (fun t v => h t)
+
++ nfilter.hyperfilter.real (a : ℕ → ℝ) (B : ℝ) (b : ∀ t, |a t|≤B) :
+    ∃ L : ℝ, ∀ ε : ℝ, 0<ε → nfilter.hyperfilter (fun t => |a t-L|<ε)
+  have u := nfilter.hyperfilter_spec.filter
+  set S := fun y : ℝ => nfilter.hyperfilter (fun t => y≤a t) with hs
+  have lo : S (-B)
+    rw [hs]; apply nfilter.hyperfilter.all
+    intro t; linarith [b t,neg_le_abs.real (a t)]
+  have up : upper_bound S B
+    intro y hy; rw [hs] at hy
+    obtain ⟨i,v⟩ := nfilter.hyperfilter.hit _ hy
+    linarith [b i,le_abs_self.real (a i)]
+  obtain ⟨L,h⟩ := sup_exists S ⟨-B,lo⟩ ⟨B,up⟩
+  refine ⟨L,?_⟩; intro ε p
+  obtain ⟨c,v,e⟩ := is_sup.exists_gt S L (L-ε) h (by linarith)
+  rw [hs] at v
+  obtain hi | hi := nfilter.hyperfilter_spec.ultra (fun t => L+ε≤a t)
+  · have bad : S (L+ε) := by rw [hs]; exact hi
+    linarith [h.1 _ bad]
+  have m := u.inter_mem _ _ v hi
+  apply u.upward _ _ m
+  intro t g; rw [abs_lt.real]; constructor <;> linarith [g.1,not_le.real _ _ g.2]
+-> ltest.ultralimit (f : ℕ → ℕ) (x : ℕ → ℂ) (a : ℂ) : Prop :=
+  ∀ ε : ℝ, 0<ε → nfilter.hyperfilter (fun t => complex.abs (complex.sub (x (f t)) a)<ε)
+
++ ltest.ultralimit.exists (f : ℕ → ℕ) (x : ℕ → ℂ) (B : ℝ) (b : ∀ t, complex.abs (x t)≤B) :
+    ∃ z, ltest.ultralimit f x z
+  have re : ∀ i, |complex.re (x (f i))|≤B
+    intro i; exact le_trans.real _ _ _ (complex.re_abs_le (x (f i))) (b (f i))
+  have im : ∀ i, |complex.im (x (f i))|≤B
+    intro i; exact le_trans.real _ _ _ (complex.im_abs_le (x (f i))) (b (f i))
+  obtain ⟨a,p⟩ := nfilter.hyperfilter.real (fun i => complex.re (x (f i))) B re
+  obtain ⟨c,q⟩ := nfilter.hyperfilter.real (fun i => complex.im (x (f i))) B im
+  refine ⟨complex.mk a c,?_⟩; intro ε h
+  have u := nfilter.hyperfilter_spec.filter
+  have r := u.inter_mem _ _ (p (ε/2) (by linarith)) (q (ε/2) (by linarith))
+  apply u.upward _ _ r
+  intro i s
+  have v := complex.abs_le_re_im (complex.sub (x (f i)) (complex.mk a c))
+  simp at v; linarith [s.1,s.2]
+
++ ltest.ultralimit.bound (f : ℕ → ℕ) (x : ℕ → ℂ) (a : ℂ) (B : ℝ)
+    (h : ltest.ultralimit f x a) (b : ∀ t, complex.abs (x t)≤B) : complex.abs a≤B
+  by_contra no
+  obtain ⟨i,v⟩ := nfilter.hyperfilter.hit _ (h (complex.abs a-B) (by linarith))
+  rw [complex.abs_sub_comm] at v
+  linarith [complex.abs_sub_abs_le a (x (f i)),b (f i)]

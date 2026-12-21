@@ -1,0 +1,3 @@
+import modular.unfold_period_product
+
+#axioms amp.period.unfold_product

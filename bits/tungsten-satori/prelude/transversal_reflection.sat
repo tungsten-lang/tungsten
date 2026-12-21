@@ -1,0 +1,114 @@
+-- Counting by reflection, including a possible middle stratum.
+import finite_transversal
+
++ transversal.partition (P L R : α → Prop) (n m : ℕ) (f g : ℕ → α)
+    (split : ∀ x, P x ↔ L x ∨ R x) (disjoint : ∀ x, L x → ¬R x)
+    (left : transversal L (fun x y => x=y) n f) (right : transversal R (fun x y => x=y) m g) :
+    transversal P (fun x y => x=y) (n+m) (fun i => if i<n then f i else g (i-n))
+  refine ⟨?_,?_,?_⟩
+  · intro i hi; rw [split]
+    by_cases a : i<n
+    · rw [if_pos a]; left; exact left.1 i a
+    · rw [if_neg a]; right; exact right.1 _ (by omega)
+  · intro i hi j hj eq
+    by_cases a : i<n
+    · rw [if_pos a] at eq
+      by_cases b : j<n
+      · rw [if_pos b] at eq; exact left.2.1 i a j b eq
+      · rw [if_neg b] at eq; have h := left.1 i a; rw [eq] at h
+        exfalso; exact disjoint _ h (right.1 (j-n) (by omega))
+    · rw [if_neg a] at eq
+      by_cases b : j<n
+      · rw [if_pos b] at eq; have h := left.1 j b; rw [←eq] at h
+        exfalso; exact disjoint _ h (right.1 (i-n) (by omega))
+      · rw [if_neg b] at eq
+        have h := right.2.1 (i-n) (by omega) (j-n) (by omega) eq; omega
+  · intro x hx
+    rw [split] at hx; obtain a | b := hx
+    · obtain ⟨i,hi,e⟩ := left.2.2 x a
+      refine ⟨i,by omega,?_⟩; rw [if_pos hi,e]
+    · obtain ⟨i,hi,e⟩ := right.2.2 x b
+      refine ⟨n+i,by omega,?_⟩; have p : n+i-n=i := by omega; rw [if_neg (by omega),p,e]
+
++ transversal.reflect (N c k l : ℕ) (h r e f : ℕ → ℕ)
+    (rev : ∀ i<N, r i<N ∧ r (r i)=i ∧ h i+h (r i)=2*c)
+    (lo : transversal (fun i => i<N ∧ c<h i) (fun i j => i=j) k e)
+    (mid : transversal (fun i => i<N ∧ h i=c) (fun i j => i=j) l f) :
+    2*k+l=N
+  have hi : transversal (fun i => i<N ∧ h i<c) (fun i j => i=j) k (fun t => r (e t))
+    refine ⟨?_,?_,?_⟩
+    · intro i a; obtain ⟨b,d⟩ := lo.1 i a
+      obtain ⟨u,_,v⟩ := rev (e i) b
+      exact ⟨u,by omega⟩
+    · intro i a j b eq
+      have x := (rev _ (lo.1 i a).1).2.1
+      have y := (rev _ (lo.1 j b).1).2.1
+      rw [eq,y] at x
+      exact lo.2.1 i a j b (by omega)
+    · intro i u
+      obtain ⟨a,b⟩ := u; obtain ⟨x,y,z⟩ := rev i a
+      obtain ⟨j,v,t⟩ := lo.2.2 (r i) ⟨x,by omega⟩
+      refine ⟨j,v,?_⟩; rw [t,y]
+  have split : ∀ i, (i<N ∧ h i≠c) ↔ (i<N ∧ c<h i) ∨ (i<N ∧ h i<c)
+    intro i; constructor
+    · intro x; obtain ⟨u,v⟩ := x
+      by_cases p : c<h i
+      · left; exact ⟨u,p⟩
+      · right; exact ⟨u,by omega⟩
+    · intro x; obtain a | b := x
+      · exact ⟨a.1,by have t := a.2; omega⟩
+      · exact ⟨b.1,by have t := b.2; omega⟩
+  have total : ∀ i, i<N ↔ (i<N ∧ h i≠c) ∨ (i<N ∧ h i=c)
+    intro i; constructor
+    · intro u; by_cases p : h i=c
+      · right; exact ⟨u,p⟩
+      · left; exact ⟨u,p⟩
+    · intro x; obtain a | b := x
+      · exact a.1
+      · exact b.1
+  have outer := transversal.partition (fun i => i<N ∧ h i≠c) (fun i => i<N ∧ c<h i) (fun i => i<N ∧ h i<c) k k e (fun t => r (e t)) split (by intro i a b; have u := a.2; have v := b.2; omega) lo hi
+  have all := transversal.partition (fun i => i<N) (fun i => i<N ∧ h i≠c) (fun i => i<N ∧ h i=c) (k+k) l _ f total (by intro i a b; exact a.2 b.2) outer mid
+  have id : transversal (fun i => i<N) (fun i j => i=j) N (fun i => i)
+    exact ⟨by intro i a; exact a,by intro i a j b eq; exact eq,by intro i a; exact ⟨i,a,rfl⟩⟩
+  have eq := transversal.card_eq (fun i => i<N) (fun i j => i=j) (by intro a b d x y; omega) (k+k+l) N _ _ all id
+  omega
+
++ transversal.decode (M N i : ℕ) (hi : i<M*N) :
+    i/N<M ∧ i%N<N ∧ N*(i/N)+i%N=i
+  have hn : 0<N
+    by_contra h; have z : N=0 := by omega
+    rw [z,mul_zero.nat] at hi; omega
+  have a : i/N<M := by rw [div_lt_iff_lt_mul.nat i M N hn]; exact hi
+  exact ⟨a,mod_lt.nat i N hn,div_add_mod.nat i N⟩
+
++ transversal.encode (M N i j : ℕ) (hi : i<M) (hj : j<N) :
+    N*i+j<M*N ∧ (N*i+j)/N=i ∧ (N*i+j)%N=j
+  have h := div_mod_unique.nat (N*i+j) N i j (by ring) hj
+  have le := mul_le_mul_right.nat N (i+1) M (by omega)
+  exact ⟨by nlinarith,by rw [←h.1],by rw [←h.2]⟩
+
++ transversal.product_indices (M N m n : ℕ) (P Q : ℕ → Prop) (f g : ℕ → ℕ)
+    (rows : transversal (fun i => i<M ∧ P i) (fun i j => i=j) m f)
+    (cols : transversal (fun j => j<N ∧ Q j) (fun i j => i=j) n g) :
+    transversal (fun t => t<M*N ∧ (P (t/N) ∧ Q (t%N))) (fun i j => i=j)
+      (m*n) (fun t => N*f (t/n)+g (t%n))
+  have bounds : ∀ t<m*n, N*f (t/n)+g (t%n)<M*N ∧ (N*f (t/n)+g (t%n))/N=f (t/n) ∧ (N*f (t/n)+g (t%n))%N=g (t%n)
+    intro t ht; obtain ⟨a,b,_⟩ := transversal.decode m n t ht
+    exact transversal.encode M N _ _ (rows.1 _ a).1 (cols.1 _ b).1
+  refine ⟨?_,?_,?_⟩
+  · intro t ht; obtain ⟨a,b,_⟩ := transversal.decode m n t ht
+    obtain ⟨u,v,w⟩ := bounds t ht
+    rw [v,w]; exact ⟨u,(rows.1 _ a).2,(cols.1 _ b).2⟩
+  · intro i hi j hj eq
+    obtain ⟨a,b,u⟩ := transversal.decode m n i hi
+    obtain ⟨c,d,v⟩ := transversal.decode m n j hj
+    obtain ⟨_,x,y⟩ := bounds i hi
+    obtain ⟨_,z,t⟩ := bounds j hj
+    rw [eq,z] at x; rw [eq,t] at y
+    rw [rows.2.1 _ c _ a x,cols.2.1 _ d _ b y,u] at v; exact v
+  · intro t ht; obtain ⟨h,p,q⟩ := ht
+    obtain ⟨a,b,u⟩ := transversal.decode M N t h
+    obtain ⟨i,hi,x⟩ := rows.2.2 _ ⟨a,p⟩
+    obtain ⟨j,hj,y⟩ := cols.2.2 _ ⟨b,q⟩
+    obtain ⟨d,e,l⟩ := transversal.encode m n i j hi hj
+    refine ⟨n*i+j,d,?_⟩; rw [e,l,x,y,u]

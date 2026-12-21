@@ -1,0 +1,23 @@
+-- A single index for a nested finite sum. Inner lengths can vary
+-- and can vanish. The same list works for every summand.
+import complex_sum
+
++ csum.flatten (R : ℕ → ℕ) :
+    ∀ n : ℕ, ∃ (m : ℕ) (I J : ℕ → ℕ),
+      (∀ k<m, I k<n ∧ J k<R (I k)) ∧
+      ∀ F : ℕ → ℕ → ℂ, csum m (fun k => F (I k) (J k))=csum n (fun i => csum (R i) (F i))
+  intro n; induction n with n ih
+  · refine ⟨0,fun _ => 0,fun _ => 0,by intro k hk; omega,?_⟩
+    intro F; rw [csum.zero,csum.zero]
+  rw [succ_eq_add_one.nat]
+  obtain ⟨m,I,J,h,e⟩ := ih
+  refine ⟨m+R n,fun k => if k<m then I k else n,fun k => if k<m then J k else k-m,?_,?_⟩
+  · intro k hk; by_cases a : k<m
+    · rw [if_pos a,if_pos a]; exact ⟨by have u := (h k a).1; omega,(h k a).2⟩
+    rw [if_neg a,if_neg a]; constructor <;> omega
+  intro F; rw [csum.split_add,csum.succ,←e F]; congr 1
+  · apply csum.congr; intro k hk; rw [if_pos hk,if_pos hk]
+  apply csum.congr; intro k hk
+  have big : ¬m+k<m := by omega
+  have eq : m+k-m=k := by omega
+  rw [if_neg big,if_neg big,eq]

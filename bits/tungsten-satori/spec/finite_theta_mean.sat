@@ -1,0 +1,8 @@
+import modular.finite_theta_mean
+
+#axioms cwfc.fin_charted
+#axioms finlim.theta_additive
+#axioms finlim.zero_theta_fourier
+#axioms finlim.theta_detect
+#axioms finlim.theta_shift
+#axioms finlim.zero_theta_invariant

@@ -1,0 +1,700 @@
+-- The Hecke layer on class-list forms and the mark operator (consumer wave 2, module M4 of the K2 consumer port plan,
+-- satori-rh/THEOREM_A_CM_MAP.md §5).  Lean (compact edition, GC = grh-compact/src/New, GL = …/src/Lib):
+-- GL/Weil/Unramified/SphericalHecke.lean:26,47,72 (`heckeSplit`, `map_heckeSplit`, `heckeSplit_comm_of_atPlace_mem`),
+-- GL/Weil/Unramified/HeckeTransfer.lean:101 (`hecke_transfer_of_pairing`), GC/Columns/JetExponentBound.lean:108 (`markOperator`),
+-- GC/Columns/LocalStatement.lean:50 (`exists_hecke_transfer`), :148 (`exists_move_markOperator`), :184
+-- (`gaugeLe_markOperator_pow`), :106 (`mem_raises`).  Model as in modular/cm_theta_chain.sat (ctch.): forms are values φ(k) at an
+-- explicit list of class representatives R_k, lifts are class sums `ctch.lift`, chains `ctch.chain`, gauges `def_forms.weyl_gauge`
+-- read through readouts.
+--
+-- This module proves (0 custom axioms):
+--   1. HECKE OPERATORS ON CLASS-LIST FORMS.  `cmko.hk` = ∑_r c_r T_r with T_r given by explicit coset data (M r representatives
+--      β_(r,i), class map σ, Γ-parts W = ρ_e(γ)) instead of `heckeFun` over K_w-double cosets; `cmko.hk_of_equiv` (Lean
+--      `heckeGL_eq_sum` on algebraic forms: the coset sum ∑_i F(R_k β_i) of a Γ-equivariant, level-invariant F is `cmko.hk` on its
+--      values), linearity `cmko.hk_congr`/`cmko.hk_coef`, abstract intertwining `cmko.map_cs` (`map_heckeSplit` /
+--      `heckeSplit_comm_of_atPlace_mem` in coset form).
+--   2. HECKE OPERATORS ON DATA AND THE LIFT.  `cmko.mv` (the datum moved by ∑_r c_r T^ρ_r, ρ = ω(1, ·)); HEADLINE `cmko.lift_mv`
+--      (Lean `map_heckeSplit` with L = lift): lifting with the moved datum is the Hecke operator applied to the lift, given exact
+--      equivariance at the Hecke points (`cmko.exact_eq`).
+--   3. THE MARK OPERATOR.  `cmko.mark_op` (= p^A · T_(l,𝔯), Lean `markOperator`), products `cmko.prod_ops`/`cmko.ymark`, powers
+--      `cmko.iter`; `cmko.move_one` and HEADLINE `cmko.move_list` (Lean `exists_move_markOperator` (b): lift(t Φ)(C_j y) =
+--      C_(j+1)(Y y)), `cmko.chain_moved` (the identity `k` of `gaugeLe_markOperator_pow`: chain of moved data = chain of Y^j v).
+--   4. GAUGES.  `cmko.raises_mv`, HEADLINE `cmko.raises_mvs` (Lean `exists_move_markOperator` (c): the moved datum raises gauges by
+--      (∏ v(coefficients)) · B when every Hecke point reached raises by B, `cmko.good`), `cmko.raises_hecke` (Lean `mem_raises` at
+--      one Hecke point, from `ccdc.neighbor_all`), `cmko.v_ratio` (v(s) = p^(δ − A) for s p^δ = p^A), HEADLINES
+--      `cmko.gauge_le_mark_pow` (generic) and `cmko.gauge_le_mark_pow_moved` (Lean `gaugeLe_markOperator_pow` for one chain: the chain
+--      of Y^m φ has gauge ≤ (∏_(j<m) max ((∏_n v(s n)) · max (B j) 0) 0) · B0).
+--
+-- NAMED HYPOTHESES (never axioms).  (H1) The Hecke transfer (Lean `exists_hecke_transfer` = `hecke_transfer_of_pairing` along the
+-- chain, the local unramified Weil computation `sum_heckePolyCoeff_smul_pairWeil` + Eichler commutation): ∑_r c_r T_r(C_(j+1) φ) =
+-- p^δ C_(j+1)(H φ) with v(c_r) ≤ 1 (hypotheses `htr`, `hc1`).  Satori has no unramified local Weil computation (no `pairWeil` on
+-- residue data, no Hecke polynomials), so this is the exact Lean shape taken as input.  (H2) Exact equivariance of the (partially
+-- moved) data at the Hecke points of the target representatives (`cmko.exact_eq`, Lean `Kernel.lift_equivariant` +
+-- `heckeSplit_comm_of_atPlace_mem`; ckgp.equivariant only gives it up to a unit μ, θ-invariance `cwee.theta_inv` would give μ = 1).
+-- (H3) For `cmko.raises_hecke`, as in ccdc: (EQ) for the moved test map and its tests at integral points (`ckgn.int_tests`, the
+-- two-sided ω group law).
+--
+-- Deviations.  (a) Hecke operators are explicit coset sums on an explicit class list; level/sphericity (Lean `sphericalAt`,
+-- `levelSpace`) is not a separate predicate: the transfer hypothesis is stated for all forms.  (b) The gauge headline is for one
+-- chain read through arbitrary readouts Rd (Lean `GaugeLe.restrictToY`, `Bμ`, `IsGoodDatum`, `liftLoss`, `markExponent`, `deltaP`
+-- need satori-rh `Data` shapes); the exponent is left as ∏ v(s n) · B j with `cmko.v_ratio` giving v(s n) = p^(δ − A_n).
+-- (c) The Hecke points reached by the moves enter through `cmko.good` (raising at h0 β_(nL−1) ⋯ β_0); `cmko.raises_hecke` supplies
+-- the base case at h G for a `ccdc.hecke_pt` G, the identification h β ⋯ β = h G is `cmko.rmul_assoc`.  (d) NOT DONE: the type
+-- statements (Lean `HasType`, `IndexDvd`, `hasType_markOperator`, TwistedHeckeType.lean:146, MarkedPrimeType.lean:15 and
+-- `hasType_prod_markOperator_pow`), which rest on the unported New/TwistedHecke/* elementary-divisor theory (≈1.3k Lean lines).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_cartan_double_coset
+import modular.cm_theta_chain
+
+-- ====================================================================================
+-- SECTION 1: MATRIX AND SUM HELPERS
+-- ====================================================================================
+
+-- Right multiplication of place families (Lean: g ↦ g · β, the right-regular action of a coset representative).
+-> cmko.rmul (N : ℕ) (h b : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) : ℕ → ℕ → ℂ := cmat.mul N (h w) (b w)
+
++ cmko.rmul_assoc (N : ℕ) (h b c : (ℂ → ℝ) → ℕ → ℕ → ℂ) : cmko.rmul N (cmko.rmul N h b) c = cmko.rmul N h (cmko.rmul N b c)
+  funext w
+  funext i
+  funext j
+  unfold cmko.rmul
+  exact cmat.mul_assoc N (h w) (b w) (c w) i j
+
+-- A matrix that is a finite sum of matrices acts as the sum.
++ cmko.apply_csum_mat (D M : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (ξ : ℕ → ℂ) (a : ℕ) :
+    cmat.apply D (fun x y => csum M (fun i => A i x y)) ξ a = csum M (fun i => cmat.apply D (A i) ξ a)
+  unfold cmat.apply
+  have e1 : csum D (fun y => complex.mul (csum M (fun i => A i a y)) (ξ y)) = csum D (fun y => csum M (fun i => complex.mul (A i a y) (ξ y)))
+    apply csum.congr
+    intro y hy
+    rw [← csum.scale_right]
+  rw [e1, csum.swap]
+
++ cmko.apply_smul_mat (D : ℕ) (c : ℂ) (A : ℕ → ℕ → ℂ) (ξ : ℕ → ℂ) (a : ℕ) :
+    cmat.apply D (fun x y => complex.mul c (A x y)) ξ a = complex.mul c (cmat.apply D A ξ a)
+  unfold cmat.apply
+  rw [← csum.scale_left]
+  apply csum.congr
+  intro y hy
+  ring
+
++ cmko.apply_smul_vec (D : ℕ) (c : ℂ) (A : ℕ → ℕ → ℂ) (ξ : ℕ → ℂ) (a : ℕ) :
+    cmat.apply D A (fun b => complex.mul c (ξ b)) a = complex.mul c (cmat.apply D A ξ a)
+  unfold cmat.apply
+  rw [← csum.scale_left]
+  apply csum.congr
+  intro y hy
+  ring
+
+-- A rectangular product W · J (W of size Dt × Dt, J of size Dt × Ds) acts as W after J.
++ cmko.apply_mul_rect (Dt Ds : ℕ) (W J : ℕ → ℕ → ℂ) (ξ : ℕ → ℂ) (a : ℕ) :
+    cmat.apply Ds (cmat.mul Dt W J) ξ a = cmat.apply Dt W (cmat.apply Ds J ξ) a
+  unfold cmat.apply cmat.mul
+  have e1 : csum Ds (fun y => complex.mul (csum Dt (fun z => complex.mul (W a z) (J z y))) (ξ y)) = csum Ds (fun y => csum Dt (fun z => complex.mul (W a z) (complex.mul (J z y) (ξ y))))
+    apply csum.congr
+    intro y hy
+    rw [← csum.scale_right]
+    apply csum.congr
+    intro z hz
+    ring
+  have e2 : csum Dt (fun z => complex.mul (W a z) (csum Ds (fun y => complex.mul (J z y) (ξ y)))) = csum Dt (fun z => csum Ds (fun y => complex.mul (W a z) (complex.mul (J z y) (ξ y))))
+    apply csum.congr
+    intro z hz
+    rw [← csum.scale_left]
+  rw [e1, e2, csum.swap]
+
+-- ====================================================================================
+-- SECTION 2: HECKE OPERATORS ON FORMS ON A CLASS LIST (Lean `heckeSplit`, `heckeFun` as a coset sum)
+-- ====================================================================================
+
+-- Lean `∑_(r<Rn) c_r • heckeSplit π hw r` on forms given by their values φ(k) at C explicit class representatives R_k.  The r-th
+-- operator has M r coset representatives β_(r,i) of K diag(ϖ 1_r, 1) K / K; R_k β_(r,i) = γ_(r,k,i) R_(σ r k i) u with γ rational
+-- unitary and u in the level, and W r k i = ρ_e(γ_(r,k,i)) (`cmko.hk_of_equiv`).  So (T φ)(k) = ∑_r c_r ∑_i W r k i · φ(σ r k i).
+-> cmko.hk (D Rn : ℕ) (M : ℕ → ℕ) (c : ℕ → ℂ) (σ : ℕ → ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (k a : ℕ) : ℂ :=
+  csum Rn (fun r => complex.mul (c r) (csum (M r) (fun i => cmat.apply D (W r k i) (φ (σ r k i)) a)))
+
+-- The Hecke operator only reads φ at the classes σ r k i and coordinates below D.
++ cmko.hk_congr (D Rn : ℕ) (M : ℕ → ℕ) (c : ℕ → ℂ) (σ : ℕ → ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (φ ψ : ℕ → ℕ → ℂ) (k a : ℕ)
+    (h : ∀ r < Rn, ∀ i < M r, ∀ b < D, φ (σ r k i) b = ψ (σ r k i) b) :
+    cmko.hk D Rn M c σ W φ k a = cmko.hk D Rn M c σ W ψ k a
+  unfold cmko.hk
+  apply csum.congr
+  intro r hr
+  have e1 : csum (M r) (fun i => cmat.apply D (W r k i) (φ (σ r k i)) a) = csum (M r) (fun i => cmat.apply D (W r k i) (ψ (σ r k i)) a)
+    apply csum.congr
+    intro i hi
+    have r1 : ∀ j < D, W r k i a j = W r k i a j
+      intro j hj
+      rfl
+    exact ckgp.apply_congr D (W r k i) (W r k i) (φ (σ r k i)) (ψ (σ r k i)) a r1 (h r hr i hi)
+  rw [e1]
+
+-- Coefficients s · c_r: the combination scales by s.
++ cmko.hk_coef (D Rn : ℕ) (M : ℕ → ℕ) (c cf : ℕ → ℂ) (s : ℂ) (hcf : ∀ r < Rn, cf r = complex.mul s (c r)) (σ : ℕ → ℕ → ℕ → ℕ)
+    (W : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (k a : ℕ) :
+    cmko.hk D Rn M cf σ W φ k a = complex.mul s (cmko.hk D Rn M c σ W φ k a)
+  unfold cmko.hk
+  rw [← csum.scale_left]
+  apply csum.congr
+  intro r hr
+  rw [hcf r hr]
+  ring
+
+-- Lean `heckeSplit` on algebraic forms (`heckeGL_eq_sum`): for a Γ-equivariant F (`ctch.gamma_equiv`) with values φ at the class
+-- representatives, right invariant under the level elements u, and the double-coset decompositions R_k β_i = γ_(k,i) R_(σ k i) u_(k,i)
+-- (γ rational unitary), the coset sum ∑_i F(R_k β_i) is the class-list Hecke operator with W k i = ρ_e(γ_(k,i)).
++ cmko.hk_of_equiv (d N1 n : ℕ) (κ : ℕ → ℕ → ℕ) (e : ℕ → ℤ) (F : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℂ) (hF : ctch.gamma_equiv d N1 n κ e F)
+    (C : ℕ) (R : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (hφ : ctch.on_reps C (schur.fam_dim (euler_totient N1) (fun _ => n) κ) R F φ)
+    (M : ℕ) (σ : ℕ → ℕ → ℕ) (hσ : ∀ k < C, ∀ i < M, σ k i < C) (β : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (γ : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (hγ : ∀ k < C, ∀ i < M, (∀ x < n, ∀ y < n, cm_field d N1 (γ k i x y)) ∧ cmat.is_unitary n cmat.id (γ k i))
+    (u : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hdec : ∀ k < C, ∀ i < M, cmko.rmul n (R k) (β i) = cmko.rmul n (ckgp.lmul n (γ k i) (R (σ k i))) (u k i))
+    (hK : ∀ g : (ℂ → ℝ) → ℕ → ℕ → ℂ, ∀ k < C, ∀ i < M, ∀ a < schur.fam_dim (euler_totient N1) (fun _ => n) κ, F (cmko.rmul n g (u k i)) a = F g a)
+    (k : ℕ) (hk : k < C) (a : ℕ) (ha : a < schur.fam_dim (euler_totient N1) (fun _ => n) κ) :
+    csum M (fun i => F (cmko.rmul n (R k) (β i)) a) =
+      cmko.hk (schur.fam_dim (euler_totient N1) (fun _ => n) κ) 1 (fun _ => M) (fun _ => complex.one) (fun _ => σ)
+        (fun _ k2 i => schur.weyl_rep_fam (euler_totient N1) (fun _ => n) κ e (ckgp.emb_fam d N1 (γ k2 i))) φ k a
+  unfold cmko.hk
+  rw [ctch.csum_one, complex.mul_one_l]
+  apply csum.congr
+  intro i hi
+  have hg := hγ k hk i hi
+  rw [hdec k hk i hi, hK (ckgp.lmul n (γ k i) (R (σ k i))) k hk i hi a ha, hF (γ k i) hg.1 hg.2 (R (σ k i)) a ha]
+  have r1 : ∀ j < schur.fam_dim (euler_totient N1) (fun _ => n) κ, schur.weyl_rep_fam (euler_totient N1) (fun _ => n) κ e (ckgp.emb_fam d N1 (γ k i)) a j = schur.weyl_rep_fam (euler_totient N1) (fun _ => n) κ e (ckgp.emb_fam d N1 (γ k i)) a j
+    intro j hj
+    rfl
+  have r2 : ∀ j < schur.fam_dim (euler_totient N1) (fun _ => n) κ, F (R (σ k i)) j = φ (σ k i) j
+    intro j hj
+    exact (hφ (σ k i) (hσ k hk i hi) j hj).symm
+  exact ckgp.apply_congr (schur.fam_dim (euler_totient N1) (fun _ => n) κ) _ _ (F (R (σ k i))) (φ (σ k i)) a r1 r2
+
+-- Lean `heckeSplit_comm_of_atPlace_mem` / `map_heckeSplit` in coset form: if an operator L commutes with every coset term
+-- (L ∘ P_i = P'_i ∘ L, i < M) and is additive on finite sums, then L ∘ (∑_i P_i) = (∑_i P'_i) ∘ L.
+-> cmko.cs (M : ℕ) (P : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (k a : ℕ) : ℂ := csum M (fun i => P i φ k a)
+
++ cmko.map_cs (M : ℕ) (P P' : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (L : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (hL : ∀ f : ℕ → ℕ → ℕ → ℂ, L (fun k a => csum M (fun i => f i k a)) = (fun k a => csum M (fun i => L (f i) k a)))
+    (φ : ℕ → ℕ → ℂ) (hc : ∀ i < M, L (P i φ) = P' i (L φ)) :
+    L (cmko.cs M P φ) = cmko.cs M P' (L φ)
+  have e0 : cmko.cs M P φ = (fun k a => csum M (fun i => P i φ k a)) := by rfl
+  rw [e0, hL (fun i => P i φ)]
+  funext k
+  funext a
+  unfold cmko.cs
+  apply csum.congr
+  intro i hi
+  rw [hc i hi]
+
+-- ====================================================================================
+-- SECTION 3: HECKE OPERATORS ON THETA DATA AND THE LIFT (Lean `map_heckeSplit` with L = `Kernel.lift`)
+-- ====================================================================================
+
+-- Lean `(∑_(r<Rn) c_r • heckeSplit ρ z r) Φ` with ρ = ω(1, ·) on the data of a kernel: the jet family of the datum moved by
+-- Hecke operators in the target variable, J'(g, h) = ∑_r c_r ∑_(i < M r) J(g, h · β_(r,i)).
+-> cmko.mv (Nt Rn : ℕ) (M : ℕ → ℕ) (c : ℕ → ℂ) (β : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x y : ℕ) : ℂ :=
+  csum Rn (fun r => complex.mul (c r) (csum (M r) (fun i => J g (cmko.rmul Nt h (β r i)) x y)))
+
+-- Exact equivariance of a jet family at the Hecke points of the target representatives (Lean `Kernel.lift_equivariant` /
+-- `Kernel.equivariant` with unit 1 and right invariance under the level): J(R_s k, R_t l · β_(r,i)) = ρ(γ_(r,l,i)) J(R_s k, R_t σ).
+-> cmko.exact_eq (Ds Dt Cs Ct Nt Rn : ℕ) (M : ℕ → ℕ) (σ : ℕ → ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (β : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Rs Rt : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ r < Rn, ∀ k < Cs, ∀ l < Ct, ∀ i < M r, ∀ x < Dt, ∀ y < Ds,
+    J (Rs k) (cmko.rmul Nt (Rt l) (β r i)) x y = cmat.mul Dt (W r l i) (J (Rs k) (Rt (σ r l i))) x y
+
+-- One coset term of the moved lift, rewritten through exact equivariance.
++ cmko.lift_term (Ds Dt Cs Ct Nt Rn : ℕ) (M : ℕ → ℕ) (c : ℕ → ℂ) (σ : ℕ → ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (β : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Rs Rt : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (heq : cmko.exact_eq Ds Dt Cs Ct Nt Rn M σ W β Rs Rt J) (ξ : ℕ → ℂ) (k l a : ℕ) (hk : k < Cs) (hl : l < Ct) (ha : a < Dt) :
+    cmat.apply Ds (cmko.mv Nt Rn M c β J (Rs k) (Rt l)) ξ a =
+      csum Rn (fun r => complex.mul (c r) (csum (M r) (fun i => cmat.apply Dt (W r l i) (cmat.apply Ds (J (Rs k) (Rt (σ r l i))) ξ) a)))
+  have e0 : cmko.mv Nt Rn M c β J (Rs k) (Rt l) = (fun x y => csum Rn (fun r => complex.mul (c r) (csum (M r) (fun i => J (Rs k) (cmko.rmul Nt (Rt l) (β r i)) x y)))) := by rfl
+  rw [e0, cmko.apply_csum_mat Ds Rn (fun r x y => complex.mul (c r) (csum (M r) (fun i => J (Rs k) (cmko.rmul Nt (Rt l) (β r i)) x y))) ξ a]
+  apply csum.congr
+  intro r hr
+  rw [cmko.apply_smul_mat Ds (c r) (fun x y => csum (M r) (fun i => J (Rs k) (cmko.rmul Nt (Rt l) (β r i)) x y)) ξ a]
+  rw [cmko.apply_csum_mat Ds (M r) (fun i x y => J (Rs k) (cmko.rmul Nt (Rt l) (β r i)) x y) ξ a]
+  have e1 : csum (M r) (fun i => cmat.apply Ds (fun x y => J (Rs k) (cmko.rmul Nt (Rt l) (β r i)) x y) ξ a) = csum (M r) (fun i => cmat.apply Dt (W r l i) (cmat.apply Ds (J (Rs k) (Rt (σ r l i))) ξ) a)
+    apply csum.congr
+    intro i hi
+    have r1 : ∀ j < Ds, J (Rs k) (cmko.rmul Nt (Rt l) (β r i)) a j = cmat.mul Dt (W r l i) (J (Rs k) (Rt (σ r l i))) a j
+      intro j hj
+      exact heq r hr k hk l hl i hi a ha j hj
+    have r2 : ∀ j < Ds, ξ j = ξ j
+      intro j hj
+      rfl
+    have c1 := ckgp.apply_congr Ds (fun x y => J (Rs k) (cmko.rmul Nt (Rt l) (β r i)) x y) (cmat.mul Dt (W r l i) (J (Rs k) (Rt (σ r l i)))) ξ ξ a r1 r2
+    rw [c1]
+    exact cmko.apply_mul_rect Dt Ds (W r l i) (J (Rs k) (Rt (σ r l i))) ξ a
+  rw [e1]
+
+-- HEADLINE (Lean `map_heckeSplit` with L = the lift, as used in `exists_move_markOperator`): lifting with the Hecke-moved datum
+-- is the Hecke operator applied to the lift: lift(J') φ = ∑_r c_r T_r (lift(J) φ) at every target class l < Ct, coordinate a < Dt.
++ cmko.lift_mv (Ds Dt Cs Ct Nt Rn : ℕ) (aut : ℕ → ℕ) (M : ℕ → ℕ) (c : ℕ → ℂ) (σ : ℕ → ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (β : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Rs Rt : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (heq : cmko.exact_eq Ds Dt Cs Ct Nt Rn M σ W β Rs Rt J) (φ : ℕ → ℕ → ℂ) (l a : ℕ) (hl : l < Ct) (ha : a < Dt) :
+    ctch.lift Ds Cs aut Rs Rt (cmko.mv Nt Rn M c β J) φ l a = cmko.hk Dt Rn M c σ W (ctch.lift Ds Cs aut Rs Rt J φ) l a
+  rw [ctch.lift_eq]
+  have e1 : csum Cs (fun k => ctch.step Ds (ctch.wt (aut k)) (cmko.mv Nt Rn M c β J (Rs k) (Rt l)) (φ k) a) =
+      csum Cs (fun k => csum Rn (fun r => complex.mul (c r) (csum (M r) (fun i => complex.mul (ctch.wt (aut k)) (cmat.apply Dt (W r l i) (cmat.apply Ds (J (Rs k) (Rt (σ r l i))) (φ k)) a)))))
+    apply csum.congr
+    intro k hk
+    unfold ctch.step
+    rw [cmko.lift_term Ds Dt Cs Ct Nt Rn M c σ W β Rs Rt J heq (φ k) k l a hk hl ha, ← csum.scale_left]
+    apply csum.congr
+    intro r hr
+    rw [← csum.scale_left, ← csum.scale_left, ← csum.scale_left]
+    apply csum.congr
+    intro i hi
+    ring
+  rw [e1, csum.swap]
+  unfold cmko.hk
+  apply csum.congr
+  intro r hr
+  rw [csum.scale_left, csum.swap]
+  have e2 : csum (M r) (fun i => csum Cs (fun k => complex.mul (ctch.wt (aut k)) (cmat.apply Dt (W r l i) (cmat.apply Ds (J (Rs k) (Rt (σ r l i))) (φ k)) a))) =
+      csum (M r) (fun i => cmat.apply Dt (W r l i) (ctch.lift Ds Cs aut Rs Rt J φ (σ r l i)) a)
+    apply csum.congr
+    intro i hi
+    have ef : ctch.lift Ds Cs aut Rs Rt J φ (σ r l i) = (fun x => csum Cs (fun k => ctch.step Ds (ctch.wt (aut k)) (J (Rs k) (Rt (σ r l i))) (φ k) x))
+      funext x
+      exact ctch.lift_eq Ds Cs aut Rs Rt J φ (σ r l i) x
+    rw [ef, ctch.apply_csum Dt Cs (W r l i) (fun k x => ctch.step Ds (ctch.wt (aut k)) (J (Rs k) (Rt (σ r l i))) (φ k) x) a]
+    apply csum.congr
+    intro k hk
+    have es : (fun x => ctch.step Ds (ctch.wt (aut k)) (J (Rs k) (Rt (σ r l i))) (φ k) x) = (fun x => complex.mul (ctch.wt (aut k)) (cmat.apply Ds (J (Rs k) (Rt (σ r l i))) (φ k) x))
+      funext x
+      unfold ctch.step
+      trivial
+    rw [es, cmko.apply_smul_vec Dt (ctch.wt (aut k)) (W r l i) (cmat.apply Ds (J (Rs k) (Rt (σ r l i))) (φ k)) a]
+  rw [e2]
+
+-- ====================================================================================
+-- SECTION 4: THE MARK OPERATOR AND MOVING IT THROUGH A LIFT (Lean `IsMarked.markOperator`, `exists_move_markOperator`)
+-- ====================================================================================
+
+-- A scalar multiple z · H of an operator on forms.
+-> cmko.mark (z : ℂ) (H : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (k a : ℕ) : ℂ := complex.mul z (H φ k a)
+
+-- (p : ℂ)^A.
+-> cmko.pw (p A : ℕ) : ℂ := complex.of_real ((p : ℝ) ^ A)
+
+-- Lean `Data.IsMarked.markOperator` (JetExponentBound.lean:108): p^(A_l) · T_(l,𝔯) on forms on the class list, T_(l,𝔯) the single
+-- Hecke operator with M coset representatives (class map σ, Γ-parts W).
+-> cmko.mark_op (p A D M : ℕ) (σ : ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (k a : ℕ) : ℂ :=
+  cmko.mark (cmko.pw p A) (cmko.hk D 1 (fun _ => M) (fun _ => complex.one) (fun _ => σ) (fun _ => W)) φ k a
+
++ cmko.mark_op_eq (p A D M : ℕ) (σ : ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (k a : ℕ) :
+    cmko.mark_op p A D M σ W φ k a = complex.mul (cmko.pw p A) (csum M (fun i => cmat.apply D (W k i) (φ (σ k i)) a))
+  unfold cmko.mark_op cmko.mark cmko.hk
+  rw [ctch.csum_one, complex.mul_one_l]
+
+-- The marks of a list of primes n < nL: Y_n = z_n · H_n.
+-> cmko.marks (zA : ℕ → ℂ) (H : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (n : ℕ) (φ : ℕ → ℕ → ℂ) (k a : ℕ) : ℂ := cmko.mark (zA n) (H n) φ k a
+
+-- Lean `(L.map hΛ.markOperator).prod`: the product Y_(n−1) ∘ ⋯ ∘ Y_0 applied to φ.
+-> cmko.prod_ops (Y : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) : ℕ → ℕ → ℕ → ℂ
+  | 0 => φ
+  | n + 1 => Y n (cmko.prod_ops Y φ n)
+
++ cmko.prod_ops_zero (Y : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) : cmko.prod_ops Y φ 0 = φ := by rfl
+
++ cmko.prod_ops_succ (Y : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (n : ℕ) :
+    cmko.prod_ops Y φ (n + 1) = Y n (cmko.prod_ops Y φ n)
+  have hs : n + 1 = succ n := (succ_eq_add_one.nat n).symm
+  rw [hs]
+  rfl
+
+-- Powers Y^j φ.
+-> cmko.iter (Y : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) : ℕ → ℕ → ℕ → ℂ
+  | 0 => φ
+  | j + 1 => Y (cmko.iter Y φ j)
+
++ cmko.iter_zero (Y : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) : cmko.iter Y φ 0 = φ := by rfl
+
++ cmko.iter_succ (Y : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (j : ℕ) : cmko.iter Y φ (j + 1) = Y (cmko.iter Y φ j)
+  have hs : j + 1 = succ j := (succ_eq_add_one.nat j).symm
+  rw [hs]
+  rfl
+
+-- The datum moved through a list of primes n < nL: J^(n+1) = ∑_r cf_(n,r) ∑_i J^(n)(g, h β_(n,r,i)) (Lean: t = (∑_i (a_i s) T^ρ_(l,i)) ∘ t').
+-> cmko.mvs (Nt : ℕ) (Rn : ℕ → ℕ) (M : ℕ → ℕ → ℕ) (cf : ℕ → ℕ → ℂ) (β : ℕ → ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ
+  | 0 => J
+  | n + 1 => cmko.mv Nt (Rn n) (M n) (cf n) (β n) (cmko.mvs Nt Rn M cf β J n)
+
++ cmko.mvs_zero (Nt : ℕ) (Rn : ℕ → ℕ) (M : ℕ → ℕ → ℕ) (cf : ℕ → ℕ → ℂ) (β : ℕ → ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) : cmko.mvs Nt Rn M cf β J 0 = J := by rfl
+
++ cmko.mvs_succ (Nt : ℕ) (Rn : ℕ → ℕ) (M : ℕ → ℕ → ℕ) (cf : ℕ → ℕ → ℂ) (β : ℕ → ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (n : ℕ) :
+    cmko.mvs Nt Rn M cf β J (n + 1) = cmko.mv Nt (Rn n) (M n) (cf n) (β n) (cmko.mvs Nt Rn M cf β J n)
+  have hs : n + 1 = succ n := (succ_eq_add_one.nat n).symm
+  rw [hs]
+  rfl
+
+-- One prime (the induction step of Lean `exists_move_markOperator`, part (b)).  Stage j → j + 1 of the chain C of original data.
+-- If lifting with the datum J0 sends C_j y to C_(j+1)(Y0 y) for every y, J0 is exactly equivariant at the Hecke points of the
+-- target classes, and the Hecke transfer holds at stage j + 1 (Lean `exists_hecke_transfer`: ∑_r c_r T_r (C_(j+1) φ) =
+-- p^δ · C_(j+1)(H φ), a NAMED HYPOTHESIS), then the datum moved with coefficients s · c_r, s · p^δ = p^A, sends C_j y to
+-- C_(j+1)(p^A · H(Y0 y)).
++ cmko.move_one (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (j Nt Rn : ℕ)
+    (J0 : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Y0 : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (h0 : ∀ y : ℕ → ℕ → ℂ, ∀ l < C (j + 1), ∀ a < D (j + 1), ctch.lift (D j) (C j) (aut j) (R j) (R (j + 1)) J0 (ctch.chain D C aut R J y j) l a = ctch.chain D C aut R J (Y0 y) (j + 1) l a)
+    (M : ℕ → ℕ) (c cf : ℕ → ℂ) (s zδ zA : ℂ) (hcf : ∀ r < Rn, cf r = complex.mul s (c r)) (hs : complex.mul s zδ = zA)
+    (σ : ℕ → ℕ → ℕ → ℕ) (hσ : ∀ r < Rn, ∀ l < C (j + 1), ∀ i < M r, σ r l i < C (j + 1)) (W : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (β : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (heq : cmko.exact_eq (D j) (D (j + 1)) (C j) (C (j + 1)) Nt Rn M σ W β (R j) (R (j + 1)) J0)
+    (H : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (htr : ∀ φ : ℕ → ℕ → ℂ, ∀ l < C (j + 1), ∀ a < D (j + 1), cmko.hk (D (j + 1)) Rn M c σ W (ctch.chain D C aut R J φ (j + 1)) l a = complex.mul zδ (ctch.chain D C aut R J (H φ) (j + 1) l a)) :
+    ∀ y : ℕ → ℕ → ℂ, ∀ l < C (j + 1), ∀ a < D (j + 1),
+      ctch.lift (D j) (C j) (aut j) (R j) (R (j + 1)) (cmko.mv Nt Rn M cf β J0) (ctch.chain D C aut R J y j) l a = ctch.chain D C aut R J (cmko.mark zA H (Y0 y)) (j + 1) l a
+  intro y l hl a ha
+  rw [cmko.lift_mv (D j) (D (j + 1)) (C j) (C (j + 1)) Nt Rn (aut j) M cf σ W β (R j) (R (j + 1)) J0 heq (ctch.chain D C aut R J y j) l a hl ha]
+  have hc : cmko.hk (D (j + 1)) Rn M cf σ W (ctch.lift (D j) (C j) (aut j) (R j) (R (j + 1)) J0 (ctch.chain D C aut R J y j)) l a = cmko.hk (D (j + 1)) Rn M cf σ W (ctch.chain D C aut R J (Y0 y) (j + 1)) l a
+    apply cmko.hk_congr
+    intro r hr i hi b hb
+    exact h0 y (σ r l i) (hσ r hr l hl i hi) b hb
+  rw [hc, cmko.hk_coef (D (j + 1)) Rn M c cf s hcf σ W (ctch.chain D C aut R J (Y0 y) (j + 1)) l a, htr (Y0 y) l hl a ha]
+  have em : cmko.mark zA H (Y0 y) = (fun k b => complex.mul zA (H (Y0 y) k b)) := by rfl
+  rw [em, ctch.chain_smul D C aut R J zA (H (Y0 y)) (j + 1) l a, ← hs]
+  ring
+
+-- HEADLINE (Lean `exists_move_markOperator`, part (b), all marked primes n < nL in order): with the datum of stage j moved through
+-- every prime (`cmko.mvs`), lifting sends C_j y to C_(j+1)((∏_n Y_n) y), Y_n = p^(A_n) H_n (`cmko.prod_ops` of `cmko.marks`).
++ cmko.move_list (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (j Nt nL : ℕ) (Rn : ℕ → ℕ) (M : ℕ → ℕ → ℕ)
+    (c cf : ℕ → ℕ → ℂ) (s zδ zA : ℕ → ℂ) (hcf : ∀ n < nL, ∀ r < Rn n, cf n r = complex.mul (s n) (c n r))
+    (hs : ∀ n < nL, complex.mul (s n) (zδ n) = zA n) (σ : ℕ → ℕ → ℕ → ℕ → ℕ)
+    (hσ : ∀ n < nL, ∀ r < Rn n, ∀ l < C (j + 1), ∀ i < M n r, σ n r l i < C (j + 1)) (W : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (β : ℕ → ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (heq : ∀ n < nL, cmko.exact_eq (D j) (D (j + 1)) (C j) (C (j + 1)) Nt (Rn n) (M n) (σ n) (W n) (β n) (R j) (R (j + 1)) (cmko.mvs Nt Rn M cf β (J j) n))
+    (H : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (htr : ∀ n < nL, ∀ φ : ℕ → ℕ → ℂ, ∀ l < C (j + 1), ∀ a < D (j + 1), cmko.hk (D (j + 1)) (Rn n) (M n) (c n) (σ n) (W n) (ctch.chain D C aut R J φ (j + 1)) l a = complex.mul (zδ n) (ctch.chain D C aut R J (H n φ) (j + 1) l a)) :
+    ∀ y : ℕ → ℕ → ℂ, ∀ l < C (j + 1), ∀ a < D (j + 1),
+      ctch.lift (D j) (C j) (aut j) (R j) (R (j + 1)) (cmko.mvs Nt Rn M cf β (J j) nL) (ctch.chain D C aut R J y j) l a = ctch.chain D C aut R J (cmko.prod_ops (cmko.marks zA H) y nL) (j + 1) l a
+  have hrec : ∀ q : ℕ, q ≤ nL → ∀ y : ℕ → ℕ → ℂ, ∀ l < C (j + 1), ∀ a < D (j + 1), ctch.lift (D j) (C j) (aut j) (R j) (R (j + 1)) (cmko.mvs Nt Rn M cf β (J j) q) (ctch.chain D C aut R J y j) l a = ctch.chain D C aut R J (cmko.prod_ops (cmko.marks zA H) y q) (j + 1) l a
+    intro q
+    induction q with hq y l hl a ha r ih hq y l hl a ha
+    · rw [cmko.mvs_zero, cmko.prod_ops_zero, ctch.chain_succ]
+    · rw [succ_eq_add_one.nat] at hq ⊢
+      rw [cmko.mvs_succ, cmko.prod_ops_succ]
+      have h0 : ∀ y2 : ℕ → ℕ → ℂ, ∀ l2 < C (j + 1), ∀ a2 < D (j + 1), ctch.lift (D j) (C j) (aut j) (R j) (R (j + 1)) (cmko.mvs Nt Rn M cf β (J j) r) (ctch.chain D C aut R J y2 j) l2 a2 = ctch.chain D C aut R J (cmko.prod_ops (cmko.marks zA H) y2 r) (j + 1) l2 a2
+        intro y2 l2 hl2 a2 ha2
+        exact ih (by omega) y2 l2 hl2 a2 ha2
+      have key := cmko.move_one D C aut R J j Nt (Rn r) (cmko.mvs Nt Rn M cf β (J j) r) (fun y2 => cmko.prod_ops (cmko.marks zA H) y2 r) h0 (M r) (c r) (cf r) (s r) (zδ r) (zA r) (hcf r (by omega)) (hs r (by omega)) (σ r) (hσ r (by omega)) (W r) (β r) (heq r (by omega)) (H r) (htr r (by omega)) y l hl a ha
+      have em : cmko.marks zA H r (cmko.prod_ops (cmko.marks zA H) y r) = cmko.mark (zA r) (H r) (cmko.prod_ops (cmko.marks zA H) y r)
+        funext k
+        funext b
+        unfold cmko.marks
+        trivial
+      rw [em]
+      exact key
+  exact hrec nL (by omega)
+
+-- Lean `chain (fun j ↦ t j (translateDatum x j)) j v = chain (translateDatum x) j (Y^j v)` (the identity `k` in
+-- `gaugeLe_markOperator_pow`): if at every stage j < m lifting with the moved datum J' j sends C_j y to C_(j+1)(Y y), the chain of
+-- the moved data applied to v equals the chain of the original data applied to Y^q v, at every class and coordinate.
++ cmko.chain_moved (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J J' : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Y : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (m : ℕ)
+    (hmv : ∀ j < m, ∀ y : ℕ → ℕ → ℂ, ∀ l < C (j + 1), ∀ a < D (j + 1), ctch.lift (D j) (C j) (aut j) (R j) (R (j + 1)) (J' j) (ctch.chain D C aut R J y j) l a = ctch.chain D C aut R J (Y y) (j + 1) l a)
+    (v : ℕ → ℕ → ℂ) :
+    ∀ q : ℕ, q ≤ m → ∀ l < C q, ∀ a < D q, ctch.chain D C aut R J' v q l a = ctch.chain D C aut R J (cmko.iter Y v q) q l a
+  intro q
+  induction q with hq l hl a ha r ih hq l hl a ha
+  · rw [ctch.chain_zero, ctch.chain_zero, cmko.iter_zero]
+  · rw [succ_eq_add_one.nat] at hq hl ha ⊢
+    rw [ctch.chain_succ, cmko.iter_succ]
+    have hc : ∀ k < C r, ∀ b < D r, ctch.chain D C aut R J' v r k b = ctch.chain D C aut R J (cmko.iter Y v r) r k b
+      intro k hk b hb
+      exact ih (by omega) k hk b hb
+    rw [ctch.lift_congr (D r) (C r) (aut r) (R r) (R (r + 1)) (J' r) (ctch.chain D C aut R J' v r) (ctch.chain D C aut R J (cmko.iter Y v r) r) hc l a]
+    exact hmv r (by omega) (cmko.iter Y v r) l hl a ha
+
+-- ====================================================================================
+-- SECTION 5: GAUGES OF MOVED DATA (Lean `exists_move_markOperator` part (c), `mem_raises`, `gaugeLe_markOperator_pow`)
+-- ====================================================================================
+
+-- The gauge reads a vector only below the Schur dimension.
++ cmko.gauge_vcongr (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ) (v : ℂ → ℝ) (A : ℕ → ℕ → ℕ → ℂ) (ξ η : ℕ → ℂ)
+    (h : ∀ a < schur.fam_dim F n_fam κ_fam, ξ a = η a) :
+    def_forms.weyl_gauge F n_fam κ_fam e_fam v A ξ = def_forms.weyl_gauge F n_fam κ_fam e_fam v A η
+  unfold def_forms.weyl_gauge
+  have e1 : cmat.apply (schur.fam_dim F n_fam κ_fam) (schur.weyl_rep_fam F n_fam κ_fam e_fam A) ξ = cmat.apply (schur.fam_dim F n_fam κ_fam) (schur.weyl_rep_fam F n_fam κ_fam e_fam A) η
+    funext i
+    have r1 : ∀ j < schur.fam_dim F n_fam κ_fam, schur.weyl_rep_fam F n_fam κ_fam e_fam A i j = schur.weyl_rep_fam F n_fam κ_fam e_fam A i j
+      intro j hj
+      rfl
+    exact ckgp.apply_congr (schur.fam_dim F n_fam κ_fam) _ _ ξ η i r1 h
+  rw [e1]
+
+-- Raising bounds only matter through max B 0.
++ cmko.raises_mono (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (e ea : ℕ → ℤ) (At As : ℕ → ℕ → ℕ → ℂ)
+    (B B2 : ℝ) (hB : max B 0 ≤ max B2 0) (M : ℕ → ℕ → ℂ) (h : ckgp.gauge_raises nP N n κ e ea v At As B M) :
+    ckgp.gauge_raises nP N n κ e ea v At As B2 M
+  have hu := cpadic_place.ultrametric p v hv
+  intro ξ
+  have h1 := h ξ
+  have g0 := def_forms.weyl_gauge_nonneg nP (fun _ => n) κ e v hu As ξ
+  have h2 := mul_le_mul_of_nonneg_right.real (max B 0) (max B2 0) (def_forms.weyl_gauge nP (fun _ => n) κ e v As ξ) hB g0
+  exact le_trans.real _ _ _ h1 h2
+
+-- One Hecke move (Lean: the sum over i ≤ 𝔯 and coset representatives in `exists_move_markOperator`, with ‖ιₚ(a_i s)‖ ≤ K): if
+-- every term J(g, h β_(r,i)) raises the gauges by B and v(c_r) ≤ K, the moved datum raises them by K · max B 0.
++ cmko.raises_mv (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (e ea : ℕ → ℤ) (At As : ℕ → ℕ → ℕ → ℂ)
+    (Nt Rn : ℕ) (M : ℕ → ℕ) (c : ℕ → ℂ) (β : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (B K : ℝ) (hK : 0 ≤ K)
+    (hc : ∀ r < Rn, v (c r) ≤ K) (hJ : ∀ r < Rn, ∀ i < M r, ckgp.gauge_raises nP N n κ e ea v At As B (J g (cmko.rmul Nt h (β r i)))) :
+    ckgp.gauge_raises nP N n κ e ea v At As (K * max B 0) (cmko.mv Nt Rn M c β J g h)
+  have hu := cpadic_place.ultrametric p v hv
+  intro ξ
+  have g0 := def_forms.weyl_gauge_nonneg nP (fun _ => n) κ e v hu As ξ
+  have hB0 := le_max_right.real B 0
+  have hBG : 0 ≤ max B 0 * def_forms.weyl_gauge nP (fun _ => n) κ e v As ξ := mul_nonneg.real _ _ hB0 g0
+  have hKB : 0 ≤ K * max B 0 := mul_nonneg.real _ _ hK hB0
+  have em : max (K * max B 0) 0 = K * max B 0 := max_eq_left.real (K * max B 0) 0 hKB
+  rw [em]
+  have e1 : cmat.apply (schur.fam_dim nP (fun _ => n) κ) (cmko.mv Nt Rn M c β J g h) ξ = (fun a => csum Rn (fun r => complex.mul (c r) (csum (M r) (fun i => cmat.apply (schur.fam_dim nP (fun _ => n) κ) (J g (cmko.rmul Nt h (β r i))) ξ a))))
+    funext a
+    have e0 : cmko.mv Nt Rn M c β J g h = (fun x y => csum Rn (fun r => complex.mul (c r) (csum (M r) (fun i => J g (cmko.rmul Nt h (β r i)) x y)))) := by rfl
+    rw [e0, cmko.apply_csum_mat (schur.fam_dim nP (fun _ => n) κ) Rn (fun r x y => complex.mul (c r) (csum (M r) (fun i => J g (cmko.rmul Nt h (β r i)) x y))) ξ a]
+    apply csum.congr
+    intro r hr
+    rw [cmko.apply_smul_mat (schur.fam_dim nP (fun _ => n) κ) (c r) (fun x y => csum (M r) (fun i => J g (cmko.rmul Nt h (β r i)) x y)) ξ a]
+    rw [cmko.apply_csum_mat (schur.fam_dim nP (fun _ => n) κ) (M r) (fun i x y => J g (cmko.rmul Nt h (β r i)) x y) ξ a]
+  rw [e1]
+  have hr0 : 0 ≤ K * max B 0 * def_forms.weyl_gauge nP (fun _ => n) κ e v As ξ := mul_nonneg.real _ _ hKB g0
+  have hterm : ∀ r < Rn, def_forms.weyl_gauge nP (fun _ => N) κ ea v At (fun a => complex.mul (c r) (csum (M r) (fun i => cmat.apply (schur.fam_dim nP (fun _ => n) κ) (J g (cmko.rmul Nt h (β r i))) ξ a))) ≤ K * max B 0 * def_forms.weyl_gauge nP (fun _ => n) κ e v As ξ
+    intro r hr
+    rw [def_forms.weyl_gauge_smul nP (fun _ => N) κ ea v hu At (c r) (fun a => csum (M r) (fun i => cmat.apply (schur.fam_dim nP (fun _ => n) κ) (J g (cmko.rmul Nt h (β r i))) ξ a))]
+    have hi : ∀ i < M r, def_forms.weyl_gauge nP (fun _ => N) κ ea v At (cmat.apply (schur.fam_dim nP (fun _ => n) κ) (J g (cmko.rmul Nt h (β r i))) ξ) ≤ max B 0 * def_forms.weyl_gauge nP (fun _ => n) κ e v As ξ
+      intro i hi
+      exact hJ r hr i hi ξ
+    have s1 := ctch.gauge_csum_le nP (fun _ => N) κ ea v hu At (M r) (fun i => cmat.apply (schur.fam_dim nP (fun _ => n) κ) (J g (cmko.rmul Nt h (β r i))) ξ) (max B 0 * def_forms.weyl_gauge nP (fun _ => n) κ e v As ξ) hBG hi
+    have c0 := cpadic_place.nonneg p v hv (c r)
+    have s2 := mul_le_mul_of_nonneg_left.real _ _ (v (c r)) s1 c0
+    have s3 := mul_le_mul_of_nonneg_right.real (v (c r)) K (max B 0 * def_forms.weyl_gauge nP (fun _ => n) κ e v As ξ) (hc r hr) hBG
+    have s4 : K * (max B 0 * def_forms.weyl_gauge nP (fun _ => n) κ e v As ξ) = K * max B 0 * def_forms.weyl_gauge nP (fun _ => n) κ e v As ξ := by ring
+    have s5 := le_trans.real _ _ _ s2 s3
+    rw [s4] at s5
+    exact s5
+  exact ctch.gauge_csum_le nP (fun _ => N) κ ea v hu At Rn (fun r a => complex.mul (c r) (csum (M r) (fun i => cmat.apply (schur.fam_dim nP (fun _ => n) κ) (J g (cmko.rmul Nt h (β r i))) ξ a))) (K * max B 0 * def_forms.weyl_gauge nP (fun _ => n) κ e v As ξ) hr0 hterm
+
+-- The Hecke points reached by the moves through primes k < q, starting from h0 (Lean: g with g_l ∈ basicDoubleCoset at the primes
+-- not yet moved, `exists_move_markOperator` (c)): `cmko.good P … q h0` says that P holds at h0 β_(q−1) ⋯ β_0 for every choice of
+-- coset representatives; P is instantiated with `cmko.rz` (J(g, ·) raises the gauges by B).
+-> cmko.good (P : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → Prop) (Nt : ℕ) (Rn : ℕ → ℕ) (M : ℕ → ℕ → ℕ) (β : ℕ → ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → Prop
+  | 0 => fun h0 => P h0
+  | k + 1 => fun h0 => ∀ r < Rn k, ∀ i < M k r, cmko.good P Nt Rn M β k (cmko.rmul Nt h0 (β k r i))
+
++ cmko.good_zero (P : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → Prop) (Nt : ℕ) (Rn : ℕ → ℕ) (M : ℕ → ℕ → ℕ) (β : ℕ → ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (h0 : (ℂ → ℝ) → ℕ → ℕ → ℂ) (h : cmko.good P Nt Rn M β 0 h0) : P h0 := h
+
++ cmko.good_succ (P : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → Prop) (Nt : ℕ) (Rn : ℕ → ℕ) (M : ℕ → ℕ → ℕ) (β : ℕ → ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (k : ℕ) (h0 : (ℂ → ℝ) → ℕ → ℕ → ℂ) (h : cmko.good P Nt Rn M β (k + 1) h0) :
+    ∀ r < Rn k, ∀ i < M k r, cmko.good P Nt Rn M β k (cmko.rmul Nt h0 (β k r i))
+  have hs : k + 1 = succ k := (succ_eq_add_one.nat k).symm
+  rw [hs] at h
+  exact h
+
+-- The base predicate: J(g, h0) raises the gauges (read at At, As) by B.
+-> cmko.rz (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (e ea : ℕ → ℤ) (v : ℂ → ℝ) (At As : ℕ → ℕ → ℕ → ℂ) (B : ℝ)
+    (J : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (g h0 : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ckgp.gauge_raises nP N n κ e ea v At As B (J g h0)
+
+-- HEADLINE (Lean `exists_move_markOperator`, part (c), by induction over the primes): if every Hecke point reached from h0 raises
+-- the gauges by B (`cmko.good q h0`) and the coefficients of the k-th move have v ≤ K k (K k ≥ 0; Lean K = p^(δ − A_l)), the datum
+-- moved through q primes raises them by (∏_(k<q) K k) · max B 0 at (g, h0).
++ cmko.raises_mvs (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (e ea : ℕ → ℤ) (At As : ℕ → ℕ → ℕ → ℂ)
+    (B : ℝ) (Nt : ℕ) (Rn : ℕ → ℕ) (M : ℕ → ℕ → ℕ) (cf : ℕ → ℕ → ℂ) (β : ℕ → ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (K : ℕ → ℝ) (q : ℕ)
+    (hK : ∀ k < q, 0 ≤ K k) (hc : ∀ k < q, ∀ r < Rn k, v (cf k r) ≤ K k) :
+    ∀ h0 : (ℂ → ℝ) → ℕ → ℕ → ℂ, cmko.good (cmko.rz nP N n κ e ea v At As B J g) Nt Rn M β q h0 →
+      ckgp.gauge_raises nP N n κ e ea v At As ((∏ k < q, K k) * max B 0) (cmko.mvs Nt Rn M cf β J q g h0)
+  have hrec : ∀ t : ℕ, t ≤ q → ∀ h0 : (ℂ → ℝ) → ℕ → ℕ → ℂ, cmko.good (cmko.rz nP N n κ e ea v At As B J g) Nt Rn M β t h0 →
+      ckgp.gauge_raises nP N n κ e ea v At As ((∏ k < t, K k) * max B 0) (cmko.mvs Nt Rn M cf β J t g h0)
+    intro t
+    induction t with ht h0 hg r ih ht h0 hg
+    · rw [cmko.mvs_zero, prod_below_zero, one_mul.real]
+      have g1 := cmko.good_zero (cmko.rz nP N n κ e ea v At As B J g) Nt Rn M β h0 hg
+      have g0 : ckgp.gauge_raises nP N n κ e ea v At As B (J g h0) := g1
+      have hm : max B 0 ≤ max (max B 0) 0
+        have l1 := le_max_left.real (max B 0) 0
+        linarith
+      exact cmko.raises_mono p v hv nP N n κ e ea At As B (max B 0) hm (J g h0) g0
+    · rw [succ_eq_add_one.nat] at ht hg ⊢
+      rw [cmko.mvs_succ, prod_below_succ]
+      have hP := ckg.prod_nonneg r K (by intro k hk; exact hK k (by omega))
+      have hterm : ∀ r2 < Rn r, ∀ i < M r r2, ckgp.gauge_raises nP N n κ e ea v At As ((∏ k < r, K k) * max B 0) (cmko.mvs Nt Rn M cf β J r g (cmko.rmul Nt h0 (β r r2 i)))
+        intro r2 hr2 i hi
+        have gg := cmko.good_succ (cmko.rz nP N n κ e ea v At As B J g) Nt Rn M β r h0 hg r2 hr2 i hi
+        exact ih (by omega) (cmko.rmul Nt h0 (β r r2 i)) gg
+      have k1 := cmko.raises_mv p v hv nP N n κ e ea At As Nt (Rn r) (M r) (cf r) (β r) (cmko.mvs Nt Rn M cf β J r) g h0 ((∏ k < r, K k) * max B 0) (K r) (hK r (by omega)) (hc r (by omega)) hterm
+      have hB0 := le_max_right.real B 0
+      have hPB : 0 ≤ (∏ k < r, K k) * max B 0 := mul_nonneg.real _ _ hP hB0
+      have em : max ((∏ k < r, K k) * max B 0) 0 = (∏ k < r, K k) * max B 0 := max_eq_left.real _ 0 hPB
+      rw [em] at k1
+      have e2 : K r * ((∏ k < r, K k) * max B 0) = (∏ k < r, K k) * K r * max B 0 := by ring
+      rw [e2] at k1
+      exact k1
+  exact hrec q (by omega)
+
+-- The valuation of the scalar s with s · p^δ = p^A (Lean ‖ιₚ s‖ = p^(δ − A), s = p^(A_l) / p^(δ_p)): v(s) · p^A = p^δ.
++ cmko.v_pw (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (A : ℕ) : v (cmko.pw p A) * (p : ℝ) ^ A = 1
+  induction A with r ih
+  · unfold cmko.pw
+    rw [pow_zero.real]
+    have e1 : complex.of_real 1 = complex.one := by apply complex.ext <;> simp
+    rw [e1, cpadic_place.one p v hv]
+    ring
+  · rw [succ_eq_add_one.nat]
+    unfold cmko.pw at ih ⊢
+    rw [pow_succ.real, complex.of_real_mul, cpadic_place.mul p v hv]
+    have hp := ccdc.v_p_mul p v hv
+    have e2 : v (complex.of_real ((p : ℝ) ^ r)) * v (complex.of_real (p : ℝ)) * ((p : ℝ) ^ r * (p : ℝ)) = (v (complex.of_real ((p : ℝ) ^ r)) * (p : ℝ) ^ r) * ((p : ℝ) * v (complex.of_real (p : ℝ))) := by ring
+    rw [e2, ih, hp]
+    ring
+
++ cmko.v_ratio (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (δ A : ℕ) (s : ℂ) (hs : complex.mul s (cmko.pw p δ) = cmko.pw p A) :
+    v s * (p : ℝ) ^ A = (p : ℝ) ^ δ
+  have h1 : v s * v (cmko.pw p δ) = v (cmko.pw p A)
+    rw [← cpadic_place.mul p v hv, hs]
+  have hd := cmko.v_pw p v hv δ
+  have ha := cmko.v_pw p v hv A
+  have e1 : v s * (p : ℝ) ^ A * (v (cmko.pw p δ) * (p : ℝ) ^ δ) = (v s * v (cmko.pw p δ)) * ((p : ℝ) ^ A * (p : ℝ) ^ δ) := by ring
+  rw [hd, h1] at e1
+  have e2 : v (cmko.pw p A) * ((p : ℝ) ^ A * (p : ℝ) ^ δ) = (v (cmko.pw p A) * (p : ℝ) ^ A) * (p : ℝ) ^ δ := by ring
+  rw [ha] at e2
+  linarith
+
+-- HEADLINE (Lean `IsGoodDatum.gaugeLe_markOperator_pow`, one chain, generic form): if at every stage j < m lifting with the moved
+-- datum J' j sends C_j y to C_(j+1)(Y y), and J' j raises the gauges by B j between all representatives, then the chain of the
+-- original data applied to Y^m φ has gauge ≤ (∏_(j<m) max (B j) 0) · B0 at every representative of stage m.
++ cmko.gauge_le_mark_pow (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP : ℕ) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (e : ℕ → ℕ → ℤ)
+    (C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J J' : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Rd : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ)
+    (Y : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (m : ℕ)
+    (hmv : ∀ j < m, ∀ y : ℕ → ℕ → ℂ, ∀ l < C (j + 1), ∀ a < ctch.sdim nP rk κ (j + 1), ctch.lift (ctch.sdim nP rk κ j) (C j) (aut j) (R j) (R (j + 1)) (J' j) (ctch.chain (ctch.sdim nP rk κ) C aut R J y j) l a = ctch.chain (ctch.sdim nP rk κ) C aut R J (Y y) (j + 1) l a)
+    (B : ℕ → ℝ) (hJ : ∀ j < m, ∀ k < C j, ∀ l < C (j + 1), ckgp.gauge_raises nP (rk (j + 1)) (rk j) κ (e j) (e (j + 1)) v (Rd (j + 1) (R (j + 1) l)) (Rd j (R j k)) (B j) (J' j (R j k) (R (j + 1) l)))
+    (haut : ∀ j < m, ∀ k < C j, aut j k = 1) (B0 : ℝ) (hB0 : 0 ≤ B0) (φ : ℕ → ℕ → ℂ)
+    (hφ : ∀ k < C 0, def_forms.weyl_gauge nP (fun _ => rk 0) κ (e 0) v (Rd 0 (R 0 k)) (φ k) ≤ B0) :
+    ∀ l < C m, def_forms.weyl_gauge nP (fun _ => rk m) κ (e m) v (Rd m (R m l)) (ctch.chain (ctch.sdim nP rk κ) C aut R J (cmko.iter Y φ m) m l) ≤ (∏ j < m, max (B j) 0) * B0
+  intro l hl
+  have g1 := ctch.gauge_le_chain p v hv nP rk κ e C aut R J' Rd B B0 hB0 φ m haut hJ hφ l hl
+  have eq := cmko.chain_moved (ctch.sdim nP rk κ) C aut R J J' Y m hmv φ m (by omega) l hl
+  have hd := ctch.sdim_eq nP rk κ m
+  have eq2 : ∀ a < schur.fam_dim nP (fun _ => rk m) κ, ctch.chain (ctch.sdim nP rk κ) C aut R J' φ m l a = ctch.chain (ctch.sdim nP rk κ) C aut R J (cmko.iter Y φ m) m l a
+    intro a ha
+    rw [← hd] at ha
+    exact eq a ha
+  have gc := cmko.gauge_vcongr nP (fun _ => rk m) κ (e m) v (Rd m (R m l)) (ctch.chain (ctch.sdim nP rk κ) C aut R J' φ m l) (ctch.chain (ctch.sdim nP rk κ) C aut R J (cmko.iter Y φ m) m l) eq2
+  rw [← gc]
+  exact g1
+
+-- The full mark operator Y = Y_(nL−1) ∘ ⋯ ∘ Y_0, Y_n = z_n H_n, on stage-0 forms.
+-> cmko.ymark (zA : ℕ → ℂ) (H : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (nL : ℕ) (φ : ℕ → ℕ → ℂ) (k a : ℕ) : ℂ :=
+  cmko.prod_ops (cmko.marks zA H) φ nL k a
+
++ cmko.ymark_eq (zA : ℕ → ℂ) (H : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (nL : ℕ) (φ : ℕ → ℕ → ℂ) :
+    cmko.ymark zA H nL φ = cmko.prod_ops (cmko.marks zA H) φ nL
+  funext k
+  funext a
+  unfold cmko.ymark
+  trivial
+
+-- HEADLINE (Lean `IsGoodDatum.gaugeLe_markOperator_pow` with `exists_move_markOperator` for the list of all marked primes n < nL):
+-- stage j has base jets J j; prime n at stage j + 1 has Hecke data (Rn j n operators T_(n,r), M j n r coset representatives
+-- β j n r i of rank rk (j + 1), class maps σ, Γ-parts W, integral coefficients c j n r) and the stage-0 operator H n; s n · p^δ = p^A_n.
+-- NAMED HYPOTHESES: the Hecke transfer `htr` (Lean `exists_hecke_transfer`) and the exact equivariance `heq` of the partially moved
+-- data at the Hecke points; the raising bound of the base data at every Hecke point reached (`hgood`, from `cmko.raises_hecke`).
+-- Then for Y = p^(A_(nL−1)) H_(nL−1) ∘ ⋯ ∘ p^(A_0) H_0 the chain of original data applied to Y^m φ has gauge
+-- ≤ (∏_(j<m) max ((∏_(n<nL) v(s n)) · max (B j) 0) 0) · B0, v(s n) = p^(δ − A_n) (`cmko.v_ratio`).
++ cmko.gauge_le_mark_pow_moved (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP : ℕ) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (e : ℕ → ℕ → ℤ)
+    (C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Rd : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ) (m nL : ℕ)
+    (Rn : ℕ → ℕ → ℕ) (M : ℕ → ℕ → ℕ → ℕ) (c cf : ℕ → ℕ → ℕ → ℂ) (s zδ zA : ℕ → ℂ)
+    (hc1 : ∀ j < m, ∀ n < nL, ∀ r < Rn j n, v (c j n r) ≤ 1)
+    (hcf : ∀ j < m, ∀ n < nL, ∀ r < Rn j n, cf j n r = complex.mul (s n) (c j n r)) (hs : ∀ n < nL, complex.mul (s n) (zδ n) = zA n)
+    (σ : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ) (hσ : ∀ j < m, ∀ n < nL, ∀ r < Rn j n, ∀ l < C (j + 1), ∀ i < M j n r, σ j n r l i < C (j + 1))
+    (W : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (β : ℕ → ℕ → ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (heq : ∀ j < m, ∀ n < nL, cmko.exact_eq (ctch.sdim nP rk κ j) (ctch.sdim nP rk κ (j + 1)) (C j) (C (j + 1)) (rk (j + 1)) (Rn j n) (M j n) (σ j n) (W j n) (β j n) (R j) (R (j + 1)) (cmko.mvs (rk (j + 1)) (Rn j) (M j) (cf j) (β j) (J j) n))
+    (H : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (htr : ∀ j < m, ∀ n < nL, ∀ φ : ℕ → ℕ → ℂ, ∀ l < C (j + 1), ∀ a < ctch.sdim nP rk κ (j + 1), cmko.hk (ctch.sdim nP rk κ (j + 1)) (Rn j n) (M j n) (c j n) (σ j n) (W j n) (ctch.chain (ctch.sdim nP rk κ) C aut R J φ (j + 1)) l a = complex.mul (zδ n) (ctch.chain (ctch.sdim nP rk κ) C aut R J (H n φ) (j + 1) l a))
+    (B : ℕ → ℝ)
+    (hgood : ∀ j < m, ∀ k < C j, ∀ l < C (j + 1), cmko.good (cmko.rz nP (rk (j + 1)) (rk j) κ (e j) (e (j + 1)) v (Rd (j + 1) (R (j + 1) l)) (Rd j (R j k)) (B j) (J j) (R j k)) (rk (j + 1)) (Rn j) (M j) (β j) nL (R (j + 1) l))
+    (haut : ∀ j < m, ∀ k < C j, aut j k = 1) (B0 : ℝ) (hB0 : 0 ≤ B0) (φ : ℕ → ℕ → ℂ)
+    (hφ : ∀ k < C 0, def_forms.weyl_gauge nP (fun _ => rk 0) κ (e 0) v (Rd 0 (R 0 k)) (φ k) ≤ B0) :
+    ∀ l < C m, def_forms.weyl_gauge nP (fun _ => rk m) κ (e m) v (Rd m (R m l)) (ctch.chain (ctch.sdim nP rk κ) C aut R J (cmko.iter (cmko.ymark zA H nL) φ m) m l) ≤
+      (∏ j < m, max ((∏ n < nL, v (s n)) * max (B j) 0) 0) * B0
+  have hmv : ∀ j < m, ∀ y : ℕ → ℕ → ℂ, ∀ l < C (j + 1), ∀ a < ctch.sdim nP rk κ (j + 1), ctch.lift (ctch.sdim nP rk κ j) (C j) (aut j) (R j) (R (j + 1)) (cmko.mvs (rk (j + 1)) (Rn j) (M j) (cf j) (β j) (J j) nL) (ctch.chain (ctch.sdim nP rk κ) C aut R J y j) l a = ctch.chain (ctch.sdim nP rk κ) C aut R J (cmko.ymark zA H nL y) (j + 1) l a
+    intro j hj y l hl a ha
+    rw [cmko.ymark_eq zA H nL y]
+    exact cmko.move_list (ctch.sdim nP rk κ) C aut R J j (rk (j + 1)) nL (Rn j) (M j) (c j) (cf j) s zδ zA (hcf j hj) hs (σ j) (hσ j hj) (W j) (β j) (heq j hj) H (htr j hj) y l hl a ha
+  have hJ : ∀ j < m, ∀ k < C j, ∀ l < C (j + 1), ckgp.gauge_raises nP (rk (j + 1)) (rk j) κ (e j) (e (j + 1)) v (Rd (j + 1) (R (j + 1) l)) (Rd j (R j k)) ((∏ n < nL, v (s n)) * max (B j) 0) (cmko.mvs (rk (j + 1)) (Rn j) (M j) (cf j) (β j) (J j) nL (R j k) (R (j + 1) l))
+    intro j hj k hk l hl
+    have hK : ∀ n < nL, 0 ≤ v (s n)
+      intro n hn
+      exact cpadic_place.nonneg p v hv (s n)
+    have hcv : ∀ n < nL, ∀ r < Rn j n, v (cf j n r) ≤ v (s n)
+      intro n hn r hr
+      rw [hcf j hj n hn r hr, cpadic_place.mul p v hv]
+      have s0 := cpadic_place.nonneg p v hv (s n)
+      have t1 := mul_le_mul_of_nonneg_left.real (v (c j n r)) 1 (v (s n)) (hc1 j hj n hn r hr) s0
+      linarith
+    exact cmko.raises_mvs p v hv nP (rk (j + 1)) (rk j) κ (e j) (e (j + 1)) (Rd (j + 1) (R (j + 1) l)) (Rd j (R j k)) (B j) (rk (j + 1)) (Rn j) (M j) (cf j) (β j) (J j) (R j k) (fun n => v (s n)) nL hK hcv (R (j + 1) l) (hgood j hj k hk l hl)
+  exact cmko.gauge_le_mark_pow p v hv nP rk κ e C aut R J (fun j => cmko.mvs (rk (j + 1)) (Rn j) (M j) (cf j) (β j) (J j) nL) Rd (cmko.ymark zA H nL) m hmv (fun j => (∏ n < nL, v (s n)) * max (B j) 0) hJ haut B0 hB0 φ hφ
+
+-- The test map moved by a Hecke point G in the target variable (Lean ω(1, G)Φ): (g, h) ↦ T(g, h G).
+-> cmko.tmove (N : ℕ) (T : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ := T g (cmko.rmul N h G) z
+
+-- Lean `Data.IsGoodDatum.mem_raises` (LocalStatement.lean:106) at one Hecke point, from `ccdc.neighbor_all`: for a Hecke point G
+-- at a set Q of split places above p (`ccdc.hecke_pt`), the theta kernel's jets at (g, h G) raise the gauges read at (h, g) by B,
+-- i.e. the base predicate `cmko.rz` of `cmko.good` holds at h G.  (EQ) for the moved test map and its tests at integral points
+-- (Lean `pairWeil_mem_standardData` for ω(1, G)Φ) stay NAMED HYPOTHESES, as in ccdc.
++ cmko.raises_hecke (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (p : ℕ) (hp2 : p ≠ 2) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (hp : chi_k d p ≠ 1) (u : ℂ) (hu : v u = 1) (e ea : ℕ → ℤ) (c : ℂ) (hc1 : v c ≤ 1) (κ : ℕ → ℕ → ℕ)
+    (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ))
+    (T : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (HG : ccdc.hecke_pt (cm_field d (cm_N1 N0 s)) N p Q G)
+    (hEQ : ckgp.equivariant d (cm_N1 N0 s) N n κ e ea v (complex.mul c (ctf.jet_scale N0 d s u)) (cmko.tmove N T G))
+    (marked : ℕ → Prop) (wc : ℕ → ℕ → ℕ → ℕ)
+    (hw : ∀ e : ℕ, partner_exps d p e → is_charge_exponent (euler_totient (cm_N1 N0 s)) N (ctp.pr (cm_N1 N0 s) p e) marked wc) (B : ℝ)
+    (hB : ∀ mk : (ℂ → ℝ) → ℕ → Prop, ccdc.marking (cm_field d (cm_N1 N0 s)) N p Q G mk → ∀ i' : ℕ → ℕ, schur.is_weyl_index (euler_totient (cm_N1 N0 s)) N κ i' →
+      ckg.diag_weight (euler_totient (cm_N1 N0 s)) N κ ea v (ckgn.nbr_ud d (cm_N1 N0 s) p mk v) i' * rpow (p : ℝ) ((filling_charge (euler_totient (cm_N1 N0 s)) N κ wc (schur.weyl_filling N κ i') : ℝ) -
+        (predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) (erase_height_one κ marked) N +
+          gamma_prime d p * ((boxes (euler_totient (cm_N1 N0 s)) N κ : ℝ) - (boxes (euler_totient (cm_N1 N0 s)) N (erase_height_one κ marked) : ℝ)) -
+          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ)))) ≤ B)
+    (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ∀ j < M, ctd.inv_lattice d (cm_N1 N0 s) (N * n) (ccm_box.den 2) (y j)) (kp : ℕ → ℂ)
+    (hD : ∀ j < M, csd.int_datum N0 d s (N * n) (ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) (kp j))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) (N * n) p v M (fun j => ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) kp complex.one f)
+    (hT : ckgn.int_tests d (cm_N1 N0 s) N n p v M y kp f (cmko.tmove N T G) G ccdc.one)
+    (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (gu : cm_adelic.left_unitary n g)
+    (gr : ∀ i < n, ∀ j < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i j)) (hhu : cm_adelic.left_unitary N h)
+    (hr : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => h w i j)) :
+    cmko.rz (euler_totient (cm_N1 N0 s)) N n κ e ea v (ckgn.readout d (cm_N1 N0 s) v h) (ckgn.readout d (cm_N1 N0 s) v g) B
+      (ctch.jet d (cm_N1 N0 s) N n κ (complex.mul c (ctf.jet_scale N0 d s u)) T) g (cmko.rmul N h G)
+  have key := ccdc.neighbor_all N0 d s N n hP hNn p hp2 v hv hp u hu e ea c hc1 κ hκ (cmko.tmove N T G) hEQ Q G HG marked wc hw B hB M y hy kp hD f hf hT g h gu gr hhu hr
+  have et0 : cmko.tmove N T G g h = T g (cmko.rmul N h G)
+    funext z
+    unfold cmko.tmove
+    trivial
+  rw [et0] at key
+  unfold cmko.rz ctch.jet
+  exact key
+
+#axioms cmko.hk_of_equiv
+#axioms cmko.lift_mv
+#axioms cmko.move_list
+#axioms cmko.chain_moved
+#axioms cmko.raises_mvs
+#axioms cmko.v_ratio
+#axioms cmko.gauge_le_mark_pow
+#axioms cmko.gauge_le_mark_pow_moved
+#axioms cmko.raises_hecke

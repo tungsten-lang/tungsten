@@ -1,0 +1,155 @@
+-- Product groups use the mixed-radix coordinates of fg.pi_mul.
+import algebra.character_intersections
+import algebra.fin_group_characters
+import algebra.ultrametric_fourier
+
++ galg.flat_coord (M a b : ℕ) (hb : b<M) :
+    (a*M+b)/M=a ∧ (a*M+b)%M=b
+  have h := div_mod_unique.nat (a*M+b) M a b (by ring) hb
+  exact ⟨h.1.symm,h.2.symm⟩
+
++ galg.flat_range (N M i : ℕ) (h : i<N*M) (pos : 0<M) : i/M<N ∧ i%M<M
+  refine ⟨?_,mod_lt.nat i M pos⟩
+  have eq := div_add_mod.nat i M
+  by_contra no; have le : N≤i/M := by omega
+  nlinarith
+
++ galg.conjugate.tensor (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (M z : ℕ) (k : ℕ → ℕ → ℕ) (w : ℕ → ℕ) (H : FinGroup M z k w)
+    (p q : ℕ → ℂ) (g x : ℕ) (hg : g<N*M) (hx : x<N*M) :
+    galg.tensor M p q (galg.conjugate (fun a b => m (a/M) (b/M)*M+k (a%M) (b%M)) (fun a => v (a/M)*M+w (a%M)) g x)=
+      complex.mul (p (galg.conjugate m v (g/M) (x/M))) (q (galg.conjugate k w (g%M) (x%M)))
+  have pos := FinGroup.pos M z k w H
+  have a := (galg.flat_range N M g hg pos).2
+  have b := (galg.flat_range N M x hx pos).2
+  have c := galg.flat_coord M (m (g/M) (x/M)) _ (H.mul_lt _ a _ b)
+  have d := galg.flat_coord M (v (g/M)) _ (H.inv_lt _ a)
+  have u := galg.flat_coord M (galg.conjugate m v (g/M) (x/M)) (galg.conjugate k w (g%M) (x%M)) (galg.conjugate.lt M z k w H _ _ a b)
+  unfold galg.conjugate at u
+  unfold galg.tensor galg.conjugate
+  rw [c.1,c.2,d.1,d.2,u.1,u.2]
+
++ galg.tensor.l2 (N M : ℕ) (p q : ℕ → ℂ) (pos : 0<M) :
+    (∑ x<N*M, complex.norm_sq (galg.tensor M p q x))=
+      (∑ a<N, complex.norm_sq (p a))*(∑ b<M, complex.norm_sq (q b))
+  have h := csum.tensor_product N M (fun a => complex.of_real (complex.norm_sq (p a))) (fun b => complex.of_real (complex.norm_sq (q b))) pos
+  have eq : complex.re (csum (N*M) (fun x => complex.mul (complex.of_real (complex.norm_sq (p (x/M)))) (complex.of_real (complex.norm_sq (q (x%M))))))=
+      complex.re (complex.mul (csum N (fun a => complex.of_real (complex.norm_sq (p a)))) (csum M (fun b => complex.of_real (complex.norm_sq (q b)))))
+    rw [h]
+  simp at eq
+  have sub0 : ∀ x : ℝ, x-0=x := by intro x; ring
+  simp only [sub0,sum_const.real,mul_zero.real] at eq
+  unfold galg.tensor; simp only [complex.norm_sq_mul]; exact eq
+
++ galg.class_mean.tensor (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (M z : ℕ) (k : ℕ → ℕ → ℕ) (w : ℕ → ℕ) (H : FinGroup M z k w)
+    (p q : ℕ → ℂ) (x : ℕ) (hx : x<N*M) :
+    galg.class_mean (N*M) (fun a b => m (a/M) (b/M)*M+k (a%M) (b%M)) (fun a => v (a/M)*M+w (a%M)) (galg.tensor M p q) x=
+    galg.tensor M (galg.class_mean N m v p) (galg.class_mean M k w q) x
+  set C := fun a b => m (a/M) (b/M)*M+k (a%M) (b%M) with hc
+  set V := fun a => v (a/M)*M+w (a%M) with hv
+  have group : FinGroup (N*M) (e*M+z) C V := by rw [hc,hv]; exact FinGroup.prod N e m v M z k w G H
+  have s : csum (N*M) (fun g => galg.tensor M p q (galg.conjugate C V g x))=
+      complex.mul (complex.of_real ((N*M:ℕ):ℝ)) (galg.tensor M (galg.class_mean N m v p) (galg.class_mean M k w q) x)
+    have r : ∀ g<N*M, galg.tensor M p q (galg.conjugate C V g x)=complex.mul (p (galg.conjugate m v (g/M) (x/M))) (q (galg.conjugate k w (g%M) (x%M)))
+      intro g hg; rw [hc,hv]; exact galg.conjugate.tensor N e m v G M z k w H p q g x hg hx
+    rw [csum.congr _ _ _ r,csum.tensor_product N M (fun a => p (galg.conjugate m v a (x/M))) (fun b => q (galg.conjugate k w b (x%M))) (FinGroup.pos M z k w H)]
+    rw [galg.class_mean.sum N e m v G p,galg.class_mean.sum M z k w H q,cast_mul.real,complex.of_real_mul]
+    unfold galg.tensor; ring
+  unfold galg.class_mean
+  rw [s,←complex.mul_assoc,complex.inv_mul_cancel _ (galg.order_nonzero _ _ C V group),complex.one_mul]; rfl
+
+-> galg.phase_budget (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (p : ℕ → ℂ) (B : ℝ) : Prop :=
+  p e=complex.one ∧ (∑ x<N, complex.norm_sq (galg.class_mean N m v p x))≤B
+
++ galg.phase_budget.of_cover (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (p : ℕ → ℂ) (P : galg.subgroup_phase N e m p) (r : ℕ) (t : ℕ → ℕ)
+    (cover : galg.intertwiner_cover N m v p r t) (B : ℝ)
+    (size : (r:ℝ)*(galg.phase_order N p*galg.phase_order N p)≤(N:ℝ)*B) :
+    galg.phase_budget N e m v p B
+  exact ⟨P.one,galg.intertwiner_cover.floor N e m v G p P r t cover B size⟩
+
++ galg.phase_budget.tensor (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (M z : ℕ) (k : ℕ → ℕ → ℕ) (w : ℕ → ℕ) (H : FinGroup M z k w)
+    (p q : ℕ → ℂ) (B D : ℝ)
+    (b : galg.phase_budget N e m v p B) (d : galg.phase_budget M z k w q D) :
+    galg.phase_budget (N*M) (e*M+z) (fun a y => m (a/M) (y/M)*M+k (a%M) (y%M)) (fun a => v (a/M)*M+w (a%M)) (galg.tensor M p q) (B*D)
+  constructor
+  · have h := galg.flat_coord M e z H.one_lt
+    unfold galg.tensor; rw [h.1,h.2,b.1,d.1,complex.one_mul]
+  have s := galg.tensor.l2 N M (galg.class_mean N m v p) (galg.class_mean M k w q) (FinGroup.pos M z k w H)
+  have a : 0≤∑ x<N, complex.norm_sq (galg.class_mean N m v p x)
+    apply sum_nonneg.real; intro x hx; exact complex.norm_sq_nonneg _
+  have c : 0≤∑ x<M, complex.norm_sq (galg.class_mean M k w q x)
+    apply sum_nonneg.real; intro x hx; exact complex.norm_sq_nonneg _
+  have prod := mul_le_mul_of_nonneg_right.real _ _ _ b.2 c
+  have ub := mul_le_mul_of_nonneg_left.real _ _ B d.2 (by linarith [b.2])
+  apply le_trans.real _ _ _ _ (le_trans.real _ _ _ prod ub)
+  rw [←s]; apply sum_le.real; intro x hx
+  rw [galg.class_mean.tensor N e m v G M z k w H p q x hx]; linarith
+
++ galg.phase_budget.product (Ns ones : ℕ → ℕ) (muls : ℕ → ℕ → ℕ → ℕ) (invs : ℕ → ℕ → ℕ)
+    (ph : ℕ → ℕ → ℂ) (B : ℕ → ℝ) :
+    ∀ k : ℕ, (∀ i<k, FinGroup (Ns i) (ones i) (muls i) (invs i)) →
+      (∀ i<k, galg.phase_budget (Ns i) (ones i) (muls i) (invs i) (ph i) (B i)) →
+      galg.phase_budget (fg.pi_card Ns k) (fg.pi_one Ns ones k) (fg.pi_mul Ns muls k) (fg.pi_inv Ns invs k) (galg.pi_tensor Ns ph k) (∏ i<k, B i)
+  intro k; induction k with hg hb r ih hg hb
+  · have hpc : fg.pi_card Ns 0=1 := rfl
+    have t : galg.pi_tensor Ns ph 0=(fun _ => complex.one)
+      funext x; rfl
+    rw [hpc,t,prod_below_zero]; constructor
+    · rfl
+    have h : complex.smul (1:ℝ) complex.one=complex.one
+      apply complex.ext <;> simp
+    have a : ∀ x, galg.class_mean 1 (fg.pi_mul Ns muls 0) (fg.pi_inv Ns invs 0) (fun _ => complex.one) x=complex.one
+      intro x; unfold galg.class_mean
+      rw [csum.const,cast_one.real,complex.of_real_one,h,complex.inv_mul_cancel _ complex.one_ne_zero]
+    have eq : ∀ x<1, complex.norm_sq (galg.class_mean 1 (fg.pi_mul Ns muls 0) (fg.pi_inv Ns invs 0) (fun _ => complex.one) x)=1
+      intro x hx; rw [a x]; unfold complex.norm_sq; simp
+    rw [sum_below.congr _ _ 1 eq,sum_const.real,cast_one.real]; linarith
+  · rw [succ_eq_add_one.nat] at hg hb ⊢
+    have hpc : fg.pi_card Ns (r+1)=fg.pi_card Ns r*Ns r := rfl
+    have hpo : fg.pi_one Ns ones (r+1)=fg.pi_one Ns ones r*Ns r+ones r := rfl
+    have hpm : fg.pi_mul Ns muls (r+1)=fun x y => fg.pi_mul Ns muls r (x/Ns r) (y/Ns r)*Ns r+muls r (x%Ns r) (y%Ns r)
+      funext x; funext y; rfl
+    have hpi : fg.pi_inv Ns invs (r+1)=fun x => fg.pi_inv Ns invs r (x/Ns r)*Ns r+invs r (x%Ns r)
+      funext x; rfl
+    have hpt : galg.pi_tensor Ns ph (r+1)=galg.tensor (Ns r) (galg.pi_tensor Ns ph r) (ph r)
+      funext x; rfl
+    rw [hpc,hpo,hpm,hpi,hpt,prod_below_succ]
+    have g := FinGroup.pi_is_group Ns ones muls invs r (fun i hi => hg i (by omega))
+    have b := ih (fun i hi => hg i (by omega)) (fun i hi => hb i (by omega))
+    exact galg.phase_budget.tensor _ _ _ _ g _ _ _ _ (hg r (by omega)) _ _ _ _ b (hb r (by omega))
+
+-- Each local factor spends a nonnegative excess over one.
+-- Keeping the product multiplied by the remaining allowance avoids division.
++ prod_one_add.remaining (d : ℕ → ℝ) :
+    ∀ k : ℕ, (∀ i<k, 0≤d i) →
+    0≤(∏ i<k, 1+d i) ∧ (∏ i<k, 1+d i)*(1-(∑ i<k, d i))≤1
+  intro k; induction k with h r ih h
+  · rw [prod_below_zero,sum_below_zero]; constructor <;> linarith
+  · rw [succ_eq_add_one.nat] at h ⊢
+    have hr := h r (by omega)
+    have old := ih (fun i hi => h i (by omega))
+    have nn : 0≤(∑ i<r, d i)
+      apply sum_nonneg.real; intro i hi; exact h i (by omega)
+    have drop : (1+d r)*(1-((∑ i<r, d i)+d r))≤1-(∑ i<r, d i)
+      nlinarith [mul_nonneg.real _ _ hr nn,sq_nonneg.real (d r)]
+    rw [prod_below_succ,sum_below_succ]; constructor
+    · exact mul_nonneg.real _ _ old.1 (by linarith)
+    rw [mul_assoc.real]; exact le_trans.real _ _ _ (mul_le_mul_of_nonneg_left.real _ _ _ drop old.1) old.2
+
++ prod_one_add.le_two (d : ℕ → ℝ) (k : ℕ) (h : ∀ i<k, 0≤d i) (small : 2*(∑ i<k, d i)≤1) :
+    (∏ i<k, 1+d i)≤2
+  have a := prod_one_add.remaining d k h
+  have b := mul_le_mul_of_nonneg_left.real _ _ _ small a.1
+  linarith [a.2]
+
++ galg.phase_budget.product_le_two (Ns ones : ℕ → ℕ) (muls : ℕ → ℕ → ℕ → ℕ) (invs : ℕ → ℕ → ℕ)
+    (ph : ℕ → ℕ → ℂ) (d : ℕ → ℝ) (k : ℕ)
+    (G : ∀ i<k, FinGroup (Ns i) (ones i) (muls i) (invs i))
+    (local : ∀ i<k, galg.phase_budget (Ns i) (ones i) (muls i) (invs i) (ph i) (1+d i))
+    (nn : ∀ i<k, 0≤d i) (small : 2*(∑ i<k, d i)≤1) :
+    galg.phase_budget (fg.pi_card Ns k) (fg.pi_one Ns ones k) (fg.pi_mul Ns muls k) (fg.pi_inv Ns invs k) (galg.pi_tensor Ns ph k) 2
+  have h := galg.phase_budget.product Ns ones muls invs ph (fun i => 1+d i) k G local
+  exact ⟨h.1,le_trans.real _ _ _ h.2 (prod_one_add.le_two d k nn small)⟩

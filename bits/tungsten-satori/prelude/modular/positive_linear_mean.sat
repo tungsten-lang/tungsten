@@ -1,0 +1,64 @@
+-- The extension can be arbitrary on unbounded sequences.
+-- On bounded sequences the norm control and the constant value force
+-- order preservation on real parts and compatibility with conjugation.
+import modular.matrix_row_extension
+import complex_analysis
+
++ ltest.controlled.re_nonneg (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (x : ℕ → ℂ) (B : ℝ) (b : ∀ t, complex.abs (x t)≤B)
+    (nn : ∀ t, 0≤complex.re (x t)) : 0≤complex.re (L x)
+  by_contra no
+  have p : 0<0-complex.re (L x) := by linarith
+  set r := (B*B+1)/(0-complex.re (L x)) with hr
+  have pos : 0<r := by rw [hr]; exact div_pos.real _ _ (by nlinarith) p
+  have prod : r*(0-complex.re (L x))=B*B+1
+    have nz : 0-complex.re (L x)≠0 := by linarith
+    rw [hr]; field_simp [nz]
+  set u := fun _ : ℕ => complex.of_real r with hu
+  have norm : ∀ z : ℂ, complex.abs (complex.sub (complex.of_real r) z)*complex.abs (complex.sub (complex.of_real r) z)=
+      r*r-2*r*complex.re z+complex.norm_sq z
+    intro z; rw [complex.abs_sq]; unfold complex.norm_sq; simp; ring
+  have scale : complex.abs (complex.mk B r)*complex.abs (complex.mk B r)=B*B+r*r := by rw [complex.abs_sq]; rfl
+  have bd : ∀ t, complex.abs (ltest.sub u x complex.one t)≤complex.abs (complex.mk B r)
+    intro t; rw [hu]; unfold ltest.sub; rw [complex.one_mul]
+    have small : complex.norm_sq (x t)≤B*B
+      rw [←complex.abs_sq]; nlinarith [b t,complex.abs_nonneg (x t)]
+    have a := norm (x t)
+    nlinarith [nn t,complex.abs_nonneg (complex.mk B r)]
+  have lim := h.2 _ _ bd
+  rw [h.1.2,complex.one_mul,hu,h.1.1 _ _ (ctends_to.const (complex.of_real r))] at lim
+  have eq := norm (L x)
+  nlinarith [complex.abs_nonneg (complex.sub (complex.of_real r) (L x)),complex.norm_sq_nonneg (L x)]
+
++ ltest.controlled.re_eq (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (x y : ℕ → ℂ) (B : ℝ) (b : ∀ t, complex.abs (x t)≤B) (c : ∀ t, complex.abs (y t)≤B)
+    (re : ∀ t, complex.re (x t)=complex.re (y t)) : complex.re (L x)=complex.re (L y)
+  have le : ∀ u v : ℕ → ℂ, (∀ t, complex.abs (u t)≤B) → (∀ t, complex.abs (v t)≤B) →
+      (∀ t, complex.re (u t)=complex.re (v t)) → complex.re (L v)≤complex.re (L u)
+    intro u v a d eq
+    have bd : ∀ t, complex.abs (ltest.sub u v complex.one t)≤B+B
+      intro t; unfold ltest.sub; rw [complex.one_mul]
+      have s : complex.sub (u t) (v t)=complex.add (u t) (complex.neg (v t)) := by ring
+      rw [s]; have w := complex.abs_add_le (u t) (complex.neg (v t)); rw [complex.abs_neg] at w
+      linarith [a t,d t]
+    have nn : ∀ t, 0≤complex.re (ltest.sub u v complex.one t)
+      intro t; unfold ltest.sub; rw [complex.one_mul]; simp; linarith [eq t]
+    have p := ltest.controlled.re_nonneg L h _ _ bd nn
+    rw [h.1.2,complex.one_mul] at p; simp at p; linarith
+  exact le_antisymm.real _ _ (le y x c b (fun t => (re t).symm)) (le x y b c re)
+
++ ltest.controlled.conj (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (x : ℕ → ℂ) (B : ℝ) (b : ∀ t, complex.abs (x t)≤B) :
+    L (fun t => complex.conj (x t))=complex.conj (L x)
+  set y := fun t => complex.conj (x t) with hy
+  have c : ∀ t, complex.abs (y t)≤B := by intro t; rw [hy,complex.abs_conj]; exact b t
+  apply complex.ext
+  · have r := ltest.controlled.re_eq L h y x B c b (by intro t; rw [hy]; rfl)
+    exact r
+  have q : ∀ t, complex.abs (complex.mul complex.I (y t))≤complex.abs complex.I*B
+    intro t; rw [complex.abs_mul]; exact mul_le_mul_of_nonneg_left.real _ _ (complex.abs complex.I) (c t) (complex.abs_nonneg complex.I)
+  have r : ∀ t, complex.abs (complex.mul (complex.neg complex.I) (x t))≤complex.abs complex.I*B
+    intro t; rw [complex.abs_mul,complex.abs_neg]; exact mul_le_mul_of_nonneg_left.real _ _ (complex.abs complex.I) (b t) (complex.abs_nonneg complex.I)
+  have eq := ltest.controlled.re_eq L h (fun t => complex.mul complex.I (y t)) (fun t => complex.mul (complex.neg complex.I) (x t)) _ q r (by intro t; rw [hy]; simp; ring)
+  rw [ltest.scale L h.1 y complex.I,ltest.scale L h.1 x (complex.neg complex.I)] at eq
+  simp at eq ⊢; linarith

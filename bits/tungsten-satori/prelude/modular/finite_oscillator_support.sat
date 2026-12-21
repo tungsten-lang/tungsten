@@ -1,0 +1,25 @@
+-- Nonzero linear evaluations have represented witnesses, including
+-- before a finite Weil operator. No choice of basis is required.
+import modular.finite_oscillator_scalars
+import modular.finite_oscillator_origin
+
++ finlim.linear.witness (d N m : ℕ) (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.linear d N m L)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d N m f) (nz : L f≠complex.zero) :
+    ∃ x, csdr.rep_pt d N m x ∧ f x≠complex.zero
+  by_contra fail
+  have e : ∀ x, csdr.rep_pt d N m x → f x=complex.mul complex.zero (f x)
+    intro x rx; rw [complex.zero_mul]
+    by_contra ne; exact fail ⟨x,rx,ne⟩
+  have a := finlim.linear.scale_eq d N m L lin f f hf hf complex.zero e
+  rw [complex.zero_mul] at a; exact nz a
+
++ finlim.linear.pullback_witness (d N m : ℕ) (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.linear d N m L)
+    (Q : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (φ : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (op : cwfc.op d N m Q φ)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d N m f) (nz : L (Q f)≠complex.zero) :
+    ∃ x, csdr.rep_pt d N m x ∧ f x≠complex.zero
+  exact finlim.linear.witness d N m (fun g => L (Q g)) (finlim.linear.comp d N m L lin Q φ op) f hf nz
+
++ cwfc.op.witness (d N m : ℕ) (Q : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (φ : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (op : cwfc.op d N m Q φ)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d N m f) (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) (nz : Q f x≠complex.zero) :
+    ∃ t, csdr.rep_pt d N m t ∧ f t≠complex.zero
+  exact finlim.linear.pullback_witness d N m (fun g => g x) (finlim.linear.at d N m x rx) Q φ op f hf nz

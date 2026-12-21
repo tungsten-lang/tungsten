@@ -1,0 +1,69 @@
+-- Finite determinants and unbounded integer exponents on the
+-- nonzero determinant locus with a common lower bound.
+import modular.finite_uniform_expansion
+
++ expandable.pow (C : α → Prop) (F : ℝ → α → ℂ) (a : α → ℂ) (p : expandable C F a) (n : ℕ) :
+    expandable C (fun t x => cpow_nat (F t x) n) (fun x => cpow_nat (a x) n)
+  induction n with m ih
+  · exact expandable.const C complex.one
+  exact expandable.mul C _ _ _ _ ih p
+
++ expandable.integer (C : α → Prop) (F : ℝ → α → ℂ) (a : α → ℂ)
+    (p : expandable C F a) (r : ℝ) (pos : 0<r) (lo : ∀ x, C x → r≤complex.abs (a x)) (i : ℤ) :
+    expandable C (fun t x => hmat.czpow (F t x) i) (fun x => hmat.czpow (a x) i)
+  unfold hmat.czpow; by_cases e : 0≤i
+  · simp only [if_pos e]; exact expandable.pow C F a p _
+  simp only [if_neg e]
+  apply expandable.inv C _ _ (expandable.pow C F a p (nat_of_int (-i))) (r^(nat_of_int (-i))) (pow_pos.real _ _ pos)
+  intro x k; rw [hmat.abs_cpow_nat]; exact pow_le_pow_left.real _ _ _ (by linarith) (lo x k)
+
+-> expandable.matrix (C : α → Prop) (n : ℕ) (F : ℝ → α → ℕ → ℕ → ℂ) (A : α → ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, ∀ j<n, expandable C (fun t x => F t x i j) (fun x => A x i j)
+
++ expandable.matrix.mul (C : α → Prop) (n : ℕ) (F G : ℝ → α → ℕ → ℕ → ℂ) (A B : α → ℕ → ℕ → ℂ)
+    (p : expandable.matrix C n F A) (q : expandable.matrix C n G B) :
+    expandable.matrix C n (fun t x => cmat.mul n (F t x) (G t x)) (fun x => cmat.mul n (A x) (B x))
+  intro i hi j hj; unfold cmat.mul; apply expandable.sum C n (fun t x k => complex.mul (F t x i k) (G t x k j)) (fun x k => complex.mul (A x i k) (B x k j))
+  intro k hk; exact expandable.mul C _ _ _ _ (p i hi k hk) (q k hk j hj)
+
++ expandable.det (C : α → Prop) (n : ℕ) :
+    ∀ (F : ℝ → α → ℕ → ℕ → ℂ) (A : α → ℕ → ℕ → ℂ), expandable.matrix C n F A →
+    expandable C (fun t x => cmat.det n (F t x)) (fun x => cmat.det n (A x))
+  induction n with F A h m ih F A h
+  · have a : (fun t x => cmat.det 0 (F t x))=(fun _ _ => complex.one) := by funext t; funext x; rw [cmat.det_zero_eq]
+    have b : (fun x => cmat.det 0 (A x))=(fun _ => complex.one) := by funext x; rw [cmat.det_zero_eq]
+    rw [a,b]; exact expandable.const C complex.one
+  rw [succ_eq_add_one.nat] at h ⊢
+  have a : (fun t x => cmat.det (m+1) (F t x))=(fun t x => csum (m+1) (fun j => complex.mul (csign (m+j)) (complex.mul (F t x m j) (cmat.det m (minor_mat (F t x) m j)))))
+    funext t; funext x; rw [cmat.det_succ_eq]
+  have b : (fun x => cmat.det (m+1) (A x))=(fun x => csum (m+1) (fun j => complex.mul (csign (m+j)) (complex.mul (A x m j) (cmat.det m (minor_mat (A x) m j)))))
+    funext x; rw [cmat.det_succ_eq]
+  rw [a,b]; apply expandable.sum C (m+1) (fun t x j => complex.mul (csign (m+j)) (complex.mul (F t x m j) (cmat.det m (minor_mat (F t x) m j)))) (fun x j => complex.mul (csign (m+j)) (complex.mul (A x m j) (cmat.det m (minor_mat (A x) m j))))
+  intro j hj
+  have p : expandable.matrix C m (fun t x => minor_mat (F t x) m j) (fun x => minor_mat (A x) m j)
+    intro i hi k hk
+    have u : (if i<m then i else i+1)<m+1 := by rw [if_pos hi]; omega
+    have v : (if k<j then k else k+1)<m+1 := by by_cases r : k<j; (rw [if_pos r]; omega); (rw [if_neg r]; omega)
+    exact h _ u _ v
+  have w := ih (fun t x => minor_mat (F t x) m j) (fun x => minor_mat (A x) m j) p
+  exact expandable.mul C _ _ _ _ (expandable.const C (csign (m+j))) (expandable.mul C _ _ _ _ (h m (by omega) j hj) w)
+
++ expandable.principal (C : α → Prop) (n : ℕ) (F : ℝ → α → ℕ → ℕ → ℂ) (A : α → ℕ → ℕ → ℂ)
+    (p : expandable.matrix C n F A) (S : ℕ → Prop) :
+    expandable C (fun t x => cmat.principal_minor n S (F t x)) (fun x => cmat.principal_minor n S (A x))
+  unfold cmat.principal_minor
+  apply expandable.det C n (fun t x => cmat.principal_minor_mat S (F t x)) (fun x => cmat.principal_minor_mat S (A x))
+  intro i hi j hj; unfold cmat.principal_minor_mat; by_cases a : S i
+  · rw [if_pos a,if_pos a]; exact p i hi j hj
+  rw [if_neg a,if_neg a]; exact expandable.const C _
+
++ expandable.weight (C : α → Prop) (n : ℕ) (F : ℝ → α → ℕ → ℕ → ℂ) (A : α → ℕ → ℕ → ℂ)
+    (p : expandable.matrix C n F A) (r : ℝ) (pos : 0<r) (lo : ∀ x, C x → r≤complex.abs (cmat.det n (A x))) (w : ℕ → ℤ) :
+    expandable C (fun t x => hmat.weight_minors n w (F t x)) (fun x => hmat.weight_minors n w (A x))
+  unfold hmat.weight_minors; by_cases a : n=0
+  · simp only [if_pos a]; exact expandable.const C complex.one
+  simp only [if_neg a]; unfold hmat.weight_minors_bounds
+  have d := expandable.integer C _ _ (expandable.det C n F A p) r pos lo (hmat.int_min_of n w)
+  have pr := expandable.prod C (nat_of_int (hmat.int_max_of n w-hmat.int_min_of n w)) (fun t x k => cmat.principal_minor n (fun i => hmat.int_min_of n w+(k : ℤ)+1≤w i) (F t x)) (fun x k => cmat.principal_minor n (fun i => hmat.int_min_of n w+(k : ℤ)+1≤w i) (A x))
+  have z := pr (by intro k hk; exact expandable.principal C n F A p _)
+  exact expandable.mul C _ _ _ _ d z

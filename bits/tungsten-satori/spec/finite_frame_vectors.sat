@@ -1,0 +1,13 @@
+import modular.finite_frame_vectors
+
+#axioms fher.mv_mul
+#axioms fher.mv_id
+#axioms fher.mv_rep
+#axioms fher.star_rep
+#axioms fher.mv_int
+#axioms fher.prod_star
+#axioms fher.star_id
+#axioms fher.matrix_rep
+#axioms fher.column_mv
+#axioms fher.argument
+#axioms fher.pairing

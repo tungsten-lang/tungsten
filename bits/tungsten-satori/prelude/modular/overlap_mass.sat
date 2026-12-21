@@ -1,0 +1,92 @@
+-- Charge each nonzero table entry to its source. A row uses a
+-- single translated representative even when that choice varies
+-- from sample to sample.
+import modular.quadrature_mass_bound
+import modular.quadrature_overlap
+
++ cfam_sum.overlap.charge (P : α → Prop) (R : α → α → Prop) (C D : α → Prop) (V : α → ℂ)
+    (sub : ∀ a b, R a b → P a ∧ P b) (sec : cfam_sum.section P R D)
+    (b : ℝ) (ab : cfam_abs P (fun a => if C a then V a else complex.zero) b) :
+    cfam_abs (fun z => R (fst z) (snd z)) (cfam_sum.overlap C D V) b
+  set T := fun z : α × α => R (fst z) (snd z) with hT
+  set Q := fun z => T z ∧ D (snd z) with hQ
+  have inside : ∀ z, Q z → P (fst z)
+    intro z q; rw [hQ,hT] at q; exact (sub _ _ q.1).1
+  have inj : ∀ z t, Q z → Q t → fst z=fst t → z=t
+    intro z t a d eq
+    obtain ⟨i,r,di,only⟩ := sec (fst z) (inside z a)
+    rw [hQ,hT] at a d; rw [←eq] at d
+    have e := only _ a.1 a.2; have f := only _ d.1 d.2
+    have eta : ∀ p : α × α, p=(fst p,snd p) := by intro p; cases p with l k; rfl
+    have p : (fst z,snd z)=(fst t,snd t) := by rw [eq,e,f]
+    rw [←eta,←eta] at p; exact p
+  have onto : ∀ a, P a → ∃ z, Q z ∧ fst z=a
+    intro a ha; obtain ⟨d,r,h,_⟩ := sec a ha
+    rw [hQ,hT]; exact ⟨(a,d),⟨r,h⟩,by rfl⟩
+  have t := cfam_abs.reindex Q P (fun z => fst z) inside inj onto _ b ab
+  have w : cfam_abs Q (cfam_sum.overlap C D V) b
+    refine cfam_abs.congr Q Q (fun z => if C (fst z) then V (fst z) else complex.zero) _ b (by intro a; constructor <;> intro v <;> exact v) ?_ t
+    intro z hz; rw [hQ] at hz; unfold cfam_sum.overlap
+    by_cases h : C (fst z)
+    · rw [if_pos h,if_pos ⟨h,hz.2⟩]
+    rw [if_neg h,if_neg (by intro u; exact h u.1)]
+  obtain ⟨s,sum⟩ := cfam_abs.exists_sum Q _ b w
+  have off : ∀ z, T z → ¬Q z → cfam_sum.overlap C D V z=complex.zero
+    intro z tz no; rw [hQ] at no; unfold cfam_sum.overlap
+    rw [if_neg (by intro u; exact no ⟨tz,u.2⟩)]
+  exact (cfam_sum.extend_by_zero T Q _ b s (by intro z q; rw [hQ] at q; exact q.1) off w sum).1
+
++ cfam_sum.real_core (P : α → Prop) (w : α → ℝ) (B : ℝ)
+    (sum : cfam_sum P (fun a => complex.of_real (w a)) (complex.of_real B)) :
+    ∀ ε : ℝ, 0<ε → ∃ K x, cfam_list P K x ∧ B<(∑ i<K, w (x i))+ε
+  intro ε pos; obtain ⟨K,x,hx,near⟩ := sum ε pos
+  refine ⟨K,x,hx,?_⟩
+  have h := near K x hx (by intro i hi; exact ⟨i,hi,by rfl⟩)
+  have e := complex.re_abs_le (complex.sub (csum K (fun i => complex.of_real (w (x i)))) (complex.of_real B))
+  have r : |complex.re (complex.sub (csum K (fun i => complex.of_real (w (x i)))) (complex.of_real B))|<ε := by linarith
+  have b := (abs_lt.real _ _).mp r
+  have e1 := b.1
+  have sub : ∀ a b, complex.re (complex.sub a b)=complex.re a-complex.re b := by intro a b; simp
+  have real : ∀ a, complex.re (complex.of_real a)=a := by intro a; simp
+  simp only [sub,csum.re_eq,real] at e1; linarith
+
+-> cfam_sum.overlap.positive (k : ℕ → ℕ) (C D : ℕ → ℕ → α → Prop) (V : ℕ → ℕ → α → ℂ)
+    (t : ℕ) (z : α × α) : ℝ :=
+  ∑ l<k t, complex.abs (cfam_sum.overlap (C t l) (D t l) (V t l) z)
+
++ cfam_sum.overlap.budget (P : α → Prop) (R : α → α → Prop) (sub : ∀ a b, R a b → P a ∧ P b)
+    (k : ℕ → ℕ) (C D : ℕ → ℕ → α → Prop) (V : ℕ → ℕ → α → ℂ)
+    (b : ℕ → ℕ → ℝ) (t : ℕ)
+    (sec : ∀ l<k t, cfam_sum.section P R (D t l))
+    (bound : ∀ l<k t, cfam_abs P (fun a => if C t l a then V t l a else complex.zero) (b t l)) :
+    cfam_abs.budget (fun z => R (fst z) (snd z)) (cfam_sum.overlap.table k C D V t)
+      (cfam_sum.overlap.positive k C D V t) (∑ l<k t, b t l)
+  constructor
+  · intro z h; unfold cfam_sum.overlap.table cfam_sum.overlap.positive
+    exact cfs.csum_abs_le _ _
+  intro K x hx; unfold cfam_sum.overlap.positive
+  rw [sum_below.swap.real (fun j l => complex.abs (cfam_sum.overlap (C t l) (D t l) (V t l) (x j))) K (k t)]
+  apply sum_le.real; intro l hl
+  exact cfam_sum.overlap.charge P R _ _ _ sub (sec l hl) _ (bound l hl) K x hx
+
+-> cfam_sum.overlap.integrable (P : α → Prop) (R : α → α → Prop)
+    (k : ℕ → ℕ) (C D : ℕ → ℕ → α → Prop) (V : ℕ → ℕ → α → ℂ) : Prop :=
+  let T := fun z => R (fst z) (snd z) in
+  ∃ b : ℕ → ℕ → ℝ, ∃ w : (α × α) → ℝ, ∃ B : ℝ,
+    (∀ t, ∀ l<k t, cfam_abs P (fun a => if C t l a then V t l a else complex.zero) (b t l)) ∧
+    (∀ z, T z → cconverges (fun t => cfam_sum.overlap.table k C D V t z)) ∧
+    (∀ z, T z → tends_to (fun t => cfam_sum.overlap.positive k C D V t z) (w z)) ∧
+    tends_to (fun t => ∑ l<k t, b t l) B ∧ cfam_sum T (fun z => complex.of_real (w z)) (complex.of_real B)
+
++ cfam_sum.overlap.integrable.converges (P : α → Prop) (R : α → α → Prop) (sub : ∀ a b, R a b → P a ∧ P b)
+    (k : ℕ → ℕ) (C D : ℕ → ℕ → α → Prop) (V : ℕ → ℕ → α → ℂ)
+    (sec : ∀ t, ∀ l<k t, cfam_sum.section P R (D t l))
+    (h : cfam_sum.overlap.integrable P R k C D V) :
+    cfam_abs.converges (fun z => R (fst z) (snd z)) (cfam_sum.overlap.table k C D V)
+  obtain ⟨b,w,B,bound,point,local,mass,sum⟩ := h
+  have dom := fun (t : ℕ) => cfam_sum.overlap.budget P R sub k C D V b t (sec t) (bound t)
+  set F := cfam_sum.overlap.table k C D V with hF
+  have lim : ∀ z, R (fst z) (snd z) → ctends_to (fun t => F t z) (clim (fun t => F t z))
+    intro z hz; obtain ⟨v,e⟩ := point z hz
+    rw [clim.eq_of_tends_to _ v e]; exact e
+  exact cfam_abs.budget.converges (fun z => R (fst z) (snd z)) F (fun z => clim (fun t => F t z)) (cfam_sum.overlap.positive k C D V) w (fun t => ∑ l<k t, b t l) B dom lim local mass (cfam_sum.real_core _ w B sum)

@@ -1,0 +1,92 @@
+-- Tensor relations for finite chains of class sums.
+-- Test values are only compared on the specified domains. Neither a basis
+-- of the test spaces nor a common indexing of the two sums is needed.
+import modular.cm_theta_chain
+
+-> ctch.tensor (m K : ℕ) (w : ℕ → ℂ) (F : ℕ → ℕ → α → ℂ) (z : ℕ → α) : ℂ :=
+  csum K (fun x => complex.mul (w x) (cprod_c m (fun j => F x j (z j))))
+
++ ctch.tensor.last (m K : ℕ) (w : ℕ → ℂ) (F : ℕ → ℕ → α → ℂ) (z : ℕ → α) (u : α) :
+    ctch.tensor (m+1) K w F (fun j => if j=m then u else z j)=
+      csum K (fun x => complex.mul (complex.mul (w x) (cprod_c m (fun j => F x j (z j)))) (F x m u))
+  unfold ctch.tensor
+  apply csum.congr; intro x hx
+  have e : cprod_c m (fun j => F x j (if j=m then u else z j))=cprod_c m (fun j => F x j (z j))
+    apply cprod_c.congr; intro j hj; have ne : j≠m := by omega
+    rw [if_neg ne]
+  have refl : m=m := by rfl
+  rw [cprod_c.succ_eq,e,if_pos refl,complex.mul_assoc]
+
++ ctch.tensor.contract (m K L : ℕ) (P : ℕ → α → Prop) (F G : ℕ → ℕ → α → ℂ)
+    (w v A B : ℕ → ℂ)
+    (same : ∀ z : ℕ → α, (∀ j<m+1, P j (z j)) → ctch.tensor (m+1) K w F z=ctch.tensor (m+1) L v G z)
+    (lin : ∀ a b : ℕ → ℂ, (∀ u : α, P m u →
+      csum K (fun x => complex.mul (a x) (F x m u))=csum L (fun y => complex.mul (b y) (G y m u))) →
+      csum K (fun x => complex.mul (a x) (A x))=csum L (fun y => complex.mul (b y) (B y)))
+    (z : ℕ → α) (hz : ∀ j<m, P j (z j)) :
+    ctch.tensor m K (fun x => complex.mul (w x) (A x)) F z=ctch.tensor m L (fun y => complex.mul (v y) (B y)) G z
+  have h0 : ∀ u : α, P m u →
+      csum K (fun x => complex.mul (complex.mul (w x) (cprod_c m (fun j => F x j (z j)))) (F x m u))=
+      csum L (fun y => complex.mul (complex.mul (v y) (cprod_c m (fun j => G y j (z j)))) (G y m u))
+    intro u hu; rw [←ctch.tensor.last m K w F z u,←ctch.tensor.last m L v G z u]
+    apply same; intro j hj; by_cases e : j=m
+    · rw [if_pos e,e]; exact hu
+    · rw [if_neg e]; exact hz j (by omega)
+  have h := lin (fun x => complex.mul (w x) (cprod_c m (fun j => F x j (z j))))
+    (fun y => complex.mul (v y) (cprod_c m (fun j => G y j (z j)))) h0
+  have e : ctch.tensor m K (fun x => complex.mul (w x) (A x)) F z=
+      csum K (fun x => complex.mul (complex.mul (w x) (cprod_c m (fun j => F x j (z j)))) (A x))
+    unfold ctch.tensor; apply csum.congr; intro x hx; ring
+  rw [e,h]
+  unfold ctch.tensor; apply csum.congr; intro y hy; ring
+
++ ctch.chain.weighted_succ (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (φ : ℕ → ℕ → ℂ) (m K : ℕ) (w : ℕ → ℂ) (l i : ℕ) :
+    csum K (fun x => complex.mul (w x) (ctch.chain D C aut R (J x) φ (m+1) l i))=
+      csum (C m) (fun u => complex.mul (ctch.wt (aut m u)) (csum (D m) (fun b =>
+        csum K (fun x => complex.mul (complex.mul (w x) (J x m (R m u) (R (m+1) l) i b))
+          (ctch.chain D C aut R (J x) φ m u b)))))
+  have h : ∀ u<C m, complex.mul (ctch.wt (aut m u)) (csum (D m) (fun b =>
+        csum K (fun x => complex.mul (complex.mul (w x) (J x m (R m u) (R (m+1) l) i b))
+          (ctch.chain D C aut R (J x) φ m u b))))=
+      csum K (fun x => complex.mul (w x) (ctch.step (D m) (ctch.wt (aut m u))
+        (J x m (R m u) (R (m+1) l)) (ctch.chain D C aut R (J x) φ m u) i))
+    intro u hu; rw [csum.swap,←csum.scale_left]
+    apply csum.congr; intro x hx
+    unfold ctch.step cmat.apply
+    rw [←csum.scale_left,←csum.scale_left,←csum.scale_left]
+    apply csum.congr; intro b hb; ring
+  rw [csum.congr (C m) _ _ h,csum.swap]
+  apply csum.congr; intro x hx
+  rw [ctch.chain_succ,ctch.lift_eq,csum.scale_left]
+
+
+-- A relation on product functions descends through every lift provided
+-- each scalar entry preserves the one-variable relations on its domain.
++ ctch.chain.tensor (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (φ : ℕ → ℕ → ℂ) (z0 : α) (P : ℕ → α → Prop) (K L : ℕ) (F G : ℕ → ℕ → α → ℂ)
+    (J H : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) :
+    ∀ m : ℕ, (∀ j<m, ∀ u<C j, ∀ l<C (j+1), ∀ i : ℕ, ∀ b<D j, ∀ a d : ℕ → ℂ,
+      (∀ p : α, P j p → csum K (fun x => complex.mul (a x) (F x j p))=csum L (fun y => complex.mul (d y) (G y j p))) →
+      csum K (fun x => complex.mul (a x) (J x j (R j u) (R (j+1) l) i b))=
+        csum L (fun y => complex.mul (d y) (H y j (R j u) (R (j+1) l) i b))) →
+    ∀ w v : ℕ → ℂ, (∀ z : ℕ → α, (∀ j<m, P j (z j)) → ctch.tensor m K w F z=ctch.tensor m L v G z) →
+    ∀ l<C m, ∀ i : ℕ, csum K (fun x => complex.mul (w x) (ctch.chain D C aut R (J x) φ m l i))=
+      csum L (fun y => complex.mul (v y) (ctch.chain D C aut R (H y) φ m l i))
+  intro m
+  induction m with lin w v same l hl i r ih lin w v same l hl i
+  · have base := same (fun _ => z0) (by intro j hj; omega)
+    have eval : ∀ (M : ℕ) (c : ℕ → ℂ) (T : ℕ → ℕ → α → ℂ), ctch.tensor 0 M c T (fun _ => z0)=csum M c
+      intro M c T; unfold ctch.tensor; apply csum.congr; intro x hx; rw [cprod_c.zero_eq,complex.mul_one_r]
+    rw [eval,eval] at base
+    change csum K (fun x => complex.mul (w x) (φ l i))=csum L (fun y => complex.mul (v y) (φ l i))
+    rw [csum.scale_right,csum.scale_right,base]
+  · rw [succ_eq_add_one.nat] at lin same hl ⊢
+    rw [ctch.chain.weighted_succ,ctch.chain.weighted_succ]
+    apply csum.congr; intro u hu; congr 1; apply csum.congr; intro b hb
+    exact ih (fun j hj => lin j (by omega)) (fun x => complex.mul (w x) (J x r (R r u) (R (r+1) l) i b)) (fun y => complex.mul (v y) (H y r (R r u) (R (r+1) l) i b)) (ctch.tensor.contract r K L P F G w v (fun x => J x r (R r u) (R (r+1) l) i b) (fun y => H y r (R r u) (R (r+1) l) i b) same (lin r (by omega) u hu l hl i b hb)) u hu b
+#axioms ctch.tensor.last
+#axioms ctch.tensor.contract
+#axioms ctch.chain.weighted_succ
+#axioms ctch.chain.tensor

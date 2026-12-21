@@ -1,0 +1,58 @@
+-- Complex span of the compact Lie algebra.
+import modular.matrix_pair_differential
+import modular.invariant_first_order
+
+-> cmat.minus (H : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := complex.neg (H i j)
+
++ cmat.block.skew_span (n : ℕ) (s : ℕ → ℝ) (H : Mat n n) (b : cmat.in_block_diag_alg n s H) :
+    ∃ a c X Y, cmat.is_skew_herm n X ∧ cmat.in_block_diag_alg n s X ∧
+      cmat.is_skew_herm n Y ∧ cmat.in_block_diag_alg n s Y ∧ cmat.combination n a c X Y H
+  refine ⟨complex.of_real (1/2),complex.mk 0 (-(1/2)),fun i j => complex.sub (H i j) (complex.conj (H j i)),fun i j => complex.mul complex.I (complex.add (H i j) (complex.conj (H j i))),?_,?_,?_,?_,?_⟩
+  · intro i hi j hj; apply complex.ext <;> simp <;> ring
+  · intro i hi j hj e; rw [b i hi j hj e,b j hj i hi (by intro r; exact e r.symm)]
+    apply complex.ext <;> simp <;> ring
+  · intro i hi j hj; apply complex.ext <;> simp <;> ring
+  · intro i hi j hj e; rw [b i hi j hj e,b j hj i hi (by intro r; exact e r.symm)]
+    apply complex.ext <;> simp <;> ring
+  intro i hi j hj; apply complex.ext <;> simp <;> ring
+
++ cmat.combination.minus (n : ℕ) (a b : ℂ) (X Y Z : Mat n n) (h : cmat.combination n a b X Y Z) :
+    cmat.combination n a b (cmat.minus X) (cmat.minus Y) (cmat.minus Z)
+  intro i hi j hj; unfold cmat.minus; rw [h i hi j hj]; ring
+
++ cmat.cayley_path.adjoint (C : α → Prop) (n : ℕ) (s : ℕ → ℝ) (H : Mat n n)
+    (h : cmat.is_skew_herm n H) (b : cmat.in_block_diag_alg n s H) :
+    expansion.matrix C n (fun t _ => cmat.adj (cmat.cayley_path n H t)) (fun _ => cmat.id) (fun _ => cmat.minus H)
+  intro i hi j hj
+  have e : complex.conj (cmat.id j i)=cmat.id i j
+    unfold cmat.id; by_cases f : j=i
+    · rw [if_pos f,if_pos f.symm]; apply complex.ext <;> simp
+    rw [if_neg f,if_neg (by omega)]; apply complex.ext <;> simp
+  have d : complex.conj (H j i)=cmat.minus H i j
+    rw [h i hi j hj]; unfold cmat.minus; apply complex.ext <;> simp <;> ring
+  have p := expansion.conj C _ _ _ (cmat.cayley_path.expansion C n s H h b j hj i hi)
+  rw [e,d] at p; exact p
+
++ expansion.congr (C : α → Prop) (F G : ℝ → α → ℂ) (f g D E : α → ℂ)
+    (p : expansion C F f D) (e : ∀ t x, C x → F t x=G t x)
+    (b : ∀ x, C x → f x=g x) (d : ∀ x, C x → D x=E x) :
+    expansion C G g E
+  obtain ⟨δ,B,u,v,h⟩ := p
+  refine ⟨δ,B,u,v,?_⟩; intro t ht x k
+  rw [←e t x k,←b x k,←d x k]; exact h t ht x k
+
++ pair_diff.has.skew (n : ℕ) (s : ℕ → ℝ) (F D : Mat n n → Mat n n → Mat n n → ℂ) (f : Mat n n → ℂ)
+    (p : pair_diff.has (cmat.in_max_compact n s) n F f D) (test : ctest (cmat.in_max_compact n s) (cmat.dist n) f)
+    (e : ∀ x U, cmat.in_max_compact n s x → cmat.in_max_compact n s U → F x U (cmat.adj U)=f (cmat.mul n x U))
+    (H : Mat n n) (h : cmat.is_skew_herm n H) (b : cmat.in_block_diag_alg n s H) :
+    ctends_to (fun j => (cmat.compact.rule n s j).sum (fun x => D x H (cmat.minus H))) complex.zero
+  have u := cmat.cayley_path.compact n s H h b
+  have d := cmat.cayley_path.expansion (cmat.in_max_compact n s) n s H h b
+  have a := cmat.cayley_path.adjoint (cmat.in_max_compact n s) n s H h b
+  have w := p.2 _ _ _ _ d a
+  apply cmat.compact.stationary n s f _ (cmat.cayley_path n H) test u
+  apply expansion.first
+  apply expansion.congr _ _ _ _ _ _ _ w
+  · intro t x k; exact e x _ k (u t)
+  · intro x k; rfl
+  intro x k; rfl

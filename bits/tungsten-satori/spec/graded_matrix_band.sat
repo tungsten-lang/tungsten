@@ -1,0 +1,5 @@
+import modular.graded_matrix_band
+
+#axioms cmat.band.mul
+#axioms cmat.band.edge.mul
+#axioms cuwa.string_block.band

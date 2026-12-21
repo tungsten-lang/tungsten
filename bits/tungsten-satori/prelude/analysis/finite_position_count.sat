@@ -1,0 +1,55 @@
+-- Count positions in a finite interval by an explicit enumeration.
+import finite_transversal
+
+-> positions.count (n : ℕ) (S : ℕ → Prop) (k : ℕ) : Prop :=
+  ∃ e : ℕ → ℕ, transversal (fun i => i<n ∧ S i) (fun i j => i=j) k e
+
+-> positions.join (n : ℕ) (S T : ℕ → Prop) (i : ℕ) : Prop :=
+  if i<n then S i else T (i-n)
+
++ positions.count.first (n : ℕ) (pos : 0<n) : positions.count n (fun i => i=0) 1
+  refine ⟨fun _ => 0,?_,?_,?_⟩
+  · intro i hi; exact ⟨pos,rfl⟩
+  · intro i hi j hj h; omega
+  · intro i hi; exact ⟨0,by omega,hi.2.symm⟩
+
++ positions.count.join (n m p q : ℕ) (S T : ℕ → Prop)
+    (s : positions.count n S p) (t : positions.count m T q) :
+    positions.count (n+m) (positions.join n S T) (p+q)
+  obtain ⟨e,a,b,c⟩ := s; obtain ⟨f,u,v,w⟩ := t
+  refine ⟨fun i => if i<p then e i else n+f (i-p),?_,?_,?_⟩
+  · intro i hi; unfold positions.join; by_cases h : i<p
+    · have l := (a i h).1; rw [if_pos h,if_pos l]; exact ⟨by omega,(a i h).2⟩
+    have z := u (i-p) (by omega); have l := z.1
+    have id : n+f (i-p)-n=f (i-p) := by omega
+    rw [if_neg h,if_neg (by omega),id]; exact ⟨by omega,z.2⟩
+  · intro i hi j hj eq; by_cases h : i<p
+    · rw [if_pos h] at eq; by_cases l : j<p
+      · rw [if_pos l] at eq; exact b i h j l eq
+      rw [if_neg l] at eq; have x := (a i h).1; omega
+    rw [if_neg h] at eq; by_cases l : j<p
+    · rw [if_pos l] at eq; have x := (a j l).1; omega
+    rw [if_neg l] at eq
+    have t := v (i-p) (by omega) (j-p) (by omega) (by omega); omega
+  · intro i hi; obtain ⟨li,si⟩ := hi; unfold positions.join at si
+    by_cases h : i<n
+    · rw [if_pos h] at si; obtain ⟨j,hj,eq⟩ := c i ⟨h,si⟩
+      refine ⟨j,by omega,?_⟩; rw [if_pos hj]; exact eq
+    rw [if_neg h] at si; obtain ⟨j,hj,eq⟩ := w (i-n) ⟨by omega,si⟩
+    refine ⟨p+j,by omega,?_⟩
+    have e : p+j-p=j := by omega
+    rw [if_neg (by omega),e]; omega
+
++ positions.count.pull (n p : ℕ) (P S : α → Prop) (e f : ℕ → α)
+    (all : transversal P (fun i j => i=j) n e)
+    (part : transversal (fun i => P i ∧ S i) (fun i j => i=j) p f) :
+    positions.count n (fun i => S (e i)) p
+  set r := fun i => choice (fun j => j<n ∧ e j=f i) with hr
+  have pick : ∀ i<p, r i<n ∧ e (r i)=f i
+    intro i hi; rw [hr]; exact choice.spec _ (all.2.2 (f i) (part.1 i hi).1)
+  refine ⟨r,?_,?_,?_⟩
+  · intro i hi; rw [(pick i hi).2]; exact ⟨(pick i hi).1,(part.1 i hi).2⟩
+  · intro i hi j hj eq; apply part.2.1 i hi j hj
+    rw [←(pick i hi).2,←(pick j hj).2,eq]
+  · intro i h; obtain ⟨j,hj,eq⟩ := part.2.2 (e i) ⟨all.1 i h.1,h.2⟩
+    refine ⟨j,hj,?_⟩; apply all.2.1 _ (pick j hj).1 i h.1; rw [(pick j hj).2]; exact eq

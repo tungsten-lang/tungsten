@@ -1,0 +1,5 @@
+import modular.finite_lattice_stability
+
+#axioms finlim.grid.divide
+#axioms finlim.centers.uniform
+#axioms finlim.grid.pairing

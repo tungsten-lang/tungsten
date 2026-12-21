@@ -1,0 +1,46 @@
+-- Norm-one units with a prescribed set of trivial components.
+import modular.primitive_frame_ring
+import modular.finite_unitary_determinant
+import modular.finite_place_products
+
+prop_structure frame_ring.central_unit (E : ℂ → Prop) (off : (ℂ → ℝ) → Prop) (a : ((ℂ → ℝ) → ℂ)) :=
+  norm : cm_finite_norm_one E a
+  unit : frame_ring.unit a
+  trivial : ∀ w, cfin_place w → off w → a w=complex.one
+
++ frame_ring.central_unit.one (E : ℂ → Prop) (F : frame_ring.base E) (off : (ℂ → ℝ) → Prop) :
+    frame_ring.central_unit E off (fun _ => complex.one)
+  have unit : frame_ring.unit (fun _ => complex.one)
+    intro w fw; obtain ⟨p,pw⟩ := fw; exact cpadic_place.one p w pw
+  have rep : frame_ring.entry E (fun _ => complex.one) := frame_ring.id_entry E F 0 0
+  refine ⟨⟨frame_ring.entry.rep E _ rep,?_,⟨0,fun p w pw _ => unit w ⟨p,pw⟩⟩⟩,unit,?_⟩
+  · intro w fw; rw [complex.conj_one,complex.one_mul]
+  intro w fw h; rfl
+
++ frame_ring.central_unit.mul (E : ℂ → Prop) (F : frame_ring.base E) (off : (ℂ → ℝ) → Prop)
+    (a b : ((ℂ → ℝ) → ℂ)) (x : frame_ring.central_unit E off a) (y : frame_ring.central_unit E off b) :
+    frame_ring.central_unit E off (fun w => complex.mul (a w) (b w))
+  have unit : frame_ring.unit (fun w => complex.mul (a w) (b w))
+    intro w fw; obtain ⟨p,pw⟩ := fw
+    rw [cpadic_place.mul p w pw,x.unit w ⟨p,pw⟩,y.unit w ⟨p,pw⟩,one_mul.real]
+  refine ⟨⟨cm_finite_phase.represented.mul E F.field a b x.norm.represented y.norm.represented,?_,⟨0,fun p w pw _ => unit w ⟨p,pw⟩⟩⟩,unit,?_⟩
+  · intro w fw
+    rw [complex.conj_mul]
+    have re : ∀ x y z t, complex.mul (complex.mul x y) (complex.mul z t)=complex.mul (complex.mul x z) (complex.mul y t)
+      intro x y z t; ring
+    rw [re,x.norm.norm w fw,y.norm.norm w fw,complex.one_mul]
+  intro w fw h; rw [x.trivial w fw h,y.trivial w fw h,complex.one_mul]
+
++ frame_ring.central_unit.star (E : ℂ → Prop) (F : frame_ring.base E) (off : (ℂ → ℝ) → Prop)
+    (a : ((ℂ → ℝ) → ℂ)) (x : frame_ring.central_unit E off a) :
+    frame_ring.central_unit E off (frame_ring.star a)
+  have unit : frame_ring.unit (frame_ring.star a)
+    intro w fw; exact x.unit _ (frame_ring.at_conj w fw)
+  have norm : ∀ w, cfin_place w → complex.mul (a w) (frame_ring.star a w)=complex.one
+    intro w fw; exact x.norm.norm w fw
+  refine ⟨⟨cm_finite_phase.represented.star E F.closed a x.norm.represented,?_,⟨0,fun p w pw _ => unit w ⟨p,pw⟩⟩⟩,unit,?_⟩
+  · intro w fw
+    change complex.mul (frame_ring.star a w) (complex.conj (frame_ring.star a (cm_conj_place w)))=complex.one
+    unfold frame_ring.star
+    rw [cwfc.conj_twice,complex.conj_conj,complex.mul_comm]; exact norm w fw
+  intro w fw h; have eq := norm w fw; rw [x.trivial w fw h,complex.one_mul] at eq; exact eq

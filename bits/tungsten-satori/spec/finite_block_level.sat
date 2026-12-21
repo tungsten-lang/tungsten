@@ -1,0 +1,6 @@
+import modular.finite_block_level
+
+#axioms fher.small.sum
+#axioms fher.small.mul
+#axioms fher.include_block.small
+#axioms fher.compact_of_small

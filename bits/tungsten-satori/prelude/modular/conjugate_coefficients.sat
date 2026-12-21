@@ -1,0 +1,42 @@
+-- Conjugating an orthonormal coefficient action changes the action
+-- on the second factor of the Bessel kernel.
+import algebra.class_coefficients
+import algebra.block_coefficients
+import modular.fock_unitary_reindex
+import algebra.rh_schur_5
+
++ cmat.unitary_map_on.conjugate (E : ℂ → Prop) (n m : ℕ) (τ : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (rep : cmat.unitary_map_on E n m τ) :
+    cmat.unitary_map_on E n m (fun A => cmat.map complex.conj (τ A))
+  have aut := rh_schur.sw_cfield_aut_conj
+  refine ⟨?_,?_,?_⟩
+  · intro A ent u
+    exact cmat.unitary_map_on_field m (τ A) (rep.unit A ent u) (fun _ => True) complex.conj aut (by intro i hi j hj; trivial) (by intro z hz; rfl)
+  · intro A ent u id i hi j hj
+    unfold cmat.map; rw [rep.one A ent u id i hi j hj]
+    unfold cmat.id; by_cases eq : i=j
+    · rw [if_pos eq,complex.conj_one]
+    · rw [if_neg eq]; ring
+  · intro A B C a b c ua ub uc law i hi j hj
+    rw [←cmat.map_mul complex.conj aut m (τ A) (τ B)]
+    unfold cmat.map; rw [rep.product A B C a b c ua ub uc law i hi j hj]
+
+-> cmat.kernel_row (z : ℂ) (v : ℕ → ℂ) (i : ℕ) : ℂ := complex.mul z (complex.conj (v i))
+
++ cmat.kernel_row.change (n : ℕ) (z χ : ℂ) (U : ℕ → ℕ → ℂ) (v : ℕ → ℂ) (i : ℕ) :
+    cmat.kernel_row z (fun j => complex.mul χ (cmat.apply n (cmat.adj U) v j)) i=
+    cmat.apply n (cmat.adj (cmat.scalar_multiple χ (cmat.map complex.conj U))) (cmat.kernel_row z v) i
+  unfold cmat.kernel_row cmat.apply cmat.adj cmat.scalar_multiple cmat.map
+  rw [complex.conj_mul,csum.conj,←csum.scale_left,←csum.scale_left]
+  apply csum.congr; intro j hj
+  rw [complex.conj_mul,complex.conj_mul,complex.conj_conj]; ring
+
++ cmat.kernel_row.block (n m : ℕ) (σ : ℕ → ℕ) (U : ℕ → ℕ → ℕ → ℂ)
+    (lt : ∀ i<n, σ i<n) (inj : ∀ i<n, ∀ j<n, σ i=σ j → i=j) (j : ℕ) (hj : j<n)
+    (z χ : ℂ) (v : ℕ → ℂ) (y : ℕ) (hy : y<n*m) :
+    cmat.row_block m j (cmat.kernel_row z (fun i => complex.mul χ (cmat.apply m (cmat.adj (U j)) v i))) y=
+    cmat.apply (n*m) (cmat.adj (cmat.block_perm m σ (fun k => cmat.scalar_multiple χ (cmat.map complex.conj (U k)))))
+      (cmat.row_block m (σ j) (cmat.kernel_row z v)) y
+  rw [cmat.block_perm.row_block n m σ _ lt inj j hj _ y hy]
+  unfold cmat.row_block; by_cases eq : y/m=j
+  · rw [if_pos eq,if_pos eq,cmat.kernel_row.change]
+  · rw [if_neg eq,if_neg eq]

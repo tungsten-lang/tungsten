@@ -1,0 +1,119 @@
+-- The analytic input is absolute convergence of the explicit
+-- overlap tables. Both margins and both translated row limits
+-- are consequences of that one condition.
+import modular.cutoff_kernel_row
+
+-> amp.overlaps (n m x : ℕ) (D : α → Prop) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop) (B : Prop)
+    (e : ℕ) (one : α) (mul : α → α → α) (π : ℕ → ℕ) (A : ℕ → α)
+    (pull : α → β → β) (pick : ℕ → (β → Prop) → β) (W : β → ℕ → ℂ)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) : Prop :=
+  let P := amp.terms n O H B (x/m) e in
+  let C := amp.cells O H e one pull pick in let cut := fun i => amp.indicator (C i) in
+  ∀ y<n*m, cfam_abs.converges (fun z => amp.link P D H mul (fst z) (snd z))
+    (cfam_sum.overlap.table k (fun t l => amp.old_cut C pull (Y t l))
+      (fun t l => amp.new_cut C pull mul π A (Y t l))
+      (fun t l => amp.uncut m x W cut pull (Y t l) (q t l) y))
+
+-> amp.shifted (m x : ℕ) (mul : α → α → α) (π : ℕ → ℕ) (A : ℕ → α)
+    (pull : α → β → β) (W : β → ℕ → ℂ) (cut : ℕ → β → ℂ)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (p : ℕ × α) : ℕ → ℂ :=
+  amp.integral m x (fst p) (π (fst p)) W cut (pull (snd p)) (pull (mul (snd p) (A (π (fst p))))) k Y q
+
++ amp.overlaps.margins (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (B : Prop) (m x : ℕ) (hx : x<n*m) (s : ℕ) (hs : s<N)
+    (σ π : ℕ → ℕ) (bound : ∀ j<n, σ j<n) (back : ∀ j<n, π j<n)
+    (left : ∀ j<n, π (σ j)=j) (right : ∀ j<n, σ (π j)=j)
+    (A : ℕ → α) (lift : ∀ j<n, O (σ j) s j (A j) ∧ H (A j))
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ℕ → (β → Prop) → β) (choose : ∀ j<n, ∀ S, (∃ z, S z) → S (pick j S))
+    (W : β → ℕ → ℂ) (fixed : ∀ j<n, ∀ a, amp.stabilizer O H e j a → ∀ z, ∀ l<m, W (pull a z) l=W z l)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ)
+    (free : ∀ t, ∀ l<k t, ∀ a b, D a → D b → pull a (Y t l)=pull b (Y t l) → a=b)
+    (lim : amp.overlaps n m x D O H B e one mul π A pull pick W k Y q)
+    (y : ℕ) (hy : y<n*m) :
+    let P := amp.terms n O H B (x/m) e in
+    let cut := fun i => amp.indicator (amp.cells O H e one pull pick i) in
+    let u := amp.shifted m x mul π A pull W cut k Y q in
+    cfam_sum.redistribute P P (fun p => amp.sampled m x pull W cut k Y q p y) (fun p => u p y) ∧
+    ∀ p, P p → ctends_to (fun t => csum (k t) (fun l =>
+      amp.entry m x (fst p) (π (fst p)) W cut (pull (snd p)) (pull (mul (snd p) (A (π (fst p))))) (Y t l) (q t l) y)) (u p y)
+  have hi := (cmat.block_range n m x hx).1
+  have mv : ∀ a<n, O a s (π a) (A (π a)) ∧ H (A (π a))
+    intro a ha; have t := lift _ (back a ha); rw [right a ha] at t; exact t
+  set C := amp.cells O H e one pull pick with hC
+  set cut := fun i => amp.indicator (C i) with hc
+  set P := amp.terms n O H B (x/m) e with hP
+  set R := amp.link P D H mul with hR
+  have sub : ∀ a b, R a b → P a ∧ P b
+    intro a b rel; rw [hR] at rel; exact ⟨rel.1,rel.2.1⟩
+  have sym : ∀ a b, R a b → R b a := by rw [hR]; exact amp.link.symm P D H one mul inv g h
+  have old : ∀ t, ∀ l<k t, cfam_sum.section P R (amp.old_cut C pull (Y t l))
+    intro t l hl; rw [hC,hR,hP]
+    exact amp.old_cut.section N e r v G n D H one mul inv g h O pos pull act pick choose _ (free t l hl) B (x/m) hi
+  have new : ∀ t, ∀ l<k t, cfam_sum.section P R (amp.new_cut C pull mul π A (Y t l))
+    intro t l hl; rw [hC,hR,hP]
+    exact amp.new_cut.section N e r v G n D H one mul inv g h O pos pull act pick choose _ (free t l hl) B (x/m) hi s hs π back A mv
+  set V := fun t l => amp.uncut m x W cut pull (Y t l) (q t l) y with hV
+  have same : ∀ t, ∀ l<k t, ∀ a b, R a b → V t l a=V t l b
+    intro t l hl a b rel; rw [hR,hP] at rel; rw [hV]
+    exact amp.uncut.same N e r v G n D H one mul inv g h O pos B m x hx pull act W fixed cut (Y t l) (q t l) y hy a b rel
+  set F := fun t l (p : ℕ × α) => amp.entry m x (fst p) (fst p) W cut (pull (snd p)) (pull (snd p)) (Y t l) (q t l) y with hF
+  set K := fun t l (p : ℕ × α) => amp.entry m x (fst p) (π (fst p)) W cut (pull (snd p)) (pull (mul (snd p) (A (π (fst p))))) (Y t l) (q t l) y with hK
+  have row : ∀ t, ∀ l<k t, ∀ a, P a → F t l a=(if amp.old_cut C pull (Y t l) a then V t l a else complex.zero)
+    intro t l hl a ha; rw [hF,hV,hc]
+    exact amp.entry.split m x (fst a) W C pull (pull (snd a)) (Y t l) (q t l) y a
+  have col : ∀ t, ∀ l<k t, ∀ a, P a → K t l a=(if amp.new_cut C pull mul π A (Y t l) a then V t l a else complex.zero)
+    intro t l hl a ha; rw [hK,hV,hc]
+    exact amp.entry.split m x (π (fst a)) W C pull (pull (mul (snd a) (A (π (fst a))))) (Y t l) (q t l) y a
+  unfold amp.overlaps at lim
+  have b := lim y hy
+  rw [←hC,←hc,←hP,←hR,←hV] at b
+  have z := cfam_sum.overlap.limit P R sub sym k (fun t l => amp.old_cut C pull (Y t l)) (fun t l => amp.new_cut C pull mul π A (Y t l)) V F K old new same row col b
+  rw [hF,hK] at z
+  unfold cfam_sum.quadrature amp.entry at z
+  unfold amp.sampled amp.shifted amp.integral amp.entry
+  exact ⟨z.1,z.2.2⟩
+
++ amp.changed_cutoff.of_overlaps (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (B : Prop) (m x : ℕ) (hx : x<n*m) (s : ℕ) (hs : s<N)
+    (σ π : ℕ → ℕ) (bound : ∀ j<n, σ j<n) (back : ∀ j<n, π j<n)
+    (left : ∀ j<n, π (σ j)=j) (right : ∀ j<n, σ (π j)=j)
+    (A : ℕ → α) (lift : ∀ j<n, O (σ j) s j (A j) ∧ H (A j))
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ℕ → (β → Prop) → β) (choose : ∀ j<n, ∀ S, (∃ z, S z) → S (pick j S))
+    (W : β → ℕ → ℂ) (fixed : ∀ j<n, ∀ a, amp.stabilizer O H e j a → ∀ z, ∀ l<m, W (pull a z) l=W z l)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ)
+    (free : ∀ t, ∀ l<k t, ∀ a b, D a → D b → pull a (Y t l)=pull b (Y t l) → a=b)
+    (lim : amp.overlaps n m x D O H B e one mul π A pull pick W k Y q)
+    (χ : ℂ) (U : ℕ → ℕ → ℕ → ℂ)
+    (cov : ∀ j<n, ∀ z, ∀ i<m, W (pull (A j) z) i=complex.mul χ (cmat.apply m (cmat.adj (U j)) (W z) i)) :
+    let cut := fun i => amp.indicator (amp.cells O H e one pull pick i) in
+    let F := amp.sampled m x pull W cut k Y q in
+    amp.changed_cutoff n m x O H B e σ mul A pull W cut F F
+  have h0 := amp.overlaps.margins N e r v G n D H one mul inv g h O pos B m x hx s hs σ π bound back left right A lift pull act pick choose W fixed k Y q free lim
+  have hi := (cmat.block_range n m x hx).1
+  have inj : ∀ i<n, ∀ j<n, σ i=σ j → i=j
+    intro i hi j hj eq; have t := left i hi; rw [eq,left j hj] at t; exact t.symm
+  set cut := fun i => amp.indicator (amp.cells O H e one pull pick i) with hc
+  set u := amp.shifted m x mul π A pull W cut k Y q with hu
+  refine ⟨u,?_,?_⟩
+  · intro y hy; exact (h0 y hy).1
+  intro j hj a o sel
+  have mem : amp.terms n O H B (x/m) e (σ j,a) := ⟨bound _ hj,o,sel⟩
+  have law : ∀ z, ∀ i<m, W (pull (mul a (A j)) z) i=complex.mul χ (cmat.apply m (cmat.adj (U j)) (W (pull a z)) i)
+    intro z i bi
+    rw [act a (A j) (pos.carrier _ hi e G.one_lt _ (bound j hj) a o) (h.le _ (lift j hj).2) z]
+    exact cov j hj _ _ bi
+  have src : amp.kernel_samples n m x (σ j) j W cut (pull a) (pull (mul a (A j))) k Y q (u (σ j,a))
+    intro y hy
+    have z := (h0 y hy).2 (σ j,a) mem
+    have eq : π (fst (σ j,a))=j := left j hj
+    unfold amp.entry at z; rw [eq] at z; exact z
+  have dst := amp.kernel_samples.target n m x j σ U bound inj hj W cut (pull a) (pull (mul a (A j))) χ law k Y q _ src
+  exact ⟨k,Y,q,src,dst⟩

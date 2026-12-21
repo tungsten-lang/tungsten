@@ -1,0 +1,6 @@
+import modular.graded_relative_block
+
+#axioms cuwa.relative_block.ok
+#axioms cuwa.relative_block.move
+#axioms cuwa.relative_block.project
+#axioms fgl.read.relative_block

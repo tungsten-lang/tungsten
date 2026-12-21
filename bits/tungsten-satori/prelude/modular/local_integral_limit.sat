@@ -1,0 +1,62 @@
+-- Uniform nonvanishing for the shifted local integrand.
+import modular.matrix_minor_tests
+
++ dsnear.gap.unitary (n : ℕ) (w : ℕ → ℤ) (x : ℕ → ℕ → ℂ) (u : cmat.is_unitary n cmat.id x) :
+    dsnear.gap_weighted_norm_sq n w x≤dsnear.gap_weighted_norm_sq n w (fun _ _ => complex.one)
+  unfold dsnear.gap_weighted_norm_sq
+  apply sum_le_sum_real_m50; intro i hi; apply sum_le_sum_real_m50; intro j hj
+  apply mul_le_mul_of_nonneg_left.real
+  · have e : complex.norm_sq complex.one=1 := by unfold complex.norm_sq; simp
+    rw [e,←complex.abs_sq]; nlinarith [complex.abs_nonneg (x i j),cmat.unitary_entry_abs_le_one n x u i j hi hj]
+  exact abs_nonneg.real _
+
++ dsnear.den.exp (q A t B D : ℝ) (E a : ℂ) (nn : 0≤t) (ub : B≤A)
+    (err : complex.abs a≤t*(q+B/2+D)) :
+    exp (q-complex.re E-t*(q+A/2+D))≤complex.abs (complex.exp (complex.sub (complex.sub (complex.of_real q) E) a))
+  rw [complex.abs_exp]; apply (exp_le_exp _ _).mpr
+  have e : complex.re (complex.sub (complex.sub (complex.of_real q) E) a)=q-complex.re E-complex.re a := by rfl
+  rw [e]; linarith [le_abs_self.real (complex.re a),complex.re_abs_le a,mul_le_mul_of_nonneg_left.real _ _ _ ub nn]
+
++ dsnear.den.bound (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (dim : 1≤n)
+    (sign : cmat.is_sign_vec n s) (regular : ∀ i<n, ∀ j<n, l i=l j → i=j)
+    (g : ℕ → ℕ → ℂ) (hg : cmat.is_indef_unitary n s g)
+    (near : sqrt (cmat.frob_norm_sq n (dsnear.mat_sub g cmat.id))<1/1000) :
+    ∃ r : ℝ, 0<r ∧ ∀ x, cmat.in_max_compact n s x → r≤complex.abs (dsnear.den n s l g x)
+  set δ := sqrt (cmat.frob_norm_sq n (dsnear.mat_sub g cmat.id)) with he
+  have nn : 0≤δ := by rw [he]; exact sqrt_nonneg _
+  set q := dsnear.gap_weighted_norm_sq n (fun i => -(dsnear.param_add_rho n l i)) (dsnear.mat_sub g cmat.id)/4 with hq
+  set E := cmat.trace n (cmat.mul n (dsnear.int_diag (dsnear.lowest_k_type n s l)) (dsnear.log_one_add n (dsnear.mat_sub g cmat.id))) with hE
+  set A := dsnear.gap_weighted_norm_sq n (dsnear.lowest_k_type n s l) (fun _ _ => complex.one) with hA
+  refine ⟨exp (q-complex.re E-1000000*δ*(q+A/2+(n : ℝ)*(n : ℝ))),exp_pos _,?_⟩
+  intro x hx
+  obtain ⟨a,eq,bd⟩ := dsnear.weight_minors_near_one_exp n dim s l g δ sign regular hg (by rw [he]; linarith) near x hx
+  unfold dsnear.den; rw [eq,hq,hE,hA]
+  apply dsnear.den.exp _ _ _ _ _ _ a (by linarith) (dsnear.gap.unitary n (dsnear.lowest_k_type n s l) x hx.2.1)
+  exact bd
+
++ dsnear.quotient.test (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (dim : 1≤n)
+    (sign : cmat.is_sign_vec n s) (regular : ∀ i<n, ∀ j<n, l i=l j → i=j)
+    (g : ℕ → ℕ → ℂ) (hg : cmat.is_indef_unitary n s g)
+    (near : sqrt (cmat.frob_norm_sq n (dsnear.mat_sub g cmat.id))<1/1000) :
+    ctest (cmat.in_max_compact n s) (cmat.dist n) (dsnear.quotient n s l g)
+  have nn := cmat.dist.nn n s
+  have u : ctest.matrix (cmat.in_max_compact n s) (cmat.dist n) n (fun x => x)
+    intro i hi j hj; exact cmat.compact.entry n s i j hi hj
+  have f := cmat.compact.unit_weight n s (dsnear.lowest_k_type n s l) _ u (fun x hx => hx.2.1)
+  have a := cmat.compact.conjugate n s (fun i => -(dsnear.param_add_rho n l i)) (dsnear.shifted_near_one n s l g)
+  obtain ⟨r,p,b⟩ := dsnear.den.bound n s l dim sign regular g hg near
+  unfold dsnear.den at b
+  have v := ctest.inv _ _ nn _ a r p b
+  have t := ctest.mul _ _ _ _ (ctest.mul _ _ _ _ f (ctest.conj _ _ _ f)) v
+  apply ctest.congr _ _ _ _ t
+  intro x hx; unfold dsnear.quotient dsnear.den dsnear.mass complex.div; rw [complex.mul_conj]
+
+-> dsnear.local.value (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (g : ℕ → ℕ → ℂ) : ℂ :=
+  cmat.compact.integral n s (dsnear.quotient n s l g)
+
++ dsnear.local.limit (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (dim : 1≤n)
+    (sign : cmat.is_sign_vec n s) (regular : ∀ i<n, ∀ j<n, l i=l j → i=j)
+    (g : ℕ → ℕ → ℂ) (hg : cmat.is_indef_unitary n s g)
+    (near : sqrt (cmat.frob_norm_sq n (dsnear.mat_sub g cmat.id))<1/1000) :
+    ctends_to (fun t => (cmat.compact.rule n s t).sum (dsnear.quotient n s l g)) (dsnear.local.value n s l g)
+  exact (cmat.compact.integral.spec n s _ (dsnear.quotient.test n s l dim sign regular g hg near)).1

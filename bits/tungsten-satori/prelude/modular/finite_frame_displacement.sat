@@ -1,0 +1,81 @@
+-- Inverse frames H and B. If G preserves the pairing between
+-- complementary B-columns, its displacement on vectors supported
+-- there lies in the span of the selected H-adjoint columns.
+import modular.finite_frame_vectors
+import modular.cm_short_vectors
+
+-> fher.complement (m : ℕ) (P : ℕ → Prop) (B G : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) : Prop :=
+  ∀ i<m, ¬P i → ∀ j<m, ¬P j →
+    frame_ring.prod m (frame_ring.star_mat B) (frame_ring.prod m G B) w i j=
+    frame_ring.prod m (frame_ring.star_mat B) B w i j
+
+-> fher.displacement (m : ℕ) (B G : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ) (i : ℕ) : ℂ :=
+  complex.sub (clus.mv m (frame_ring.star_mat B) (clus.mv m G x) w i) (clus.mv m (frame_ring.star_mat B) x w i)
+
++ fher.displacement.rep (d N m : ℕ) (field : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (B G : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (b : fher.rep (cm_field d N) m m B) (g : fher.rep (cm_field d N) m m G)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) : csdr.rep_pt d N m (fher.displacement m B G x)
+  have s := fher.star_rep _ F m m B b
+  have r := fher.mv_rep d N m m field _ s _ (fher.mv_rep d N m m field G g x rx)
+  have t := fher.mv_rep d N m m field _ s x rx
+  intro i hi; exact cm_finite_phase.represented.sub _ F.field _ _ (r i hi) (t i hi)
+
++ fher.displacement.zero (m : ℕ) (P : ℕ → Prop) (H B G : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ) (bh : cmat.eq_on m (frame_ring.prod m B H w) cmat.id)
+    (eq : fher.complement m P B G w)
+    (supp : ∀ i<m, P i → clus.mv m H x w i=complex.zero) :
+    ∀ i<m, ¬P i → fher.displacement m B G x w i=complex.zero
+  have back : ∀ A, ∀ i, clus.mv m (frame_ring.prod m A B) (clus.mv m H x) w i=clus.mv m A x w i
+    intro A i; rw [←fher.mv_mul]
+    unfold clus.mv; apply csum.congr; intro j hj
+    have h := ccpa.mv_mv m B H x w bh j hj
+    unfold clus.mv at h; rw [h]
+  intro i hi no
+  unfold fher.displacement; rw [fher.mv_mul,←back,←back (frame_ring.star_mat B)]
+  have mul : frame_ring.prod m (frame_ring.prod m (frame_ring.star_mat B) G) B=
+      frame_ring.prod m (frame_ring.star_mat B) (frame_ring.prod m G B)
+    funext v; funext i; funext j; exact cmat.mul_assoc m _ _ _ i j
+  have sub : ∀ a b : ℂ, a=b → complex.sub a b=complex.zero := by intro a b e; rw [e,complex.sub_self]
+  rw [mul]; apply sub
+  unfold clus.mv; apply csum.congr; intro j hj
+  by_cases p : P j
+  · have t := supp j hj p; unfold clus.mv at t; rw [t,complex.mul_zero,complex.mul_zero]
+  rw [eq i hi no j hj p]
+
++ fher.displacement.recover (m : ℕ) (H B G : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ) (bh : cmat.eq_on m (frame_ring.prod m B H (cm_conj_place w)) cmat.id)
+    (i : ℕ) (hi : i<m) :
+    cm_adelic.shift (clus.mv m (frame_ring.star_mat H) (fher.displacement m B G x)) x w i=clus.mv m G x w i
+  have inv := fher.star_id m _ w bh
+  rw [←fher.prod_star] at inv
+  have take : ∀ y, clus.mv m (frame_ring.star_mat H) (clus.mv m (frame_ring.star_mat B) y) w i=y w i
+    intro y; exact ccpa.mv_mv m (frame_ring.star_mat H) (frame_ring.star_mat B) y w inv i hi
+  have e : clus.mv m (frame_ring.star_mat H) (fher.displacement m B G x) w i=complex.sub (clus.mv m G x w i) (x w i)
+    rw [←take (clus.mv m G x),←take x]
+    unfold clus.mv fher.displacement; rw [←csum.sub]; apply csum.congr; intro j hj; ring
+  unfold cm_adelic.shift; rw [e]; ring
+
++ fher.displacement.selected (m k : ℕ) (P : ℕ → Prop) (e : ℕ → ℕ)
+    (bound : ∀ t<k, e t<m) (inj : ∀ t<k, ∀ u<k, e t=e u → t=u)
+    (cover : ∀ i, P i → ∃ t<k, e t=i) (H B G : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ) (bh : cmat.eq_on m (frame_ring.prod m B H w) cmat.id)
+    (star : cmat.eq_on m (frame_ring.prod m B H (cm_conj_place w)) cmat.id)
+    (eq : fher.complement m P B G w)
+    (supp : ∀ i<m, P i → clus.mv m H x w i=complex.zero) (i : ℕ) (hi : i<m) :
+    complex.add (csum k (fun t => complex.mul (frame_ring.star_mat H w i (e t)) (fher.displacement m B G x w (e t)))) (x w i)=clus.mv m G x w i
+  have u := csv.csum_on_injection m k e (fun j => complex.mul (frame_ring.star_mat H w i j) (fher.displacement m B G x w j)) bound inj
+  have z := fher.displacement.zero m P H B G x w bh eq supp
+  have r : csum k (fun t => complex.mul (frame_ring.star_mat H w i (e t)) (fher.displacement m B G x w (e t)))=clus.mv m (frame_ring.star_mat H) (fher.displacement m B G x) w i
+    rw [←u]; unfold clus.mv; apply csum.congr; intro j hj
+    by_cases p : ∃ t<k, e t=j
+    · rw [if_pos p]
+    have no : ¬P j := by intro q; exact p (cover j q)
+    rw [if_neg p,z j hj no,complex.mul_zero]
+  rw [r]; exact fher.displacement.recover m H B G x w star i hi
+
++ fher.displacement.off (m : ℕ) (B G : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ) (id : cmat.eq_on m (G w) cmat.id) (i : ℕ) :
+    fher.displacement m B G x w i=complex.zero
+  have e : clus.mv m (frame_ring.star_mat B) (clus.mv m G x) w i=clus.mv m (frame_ring.star_mat B) x w i
+    unfold clus.mv; apply csum.congr; intro j hj
+    have h := fher.mv_id m G x w id j hj; unfold clus.mv at h; rw [h]
+  unfold fher.displacement; rw [e,complex.sub_self]

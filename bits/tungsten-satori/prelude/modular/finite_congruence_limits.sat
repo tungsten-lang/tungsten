@@ -1,0 +1,120 @@
+-- A neighbourhood is tested after multiplication by any fixed finite
+-- adele. Two precisions can be met by taking a common multiple.
+import modular.cm_packet_conductor
+import modular.complement_vacuum_integral
+import modular.global_vacuum_fiber
+import modular.finite_place_products
+
+-> fprec.event (P : ℕ → Prop) : Prop :=
+  ∃ D : ℕ, 1≤D ∧ ∀ k : ℕ, 1≤k → P (D*k)
+
++ fprec.positive (a b : ℕ) (x : 1≤a) (y : 1≤b) : 1≤a*b
+  have h := mul_pos.nat a b (by omega) (by omega); omega
+
++ fprec.event.both (P Q : ℕ → Prop) (p : fprec.event P) (q : fprec.event Q) :
+    fprec.event (fun t => P t ∧ Q t)
+  obtain ⟨D,hD,d⟩ := p; obtain ⟨E,hE,e⟩ := q
+  refine ⟨D*E,fprec.positive D E hD hE,?_⟩; intro k hk
+  constructor
+  · have z : D*E*k=D*(E*k) := by ring
+    rw [z]; exact d _ (fprec.positive E k hE hk)
+  · have z : D*E*k=E*(D*k) := by ring
+    rw [z]; exact e _ (fprec.positive D k hD hk)
+
++ fprec.event.all (m : ℕ) (P : ℕ → ℕ → Prop) (h : ∀ i<m, fprec.event (P i)) :
+    fprec.event (fun t => ∀ i<m, P i t)
+  induction m with e r ih g
+  · refine ⟨1,by decide,?_⟩; intro k hk i hi; omega
+  · obtain ⟨D,b,p⟩ := fprec.event.both (fun t => ∀ i<r, P i t) (P r) (ih (by intro i hi; exact g i (by omega))) (g r (by omega))
+    refine ⟨D,b,?_⟩; intro k hk i hi
+    by_cases v : i=r
+    · rw [v]; exact (p k hk).2
+    · exact (p k hk).1 i (by omega)
+
+-> fprec.small (Z X : (ℂ → ℝ) → ℂ) : Prop :=
+  ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → w (complex.mul (Z w) (X w))≤1
+
+prop_structure fprec.limit (E : ℂ → Prop) (A : ℕ → (ℂ → ℝ) → ℂ) (X : (ℂ → ℝ) → ℂ) :=
+  rep : cm_finite_phase.represented E X
+  test : ∀ Z : (ℂ → ℝ) → ℂ, cm_finite_phase.represented E Z →
+    fprec.event (fun t => fprec.small Z (fun w => complex.sub (A t w) (X w)))
+
++ fprec.constant (E : ℂ → Prop) (X : (ℂ → ℝ) → ℂ) (h : cm_finite_phase.represented E X) :
+    fprec.limit E (fun t => X) X
+  refine ⟨h,?_⟩; intro Z z; refine ⟨1,by decide,?_⟩; intro k hk p w pw
+  rw [complex.sub_self,complex.mul_zero,cpadic_place.zero p w pw]; norm_num
+
++ fprec.scalar (E : ℂ → Prop) (r : ℕ) (nf : cnf E r) (a : ℂ) (h : E a) :
+    fprec.limit E (fun t w => a) (fun w => a)
+  exact fprec.constant E (fun w => a) ⟨fun w => a,cm_finite_phase.family.constant E r nf a h,by intro w fw; rfl⟩
+
++ fprec.limit.add (E : ℂ → Prop) (field : csubfield E) (A B : ℕ → (ℂ → ℝ) → ℂ) (X Y : (ℂ → ℝ) → ℂ)
+    (a : fprec.limit E A X) (b : fprec.limit E B Y) :
+    fprec.limit E (fun t w => complex.add (A t w) (B t w)) (fun w => complex.add (X w) (Y w))
+  refine ⟨cm_finite_phase.represented.add E field X Y a.rep b.rep,?_⟩; intro Z z
+  obtain ⟨D,d,g⟩ := fprec.event.both _ _ (a.test Z z) (b.test Z z)
+  refine ⟨D,d,?_⟩; intro k hk p w pw
+  have e : ∀ u v x y z : ℂ, complex.mul z (complex.sub (complex.add u v) (complex.add x y))=complex.add (complex.mul z (complex.sub u x)) (complex.mul z (complex.sub v y)) := by intro u v x y z; ring
+  rw [e]; exact nfres.add_le p w pw _ _ 1 ((g k hk).1 p w pw) ((g k hk).2 p w pw)
+
++ fprec.limit.sub (E : ℂ → Prop) (field : csubfield E) (A B : ℕ → (ℂ → ℝ) → ℂ) (X Y : (ℂ → ℝ) → ℂ)
+    (a : fprec.limit E A X) (b : fprec.limit E B Y) :
+    fprec.limit E (fun t w => complex.sub (A t w) (B t w)) (fun w => complex.sub (X w) (Y w))
+  refine ⟨cm_finite_phase.represented.sub E field X Y a.rep b.rep,?_⟩; intro Z z
+  obtain ⟨D,d,g⟩ := fprec.event.both _ _ (a.test Z z) (b.test Z z)
+  refine ⟨D,d,?_⟩; intro k hk p w pw
+  have e : ∀ u v x y z : ℂ, complex.mul z (complex.sub (complex.sub u v) (complex.sub x y))=complex.sub (complex.mul z (complex.sub u x)) (complex.mul z (complex.sub v y)) := by intro u v x y z; ring
+  rw [e]; exact nfres.sub_le p w pw _ _ 1 ((g k hk).1 p w pw) ((g k hk).2 p w pw)
+
++ fprec.limit.mul (E : ℂ → Prop) (field : csubfield E) (A B : ℕ → (ℂ → ℝ) → ℂ) (X Y : (ℂ → ℝ) → ℂ)
+    (a : fprec.limit E A X) (b : fprec.limit E B Y) :
+    fprec.limit E (fun t w => complex.mul (A t w) (B t w)) (fun w => complex.mul (X w) (Y w))
+  refine ⟨cm_finite_phase.represented.mul E field X Y a.rep b.rep,?_⟩; intro Z z
+  have u := a.test _ (cm_finite_phase.represented.mul E field Z Y z b.rep)
+  have v := b.test _ (cm_finite_phase.represented.mul E field Z X z a.rep)
+  have pair := fprec.event.both _ _ u v
+  have unit : cm_finite_phase.represented E (fun w => complex.one)
+    refine ⟨fun w => complex.one,?_,by intro w fw; rfl⟩
+    refine ⟨by intro w fw; exact field.1.2.1,by intro v w s; rfl,0,?_⟩
+    intro p w pw hp; rw [cpadic_place.one p w pw]; norm_num
+  obtain ⟨D,d,g⟩ := fprec.event.both _ _ pair (fprec.event.both _ _ (a.test Z z) (b.test _ unit))
+  refine ⟨D,d,?_⟩; intro k hk p w pw
+  have e : ∀ u v x y z : ℂ, complex.mul z (complex.sub (complex.mul u v) (complex.mul x y))=
+      complex.add (complex.add (complex.mul (complex.mul z y) (complex.sub u x)) (complex.mul (complex.mul z x) (complex.sub v y))) (complex.mul (complex.mul z (complex.sub u x)) (complex.sub v y))
+    intro u v x y z; ring
+  have t := (g k hk).2.2 p w pw; rw [complex.one_mul] at t
+  rw [e]; apply nfres.add_le p w pw
+  · exact nfres.add_le p w pw _ _ 1 ((g k hk).1.1 p w pw) ((g k hk).1.2 p w pw)
+  · exact nfres.mul_le_one p w pw _ _ ((g k hk).2.1 p w pw) t
+
++ fprec.limit.star (E : ℂ → Prop) (closed : ∀ z, E z → E (complex.conj z)) (A : ℕ → (ℂ → ℝ) → ℂ) (X : (ℂ → ℝ) → ℂ)
+    (a : fprec.limit E A X) :
+    fprec.limit E (fun t w => complex.conj (A t (cm_conj_place w))) (fun w => complex.conj (X (cm_conj_place w)))
+  refine ⟨cm_finite_phase.represented.star E closed _ a.rep,?_⟩; intro Z z
+  obtain ⟨D,d,g⟩ := a.test _ (cm_finite_phase.represented.star E closed Z z)
+  refine ⟨D,d,?_⟩; intro k hk p w pw
+  have t := g k hk p (cm_conj_place w) (cm_conj_place.is_place p w pw)
+  have tw : cm_conj_place (cm_conj_place w)=w
+    funext x; unfold cm_conj_place; rw [complex.conj_conj]
+  rw [tw] at t
+  have e : ∀ x : ℂ, cm_conj_place w x=w (complex.conj x) := by intro x; rfl
+  rw [e,complex.conj_mul,complex.conj_conj,complex.conj_sub] at t; exact t
+
++ fprec.limit.change (E : ℂ → Prop) (A B : ℕ → (ℂ → ℝ) → ℂ) (X Y : (ℂ → ℝ) → ℂ)
+    (a : fprec.limit E A X) (ab : ∀ t w, cfin_place w → A t w=B t w) (xy : ∀ w, cfin_place w → X w=Y w) :
+    fprec.limit E B Y
+  constructor
+  · obtain ⟨x,hx,e⟩ := a.rep; refine ⟨x,hx,?_⟩; intro w fw; rw [←xy w fw,e w fw]
+  · intro Z z; obtain ⟨D,d,g⟩ := a.test Z z
+    refine ⟨D,d,?_⟩; intro k hk p w pw
+    have f : cfin_place w := ⟨p,pw⟩
+    rw [←ab _ w f,←xy w f]; exact g k hk p w pw
+
++ fprec.limit.sum (E : ℂ → Prop) (r : ℕ) (nf : cnf E r) (m : ℕ)
+    (A : ℕ → (ℂ → ℝ) → ℕ → ℂ) (X : (ℂ → ℝ) → ℕ → ℂ)
+    (h : ∀ i<m, fprec.limit E (fun t w => A t w i) (fun w => X w i)) :
+    fprec.limit E (fun t w => csum m (A t w)) (fun w => csum m (X w))
+  induction m with base k ih g
+  · simp only [csum.zero]; exact fprec.scalar E r nf _ nf.1.1.1
+  · change fprec.limit E (fun t w => csum (k+1) (A t w)) (fun w => csum (k+1) (X w))
+    simp only [csum.succ]; exact fprec.limit.add E nf.1 _ _ _ _ (ih (by intro i hi; exact g i (by omega))) (g k (by omega))

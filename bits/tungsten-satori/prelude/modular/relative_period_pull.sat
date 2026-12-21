@@ -1,0 +1,40 @@
+-- A rational source term u over residue a identifies the entire target
+-- period at a*s with the period over s at the transported real point.
+import modular.poincare_translate
+
++ amp.period.relative (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (D Γ K : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (q : cspa.sub D Γ one mul inv) (k : cspa.sub D K one mul inv)
+    (red : α → ℕ) (h : amp.reduction N e r K one mul red)
+    (pull : α → β → β) (act : ∀ a b, Γ a → Γ b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (z w b : α) (dz : D z) (dw : D w) (db : D b) (y : β) (s : ℕ) (hs : s<N)
+    (C : β → Prop) (W : β → ℂ) (B : ℝ)
+    (bound : ∀ t<N, cfam_abs (fun c => amp.fiber Γ K mul inv red z b t c ∧ C (pull c y)) (fun c => W (pull c y)) B)
+    (a : ℕ) (ha : a<N) (u : α) (hu : amp.fiber Γ K mul inv red z w a u) :
+    amp.period (amp.fiber Γ K mul inv red z b (r a s)) pull C W y=
+      amp.period (amp.fiber Γ K mul inv red w b s) pull C W (pull u y)
+  have du := q.le _ hu.1
+  have eq : mul z (mul (mul (inv z) u) w)=mul u w
+    rw [←g.assoc _ _ _ dz (g.mul_in _ _ (g.inv_in _ dz) du) dw,←g.assoc _ _ _ dz (g.inv_in _ dz) du,g.mul_inv _ dz,g.one_mul _ du]
+  have p := amp.fiber.right N e r v G D Γ K one mul inv g q k red h z b dz db _ hu.2.1 s hs
+  rw [eq,hu.2.2] at p
+  have r0 := bound _ (G.mul_lt _ ha _ hs)
+  rw [←p] at r0 ⊢
+  exact amp.fiber.left D Γ K one mul inv g q red w b dw s u hu.1 pull act C W y B r0
+
+-- Forget the finite residue by summing the disjoint fibers.
++ cfam_sum.labels (P : α → Prop) (n : ℕ) (a : α → ℕ) (f : α → ℂ) (S : ℕ → ℂ)
+    (lt : ∀ x, P x → a x<n)
+    (sum : ∀ i<n, cfam_sum (fun x => P x ∧ a x=i) f (S i)) :
+    cfam_sum P f (csum n S)
+  set A := fun i x => P x ∧ a x=i with ha
+  have dis : ∀ i<n, ∀ j<n, i≠j → ∀ x, ¬(A i x ∧ A j x)
+    intro i hi j hj ne x h; rw [ha] at h
+    apply ne; rw [←h.1.2,h.2.2]
+  have h : ∀ i<n, cfam_sum (A i) f (S i) := by rw [ha]; exact sum
+  have v := cfam_sum.finite_union f n A S dis h
+  have e : (fun x => ∃ i<n, A i x)=P
+    funext x; rw [ha]; constructor
+    · intro t; obtain ⟨i,hi,b⟩ := t; exact b.1
+    intro p; exact ⟨a x,lt x p,p,by rfl⟩
+  rw [e] at v; exact v

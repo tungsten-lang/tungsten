@@ -1,0 +1,52 @@
+-- A convex domain in the linear coordinates of the integral.
+import algebra.minors_polar_and_exp
+import algebra.smith_hecke
+
+-> cmat.segment (A B : ℕ → ℕ → ℂ) (t : ℝ) (i j : ℕ) : ℂ :=
+  complex.add (complex.mul (complex.of_real (1-t)) (A i j)) (complex.mul (complex.of_real t) (B i j))
+
++ cmat.segment.zero (A B : ℕ → ℕ → ℂ) : cmat.segment A B 0=A
+  funext i; funext j; unfold cmat.segment
+  rw [complex.of_real_one,complex.of_real_zero]; ring
+
++ cmat.segment.one (A B : ℕ → ℕ → ℂ) : cmat.segment A B 1=B
+  funext i; funext j; unfold cmat.segment
+  rw [complex.of_real_zero,complex.of_real_one]; ring
+
++ cmat.segment.mul (n : ℕ) (C A B : Mat n n) (t : ℝ) :
+    cmat.mul n C (cmat.segment A B t)=cmat.segment (cmat.mul n C A) (cmat.mul n C B) t
+  funext i; funext j; unfold cmat.mul cmat.segment
+  rw [←csum.scale_left,←csum.scale_left,←csum.add]; apply csum.congr; intro k hk; ring
+
++ cmat.segment.pairing (n : ℕ) (A B : Mat n n) (t : ℝ) (v : ℕ → ℂ) :
+    complex.re (cmat.pairing n (cmat.segment A B t) v v)=
+      (1-t)*complex.re (cmat.pairing n A v v)+t*complex.re (cmat.pairing n B v v)
+  have e : cmat.pairing n (cmat.segment A B t) v v=complex.add
+      (complex.mul (complex.of_real (1-t)) (cmat.pairing n A v v)) (complex.mul (complex.of_real t) (cmat.pairing n B v v))
+    unfold cmat.pairing cdot
+    rw [←csum.scale_left,←csum.scale_left,←csum.add]
+    apply csum.congr; intro i hi; unfold cmat.apply cmat.segment
+    rw [←csum.scale_left,←csum.scale_left,←csum.scale_left,←csum.scale_left,←csum.scale_left,←csum.add]
+    apply csum.congr; intro j hj; ring
+  rw [e]; simp; ring
+
++ cmat.segment.accretive (n : ℕ) (A B : Mat n n) (t : ℝ)
+    (a : cmat.is_accretive n A) (b : cmat.is_accretive n B) (lo : 0≤t) (hi : t≤1) :
+    cmat.is_accretive n (cmat.segment A B t)
+  intro v ne; rw [cmat.segment.pairing]
+  have x := a v ne; have y := b v ne
+  by_cases h : t=0
+  · rw [h]; linarith
+  have u := mul_nonneg.real (1-t) _ (by linarith) (le_of_lt.real _ _ x)
+  linarith [mul_pos.real t _ (by linarith) y]
+
++ cmat.segment.block (n : ℕ) (s : ℕ → ℝ) (A B : Mat n n) (t : ℝ)
+    (a : cmat.in_block_diag_alg n s A) (b : cmat.in_block_diag_alg n s B) :
+    cmat.in_block_diag_alg n s (cmat.segment A B t)
+  intro i hi j hj d; unfold cmat.segment; rw [a i hi j hj d,b i hi j hj d]; ring
+
++ cmat.segment.domain (n : ℕ) (C A B : Mat n n) (t : ℝ)
+    (a : cmat.is_accretive n (cmat.mul n C A)) (b : cmat.is_accretive n (cmat.mul n C B))
+    (lo : 0≤t) (hi : t≤1) :
+    cmat.is_accretive n (cmat.mul n C (cmat.segment A B t))
+  rw [cmat.segment.mul]; exact cmat.segment.accretive n _ _ t a b lo hi

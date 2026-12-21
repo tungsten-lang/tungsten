@@ -1,0 +1,7 @@
+import modular.finite_frame_duality
+
+#axioms fher.star_cancel
+#axioms fher.primitive_lift
+#axioms fher.frame_dual
+#axioms fher.frame.change
+#axioms fher.star_star

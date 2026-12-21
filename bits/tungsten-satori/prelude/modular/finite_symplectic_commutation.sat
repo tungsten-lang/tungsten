@@ -1,0 +1,132 @@
+-- Conjugating by the lattice average preserves the unitary operator
+-- up to one scalar. Evaluate this scalar on the vacuum.
+import modular.finite_symplectic_support
+
++ cwfc.average.exchange (N0 d s m : ℕ) (par : cm_params N0 d)
+    (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d (cm_N1 N0 s) m g)
+    (X Y : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (x : cwfc.symplectic d (cm_N1 N0 s) m X) (y : cwfc.symplectic d (cm_N1 N0 s) m Y)
+    (inv : ∀ z, csdr.rep_pt d (cm_N1 N0 s) m z → ∀ w, cfin_place w → ∀ i<m, Y (X z) w i=z w i)
+    (mat : ∀ z, csdr.rep_pt d (cm_N1 N0 s) m z → ∀ w, cfin_place w → ∀ i<m,
+      X (clus.mv m g (Y z)) w i=clus.mv m g z w i) :
+    let N := cm_N1 N0 s in let U := cwfc.average d N m X in let V := cwfc.average d N m Y in
+    let G := cwfc.average d N m (clus.mv m g) in
+    ∃ c, ∀ f, cwfc.fin d N m f → ∀ z, csdr.rep_pt d N m z →
+      G (U f) z=complex.mul c (U (G f) z)
+  have field := ctf.field_ok_of_params N0 d s par
+  have t := cwfc.symplectic.unitary d _ m field g a
+  have u := cwfc.average.op N0 d s m par X x
+  have v := cwfc.average.op N0 d s m par Y y
+  have p := cwfc.average.op N0 d s m par _ t
+  have q := cwfc.op_comp d _ m field _ _ X _ u p
+  have e := cwfc.op_comp d _ m field _ _ _ Y q v
+  set c := cwfc.average d (cm_N1 N0 s) m Y (cwfc.average d (cm_N1 N0 s) m (clus.mv m g) (cwfc.average d (cm_N1 N0 s) m X (cm_adelic.vacuum d (cm_N1 N0 s) m))) (fun _ _ => complex.zero) with hc
+  refine ⟨complex.mul (complex.inv (cwfc.disk.index d (cm_N1 N0 s) m X)) c,?_⟩
+  intro f hf z rz
+  have pull : ∀ k, csdr.rep_pt d (cm_N1 N0 s) m k →
+      cwfc.average d (cm_N1 N0 s) m Y (cwfc.average d (cm_N1 N0 s) m (clus.mv m g) (cwfc.average d (cm_N1 N0 s) m X f)) k=
+        complex.mul c (cwfc.average d (cm_N1 N0 s) m (clus.mv m g) f k)
+    intro k rk; rw [hc,cwfc.average.unitary N0 d s m par g a f hf k rk]
+    exact cwfc.op.unitary_scalar N0 d s m par g a _ _ e mat f hf k rk
+  have undo : ∀ h, cwfc.fin d (cm_N1 N0 s) m h → ∀ k, csdr.rep_pt d (cm_N1 N0 s) m k →
+      cwfc.average d (cm_N1 N0 s) m X (cwfc.average d (cm_N1 N0 s) m Y h) k=complex.mul (cwfc.disk.index d (cm_N1 N0 s) m X) (h k)
+    intro h hh k rk; exact cwfc.average.inverse N0 d s m par X Y x y inv h hh k rk
+  exact cwfc.average.undo d _ m field X Y x u v undo _ _ (p.fin _ (u.fin _ hf)) (p.fin _ hf) c pull z rz
+
++ cwfc.average.commute (N0 d s m : ℕ) (par : cm_params N0 d)
+    (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d (cm_N1 N0 s) m g)
+    (X Y : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (x : cwfc.symplectic d (cm_N1 N0 s) m X) (y : cwfc.symplectic d (cm_N1 N0 s) m Y)
+    (inv : ∀ z, csdr.rep_pt d (cm_N1 N0 s) m z → ∀ w, cfin_place w → ∀ i<m, Y (X z) w i=z w i)
+    (mat : ∀ z, csdr.rep_pt d (cm_N1 N0 s) m z → ∀ w, cfin_place w → ∀ i<m,
+      X (clus.mv m g (Y z)) w i=clus.mv m g z w i)
+    (l : cwfc.separate d (cm_N1 N0 s) m X (clus.mv m g))
+    (r : cwfc.separate d (cm_N1 N0 s) m (clus.mv m g) X)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) m f) (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d (cm_N1 N0 s) m z) :
+    let N := cm_N1 N0 s in let U := cwfc.average d N m X in let G := cwfc.average d N m (clus.mv m g) in
+    G (U f) z=U (G f) z
+  have field := ctf.field_ok_of_params N0 d s par
+  have t := cwfc.symplectic.unitary d _ m field g a
+  obtain ⟨c,e⟩ := cwfc.average.exchange N0 d s m par g a X Y x y inv mat
+  have eq := e _ (cwfc.fin_vac d _ m field) _ (cwop.rep_zero d _ m field)
+  rw [cwfc.average.separate N0 d s m par _ _ t x r,cwfc.average.separate N0 d s m par _ _ x t l,complex.mul_one] at eq
+  rw [e f hf z rz,←eq,complex.one_mul]
+
++ cwfc.normalized.commute (N0 d s m : ℕ) (par : cm_params N0 d)
+    (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d (cm_N1 N0 s) m g)
+    (X Y : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (x : cwfc.symplectic d (cm_N1 N0 s) m X) (y : cwfc.symplectic d (cm_N1 N0 s) m Y)
+    (inv : ∀ z, csdr.rep_pt d (cm_N1 N0 s) m z → ∀ w, cfin_place w → ∀ i<m, Y (X z) w i=z w i)
+    (mat : ∀ z, csdr.rep_pt d (cm_N1 N0 s) m z → ∀ w, cfin_place w → ∀ i<m,
+      X (clus.mv m g (Y z)) w i=clus.mv m g z w i)
+    (l : cwfc.separate d (cm_N1 N0 s) m X (clus.mv m g))
+    (r : cwfc.separate d (cm_N1 N0 s) m (clus.mv m g) X)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) m f) (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d (cm_N1 N0 s) m z) :
+    let N := cm_N1 N0 s in let U := cwfc.average d N m X in let G := cwfc.normalized N0 d s m g in
+    G (U f) z=U (G f) z
+  have field := ctf.field_ok_of_params N0 d s par
+  have t := cwfc.symplectic.unitary d _ m field g a
+  have u := cwfc.average.op N0 d s m par X x
+  have p := cwfc.average.op N0 d s m par _ t
+  have q := cwfc.normalized.op N0 d s m par g a
+  have e := u.congr _ (fun i => complex.mul (cwop.act_scalar N0 d s m g) (cwfc.average d (cm_N1 N0 s) m (clus.mv m g) f i)) (q.fin _ hf) (by intro i ri; exact cwfc.normalized.average N0 d s m par g a f hf i ri) z rz
+  rw [cwfc.normalized.average N0 d s m par g a _ (u.fin _ hf) z rz,cwfc.average.commute N0 d s m par g a X Y x y inv mat l r f hf z rz,e,u.smul _ _ (p.fin _ hf) z rz]
+
++ cwfc.average.cancel (N0 d s m : ℕ) (par : cm_params N0 d)
+    (X Y : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (x : cwfc.symplectic d (cm_N1 N0 s) m X) (y : cwfc.symplectic d (cm_N1 N0 s) m Y)
+    (inv : ∀ z, csdr.rep_pt d (cm_N1 N0 s) m z → ∀ w, cfin_place w → ∀ i<m, X (Y z) w i=z w i)
+    (f h : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) m f) (hh : cwfc.fin d (cm_N1 N0 s) m h) (c : ℂ)
+    (eq : ∀ z, csdr.rep_pt d (cm_N1 N0 s) m z →
+      cwfc.average d (cm_N1 N0 s) m X f z=complex.mul c (cwfc.average d (cm_N1 N0 s) m X h z))
+    (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d (cm_N1 N0 s) m z) : f z=complex.mul c (h z)
+  have field := ctf.field_ok_of_params N0 d s par
+  have u := cwfc.average.op N0 d s m par X x
+  have v := cwfc.average.op N0 d s m par Y y
+  have e := v.congr _ (fun i => complex.mul c (cwfc.average d (cm_N1 N0 s) m X h i)) (u.fin _ hf) eq z rz
+  rw [cwfc.average.inverse N0 d s m par Y X y x inv f hf z rz,v.smul _ _ (u.fin _ hh) z rz,cwfc.average.inverse N0 d s m par Y X y x inv h hh z rz,←complex.mul_assoc,complex.mul_comm c,complex.mul_assoc] at e
+  have nz := cwfc.disk.index.ne d _ m field Y y
+  have cancel : ∀ a b t : ℂ, a≠complex.zero → complex.mul a b=complex.mul a t → b=t
+    intro a b t ne p
+    have q : complex.mul (complex.inv a) (complex.mul a b)=complex.mul (complex.inv a) (complex.mul a t) := by rw [p]
+    rw [←complex.mul_assoc,←complex.mul_assoc,complex.inv_mul_cancel _ ne,complex.one_mul,complex.one_mul] at q; exact q
+  exact cancel _ _ _ nz e
+
++ cwfc.relative.cancel (N0 d s m : ℕ) (par : cm_params N0 d)
+    (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d (cm_N1 N0 s) m g)
+    (X Y : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (x : cwfc.symplectic d (cm_N1 N0 s) m X) (y : cwfc.symplectic d (cm_N1 N0 s) m Y)
+    (inv : ∀ z, csdr.rep_pt d (cm_N1 N0 s) m z → ∀ w, cfin_place w → ∀ i<m, Y (X z) w i=z w i)
+    (mat : ∀ z, csdr.rep_pt d (cm_N1 N0 s) m z → ∀ w, cfin_place w → ∀ i<m,
+      X (clus.mv m g (Y z)) w i=clus.mv m g z w i)
+    (back : ∀ z, csdr.rep_pt d (cm_N1 N0 s) m z → ∀ w, cfin_place w → ∀ i<m, X (Y z) w i=z w i)
+    (l : cwfc.separate d (cm_N1 N0 s) m X (clus.mv m g))
+    (r : cwfc.separate d (cm_N1 N0 s) m (clus.mv m g) X)
+    (k : ℕ) (G : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (b : cwct.ok d (cm_N1 N0 s) k G) (E : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ))
+    (fin : ∀ f, cwfc.fin d (cm_N1 N0 s) k f → cwfc.fin d (cm_N1 N0 s) m (E f)) (c : ℂ)
+    (rel : cwfc.relative N0 d s k m (fun f => cwfc.average d (cm_N1 N0 s) m X (E f)) G g c) :
+    cwfc.relative N0 d s k m E G g c
+  have u := cwfc.normalized.op N0 d s m par g a
+  have v := cwfc.normalized.op N0 d s k par G b
+  intro f hf z rz
+  have eq : ∀ i, csdr.rep_pt d (cm_N1 N0 s) m i →
+      cwfc.average d (cm_N1 N0 s) m X (E (cwfc.normalized N0 d s k G f)) i=
+        complex.mul c (cwfc.average d (cm_N1 N0 s) m X (cwfc.normalized N0 d s m g (E f)) i)
+    intro i ri; have t := rel f hf i ri
+    rw [cwfc.normalized.commute N0 d s m par g a X Y x y inv mat l r _ (fin _ hf) i ri] at t; exact t
+  exact cwfc.average.cancel N0 d s m par X Y x y back _ _ (fin _ (v.fin _ hf)) (u.fin _ (fin _ hf)) c eq z rz
+
+-> cwfc.disjoint (m : ℕ) (X Y : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) : Prop :=
+  ∀ w, cfin_place w → ∀ i<m, (∀ z, X z w i=z w i) ∨ (∀ z, Y z w i=z w i)
+
++ cwfc.disjoint.symm (m : ℕ) (X Y : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (h : cwfc.disjoint m X Y) : cwfc.disjoint m Y X
+  intro w fw i hi; obtain a | b := h w fw i hi
+  · right; exact a
+  left; exact b
+
++ cwfc.disjoint.separate (d N m : ℕ) (X Y : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ))
+    (h : cwfc.disjoint m X Y) : cwfc.separate d N m X Y
+  intro x rx ix y ry near iy w fw i hi
+  obtain a | b := h w fw i hi
+  · rw [a x]; exact ix w fw i hi
+  have l := iy w fw i hi; rw [b y] at l
+  rw [cwop.near_def] at near
+  have r := near w fw i hi; unfold cm_adelic.shift at r
+  obtain ⟨p,pw⟩ := fw
+  have eq : complex.add (complex.add (X x w i) (complex.neg (y w i))) (y w i)=X x w i := by ring
+  have u := nfres.add_le p w pw _ _ 1 r l; rw [eq] at u; exact u

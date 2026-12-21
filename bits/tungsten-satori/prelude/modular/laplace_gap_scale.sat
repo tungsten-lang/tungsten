@@ -1,0 +1,35 @@
+-- Explicit rank bound for the cubic time loss in the
+-- Laplace estimate with beta equal to exp(3B).
+import modular.steep_row_labels
+import modular.doubled_cm_rows
+
++ LaplacePair.time.cubic (x y B : ℝ) (p : 0≤y) (le : y≤x)
+    (large : 120000000000≤B) (rank : B^3≤x) :
+    (10 : ℝ)^30*(((x+y)^2*(3*B))*((x+y)^2*(3*B))*((x+y)^2*(3*B)))≤x^8
+  have b : 0≤B := by linarith
+  have t := pow_le_pow_left.real (x+y) (2*x) 2 (by linarith) (by linarith)
+  have v : (10 : ℝ)^10*((x+y)^2*(3*B))≤x^2*B^2
+    have z := mul_le_mul_of_nonneg_right.real _ _ B t b
+    have a := mul_le_mul_of_nonneg_right.real 120000000000 B B large b
+    have c := mul_le_mul_of_nonneg_left.real _ _ (x^2) a (by positivity)
+    linarith
+  have g := pow_le_pow_left.real ((10 : ℝ)^10*((x+y)^2*(3*B))) (x^2*B^2) 3 (by positivity) v
+  have u := pow_le_pow_left.real (B^3) x 2 (by positivity) rank
+  have h := mul_le_mul_of_nonneg_left.real ((B^3)^2) (x^2) (x^6) u (by positivity)
+  linarith
+
++ LaplacePair.time.rank_bound (n m : ℕ) (B : ℝ) (le : m≤n)
+    (large : 120000000000≤B) (rank : B^3≤(n : ℝ)) :
+    let T := LaplacePair.time n m (exp (3*B)) in
+    (10 : ℝ)^30*(T*T*T)≤((n^8 : ℕ) : ℝ)
+  unfold LaplacePair.time
+  rw [log_exp,cast_pow.real,cast_add.real,cast_pow.real]
+  exact LaplacePair.time.cubic (n : ℝ) (m : ℝ) B (cast_nonneg.real m) ((cast_le.real m n).mpr le) large rank
+
++ cm_data.laplace_rank (N0 d : ℕ) (c X B Y : ℝ) (s m r g0 g1 : ℕ) (π : ℂ) (D : ℕ → Prop)
+    (h : cm_data N0 d c X B Y s m r g0 g1 π D) : B^3≤(r : ℝ)
+  have a := h.scale_X; have z := (cm_data.scales_basic N0 d c X B Y s m r g0 g1 π D h).2.2.2.2.2.1
+  have u : ((3 : ℕ) : ℝ)=3 := by norm_num
+  have t := (exp_le_exp (3*log B) (5*X)).mpr (by linarith)
+  rw [←u,exp_nat_mul,exp_log B h.logB_pos] at t
+  exact le_trans.real _ _ _ t h.r_lo

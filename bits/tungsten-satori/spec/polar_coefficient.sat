@@ -1,0 +1,5 @@
+import modular.polar_coefficient
+
+#axioms cmat.in_max_compact.mul
+#axioms dsnear.polar.off
+#axioms dsnear.polar.coefficient

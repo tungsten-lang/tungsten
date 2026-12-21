@@ -1,0 +1,167 @@
+-- Class averaging on a finite group. The norm is computed after
+-- averaging, so each correlation can cancel before taking absolute values.
+import algebra.group_algebra_rep
+
+-> galg.conjugate (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (g x : ℕ) : ℕ :=
+  m (m g x) (v g)
+
++ galg.conjugate.lt (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (g x : ℕ) (hg : g<N) (hx : x<N) : galg.conjugate m v g x<N
+  exact G.mul_lt _ (G.mul_lt g hg x hx) _ (G.inv_lt g hg)
+
++ galg.conjugate.comp (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (g h x : ℕ) (hg : g<N) (hh : h<N) (hx : x<N) :
+    galg.conjugate m v g (galg.conjugate m v h x)=galg.conjugate m v (m g h) x
+  unfold galg.conjugate
+  rw [FinGroup.inv_mul_rev N e m v G g h hg hh,G.mul_assoc g hg h hh x hx]
+  rw [G.mul_assoc g hg (m h x) (G.mul_lt h hh x hx) (m (v h) (v g)) (G.mul_lt _ (G.inv_lt h hh) _ (G.inv_lt g hg))]
+  rw [G.mul_assoc g hg (m (m h x) (v h)) (G.mul_lt _ (G.mul_lt h hh x hx) _ (G.inv_lt h hh)) (v g) (G.inv_lt g hg)]
+  rw [G.mul_assoc (m h x) (G.mul_lt h hh x hx) (v h) (G.inv_lt h hh) (v g) (G.inv_lt g hg)]
+
++ galg.conjugate.mul (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (g a x : ℕ) (hg : g<N) (ha : a<N) (hx : x<N) :
+    galg.conjugate m v g (m a x)=m (galg.conjugate m v g a) (galg.conjugate m v g x)
+  unfold galg.conjugate
+  have h := G.inv_lt g hg
+  rw [G.mul_assoc (m g a) (G.mul_lt g hg a ha) (v g) h (m (m g x) (v g)) (G.mul_lt _ (G.mul_lt g hg x hx) _ h)]
+  rw [←G.mul_assoc (v g) h (m g x) (G.mul_lt g hg x hx) (v g) h,←G.mul_assoc (v g) h g hg x hx]
+  rw [G.inv_mul g hg,G.one_mul x hx,←G.mul_assoc g hg a ha x hx,←G.mul_assoc (m g a) (G.mul_lt g hg a ha) x hx (v g) h]
+
++ galg.conjugate.sum (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (g : ℕ) (hg : g<N) (f : ℕ → ℂ) :
+    csum N (fun x => f (galg.conjugate m v g x))=csum N f
+  have h := FinGroup.csum_mul_left N e m v G g hg (fun z => f (m z (v g)))
+  rw [FinGroup.csum_mul_right N e m v G (v g) (G.inv_lt g hg) f] at h
+  exact h
+
+-> galg.class_mean (N : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (p : ℕ → ℂ) (x : ℕ) : ℂ :=
+  complex.mul (complex.inv (complex.of_real (N:ℝ))) (csum N (fun g => p (galg.conjugate m v g x)))
+
++ galg.order_nonzero (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v) :
+    complex.of_real (N:ℝ)≠complex.zero
+  intro h
+  have pos := (cast_pos.real N).mpr (FinGroup.pos N e m v G)
+  rw [←complex.of_real_zero] at h; linarith [complex.of_real_inj _ _ h]
+
++ galg.class_mean.class_fn (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v) (p : ℕ → ℂ) :
+    galg.is_class_fn N m v (galg.class_mean N m v p)
+  intro h hh x hx
+  have d : csum N (fun g => p (galg.conjugate m v g (m (m h x) (v h))))=csum N (fun g => p (galg.conjugate m v g x))
+    rw [←FinGroup.csum_mul_right N e m v G h hh (fun g => p (galg.conjugate m v g x))]
+    apply csum.congr; intro g hg
+    change p (galg.conjugate m v g (galg.conjugate m v h x))=p (galg.conjugate m v (m g h) x)
+    rw [galg.conjugate.comp N e m v G g h x hg hh hx]
+  unfold galg.class_mean; rw [d]
+
++ galg.class_mean.sum (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v) (p : ℕ → ℂ) (x : ℕ) :
+    csum N (fun g => p (galg.conjugate m v g x))=complex.mul (complex.of_real (N:ℝ)) (galg.class_mean N m v p x)
+  unfold galg.class_mean; rw [←complex.mul_assoc,complex.mul_inv_cancel _ (galg.order_nonzero N e m v G),complex.one_mul]
+
++ galg.class_mean.pair (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v) (p f : ℕ → ℂ)
+    (central : galg.is_class_fn N m v f) :
+    csum N (fun x => complex.mul (f x) (galg.class_mean N m v p x))=csum N (fun x => complex.mul (f x) (p x))
+  have single : ∀ g<N, csum N (fun x => complex.mul (f x) (p (galg.conjugate m v g x)))=csum N (fun x => complex.mul (f x) (p x))
+    intro g hg; rw [←galg.conjugate.sum N e m v G g hg (fun x => complex.mul (f x) (p x))]
+    apply csum.congr; intro x hx; unfold galg.conjugate; rw [central g hg x hx]
+  have eq : ∀ x<N, complex.mul (f x) (galg.class_mean N m v p x)=complex.mul (complex.inv (complex.of_real (N:ℝ))) (csum N (fun g => complex.mul (f x) (p (galg.conjugate m v g x))))
+    intro x hx; unfold galg.class_mean; rw [csum.scale_left]; ring
+  rw [csum.congr N _ _ eq,csum.scale_left,csum.swap,csum.congr N _ (fun _ => csum N (fun x => complex.mul (f x) (p x))) single,csum.const]
+  have h : ∀ c : ℂ, complex.smul (N:ℝ) c=complex.mul (complex.of_real (N:ℝ)) c
+    intro c; apply complex.ext <;> simp <;> ring
+  rw [h,←complex.mul_assoc,complex.inv_mul_cancel _ (galg.order_nonzero N e m v G),complex.one_mul]
+
+-> galg.orbital_correlation (N : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (p : ℕ → ℂ) (g : ℕ) : ℂ :=
+  csum N (fun x => complex.mul (complex.conj (p (galg.conjugate m v g x))) (p x))
+
++ galg.class_mean.energy (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v) (p : ℕ → ℂ) :
+    (N:ℝ)*(∑ x<N, complex.norm_sq (galg.class_mean N m v p x))=∑ g<N, complex.re (galg.orbital_correlation N m v p g)
+  set a := galg.class_mean N m v p with ha
+  have central : galg.is_class_fn N m v (fun x => complex.conj (a x))
+    intro g hg x hx; rw [ha,galg.class_mean.class_fn N e m v G p g hg x hx]
+  have pr : csum N (fun x => complex.mul (complex.conj (a x)) (a x))=csum N (fun x => complex.mul (complex.conj (a x)) (p x))
+    have h := galg.class_mean.pair N e m v G p (fun x => complex.conj (a x)) central
+    rw [←ha] at h; exact h
+  have sum : csum N (galg.orbital_correlation N m v p)=complex.mul (complex.of_real (N:ℝ)) (cdot N a a)
+    have expand : galg.orbital_correlation N m v p=(fun g => csum N (fun x => complex.mul (complex.conj (p (galg.conjugate m v g x))) (p x)))
+      funext g; rfl
+    rw [expand,csum.swap]; unfold cdot; rw [pr,←csum.scale_left]
+    apply csum.congr; intro x hx
+    rw [csum.scale_right,←csum.conj,galg.class_mean.sum N e m v G p x,complex.conj_mul,complex.mul_assoc]
+    have real : complex.conj (complex.of_real (N:ℝ))=complex.of_real (N:ℝ) := by apply complex.ext <;> simp
+    rw [real,ha]
+  rw [←csum.re_eq,sum,←cdot.self_re]; simp; linarith
+
+-- A unitary character on a subgroup, extended by zero.
+prop_structure galg.subgroup_phase (N e : ℕ) (m : ℕ → ℕ → ℕ) (p : ℕ → ℂ) :=
+  one : p e=complex.one
+  unit : ∀ x<N, p x≠complex.zero → complex.norm_sq (p x)=1
+  translate : ∀ x<N, p x≠complex.zero → ∀ y<N, p (m x y)=complex.mul (p x) (p y)
+
+-> galg.phase_overlap (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (p : ℕ → ℂ) (g x : ℕ) : Prop :=
+  p x≠complex.zero ∧ p (galg.conjugate m v g x)≠complex.zero
+
+-> galg.phase_agrees (N : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (p : ℕ → ℂ) (g : ℕ) : Prop :=
+  ∀ x<N, galg.phase_overlap m v p g x → p (galg.conjugate m v g x)=p x
+
++ galg.orbital_correlation.translate (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (p : ℕ → ℂ) (P : galg.subgroup_phase N e m p) (g x : ℕ) (hg : g<N) (hx : x<N)
+    (common : galg.phase_overlap m v p g x) :
+    galg.orbital_correlation N m v p g=complex.mul (complex.mul (complex.conj (p (galg.conjugate m v g x))) (p x)) (galg.orbital_correlation N m v p g)
+  have eq := FinGroup.csum_mul_left N e m v G x hx (fun y => complex.mul (complex.conj (p (galg.conjugate m v g y))) (p y))
+  unfold galg.orbital_correlation; rw [←csum.scale_left,←eq]
+  apply csum.congr; intro y hy
+  rw [galg.conjugate.mul N e m v G g x y hg hx hy,P.translate x hx common.1 y hy]
+  rw [P.translate _ (galg.conjugate.lt N e m v G g x hg hx) common.2 _ (galg.conjugate.lt N e m v G g y hg hy),complex.conj_mul]
+  ring
+
++ galg.orbital_correlation.cancel (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (p : ℕ → ℂ) (P : galg.subgroup_phase N e m p) (g : ℕ) (hg : g<N)
+    (disagree : ¬ galg.phase_agrees N m v p g) : galg.orbital_correlation N m v p g=complex.zero
+  by_contra ne; apply disagree; intro x hx common
+  have h := galg.orbital_correlation.translate N e m v G p P g x hg hx common
+  set z := galg.orbital_correlation N m v p g with hz
+  set a := p (galg.conjugate m v g x) with ha
+  have u : complex.mul a (complex.conj a)=complex.one
+    rw [complex.mul_conj,ha,P.unit _ (galg.conjugate.lt N e m v G g x hg hx) common.2,complex.of_real_one]
+  have eq : complex.mul a z=complex.mul (p x) z
+    calc
+      complex.mul a z = complex.mul a (complex.mul (complex.mul (complex.conj a) (p x)) z) := by rw [←h]
+      _ = complex.mul (complex.mul a (complex.conj a)) (complex.mul (p x) z) := by ring
+      _ = complex.mul (p x) z := by rw [u,complex.one_mul]
+  have div : ∀ c : ℂ, complex.mul (complex.mul c z) (complex.inv z)=c
+    intro c; rw [complex.mul_assoc,complex.mul_inv_cancel z ne,complex.mul_one_r]
+  rw [←div a,eq,div]
+
+-- Each surviving correlation contributes the size of the intersection.
+-> galg.intertwining_mass (N : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (p : ℕ → ℂ) : ℝ :=
+  ∑ g<N, ∑ x<N, if galg.phase_agrees N m v p g ∧ galg.phase_overlap m v p g x then 1 else 0
+
++ galg.subgroup_phase.energy (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (p : ℕ → ℂ) (P : galg.subgroup_phase N e m p) :
+    (N:ℝ)*(∑ x<N, complex.norm_sq (galg.class_mean N m v p x))=galg.intertwining_mass N m v p
+  rw [galg.class_mean.energy N e m v G p]
+  unfold galg.intertwining_mass; apply sum_below.congr; intro g hg
+  by_cases ok : galg.phase_agrees N m v p g
+  · unfold galg.orbital_correlation; rw [csum.re_eq]; apply sum_below.congr; intro x hx
+    by_cases a : galg.phase_overlap m v p g x
+    · have both : galg.phase_agrees N m v p g ∧ galg.phase_overlap m v p g x := ⟨ok,a⟩
+      rw [if_pos both,ok x hx a,complex.conj_mul_self_eq,P.unit x hx a.1]; simp
+    have no : ¬ (galg.phase_agrees N m v p g ∧ galg.phase_overlap m v p g x) := by intro q; exact a q.2
+    rw [if_neg no]
+    by_cases empty : p x=complex.zero
+    · rw [empty,complex.mul_zero]; simp
+    have outside : p (galg.conjugate m v g x)=complex.zero := by by_contra ne; exact a ⟨empty,ne⟩
+    rw [outside]; simp; ring
+  rw [galg.orbital_correlation.cancel N e m v G p P g hg ok]
+  have zero : ∀ x<N, (if galg.phase_agrees N m v p g ∧ galg.phase_overlap m v p g x then (1:ℝ) else 0)=0
+    intro x hx; rw [if_neg (by intro q; exact ok q.1)]
+  rw [sum_below.congr _ _ N zero,sum_const.real]; simp; ring
+
++ galg.subgroup_phase.floor_iff (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (p : ℕ → ℂ) (P : galg.subgroup_phase N e m p) (B : ℝ) :
+    (∑ x<N, complex.norm_sq (galg.class_mean N m v p x))≤B ↔ galg.intertwining_mass N m v p≤(N:ℝ)*B
+  have pos := (cast_pos.real N).mpr (FinGroup.pos N e m v G)
+  rw [←galg.subgroup_phase.energy N e m v G p P]
+  constructor
+  · intro le; exact mul_le_mul_of_nonneg_left.real _ _ _ le (by linarith)
+  intro le; by_contra fail; nlinarith

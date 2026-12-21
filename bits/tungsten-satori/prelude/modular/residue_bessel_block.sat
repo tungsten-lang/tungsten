@@ -1,0 +1,57 @@
+-- Identity on the string and an arbitrary complementary block.
+import modular.residue_gl_product
+import algebra.bessel_level
+import algebra.coordinate_tensor
+import number_theory.hecke_u1
+
++ cmat.reduces.string (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (n k : ℕ)
+    (A g : ℕ → ℕ → ℂ) (X : ℕ → ℕ → ℕ) (v : fmat.valid p n X) (r : cmat.reduces w n A X)
+    (block : cmat.eq_on n A (cmat.block_diag (2*k+1) cmat.id g))
+    (i : ℕ) (hi : i<n) (j : ℕ) (hj : j<n) (edge : i≤2*k ∨ j≤2*k) :
+    X i j=fmat.id i j
+  have eq : A i j=cmat.id i j
+    rw [block i hi j hj]
+    by_cases l : i<2*k+1
+    · by_cases t : j<2*k+1
+      · exact cmat.block_diag_tl _ _ _ i j l t
+      rw [cmat.block_diag_tr _ _ _ i j l t]; unfold cmat.id; rw [if_neg (by omega)]
+    have t : j<2*k+1 := by omega
+    rw [cmat.block_diag_bl _ _ _ i j l t]; unfold cmat.id; rw [if_neg (by omega)]
+  have h := r i hi j hj; rw [eq] at h
+  have z := fmat.id_valid p _ _ _ _ (green.fp_is_field p pw.1) n
+  apply cspr.nat_cong_eq p w pw _ _ (v i hi j hj) (z i hi j hj)
+  exact nfres.cong.trans p w pw _ _ _ (nfres.cong.symm p w pw _ _ h) (cmat.reduces.id p w pw n i hi j hj)
+
++ cmat.reduces.middle (w : ℂ → ℝ) (n k b : ℕ) (len : n=2*k+1+b)
+    (A g : ℕ → ℕ → ℂ) (X : ℕ → ℕ → ℕ) (r : cmat.reduces w n A X)
+    (block : cmat.eq_on n A (cmat.block_diag (2*k+1) cmat.id g)) :
+    cmat.reduces w b g (fmat.middle k X)
+  intro i hi j hj
+  have a := r (2*k+1+i) (by omega) (2*k+1+j) (by omega)
+  have u : 2*k+1+i-(2*k+1)=i := by omega
+  have v : 2*k+1+j-(2*k+1)=j := by omega
+  rw [block (2*k+1+i) (by omega) (2*k+1+j) (by omega),cmat.block_diag_br (2*k+1) _ _ (2*k+1+i) (2*k+1+j) (by omega) (by omega),u,v] at a
+  exact a
+
++ cmat.reduces.bessel (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (n k : ℕ)
+    (A g : ℕ → ℕ → ℂ) (x : ℕ) (hx : x<cm_data.gl_card p n)
+    (r : cmat.reduces w n A (fmat.gl_mat p (zmod.add p) (zmod.neg p) (zmod.mul p) n x))
+    (block : cmat.eq_on n A (cmat.block_diag (2*k+1) cmat.id g)) :
+    fmat.bessel n k (fmat.gl_mat p (zmod.add p) (zmod.neg p) (zmod.mul p) n x) ∧
+    fmat.bessel_phase p (zmod.add p) (zmod.neg p) (zmod.mul p) n k (ff.canonical_phase p) x=complex.one
+  have F := green.fp_is_field p pw.1
+  have v := (fmat.gl_mat_spec p _ _ _ _ F n x hx).1
+  set X := fmat.gl_mat p (zmod.add p) (zmod.neg p) (zmod.mul p) n x with hX
+  have sub : fmat.bessel n k X
+    intro i hi j hj lt edge; exact cmat.reduces.string p w pw n k A g X v r block i hi j hj edge
+  have z : fmat.simple_roots (zmod.add p) n k X=0
+    unfold fmat.simple_roots
+    apply scr.sum_zero_all (fun t => t<p) 0 1 (zmod.add p) (zmod.neg p) (zmod.mul p) (FinField.to_sub_comm_ring p _ _ _ _ F)
+    intro i hi; by_cases a : 0<i ∧ i≤2*k
+    · rw [if_pos a,cmat.reduces.string p w pw n k A g X v r block (i-1) (by omega) i hi (by right; exact a.2)]
+      unfold fmat.id rmat.id; rw [if_neg (by omega)]
+    rw [if_neg a]
+  refine ⟨sub,?_⟩
+  unfold fmat.bessel_phase; rw [←hX,if_pos sub,z]
+  have pos : 0<p := by have t := pw.1.1; omega
+  exact ff.faithful_additive.zero p _ _ (ff.canonical_phase.faithful p pos) pos (FinField.add_zero p _ _ _ _ F 0 pos)

@@ -1,0 +1,36 @@
+-- Moving a sample by a transformation that preserves the coefficient
+-- vector up to phase does not change its contribution to the Gram limit.
+import modular.quadrature_cell
+import analysis.family_sum_multiples
+
++ amp.realizes.map (m : ℕ) (Z : β → ℕ → ℂ) (D C : β → Prop)
+    (move : β → β) (law : ∀ y, D y → C (move y) ∧ ∃ u, complex.norm_sq u=1 ∧
+      ∀ i<m, Z (move y) i=complex.mul u (Z y i))
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (W : ℕ → ℕ → ℕ → ℂ) (h : amp.realizes m Z D k Y W) :
+    amp.realizes m Z C k (fun t l => move (Y t l)) W
+  intro t l hl
+  obtain ⟨d,v,hv,e⟩ := h t l hl
+  obtain ⟨c,u,hu,r⟩ := law _ d
+  refine ⟨c,complex.mul u v,?_,?_⟩
+  · rw [complex.norm_sq_mul,hu,hv]; ring
+  intro i hi; rw [r i hi,e i hi]; ring
+
++ amp.indicator.hits (U : α → Prop) (pull : α → β → β) (C : β → Prop)
+    (y : β) (sum : cfam_sum U (fun a => amp.indicator C (pull a y)) complex.one) :
+    ∃ a, U a ∧ C (pull a y)
+  by_contra no
+  have z : ∀ a, U a → amp.indicator C (pull a y)=complex.zero
+    intro a ha
+    have miss : ¬C (pull a y) := by intro h; exact no ⟨a,ha,h⟩
+    unfold amp.indicator; rw [if_neg miss]
+  exact complex.one_ne_zero (cfam_sum.zero_of_zero_terms _ _ _ sum z)
+
+-> amp.select (U : α → Prop) (pull : α → β → β) (C : β → Prop) (y : β) : β :=
+  pull (choice (fun a => U a ∧ C (pull a y))) y
+
++ amp.select.phase (m : ℕ) (Z : β → ℕ → ℂ) (U : α → Prop) (pull : α → β → β) (C : β → Prop)
+    (y : β) (sum : cfam_sum U (fun a => amp.indicator C (pull a y)) complex.one)
+    (phase : ∀ a, U a → ∃ u, complex.norm_sq u=1 ∧ ∀ i<m, Z (pull a y) i=complex.mul u (Z y i)) :
+    C (amp.select U pull C y) ∧ ∃ u, complex.norm_sq u=1 ∧ ∀ i<m, Z (amp.select U pull C y) i=complex.mul u (Z y i)
+  have t := choice.spec (fun a => U a ∧ C (pull a y)) (amp.indicator.hits U pull C y sum)
+  unfold amp.select; exact ⟨t.2,phase _ t.1⟩

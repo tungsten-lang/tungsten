@@ -1,0 +1,9 @@
+import modular.finite_chain_entries
+
+#axioms ctch.coord.last
+#axioms ctch.coord.drop
+#axioms ctch.walk.drop
+#axioms ctch.path.entries
+#axioms ctch.chain.entries
+#axioms csum.weighted_rect
+#axioms ctch.chain2.entries

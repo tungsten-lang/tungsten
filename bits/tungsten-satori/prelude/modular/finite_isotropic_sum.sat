@@ -1,0 +1,103 @@
+-- Sum the distinct translates which contribute at x. This detects
+-- nonvanishing without fixing a Haar normalization of the stabilizer.
+import modular.finite_translation_cover
+
+-> finlim.active (d N m k : ℕ) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (x z : ((ℂ → ℝ) → ℕ → ℂ)) : Prop :=
+  csdr.rep_pt d N k z ∧ finlim.orbit d N m k K z f x≠complex.zero
+
+-> finlim.equivalent (d N m k : ℕ) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (z y : ((ℂ → ℝ) → ℕ → ℂ)) : Prop :=
+  ∀ x, csdr.rep_pt d N m x → finlim.orbit d N m k K z f x=finlim.orbit d N m k K y f x
+
++ finlim.common (d N m k : ℕ) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) :
+    ∀ a b c, finlim.equivalent d N m k K f a b → finlim.equivalent d N m k K f a c → finlim.equivalent d N m k K f b c
+  intro a b c p q x rx; rw [←p x rx,q x rx]
+
+-> finlim.table (d N m k : ℕ) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) (l : ℕ) (v : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) : Prop :=
+  transversal (finlim.active d N m k K f x) (finlim.equivalent d N m k K f) l v
+
++ finlim.table_exists (d N m k : ℕ) (field : ctp.field_ok d N) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (h : finlim.null_gram d N m k K)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d N m f) (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) :
+    ∃ l v, finlim.table d N m k K f x l v
+  obtain ⟨r,L,B,cover,same⟩ := finlim.translation_cover d N m field f fin x rx
+  set P := fun i j z => ∃ t, csdr.rep_pt d N m t ∧ B i j t ∧
+      ∀ w, csdr.rep_pt d N m w → ctd.fin_heis d N m t f w=finlim.orbit d N m k K z f w with hP
+  have u : ∀ z, finlim.active d N m k K f x z → ∃ i<r, ∃ j<L, P i j z
+    intro z hz
+    obtain ⟨J,a⟩ := finlim.orbit_spec d N m k field K h f fin z hz.1
+    have t := fher.mv_rep d N m k field _ (h.1.rep (J+1)) z hz.1
+    have e := a (J+1) (by omega)
+    obtain ⟨i,hi,j,hj,l⟩ := cover _ t (by rw [e x rx]; exact hz.2)
+    rw [hP]; exact ⟨i,hi,j,hj,clus.mv k (K (J+1)) z,t,l,e⟩
+  have a : ∀ i<r, ∀ j<L, ∀ z y, finlim.active d N m k K f x z → finlim.active d N m k K f x y → P i j z → P i j y → finlim.equivalent d N m k K f z y
+    intro i hi j hj z y p q g l
+    rw [hP] at g l
+    obtain ⟨t,rt,b,e⟩ := g; obtain ⟨v,rv,c,dv⟩ := l
+    intro w rw0; rw [←e w rw0,←dv w rw0]; exact same i hi j hj t v rt rv b c w rw0
+  obtain ⟨l,le,v,tab⟩ := transversal.of_fibres (finlim.active d N m k K f x) (finlim.equivalent d N m k K f) (finlim.common d N m k K f) r L P u a
+  exact ⟨l,v,tab⟩
+
+-> finlim.sums (d N m k : ℕ) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) (c : ℂ) : Prop :=
+  ∃ l v, finlim.table d N m k K f x l v ∧ c=csum l (fun i => finlim.orbit d N m k K (v i) f x)
+
+-> finlim.total (d N m k : ℕ) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) : ℂ :=
+  choice (finlim.sums d N m k K f x)
+
++ finlim.total_eq (d N m k : ℕ) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x)
+    (l : ℕ) (v : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (tab : finlim.table d N m k K f x l v) :
+    finlim.total d N m k K f x=csum l (fun i => finlim.orbit d N m k K (v i) f x)
+  have q : finlim.sums d N m k K f x (finlim.total d N m k K f x)
+    unfold finlim.total; apply choice.spec
+    exact ⟨csum l (fun i => finlim.orbit d N m k K (v i) f x),l,v,tab,rfl⟩
+  obtain ⟨b,z,r,eq⟩ := q; rw [eq]
+  unfold finlim.table at r tab
+  exact transversal.csum_eq (finlim.active d N m k K f x) (finlim.equivalent d N m k K f) (finlim.common d N m k K f) b l z v r tab (fun i => finlim.orbit d N m k K (z i) f x) (fun i => finlim.orbit d N m k K (v i) f x) (by intro i hi j hj rel; exact (rel x rx).symm)
+
++ finlim.table_shift (d N m k : ℕ) (field : ctp.field_ok d N) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (h : finlim.null_gram d N m k K)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d N m f)
+    (y : ((ℂ → ℝ) → ℕ → ℂ)) (ry : csdr.rep_pt d N k y) (c : ℂ) (nz : c≠complex.zero)
+    (eigen : ∀ x, csdr.rep_pt d N m x → finlim.orbit d N m k K y f x=complex.mul c (f x))
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x)
+    (l : ℕ) (v : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (tab : finlim.table d N m k K f x l v) :
+    finlim.table d N m k K f x l (fun i => cm_adelic.shift (v i) y)
+  have e := finlim.orbit_eigen d N m k field K h f fin y ry c eigen
+  unfold finlim.table transversal at tab ⊢
+  refine ⟨?_,?_,?_⟩
+  · intro i hi; obtain ⟨r,p⟩ := tab.1 i hi
+    refine ⟨csdr.rep_pt_shift d N k field _ _ r ry,?_⟩
+    rw [e _ r x rx]; exact complex.mul_ne_zero _ _ nz p
+  · intro i hi j hj rel; apply tab.2.1 i hi j hj
+    intro t rt; have a := rel t rt
+    rw [e _ (tab.1 i hi).1 t rt,e _ (tab.1 j hj).1 t rt] at a
+    have u : ∀ z, complex.mul (complex.inv c) (complex.mul c z)=z
+      intro z; rw [←complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.one_mul]
+    rw [←u (finlim.orbit d N m k K (v i) f t),a,u]
+  · intro z hz
+    set w := cm_adelic.shift z (fun u i => complex.neg (y u i)) with hw
+    have rw0 : csdr.rep_pt d N k w := by rw [hw]; exact cwop.rep_diff d N k field z y hz.1 ry
+    have plus : cm_adelic.shift w y=z
+      rw [hw]; funext u; funext i; unfold cm_adelic.shift; ring
+    have live : finlim.active d N m k K f x w
+      refine ⟨rw0,?_⟩; intro zero; apply hz.2; rw [←plus,e w rw0 x rx,zero,complex.mul_zero]
+    obtain ⟨j,hj,a⟩ := tab.2.2 w live
+    refine ⟨j,hj,?_⟩; intro t rt
+    rw [e _ (tab.1 j hj).1 t rt,a t rt,←e w rw0 t rt,plus]
+
++ finlim.total_eigen (d N m k : ℕ) (field : ctp.field_ok d N) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (h : finlim.null_gram d N m k K)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d N m f)
+    (y : ((ℂ → ℝ) → ℕ → ℂ)) (ry : csdr.rep_pt d N k y) (c : ℂ) (nz : c≠complex.zero)
+    (eigen : ∀ x, csdr.rep_pt d N m x → finlim.orbit d N m k K y f x=complex.mul c (f x))
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x)
+    (live : finlim.total d N m k K f x≠complex.zero) : c=complex.one
+  obtain ⟨l,v,tab⟩ := finlim.table_exists d N m k field K h f fin x rx
+  have shifted := finlim.table_shift d N m k field K h f fin y ry c nz eigen x rx l v tab
+  have e : finlim.total d N m k K f x=complex.mul c (finlim.total d N m k K f x)
+    have eq : csum l (fun i => finlim.orbit d N m k K (cm_adelic.shift (v i) y) f x)=complex.mul c (csum l (fun i => finlim.orbit d N m k K (v i) f x))
+      rw [←csum.scale_left]; apply csum.congr; intro i hi
+      exact finlim.orbit_eigen d N m k field K h f fin y ry c eigen (v i) (tab.1 i hi).1 x rx
+    have u := finlim.total_eq d N m k K f x rx l (fun i => cm_adelic.shift (v i) y) shifted
+    rw [eq,←finlim.total_eq d N m k K f x rx l v tab] at u; exact u
+  have q : ∀ a, a≠complex.zero → a=complex.mul c a → c=complex.one
+    intro a ne p
+    have t : complex.mul a (complex.inv a)=complex.mul (complex.mul c a) (complex.inv a) := by rw [←p]
+    rw [complex.mul_assoc,complex.mul_inv_cancel _ ne,complex.mul_one] at t; exact t.symm
+  exact q _ live e

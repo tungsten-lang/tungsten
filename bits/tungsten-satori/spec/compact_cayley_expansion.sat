@@ -1,0 +1,7 @@
+import modular.compact_cayley_expansion
+
+#axioms expandable.bound
+#axioms expandable.fixed
+#axioms cmat.cayley_slope.bounded
+#axioms cmat.cayley_path.expansion
+#axioms expansion.conj

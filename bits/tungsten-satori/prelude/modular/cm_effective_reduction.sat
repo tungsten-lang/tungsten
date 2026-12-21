@@ -1,0 +1,273 @@
+-- Effective small representatives in positive definite CM unitary groups.
+-- A short basis Y controls its integral Gram determinant. The denominator
+-- of a second factor V of the same Gram matrix is bounded by descent.
+import modular.cm_gram_descent
+import modular.cm_short_basis_poly
+import algebra.column_update
+import algebra.compressed_gram
+
++ cmat.integral_cramer (w : ℂ → ℝ) (hw : is_ultrametric_norm w) (n : ℕ)
+    (A C : ℕ → ℕ → ℂ) (ha : cmat.is_val_int w n A) (hc : cmat.is_val_int w n (cmat.mul n A C)) :
+    ∀ i<n, ∀ j<n, w (complex.mul (cmat.det n A) (C i j))≤1
+  intro i hi j hj
+  set B := set_col cmat.id i (fun r => C r j) with hB
+  have int : cmat.is_val_int w n (cmat.mul n A B)
+    intro r hr s hs
+    by_cases hit : s=i
+    · have e : cmat.mul n A B r s=cmat.mul n A C r j
+        unfold cmat.mul; apply csum.congr; intro k hk; rw [hB]; unfold set_col; rw [if_pos hit]
+      rw [e]; exact hc r hr j hj
+    · have col : ∀ k<n, B k s=cmat.id k s
+        intro k hk; rw [hB]; unfold set_col; rw [if_neg hit]
+      rw [cmat.mul_congr_right n A B cmat.id r s col,cmat.mul_id_right n A r s hs]; exact ha r hr s hs
+  have le := is_ultrametric_norm.det_le w hw n (cmat.mul n A B) 1 (by linarith) int
+  rw [cmat.det_mul,hB,nfr.det_set_col_id n i hi,one_pow.real] at le
+  exact le
+
++ cm_gram.coordinates (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (Y Yi : ℕ → ℕ → ℂ) (inv : cmat.eq_on n (cmat.mul n Y Yi) cmat.id) (lat : cscb.in_lat n g Y)
+    (w : ℂ → ℝ) (fw : cfin_place w) :
+    ∀ i<n, ∀ j<n, w (complex.mul (cmat.det n (cscb.gram n Y)) (cmat.mul n Yi (g w) i j))≤1
+  obtain ⟨p,pw⟩ := fw
+  apply cmat.integral_cramer w (cpadic_place.ultrametric p w pw) n _ _ (cscb.gram_int n g unit Y lat w ⟨p,pw⟩)
+  have adj := cscb.adj_mul n (cwct.G g (cm_conj_place w)) Y
+  have eq := cscb.congr_l n (cmat.adj Y) _ _ (cscb.G_conj n g w)
+  have lat' := lat (cm_conj_place w) ⟨p,cm_conj_place.is_place p w pw⟩
+  have red := cscb.congr_l n (cmat.adj Y) _ _ (cscb.cancel n Y Yi (g w) inv)
+  intro i hi j hj
+  unfold cscb.gram
+  rw [cmat.mul_assoc,red i hi j hj,←eq i hi j hj,←adj i hi j hj]
+  exact lat' j hj i hi
+
++ cm_gram.det_integral (d N n : ℕ) (F : ctp.field_ok d N) (Y Yi : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n Y Yi) cmat.id)
+    (ig : ∀ i<n, ∀ j<n, cnf_int (cm_field d N) (cscb.gram n Y i j)) :
+    cnf_int (cm_field d N) (cmat.det n (cscb.gram n Y)) ∧ cmat.det n (cscb.gram n Y)≠complex.zero
+  have field := cm_field.subfield d N F.prime F.d4 F.N1_pos F.not_dvd
+  have clear := cmat.det_clear_entries _ (cnf_int.subring _ field) complex.one n (cscb.gram n Y) (fun i hi j hj => by rw [complex.one_mul]; exact ig i hi j hj)
+  rw [cpow_nat.one,complex.one_mul] at clear
+  have id := cmat.det_congr n (cmat.mul n Y Yi) cmat.id inv
+  rw [cmat.det_mul,cmat.det_id] at id
+  have nz : cmat.det n Y≠complex.zero
+    intro h; rw [h,complex.zero_mul] at id; exact complex.one_ne_zero id.symm
+  have bar : complex.conj (cmat.det n Y)≠complex.zero
+    intro h; apply nz; rw [←complex.conj_conj (cmat.det n Y),h]; apply complex.ext <;> simp
+  refine ⟨clear,?_⟩
+  unfold cscb.gram; rw [cmat.det_mul,cmat.det_adj]; exact complex.mul_ne_zero _ _ bar nz
+
++ cm_gram.clear_product (w : ℂ → ℝ) (hw : is_ultrametric_norm w) (n m q : ℕ)
+    (V C : ℕ → ℕ → ℂ) (δ : ℂ) (nz : δ≠complex.zero)
+    (div : w (complex.mul (complex.of_real (q : ℝ)) (complex.inv δ))≤1)
+    (left : ∀ i<n, ∀ j<n, w (complex.mul (complex.of_real (m : ℝ)) (V i j))≤1)
+    (right : ∀ i<n, ∀ j<n, w (complex.mul δ (C i j))≤1) :
+    ∀ i<n, ∀ j<n, w (complex.mul (complex.of_real ((m*q : ℕ) : ℝ)) (cmat.mul n V C i j))≤1
+  set A := fun i j => complex.mul (complex.of_real (m : ℝ)) (V i j) with hA
+  have ia : cmat.is_val_int w n A := by rw [hA]; exact left
+  set B := fun i j => complex.mul (complex.of_real (q : ℝ)) (C i j) with hB
+  have int : cmat.is_val_int w n B
+    intro i hi j hj
+    have h := right i hi j hj
+    have e : B i j=complex.mul (complex.mul (complex.of_real (q : ℝ)) (complex.inv δ)) (complex.mul δ (C i j))
+      rw [hB,complex.mul_assoc,←complex.mul_assoc (complex.inv δ),complex.inv_mul_cancel δ nz,complex.one_mul]
+    rw [e,hw.1.2.2.2]
+    nlinarith [hw.1.2.2.1 (complex.mul δ (C i j))]
+  intro i hi j hj
+  have e : complex.mul (complex.of_real ((m*q : ℕ) : ℝ)) (cmat.mul n V C i j)=cmat.mul n A B i j
+    unfold cmat.mul; rw [cast_mul.real,complex.of_real_mul,←csum.scale_left]
+    apply csum.congr; intro k hk; rw [hA,hB]; ring
+  rw [e]; exact cmat.is_val_int_mul w hw n A B ia int i hi j hj
+
+-- One integer works at every finite place, including those above ramified primes.
++ cm_gram.reduce (d N n : ℕ) (F : ctp.field_ok d N) (hn : 1≤n) (c : ℝ)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ok : cwct.ok d N n g) (Y Yi : ℕ → ℕ → ℂ)
+    (basis : cscb.basis_ok d N n c g Y Yi) :
+    ∃ (γ : ℕ → ℕ → ℂ) (D : ℕ), (∀ i<n, ∀ j<n, cm_field d N (γ i j)) ∧ cmat.is_unitary n cmat.id γ ∧
+      1≤D ∧ (D : ℝ)≤(cm_gram.bound d N n : ℝ)*cm_gram.norm d N (cmat.det n (cscb.gram n Y)) ∧
+      ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, ∀ j<n, w (complex.mul (complex.of_real (D : ℝ)) (ckgp.lmul n γ g w i j))≤1
+  have L := cm_field.ccm_lattice_basis d N F.prime F.d4 F.N1_pos F.not_dvd
+  have field := L.nf.1
+  have mem : ∀ i<n, ∀ j<n, cm_field d N (Y i j) := fun i hi j hj => (basis.1 i hi j hj).1
+  have adj : ∀ i<n, ∀ j<n, cm_field d N (cmat.adj Y i j)
+    intro i hi j hj; exact cm_field.conj_closed d N F.prime F.d4 F.N1_pos F.not_dvd _ (mem j hj i hi)
+  have mg := cscb.mul_mem _ field n _ _ adj mem
+  have ig : ∀ i<n, ∀ j<n, cnf_int (cm_field d N) (cscb.gram n Y i j)
+    intro i hi j hj; refine ⟨mg i hi j hj,?_⟩
+    intro p w pw; exact cscb.gram_int n g ok.1 Y basis.2.2 w ⟨p,pw⟩ i hi j hj
+  obtain ⟨V,m,same,mv,lo,hi,iv⟩ := cm_gram.bounded_factor d N n F hn Y mem ig
+  have gr : cmat.eq_on n (cscb.gram n Y) (cscb.gram n V)
+    intro i ii j jj; exact (same i ii j jj).symm
+  have u := cscb.unitary_of_gram n Y Yi V gr basis.2.1
+  have me := cscb.mul_mem _ field n V Yi mv (fun i ii j jj => (basis.1 i ii j jj).2.1)
+  obtain ⟨iz,nz⟩ := cm_gram.det_integral d N n F Y Yi basis.2.1 ig
+  obtain ⟨q,eq⟩ := ccm_norm.int _ _ _ _ _ _ L _ iz
+  have pos := ccm_norm.ge_one _ _ _ _ _ _ L _ iz nz
+  have div := nflc.norm_div_int _ _ _ _ _ _ L _ iz nz
+  rw [eq] at pos div
+  have qp : 1≤q := by rw [←cast_one.real] at pos; exact (cast_le.real _ _).mp pos
+  refine ⟨cmat.mul n V Yi,m*q,me,u,by nlinarith,?_,?_⟩
+  · unfold cm_gram.norm; rw [cast_mul.real,eq]
+    exact mul_le_mul_of_nonneg_right.real _ _ _ ((cast_le.real _ _).mpr hi) (cast_nonneg.real q)
+  · intro w fw i ii j jj
+    obtain ⟨p,pw⟩ := fw
+    unfold ckgp.lmul; rw [cmat.mul_assoc]
+    have lat := cm_gram.coordinates n g ok.1 Y Yi basis.2.1 basis.2.2 w ⟨p,pw⟩
+    exact cm_gram.clear_product w (cpadic_place.ultrametric p w pw) n m q V (cmat.mul n Yi (g w)) _ nz (div.2 p w pw) (fun a ha b hb => (iv a ha b hb).2 p w pw) lat i ii j jj
+
++ cmat.det_sup (n : ℕ) (R B : ℝ) (pos : 0≤B) (nonneg : 0≤R) :
+    (n : ℝ)≤R → ∀ A : ℕ → ℕ → ℂ, (∀ i<n, ∀ j<n, complex.abs (A i j)≤B) →
+      complex.abs (cmat.det n A)≤(R*B)^n
+  induction n with rank A h k ih rank A h
+  · rw [cmat.det_zero_eq,complex.abs_one_eq,pow_zero.real]; linarith
+  · rw [succ_eq_add_one.nat] at rank h ⊢
+    have rk := le_trans.real _ _ _ ((cast_le.real k (k+1)).mpr (by omega)) rank
+    have K := pow_nonneg.real _ (mul_nonneg.real _ _ nonneg pos) k
+    set f := fun j => complex.mul (csign (k+j)) (complex.mul (A k j) (cmat.det k (minor_mat A k j))) with hf
+    have each : ∀ j<k+1, complex.abs (f j)≤B*(R*B)^k
+      intro j hj
+      have mi : ∀ a<k, ∀ b<k, complex.abs (minor_mat A k j a b)≤B
+        intro a ha b hb; unfold minor_mat; rw [if_pos ha]
+        by_cases lt : b<j
+        · rw [if_pos lt]; exact h a (by omega) b (by omega)
+        · rw [if_neg lt]; exact h a (by omega) (b+1) (by omega)
+      rw [hf,complex.abs_mul,complex.abs_mul,csbk.csign_abs,one_mul.real]
+      have m := ih rk (minor_mat A k j) mi
+      have p := h k (by omega) j hj
+      nlinarith [complex.abs_nonneg (A k j)]
+    have le := le_trans.real _ _ _ (csum.abs_le (k+1) f) (sum_below.le_const.real (fun j => complex.abs (f j)) _ (k+1) each)
+    have mul := mul_le_mul_of_nonneg_right.real _ _ _ rank (mul_nonneg.real _ _ pos K)
+    rw [hf] at le; rw [cmat.det_succ_eq,pow_succ.real]; nlinarith
+
++ ccm_norm.uniform_le (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ) (x : ℂ) (t : ℝ)
+    (bound : ∀ i<r, J i → complex.abs (φ i x)≤t) :
+    ccm_norm r J φ x≤t^(2*ccm_count r J)
+  induction r with k ih
+  · rw [nflc.norm_zero,nflc.count_zero]; simp
+  · rw [succ_eq_add_one.nat] at bound ⊢
+    have prev := ih (fun i hi => bound i (by omega))
+    rw [nflc.norm_succ,nflc.count_succ]
+    by_cases active : J k
+    · rw [if_pos active,if_pos active]
+      have he : 2*(ccm_count k J+1)=2*ccm_count k J+1+1 := by omega
+      rw [he,pow_succ.real,pow_succ.real]
+      have sq : complex.abs (φ k x)*complex.abs (φ k x)≤t*t := by nlinarith [bound k (by omega) active,complex.abs_nonneg (φ k x)]
+      have cut := mul_le_mul_of_nonneg_left.real _ _ _ sq (ccm_norm.nonneg k J φ x)
+      have nn : 0≤t*t := by nlinarith
+      have mul := mul_le_mul_of_nonneg_right.real _ _ _ prev nn
+      nlinarith
+    · rw [if_neg active,if_neg active]; simp
+
++ cm_gram.det_norm_le (d N n : ℕ) (F : ctp.field_ok d N) (c : ℝ) (hc : 0≤c)
+    (Y : ℕ → ℕ → ℂ) (h : ∀ i<n, ∀ j<n, cm_field d N (Y i j) ∧ cscb.small d N c (Y i j)) :
+    cm_gram.norm d N (cmat.det n (cscb.gram n Y))≤(((n : ℝ)*((n : ℝ)*(c*c)))^n)^(2*euler_totient N)
+  have L := cm_field.ccm_lattice_basis d N F.prime F.d4 F.N1_pos F.not_dvd
+  have p := cast_nonneg.real n
+  unfold cm_gram.norm; rw [L.count]
+  apply ccm_norm.uniform_le
+  intro a ha ua; rw [cfield_aut.det _ (L.cm.aut a ha ua)]
+  apply cmat.det_sup n (n : ℝ) _ (mul_nonneg.real _ _ p (mul_nonneg.real _ _ hc hc)) p (by linarith)
+  intro i hi j hj; exact cscb.gram_small d N n F c hc Y h i hi j hj a ha ua
+
+-> cm_gram.cost (d N n : ℕ) : ℝ :=
+  let f := (euler_totient N : ℝ) in let q := (cm_gram.Q d N : ℝ) in let c := csbp.c d N n in
+  let r := (n : ℝ) in
+  r*r*(2*f)*(log q+log (r+1)+2*f*log q) + 2*f*(r*(log r+(log r+(log c+log c))))
+
++ cm_gram.exp_cost (d N n : ℕ) (hn : 1≤n) :
+    exp (cm_gram.cost d N n) =
+      (cm_gram.bound d N n : ℝ)*(((n : ℝ)*((n : ℝ)*(csbp.c d N n*csbp.c d N n)))^n)^(2*euler_totient N)
+  have q := (cm_gram.radii d N n).1
+  have qp := (cast_pos.real (cm_gram.Q d N)).mpr (by omega)
+  have np := (cast_pos.real n).mpr (by omega)
+  have cp : 0<csbp.c d N n := by linarith [csbp.c_ge_one d N n]
+  have two : ((2 : ℕ) : ℝ)=2 := by norm_num
+  have a : 2*(euler_totient N : ℝ)=((2*euler_totient N : ℕ) : ℝ) := by rw [cast_mul.real,two]
+  have b : (n : ℝ)*(n : ℝ)*((2*euler_totient N : ℕ) : ℝ)=((n*n*(2*euler_totient N) : ℕ) : ℝ) := by rw [←cast_mul.real,←cast_mul.real]
+  unfold cm_gram.cost cm_gram.bound cm_gram.M
+  rw [a,b,exp_add,exp_nat_mul,exp_nat_mul,exp_nat_mul,exp_add,exp_add,exp_nat_mul]
+  rw [exp_log _ qp,exp_log ((n : ℝ)+1) (by linarith),exp_add,exp_add,exp_add,exp_log _ np,exp_log _ cp]
+  rw [cast_pow.real,cast_mul.real,cast_mul.real,cast_pow.real,cast_add.real,cast_one.real]
+
++ cm_gram.reduction_bound (N0 d s n : ℕ) (hp : cm_params N0 d) (hn : 1≤n)
+    (T : ℝ) (pos : 0≤T) (cost : cm_gram.cost d (cm_N1 N0 s) n≤T) :
+    ∃ B : ℕ, log (B : ℝ)≤T ∧ csrp.reduction_bound N0 d s n B
+  have F := ctf.field_ok_of_params N0 d s hp
+  refine ⟨nat_floor (exp T),?_,?_⟩
+  · have lower : (1 : ℝ)≤exp T := by rw [←exp_zero]; exact (exp_le_exp _ _).mpr pos
+    have one := nat_floor.mono 1 (exp T) (by linarith) lower
+    have e : nat_floor 1=1 := by rw [←cast_one.real,nat_floor.of_nat]
+    rw [e] at one
+    have p := (cast_pos.real (nat_floor (exp T))).mpr (by omega)
+    have hi := (nat_floor.spec (exp T) (exp_nonneg T)).1
+    have le := (log_le_log _ _ p (exp_pos T)).mpr hi; rw [log_exp] at le; exact le
+  · intro g ok
+    obtain ⟨Y,Yi,basis⟩ := csbp.short_basis_poly N0 d s n hp g ok
+    obtain ⟨γ,D,mem,u,lo,hi,den⟩ := cm_gram.reduce d (cm_N1 N0 s) n F hn (csbp.c d (cm_N1 N0 s) n) g ok Y Yi basis
+    refine ⟨γ,D,mem,u,lo,?_,den⟩
+    have hc : 0≤csbp.c d (cm_N1 N0 s) n := by linarith [csbp.c_ge_one d (cm_N1 N0 s) n]
+    have norm := cm_gram.det_norm_le d (cm_N1 N0 s) n F _ hc Y (fun i ii j jj => ⟨(basis.1 i ii j jj).1,(basis.1 i ii j jj).2.2⟩)
+    have est := mul_le_mul_of_nonneg_left.real _ _ _ norm (cast_nonneg.real (cm_gram.bound d (cm_N1 N0 s) n))
+    have bound := le_trans.real _ _ _ hi est
+    rw [←cm_gram.exp_cost d (cm_N1 N0 s) n hn] at bound
+    have le := nat_floor.mono _ _ (cast_nonneg.real D) (le_trans.real _ _ _ bound ((exp_le_exp _ _).mpr cost))
+    rw [nat_floor.of_nat] at le; exact le
+
+-- Keep explicit exponential bounds through sums, products and logarithms.
+-> exp_envelope (x a : ℝ) : Prop := 0≤a ∧ 0≤x ∧ x≤exp a
+
++ exp_envelope.mul (x a y b : ℝ) (hx : exp_envelope x a) (hy : exp_envelope y b) :
+    exp_envelope (x*y) (a+b)
+  obtain ⟨ap,xp,xe⟩ := hx; obtain ⟨bp,yp,ye⟩ := hy
+  refine ⟨by linarith,mul_nonneg.real _ _ xp yp,?_⟩
+  rw [exp_add]; nlinarith [exp_nonneg a]
+
++ exp_envelope.add (x a y b : ℝ) (hx : exp_envelope x a) (hy : exp_envelope y b) :
+    exp_envelope (x+y) (a+b+1)
+  obtain ⟨ap,xp,xe⟩ := hx; obtain ⟨bp,yp,ye⟩ := hy
+  have l := (exp_le_exp a (a+b)).mpr (by linarith)
+  have r := (exp_le_exp b (a+b)).mpr (by linarith)
+  refine ⟨by linarith,by linarith,?_⟩
+  rw [exp_add]; nlinarith [exp_ge_one_add 1,exp_nonneg (a+b)]
+
++ exp_envelope.sub (x a y : ℝ) (hx : exp_envelope x a) (yp : 0≤y) (le : y≤x) :
+    exp_envelope y a
+  exact ⟨hx.1,yp,le_trans.real _ _ _ le hx.2.2⟩
+
++ exp_envelope.log (x a : ℝ) (hx : exp_envelope x a) (one : 1≤x) :
+    exp_envelope (log x) a
+  exact exp_envelope.sub _ _ _ hx (log_nonneg x one) (by linarith [log_le_sub_one x (by linarith)])
+
++ cm_gram.cost_le (d N n : ℕ) (X : ℝ) (hX : 44≤X) (hd : (d : ℝ)≤X)
+    (hN : 1≤N) (hn : 1≤n) (hF : euler_totient N≤N) (ne : (n : ℝ)≤exp (7*X)) (Ne : (N : ℝ)≤exp (13*X)) :
+    cm_gram.cost d N n≤exp (320*X)
+  have kt : ∀ c : ℝ, 0≤c → c≤X → exp_envelope c X
+    intro c p le; exact ⟨by linarith,p,by linarith [exp_ge_one_add X]⟩
+  have one := kt 1 (by norm_num) (by linarith)
+  have two := kt 2 (by norm_num) (by linarith)
+  have three := kt 3 (by norm_num) (by linarith)
+  have five := kt 5 (by norm_num) (by linarith)
+  have eight := kt 8 (by norm_num) (by linarith)
+  have l44 := exp_envelope.log _ _ (kt 44 (by norm_num) hX) (by norm_num)
+  have dd := kt (d : ℝ) (cast_nonneg.real d) hd
+  have NN : exp_envelope (N : ℝ) (13*X) := ⟨by linarith,cast_nonneg.real N,Ne⟩
+  have nn : exp_envelope (n : ℝ) (7*X) := ⟨by linarith,cast_nonneg.real n,ne⟩
+  have f := exp_envelope.sub _ _ _ NN (cast_nonneg.real (euler_totient N)) ((cast_le.real _ _).mpr hF)
+  have d3 := exp_envelope.add _ _ _ _ dd three
+  have ln := exp_envelope.log _ _ nn (by rw [←cast_one.real]; exact (cast_le.real _ _).mpr hn)
+  have lN := exp_envelope.log _ _ NN (by rw [←cast_one.real]; exact (cast_le.real _ _).mpr hN)
+  have ln1 := exp_envelope.log _ _ (exp_envelope.add _ _ _ _ nn one) (by linarith [cast_nonneg.real n])
+  have ld := exp_envelope.log _ _ d3 (by linarith [cast_nonneg.real d])
+  have ff := exp_envelope.mul _ _ _ _ two f
+  have poly := exp_envelope.add _ _ _ _ (exp_envelope.add _ _ _ _ (exp_envelope.mul _ _ _ _ ff f) ff) five
+  have terms := exp_envelope.add _ _ _ _ (exp_envelope.add _ _ _ _ (exp_envelope.add _ _ _ _ l44 (exp_envelope.mul _ _ _ _ poly lN)) ln1) (exp_envelope.mul _ _ _ _ two ld)
+  have scale := exp_envelope.add _ _ _ _ (exp_envelope.mul _ _ _ _ (exp_envelope.mul _ _ _ _ two nn) nn) two
+  have lc := exp_envelope.sub _ _ _ (exp_envelope.mul _ _ _ _ scale terms) (log_nonneg _ (csbp.c_ge_one d N n)) (csbp.log_c_le d N n hN)
+  have q := exp_envelope.mul _ _ _ _ eight (exp_envelope.add _ _ _ _ one (exp_envelope.mul _ _ _ _ (exp_envelope.add _ _ _ _ dd two) f))
+  have eq : 8*(1+((d : ℝ)+2)*(euler_totient N : ℝ))=(cm_gram.Q d N : ℝ)
+    unfold cm_gram.Q; rw [cast_mul.real,cast_add.real,cast_mul.real,cast_add.real]; norm_num
+  rw [eq] at q
+  have lq := exp_envelope.log _ _ q (by rw [←cast_one.real]; exact (cast_le.real _ _).mpr (cm_gram.radii d N n).1)
+  have left := exp_envelope.mul _ _ _ _ (exp_envelope.mul _ _ _ _ (exp_envelope.mul _ _ _ _ nn nn) ff) (exp_envelope.add _ _ _ _ (exp_envelope.add _ _ _ _ lq ln1) (exp_envelope.mul _ _ _ _ ff lq))
+  have right := exp_envelope.mul _ _ _ _ ff (exp_envelope.mul _ _ _ _ nn (exp_envelope.add _ _ _ _ ln (exp_envelope.add _ _ _ _ ln (exp_envelope.add _ _ _ _ lc lc))))
+  have total := exp_envelope.add _ _ _ _ left right
+  apply le_trans.real _ _ _ total.2.2
+  apply (exp_le_exp _ _).mpr; linarith

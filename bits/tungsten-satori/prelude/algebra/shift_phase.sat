@@ -1,0 +1,197 @@
+-- Identify the normalized transform of the shift slice on GL.
+import algebra.shift_orbit
+
+-> fmat.flag_unipotent (n k : ℕ) (X : ℕ → ℕ → ℕ) : Prop :=
+  ∀ i<n, ∀ j<n, fmat.grade k j≤fmat.grade k i → X i j=fmat.id i j
+
++ fmat.shift_set.stable (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ)
+    (k i j : ℕ) (low : fmat.grade k j≤fmat.grade k i) (a : ℕ) :
+    fmat.shift_set q n k (fmat.translate q add n (fmat.entry_test i j) a) ↔ fmat.shift_set q n k a
+  have pos := FinField.zero_lt q add neg mul inv F
+  have V := fmat.entry_test.valid q add neg mul inv F n i j
+  have h := fmat.decode_encode q n pos _ (fmat.translate.valid q add neg mul inv F n _ V a)
+  have eq : ∀ b<n, ∀ c<n, fmat.grade k c<fmat.grade k b →
+      fmat.decode q n (fmat.translate q add n (fmat.entry_test i j) a) b c=fmat.decode q n a b c
+    intro b hb c hc lt
+    have no : ¬ (b=j ∧ c=i)
+      intro yes; rw [yes.1,yes.2] at lt; omega
+    unfold fmat.translate; rw [h b hb c hc]; unfold fmat.add fmat.entry_test
+    rw [if_neg no,F.zero_add _ (fmat.decode_valid q n a pos b hb c hc)]
+  constructor
+  · intro s b hb c hc lt; rw [←eq b hb c hc lt]; exact s b hb c hc lt
+  intro s b hb c hc lt; rw [eq b hb c hc lt]; exact s b hb c hc lt
+
++ fmat.code_trace.shift (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (a : ℕ) (ha : a<q^(n*n)) :
+    fmat.code_trace q add n (fmat.translate q add n (fmat.entry_test i j) a)=add (fmat.id i j) (fmat.code_trace q add n a)
+  have pos := FinField.zero_lt q add neg mul inv F
+  have I := fmat.id_valid q add neg mul inv F n
+  have H := fmat.codes.monoid q add neg mul inv F n
+  have V := fmat.entry_test.valid q add neg mul inv F n i j
+  have W := fmat.translate.valid q add neg mul inv F n _ V a
+  have lt : fmat.translate q add n (fmat.entry_test i j) a<q^(n*n) := fmat.encode_lt q n pos _ W
+  have eq := fmat.trace_pair.translate q add neg mul inv F n _ V (fmat.encode q n fmat.id) a
+  rw [H.one_mul _ lt,H.one_mul a ha,fmat.entry_test.pair q add neg mul inv F n i j hi hj _ (fmat.decode_valid q n (fmat.encode q n fmat.id) pos),fmat.decode_encode q n pos _ I i hi j hj] at eq
+  exact eq
+
++ fmat.trace_kernel.frequency (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (ψ : ℕ → ℂ) (h : ff.faithful_additive q add ψ)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (a x : ℕ) (ha : a<q^(n*n)) :
+    fmat.trace_kernel q add mul n ψ (fmat.translate q add n (fmat.entry_test i j) a) x=
+      complex.mul (complex.mul (complex.conj (ψ (fmat.id i j))) (ψ (fmat.decode q n x i j))) (fmat.trace_kernel q add mul n ψ a x)
+  have pos := FinField.zero_lt q add neg mul inv F
+  have V := fmat.entry_test.valid q add neg mul inv F n i j
+  have X := fmat.decode_valid q n x pos
+  unfold fmat.trace_kernel FinMonoid.trace_kernel
+  rw [fmat.code_trace.cyclic q add neg mul inv F n (fmat.translate q add n (fmat.entry_test i j) a) x]
+  rw [fmat.trace_pair.translate q add neg mul inv F n _ V x a,fmat.entry_test.pair q add neg mul inv F n i j hi hj _ X,fmat.code_trace.shift q add neg mul inv F n i j hi hj a ha]
+  rw [h.map _ (X i hi j hj) _ (fmat.code_trace.lt q add neg mul inv F n (fmat.code_mul q add mul n x a)),h.map _ (fmat.id_valid q add neg mul inv F n i hi j hj) _ (fmat.code_trace.lt q add neg mul inv F n a)]
+  rw [complex.conj_mul,fmat.code_trace.cyclic q add neg mul inv F n x a]; ring
+
++ fmat.shift_phase.support (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (ψ : ℕ → ℂ) (h : ff.faithful_additive q add ψ)
+    (x : ℕ) (nz : fmat.shift_phase q add neg mul n k ψ x≠complex.zero) :
+    fmat.flag_unipotent n k (fmat.gl_mat q add neg mul n x)
+  intro i hi j hj low
+  have pos := FinField.zero_lt q add neg mul inv F
+  set u := fmat.gl_code q add neg mul n x with hu
+  set a := ψ (fmat.id i j) with ha
+  set b := ψ (fmat.decode q n u i j) with hb
+  set d := galg.slice_weight (fmat.shift_set q n k) (fmat.shift_size q n k) with hd
+  set K := fmat.trace_kernel q add mul n ψ with hk
+  set s := fmat.translate q add n (fmat.entry_test i j) with hs
+  have invariant : ∀ t, d (s t)=d t
+    intro t; rw [hs,hd]; unfold galg.slice_weight
+    have iff := fmat.shift_set.stable q add neg mul inv F n k i j low t
+    by_cases live : fmat.shift_set q n k t
+    · rw [if_pos (iff.mpr live),if_pos live]
+    rw [if_neg (by intro hit; exact live (iff.mp hit)),if_neg live]
+  have move : ∀ t<q^(n*n), K (s t) u=complex.mul (complex.mul (complex.conj a) b) (K t u)
+    intro t ht; rw [hk,hs,ha,hb]
+    exact fmat.trace_kernel.frequency q add neg mul inv F n ψ h i j hi hj t u ht
+  set f := fun t => complex.mul (complex.of_real (d t)) (K t u) with hf
+  have e : csum (q^(n*n)) f=complex.mul (complex.mul (complex.conj a) b) (csum (q^(n*n)) f)
+    have sum : csum (q^(n*n)) (fun t => f (s t))=csum (q^(n*n)) f
+      rw [hs]; exact fmat.translate.sum q add neg mul inv F n _ (fmat.entry_test.valid q add neg mul inv F n i j) f
+    rw [←csum.scale_left,←sum]; apply csum.congr; intro t ht
+    rw [hf,invariant t,move t ht]; ring
+  have ne : csum (q^(n*n)) f≠complex.zero
+    rw [hf,hd,hk,hu]; exact nz
+  have unit : complex.mul a (complex.conj a)=complex.one
+    rw [complex.mul_conj,ha,h.unit _ (fmat.id_valid q add neg mul inv F n i hi j hj),complex.of_real_one]
+  set z := csum (q^(n*n)) f with hz
+  have eq : complex.mul a z=complex.mul b z
+    calc
+      complex.mul a z = complex.mul a (complex.mul (complex.mul (complex.conj a) b) z) := by rw [←e]
+      _ = complex.mul (complex.mul a (complex.conj a)) (complex.mul b z) := by ring
+      _ = complex.mul b z := by rw [unit,complex.one_mul]
+  have cancel : ∀ c : ℂ, complex.mul (complex.mul c z) (complex.inv z)=c
+    intro c; rw [complex.mul_assoc,complex.mul_inv_cancel z ne,complex.mul_one_r]
+  have char : a=b := by rw [←cancel a,eq,cancel]
+  rw [ha,hb,hu] at char
+  exact h.inj _ (fmat.decode_valid q n (fmat.gl_code q add neg mul n x) pos i hi j hj) _ (fmat.id_valid q add neg mul inv F n i hi j hj) char.symm
+
+-> fmat.flag_upper (k : ℕ) (X : ℕ → ℕ → ℕ) (i j : ℕ) : ℕ :=
+  if fmat.grade k i<fmat.grade k j then X i j else 0
+
+-> fmat.simple_roots (add : ℕ → ℕ → ℕ) (n k : ℕ) (X : ℕ → ℕ → ℕ) : ℕ :=
+  scr.sum 0 add n (fun i => if 0<i ∧ i≤2*k then X (i-1) i else 0)
+
++ fmat.flag_upper.valid (q n k : ℕ) (pos : 0<q) (X : ℕ → ℕ → ℕ) (V : fmat.valid q n X) :
+    fmat.valid q n (fmat.flag_upper k X)
+  intro i hi j hj; unfold fmat.flag_upper; by_cases lt : fmat.grade k i<fmat.grade k j
+  · rw [if_pos lt]; exact V i hi j hj
+  rw [if_neg lt]; exact pos
+
++ fmat.flag_upper.split (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (X : ℕ → ℕ → ℕ) (V : fmat.valid q n X)
+    (live : fmat.flag_unipotent n k X) :
+    fmat.eq_on n X (fmat.add add (fmat.flag_upper k X) fmat.id)
+  intro i hi j hj; unfold fmat.add fmat.flag_upper; by_cases lt : fmat.grade k i<fmat.grade k j
+  · have ne : i≠j := by intro e; rw [e] at lt; omega
+    rw [if_pos lt]; unfold fmat.id rmat.id; rw [if_neg ne,FinField.add_zero q add neg mul inv F _ (V i hi j hj)]
+  rw [if_neg lt,F.zero_add _ (fmat.id_valid q add neg mul inv F n i hi j hj),live i hi j hj (by omega)]
+
++ fmat.shift_flag.trace (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (A X : ℕ → ℕ → ℕ)
+    (U : fmat.valid q n A) (V : fmat.valid q n X) (flag : fmat.shift_flag n k A) :
+    fmat.trace_pair add mul n A (fmat.flag_upper k X)=fmat.simple_roots add n k X
+  have R := FinField.to_sub_comm_ring q add neg mul inv F
+  have W := fmat.flag_upper.valid q n k (FinField.zero_lt q add neg mul inv F) X V
+  unfold fmat.trace_pair fmat.simple_roots
+  apply scr.sum_congr; intro i hi; unfold fmat.mul rmat.mul
+  have off : ∀ b<n, ¬ (b<2*k ∧ i=b+1) → mul (A i b) (fmat.flag_upper k X b i)=0
+    intro b hb ne; by_cases lt : fmat.grade k b<fmat.grade k i
+    · rw [flag i hi b hb lt]; unfold fmat.advance; rw [if_neg ne]; exact FinField.zero_mul q add neg mul inv F _ (W b hb i hi)
+    unfold fmat.flag_upper; rw [if_neg lt]; exact FinField.mul_zero q add neg mul inv F _ (U i hi b hb)
+  by_cases ok : 0<i ∧ i≤2*k
+  · have hb : i-1<n := by omega
+    have lt : fmat.grade k (i-1)<fmat.grade k i
+      rw [fmat.grade.chain k (i-1) (by omega),fmat.grade.chain k i ok.2]; omega
+    have rest : ∀ b<n, b≠i-1 → mul (A i b) (fmat.flag_upper k X b i)=0
+      intro b hk ne; exact off b hk (by intro hit; omega)
+    rw [if_pos ok,scr.sum_single (fun x => x<q) 0 1 add neg mul R n (i-1) hb (fun b => mul (A i b) (fmat.flag_upper k X b i)) (F.mul_lt _ (U i hi _ hb) _ (W _ hb i hi)) rest]
+    rw [flag i hi _ hb lt]; unfold fmat.advance fmat.flag_upper
+    rw [if_pos (by constructor <;> omega),if_pos lt,F.one_mul _ (V _ hb i hi)]
+  rw [if_neg ok]; apply scr.sum_zero_all (fun x => x<q) 0 1 add neg mul R
+  intro b hb; exact off b hb (by intro hit; apply ok; constructor <;> omega)
+
++ fmat.shift_set.kernel (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (ψ : ℕ → ℂ) (h : ff.faithful_additive q add ψ)
+    (a x : ℕ) (mem : fmat.shift_set q n k a) (live : fmat.flag_unipotent n k (fmat.decode q n x)) :
+    fmat.trace_kernel q add mul n ψ a x=ψ (fmat.simple_roots add n k (fmat.decode q n x))
+  have pos := FinField.zero_lt q add neg mul inv F
+  have A := fmat.decode_valid q n a pos
+  have X := fmat.decode_valid q n x pos
+  have I := fmat.id_valid q add neg mul inv F n
+  have Y := fmat.flag_upper.valid q n k pos _ X
+  have split := fmat.flag_upper.split q add neg mul inv F n k _ X live
+  have eq : fmat.trace_pair add mul n (fmat.decode q n a) (fmat.decode q n x)=
+      fmat.trace_pair add mul n (fmat.decode q n a) (fmat.add add (fmat.flag_upper k (fmat.decode q n x)) fmat.id)
+    unfold fmat.trace_pair; apply scr.sum_congr; intro i hi
+    unfold fmat.mul rmat.mul; apply scr.sum_congr; intro b hb; rw [split b hb i hi]
+  have id : fmat.trace_pair add mul n (fmat.decode q n a) fmat.id=fmat.code_trace q add n a
+    unfold fmat.trace_pair fmat.code_trace; apply scr.sum_congr; intro i hi
+    exact fmat.mul_id q add neg mul inv F n _ A i hi i hi
+  have lt := fmat.code_trace.lt q add neg mul inv F n a
+  unfold fmat.trace_kernel FinMonoid.trace_kernel
+  rw [fmat.trace_pair.decode q add neg mul inv F n a x,eq,fmat.trace_pair.add q add neg mul inv F n _ _ _ A Y I,id]
+  rw [h.map _ (fmat.trace_pair.lt q add neg mul inv F n _ _ A Y) _ lt]
+  rw [complex.mul_assoc,complex.mul_conj,h.unit _ lt,complex.of_real_one,complex.mul_one,fmat.shift_flag.trace q add neg mul inv F n k _ _ A X mem]
+
+-> fmat.unipotent_phase (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ)
+    (n k : ℕ) (ψ : ℕ → ℂ) (x : ℕ) : ℂ :=
+  if fmat.flag_unipotent n k (fmat.gl_mat q add neg mul n x)
+  then ψ (fmat.simple_roots add n k (fmat.gl_mat q add neg mul n x)) else complex.zero
+
++ fmat.shift_phase.formula (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (ψ : ℕ → ℂ) (h : ff.faithful_additive q add ψ) :
+    fmat.shift_phase q add neg mul n k ψ=fmat.unipotent_phase q add neg mul n k ψ
+  funext x; unfold fmat.unipotent_phase
+  by_cases live : fmat.flag_unipotent n k (fmat.gl_mat q add neg mul n x)
+  · rw [if_pos live]
+    set z := ψ (fmat.simple_roots add n k (fmat.gl_mat q add neg mul n x)) with hz
+    set S := fmat.shift_set q n k with hs
+    set L := fmat.shift_size q n k with hl
+    have pos : 0<L := by rw [hl]; exact fmat.shift_size.pos q n k F.two_le
+    have size : (∑ a<q^(n*n), if S a then 1 else 0)=L := by rw [hs,hl]; rfl
+    have eq : ∀ a<q^(n*n), complex.mul (complex.of_real (galg.slice_weight S L a)) (fmat.trace_kernel q add mul n ψ a (fmat.gl_code q add neg mul n x))=complex.mul (complex.of_real (galg.slice_weight S L a)) z
+      intro a ha; by_cases mem : S a
+      · rw [hs] at mem
+        have value : fmat.trace_kernel q add mul n ψ a (fmat.gl_code q add neg mul n x)=z
+          rw [hz]; exact fmat.shift_set.kernel q add neg mul inv F n k ψ h a (fmat.gl_code q add neg mul n x) mem live
+        rw [value]
+      have zero : galg.slice_weight S L a=0 := by unfold galg.slice_weight; rw [if_neg mem,div_def.real]; ring
+      rw [zero,complex.of_real_zero,complex.zero_mul,complex.zero_mul]
+    unfold fmat.shift_phase fmat.slice_phase ctransform
+    rw [←hs,←hl,csum.congr _ _ _ eq,csum.scale_right,csum.real_weights,galg.slice_weight.sum,size,div_self.real L (by linarith),complex.of_real_one,complex.one_mul]
+  rw [if_neg live]; by_contra nz; exact live (fmat.shift_phase.support q add neg mul inv F n k ψ h x nz)
+
++ fmat.unipotent_phase.budget (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2*k<n) (big : 2<(q:ℝ))
+    (ψ : ℕ → ℂ) (h : ff.faithful_additive q add ψ) :
+    galg.phase_budget (fmat.gl_card q add neg mul n) (fmat.gl_one q add neg mul n) (fmat.gl_mul q add neg mul n) (fmat.gl_inv q add neg mul inv n) (fmat.unipotent_phase q add neg mul n k ψ) (1+1/((q:ℝ)-2))
+  rw [←fmat.shift_phase.formula q add neg mul inv F n k ψ h]
+  exact fmat.shift_phase.budget q add neg mul inv F n k large big ψ h

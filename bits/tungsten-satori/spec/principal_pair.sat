@@ -1,0 +1,8 @@
+import modular.principal_pair
+
+#axioms cuwa.position.orbit
+#axioms cuwa.position.paired
+#axioms cmat.residue_close.paired
+#axioms cmat.residue_close.small
+#axioms ccdc.unram.divide
+#axioms cmat.intertwine.entry

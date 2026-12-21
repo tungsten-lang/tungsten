@@ -1,0 +1,9 @@
+import modular.finite_uniform_expansion
+
+#axioms expandable.constant
+#axioms expandable.const
+#axioms expandable.add
+#axioms expandable.mul
+#axioms expandable.inv
+#axioms expandable.sum
+#axioms expandable.prod

@@ -1,0 +1,6 @@
+import modular.finite_tensor_functionals
+
+#axioms finlim.section.box
+#axioms finlim.section.fin
+#axioms finlim.tensor.linear
+#axioms finlim.tensor.box

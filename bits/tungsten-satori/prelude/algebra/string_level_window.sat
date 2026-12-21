@@ -1,0 +1,38 @@
+-- A defect at a self-paired index does not accumulate along a
+-- descending string. It moves to the opposite side on taking
+-- the upper bound and back again on passing to the lower bound.
+import algebra.string_valuations
+
+-> stringval.early (s i : ℕ) (d : ℤ) : ℤ := if 2*i<s then d else 0
+-> stringval.late (s i : ℕ) (d : ℤ) : ℤ := if 2*i<s then 0 else d
+
++ stringval.transfer (s i : ℕ) (hi : i<s) (d : ℤ) :
+    stringval.early (s+1) (s-i) d=stringval.late s i d
+  unfold stringval.early stringval.late
+  by_cases h : 2*i<s
+  · rw [if_neg (by omega),if_pos h]
+  · rw [if_pos (by omega),if_neg h]
+
++ stringval.middle (s i : ℕ) (hi : i<s) (d : ℤ) :
+    stringval.late s (s-1-i) d+(if i=s-1-i then d else 0)=stringval.early s i d
+  unfold stringval.late stringval.early
+  by_cases e : i=s-1-i
+  · rw [if_pos (by omega),if_pos e,if_pos (by omega)]; omega
+  rw [if_neg e]; by_cases h : 2*i<s
+  · rw [if_neg (by omega),if_pos h]; omega
+  · rw [if_pos (by omega),if_neg h]; omega
+
++ stringval.window_upper (s i : ℕ) (hi : i<s) (A B u v a b r e d : ℤ)
+    (prev : stringval.base (s+1) B A (s-i)-r-stringval.early (s+1) (s-i) d≤u)
+    (modulus : b≤a-A+e)
+    (entry : 0≤stringval.correction s (A+B) i+b-u-a-v) :
+    v≤stringval.base s A B i+(r+e)+stringval.late s i d
+  have eq := stringval.transition s A B i hi
+  rw [stringval.transfer s i hi] at prev; omega
+
++ stringval.window_lower (s i : ℕ) (hi : i<s) (A B v t r d : ℤ)
+    (rev : t≤stringval.base s B A (s-1-i)+r+stringval.late s (s-1-i) d)
+    (gram : 0≤v+t+(if i=s-1-i then d else 0)) :
+    stringval.base s A B i-r-stringval.early s i d≤v
+  have eq := stringval.reverse s A B i hi
+  rw [←stringval.middle s i hi]; omega

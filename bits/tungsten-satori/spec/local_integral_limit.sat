@@ -1,0 +1,7 @@
+import modular.local_integral_limit
+
+#axioms dsnear.gap.unitary
+#axioms dsnear.den.exp
+#axioms dsnear.den.bound
+#axioms dsnear.quotient.test
+#axioms dsnear.local.limit

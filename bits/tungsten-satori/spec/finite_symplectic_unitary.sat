@@ -1,0 +1,9 @@
+import modular.finite_symplectic_unitary
+
+#axioms cwfc.symplectic.unitary
+#axioms cwfc.op.unitary_scalar
+#axioms cwfc.op.unitary
+#axioms cwfc.average.unitary
+#axioms cwfc.normalized.average
+#axioms cwfc.disk.index.unitary
+#axioms cwfc.relative.vacuum

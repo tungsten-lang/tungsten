@@ -1,0 +1,45 @@
+-- Reassemble a sum from equalities on each fibre. No numbering of
+-- the fibres, nor a decision procedure for their labels, is needed.
+import algebra.finite_fibre_sums
+import determinant
+
++ csum.keep.compare (n : ℕ) (R : ℕ → ℕ → Prop)
+    (refl : ∀ i<n, R i i)
+    (same : ∀ i<n, ∀ j<n, R i j → ∀ a<n, R a j ↔ R a i)
+    (f g : ℕ → ℂ) (each : ∀ i<n, csum.keep n (R i) f=csum.keep n (R i) g) :
+    csum n f=csum n g
+  have zero : ∀ i<n, ¬False → csum.keep n (R i) (fun j => complex.sub (f j) (g j))=complex.zero
+    intro i hi h
+    have eq := each i hi
+    have sub : csum.keep n (R i) (fun j => complex.sub (f j) (g j))=complex.sub (csum.keep n (R i) f) (csum.keep n (R i) g)
+      unfold csum.keep; rw [←csum.sub]; apply csum.congr; intro j hj
+      by_cases e : R i j
+      · rw [if_pos e,if_pos e,if_pos e]
+      rw [if_neg e,if_neg e,if_neg e,complex.sub_self]
+    rw [sub,eq,complex.sub_self]
+  have all := csum.keep.fibres n R (fun _ => False) (fun j => complex.sub (f j) (g j)) refl same (fun i hi j hj r h => h) zero
+  have z : csum.keep n (fun _ => False) (fun j => complex.sub (f j) (g j))=complex.zero
+    unfold csum.keep; apply csum.zero_of_all_zero; intro j hj; rfl
+  rw [z,csum.sub] at all
+  calc
+    csum n f=complex.add (complex.sub (csum n f) (csum n g)) (csum n g) := by ring
+    _=csum n g := by rw [←all,complex.zero_add]
+
++ csum.keep.localize (n : ℕ) (R : ℕ → ℕ → Prop)
+    (refl : ∀ i<n, R i i)
+    (same : ∀ i<n, ∀ j<n, R i j → ∀ a<n, R a j ↔ R a i)
+    (P : ℕ → Prop) (f : ℕ → ℂ) (g : ℕ → ℕ → ℂ)
+    (restrict : ∀ i<n, ∀ j<n, g i j=if R i j then f j else complex.zero)
+    (each : ∀ i<n, csum.keep n P (g i)=csum n (g i)) :
+    csum.keep n P f=csum n f
+  unfold csum.keep
+  apply csum.keep.compare n R refl same
+  intro i hi
+  have a : csum.keep n (R i) (fun j => if P j then f j else complex.zero)=csum.keep n P (g i)
+    unfold csum.keep; apply csum.congr; intro j hj; rw [restrict i hi j hj]
+    by_cases e : R i j
+    · rw [if_pos e,if_pos e]
+    rw [if_neg e,if_neg e]; by_cases b : P j
+    · rw [if_pos b]
+    rw [if_neg b]
+  rw [a,each i hi]; unfold csum.keep; exact csum.congr n _ _ (restrict i hi)

@@ -1,0 +1,5 @@
+import modular.packing_factor_chart
+
+#axioms RuleChart.dist.nn
+#axioms RuleChart.dist.neighbours
+#axioms RuleChart.factor

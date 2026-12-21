@@ -1,0 +1,215 @@
+-- The chain includes the distinguished vector in the middle grade.
+-- Only the complementary coordinates may carry a free diagonal block.
+import algebra.level_character
+
+-> fmat.bessel (n k : ℕ) (X : ℕ → ℕ → ℕ) : Prop :=
+  ∀ i<n, ∀ j<n, fmat.grade k j≤fmat.grade k i → (i≤2*k ∨ j≤2*k) → X i j=fmat.id i j
+
++ fmat.flag_unipotent.bessel (n k : ℕ) (X : ℕ → ℕ → ℕ) (h : fmat.flag_unipotent n k X) :
+    fmat.bessel n k X
+  intro i hi j hj low _; exact h i hi j hj low
+
++ fmat.grade.edge (k i j : ℕ) (lt : fmat.grade k j<fmat.grade k i) : i≤2*k ∨ j≤2*k
+  by_cases x : i≤2*k
+  · left; exact x
+  right; by_contra y
+  rw [fmat.grade.middle k i (by omega),fmat.grade.middle k j (by omega)] at lt; omega
+
++ fmat.bessel.closed (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n k : ℕ) (X Y : ℕ → ℕ → ℕ)
+    (U : fmat.valid q n X) (V : fmat.valid q n Y)
+    (a : fmat.bessel n k X) (b : fmat.bessel n k Y) :
+    fmat.bessel n k (fmat.mul add mul n X Y)
+  intro i hi j hj low edge
+  have H := fmat.id_valid q add neg mul inv F n
+  have eq : fmat.mul add mul n X Y i j=fmat.mul add mul n fmat.id fmat.id i j
+    unfold fmat.mul rmat.mul; apply scr.sum_congr; intro t ht
+    by_cases lt : fmat.grade k t<fmat.grade k i
+    · have edge0 := fmat.grade.edge k i t lt
+      have z : fmat.id i t=0 := by unfold fmat.id rmat.id; rw [if_neg (by intro e; rw [e] at lt; omega)]
+      rw [a i hi t ht (by omega) edge0,z,FinField.zero_mul q add neg mul inv F _ (V t ht j hj),FinField.zero_mul q add neg mul inv F _ (H t ht j hj)]
+    by_cases gt : fmat.grade k j<fmat.grade k t
+    · have edge1 := fmat.grade.edge k t j gt
+      have z : fmat.id t j=0 := by unfold fmat.id rmat.id; rw [if_neg (by intro e; rw [e] at gt; omega)]
+      rw [b t ht j hj (by omega) edge1,z,FinField.mul_zero q add neg mul inv F _ (U i hi t ht),FinField.mul_zero q add neg mul inv F _ (H i hi t ht)]
+    by_cases first : i≤2*k
+    · rw [a i hi t ht (by omega) (by left; exact first)]
+      by_cases same : i=t
+      · rw [←same,b i hi j hj low edge]
+      have z : fmat.id i t=0 := by unfold fmat.id rmat.id; rw [if_neg same]
+      rw [z,FinField.zero_mul q add neg mul inv F _ (V t ht j hj),FinField.zero_mul q add neg mul inv F _ (H t ht j hj)]
+    have last : j≤2*k
+      obtain e | e := edge
+      · exfalso; exact first e
+      exact e
+    rw [b t ht j hj (by omega) (by right; exact last)]
+    by_cases same : t=j
+    · rw [same,a i hi j hj low edge]
+    have z : fmat.id t j=0 := by unfold fmat.id rmat.id; rw [if_neg same]
+    rw [z,FinField.mul_zero q add neg mul inv F _ (U i hi t ht),FinField.mul_zero q add neg mul inv F _ (H i hi t ht)]
+  rw [eq,fmat.id_mul q add neg mul inv F n _ H i hi j hj]
+
++ fmat.bessel.entry (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n k : ℕ) (X Y : ℕ → ℕ → ℕ)
+    (U : fmat.valid q n X) (V : fmat.valid q n Y)
+    (a : fmat.bessel n k X) (b : fmat.bessel n k Y)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (ei : i≤2*k) (ej : j≤2*k) (low : fmat.grade k j≤fmat.grade k i+1) :
+    fmat.mul add mul n X Y i j=add (fmat.flag_upper k X i j) (Y i j)
+  have R := FinField.to_sub_comm_ring q add neg mul inv F
+  have H := fmat.id_valid q add neg mul inv F n
+  have W := fmat.flag_upper.valid q n k (FinField.zero_lt q add neg mul inv F) X U
+  have e : fmat.mul add mul n X Y i j=
+      add (fmat.mul add mul n (fmat.flag_upper k X) fmat.id i j) (fmat.mul add mul n fmat.id Y i j)
+    unfold fmat.mul rmat.mul
+    rw [←scr.sum_add (fun z => z<q) 0 1 add neg mul R n
+      (fun t => mul (fmat.flag_upper k X i t) (fmat.id t j)) (fun t => mul (fmat.id i t) (Y t j))
+      (by intro t ht; exact F.mul_lt _ (W i hi t ht) _ (H t ht j hj))
+      (by intro t ht; exact F.mul_lt _ (H i hi t ht) _ (V t ht j hj))]
+    apply scr.sum_congr; intro t ht
+    unfold fmat.flag_upper
+    by_cases lt : fmat.grade k i<fmat.grade k t
+    · have ne : i≠t := by intro e; rw [e] at lt; omega
+      have z : fmat.id i t=0 := by unfold fmat.id rmat.id; rw [if_neg ne]
+      rw [if_pos lt,z,FinField.zero_mul q add neg mul inv F _ (V t ht j hj)]
+      rw [FinField.add_zero q add neg mul inv F _ (F.mul_lt _ (U i hi t ht) _ (H t ht j hj)),b t ht j hj (by omega) (by right; exact ej)]
+    rw [if_neg lt,FinField.zero_mul q add neg mul inv F _ (H t ht j hj)]
+    rw [F.zero_add _ (F.mul_lt _ (H i hi t ht) _ (V t ht j hj)),a i hi t ht (by omega) (by left; exact ei)]
+  rw [e,fmat.mul_id q add neg mul inv F n _ W i hi j hj,fmat.id_mul q add neg mul inv F n _ V i hi j hj]
+
++ fmat.bessel.roots (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n k : ℕ) (X Y : ℕ → ℕ → ℕ)
+    (U : fmat.valid q n X) (V : fmat.valid q n Y)
+    (a : fmat.bessel n k X) (b : fmat.bessel n k Y)
+    (Z : ℕ → ℕ → ℕ) (prod : fmat.eq_on n Z (fmat.mul add mul n X Y)) :
+    fmat.simple_roots add n k Z=add (fmat.simple_roots add n k X) (fmat.simple_roots add n k Y)
+  have R := FinField.to_sub_comm_ring q add neg mul inv F
+  have pos := FinField.zero_lt q add neg mul inv F
+  have good : ∀ T : ℕ → ℕ → ℕ, fmat.valid q n T → ∀ i<n, (if 0<i ∧ i≤2*k then T (i-1) i else 0)<q
+    intro T v i hi; by_cases ok : 0<i ∧ i≤2*k
+    · rw [if_pos ok]; exact v _ (by omega) i hi
+    rw [if_neg ok]; exact pos
+  unfold fmat.simple_roots
+  rw [←scr.sum_add (fun z => z<q) 0 1 add neg mul R n _ _ (good X U) (good Y V)]
+  apply scr.sum_congr; intro i hi
+  by_cases ok : 0<i ∧ i≤2*k
+  · have a0 := fmat.grade.chain k (i-1) (by omega)
+    have a1 := fmat.grade.chain k i ok.2
+    have low : fmat.grade k i≤fmat.grade k (i-1)+1 := by omega
+    have lt : fmat.grade k (i-1)<fmat.grade k i := by omega
+    have ht : i-1<n := by omega
+    rw [if_pos ok,if_pos ok,if_pos ok,prod _ ht i hi,fmat.bessel.entry q add neg mul inv F n k X Y U V a b _ _ ht hi (by omega) ok.2 low]
+    unfold fmat.flag_upper; rw [if_pos lt]
+  rw [if_neg ok,if_neg ok,if_neg ok,F.zero_add _ pos]
+
+-> fmat.bessel_phase (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ)
+    (n k : ℕ) (ψ : ℕ → ℂ) (x : ℕ) : ℂ :=
+  if fmat.bessel n k (fmat.gl_mat q add neg mul n x)
+  then ψ (fmat.simple_roots add n k (fmat.gl_mat q add neg mul n x)) else complex.zero
+
++ fmat.bessel_phase.character (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n k : ℕ) (ψ : ℕ → ℂ) (h : ff.faithful_additive q add ψ) :
+    galg.subgroup_phase (fmat.gl_card q add neg mul n) (fmat.gl_one q add neg mul n) (fmat.gl_mul q add neg mul n) (fmat.bessel_phase q add neg mul n k ψ)
+  have G := fmat.gl_is_group q add neg mul inv F n
+  have rep := fmat.gl_code.rep q add neg mul inv F n
+  have valid : ∀ x<(fmat.gl_card q add neg mul n), fmat.valid q n (fmat.gl_mat q add neg mul n x)
+    intro x hx; exact (fmat.gl_mat_spec q add neg mul inv F n x hx).1
+  have prod : ∀ x<(fmat.gl_card q add neg mul n), ∀ y<(fmat.gl_card q add neg mul n),
+      fmat.eq_on n (fmat.gl_mat q add neg mul n (fmat.gl_mul q add neg mul n x y)) (fmat.mul add mul n (fmat.gl_mat q add neg mul n x) (fmat.gl_mat q add neg mul n y))
+    intro x hx y hy i hi j hj
+    have t := rep.mul x hx y hy; unfold fmat.gl_code at t
+    unfold fmat.gl_mat; rw [t]
+    have u := fmat.code_mul.decode q add neg mul inv F n (fmat.gl_code q add neg mul n x) (fmat.gl_code q add neg mul n y) i hi j hj
+    unfold fmat.gl_code at u; exact u
+  have one : fmat.bessel n k (fmat.gl_mat q add neg mul n (fmat.gl_one q add neg mul n))
+    intro i hi j hj low _; have t := rep.one; unfold fmat.gl_code at t
+    unfold fmat.gl_mat; rw [t]
+    exact fmat.decode_encode q n (FinField.zero_lt q add neg mul inv F) _ (fmat.id_valid q add neg mul inv F n) i hi j hj
+  have closed : ∀ x<(fmat.gl_card q add neg mul n), ∀ y<(fmat.gl_card q add neg mul n), fmat.bessel n k (fmat.gl_mat q add neg mul n x) →
+      fmat.bessel n k (fmat.gl_mat q add neg mul n y) → fmat.bessel n k (fmat.gl_mat q add neg mul n (fmat.gl_mul q add neg mul n x y))
+    intro x hx y hy a b i hi j hj low edge
+    rw [prod x hx y hy i hi j hj]
+    exact fmat.bessel.closed q add neg mul inv F n k _ _ (valid x hx) (valid y hy) a b i hi j hj low edge
+  apply galg.subgroup_phase.of_closed _ _ _ _ G (fun x => fmat.bessel n k (fmat.gl_mat q add neg mul n x)) one closed
+  · intro x hx no; unfold fmat.bessel_phase; rw [if_neg no]
+  · intro x hx mem; unfold fmat.bessel_phase; rw [if_pos mem]
+    exact h.unit _ (fmat.simple_roots.lt q add neg mul inv F n k _ (valid x hx))
+  intro x hx y hy a b
+  have u := valid x hx
+  have w := valid y hy
+  unfold fmat.bessel_phase
+  rw [if_pos (closed x hx y hy a b),if_pos a,if_pos b]
+  rw [fmat.bessel.roots q add neg mul inv F n k _ _ u w a b _ (prod x hx y hy)]
+  exact h.map _ (fmat.simple_roots.lt q add neg mul inv F n k _ u) _ (fmat.simple_roots.lt q add neg mul inv F n k _ w)
+
++ fmat.bessel_phase.live (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n k : ℕ) (ψ : ℕ → ℂ) (h : ff.faithful_additive q add ψ)
+    (x : ℕ) (hx : x<fmat.gl_card q add neg mul n) :
+    fmat.bessel_phase q add neg mul n k ψ x≠complex.zero ↔ fmat.bessel n k (fmat.gl_mat q add neg mul n x)
+  unfold fmat.bessel_phase; constructor
+  · intro nz; by_contra no; rw [if_neg no] at nz; exact nz rfl
+  intro live; rw [if_pos live]
+  have u := h.unit _ (fmat.simple_roots.lt q add neg mul inv F n k _ (fmat.gl_mat_spec q add neg mul inv F n x hx).1)
+  intro z; rw [z] at u; unfold complex.norm_sq at u; simp at u
+
++ fmat.bessel_phase.extend (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (n k : ℕ)
+    (ψ : ℕ → ℂ) (x : ℕ) (live : fmat.unipotent_phase q add neg mul n k ψ x≠complex.zero) :
+    fmat.bessel_phase q add neg mul n k ψ x=fmat.unipotent_phase q add neg mul n k ψ x
+  have flag : fmat.flag_unipotent n k (fmat.gl_mat q add neg mul n x)
+    by_contra no; unfold fmat.unipotent_phase at live; rw [if_neg no] at live; exact live rfl
+  unfold fmat.bessel_phase fmat.unipotent_phase
+  rw [if_pos (fmat.flag_unipotent.bessel _ _ _ flag),if_pos flag]
+
+-- Projection to the complementary block.
+-> fmat.middle (k : ℕ) (X : ℕ → ℕ → ℕ) (i j : ℕ) : ℕ := X (2*k+1+i) (2*k+1+j)
+
++ fmat.middle.id (k i j : ℕ) : fmat.middle k fmat.id i j=fmat.id i j
+  unfold fmat.middle fmat.id rmat.id
+  by_cases eq : i=j
+  · rw [if_pos eq,if_pos (by omega)]
+  rw [if_neg eq,if_neg (by omega)]
+
++ fmat.bessel.kernel (n k : ℕ) (X : ℕ → ℕ → ℕ) (s : fmat.bessel n k X) :
+    fmat.flag_unipotent n k X ↔ fmat.eq_on (n-(2*k+1)) (fmat.middle k X) fmat.id
+  constructor
+  · intro flag i hi j hj
+    rw [←fmat.middle.id k i j]; unfold fmat.middle
+    exact flag _ (by omega) _ (by omega) (by rw [fmat.grade.middle k _ (by omega),fmat.grade.middle k _ (by omega)]; omega)
+  intro eq i hi j hj low
+  by_cases x : i≤2*k
+  · exact s i hi j hj low (by left; exact x)
+  by_cases y : j≤2*k
+  · exact s i hi j hj low (by right; exact y)
+  have a := eq (i-(2*k+1)) (by omega) (j-(2*k+1)) (by omega)
+  rw [←fmat.middle.id k _ _] at a
+  unfold fmat.middle at a
+  have ui : 2*k+1+(i-(2*k+1))=i := by omega
+  have vj : 2*k+1+(j-(2*k+1))=j := by omega
+  rw [ui,vj] at a
+  exact a
+
++ fmat.bessel.middle_mul (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n k : ℕ) (X Y : ℕ → ℕ → ℕ)
+    (U : fmat.valid q n X) (V : fmat.valid q n Y)
+    (a : fmat.bessel n k X) (b : fmat.bessel n k Y) :
+    fmat.eq_on (n-(2*k+1)) (fmat.middle k (fmat.mul add mul n X Y))
+      (fmat.mul add mul (n-(2*k+1)) (fmat.middle k X) (fmat.middle k Y))
+  intro i hi j hj
+  have R := FinField.to_sub_comm_ring q add neg mul inv F
+  set u := 2*k+1+i with hu; set v := 2*k+1+j with hv
+  have lu : u<n := by omega
+  have lv : v<n := by omega
+  have pre : scr.sum 0 add (2*k+1) (fun t => mul (X u t) (Y t v))=0
+    apply scr.sum_zero_all (fun z => z<q) 0 1 add neg mul R; intro t ht
+    have chain := fmat.grade.chain k t (by omega)
+    by_cases low : t≤k
+    · have h : fmat.grade k t≤fmat.grade k u := by rw [fmat.grade.middle k u (by omega)]; omega
+      have z : fmat.id u t=0 := by unfold fmat.id rmat.id; rw [if_neg (by omega)]
+      rw [a u lu t (by omega) h (by right; omega),z,FinField.zero_mul q add neg mul inv F _ (V t (by omega) v lv)]
+    have h : fmat.grade k v≤fmat.grade k t := by rw [fmat.grade.middle k v (by omega)]; omega
+    have z : fmat.id t v=0 := by unfold fmat.id rmat.id; rw [if_neg (by omega)]
+    rw [b t (by omega) v lv h (by left; omega),z,FinField.mul_zero q add neg mul inv F _ (U u lu t (by omega))]
+  have e := scr.sum_split (fun z => z<q) 0 1 add neg mul R (2*k+1) (n-(2*k+1)) (fun t => mul (X u t) (Y t v)) (fun t ht => F.mul_lt _ (U u lu t (by omega)) _ (V t (by omega) v lv))
+  have tail := scr.sum_mem (fun z => z<q) 0 1 add neg mul R (n-(2*k+1)) (fun t => mul (X u (2*k+1+t)) (Y (2*k+1+t) v)) (fun t ht => F.mul_lt _ (U u lu (2*k+1+t) (by omega)) _ (V (2*k+1+t) (by omega) v lv))
+  have len : 2*k+1+(n-(2*k+1))=n := by omega
+  rw [len,pre,F.zero_add _ tail,hu,hv] at e
+  exact e

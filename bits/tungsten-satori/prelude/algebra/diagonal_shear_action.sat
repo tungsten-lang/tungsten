@@ -1,0 +1,27 @@
+-- Entries of a product with a diagonal plus a sparse correction.
+-- The second matrix may have any number of columns.
+import algebra.diagonal_shear
+
++ cmat.diag_lower.column (n : ℕ) (d : ℕ → ℂ) (X A : ℕ → ℕ → ℂ) (i j t : ℕ)
+    (hi : i<n) (ht : t<n) (sparse : ∀ k<n, k≠t → X i k=complex.zero) :
+    cmat.mul n (cmat.diag_lower d X) A i j=
+      complex.add (complex.mul (d i) (A i j)) (complex.mul (X i t) (A t j))
+  have a : cmat.mul n X A i j=complex.mul (X i t) (A t j)
+    unfold cmat.mul
+    rw [←csum.single n t (fun k => complex.mul (X i k) (A k j)) ht]
+    apply csum.congr; intro k hk
+    by_cases h : k=t
+    · rw [if_pos h]
+    · rw [if_neg h,sparse k hk h,complex.zero_mul]
+  rw [←a,←cmat.mul_id_left n A i j hi]
+  unfold cmat.mul; rw [←csum.scale_left,←csum.add]
+  apply csum.congr; intro k hk; unfold cmat.diag_lower; ring
+
++ cmat.lower_inverse.column (n : ℕ) (e : ℕ → ℂ) (X A : ℕ → ℕ → ℂ) (i j t : ℕ)
+    (hi : i<n) (ht : t<n) (sparse : ∀ k<n, k≠t → X i k=complex.zero) :
+    cmat.mul n (cmat.diag_lower e (cmat.lower_inverse e X)) A i j=
+      complex.mul (e i) (complex.sub (A i j) (complex.mul (X i t) (complex.mul (e t) (A t j))))
+  have h : ∀ k<n, k≠t → cmat.lower_inverse e X i k=complex.zero
+    intro k hk ne; unfold cmat.lower_inverse; rw [sparse k hk ne]; ring
+  rw [cmat.diag_lower.column n e (cmat.lower_inverse e X) A i j t hi ht h]
+  unfold cmat.lower_inverse; ring

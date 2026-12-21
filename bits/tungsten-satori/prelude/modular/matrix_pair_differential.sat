@@ -1,0 +1,76 @@
+-- Uniform differentiation with respect to a pair of matrix
+-- variables at (I,I). The matrix directions may depend on x.
+-- The differential is complex linear on the finite square.
+import modular.compact_cayley_expansion
+
+-> cmat.combination (n : ℕ) (a b : ℂ) (X Y Z : Mat n n) : Prop :=
+  ∀ i<n, ∀ j<n, Z i j=complex.add (complex.mul a (X i j)) (complex.mul b (Y i j))
+
+-> pair_diff.linear (n : ℕ) (d : Mat n n → Mat n n → ℂ) : Prop :=
+  ∀ a b X Y Z U V W, cmat.combination n a b X Y Z → cmat.combination n a b U V W →
+    d Z W=complex.add (complex.mul a (d X U)) (complex.mul b (d Y V))
+
+-> pair_diff.has (C : α → Prop) (n : ℕ) (F : α → Mat n n → Mat n n → ℂ) (f : α → ℂ)
+    (D : α → Mat n n → Mat n n → ℂ) : Prop :=
+  (∀ x, pair_diff.linear n (D x)) ∧
+    ∀ (P Q : ℝ → α → Mat n n) (H K : α → Mat n n),
+      expansion.matrix C n P (fun _ => cmat.id) H → expansion.matrix C n Q (fun _ => cmat.id) K →
+      expansion C (fun t x => F x (P t x) (Q t x)) f (fun x => D x (H x) (K x))
+
+-> pair_diff (C : α → Prop) (n : ℕ) (F : α → Mat n n → Mat n n → ℂ) (f : α → ℂ) : Prop :=
+  ∃ D, pair_diff.has C n F f D
+
++ pair_diff.left (C : α → Prop) (n i j : ℕ) (hi : i<n) (hj : j<n) :
+    pair_diff C n (fun _ P _ => P i j) (fun _ => cmat.id i j)
+  refine ⟨fun _ X _ => X i j,?_,?_⟩
+  · intro x a b X Y Z U V W r s; exact r i hi j hj
+  intro P Q H K p q; exact p i hi j hj
+
++ pair_diff.right (C : α → Prop) (n i j : ℕ) (hi : i<n) (hj : j<n) :
+    pair_diff C n (fun _ _ Q => Q i j) (fun _ => cmat.id i j)
+  refine ⟨fun _ _ U => U i j,?_,?_⟩
+  · intro x a b X Y Z U V W r s; exact s i hi j hj
+  intro P Q H K p q; exact q i hi j hj
+
++ pair_diff.constant (C : α → Prop) (n : ℕ) (f : α → ℂ) (B : ℝ) (pos : 0<B)
+    (bound : ∀ x, C x → complex.abs (f x)≤B) :
+    pair_diff C n (fun x _ _ => f x) f
+  refine ⟨fun _ _ _ => complex.zero,?_,?_⟩
+  · intro x a b X Y Z U V W r s; ring
+  intro P Q H K p q; exact expansion.constant C f B pos bound
+
++ pair_diff.const (C : α → Prop) (n : ℕ) (z : ℂ) :
+    pair_diff C n (fun _ _ _ => z) (fun _ => z)
+  apply pair_diff.constant C n _ (1+complex.abs z)
+  · linarith [complex.abs_nonneg z]
+  intro x k; linarith
+
++ pair_diff.add (C : α → Prop) (n : ℕ) (F G : α → Mat n n → Mat n n → ℂ) (f g : α → ℂ)
+    (p : pair_diff C n F f) (q : pair_diff C n G g) :
+    pair_diff C n (fun x P Q => complex.add (F x P Q) (G x P Q)) (fun x => complex.add (f x) (g x))
+  obtain ⟨D,d,u⟩ := p; obtain ⟨E,e,v⟩ := q
+  refine ⟨fun x H K => complex.add (D x H K) (E x H K),?_,?_⟩
+  · intro x a b X Y Z U V W r s; rw [d x a b X Y Z U V W r s,e x a b X Y Z U V W r s]; ring
+  intro P Q H K m l; exact expansion.add C _ _ _ _ _ _ (u P Q H K m l) (v P Q H K m l)
+
++ pair_diff.has.mul (C : α → Prop) (n : ℕ) (F G : α → Mat n n → Mat n n → ℂ) (f g : α → ℂ)
+    (D E : α → Mat n n → Mat n n → ℂ) (p : pair_diff.has C n F f D) (q : pair_diff.has C n G g E) :
+    pair_diff.has C n (fun x P Q => complex.mul (F x P Q) (G x P Q)) (fun x => complex.mul (f x) (g x))
+      (fun x H K => complex.add (complex.mul (D x H K) (g x)) (complex.mul (f x) (E x H K)))
+  constructor
+  · intro x a b X Y Z U V W r s; rw [p.1 x a b X Y Z U V W r s,q.1 x a b X Y Z U V W r s]; ring
+  intro P Q H K m l; exact expansion.mul C _ _ _ _ _ _ (p.2 P Q H K m l) (q.2 P Q H K m l)
+
++ pair_diff.mul (C : α → Prop) (n : ℕ) (F G : α → Mat n n → Mat n n → ℂ) (f g : α → ℂ)
+    (p : pair_diff C n F f) (q : pair_diff C n G g) :
+    pair_diff C n (fun x P Q => complex.mul (F x P Q) (G x P Q)) (fun x => complex.mul (f x) (g x))
+  obtain ⟨D,u⟩ := p; obtain ⟨E,v⟩ := q
+  exact ⟨fun x H K => complex.add (complex.mul (D x H K) (g x)) (complex.mul (f x) (E x H K)),pair_diff.has.mul C n F G f g D E u v⟩
+
++ pair_diff.inv (C : α → Prop) (n : ℕ) (F : α → Mat n n → Mat n n → ℂ) (f : α → ℂ)
+    (p : pair_diff C n F f) (r : ℝ) (pos : 0<r) (lo : ∀ x, C x → r≤complex.abs (f x)) :
+    pair_diff C n (fun x P Q => complex.inv (F x P Q)) (fun x => complex.inv (f x))
+  obtain ⟨D,d,u⟩ := p
+  refine ⟨fun x H K => complex.neg (complex.mul (complex.mul (complex.inv (f x)) (D x H K)) (complex.inv (f x))),?_,?_⟩
+  · intro x a b X Y Z U V W c s; rw [d x a b X Y Z U V W c s]; ring
+  intro P Q H K m l; exact expansion.inv C _ _ _ (u P Q H K m l) r pos lo

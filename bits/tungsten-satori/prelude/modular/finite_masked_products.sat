@@ -1,0 +1,24 @@
+-- One precision suffices for every weighting of a fixed finite grid.
+import modular.finite_place_limits
+import algebra.finite_fibre_sums
+import determinant
+
++ finlim.masked_products (m d : ℕ) (P : ℕ → Prop)
+    (F : ℕ → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ)
+    (eq : ∀ k<m, P k → ∀ j<d, ∃ B : ℕ, ∀ n : ℕ, B<n → F n k j=A k j) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ w : ℕ → ℂ,
+      csum.keep m P (fun k => complex.mul (w k) (cprod_c d (F n k)))=
+      csum.keep m P (fun k => complex.mul (w k) (cprod_c d (A k)))
+  have common : ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ k<m, P k → ∀ j<d, F n k j=A k j
+    apply finlim.threshold m (fun k n => P k → ∀ j<d, F n k j=A k j)
+    intro k hk
+    by_cases keep : P k
+    · obtain ⟨B,h⟩ := finlim.threshold d (fun j n => F n k j=A k j) (eq k hk keep)
+      exact ⟨B,by intro n hn yes; exact h n hn⟩
+    exact ⟨0,by intro n hn yes; exfalso; exact keep yes⟩
+  obtain ⟨K,h⟩ := common
+  refine ⟨K,?_⟩; intro n hn w
+  unfold csum.keep; apply csum.congr; intro k hk
+  by_cases yes : P k
+  · rw [if_pos yes,if_pos yes,cprod_c.congr d _ _ (h n hn k hk yes)]
+  rw [if_neg yes,if_neg yes]

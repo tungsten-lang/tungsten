@@ -1,0 +1,105 @@
+-- The extreme column and row of an intertwiner control its two flags.
+import algebra.shift_flag
+
++ fmat.intertwine_first (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2*k<n)
+    (B C A : ℕ → ℕ → ℕ) (V : fmat.valid q n B) (W : fmat.valid q n C) (U : fmat.valid q n A)
+    (comm : fmat.eq_on n (fmat.mul add mul n B C) (fmat.mul add mul n C A))
+    (first : ∀ i<n, C i 0=fmat.id i 0) (j i : ℕ) (hi : i<n) :
+    fmat.mul add mul n C (fmat.pow add mul n A j) i 0=fmat.pow add mul n B j i 0
+  have hn : 0<n := by omega
+  rw [←fmat.intertwine_pow q add neg mul inv F n B C A V W U comm j i hi 0 hn]
+  have id := fmat.mul_id q add neg mul inv F n _ (fmat.pow_valid q add neg mul inv F n B V j) i hi 0 hn
+  rw [←id]; unfold fmat.mul rmat.mul; apply scr.sum_congr; intro b hb; rw [first b hb]
+
++ fmat.intertwine_last (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2*k<n)
+    (B C A : ℕ → ℕ → ℕ) (V : fmat.valid q n B) (W : fmat.valid q n C) (U : fmat.valid q n A)
+    (comm : fmat.eq_on n (fmat.mul add mul n B C) (fmat.mul add mul n C A))
+    (last : ∀ i<n, C (2*k) i=fmat.id (2*k) i) (j i : ℕ) (hi : i<n) :
+    fmat.mul add mul n (fmat.pow add mul n B j) C (2*k) i=fmat.pow add mul n A j (2*k) i
+  rw [fmat.intertwine_pow q add neg mul inv F n B C A V W U comm j _ large i hi]
+  have id := fmat.id_mul q add neg mul inv F n _ (fmat.pow_valid q add neg mul inv F n A U j) _ large i hi
+  rw [←id]; unfold fmat.mul rmat.mul; apply scr.sum_congr; intro b hb; rw [last b hb]
+
++ fmat.shift_flag.forced_left (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2*k<n)
+    (B C A : ℕ → ℕ → ℕ) (V : fmat.valid q n B) (W : fmat.valid q n C) (U : fmat.valid q n A)
+    (comm : fmat.eq_on n (fmat.mul add mul n B C) (fmat.mul add mul n C A))
+    (left : fmat.shift_flag n k B) (right : fmat.shift_flag n k A)
+    (first : ∀ i<n, C i 0=fmat.id i 0)
+    (i j : ℕ) (hi : i<n) (low : j≤k) (high : j≤fmat.grade k i) : C i j=fmat.id i j
+  have hn : 0<n := by omega
+  have I := fmat.id_valid q add neg mul inv F n
+  have same : ∀ t≤j, fmat.mul add mul n C (fmat.pow add mul n A t) i 0=fmat.mul add mul n fmat.id (fmat.pow add mul n A t) i 0
+    intro t ht
+    rw [fmat.intertwine_first q add neg mul inv F n k large B C A V W U comm first t i hi]
+    rw [fmat.id_mul q add neg mul inv F n _ (fmat.pow_valid q add neg mul inv F n A U t) i hi 0 hn]
+    rw [fmat.shift_flag.column q add neg mul inv F n k large B V left t (by omega) i hi (by omega),fmat.shift_flag.column q add neg mul inv F n k large A U right t (by omega) i hi (by omega)]
+  exact fmat.shift_flag.resolve_row q add neg mul inv F n k large A C fmat.id U W I right i hi j (by omega) (by intro b hb h more; omega) same j (by omega)
+
++ fmat.shift_flag.forced_right (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2*k<n)
+    (B C A : ℕ → ℕ → ℕ) (V : fmat.valid q n B) (W : fmat.valid q n C) (U : fmat.valid q n A)
+    (comm : fmat.eq_on n (fmat.mul add mul n B C) (fmat.mul add mul n C A))
+    (left : fmat.shift_flag n k B) (right : fmat.shift_flag n k A)
+    (last : ∀ i<n, C (2*k) i=fmat.id (2*k) i)
+    (i j : ℕ) (hj : j<n) (range : i≤2*k) (high : k≤i) (low : fmat.grade k j≤i) : C i j=fmat.id i j
+  have I := fmat.id_valid q add neg mul inv F n
+  have same : ∀ t≤2*k-i, fmat.mul add mul n (fmat.pow add mul n B t) C (2*k) j=fmat.mul add mul n (fmat.pow add mul n B t) fmat.id (2*k) j
+    intro t ht
+    rw [fmat.intertwine_last q add neg mul inv F n k large B C A V W U comm last t j hj]
+    rw [fmat.mul_id q add neg mul inv F n _ (fmat.pow_valid q add neg mul inv F n B V t) _ large j hj]
+    rw [fmat.shift_flag.row q add neg mul inv F n k large B V left t (by omega) j hj (by omega),fmat.shift_flag.row q add neg mul inv F n k large A U right t (by omega) j hj (by omega)]
+  have eq := fmat.shift_flag.resolve_col q add neg mul inv F n k large B C fmat.id V W I left j hj (2*k-i) (by omega) same (2*k-i) (by omega)
+  have h : 2*k-(2*k-i)=i := by omega
+  rw [h] at eq; exact eq
+
+-- With only the first column fixed, the last row is determined by
+-- its entries in the extra coordinates of the middle block.
++ fmat.shift_flag.last_unique (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2*k<n)
+    (B C A : ℕ → ℕ → ℕ) (V : fmat.valid q n B) (W : fmat.valid q n C) (U : fmat.valid q n A)
+    (comm : fmat.eq_on n (fmat.mul add mul n B C) (fmat.mul add mul n C A))
+    (D E : ℕ → ℕ → ℕ) (X : fmat.valid q n D) (Y : fmat.valid q n E)
+    (comm' : fmat.eq_on n (fmat.mul add mul n D E) (fmat.mul add mul n E A))
+    (b : fmat.shift_flag n k B) (d : fmat.shift_flag n k D) (a : fmat.shift_flag n k A)
+    (c : ∀ i<n, C i 0=fmat.id i 0) (e : ∀ i<n, E i 0=fmat.id i 0)
+    (extras : ∀ i<n, 2*k<i → C (2*k) i=E (2*k) i) :
+    ∀ i<n, C (2*k) i=E (2*k) i
+  have top : 2*k≤2*k := by omega
+  have high := fmat.grade.chain k (2*k) top
+  have same : ∀ j≤2*k, fmat.mul add mul n C (fmat.pow add mul n A j) (2*k) 0=fmat.mul add mul n E (fmat.pow add mul n A j) (2*k) 0
+    intro j hj
+    rw [fmat.intertwine_first q add neg mul inv F n k large B C A V W U comm c j _ large]
+    rw [fmat.intertwine_first q add neg mul inv F n k large D E A X Y U comm' e j _ large]
+    rw [fmat.shift_flag.column q add neg mul inv F n k large B V b j hj _ large (by omega),fmat.shift_flag.column q add neg mul inv F n k large D X d j hj _ large (by omega)]
+  intro i hi; by_cases chain : i≤2*k
+  · exact fmat.shift_flag.resolve_row q add neg mul inv F n k large A C E U W Y a _ large (2*k) top (by intro z hz more _; exact extras z hz more) same i chain
+  exact extras i hi (by omega)
+
+-> fmat.flag_free (k i j : ℕ) : Prop :=
+  fmat.grade k i<fmat.grade k j ∨ (2*k<i ∧ 2*k<j)
+
++ fmat.shift_flag.forced (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2*k<n)
+    (B C A : ℕ → ℕ → ℕ) (V : fmat.valid q n B) (W : fmat.valid q n C) (U : fmat.valid q n A)
+    (comm : fmat.eq_on n (fmat.mul add mul n B C) (fmat.mul add mul n C A))
+    (left : fmat.shift_flag n k B) (right : fmat.shift_flag n k A)
+    (first : ∀ i<n, C i 0=fmat.id i 0) (last : ∀ i<n, C (2*k) i=fmat.id (2*k) i)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (fixed : ¬ fmat.flag_free k i j) : C i j=fmat.id i j
+  have le : fmat.grade k j≤fmat.grade k i := by by_contra no; apply fixed; unfold fmat.flag_free; left; omega
+  by_cases low : j≤k
+  · rw [fmat.grade.chain k j (by omega)] at le
+    exact fmat.shift_flag.forced_left q add neg mul inv F n k large B C A V W U comm left right first i j hi low le
+  have high : k≤fmat.grade k j
+    by_cases chain : j≤2*k
+    · rw [fmat.grade.chain k j chain]; omega
+    rw [fmat.grade.middle k j (by omega)]; omega
+  have range : i≤2*k
+    by_contra no; rw [fmat.grade.middle k i (by omega)] at le
+    by_cases chain : j≤2*k
+    · rw [fmat.grade.chain k j chain] at le; omega
+    apply fixed; unfold fmat.flag_free; right; constructor <;> omega
+  rw [fmat.grade.chain k i range] at le
+  exact fmat.shift_flag.forced_right q add neg mul inv F n k large B C A V W U comm left right last i j hj range (by omega) le

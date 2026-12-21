@@ -1,0 +1,86 @@
+-- At a split pair inversion conjugates the normalization. The
+-- positive real parts are interchanged between the two places.
+import modular.cm_weil_local_sign
+import modular.cm_weil_inert_sign
+import modular.finite_unitary_descent
+import number_theory.hecke_split_u1
+
++ cwls.pair_cprod (f : ℕ → ℂ) : cprod_c 2 f=complex.mul (f 0) (f 1)
+  have a : cprod_c 2 f=complex.mul (cprod_c 1 f) (f 1) := cprod_c.succ_eq 1 f
+  have b : cprod_c 1 f=complex.mul (cprod_c 0 f) (f 0) := cprod_c.succ_eq 0 f
+  rw [a,b,cprod_c.zero_eq,complex.one_mul]
+
++ cwls.pair_rprod (f : ℕ → ℝ) : (∏ i<2, f i)=f 0*f 1
+  have a : (∏ i<2, f i)=(∏ i<1, f i)*f 1 := prod_below_succ 1 f
+  have b : (∏ i<1, f i)=(∏ i<0, f i)*f 0 := prod_below_succ 0 f
+  rw [a,b,prod_below_zero,one_mul.real]
+
++ cwls.split_product (N0 d s n : ℕ) (par : cm_params N0 d) (w : ℂ → ℝ) (fw : cfin_place w)
+    (sp : ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w))
+    (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) n g)
+    (supp : cwct.supp_on (cm_field d (cm_N1 N0 s)) w n g) :
+    let h := ccpa.ginv g in let v := cm_conj_place w in
+    cwop.act_scalar N0 d s n g=
+      complex.mul (complex.mul (cwee.uf N0 d s n w (h w)) (cwee.uf N0 d s n v (h v)))
+        (complex.of_real (cwee.rf N0 d s n w (h w)*cwee.rf N0 d s n v (h v)))
+  have t := cwls.act_prod N0 d s n par g ok (2,cwls.pl w) (cwls.list_ok N0 d s n par w fw sp g supp)
+  have eq : cwct.G g=ccpa.ginv g
+    funext v; rw [cwct.G_at,ccpa.ginv_eq]
+  rw [eq] at t
+  have h : cwop.act_scalar N0 d s n g=
+      complex.mul (cprod_c 2 (fun j => cwee.uf N0 d s n (cwls.pl w j) (ccpa.ginv g (cwls.pl w j))))
+        (complex.of_real (∏ j<2, cwee.rf N0 d s n (cwls.pl w j) (ccpa.ginv g (cwls.pl w j)))) := t
+  rw [h,cwls.pair_cprod,cwls.pair_rprod,cwls.pl0,cwls.pl1]
+
++ cwls.split_conjugate (N0 d s n : ℕ) (par : cm_params N0 d) (w : ℂ → ℝ) (fw : cfin_place w)
+    (sp : ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w))
+    (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) n g)
+    (supp : cwct.supp_on (cm_field d (cm_N1 N0 s)) w n g) :
+    cwop.act_scalar N0 d s n (ccpa.ginv g)=complex.conj (cwop.act_scalar N0 d s n g)
+  have field := ctf.field_ok_of_params N0 d s par
+  have a := cwls.split_product N0 d s n par w fw sp g ok supp
+  have b := cwls.split_product N0 d s n par w fw sp (ccpa.ginv g) (cwct.ok.inverse d _ n field g ok) (cwis.supp_ginv N0 d s n par w g supp)
+  rw [cwun.ginv_ginv] at b
+  have fv := frame_ring.at_conj w fw
+  have mem : ∀ v, cfin_place v → ∀ i<n, ∀ j<n, cm_field d (cm_N1 N0 s) (g v i j)
+    intro v pv i hi j hj; exact cwct.rep_mem _ _ (ok.2 i hi j hj) v pv
+  have h := mem w fw
+  have k := mem _ fv
+  have ab := cwee.uf_abs N0 d s n par w fw (ccpa.ginv g w)
+  have cd := cwee.uf_abs N0 d s n par _ fv (ccpa.ginv g (cm_conj_place w))
+  have z := cwee.uf_ne N0 d s n par w fw (g w)
+  have v := cwee.uf_ne N0 d s n par _ fv (g (cm_conj_place w))
+  obtain ⟨p,pw⟩ := fw
+  have pv := cm_conj_place.is_place p w pw
+  have r : cwee.rf N0 d s n w (ccpa.ginv g w)*cwee.rf N0 d s n (cm_conj_place w) (ccpa.ginv g (cm_conj_place w))=
+      cwee.rf N0 d s n w (g w)*cwee.rf N0 d s n (cm_conj_place w) (g (cm_conj_place w))
+    rw [ccpa.ginv_eq,ccpa.ginv_eq,cwfc.conj_twice,cwee.rf_adj_conj N0 d s n p par w pw _ k,cwee.rf_adj_conj N0 d s n p par _ pv _ h,cwfc.conj_twice,mul_comm.real]
+  rw [a,b,r]; apply cwee.alg_conj
+  · rw [ccpa.ginv_eq,ccpa.ginv_eq,cwfc.conj_twice,cwee.uf_adj_conj N0 d s n p par w pw _ k,cwee.uf_adj_conj N0 d s n p par _ pv _ h,cwfc.conj_twice]
+    have e : ∀ c d, c≠complex.zero → d≠complex.zero → complex.mul (complex.mul (complex.inv d) (complex.inv c)) (complex.mul c d)=complex.one
+      intro c d nc nd; rw [complex.mul_assoc,←complex.mul_assoc (complex.inv c),complex.inv_mul_cancel c nc,complex.one_mul,complex.inv_mul_cancel d nd]
+    exact e _ _ z v
+  · rw [complex.abs_mul,ab,cd,mul_one.real]
+
++ cwls.split_factor (N0 d s n : ℕ) (par : cm_params N0 d) (w : ℂ → ℝ) (fw : cfin_place w)
+    (sp : ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w))
+    (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) n g)
+    (supp : cwct.supp_on (cm_field d (cm_N1 N0 s)) w n g) :
+    cwop.act_scalar N0 d s n g=
+      complex.mul (csplit_u1 (cm_field d (cm_N1 N0 s)) (cm_upsilon N0 d s) w (cmat.det n (g w)))
+        (cwop.act_scalar N0 d s n (ccpa.ginv g))
+  obtain ⟨R,_,a⟩ := cwls.act_phase N0 d s n par w fw sp g ok supp
+  have nz := cwee.ups_ne N0 d s par w fw
+  set k := cnf_ord (cm_field d (cm_N1 N0 s)) w (cmat.det n (g w)) with hk
+  have un := cwd.abs_cpow_int _ (cwd.abs_eq_one _ ((cm_upsilon.spec N0 d s par).unit w fw)) k
+  rw [cwls.split_conjugate N0 d s n par w fw sp g ok supp,a]
+  unfold csplit_u1; rw [cwee.cc,if_neg sp,←hk]
+  have e : (2 : ℤ)*k=k+k := by ring
+  rw [e,cpow_int.add _ nz]
+  have pair : ∀ z, complex.abs z=1 →
+      complex.mul z (complex.of_real R)=complex.mul (complex.mul z z) (complex.conj (complex.mul z (complex.of_real R)))
+    intro z h
+    have t : complex.mul z (complex.conj z)=complex.one
+      rw [complex.mul_conj,←complex.abs_sq,h,mul_one.real,complex.of_real_one]
+    rw [complex.conj_mul,complex.conj_of_real,complex.mul_assoc z z,←complex.mul_assoc z (complex.conj z),t,complex.one_mul]
+  exact pair _ un

@@ -1,0 +1,8 @@
+import modular.conjugate_compact_limits
+
+#axioms ctends_to.adjoint
+#axioms AmpRule.sum.adjoint
+#axioms dsnear.mean.transfer
+#axioms dsnear.polar.unframed
+#axioms dsnear.polar.adjoint
+#axioms dsnear.mean.adjoint

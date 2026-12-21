@@ -1,0 +1,68 @@
+-- Use one reference packing number for all translated
+-- patches, regardless of the size of the sampling domain.
+import modular.partial_packing_comparison
+
+-> packing.scaled (m n : ℕ) (F : ℕ → α) : AmpRule α :=
+  AmpRule.mk n F (fun _ => complex.of_real (1/(m : ℝ)))
+
++ packing.scaled.positive (C : α → Prop) (m n : ℕ) (F : ℕ → α) (p : 1≤m) (q : 1≤n)
+    (mem : ∀ i<n, C (F i)) : (packing.scaled m n F).positive C
+  have size : (packing.scaled m n F).size=n := by rfl
+  have pt : (packing.scaled m n F).point=F := by rfl
+  have b := (cast_le.real _ _).mpr p; rw [cast_one.real] at b
+  unfold AmpRule.positive; rw [size,pt]
+  refine ⟨by omega,?_⟩
+  intro i hi; exact ⟨mem i hi,1/(m : ℝ),one_div_pos.real _ (by linarith),by rfl⟩
+
++ packing.scaled.mass (m n : ℕ) (F : ℕ → α) (D : α → Prop) :
+    (packing.scaled m n F).mass D=1/(m : ℝ)*packing.count n F D
+  have size : (packing.scaled m n F).size=n := by rfl
+  have pt : (packing.scaled m n F).point=F := by rfl
+  have wt : ∀ i, complex.re ((packing.scaled m n F).weight i)=1/(m : ℝ)
+    intro i; have e : (packing.scaled m n F).weight i=complex.of_real (1/(m : ℝ)) := by rfl
+    rw [e]; simp
+  unfold AmpRule.mass packing.count; rw [size,pt,←sum_const_mul.real]
+  apply sum_congr.real; intro i hi; rw [wt]
+  by_cases t : D (F i) <;> simp [t] <;> ring
+
++ packing.scaled.mean (m n : ℕ) (F : ℕ → α) (u : α → ℝ) :
+    (packing.scaled m n F).mean u=1/(m : ℝ)*(∑ i<n, u (F i))
+  have size : (packing.scaled m n F).size=n := by rfl
+  have pt : (packing.scaled m n F).point=F := by rfl
+  unfold AmpRule.mean; rw [size,pt,←sum_const_mul.real]
+  apply sum_congr.real; intro i hi
+  have e : (packing.scaled m n F).weight i=complex.of_real (1/(m : ℝ)) := by rfl
+  rw [e]; simp
+
++ packing.scaled.base (m : ℕ) (F : ℕ → α) (D : α → Prop) (pos : 1≤m) (h : ∀ i<m, D (F i)) :
+    (packing.scaled m m F).mass D=1
+  have e : packing.count m F D=(m : ℝ)
+    have t : (m : ℝ)=∑ i<m, (1 : ℝ) := by rw [sum_const.real]; ring
+    unfold packing.count; rw [t]; apply sum_congr.real; intro i hi; rw [if_pos (h i hi)]
+  have b := (cast_le.real _ _).mpr pos; rw [cast_one.real] at b
+  rw [packing.scaled.mass,e,mul_div_cancel.real _ _ (by linarith)]
++ packing.scaled.le_top (C : α → Prop) (E : α → α → Prop) (m : ℕ) (p : 1≤m) (top : packing.top C E m)
+    (n : ℕ) (F : ℕ → α) (P : α → Prop) (T : α → α)
+    (inside : ∀ i<n, P (F i) → C (T (F i)))
+    (sep : ∀ i<n, ∀ j<n, P (F i) → P (F j) → E (T (F i)) (T (F j)) → i=j) :
+    (packing.scaled m n F).mass P≤1
+  have b := (cast_le.real _ _).mpr p; rw [cast_one.real] at b
+  have c := packing.count.le_top C E m top n F P T inside sep
+  have a : 0≤1/(m : ℝ) := by have t := one_div_pos.real (m : ℝ) (by linarith); linarith
+  have e := mul_le_mul_of_nonneg_left.real _ _ _ c a
+  rw [mul_div_cancel.real _ _ (by linarith)] at e
+  rw [packing.scaled.mass]; exact e
+
++ packing.scaled.compare (C : α → Prop) (E : α → α → Prop)
+    (sym : ∀ x y, C x → C y → E x y → E y x)
+    (n : ℕ) (G : ℕ → α) (g : packing.list C E n G) (top : packing.top C E n)
+    (m : ℕ) (F : ℕ → α) (P Q : α → Prop) (T : α → α) (p : 1≤m)
+    (inside : ∀ i<m, P (F i) → C (T (F i)))
+    (sep : ∀ i<m, ∀ j<m, P (F i) → P (F j) → E (T (F i)) (T (F j)) → i=j)
+    (near : ∀ i<m, ∀ j<n, P (F i) → E (T (F i)) (G j) → Q (G j)) :
+    (packing.scaled m m F).mass P≤(packing.scaled m n G).mass Q
+  have b := (cast_le.real _ _).mpr p; rw [cast_one.real] at b
+  have c := packing.count.compare C E sym n G g top m F P Q T inside sep near
+  have a : 0≤1/(m : ℝ) := by have t := one_div_pos.real (m : ℝ) (by linarith); linarith
+  rw [packing.scaled.mass,packing.scaled.mass]
+  exact mul_le_mul_of_nonneg_left.real _ _ _ c a

@@ -1,0 +1,7 @@
+import modular.largest_window_rules
+
+#axioms packing.windows.exists
+#axioms LaplacePair.extent.bounds
+#axioms LaplacePair.geometry.in_window
+#axioms LaplacePair.sample.spec
+#axioms LaplacePair.separated.positive

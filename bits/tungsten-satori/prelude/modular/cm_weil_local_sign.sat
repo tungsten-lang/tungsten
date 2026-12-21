@@ -1,0 +1,1034 @@
+-- The local Gauss-sum sign of the finite Weil cocycle at one conjugate pair of finite places (K2 of the Theorem A gap map,
+-- satori-rh/THEOREM_A_CM_MAP.md §5; the named input `cwun.pair_pos` of modular/cm_weil_unitarity.sat).  Conventions of
+-- modular/cm_weil_finite_cocycle.sat (σ = `cwfc.sigma`, act convention, products h g = `fun w => cmat.mul n (h w) (g w)`),
+-- modular/cm_weil_unitarity.sat (T(g, h) = (ω_1(g) ω_1(h) vac)(0) = `cwun.T`), g⁻¹ = `ccpa.ginv g` (w ↦ g(w̄)†),
+-- Λ = points integral at every finite place, E = cm_field d N1, N1 = cm_N1 N0 s, w̄ = `cm_conj_place w`.
+--
+-- This module proves (0 custom axioms):
+--   1. THE DOUBLE SOURCE SUM: T(g, h) = ∑_j ∑_m vac(h u_j) · conj(vac(g⁻¹ v_m) K(u_j, v_m)) (`cwun.T_form`); every term is
+--      invariant under moving u_j in its class mod Λ ∩ h⁻¹Λ and v_m in its class mod Λ ∩ gΛ (`cwop.term_period`).
+--   2. SPLIT PAIRS, LOCALISATION (the CRT/idempotent step of Lean's `exists_gauss_sum_finProjAction` with t = 1 at w0, 0 at
+--      w̄0): for g, h supported at a split pair {w0, w̄0} (w0 ≠ w̄0 on E) with h(w0) integral, a non-vanishing term keeps its
+--      value when u, v are replaced by their parts at the class of w0 (`cwls.loc`; `cwls.u_int`, `cwls.v_int`,
+--      `cwls.equiv_loc`), and there every phase ψ(c ⟨y(w̄), x(w)⟩) is 1 because w ~ w0 forces w̄ ≁ w0 (`cwls.orth`): every
+--      term is 0 or 1 (`cwls.term01`), so T(g, h) is a non-negative real (`cwls.T_nnr`).
+--   3. THE SATURATION SCALAR AT A SPLIT PAIR: act_scalar(x) = υ(w0)^(ord_w0 det x(w0)) · R(x), R(x) > 0, for every admissible x
+--      supported at the pair (`cwls.act_phase`; from cwee's k_w(γ†) = k_w̄(γ), k(g⁻¹) = ord det g + k(g), υ(w̄) = υ(w)⁻¹);
+--      hence act_scalar(g) act_scalar(h) / act_scalar(h g) > 0 (`cwls.ratio_pos`).
+--   4. σ(g, h) = 1 at split pairs: first for h(w0) integral (`cwls.sigma_split_int`), then in general with the central scalar
+--      family s = D at w0, D⁻¹ at w̄0 (D a common denominator of h(w0)) and the cocycle identity
+--      σ(h, s) σ(g, s h) = σ(g, h) σ(h g, s) (`cwls.sigma_split`).  This is `cwun.pair_pos` at every split pair
+--      (`cwls.pair_pos_split`).
+--   5. ASSEMBLY: `cwls.pair_pos_of_inert` — `cwun.pair_pos` from the INERT statement `cwls.inert_pos` (a definition, not an
+--      axiom: σ is a non-negative real for g, h supported at a finite place w0 with w0 = w̄0 on E); consequences σ ≡ 1 and the
+--      exact group law (`cwls.sigma_one_of_inert`, `cwls.omega_mul_exact_of_inert`).
+--
+-- NOT proved: the inert case `cwls.inert_pos` (Lean ThetaFunctional.lean:105–121, `eq_one_of_orbits`).  At a self-conjugate
+-- place the localisation trick fails (⟨y(w̄), x(w)⟩ lives at the same place); what is missing is listed at the end of the file.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_weil_unitarity
+
+-- ====================================================================================
+-- SECTION 1: NON-NEGATIVE REALS AND {0, 1}
+-- ====================================================================================
+
+-> cwls.nnr (z : ℂ) : Prop := ∃ r : ℝ, 0 ≤ r ∧ z = complex.of_real r
+
++ cwls.nnr_zero : cwls.nnr complex.zero
+  refine ⟨0, by norm_num, ?_⟩
+  apply complex.ext <;> simp
+
++ cwls.nnr_one : cwls.nnr complex.one
+  refine ⟨1, by norm_num, ?_⟩
+  rw [complex.of_real_one]
+
++ cwls.nnr_add (a b : ℂ) (ha : cwls.nnr a) (hb : cwls.nnr b) : cwls.nnr (complex.add a b)
+  obtain ⟨r, hr, er⟩ := ha
+  obtain ⟨t, ht, et⟩ := hb
+  refine ⟨r + t, by linarith, ?_⟩
+  rw [er, et, complex.of_real_add]
+
++ cwls.nnr_csum (K : ℕ) (f : ℕ → ℂ) (h : ∀ j < K, cwls.nnr (f j)) : cwls.nnr (csum K f)
+  induction K with k ih
+  · rw [csum.zero]
+    exact cwls.nnr_zero
+  · rw [succ_eq_add_one.nat] at h ⊢
+    rw [csum.succ]
+    exact cwls.nnr_add _ _ (ih (by intro j jj; exact h j (by omega))) (h k (by omega))
+
+-> cwls.zo (z : ℂ) : Prop := z = complex.zero ∨ z = complex.one
+
++ cwls.zo_mul (a b : ℂ) (ha : cwls.zo a) (hb : cwls.zo b) : cwls.zo (complex.mul a b)
+  obtain a0 | a1 := ha
+  · left
+    rw [a0, complex.zero_mul]
+  · obtain b0 | b1 := hb
+    · left
+      rw [b0, complex.mul_zero]
+    · right
+      rw [a1, b1, complex.mul_one]
+
++ cwls.zo_conj (a : ℂ) (ha : cwls.zo a) : cwls.zo (complex.conj a)
+  obtain a0 | a1 := ha
+  · left
+    rw [a0, cwun.conj_zero]
+  · right
+    rw [a1, complex.conj_one]
+
++ cwls.nnr_of_zo (a : ℂ) (ha : cwls.zo a) : cwls.nnr a
+  obtain a0 | a1 := ha
+  · rw [a0]
+    exact cwls.nnr_zero
+  · rw [a1]
+    exact cwls.nnr_one
+
+#axioms cwls.nnr_csum
+
+-- ====================================================================================
+-- SECTION 2: LOCALISING A POINT AT THE CLASS OF ONE FINITE PLACE
+-- ====================================================================================
+
+-- The part of x at the places w ~ w0 (Lean's t · x with the idempotent t = 1 at w0, 0 elsewhere).
+-> cwls.loc (E : ℂ → Prop) (w0 : ℂ → ℝ) (x : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) : ℂ :=
+  if cnf_same E w w0 then x w i else complex.zero
+
+-- x vanishes away from the class of w0.
+-> cwls.lz (E : ℂ → Prop) (w0 : ℂ → ℝ) (x : (ℂ → ℝ) → ℕ → ℂ) : Prop :=
+  ∀ w : ℂ → ℝ, ¬ cnf_same E w w0 → ∀ i : ℕ, x w i = complex.zero
+
++ cwls.loc_in (E : ℂ → Prop) (w0 : ℂ → ℝ) (x : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) (h : cnf_same E w w0) :
+    cwls.loc E w0 x w i = x w i
+  unfold cwls.loc
+  exact if_pos h
+
++ cwls.loc_out (E : ℂ → Prop) (w0 : ℂ → ℝ) (x : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) (h : ¬ cnf_same E w w0) :
+    cwls.loc E w0 x w i = complex.zero
+  unfold cwls.loc
+  exact if_neg h
+
++ cwls.loc_lz (E : ℂ → Prop) (w0 : ℂ → ℝ) (x : (ℂ → ℝ) → ℕ → ℂ) : cwls.lz E w0 (cwls.loc E w0 x)
+  intro w h i
+  exact cwls.loc_out E w0 x w i h
+
++ cwls.lz_neg (E : ℂ → Prop) (w0 : ℂ → ℝ) (y : (ℂ → ℝ) → ℕ → ℂ) (hy : cwls.lz E w0 y) :
+    cwls.lz E w0 (fun w i => complex.neg (y w i))
+  intro w h i
+  have e : y w i = complex.zero := hy w h i
+  rw [e]
+  apply complex.ext <;> simp
+
++ cwls.lz_shift (E : ℂ → Prop) (w0 : ℂ → ℝ) (x y : (ℂ → ℝ) → ℕ → ℂ) (hx : cwls.lz E w0 x) (hy : cwls.lz E w0 y) :
+    cwls.lz E w0 (cm_adelic.shift x y)
+  intro w h i
+  unfold cm_adelic.shift
+  rw [hx w h i, hy w h i]
+  apply complex.ext <;> simp
+
++ cwls.lz_mv (E : ℂ → Prop) (w0 : ℂ → ℝ) (n : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) (hx : cwls.lz E w0 x) :
+    cwls.lz E w0 (clus.mv n A x)
+  intro w h i
+  unfold clus.mv
+  apply csum.zero_of_all_zero
+  intro k hk
+  rw [hx w h k, complex.mul_zero]
+
++ cwls.mv_loc (E : ℂ → Prop) (n : ℕ) (w0 : ℂ → ℝ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) :
+    clus.mv n A (cwls.loc E w0 x) w i = cwls.loc E w0 (clus.mv n A x) w i
+  by_cases h : cnf_same E w w0
+  · rw [cwls.loc_in E w0 (clus.mv n A x) w i h]
+    unfold clus.mv
+    apply csum.congr
+    intro k hk
+    rw [cwls.loc_in E w0 x w k h]
+  · rw [cwls.loc_out E w0 (clus.mv n A x) w i h]
+    unfold clus.mv
+    apply csum.zero_of_all_zero
+    intro k hk
+    rw [cwls.loc_out E w0 x w k h, complex.mul_zero]
+
+-- At a split pair, w ~ w0 forces w̄ ≁ w0.
++ cwls.excl (E : ℂ → Prop) (closed : ∀ z : ℂ, E z → E (complex.conj z)) (w0 : ℂ → ℝ) (sp : ¬ cnf_same E w0 (cm_conj_place w0))
+    (w : ℂ → ℝ) (h : cnf_same E w w0) : ¬ cnf_same E (cm_conj_place w) w0
+  intro c
+  have a := cwct.same_conj E closed w w0 c
+  exact sp (cnf_same.trans E w0 w (cm_conj_place w0) (cnf_same.symm E w w0 h) a)
+
+-- THE ORTHOGONALITY: ⟨y(w̄), x(w)⟩ = 0 at every w for x, y supported at the class of w0 (split pair).
++ cwls.orth (E : ℂ → Prop) (closed : ∀ z : ℂ, E z → E (complex.conj z)) (w0 : ℂ → ℝ) (sp : ¬ cnf_same E w0 (cm_conj_place w0))
+    (m : ℕ) (x y : (ℂ → ℝ) → ℕ → ℂ) (hx : cwls.lz E w0 x) (hy : cwls.lz E w0 y) :
+    ∀ (w : ℂ → ℝ) (i : ℕ), i < m → complex.mul (complex.conj (y (cm_conj_place w) i)) (x w i) = complex.zero
+  intro w i hi
+  by_cases h : cnf_same E w w0
+  · rw [hy (cm_conj_place w) (cwls.excl E closed w0 sp w h) i, cwun.conj_zero, complex.zero_mul]
+  · rw [hx w h i, complex.mul_zero]
+
+-- The vacuum at a localised point is 0 or 1.
++ cwls.vac_lz (d N n : ℕ) (hF : ctp.field_ok d N) (w0 : ℂ → ℝ) (sp : ¬ cnf_same (cm_field d N) w0 (cm_conj_place w0))
+    (z : (ℂ → ℝ) → ℕ → ℂ) (hz : cwls.lz (cm_field d N) w0 z) : cwls.zo (cm_adelic.vacuum d N n z)
+  have closed := cm_field.conj_closed d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have o := cwls.orth (cm_field d N) closed w0 sp n z z hz hz
+  rw [cm_adelic.vacuum_eq]
+  by_cases ii : cm_adelic.integral_at cfin_place n z
+  · rw [if_pos ii]
+    right
+    apply cm_finite_phase.integral d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+    intro p w pw
+    unfold cm_adelic.phase_argument
+    have zz : csum n (fun i => complex.mul (complex.conj (z (cm_conj_place w) i)) (z w i)) = complex.zero
+      apply csum.zero_of_all_zero
+      intro i hi
+      exact o w i hi
+    rw [zz, complex.mul_zero, complex.mul_zero, cpadic_place.zero p w pw]
+    norm_num
+  · rw [if_neg ii]
+    left
+    rfl
+
+-- The reproducing kernel between localised points is 0 or 1.
++ cwls.ker_lz (d N n : ℕ) (hF : ctp.field_ok d N) (w0 : ℂ → ℝ) (sp : ¬ cnf_same (cm_field d N) w0 (cm_conj_place w0))
+    (x y : (ℂ → ℝ) → ℕ → ℂ) (hx : cwls.lz (cm_field d N) w0 x) (hy : cwls.lz (cm_field d N) w0 y) : cwls.zo (cwop.ker d N n x y)
+  have closed := cm_field.conj_closed d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have ny := cwls.lz_neg (cm_field d N) w0 y hy
+  rw [cwop.ker_def]
+  unfold cm_adelic.vacuum_translate cm_adelic.heisenberg
+  have b : cm_adelic.bicharacter d N n (fun w i => complex.neg (y w i)) x = complex.one
+    apply cm_adelic.bicharacter_one d N n hF.prime hF.d4 hF.N1_pos hF.not_dvd
+    exact cwls.orth (cm_field d N) closed w0 sp n x (fun w i => complex.neg (y w i)) hx ny
+  rw [b, complex.one_mul]
+  exact cwls.vac_lz d N n hF w0 sp (cm_adelic.shift x (fun w i => complex.neg (y w i))) (cwls.lz_shift (cm_field d N) w0 x (fun w i => complex.neg (y w i)) hx ny)
+
+-- Localised represented points are represented.
++ cwls.loc_rep (d N n : ℕ) (hF : ctp.field_ok d N) (w0 : ℂ → ℝ) (x : (ℂ → ℝ) → ℕ → ℂ) (hx : csdr.rep_pt d N n x) :
+    csdr.rep_pt d N n (cwls.loc (cm_field d N) w0 x)
+  have nf := cm_field.cnf d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  intro k hk
+  have hS : ∀ a b : ℂ → ℝ, cfin_place a → cfin_place b → cnf_same (cm_field d N) a b → cnf_same (cm_field d N) a w0 → cnf_same (cm_field d N) b w0
+    intro a b fa fb same sa
+    exact cnf_same.trans (cm_field d N) b a w0 (cnf_same.symm (cm_field d N) a b same) sa
+  have r := cwct.rep_ite (cm_field d N) (fun w => cnf_same (cm_field d N) w w0) hS (fun w => x w k) (fun _ => complex.zero)
+    (hx k hk) (clic.rep_const (cm_field d N) (2 * euler_totient N) nf complex.zero nf.1.1.1)
+  have e : (fun w => cwls.loc (cm_field d N) w0 x w k) = (fun w => if cnf_same (cm_field d N) w w0 then x w k else complex.zero)
+    funext w
+    unfold cwls.loc
+    trivial
+  rw [e]
+  exact r
+
+-- x ≡ loc(x) mod Λ when x is integral away from the class of w0.
++ cwls.near_loc (E : ℂ → Prop) (n : ℕ) (w0 : ℂ → ℝ) (x : (ℂ → ℝ) → ℕ → ℂ)
+    (hx : ∀ w : ℂ → ℝ, cfin_place w → ¬ cnf_same E w w0 → ∀ i < n, w (x w i) ≤ 1) : cwop.near n x (cwls.loc E w0 x)
+  rw [cwop.near_def]
+  intro w fw i hi
+  obtain ⟨p, pw⟩ := fw
+  unfold cm_adelic.shift
+  by_cases h : cnf_same E w w0
+  · rw [cwls.loc_in E w0 x w i h]
+    have z : complex.add (x w i) (complex.neg (x w i)) = complex.zero := by ring
+    rw [z, cpadic_place.zero p w pw]
+    norm_num
+  · rw [cwls.loc_out E w0 x w i h]
+    have z : complex.add (x w i) (complex.neg complex.zero) = x w i
+      apply complex.ext <;> simp
+    rw [z]
+    exact hx w ⟨p, pw⟩ h i hi
+
++ cwls.equiv_loc (E : ℂ → Prop) (n : ℕ) (w0 : ℂ → ℝ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ)
+    (hx : ∀ w : ℂ → ℝ, cfin_place w → ¬ cnf_same E w w0 → ∀ i < n, w (x w i) ≤ 1)
+    (hgx : ∀ w : ℂ → ℝ, cfin_place w → ¬ cnf_same E w w0 → ∀ i < n, w (clus.mv n g x w i) ≤ 1) :
+    cwop.equiv n g x (cwls.loc E w0 x)
+  rw [cwop.equiv_def]
+  refine ⟨cwls.near_loc E n w0 x hx, ?_⟩
+  have e : clus.mv n g (cwls.loc E w0 x) = cwls.loc E w0 (clus.mv n g x)
+    funext w
+    funext i
+    exact cwls.mv_loc E n w0 g x w i
+  rw [e]
+  exact cwls.near_loc E n w0 (clus.mv n g x) hgx
+
+#axioms cwls.vac_lz
+#axioms cwls.ker_lz
+#axioms cwls.loc_rep
+#axioms cwls.equiv_loc
+
+-- ====================================================================================
+-- SECTION 3: INTEGRALITY AWAY FROM w0 OF THE POINTS OF A NON-VANISHING TERM (SPLIT PAIR, h(w0) INTEGRAL)
+-- ====================================================================================
+
++ cwls.conj_same (E : ℂ → Prop) (closed : ∀ z : ℂ, E z → E (complex.conj z)) (w w0 : ℂ → ℝ) (h : cnf_same E w (cm_conj_place w0)) :
+    cnf_same E (cm_conj_place w) w0
+  have c := cnf_same.conjugate E closed w (cm_conj_place w0) h
+  rw [cwfc.conj_twice] at c
+  exact c
+
++ cwls.off_pair (E : ℂ → Prop) (w0 w : ℂ → ℝ) (h1 : ¬ cnf_same E w w0) (h2 : ¬ cnf_same E w (cm_conj_place w0)) : ¬ cwct.pair E w0 w
+  intro q
+  obtain ⟨_, sq⟩ := q
+  obtain a | b := sq
+  · exact h1 a
+  · exact h2 b
+
++ cwls.adj_id (n : ℕ) (A : ℕ → ℕ → ℂ) (e : cmat.eq_on n A cmat.id) : cmat.eq_on n (cmat.adj A) cmat.id
+  intro i hi j hj
+  unfold cmat.adj
+  rw [e j hj i hi, cwee.conj_id]
+  unfold cmat.id
+  by_cases ij : i = j
+  · rw [if_pos ij, if_pos ij.symm]
+  · have ji : ¬ j = i
+      intro q
+      exact ij q.symm
+    rw [if_neg ij, if_neg ji]
+
+-- A represented matrix family integral at w0 is integral at every finite place v ~ w0.
++ cwls.int_transport (E : ℂ → Prop) (n : ℕ) (x : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (xr : ∀ i < n, ∀ k < n, cm_finite_phase.represented E (fun w => x w i k)) (w0 v : ℂ → ℝ) (fw0 : cfin_place w0) (fv : cfin_place v)
+    (same : cnf_same E v w0) (xi : cmat.is_val_int w0 n (x w0)) : cmat.is_val_int v n (x v)
+  intro i hi k hk
+  have co : x v i k = x w0 i k := clic.rep_coh E (fun w => x w i k) (xr i hi k hk) v w0 fv fw0 same
+  have mem : E (x w0 i k) := cwct.rep_mem E (fun w => x w i k) (xr i hi k hk) w0 fw0
+  have e : v (x v i k) = w0 (x w0 i k)
+    rw [co]
+    exact same (x w0 i k) mem
+  rw [e]
+  exact xi i hi k hk
+
+-- At w ~ w̄0: u(w) = h(w)⁻¹ (h u)(w) with h(w)⁻¹ = h(w̄)† integral (h(w0) integral), so h u ∈ Λ forces u(w) integral.
++ cwls.u_int_conj (N0 d s n : ℕ) (hP : cm_params N0 d) (h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ho : cwct.ok d (cm_N1 N0 s) n h)
+    (w0 : ℂ → ℝ) (fw0 : cfin_place w0) (hint : cmat.is_val_int w0 n (h w0)) (u : (ℂ → ℝ) → ℕ → ℂ)
+    (ia : cm_adelic.integral_at cfin_place n (clus.mv n h u)) (w : ℂ → ℝ) (fw : cfin_place w)
+    (hw : cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w0)) (i : ℕ) (hi : i < n) : w (u w i) ≤ 1
+  have closed := cwct.conj_closed N0 d s hP
+  obtain ⟨p, pw⟩ := fw
+  have back := ccpa.mv_mv n (ccpa.ginv h) h u w (ccpa.ginv_left n h ho.1 w) i hi
+  rw [← back]
+  have cw : cnf_same (cm_field d (cm_N1 N0 s)) (cm_conj_place w) w0 := cwls.conj_same (cm_field d (cm_N1 N0 s)) closed w w0 hw
+  have fcw : cfin_place (cm_conj_place w) := ⟨p, cm_conj_place.is_place p w pw⟩
+  have hi2 := cwls.int_transport (cm_field d (cm_N1 N0 s)) n h ho.2 w0 (cm_conj_place w) fw0 fcw cw hint
+  have ad := cwee.adj_int_of_conj w n (h (cm_conj_place w)) hi2
+  have A : ∀ a < n, ∀ b < n, w (ccpa.ginv h w a b) ≤ 1
+    intro a ha b hb
+    rw [ccpa.ginv_eq]
+    exact ad a ha b hb
+  have X : ∀ k < n, w (clus.mv n h u w k) ≤ 1
+    intro k hk
+    exact ia w ⟨p, pw⟩ k hk
+  exact ccpa.mv_int n p w pw (ccpa.ginv h) (clus.mv n h u) A X i hi
+
+-- u is integral at every finite place off the class of w0.
++ cwls.u_int (N0 d s n : ℕ) (hP : cm_params N0 d) (h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ho : cwct.ok d (cm_N1 N0 s) n h)
+    (w0 : ℂ → ℝ) (fw0 : cfin_place w0) (sh : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n h) (hint : cmat.is_val_int w0 n (h w0))
+    (u : (ℂ → ℝ) → ℕ → ℂ) (ia : cm_adelic.integral_at cfin_place n (clus.mv n h u)) :
+    ∀ w : ℂ → ℝ, cfin_place w → ¬ cnf_same (cm_field d (cm_N1 N0 s)) w w0 → ∀ i < n, w (u w i) ≤ 1
+  intro w fw h1 i hi
+  by_cases h2 : cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w0)
+  · exact cwls.u_int_conj N0 d s n hP h ho w0 fw0 hint u ia w fw h2 i hi
+  · have np := cwls.off_pair (cm_field d (cm_N1 N0 s)) w0 w h1 h2
+    have e := cwct.mv_id_at n h u w (sh w fw np) i hi
+    rw [← e]
+    exact ia w fw i hi
+
+-- v is integral at every finite place off the class of w0 (from u, u ≡ v mod Λ and g⁻¹ v ∈ Λ).
++ cwls.v_int (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w0 : ℂ → ℝ)
+    (sg : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n g) (u v : (ℂ → ℝ) → ℕ → ℂ)
+    (Lu : ∀ w : ℂ → ℝ, cfin_place w → ¬ cnf_same (cm_field d (cm_N1 N0 s)) w w0 → ∀ i < n, w (u w i) ≤ 1)
+    (ib : cm_adelic.integral_at cfin_place n (clus.mv n (ccpa.ginv g) v)) (nuv : cwop.near n u v) :
+    ∀ w : ℂ → ℝ, cfin_place w → ¬ cnf_same (cm_field d (cm_N1 N0 s)) w w0 → ∀ i < n, w (v w i) ≤ 1
+  have closed := cwct.conj_closed N0 d s hP
+  intro w fw h1 i hi
+  obtain ⟨p, pw⟩ := fw
+  by_cases h2 : cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w0)
+  · have a := Lu w ⟨p, pw⟩ h1 i hi
+    rw [cwop.near_def] at nuv
+    have b := nuv w ⟨p, pw⟩ i hi
+    unfold cm_adelic.shift at b
+    have c : w (complex.neg (complex.add (u w i) (complex.neg (v w i)))) ≤ 1
+      rw [cpadic_place.neg_val p w pw]
+      exact b
+    have e : complex.add (u w i) (complex.neg (complex.add (u w i) (complex.neg (v w i)))) = v w i := by ring
+    rw [← e]
+    exact nfres.add_le p w pw _ _ 1 a c
+  · have np := cwls.off_pair (cm_field d (cm_N1 N0 s)) w0 w h1 h2
+    have ncp : ¬ cwct.pair (cm_field d (cm_N1 N0 s)) w0 (cm_conj_place w)
+      intro q
+      exact np (cwct.pair_unconj (cm_field d (cm_N1 N0 s)) closed w0 w q)
+    have fcw : cfin_place (cm_conj_place w) := ⟨p, cm_conj_place.is_place p w pw⟩
+    have ge := sg (cm_conj_place w) fcw ncp
+    have gi : cmat.eq_on n (ccpa.ginv g w) cmat.id
+      rw [ccpa.ginv_eq]
+      exact cwls.adj_id n (g (cm_conj_place w)) ge
+    have e := cwct.mv_id_at n (ccpa.ginv g) v w gi i hi
+    rw [← e]
+    exact ib w ⟨p, pw⟩ i hi
+
+#axioms cwls.u_int
+#axioms cwls.v_int
+
+-- ====================================================================================
+-- SECTION 4: EVERY TERM OF THE DOUBLE SOURCE SUM IS 0 OR 1 (SPLIT PAIR, h(w0) INTEGRAL)
+-- ====================================================================================
+
+-- THE TERM LEMMA (Lean: ψ(γ(q)) = ψ(γ((1 − t)q)) = ψ((1 − t̄)(1 − t)γ(q)) = ψ(0) = 1 at a split place):
+--   vac(h u) · conj(vac(g⁻¹ v) K(u, v)) ∈ {0, 1}.
++ cwls.term01 (N0 d s n : ℕ) (hP : cm_params N0 d) (w0 : ℂ → ℝ) (fw0 : cfin_place w0)
+    (sp : ¬ cnf_same (cm_field d (cm_N1 N0 s)) w0 (cm_conj_place w0)) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (go : cwct.ok d (cm_N1 N0 s) n g) (ho : cwct.ok d (cm_N1 N0 s) n h)
+    (sg : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n g) (sh : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n h)
+    (hint : cmat.is_val_int w0 n (h w0)) (u v : (ℂ → ℝ) → ℕ → ℂ)
+    (hu : csdr.rep_pt d (cm_N1 N0 s) n u) (hv : csdr.rep_pt d (cm_N1 N0 s) n v) :
+    cwls.zo (complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n (clus.mv n h u))
+      (complex.conj (complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n (clus.mv n (ccpa.ginv g) v)) (cwop.ker d (cm_N1 N0 s) n u v))))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  by_cases t0 : complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n (clus.mv n h u)) (complex.conj (complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n (clus.mv n (ccpa.ginv g) v)) (cwop.ker d (cm_N1 N0 s) n u v))) = complex.zero
+  · left
+    exact t0
+  · have ia : cm_adelic.integral_at cfin_place n (clus.mv n h u)
+      by_contra ni
+      apply t0
+      rw [cm_adelic.vacuum_eq d (cm_N1 N0 s) n (clus.mv n h u), if_neg ni, complex.zero_mul]
+    have ib : cm_adelic.integral_at cfin_place n (clus.mv n (ccpa.ginv g) v)
+      by_contra ni
+      apply t0
+      rw [cm_adelic.vacuum_eq d (cm_N1 N0 s) n (clus.mv n (ccpa.ginv g) v), if_neg ni, complex.zero_mul, cwun.conj_zero, complex.mul_zero]
+    have nuv : cwop.near n u v
+      apply cwun.near_of_ker d (cm_N1 N0 s) n
+      intro z
+      apply t0
+      rw [z, complex.mul_zero, cwun.conj_zero, complex.mul_zero]
+    have Lu := cwls.u_int N0 d s n hP h ho w0 fw0 sh hint u ia
+    have Lv := cwls.v_int N0 d s n hP g w0 sg u v Lu ib nuv
+    have Lhu : ∀ w : ℂ → ℝ, cfin_place w → ¬ cnf_same (cm_field d (cm_N1 N0 s)) w w0 → ∀ i < n, w (clus.mv n h u w i) ≤ 1
+      intro w fw nw i hi
+      exact ia w fw i hi
+    have Lgv : ∀ w : ℂ → ℝ, cfin_place w → ¬ cnf_same (cm_field d (cm_N1 N0 s)) w w0 → ∀ i < n, w (clus.mv n (ccpa.ginv g) v w i) ≤ 1
+      intro w fw nw i hi
+      exact ib w fw i hi
+    have eu := cwls.equiv_loc (cm_field d (cm_N1 N0 s)) n w0 h u Lu Lhu
+    have ev := cwls.equiv_loc (cm_field d (cm_N1 N0 s)) n w0 (ccpa.ginv g) v Lv Lgv
+    have ru := cwls.loc_rep d (cm_N1 N0 s) n hF w0 u hu
+    have rv := cwls.loc_rep d (cm_N1 N0 s) n hF w0 v hv
+    have giu := cwfc.ginv_unitary n g go.1
+    have gir := ccpa.ginv_rep d (cm_N1 N0 s) n hF g go.2
+    have rvac := cwop.repro_vac N0 d s n hP
+    have p1 := cwop.term_period N0 d s n hP h ho.1 ho.2 (cm_adelic.vacuum d (cm_N1 N0 s) n) rvac v u (cwls.loc (cm_field d (cm_N1 N0 s)) w0 u) hv hu ru eu
+    rw [cwop.term_def, cwop.term_def] at p1
+    have p2 := cwop.term_period N0 d s n hP (ccpa.ginv g) giu gir (cm_adelic.vacuum d (cm_N1 N0 s) n) rvac (cwls.loc (cm_field d (cm_N1 N0 s)) w0 u) v (cwls.loc (cm_field d (cm_N1 N0 s)) w0 v) ru hv rv ev
+    rw [cwop.term_def, cwop.term_def] at p2
+    have c1 := cwun.ker_conj N0 d s n hP u v hu hv
+    have c2 := cwun.ker_conj N0 d s n hP (cwls.loc (cm_field d (cm_N1 N0 s)) w0 u) v ru hv
+    have q1 : ∀ a b c : ℂ, complex.mul a (complex.mul b c) = complex.mul b (complex.mul a c)
+      intro a b c
+      ring
+    have key : complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n (clus.mv n h u)) (complex.conj (complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n (clus.mv n (ccpa.ginv g) v)) (cwop.ker d (cm_N1 N0 s) n u v))) =
+        complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n (clus.mv n h (cwls.loc (cm_field d (cm_N1 N0 s)) w0 u)))
+          (complex.conj (complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n (clus.mv n (ccpa.ginv g) (cwls.loc (cm_field d (cm_N1 N0 s)) w0 v))) (cwop.ker d (cm_N1 N0 s) n (cwls.loc (cm_field d (cm_N1 N0 s)) w0 u) (cwls.loc (cm_field d (cm_N1 N0 s)) w0 v))))
+      rw [← p2, complex.conj_mul, complex.conj_mul, c1, c2]
+      rw [q1 (cm_adelic.vacuum d (cm_N1 N0 s) n (clus.mv n h u)), q1 (cm_adelic.vacuum d (cm_N1 N0 s) n (clus.mv n h (cwls.loc (cm_field d (cm_N1 N0 s)) w0 u))), p1]
+    rw [key]
+    have lu := cwls.loc_lz (cm_field d (cm_N1 N0 s)) w0 u
+    have lv := cwls.loc_lz (cm_field d (cm_N1 N0 s)) w0 v
+    have z1 := cwls.vac_lz d (cm_N1 N0 s) n hF w0 sp (clus.mv n h (cwls.loc (cm_field d (cm_N1 N0 s)) w0 u)) (cwls.lz_mv (cm_field d (cm_N1 N0 s)) w0 n h _ lu)
+    have z2 := cwls.vac_lz d (cm_N1 N0 s) n hF w0 sp (clus.mv n (ccpa.ginv g) (cwls.loc (cm_field d (cm_N1 N0 s)) w0 v)) (cwls.lz_mv (cm_field d (cm_N1 N0 s)) w0 n (ccpa.ginv g) _ lv)
+    have z3 := cwls.ker_lz d (cm_N1 N0 s) n hF w0 sp (cwls.loc (cm_field d (cm_N1 N0 s)) w0 u) (cwls.loc (cm_field d (cm_N1 N0 s)) w0 v) lu lv
+    exact cwls.zo_mul _ _ z1 (cwls.zo_conj _ (cwls.zo_mul _ _ z2 z3))
+
+#axioms cwls.term01
+
+-- ====================================================================================
+-- SECTION 5: T(g, h) IS A NON-NEGATIVE REAL (SPLIT PAIR, h(w0) INTEGRAL)
+-- ====================================================================================
+
++ cwls.T_nnr (N0 d s n : ℕ) (hP : cm_params N0 d) (w0 : ℂ → ℝ) (fw0 : cfin_place w0)
+    (sp : ¬ cnf_same (cm_field d (cm_N1 N0 s)) w0 (cm_conj_place w0)) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (go : cwct.ok d (cm_N1 N0 s) n g) (ho : cwct.ok d (cm_N1 N0 s) n h)
+    (sg : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n g) (sh : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n h)
+    (hint : cmat.is_val_int w0 n (h w0)) : cwls.nnr (cwun.T d (cm_N1 N0 s) n g h)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have fv := cwfc.fin_vac d (cm_N1 N0 s) n hF
+  have giu := cwfc.ginv_unitary n g go.1
+  have gir := ccpa.ginv_rep d (cm_N1 N0 s) n hF g go.2
+  obtain ⟨K, u, su⟩ := cwop.exists_sources_vac N0 d s n hP h ho.1 ho.2
+  obtain ⟨L, v, sv⟩ := cwop.exists_sources_vac N0 d s n hP (ccpa.ginv g) giu gir
+  have t1 := cwun.T_form N0 d s n hP g h go.1 ho.1 go.2 ho.2 K u su
+  have Fu : ∀ j < K, cwfc.Om d (cm_N1 N0 s) n (ccpa.ginv g) complex.one (cm_adelic.vacuum d (cm_N1 N0 s) n) (u j) = csum L (fun m => complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n (clus.mv n (ccpa.ginv g) (v m))) (cwop.ker d (cm_N1 N0 s) n (u j) (v m)))
+    intro j hj
+    rw [cwfc.Om_eq N0 d s n hP (ccpa.ginv g) giu gir complex.one (cm_adelic.vacuum d (cm_N1 N0 s) n) fv L v sv (u j) (su.rep j hj), cwun.vac_expand]
+    apply csum.congr
+    intro m hm
+    rw [cwun.kt_def]
+  rw [t1]
+  apply cwls.nnr_csum
+  intro j hj
+  rw [Fu j hj, csum.conj, ← csum.scale_left]
+  apply cwls.nnr_csum
+  intro m hm
+  exact cwls.nnr_of_zo _ (cwls.term01 N0 d s n hP w0 fw0 sp g h go ho sg sh hint (u j) (v m) (su.rep j hj) (sv.rep m hm))
+
+#axioms cwls.T_nnr
+
+-- ====================================================================================
+-- SECTION 6: THE SATURATION SCALAR AT A SPLIT PAIR:  act_scalar(x) = υ(w0)^(ord_w0 det x(w0)) · R,  R > 0
+-- ====================================================================================
+
+-- k_w(h) = ord_w(det g) + k_w(g) for h = g⁻¹ (any g with entries in E; cwee.ord_adj without unitarity).
++ cwls.ord_inv (N0 d s n p : ℕ) (hP : cm_params N0 d) (w : ℂ → ℝ) (pw : cpadic_place p w) (g h : ℕ → ℕ → ℂ)
+    (gh : cmat.eq_on n (cmat.mul n g h) cmat.id) (hg : cmat.eq_on n (cmat.mul n h g) cmat.id)
+    (hEg : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (g i j)) (hEh : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (h i j)) :
+    cmat.saturation_order (cm_field d (cm_N1 N0 s)) w n h =
+      cnf_ord (cm_field d (cm_N1 N0 s)) w (cmat.det n g) + cmat.saturation_order (cm_field d (cm_N1 N0 s)) w n g
+  have F := ctf.field_ok_of_params N0 d s hP
+  have nf := cm_field.cnf d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  have hv := cpadic_place.ultrametric p w pw
+  have dn : cmat.det n g ≠ complex.zero
+    intro z
+    have e := cmat.det_congr n (cmat.mul n g h) cmat.id gh
+    rw [cmat.det_mul, cmat.det_id, z, complex.zero_mul] at e
+    exact complex.one_ne_zero e.symm
+  have dE := csubring.det_bounded (cm_field d (cm_N1 N0 s)) nf.1.1 n g hEg
+  have r1 := cmat.saturation_order.spec (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) p nf w pw n h hEh
+  have r2 := cmat.saturation_order.spec (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) p nf w pw n g hEg
+  have r3 := cnf_ord.spec (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) nf p w pw (cmat.det n g) dE dn
+  have b := hexist.q.bounds (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) nf p w pw
+  have r4 := hexist.zrel.mul _ _ _ b.1 _ _ r3 r2
+  rw [cwee.sdv_inverse w hv n g h gh hg] at r1
+  exact hexist.zrel.unique _ _ b.1 b.2 _ _ r1 r4
+
+#axioms cwls.ord_inv
+
+-- act_scalar over any covering list of places, split into phase and modulus (cwee.act_prod for place families).
++ cwls.act_prod (N0 d s n : ℕ) (hP : cm_params N0 d) (x : (ℂ → ℝ) → ℕ → ℕ → ℂ) (xo : cwct.ok d (cm_N1 N0 s) n x)
+    (L : ℕ × (ℕ → ℂ → ℝ)) (hL : cwop.saturation_places_ok (cm_field d (cm_N1 N0 s)) n (cwct.G x) L) :
+    cwop.act_scalar N0 d s n x =
+      complex.mul (cprod_c L.1 (fun j => cwee.uf N0 d s n (L.2 j) (cwct.G x (L.2 j)))) (complex.of_real (∏ j < L.1, cwee.rf N0 d s n (L.2 j) (cwct.G x (L.2 j))))
+  have Grep := cwct.G_rep N0 d s n hP x xo
+  have pr := cwop.saturation_product.lists N0 d s n hP (cwct.G x) L
+  have both := pr Grep hL
+  rw [cwct.act_G, both.1, ← cprod_c.of_real, ← cprod_c.mul]
+  apply cprod_c.congr
+  intro j hj
+  exact cwee.local_split N0 d s n (L.2 j) (cwct.G x (L.2 j))
+
+-- The list [w0, w̄0] of one split pair.
+-> cwls.pl (w0 : ℂ → ℝ) (j : ℕ) : ℂ → ℝ := if j = 0 then w0 else cm_conj_place w0
+
++ cwls.pl_def (w0 : ℂ → ℝ) (j : ℕ) : cwls.pl w0 j = (if j = 0 then w0 else cm_conj_place w0) := by rfl
+
++ cwls.pl0 (w0 : ℂ → ℝ) : cwls.pl w0 0 = w0
+  have z : (0 : ℕ) = 0 := by rfl
+  rw [cwls.pl_def, if_pos z]
+
++ cwls.pl1 (w0 : ℂ → ℝ) : cwls.pl w0 1 = cm_conj_place w0
+  have z : ¬ ((1 : ℕ) = 0) := by omega
+  rw [cwls.pl_def, if_neg z]
+
++ cwls.list (E : ℂ → Prop) (w0 : ℂ → ℝ) (fw0 : cfin_place w0) (sp : ¬ cnf_same E w0 (cm_conj_place w0)) : cplace_list E 2 (cwls.pl w0)
+  obtain ⟨p, pw⟩ := fw0
+  constructor
+  · intro j hj
+    by_cases j0 : j = 0
+    · rw [j0, cwls.pl0]
+      exact ⟨p, pw⟩
+    · have j1 : j = 1 := by omega
+      rw [j1, cwls.pl1]
+      exact ⟨p, cm_conj_place.is_place p w0 pw⟩
+  · intro i hi j hj ij
+    by_cases i0 : i = 0
+    · have j1 : j = 1 := by omega
+      rw [i0, j1, cwls.pl0, cwls.pl1]
+      exact sp
+    · have i1 : i = 1 := by omega
+      have j0 : j = 0 := by omega
+      rw [i1, j0, cwls.pl0, cwls.pl1]
+      intro c
+      exact sp (cnf_same.symm E (cm_conj_place w0) w0 c)
+
+-- [w0, w̄0] covers the non-integral places of x⁻¹ for x supported at the pair.
++ cwls.list_ok (N0 d s n : ℕ) (hP : cm_params N0 d) (w0 : ℂ → ℝ) (fw0 : cfin_place w0)
+    (sp : ¬ cnf_same (cm_field d (cm_N1 N0 s)) w0 (cm_conj_place w0)) (x : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (sx : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n x) :
+    cwop.saturation_places_ok (cm_field d (cm_N1 N0 s)) n (cwct.G x) (2, cwls.pl w0)
+  have closed := cwct.conj_closed N0 d s hP
+  have l := cwls.list (cm_field d (cm_N1 N0 s)) w0 fw0 sp
+  have cov : ∀ w : ℂ → ℝ, cfin_place w → ¬ cmat.is_val_int w n (cwct.G x w) → ∃ i < 2, cnf_same (cm_field d (cm_N1 N0 s)) w (cwls.pl w0 i)
+    intro w fw non
+    by_cases a : cnf_same (cm_field d (cm_N1 N0 s)) w w0
+    · refine ⟨0, by omega, ?_⟩
+      rw [cwls.pl0]
+      exact a
+    · by_cases b : cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w0)
+      · refine ⟨1, by omega, ?_⟩
+        rw [cwls.pl1]
+        exact b
+      · exfalso
+        apply non
+        obtain ⟨q, qw⟩ := fw
+        have np := cwls.off_pair (cm_field d (cm_N1 N0 s)) w0 w a b
+        have ncp : ¬ cwct.pair (cm_field d (cm_N1 N0 s)) w0 (cm_conj_place w)
+          intro c
+          exact np (cwct.pair_unconj (cm_field d (cm_N1 N0 s)) closed w0 w c)
+        have xe := sx (cm_conj_place w) ⟨q, cm_conj_place.is_place q w qw⟩ ncp
+        have ge : cmat.eq_on n (cwct.G x w) cmat.id
+          rw [cwct.G_at]
+          exact cwls.adj_id n (x (cm_conj_place w)) xe
+        have iid := cmat.is_val_int_id w (cpadic_place.ultrametric q w qw) n
+        intro i hi j hj
+        rw [ge i hi j hj]
+        exact iid i hi j hj
+  exact ⟨l, cov⟩
+
+-- THE PHASE AT A SPLIT PAIR: act_scalar(x) = υ(w0)^(ord_w0 det x(w0)) · R with R > 0.
++ cwls.act_phase (N0 d s n : ℕ) (hP : cm_params N0 d) (w0 : ℂ → ℝ) (fw0 : cfin_place w0)
+    (sp : ¬ cnf_same (cm_field d (cm_N1 N0 s)) w0 (cm_conj_place w0)) (x : (ℂ → ℝ) → ℕ → ℕ → ℂ) (xo : cwct.ok d (cm_N1 N0 s) n x)
+    (sx : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n x) :
+    ∃ R : ℝ, 0 < R ∧ cwop.act_scalar N0 d s n x =
+      complex.mul (cpow_int (cm_upsilon N0 d s w0) (cnf_ord (cm_field d (cm_N1 N0 s)) w0 (cmat.det n (x w0)))) (complex.of_real R)
+  have F := ctf.field_ok_of_params N0 d s hP
+  have nf := cm_field.cnf d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  have closed := cwct.conj_closed N0 d s hP
+  have ok := cwls.list_ok N0 d s n hP w0 fw0 sp x sx
+  have AP := cwls.act_prod N0 d s n hP x xo (2, cwls.pl w0) ok
+  have AP2 : cwop.act_scalar N0 d s n x =
+      complex.mul (cprod_c 2 (fun j => cwee.uf N0 d s n (cwls.pl w0 j) (cwct.G x (cwls.pl w0 j)))) (complex.of_real (∏ j < 2, cwee.rf N0 d s n (cwls.pl w0 j) (cwct.G x (cwls.pl w0 j)))) := AP
+  obtain ⟨p, pw0⟩ := fw0
+  have pwc : cpadic_place p (cm_conj_place w0) := cm_conj_place.is_place p w0 pw0
+  have fwc : cfin_place (cm_conj_place w0) := ⟨p, pwc⟩
+  have hEX : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (x w0 i j)
+    intro i hi j hj
+    exact cwct.rep_mem (cm_field d (cm_N1 N0 s)) (fun w => x w i j) (xo.2 i hi j hj) w0 ⟨p, pw0⟩
+  have hEY : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (x (cm_conj_place w0) i j)
+    intro i hi j hj
+    exact cwct.rep_mem (cm_field d (cm_N1 N0 s)) (fun w => x w i j) (xo.2 i hi j hj) (cm_conj_place w0) fwc
+  have hEaX := cwte.adj_field d (cm_N1 N0 s) n F (x w0) hEX
+  -- adj X · Y = 1 and Y · adj X = 1  (X = x(w0), Y = x(w̄0))
+  have u1 := xo.1 (cm_conj_place w0)
+  rw [cwfc.conj_twice] at u1
+  have u2 := cwfc.ginv_right n x xo.1 (cm_conj_place w0)
+  rw [ccpa.ginv_eq, cwfc.conj_twice] at u2
+  have dn : cmat.det n (x w0) ≠ complex.zero
+    intro z
+    have e := cmat.det_congr n (cmat.mul n (cmat.adj (x w0)) (x (cm_conj_place w0))) cmat.id u1
+    rw [cmat.det_mul, cmat.det_id, cmat.det_adj, z, cwun.conj_zero, complex.zero_mul] at e
+    exact complex.one_ne_zero e.symm
+  have dE := csubring.det_bounded (cm_field d (cm_N1 N0 s)) nf.1.1 n (x w0) hEX
+  -- k_(w̄0)(Y) = ord_w0(det X) + k_w0(X)
+  have k1 := cwls.ord_inv N0 d s n p hP (cm_conj_place w0) pwc (cmat.adj (x w0)) (x (cm_conj_place w0)) u1 u2 hEaX hEY
+  have k2 := cwee.ord_adj_conj N0 d s n p hP (cm_conj_place w0) pwc (x w0) hEX
+  rw [cwfc.conj_twice] at k2
+  have k3 := cnf_ord.conj (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) nf closed p w0 pw0 (cmat.det n (x w0)) dE dn
+  rw [cwee.cc] at k3
+  rw [cmat.det_adj, k3, k2] at k1
+  -- υ(w̄0) = υ(w0)⁻¹
+  have uc := cwee.ups_conj N0 d s hP (cm_conj_place w0) fwc
+  rw [cwfc.conj_twice] at uc
+  have un := cwee.ups_ne N0 d s hP w0 ⟨p, pw0⟩
+  -- the two local phases
+  have f0 : cwee.uf N0 d s n (cwls.pl w0 0) (cwct.G x (cwls.pl w0 0)) =
+      cpow_int (cm_upsilon N0 d s w0) (cnf_ord (cm_field d (cm_N1 N0 s)) w0 (cmat.det n (x w0)) + cmat.saturation_order (cm_field d (cm_N1 N0 s)) w0 n (x w0))
+    rw [cwls.pl0, cwct.G_at, cwee.uf_adj_conj N0 d s n p hP w0 pw0 (x (cm_conj_place w0)) hEY, cwee.uf_def, k1, uc]
+    have nz := cpow_int.ne_zero (cm_upsilon N0 d s w0) un (cnf_ord (cm_field d (cm_N1 N0 s)) w0 (cmat.det n (x w0)) + cmat.saturation_order (cm_field d (cm_N1 N0 s)) w0 n (x w0))
+    rw [cwee.cpow_int_inv (cm_upsilon N0 d s w0) un, complex.inv_inv _ nz]
+  have f1 : cwee.uf N0 d s n (cwls.pl w0 1) (cwct.G x (cwls.pl w0 1)) =
+      complex.inv (cpow_int (cm_upsilon N0 d s w0) (cmat.saturation_order (cm_field d (cm_N1 N0 s)) w0 n (x w0)))
+    rw [cwls.pl1, cwct.G_at, cwfc.conj_twice, cwee.uf_adj_conj N0 d s n p hP (cm_conj_place w0) pwc (x w0) hEX, cwfc.conj_twice, cwee.uf_def]
+  have c2 : cprod_c 2 (fun j => cwee.uf N0 d s n (cwls.pl w0 j) (cwct.G x (cwls.pl w0 j))) =
+      complex.mul (cprod_c 1 (fun j => cwee.uf N0 d s n (cwls.pl w0 j) (cwct.G x (cwls.pl w0 j)))) (cwee.uf N0 d s n (cwls.pl w0 1) (cwct.G x (cwls.pl w0 1))) :=
+    cprod_c.succ_eq 1 (fun j => cwee.uf N0 d s n (cwls.pl w0 j) (cwct.G x (cwls.pl w0 j)))
+  have c1 : cprod_c 1 (fun j => cwee.uf N0 d s n (cwls.pl w0 j) (cwct.G x (cwls.pl w0 j))) =
+      complex.mul (cprod_c 0 (fun j => cwee.uf N0 d s n (cwls.pl w0 j) (cwct.G x (cwls.pl w0 j)))) (cwee.uf N0 d s n (cwls.pl w0 0) (cwct.G x (cwls.pl w0 0))) :=
+    cprod_c.succ_eq 0 (fun j => cwee.uf N0 d s n (cwls.pl w0 j) (cwct.G x (cwls.pl w0 j)))
+  have ph : cprod_c 2 (fun j => cwee.uf N0 d s n (cwls.pl w0 j) (cwct.G x (cwls.pl w0 j))) =
+      cpow_int (cm_upsilon N0 d s w0) (cnf_ord (cm_field d (cm_N1 N0 s)) w0 (cmat.det n (x w0)))
+    rw [c2, c1, cprod_c.zero_eq, complex.one_mul, f0, f1, cpow_int.add (cm_upsilon N0 d s w0) un]
+    have r : ∀ a b : ℂ, complex.mul (complex.mul a b) (complex.inv b) = complex.mul a (complex.mul b (complex.inv b))
+      intro a b
+      ring
+    have nz := cpow_int.ne_zero (cm_upsilon N0 d s w0) un (cmat.saturation_order (cm_field d (cm_N1 N0 s)) w0 n (x w0))
+    rw [r, complex.mul_inv_cancel _ nz, complex.mul_one]
+  refine ⟨∏ j < 2, cwee.rf N0 d s n (cwls.pl w0 j) (cwct.G x (cwls.pl w0 j)), ?_, ?_⟩
+  · apply cwee.prod_pos
+    intro j hj
+    exact cwee.rf_pos N0 d s n (cwls.pl w0 j) (cwct.G x (cwls.pl w0 j))
+  · rw [AP2, ph]
+
+#axioms cwls.act_phase
+
+-- ====================================================================================
+-- SECTION 7: σ = 1 AT A SPLIT PAIR WHEN h(w0) IS INTEGRAL
+-- ====================================================================================
+
++ cwls.supp_mul (E : ℂ → Prop) (w0 : ℂ → ℝ) (n : ℕ) (x y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (sx : cwct.supp_on E w0 n x) (sy : cwct.supp_on E w0 n y) :
+    cwct.supp_on E w0 n (fun w => cmat.mul n (x w) (y w))
+  intro w fw np
+  exact cmat.eq_on_trans n (cmat.mul n (x w) (y w)) (x w) cmat.id (cwct.mul_right_id n (x w) (y w) (sy w fw np)) (sx w fw np)
+
++ cwls.det_ne (n : ℕ) (x : (ℂ → ℝ) → ℕ → ℕ → ℂ) (xu : cm_adelic.left_unitary n x) (w : ℂ → ℝ) : cmat.det n (x w) ≠ complex.zero
+  intro z
+  have e := cmat.det_congr n (cmat.mul n (cmat.adj (x (cm_conj_place w))) (x w)) cmat.id (xu w)
+  rw [cmat.det_mul, cmat.det_id, z, complex.mul_zero] at e
+  exact complex.one_ne_zero e.symm
+
+-- act(g) act(h) = R · act(h g) with R > 0 (the υ-phases are a character of det x(w0)).
++ cwls.ratio_pos (N0 d s n : ℕ) (hP : cm_params N0 d) (w0 : ℂ → ℝ) (fw0 : cfin_place w0)
+    (sp : ¬ cnf_same (cm_field d (cm_N1 N0 s)) w0 (cm_conj_place w0)) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (go : cwct.ok d (cm_N1 N0 s) n g) (ho : cwct.ok d (cm_N1 N0 s) n h)
+    (sg : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n g) (sh : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n h) :
+    ∃ R : ℝ, 0 < R ∧ complex.mul (cwop.act_scalar N0 d s n g) (cwop.act_scalar N0 d s n h) =
+      complex.mul (complex.of_real R) (cwop.act_scalar N0 d s n (fun w => cmat.mul n (h w) (g w)))
+  have F := ctf.field_ok_of_params N0 d s hP
+  have nf := cm_field.cnf d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  have ko := cwct.ok_mul N0 d s n hP h g ho go
+  have sk := cwls.supp_mul (cm_field d (cm_N1 N0 s)) w0 n h g sh sg
+  obtain ⟨Rg, pg, eg⟩ := cwls.act_phase N0 d s n hP w0 fw0 sp g go sg
+  obtain ⟨Rh, ph, eh⟩ := cwls.act_phase N0 d s n hP w0 fw0 sp h ho sh
+  have PK := cwls.act_phase N0 d s n hP w0 fw0 sp (fun w => cmat.mul n (h w) (g w)) ko sk
+  have PK2 : ∃ R : ℝ, 0 < R ∧ cwop.act_scalar N0 d s n (fun w => cmat.mul n (h w) (g w)) =
+      complex.mul (cpow_int (cm_upsilon N0 d s w0) (cnf_ord (cm_field d (cm_N1 N0 s)) w0 (cmat.det n (cmat.mul n (h w0) (g w0))))) (complex.of_real R) := PK
+  obtain ⟨Rk, pk, ek⟩ := PK2
+  have un := cwee.ups_ne N0 d s hP w0 fw0
+  obtain ⟨p, pw0⟩ := fw0
+  have hEg : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (g w0 i j)
+    intro i hi j hj
+    exact cwct.rep_mem (cm_field d (cm_N1 N0 s)) (fun w => g w i j) (go.2 i hi j hj) w0 ⟨p, pw0⟩
+  have hEh : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (h w0 i j)
+    intro i hi j hj
+    exact cwct.rep_mem (cm_field d (cm_N1 N0 s)) (fun w => h w i j) (ho.2 i hi j hj) w0 ⟨p, pw0⟩
+  have dgE := csubring.det_bounded (cm_field d (cm_N1 N0 s)) nf.1.1 n (g w0) hEg
+  have dhE := csubring.det_bounded (cm_field d (cm_N1 N0 s)) nf.1.1 n (h w0) hEh
+  have dg := cwls.det_ne n g go.1 w0
+  have dh := cwls.det_ne n h ho.1 w0
+  have om : cnf_ord (cm_field d (cm_N1 N0 s)) w0 (cmat.det n (cmat.mul n (h w0) (g w0))) =
+      cnf_ord (cm_field d (cm_N1 N0 s)) w0 (cmat.det n (h w0)) + cnf_ord (cm_field d (cm_N1 N0 s)) w0 (cmat.det n (g w0))
+    rw [cmat.det_mul]
+    exact cnf_ord.mul (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) nf p w0 pw0 (cmat.det n (h w0)) (cmat.det n (g w0)) dhE dgE dh dg
+  have kn : Rk ≠ 0 := by linarith
+  have e : Rg * Rh / Rk * Rk = Rg * Rh := by field_simp
+  have hp : 0 < Rg * Rh := by nlinarith
+  refine ⟨Rg * Rh / Rk, ?_, ?_⟩
+  · by_contra np
+    nlinarith
+  · rw [eg, eh, ek, om, cpow_int.add (cm_upsilon N0 d s w0) un]
+    have L : complex.mul (complex.mul (cpow_int (cm_upsilon N0 d s w0) (cnf_ord (cm_field d (cm_N1 N0 s)) w0 (cmat.det n (g w0)))) (complex.of_real Rg))
+        (complex.mul (cpow_int (cm_upsilon N0 d s w0) (cnf_ord (cm_field d (cm_N1 N0 s)) w0 (cmat.det n (h w0)))) (complex.of_real Rh)) =
+        complex.mul (complex.mul (cpow_int (cm_upsilon N0 d s w0) (cnf_ord (cm_field d (cm_N1 N0 s)) w0 (cmat.det n (h w0)))) (cpow_int (cm_upsilon N0 d s w0) (cnf_ord (cm_field d (cm_N1 N0 s)) w0 (cmat.det n (g w0)))))
+          (complex.mul (complex.of_real Rg) (complex.of_real Rh))
+      ring
+    have Rr : complex.mul (complex.of_real (Rg * Rh / Rk)) (complex.mul (complex.mul (cpow_int (cm_upsilon N0 d s w0) (cnf_ord (cm_field d (cm_N1 N0 s)) w0 (cmat.det n (h w0)))) (cpow_int (cm_upsilon N0 d s w0) (cnf_ord (cm_field d (cm_N1 N0 s)) w0 (cmat.det n (g w0))))) (complex.of_real Rk)) =
+        complex.mul (complex.mul (cpow_int (cm_upsilon N0 d s w0) (cnf_ord (cm_field d (cm_N1 N0 s)) w0 (cmat.det n (h w0)))) (cpow_int (cm_upsilon N0 d s w0) (cnf_ord (cm_field d (cm_N1 N0 s)) w0 (cmat.det n (g w0)))))
+          (complex.mul (complex.of_real (Rg * Rh / Rk)) (complex.of_real Rk))
+      ring
+    rw [L, Rr, ← complex.of_real_mul, ← complex.of_real_mul, e]
+
+#axioms cwls.ratio_pos
+
+-- σ(g, h) = act(g) act(h) T(g, h) / act(h g).
++ cwls.sigma_T (N0 d s n : ℕ) (hP : cm_params N0 d) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (go : cwct.ok d (cm_N1 N0 s) n g) (ho : cwct.ok d (cm_N1 N0 s) n h) :
+    cwfc.sigma N0 d s n g h = complex.mul (complex.mul (complex.mul (cwop.act_scalar N0 d s n g) (cwop.act_scalar N0 d s n h)) (cwun.T d (cm_N1 N0 s) n g h))
+      (complex.inv (cwop.act_scalar N0 d s n (fun w => cmat.mul n (h w) (g w))))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have fv := cwfc.fin_vac d (cm_N1 N0 s) n hF
+  have ro := cwop.rep_zero d (cm_N1 N0 s) n hF
+  have kh := cwfc.Om_fin N0 d s n hP h ho.1 ho.2 complex.one (cm_adelic.vacuum d (cm_N1 N0 s) n) fv
+  have e1 : cwfc.Om d (cm_N1 N0 s) n h (cwop.act_scalar N0 d s n h) (cm_adelic.vacuum d (cm_N1 N0 s) n) =
+      (fun y => complex.mul (cwop.act_scalar N0 d s n h) (cwfc.Om d (cm_N1 N0 s) n h complex.one (cm_adelic.vacuum d (cm_N1 N0 s) n) y))
+    funext y
+    exact cwfc.Om_scalar d (cm_N1 N0 s) n h _ _ y
+  have val : cwfc.Om d (cm_N1 N0 s) n g (cwop.act_scalar N0 d s n g) (cwfc.Om d (cm_N1 N0 s) n h (cwop.act_scalar N0 d s n h) (cm_adelic.vacuum d (cm_N1 N0 s) n)) (fun _ _ => complex.zero) =
+      complex.mul (cwop.act_scalar N0 d s n g) (complex.mul (cwop.act_scalar N0 d s n h) (cwfc.Om d (cm_N1 N0 s) n g complex.one (cwfc.Om d (cm_N1 N0 s) n h complex.one (cm_adelic.vacuum d (cm_N1 N0 s) n)) (fun _ _ => complex.zero)))
+    rw [cwfc.Om_scalar d (cm_N1 N0 s) n g (cwop.act_scalar N0 d s n g) _ _, e1]
+    rw [cwfc.Om_smul N0 d s n hP g go.1 go.2 complex.one (cwop.act_scalar N0 d s n h) _ kh _ ro]
+  rw [cwfc.sigma_def, val, ← cwun.T_def]
+  ring
+
+-- THE SPLIT CASE WITH h(w0) INTEGRAL: σ(g, h) = 1 (σ = R · T with R > 0, T ≥ 0, and |σ| = 1).
++ cwls.sigma_split_int (N0 d s n : ℕ) (hP : cm_params N0 d) (w0 : ℂ → ℝ) (fw0 : cfin_place w0)
+    (sp : ¬ cnf_same (cm_field d (cm_N1 N0 s)) w0 (cm_conj_place w0)) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (go : cwct.ok d (cm_N1 N0 s) n g) (ho : cwct.ok d (cm_N1 N0 s) n h)
+    (sg : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n g) (sh : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n h)
+    (hint : cmat.is_val_int w0 n (h w0)) : cwfc.sigma N0 d s n g h = complex.one
+  have ko := cwct.ok_mul N0 d s n hP h g ho go
+  have cne := cwfc.act_ne_zero N0 d s n hP (fun w => cmat.mul n (h w) (g w)) ko.1 ko.2
+  obtain ⟨r, hr, eT⟩ := cwls.T_nnr N0 d s n hP w0 fw0 sp g h go ho sg sh hint
+  obtain ⟨R, hR, eR⟩ := cwls.ratio_pos N0 d s n hP w0 fw0 sp g h go ho sg sh
+  have v : cwfc.sigma N0 d s n g h = complex.of_real (R * r)
+    rw [cwls.sigma_T N0 d s n hP g h go ho, eR, eT]
+    have q : complex.mul (complex.mul (complex.mul (complex.of_real R) (cwop.act_scalar N0 d s n (fun w => cmat.mul n (h w) (g w)))) (complex.of_real r)) (complex.inv (cwop.act_scalar N0 d s n (fun w => cmat.mul n (h w) (g w)))) =
+        complex.mul (complex.mul (complex.of_real R) (complex.of_real r)) (complex.mul (cwop.act_scalar N0 d s n (fun w => cmat.mul n (h w) (g w))) (complex.inv (cwop.act_scalar N0 d s n (fun w => cmat.mul n (h w) (g w)))))
+      ring
+    rw [q, complex.mul_inv_cancel _ cne, complex.mul_one, ← complex.of_real_mul]
+  have ab := cwun.sigma_abs N0 d s n hP g h go.1 ho.1 go.2 ho.2
+  have nn : 0 ≤ R * r := by nlinarith
+  exact cwun.unit_real_pos (cwfc.sigma N0 d s n g h) ab (R * r) nn v
+
+#axioms cwls.sigma_split_int
+
+-- ====================================================================================
+-- SECTION 8: THE CENTRAL SCALAR FAMILY s = D at w0, D⁻¹ at w̄0, AND σ = 1 AT EVERY SPLIT PAIR
+-- ====================================================================================
+
+-> cwls.sv (E : ℂ → Prop) (w0 : ℂ → ℝ) (D : ℕ) (w : ℂ → ℝ) : ℂ :=
+  if cnf_same E w w0 then complex.of_real (D : ℝ) else if cnf_same E w (cm_conj_place w0) then complex.of_real (1 / (D : ℝ)) else complex.one
+
+-> cwls.scal (E : ℂ → Prop) (w0 : ℂ → ℝ) (D : ℕ) (w : ℂ → ℝ) (i j : ℕ) : ℂ := complex.mul (cwls.sv E w0 D w) (cmat.id i j)
+
++ cwls.sv_def (E : ℂ → Prop) (w0 : ℂ → ℝ) (D : ℕ) (w : ℂ → ℝ) :
+    cwls.sv E w0 D w = (if cnf_same E w w0 then complex.of_real (D : ℝ) else if cnf_same E w (cm_conj_place w0) then complex.of_real (1 / (D : ℝ)) else complex.one) := by rfl
+
++ cwls.scal_def (E : ℂ → Prop) (w0 : ℂ → ℝ) (D : ℕ) (w : ℂ → ℝ) (i j : ℕ) :
+    cwls.scal E w0 D w i j = complex.mul (cwls.sv E w0 D w) (cmat.id i j) := by rfl
+
++ cwls.sv_in (E : ℂ → Prop) (w0 : ℂ → ℝ) (D : ℕ) (w : ℂ → ℝ) (h : cnf_same E w w0) : cwls.sv E w0 D w = complex.of_real (D : ℝ)
+  rw [cwls.sv_def, if_pos h]
+
++ cwls.sv_cj (E : ℂ → Prop) (w0 : ℂ → ℝ) (D : ℕ) (w : ℂ → ℝ) (h1 : ¬ cnf_same E w w0) (h2 : cnf_same E w (cm_conj_place w0)) :
+    cwls.sv E w0 D w = complex.of_real (1 / (D : ℝ))
+  rw [cwls.sv_def, if_neg h1, if_pos h2]
+
++ cwls.sv_out (E : ℂ → Prop) (w0 : ℂ → ℝ) (D : ℕ) (w : ℂ → ℝ) (h1 : ¬ cnf_same E w w0) (h2 : ¬ cnf_same E w (cm_conj_place w0)) :
+    cwls.sv E w0 D w = complex.one
+  rw [cwls.sv_def, if_neg h1, if_neg h2]
+
++ cwls.id_symm (i j : ℕ) : cmat.id j i = cmat.id i j
+  unfold cmat.id
+  by_cases ij : i = j
+  · rw [if_pos ij, if_pos ij.symm]
+  · have ji : ¬ j = i
+      intro q
+      exact ij q.symm
+    rw [if_neg ij, if_neg ji]
+
+-- (c · 1) A = c A.
++ cwls.smul_left (n : ℕ) (c : ℂ) (A : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i < n) :
+    cmat.mul n (fun a b => complex.mul c (cmat.id a b)) A i j = complex.mul c (A i j)
+  have e := cmat.mul_id_left n A i j hi
+  unfold cmat.mul at e ⊢
+  rw [← e, ← csum.scale_left]
+  apply csum.congr
+  intro k hk
+  ring
+
++ cwls.scal_fun (E : ℂ → Prop) (w0 : ℂ → ℝ) (D : ℕ) (w : ℂ → ℝ) :
+    cwls.scal E w0 D w = (fun a b => complex.mul (cwls.sv E w0 D w) (cmat.id a b))
+  funext a
+  funext b
+  rw [cwls.scal_def]
+
++ cwls.adj_scal (E : ℂ → Prop) (w0 : ℂ → ℝ) (D : ℕ) (w : ℂ → ℝ) :
+    cmat.adj (cwls.scal E w0 D w) = (fun a b => complex.mul (complex.conj (cwls.sv E w0 D w)) (cmat.id a b))
+  funext a
+  funext b
+  unfold cmat.adj
+  rw [cwls.scal_def, complex.conj_mul, cwee.conj_id, cwls.id_symm]
+
+-- conj(sv(w̄)) sv(w) = 1 at every w.
++ cwls.sv_unit (E : ℂ → Prop) (closed : ∀ z : ℂ, E z → E (complex.conj z)) (w0 : ℂ → ℝ) (sp : ¬ cnf_same E w0 (cm_conj_place w0))
+    (D : ℕ) (hD : 1 ≤ D) (w : ℂ → ℝ) : complex.mul (complex.conj (cwls.sv E w0 D (cm_conj_place w))) (cwls.sv E w0 D w) = complex.one
+  have Dp : (0 : ℝ) < (D : ℝ) := (cast_pos.real D).mpr (by omega)
+  have Dn : (D : ℝ) ≠ 0 := by linarith
+  have r1 : (1 / (D : ℝ)) * (D : ℝ) = 1 := by field_simp
+  have r2 : (D : ℝ) * (1 / (D : ℝ)) = 1 := by field_simp
+  by_cases a : cnf_same E w w0
+  · have b1 := cwls.excl E closed w0 sp w a
+    have b2 := cnf_same.conjugate E closed w w0 a
+    rw [cwls.sv_in E w0 D w a, cwls.sv_cj E w0 D (cm_conj_place w) b1 b2, complex.conj_of_real, complex.mul_of_real, r1, complex.of_real_one]
+  · by_cases b : cnf_same E w (cm_conj_place w0)
+    · have c := cwls.conj_same E closed w w0 b
+      rw [cwls.sv_cj E w0 D w a b, cwls.sv_in E w0 D (cm_conj_place w) c, complex.conj_of_real, complex.mul_of_real, r2, complex.of_real_one]
+    · have c1 : ¬ cnf_same E (cm_conj_place w) w0
+        intro q
+        exact b (cwct.same_conj E closed w w0 q)
+      have c2 : ¬ cnf_same E (cm_conj_place w) (cm_conj_place w0)
+        intro q
+        have q2 := cnf_same.conjugate E closed (cm_conj_place w) (cm_conj_place w0) q
+        rw [cwfc.conj_twice, cwfc.conj_twice] at q2
+        exact a q2
+      rw [cwls.sv_out E w0 D w a b, cwls.sv_out E w0 D (cm_conj_place w) c1 c2, complex.conj_one, complex.mul_one]
+
++ cwls.scal_unitary (E : ℂ → Prop) (closed : ∀ z : ℂ, E z → E (complex.conj z)) (w0 : ℂ → ℝ) (sp : ¬ cnf_same E w0 (cm_conj_place w0))
+    (n D : ℕ) (hD : 1 ≤ D) : cm_adelic.left_unitary n (cwls.scal E w0 D)
+  intro w i hi j hj
+  rw [cwls.adj_scal, cwls.smul_left n _ _ i j hi, cwls.scal_def]
+  have u := cwls.sv_unit E closed w0 sp D hD w
+  have r : complex.mul (complex.conj (cwls.sv E w0 D (cm_conj_place w))) (complex.mul (cwls.sv E w0 D w) (cmat.id i j)) =
+      complex.mul (complex.mul (complex.conj (cwls.sv E w0 D (cm_conj_place w))) (cwls.sv E w0 D w)) (cmat.id i j)
+    ring
+  rw [r, u, complex.one_mul]
+
+-- Represented: products of a represented family with a constant of E.
++ cwls.rep_mulc (E : ℂ → Prop) (field : csubfield E) (rank : ℕ) (nf : cnf E rank) (X : (ℂ → ℝ) → ℂ)
+    (hX : cm_finite_phase.represented E X) (c : ℂ) (hc : E c) : cm_finite_phase.represented E (fun w => complex.mul (X w) c)
+  obtain ⟨Y, fam, e⟩ := hX
+  refine ⟨fun w => complex.mul (Y w) c, cm_finite_phase.family.mul E field Y (fun _ => c) fam (cm_finite_phase.family.constant E rank nf c hc), ?_⟩
+  intro w fw
+  rw [e w fw]
+
++ cwls.scal_rep (d N n : ℕ) (hF : ctp.field_ok d N) (w0 : ℂ → ℝ) (D : ℕ) (hD : 1 ≤ D) :
+    ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d N) (fun w => cwls.scal (cm_field d N) w0 D w i k)
+  have nf := cm_field.cnf d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have m1 : cm_field d N (complex.of_real (D : ℝ)) := csubfield.contains_crat (cm_field d N) nf.1 _ (crat.of_nat D)
+  have q : crat (complex.of_real (1 / (D : ℝ)))
+    refine ⟨1, D, by omega, ?_⟩
+    left
+    have h1 : ((1 : ℕ) : ℝ) = 1 := by norm_num
+    rw [h1]
+  have m2 : cm_field d N (complex.of_real (1 / (D : ℝ))) := csubfield.contains_crat (cm_field d N) nf.1 _ q
+  have S1 : ∀ a b : ℂ → ℝ, cfin_place a → cfin_place b → cnf_same (cm_field d N) a b → cnf_same (cm_field d N) a w0 → cnf_same (cm_field d N) b w0
+    intro a b fa fb same sa
+    exact cnf_same.trans (cm_field d N) b a w0 (cnf_same.symm (cm_field d N) a b same) sa
+  have S2 : ∀ a b : ℂ → ℝ, cfin_place a → cfin_place b → cnf_same (cm_field d N) a b → cnf_same (cm_field d N) a (cm_conj_place w0) → cnf_same (cm_field d N) b (cm_conj_place w0)
+    intro a b fa fb same sa
+    exact cnf_same.trans (cm_field d N) b a (cm_conj_place w0) (cnf_same.symm (cm_field d N) a b same) sa
+  have r2 := cwct.rep_ite (cm_field d N) (fun w => cnf_same (cm_field d N) w (cm_conj_place w0)) S2 (fun _ => complex.of_real (1 / (D : ℝ))) (fun _ => complex.one)
+    (clic.rep_const (cm_field d N) (2 * euler_totient N) nf _ m2) (clic.rep_const (cm_field d N) (2 * euler_totient N) nf complex.one nf.1.1.2.1)
+  have r1 := cwct.rep_ite (cm_field d N) (fun w => cnf_same (cm_field d N) w w0) S1 (fun _ => complex.of_real (D : ℝ))
+    (fun w => if cnf_same (cm_field d N) w (cm_conj_place w0) then complex.of_real (1 / (D : ℝ)) else complex.one)
+    (clic.rep_const (cm_field d N) (2 * euler_totient N) nf _ m1) r2
+  have esv : (fun w => if cnf_same (cm_field d N) w w0 then complex.of_real (D : ℝ) else (if cnf_same (cm_field d N) w (cm_conj_place w0) then complex.of_real (1 / (D : ℝ)) else complex.one)) =
+      (fun w => cwls.sv (cm_field d N) w0 D w)
+    funext w
+    rw [cwls.sv_def]
+  rw [esv] at r1
+  intro i hi k hk
+  have mid : cm_field d N (cmat.id i k)
+    unfold cmat.id
+    by_cases ik : i = k
+    · rw [if_pos ik]
+      exact nf.1.1.2.1
+    · rw [if_neg ik]
+      exact nf.1.1.1
+  have r := cwls.rep_mulc (cm_field d N) nf.1 (2 * euler_totient N) nf (fun w => cwls.sv (cm_field d N) w0 D w) r1 (cmat.id i k) mid
+  have e : (fun w => cwls.scal (cm_field d N) w0 D w i k) = (fun w => complex.mul (cwls.sv (cm_field d N) w0 D w) (cmat.id i k))
+    funext w
+    rw [cwls.scal_def]
+  rw [e]
+  exact r
+
++ cwls.scal_supp (E : ℂ → Prop) (w0 : ℂ → ℝ) (n D : ℕ) : cwct.supp_on E w0 n (cwls.scal E w0 D)
+  intro w fw np
+  have a : ¬ cnf_same E w w0
+    intro q
+    apply np
+    refine ⟨fw, ?_⟩
+    left
+    exact q
+  have b : ¬ cnf_same E w (cm_conj_place w0)
+    intro q
+    apply np
+    refine ⟨fw, ?_⟩
+    right
+    exact q
+  intro i hi j hj
+  rw [cwls.scal_def, cwls.sv_out E w0 D w a b, complex.one_mul]
+
++ cwls.scal_int (w0 : ℂ → ℝ) (fw0 : cfin_place w0) (E : ℂ → Prop) (n D : ℕ) : cmat.is_val_int w0 n (cwls.scal E w0 D w0)
+  obtain ⟨p, pw⟩ := fw0
+  have iid := cmat.is_val_int_id w0 (cpadic_place.ultrametric p w0 pw) n
+  intro i hi j hj
+  rw [cwls.scal_def, cwls.sv_in E w0 D w0 (cnf_same.refl E w0), cpadic_place.mul p w0 pw]
+  have a := cpadic_place.nat_le_one p w0 pw D
+  have b := iid i hi j hj
+  have a0 := cpadic_place.nonneg p w0 pw (complex.of_real (D : ℝ))
+  have b0 := cpadic_place.nonneg p w0 pw (cmat.id i j)
+  nlinarith
+
+-- THE SPLIT CASE: σ(g, h) = 1 for all admissible g, h supported at a split pair.
+--   σ(h, s) σ(g, s h) = σ(g, h) σ(h g, s)   with s, s h integral at w0.
++ cwls.sigma_split (N0 d s n : ℕ) (hP : cm_params N0 d) (w0 : ℂ → ℝ) (fw0 : cfin_place w0)
+    (sp : ¬ cnf_same (cm_field d (cm_N1 N0 s)) w0 (cm_conj_place w0)) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (go : cwct.ok d (cm_N1 N0 s) n g) (ho : cwct.ok d (cm_N1 N0 s) n h)
+    (sg : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n g) (sh : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n h) :
+    cwfc.sigma N0 d s n g h = complex.one
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have closed := cwct.conj_closed N0 d s hP
+  obtain ⟨D, hD, cl⟩ := cwop.ginv_clear d (cm_N1 N0 s) n hF (ccpa.ginv h) (ccpa.ginv_rep d (cm_N1 N0 s) n hF h ho.2)
+  rw [cwun.ginv_ginv] at cl
+  have so : cwct.ok d (cm_N1 N0 s) n (cwls.scal (cm_field d (cm_N1 N0 s)) w0 D) :=
+    ⟨cwls.scal_unitary (cm_field d (cm_N1 N0 s)) closed w0 sp n D hD, cwls.scal_rep d (cm_N1 N0 s) n hF w0 D hD⟩
+  have ss := cwls.scal_supp (cm_field d (cm_N1 N0 s)) w0 n D
+  have si := cwls.scal_int w0 fw0 (cm_field d (cm_N1 N0 s)) n D
+  have sho := cwct.ok_mul N0 d s n hP (cwls.scal (cm_field d (cm_N1 N0 s)) w0 D) h so ho
+  have shs := cwls.supp_mul (cm_field d (cm_N1 N0 s)) w0 n (cwls.scal (cm_field d (cm_N1 N0 s)) w0 D) h ss sh
+  have shi : cmat.is_val_int w0 n (cmat.mul n (cwls.scal (cm_field d (cm_N1 N0 s)) w0 D w0) (h w0))
+    obtain ⟨p, pw⟩ := fw0
+    intro i hi j hj
+    rw [cwls.scal_fun, cwls.smul_left n _ _ i j hi, cwls.sv_in (cm_field d (cm_N1 N0 s)) w0 D w0 (cnf_same.refl (cm_field d (cm_N1 N0 s)) w0)]
+    have c := cl i hi j hj p w0 pw
+    unfold ccm_box.den at c
+    exact c
+  have hgo := cwct.ok_mul N0 d s n hP h g ho go
+  have hgs := cwls.supp_mul (cm_field d (cm_N1 N0 s)) w0 n h g sh sg
+  have s1 := cwls.sigma_split_int N0 d s n hP w0 fw0 sp h (cwls.scal (cm_field d (cm_N1 N0 s)) w0 D) ho so sh ss si
+  have s2 := cwls.sigma_split_int N0 d s n hP w0 fw0 sp g (fun w => cmat.mul n (cwls.scal (cm_field d (cm_N1 N0 s)) w0 D w) (h w)) go sho sg shs shi
+  have s3 := cwls.sigma_split_int N0 d s n hP w0 fw0 sp (fun w => cmat.mul n (h w) (g w)) (cwls.scal (cm_field d (cm_N1 N0 s)) w0 D) hgo so hgs ss si
+  have cyc := cwfc.sigma_cocycle N0 d s n hP g h (cwls.scal (cm_field d (cm_N1 N0 s)) w0 D) go.1 ho.1 so.1 go.2 ho.2 so.2
+  rw [s1, s2, s3, complex.one_mul, complex.mul_one] at cyc
+  exact cyc.symm
+
+#axioms cwls.sigma_split
+
+-- `cwun.pair_pos` at every split pair.
++ cwls.pair_pos_split (N0 d s n : ℕ) (hP : cm_params N0 d) (w0 : ℂ → ℝ) (fw0 : cfin_place w0)
+    (sp : ¬ cnf_same (cm_field d (cm_N1 N0 s)) w0 (cm_conj_place w0)) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (go : cwct.ok d (cm_N1 N0 s) n g) (ho : cwct.ok d (cm_N1 N0 s) n h)
+    (sg : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n g) (sh : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n h) :
+    ∃ r : ℝ, 0 ≤ r ∧ cwfc.sigma N0 d s n g h = complex.of_real r
+  refine ⟨1, by norm_num, ?_⟩
+  rw [cwls.sigma_split N0 d s n hP w0 fw0 sp g h go ho sg sh, complex.of_real_one]
+
+#axioms cwls.pair_pos_split
+
+-- ====================================================================================
+-- SECTION 9: ASSEMBLY — `cwun.pair_pos` FROM THE INERT STATEMENT
+-- ====================================================================================
+
+-- THE INERT STATEMENT (a definition, not an axiom; Lean ThetaFunctional.lean:105–121, `eq_one_of_orbits`): σ(g, h) is a
+-- non-negative real for g, h supported at a finite place w0 with w0 = w̄0 on E.
+-> cwls.inert_pos (N0 d s n : ℕ) : Prop :=
+  ∀ (w0 : ℂ → ℝ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ), cfin_place w0 → cnf_same (cm_field d (cm_N1 N0 s)) w0 (cm_conj_place w0) →
+    cwct.ok d (cm_N1 N0 s) n g → cwct.ok d (cm_N1 N0 s) n h →
+    cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n g → cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n h →
+    ∃ r : ℝ, 0 ≤ r ∧ cwfc.sigma N0 d s n g h = complex.of_real r
+
++ cwls.pair_pos_of_inert (N0 d s n : ℕ) (hP : cm_params N0 d) (hin : cwls.inert_pos N0 d s n) : cwun.pair_pos N0 d s n
+  intro w0 g h fw0 go ho sg sh
+  by_cases sp : cnf_same (cm_field d (cm_N1 N0 s)) w0 (cm_conj_place w0)
+  · exact hin w0 g h fw0 sp go ho sg sh
+  · exact cwls.pair_pos_split N0 d s n hP w0 fw0 sp g h go ho sg sh
+
+-- σ ≡ 1 and the exact group law, given the inert statement.
++ cwls.sigma_one_of_inert (N0 d s n : ℕ) (hP : cm_params N0 d) (hin : cwls.inert_pos N0 d s n)
+    (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g) (ho : cwct.ok d (cm_N1 N0 s) n h) :
+    cwfc.sigma N0 d s n g h = complex.one
+  exact cwun.sigma_one_of_pos N0 d s n hP (cwls.pair_pos_of_inert N0 d s n hP hin) g h go ho
+
++ cwls.omega_mul_exact_of_inert (N0 d s n : ℕ) (hP : cm_params N0 d) (hin : cwls.inert_pos N0 d s n)
+    (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g) (ho : cwct.ok d (cm_N1 N0 s) n h)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) n f) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    cwfc.Om d (cm_N1 N0 s) n g (cwop.act_scalar N0 d s n g) (cwfc.Om d (cm_N1 N0 s) n h (cwop.act_scalar N0 d s n h) f) z =
+      cwfc.Om d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w)) (cwop.act_scalar N0 d s n (fun w => cmat.mul n (h w) (g w))) f z
+  exact cwun.Om_mul_exact_of_pos N0 d s n hP (cwls.pair_pos_of_inert N0 d s n hP hin) g h go ho f hf z hz
+
+#axioms cwls.pair_pos_of_inert
+#axioms cwls.sigma_one_of_inert
+#axioms cwls.omega_mul_exact_of_inert
+
+-- ====================================================================================
+-- WHAT IS MISSING FOR THE INERT CASE `cwls.inert_pos` (w0 = w̄0 on E; Lean ThetaFunctional.lean:105–121)
+-- ====================================================================================
+-- At a self-conjugate place the phase arguments ⟨y(w̄), x(w)⟩ live at the same place, so the localisation of SECTION 4
+-- gives nothing.  Lean's route needs, in Satori terms:
+--   (i)   the orbit structure of the double source sum of `cwun.T_form`: multiplication by i ∈ E (4 | N1) is a permutation of
+--         the non-vanishing index pairs (j, m) (re-identification through `cwop.sources` cover/distinct), every term is
+--         invariant under it (the phases are Hermitian-quadratic: ī i = 1), i² = −1 has no fixed class but the class of 0
+--         (p odd at inert places, d ≡ 7 mod 8 makes 2 split), hence T = 1 + 4A with A a sum of roots of unity — needs a
+--         counting lemma "a sum over a finite set with a free action of Z/4 is 4 · (sum over orbit representatives)";
+--   (ii)  realness of T: a unit ε of O_(w0) with ε̄ ε ≡ −1 to sufficient precision (surjectivity of the residue norm map of
+--         the unramified quadratic extension + lifting), giving Σ F(ε q) = conj Σ F(q);
+--   (iii) N(w0) = r² with r ≡ 3 mod 4 (Lean `StablyUnram.exists_sq_eq_q_of_inert`: residue field with an involution moving
+--         a square root of −1) — not in the prelude;
+--   (iv)  |T|² = N(w0)^e from `cwun.T_abs_sq` and the local index formula of `clic.index_local_list` (available), and the
+--         real phase act_scalar(x) = (−1)^(k) N(w0)^(−k/2) from `csplit_char.inert` (available via cwee.uf/cwee.rf);
+--   (v)   the sign: with T ≡ 1 mod 4 and (−r)^e ≡ 1 mod 4, T = −(−r)^e would make A ∈ 1/2 + ℤ, impossible for a sum of
+--         roots of unity — provable with a 2-adic absolute value on ℂ (`cpadic_place` at p = 2, roots of unity have value 1),
+--         no algebraic-integer theory needed.

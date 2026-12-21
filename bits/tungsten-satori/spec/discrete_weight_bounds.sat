@@ -1,0 +1,9 @@
+import modular.discrete_weight_bounds
+
+#axioms dsnear.labels.half
+#axioms dsnear.labels.cast
+#axioms dsnear.labels.lowest
+#axioms dsnear.labels.diff
+#axioms dsnear.labels.gap
+#axioms dsnear.labels.diagonal
+#axioms dsnear.trace.lower

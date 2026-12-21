@@ -1,0 +1,37 @@
+-- Transport the affine line A + tH to the right of x.
+import modular.paired_orbit_derivative
+
++ cmat.line.mul (n : ℕ) (A H X : Mat n n) (t : ℝ) (i j : ℕ) :
+    cmat.mul n (cmat.line A H t) X i j=complex.add (cmat.mul n A X i j)
+      (complex.mul (complex.of_real t) (cmat.mul n H X i j))
+  unfold cmat.mul; rw [←csum.scale_left,←csum.add]; apply csum.congr
+  intro k hk; unfold cmat.line; apply complex.ext <;> simp <;> ring
+
++ cmat.mul.line (n : ℕ) (X A H : Mat n n) (t : ℝ) (i j : ℕ) :
+    cmat.mul n X (cmat.line A H t) i j=complex.add (cmat.mul n X A i j)
+      (complex.mul (complex.of_real t) (cmat.mul n X H i j))
+  unfold cmat.mul; rw [←csum.scale_left,←csum.add]; apply csum.congr
+  intro k hk; unfold cmat.line; apply complex.ext <;> simp <;> ring
+
++ cmat.orbit_value.transport (n : ℕ) (A H x : Mat n n) (a : cmat.det n A≠complex.zero)
+    (u : cmat.is_unitary n cmat.id (cmat.adj x)) :
+    cmat.eq_on n (cmat.mul n (cmat.mul n A x) (cmat.orbit_value n (cmat.mul n (cmat.inv n A) H) x)) (cmat.mul n H x)
+  have l := cmat.unitary_mul_adj_eq_id n x u
+  have r : cmat.eq_on n (cmat.mul n A (cmat.inv n A)) cmat.id := cmat.mul_inv_eq_id n A a
+  have e : cmat.eq_on n (cmat.mul n (cmat.mul n A x) (cmat.adj x)) A
+    intro i hi j hj; rw [cmat.mul_assoc]
+    rw [cmat.mul_congr_right n A (cmat.mul n x (cmat.adj x)) cmat.id i j (fun k hk => l k hk j hj),cmat.mul_id_right n A i j hj]
+  have d : cmat.eq_on n (cmat.mul n (cmat.mul n (cmat.mul n A x) (cmat.adj x)) (cmat.inv n A)) cmat.id
+    exact cmat.eq_on_trans n _ _ _ (cmat.mul_eq_on n _ _ _ _ e (cmat.eq_on_refl n (cmat.inv n A))) r
+  unfold cmat.orbit_value; simp only [←cmat.mul.assoc]
+  have h := cmat.mul_eq_on n _ _ _ _ d (cmat.eq_on_refl n H)
+  have b : cmat.eq_on n (cmat.mul n cmat.id H) H
+    intro i hi j hj; exact cmat.mul_id_left n H i j hi
+  exact cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_trans n _ _ _ h b) (cmat.eq_on_refl n x)
+
++ cmat.orbit_value.line (n : ℕ) (A H x : Mat n n) (a : cmat.det n A≠complex.zero)
+    (u : cmat.is_unitary n cmat.id (cmat.adj x)) (t : ℝ) :
+    cmat.eq_on n (cmat.mul n A (cmat.mul n x (cmat.line cmat.id (cmat.orbit_value n (cmat.mul n (cmat.inv n A) H) x) t)))
+      (cmat.mul n (cmat.line A H t) x)
+  intro i hi j hj
+  rw [←cmat.mul_assoc,cmat.mul.line,cmat.line.mul,cmat.mul_id_right n _ i j hj,cmat.orbit_value.transport n A H x a u i hi j hj]

@@ -1,0 +1,5 @@
+import modular.paired_weight_order
+
+#axioms dsnear.ordered.of_gap
+#axioms dsnear.ordered.upper
+#axioms dsnear.ordered.lower

@@ -1,0 +1,61 @@
+-- Bounded truncations have finite packing number even if the
+-- matrix coordinates do not separate points of the domain.
+import modular.laplace_inner_patch
+
++ RuleChart.mutual (U : RuleChart α) (N : ℕ) (W : ℝ) (C D : α → Prop) (E : α → α → Prop)
+    (s : box_seminorm U.d U.p) (dim : U.d≤2*N) (big : 2400≤W)
+    (rad : ∀ x, C x → D x → 1≤U.size x ∧ U.size x≤2*W)
+    (test : ∀ x y, C x → C y → U.dist x y*U.size x*(200*W^5)<1 → E x y) :
+    rule_packing C D (fun x y => E x y ∧ E y x) (W^(16*N))
+  apply rule_packing.base C D (fun x y => E x y ∧ E y x) U.d N W U.p s U.v dim big (fun x c d => (rad x c d).2)
+  intro x y c d cy dy near
+  have r := rad x c d; have t := rad y cy dy
+  have h : 0<200*W^5 := by linarith [one_le_pow.real W 5 (by linarith)]
+  constructor
+  · exact test x y c cy (RuleChart.test (2*W) (200*W^5) (U.size x) (U.dist x y) (by linarith) h (by linarith [r.1]) r.2 near)
+  rw [box_seminorm.reverse U.d U.p s (U.v y) (U.v x)] at near
+  exact test y x cy c (RuleChart.test (2*W) (200*W^5) (U.size y) (U.dist y x) (by linarith) h (by linarith [t.1]) t.2 near)
+
++ LaplacePair.geometry.dim (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move) :
+    (P.both j).d≤2*P.N ∧ (P.layers j).d≤2*P.N
+  have du : (P.both j).d=2*((P.d+P.r)*(P.d+P.r))+2*(P.m*P.m) := by rfl
+  have dv : (P.layers j).d=2*((P.d+P.r)*(P.d+P.r)) := by rfl
+  have bound := g.count; omega
+
++ LaplacePair.geometry.translate (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move)
+    (W : ℝ) (big : 2400≤W) (x y : β) (c : C x) (d : C y)
+    (near : (P.both j).dist x y*(P.both j).size x*(200*W^5)<1) :
+    P.patch j (200*W^5) (move x y)
+  have b := LaplacePair.factors.bounds P l l2 h
+  have shift := LaplacePair.geometry.shift P l l2 C j move h g x y c d
+  have pos : 0<200*W^5 := by linarith [one_le_pow.real W 5 (by linarith)]
+  exact fcoord.together.translate (P.d+P.r) P.m (P.first j) (P.second j) P.sign P.sign2 b.hs b.hs2 x y (move x y) (h.H.2.1 (j x)) (h.H.2.2.1 (j x)) shift.1 shift.2 (200*W^5) pos near
++ LaplacePair.geometry.inner_pack (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move)
+    (b : 2400≤P.beta) :
+    rule_packing C (P.ball j) (fun x y => P.patch j P.inner_scale (move x y)) ((2*P.beta)^(16*P.N))
+  have u := fcoord.together.norm (P.d+P.r) P.m (P.first j) (P.second j)
+  have dim := (LaplacePair.geometry.dim P l l2 C j move h g).1
+  apply RuleChart.base (P.both j) P.N (2*P.beta) C (P.ball j) (fun x y => P.patch j P.inner_scale (move x y)) u dim (by linarith)
+  · intro x c d
+    have a := LaplacePair.geometry.base_size P l l2 C j move h g x c d
+    exact ⟨a.1,by linarith [a.2]⟩
+  intro x y c bx d byy near
+  exact LaplacePair.geometry.translate P l l2 C j move h g (2*P.beta) (by linarith) x y c d near
+
++ LaplacePair.geometry.window_pack (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move)
+    (W : ℝ) (big : 2400≤W) :
+    rule_packing C (P.window j W) (P.close j move (200*W^5)) (W^(16*P.N))
+  have u := fcoord.together.norm (P.d+P.r) P.m (P.first j) (P.second j)
+  have dim := (LaplacePair.geometry.dim P l l2 C j move h g).1
+  apply RuleChart.mutual (P.both j) P.N W C (P.window j W) (fun x y => P.patch j (200*W^5) (move x y)) u dim big
+  · intro x c d; refine ⟨?_,d⟩
+    obtain ⟨R,A,avg,w⟩ := h.average
+    have a := cmat.radius.low (P.d+P.r) P.sign avg.sign (P.first j x) (h.H.2.1 (j x))
+    unfold LaplacePair.both; rw [fcoord.together.size]
+    linarith [(fcoord.root _ avg.dim).1,cmat.radius.nn P.m (P.second j x)]
+  intro x y c d near
+  exact LaplacePair.geometry.translate P l l2 C j move h g W big x y c d near

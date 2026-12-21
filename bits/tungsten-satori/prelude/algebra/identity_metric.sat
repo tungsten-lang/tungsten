@@ -1,0 +1,13 @@
+-- Positive definiteness of the identity metric in complex coordinates.
+import algebra.cholesky_hadamard
+import algebra.spectral_det
+
++ cmat.pd_identity (n : ℕ) : cmat.is_pd n cmat.id
+  constructor
+  · intro i ii j jj; exact (cmat.adj_id i j).symm
+  · intro v nz; obtain ⟨i,ii,ne⟩ := nz
+    have eq : cmat.pairing n cmat.id v v=cdot n v v := by
+      unfold cmat.pairing cdot; apply csum.congr; intro j jj; rw [cmat.apply_id_m50 n v j jj]
+    rw [eq,cdot.self_re]; have p := complex.norm_sq_pos (v i) ne
+    have h := single_le_sum.real (fun j => complex.norm_sq (v j)) n i (by intro j jj; exact complex.norm_sq_nonneg (v j)) ii
+    linarith

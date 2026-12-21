@@ -1,0 +1,84 @@
+-- A single varying coordinate and its tensor with an identity matrix.
+import modular.finite_determinant_action
+import modular.finite_unitary_intertwiner
+import modular.finite_primitive_lattice
+
+-> cwct.axis (u : ((ℂ → ℝ) → ℂ)) : ((ℂ → ℝ) → ℕ → ℕ → ℂ) := fun w => cmat.dilate 0 (u w)
+
+-> cwct.star_value (u : ((ℂ → ℝ) → ℂ)) (w : ℂ → ℝ) : ℂ := complex.conj (u (cm_conj_place w))
+
++ cwct.axis.inverse (u : ((ℂ → ℝ) → ℂ)) : ccpa.ginv (cwct.axis u)=cwct.axis (cwct.star_value u)
+  funext w; rw [ccpa.ginv_eq]; unfold cwct.axis cwct.star_value; rw [cmat.dilate.adj]
+
++ cwct.axis.unit (n : ℕ) (pos : 0<n) (u : ((ℂ → ℝ) → ℂ)) (unit : cm_adelic.left_unitary n (cwct.axis u))
+    (w : ℂ → ℝ) : complex.mul (u w) (cwct.star_value u w)=complex.one
+  have a := cwfc.ginv_right n (cwct.axis u) unit w 0 pos 0 pos
+  rw [cwct.axis.inverse] at a; unfold cwct.axis at a
+  rw [cmat.dilate.right n 0 _ _ 0 0 pos] at a
+  exact a
+
++ cwct.axis.bound (n : ℕ) (u : ((ℂ → ℝ) → ℂ)) (w : ℂ → ℝ) (fw : cfin_place w) (h : w (u w)≤1) :
+    cwct.bounded_at n (cwct.axis u) w
+  intro i hi j hj; unfold cwct.axis
+  by_cases hit : i=0 ∧ j=0
+  · rw [hit.1,hit.2]; exact h
+  rw [cmat.dilate.off _ _ _ _ hit]; obtain ⟨p,pw⟩ := fw
+  exact cmat.is_val_int_id w (cpadic_place.ultrametric p w pw) n i hi j hj
+
++ cwct.axis.comparable (n : ℕ) (pos : 0<n) (u : ((ℂ → ℝ) → ℂ)) (unit : cm_adelic.left_unitary n (cwct.axis u)) :
+    cwct.comparable n (cwct.axis u)
+  intro w fw; rw [cwct.axis.inverse]
+  by_cases h : w (u w)≤1
+  · left; exact cwct.axis.bound n u w fw h
+  right; apply cwct.axis.bound n _ w fw
+  obtain ⟨p,pw⟩ := fw
+  have e := cpadic_place.mul p w pw (u w) (cwct.star_value u w)
+  rw [cwct.axis.unit n pos u unit w,cpadic_place.one p w pw] at e
+  by_contra bad
+  have a : 0<w (cwct.star_value u w)-1 := by linarith
+  have b : 0<w (u w) := by linarith
+  have t := mul_pos.real b a
+  linarith
+
++ cwct.rows.bounded (n r : ℕ) (pos : 0<r) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) (fw : cfin_place w)
+    (a : cwct.bounded_at n A w) : cwct.bounded_at (n*r) (cwct.rows r A) w
+  obtain ⟨p,pw⟩ := fw; intro i hi j hj; unfold cwct.rows cmat.kron_rect
+  exact nfres.mul_le_one p w pw _ _ (a (i/r) ((div_lt_iff_lt_mul.nat i n r pos).mpr hi) (j/r) ((div_lt_iff_lt_mul.nat j n r pos).mpr hj)) (cmat.is_val_int_id w (cpadic_place.ultrametric p w pw) r (i%r) (mod_lt.nat i r pos) (j%r) (mod_lt.nat j r pos))
+
++ cwct.rows.comparable (n r : ℕ) (pos : 0<r) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.comparable n A) :
+    cwct.comparable (n*r) (cwct.rows r A)
+  intro w fw; rw [cwct.rows.inverse]
+  obtain l | t := a w fw
+  · left; exact cwct.rows.bounded n r pos _ w fw l
+  right; exact cwct.rows.bounded n r pos _ w fw t
+
++ cwct.axis.mv (n r : ℕ) (rp : 0<r) (u : ((ℂ → ℝ) → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ) (i : ℕ) (hi : i<n*r) :
+    clus.mv (n*r) (cwct.rows r (cwct.axis u)) x w i=if i<r then complex.mul (u w) (x w i) else x w i
+  have a := (div_lt_iff_lt_mul.nat i n r rp).mpr hi
+  have b : r*(i/r)+i%r=i := div_add_mod.nat i r
+  have t := cmat.dilate.left n 0 (u w) (fun j _ => x w (r*j+i%r)) (i/r) 0 a
+  unfold cmat.mul at t
+  rw [cwct.rows.entry n r rp]; unfold cwct.axis; rw [t,b]
+  by_cases h : i<r
+  · have z : i/r=0 := (div_mod_unique.nat i r 0 i (by ring) h).1.symm
+    rw [if_pos h,if_pos z]
+  have z : ¬(i/r=0) := by intro e; rw [e] at b; have q := mod_lt.nat i r rp; omega
+  rw [if_neg h,if_neg z,complex.one_mul]
+
+-> cwct.uniform (p : ℕ) (u : ((ℂ → ℝ) → ℂ)) : ((ℂ → ℝ) → ℕ → ℕ → ℂ) := cwct.rows p (cwct.axis u)
+
++ cwct.uniform.inverse (p : ℕ) (u : ((ℂ → ℝ) → ℂ)) :
+    ccpa.ginv (cwct.uniform p u)=cwct.uniform p (cwct.star_value u)
+  unfold cwct.uniform; rw [cwct.rows.inverse,cwct.axis.inverse]
+
++ cwct.uniform.ok (d N p : ℕ) (field : ctp.field_ok d N) (u : ((ℂ → ℝ) → ℂ)) (ok : cwct.ok d N 1 (cwct.axis u)) :
+    cwct.ok d N p (cwct.uniform p u)
+  have a := cwct.rows.ok d N 1 p field _ ok
+  have e : 1*p=p := by ring
+  rw [e] at a; exact a
+
++ cwct.uniform.scalar (p : ℕ) (u : ((ℂ → ℝ) → ℂ)) : cwct.scalar_on p (cwct.uniform p u) u
+  intro x w fw i hi
+  have e : 1*p=p := by ring
+  have a := cwct.axis.mv 1 p (by omega) u x w i (by rw [e]; exact hi)
+  rw [e,if_pos hi] at a; exact a

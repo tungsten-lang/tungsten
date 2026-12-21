@@ -1,0 +1,39 @@
+-- The decay of a coefficient at S Y controls the size at S.
+-- The translating matrix Y stays fixed throughout this estimate.
+import modular.bessel_model_samples
+
++ dsnear.coefficient.weighted (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (gap : ℕ) (ψ : (ℕ → ℕ → ℂ) → ℂ)
+    (h : dsnear.coefficient n s w gap ψ) (hn : 1≤n) (hs : cmat.is_sign_vec n s)
+    (X : ℕ → ℕ → ℂ) (unit : cmat.is_indef_unitary n s X) (N : ℕ) (large : 36*N≤gap)
+    (a : ℕ) (ha : a≤18*N) :
+    complex.abs (ψ X)*cmat.radius n X^a≤(2*sqrt (n : ℝ))^(18*N)
+  have low : 1≤cmat.radius n X := by linarith [(fcoord.root n hn).1,cmat.radius.low n s hs X unit]
+  have eq : 2*sqrt (n : ℝ)/cmat.radius n X*cmat.radius n X=2*sqrt (n : ℝ)
+    rw [mul_div_cancel.real _ _ (by linarith)]
+  have t := dsnear.coefficient.decay n s w gap ψ h hn hs X unit _ eq N large
+  have b := pow_le_pow_right.real _ _ _ low ha
+  have v := mul_le_mul.real _ _ _ _ t.2 b (pow_nonneg.real _ a (by linarith)) (pow_nonneg.real _ (18*N) t.1)
+  rw [←mul_pow.real,eq] at v; exact v
+
++ cmat.radius.unshift (n : ℕ) (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s)
+    (X Y Z : ℕ → ℕ → ℂ) (u : cmat.is_indef_unitary n s Y) (e : cmat.eq_on n Z (cmat.mul n X Y)) :
+    cmat.radius n X≤cmat.radius n Z*cmat.radius n Y
+  have det := (cmat.indef_unitary_inv_eq n s hs Y u).1
+  have r := fcoord.quotient n X Y Z det e
+  have a := cmat.radius.mul n Z (cmat.inv n Y)
+  rw [cmat.radius.inv n s hs Y u,←cmat.radius.congr n _ _ r] at a; exact a
++ dsnear.coefficient.translated (n m : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (gap : ℕ) (ψ : (ℕ → ℕ → ℂ) → ℂ)
+    (h : dsnear.coefficient n s w gap ψ) (hn : 1≤n) (hs : cmat.is_sign_vec n s)
+    (X Y Z : ℕ → ℕ → ℂ) (u : cmat.is_indef_unitary n s Y) (v : cmat.is_indef_unitary n s Z)
+    (e : cmat.eq_on n Z (cmat.mul n X Y)) (N : ℕ) (pos : 1≤N) (large : 36*N≤gap) :
+    complex.abs (ψ Z)*(cmat.radius n X+sqrt (m : ℝ))^(8*N+1)≤
+      (2*sqrt (n : ℝ))^(18*N)*(cmat.radius n Y+sqrt (m : ℝ))^(8*N+1)
+  have k := dsnear.coefficient.weighted n s w gap ψ h hn hs Z v N large (8*N+1) (by omega)
+  have low : 1≤cmat.radius n Z := by linarith [(fcoord.root n hn).1,cmat.radius.low n s hs Z v]
+  have b : cmat.radius n X+sqrt (m : ℝ)≤cmat.radius n Z*(cmat.radius n Y+sqrt (m : ℝ))
+    linarith [cmat.radius.unshift n s hs X Y Z u e,mul_le_mul_of_nonneg_right.real _ _ _ low (sqrt_nonneg (m : ℝ))]
+  have t := pow_le_pow_left.real (cmat.radius n X+sqrt (m : ℝ)) _ (8*N+1) (by linarith [cmat.radius.nn n X,sqrt_nonneg (m : ℝ)]) b
+  rw [mul_pow.real] at t
+  have nn : 0≤(cmat.radius n Y+sqrt (m : ℝ))^(8*N+1)
+    apply pow_nonneg.real; linarith [cmat.radius.nn n Y,sqrt_nonneg (m : ℝ)]
+  linarith [mul_le_mul_of_nonneg_right.real _ _ _ k nn,mul_le_mul_of_nonneg_left.real _ _ _ t (complex.abs_nonneg (ψ Z))]

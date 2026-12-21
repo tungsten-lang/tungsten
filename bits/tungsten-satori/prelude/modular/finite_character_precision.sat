@@ -1,0 +1,29 @@
+-- Congruence limits preserve finite additive characters eventually.
+-- Several character and level constraints can share one precision.
+import modular.finite_congruence_limits
+
++ fprec.limit.char (d N : ℕ) (field : ctp.field_ok d N)
+    (A : ℕ → (ℂ → ℝ) → ℂ) (X : (ℂ → ℝ) → ℂ)
+    (a : fprec.limit (cm_field d N) A X) :
+    fprec.event (fun t => cm_finite_phase.char d N (A t)=cm_finite_phase.char d N X)
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  have one := fprec.scalar _ _ nf complex.one nf.1.1.2.1
+  obtain ⟨D,pos,h⟩ := a.test _ one.rep
+  refine ⟨D,pos,?_⟩; intro k hk
+  symm; apply cm_finite_phase.char_congr_integral
+  intro p w pw; have e := h k hk p w pw; rw [complex.one_mul] at e; exact e
+
+-> fprec.adjacent (b k : ℕ) (U : ℕ → ℕ → ℂ) : ℂ :=
+  csum k (fun i => U (b+i) (b+i+1))
+
+-> fprec.character (d N b k : ℕ) (z : (ℂ → ℝ) → ℂ) (U : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  cm_finite_phase.char d N (fun w => complex.mul (z w) (fprec.adjacent b k (U w)))
+
++ fprec.character.equal (d N b k : ℕ) (field : ctp.field_ok d N)
+    (z : (ℂ → ℝ) → ℂ) (rep : cm_finite_phase.represented (cm_field d N) z)
+    (F : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (U : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (lim : ∀ i<k, fprec.limit (cm_field d N) (fun t w => F t w (b+i) (b+i+1)) (fun w => U w (b+i) (b+i+1))) :
+    fprec.event (fun t => fprec.character d N b k z (F t)=fprec.character d N b k z U)
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  have h := fprec.limit.sum _ _ nf k (fun t w i => F t w (b+i) (b+i+1)) (fun w i => U w (b+i) (b+i+1)) lim
+  exact fprec.limit.char d N field _ _ (fprec.limit.mul _ nf.1 _ _ _ _ (fprec.constant _ z rep) h)

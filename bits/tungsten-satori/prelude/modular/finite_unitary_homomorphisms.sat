@@ -1,0 +1,29 @@
+-- Preservation of identity follows from multiplication and unitarity,
+-- even for representations respecting equality only at finite places.
+import modular.finite_relative_representations
+import modular.cm_hom_weil_pair
+
++ cmat.left_cancel_on (n : ℕ) (J A B C : (ℕ → ℕ → ℂ))
+    (inv : cmat.eq_on n (cmat.mul n J A) cmat.id)
+    (eq : cmat.eq_on n (cmat.mul n A B) (cmat.mul n A C)) : cmat.eq_on n B C
+  have back : ∀ X, ∀ i<n, ∀ j<n, cmat.mul n J (cmat.mul n A X) i j=X i j
+    intro X i hi j hj
+    rw [←cmat.mul_assoc,cmat.mul_congr_left n _ cmat.id X i j (inv i hi),cmat.mul_id_left n X i j hi]
+  intro i hi j hj
+  rw [←back B i hi j hj,←back C i hi j hj]
+  apply cmat.mul_congr_right
+  intro k hk; exact eq k hk j hj
+
++ cwct.hom.identity (N0 d s n m : ℕ) (par : cm_params N0 d)
+    (R : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (hom : cwct.hom d (cm_N1 N0 s) n m R) :
+    ∀ w, cfin_place w → cmat.eq_on m (R (fun _ => cmat.id) w) cmat.id
+  set E := fun _ : ℂ → ℝ => cmat.id with hE
+  have ok : cwct.ok d (cm_N1 N0 s) n E := by rw [hE]; exact chwp.one_ok N0 d s n par
+  have same : ∀ w, cfin_place w → cmat.eq_on n (frame_ring.prod n E E w) (E w)
+    intro w fw i hi j hj; rw [hE]; exact cmat.mul_id_left n cmat.id i j hi
+  have e := hom.same _ _ (cwct.ok_mul N0 d s n par E E ok ok) ok same
+  intro w fw
+  apply cmat.left_cancel_on m (cmat.adj (R E (cm_conj_place w))) (R E w) (R E w) cmat.id ((hom.ok E ok).1 w)
+  intro i hi j hj
+  rw [cmat.mul_id_right m _ i j hj,←e w fw i hi j hj]
+  exact hom.mul E E ok ok w fw i hi j hj

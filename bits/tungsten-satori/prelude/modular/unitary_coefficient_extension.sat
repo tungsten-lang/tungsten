@@ -1,0 +1,37 @@
+-- Extend by zero off the ambient unitary group. For a fixed
+-- argument the extension is either always zero on its orbit,
+-- or always agrees with the original coefficient.
+import modular.bessel_graph_model
+
+-> unitary.extend (n : ℕ) (H : ℕ → ℕ → ℂ) (K : (ℕ → ℕ → ℂ) → ℂ) (Y : ℕ → ℕ → ℂ) : ℂ :=
+  if cmat.is_unitary n H Y then K Y else complex.zero
+
++ unitary.extend.ext (n : ℕ) (H : ℕ → ℕ → ℂ) (K : (ℕ → ℕ → ℂ) → ℂ)
+    (ext : ∀ A B, cmat.eq_on n A B → K A=K B) (A B : ℕ → ℕ → ℂ) (e : cmat.eq_on n A B) :
+    unitary.extend n H K A=unitary.extend n H K B
+  unfold unitary.extend
+  by_cases u : cmat.is_unitary n H A
+  · rw [if_pos u,if_pos (unitary.representative n H B A (cmat.eq_on_symm n A B e) u),ext A B e]
+  have v : ¬cmat.is_unitary n H B := by intro v; exact u (unitary.representative n H A B e v)
+  rw [if_neg u,if_neg v]
+
++ unitary.extend.mul (n : ℕ) (H : ℕ → ℕ → ℂ) (K : (ℕ → ℕ → ℂ) → ℂ)
+    (S Y : ℕ → ℕ → ℂ) (reg : cmat.det n S≠complex.zero) (u : cmat.is_unitary n H S) :
+    unitary.extend n H K (cmat.mul n S Y)=if cmat.is_unitary n H Y then K (cmat.mul n S Y) else complex.zero
+  unfold unitary.extend; by_cases v : cmat.is_unitary n H Y
+  · rw [if_pos (unitary.mul_mem n H S Y u v),if_pos v]
+  have no : ¬cmat.is_unitary n H (cmat.mul n S Y)
+    intro t; apply v
+    have b := unitary.mul_mem n H (cmat.inv n S) (cmat.mul n S Y) (unitary.inverse_mem n H S reg u) t
+    apply unitary.representative n H Y _ _ b
+    intro i hi j hj
+    rw [←cmat.mul_assoc,cmat.mul_congr_left n _ cmat.id Y i j (cmat.inv_mul_eq_id n S reg i hi),cmat.mul_id_left n Y i j hi]
+  rw [if_neg no,if_neg v]
+
++ bframe.model.extend (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
+    (size : n=d+(2*k+2)) :
+    bframe.model n d k a N p l (unitary.extend n (bframe.metric d k N) K) Q
+  apply bframe.model.replace n d k a N p l K (unitary.extend n (bframe.metric d k N) K) Q h (unitary.extend.ext n (bframe.metric d k N) K h.ext)
+  intro S s; have t : cmat.is_unitary n (bframe.metric d k N) S := by rw [size]; exact s.unit
+  unfold unitary.extend; rw [if_pos t]

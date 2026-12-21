@@ -1,0 +1,5 @@
+import modular.weighted_rule_limits
+
+#axioms ltest.controlled.weighted
+#axioms AmpRule.sum.majorized
+#axioms ltest.controlled.mean

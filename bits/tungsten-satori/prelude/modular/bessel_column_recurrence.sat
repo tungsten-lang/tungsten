@@ -1,0 +1,45 @@
+-- Multiplication by the shifted spectral parameter advances
+-- one power column. Scaling keeps the ratio p along the string.
+import modular.bessel_string_scales
+
++ bframe.power.next (t : ℕ → ℤ) (c : ℕ → ℝ) (r i : ℕ) (lo : 1≤i) :
+    (t r : ℝ)*bframe.power t c r i=bframe.power t c r (i+1)
+  unfold bframe.power; rw [if_neg (by omega),if_neg (by omega),div_def.real (1*((t r : ℝ)^(i+1))),div_def.real (1*((t r : ℝ)^i)),pow_succ.real]; ring
+
++ bframe.power.start (t : ℕ → ℤ) (c : ℕ → ℝ) (r : ℕ) :
+    (t r : ℝ)*bframe.power t c r 0=c 0*bframe.power t c r 1
+  unfold bframe.power; simp only [pow_zero.real,pow_one.real]
+  rw [div_def.real (c 0*1),div_def.real (1*(t r : ℝ))]; ring
+
++ bframe.columns.next (t : ℕ → ℤ) (c : ℕ → ℝ) (r i : ℕ) (lo : 1≤i) :
+    complex.mul (complex.of_real (t r : ℝ)) (bframe.columns t c r i)=bframe.columns t c r (i+1)
+  unfold bframe.columns; rw [←complex.of_real_mul,bframe.power.next t c r i lo]
+
++ bframe.columns.start (t : ℕ → ℤ) (c : ℕ → ℝ) (r : ℕ) :
+    complex.mul (complex.of_real (t r : ℝ)) (bframe.columns t c r 0)=complex.mul (complex.of_real (c 0)) (bframe.columns t c r 1)
+  unfold bframe.columns; rw [←complex.of_real_mul,bframe.power.start,complex.of_real_mul]
+
++ bframe.shift (w a : ℤ) (x y p : ℂ)
+    (e : complex.mul (complex.of_real ((w-a : ℤ) : ℝ)) x=complex.mul p y) :
+    complex.mul (complex.of_real (w : ℝ)) x=complex.add (complex.mul (complex.of_real (a : ℝ)) x) (complex.mul p y)
+  rw [←e,int_cast_sub.real]; apply complex.ext <;> simp <;> ring
+
+-> bframe.chain (k : ℕ) (w : ℕ → ℤ) (a : ℤ) (p : ℂ) (U : ℕ → ℕ → ℂ) : Prop :=
+  ∃ q, ∀ r<2*k+2, ∀ i<k+1, complex.mul (complex.of_real (w r : ℝ)) (U r i)=
+    complex.add (complex.mul (complex.of_real (a : ℝ)) (U r i)) (complex.mul (if i=0 then q else p) (U r (i+1)))
+
++ bframe.chain.of_columns (k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ) (U : ℕ → ℕ → ℂ) (c : ℕ → ℝ)
+    (pos : 0<N) (nz : p≠complex.zero)
+    (u : ∀ r<2*k+2, ∀ i<k+2, U r i=complex.mul (bframe.scale k N p i) (bframe.columns (fun j => w j-a) c r i)) :
+    bframe.chain k w a p U
+  have d := bframe.scale.nonzero k N p pos nz 1 (by omega)
+  refine ⟨complex.mul (complex.of_real (c 0)) (complex.inv (bframe.scale k N p 1)),?_⟩
+  intro r hr i hi; apply bframe.shift
+  rw [u r hr i (by omega),u r hr (i+1) (by omega)]
+  by_cases e : i=0
+  · rw [if_pos e,e,bframe.scale.head,complex.one_mul]
+    have v : 0+1=1 := by omega
+    rw [v,bframe.columns.start (fun j => w j-a) c r]
+    rw [complex.mul_assoc (complex.of_real (c 0)),←complex.mul_assoc (complex.inv (bframe.scale k N p 1)),complex.inv_mul_cancel _ d]; ring
+  rw [if_neg e,bframe.scale.ratio k N p i (by omega) (by omega)]
+  rw [←bframe.columns.next (fun j => w j-a) c r i (by omega)]; ring

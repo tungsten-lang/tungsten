@@ -1,0 +1,36 @@
+-- Passing from dyadic counting to a weighted product estimate.
+-- Each neighbourhood in a cover consists of mutually close points.
+import modular.product_packing_bound
+import modular.positive_rule_layers
+import modular.positive_rule_packing
+
++ packing.factor.layers (C : α → Prop) (E R : α → α → Prop)
+    (near : ∀ x y z, C x → C y → C z → R x y → R x z → E y z)
+    (level : α → ℕ) (g : α → ℝ) (N : ℕ) (n : 1≤N)
+    (decay : ∀ x, C x → 0<g x ∧ g x≤2/2^(level x))
+    (pack : ∀ k, rule_packing C (fun x => level x=k) R (2^(8*N+4*N*k))) :
+    packing.factor C E (fun x => (g x)^(8*N)) (2*16^(8*N))
+  refine ⟨by linarith [pow_pos.real 16 (8*N) (by linarith)],?_,?_⟩
+  · intro x hx; exact pow_pos.real _ _ (decay x hx).1
+  intro m hm F u h B p sub
+  set A := AmpRule.mk m F (fun i => complex.of_real (u i)) with hA
+  have ok : A.positive C
+    rw [hA]; refine ⟨hm,?_⟩
+    intro i hi; exact ⟨(h i hi).1,u i,(h i hi).2,rfl⟩
+  have len : A.size=m := by rw [hA]; rfl
+  have pt : A.point=F := by rw [hA]; rfl
+  have wt : ∀ i, complex.re (A.weight i)=u i
+    intro i; have eq : A.weight i=complex.of_real (u i) := by rw [hA]; rfl
+    rw [eq]; simp
+  have w : ∀ x, C x → A.mass (R x)≤4*B
+    intro x hx
+    have v := sub (R x) (fun y z => near x y z hx)
+    have e : A.mass (R x)=∑ i<m, if R x (F i) then u i else 0
+      unfold AmpRule.mass; rw [len,pt]; apply sum_congr.real; intro i hi; rw [wt]
+    rw [e]; linarith
+  have layer : ∀ k, A.covered C (fun x => level x=k) (2^(8*N+4*N*k)) (4*B)
+    intro k
+    exact AmpRule.covered.of_packing A C _ R _ _ (pack k) (by intro x hx l; exact w x hx)
+  have le := AmpRule.layers.bound A C ok level g N B n p (by intro x hx; exact ⟨le_of_lt.real _ _ (decay x hx).1,(decay x hx).2⟩) layer
+  unfold AmpRule.mean at le; rw [len,pt] at le; simp only [wt] at le
+  rw [mul_comm.real B]; exact le

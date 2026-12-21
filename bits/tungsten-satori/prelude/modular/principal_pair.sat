@@ -1,0 +1,78 @@
+-- In an orthonormal pair of local bases, the second matrix is
+-- determined by the first. A principal level at one place suffices.
+import modular.graded_basis_transport
+import modular.split_matrix_labels
+import modular.cm_cartan_double_coset
+
++ cuwa.position.orbit (n : ℕ) (T J Q A : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n J T) cmat.id)
+    (eq : cmat.eq_on n A (cuwa.position n J T Q)) :
+    cmat.eq_on n (cmat.mul n T A) (cmat.mul n Q T)
+  have t := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n T) eq
+  have e := cuwa.undo n T J Q (cmat.right_inverse_of_left n T J inv)
+  have h := cmat.mul_eq_on n _ _ _ _ e (cmat.eq_on_refl n T)
+  intro i hi j hj; rw [t i hi j hj]; unfold cuwa.position
+  rw [←cmat.mul_assoc]; exact h i hi j hj
+
++ cuwa.position.paired (n : ℕ) (H Q J T Jb Tb A B : ℕ → ℕ → ℂ)
+    (unit : cmat.is_unitary n H Q) (inv : cmat.eq_on n (cmat.mul n J T) cmat.id)
+    (back : cmat.eq_on n (cmat.mul n Jb Tb) cmat.id)
+    (iso : cmat.eq_on n (cuwa.gram n H T Tb) cmat.id)
+    (x : cmat.eq_on n A (cuwa.position n J T Q)) (y : cmat.eq_on n B (cuwa.position n Jb Tb Q)) :
+    cmat.eq_on n (cmat.mul n (cmat.adj B) A) cmat.id
+  have a := cuwa.position.orbit n T J Q A inv x
+  have b := cuwa.position.orbit n Tb Jb Q B back y
+  have c := cuwa.gram.change n H H _ _ _ _ (cmat.eq_on_refl n H) a b
+  have d := cuwa.gram.change n (cuwa.gram n H Q Q) H T Tb T Tb unit (cmat.eq_on_refl n T) (cmat.eq_on_refl n Tb)
+  have e := cuwa.gram.change n _ _ A B A B (cmat.eq_on_symm n _ _ iso) (cmat.eq_on_refl n A) (cmat.eq_on_refl n B)
+  rw [cuwa.gram.compose] at d e
+  have t := cmat.eq_on_trans n _ _ _ e (cmat.eq_on_trans n _ _ _ c (cmat.eq_on_trans n _ _ _ d iso))
+  have f : cmat.eq_on n (cmat.mul n (cmat.adj B) cmat.id) (cmat.adj B)
+    intro i hi j hj; exact cmat.mul_id_right n _ i j hj
+  unfold cuwa.gram at t
+  exact cmat.eq_on_trans n _ _ _ (cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_symm n _ _ f) (cmat.eq_on_refl n A)) t
+
++ cmat.residue_close.paired (p n : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v)
+    (A B : ℕ → ℕ → ℂ) (a : cmat.is_val_int v n A) (b : cmat.is_val_int (cm_conj_place v) n B)
+    (pair : cmat.eq_on n (cmat.mul n (cmat.adj B) A) cmat.id) (close : cmat.residue_close v n A cmat.id) :
+    cmat.residue_close (cm_conj_place v) n B cmat.id
+  have int : cmat.is_val_int v n (cmat.adj B) := by intro i hi j hj; exact b j hj i hi
+  have t := cmat.residue_close.quotient p v pv n (cmat.adj B) A cmat.id int a pair close
+  intro i hi j hj
+  have h := t j hj i hi
+  rw [cmat.mul_id_right n _ j i hi,←cmat.adj_id j i] at h
+  unfold nfres.cong cm_conj_place; rw [complex.conj_sub]; exact h
+
++ cmat.residue_close.small (n : ℕ) (v : ℂ → ℝ) (A : ℕ → ℕ → ℂ)
+    (close : cmat.residue_close v n A cmat.id) (i : ℕ) (hi : i<n) (j : ℕ) (hj : j<n) (ne : i≠j) :
+    v (A i j)<1
+  have h := close i hi j hj
+  have zero : ∀ u, complex.sub u complex.zero=u := by intro u; ring
+  unfold nfres.cong cmat.id at h; rw [if_neg ne,zero] at h; exact h
+
++ ccdc.unram.divide (E : ℂ → Prop) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (un : ccdc.unram E p w) (z : ℂ) (m : E z) (lt : w z<1) :
+    w (complex.mul (complex.inv (complex.of_real (p : ℝ))) z)≤1
+  have nz := complex.of_real_nat_ne_zero p (by have h := pw.1.1; omega)
+  have vp := ccdc.v_p_mul p w pw
+  have pos := pw.2.2 _ nz
+  have e : 1 / w (complex.of_real (p : ℝ))=(p : ℝ)
+    field_simp; linarith
+  rw [cpadic_place.mul p w pw,cpadic_place.inv p w pw _ nz,e]; exact un z m lt
++ cmat.intertwine.entry (n : ℕ) (A B C : ℕ → ℕ → ℂ)
+    (move : cmat.eq_on n (cmat.mul n A B) (cmat.mul n B C))
+    (i : ℕ) (hi : i<n) (j : ℕ) (hj : j<n) (x : ℂ) (nz : x≠complex.zero)
+    (row : ∀ t<n, B i t=complex.mul x (cmat.id i t))
+    (col : ∀ t<n, B t j=complex.mul x (cmat.id t j)) :
+    A i j=C i j
+  have a : cmat.mul n A B i j=complex.mul x (cmat.mul n A cmat.id i j)
+    unfold cmat.mul; rw [←csum.scale_left]; apply csum.congr
+    intro t ht; rw [col t ht]; ring
+  have c : cmat.mul n B C i j=complex.mul x (cmat.mul n cmat.id C i j)
+    unfold cmat.mul; rw [←csum.scale_left]; apply csum.congr
+    intro t ht; rw [row t ht]; ring
+  have h := move i hi j hj
+  rw [a,c,cmat.mul_id_right n A i j hj,cmat.mul_id_left n C i j hi] at h
+  have e : ∀ z, complex.mul (complex.inv x) (complex.mul x z)=z
+    intro z; rw [←complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.one_mul]
+  rw [←e (A i j),h,e]

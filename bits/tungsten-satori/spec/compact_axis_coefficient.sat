@@ -1,0 +1,6 @@
+import modular.compact_axis_coefficient
+
+#axioms hmat.weight_minors.axis
+#axioms cmat.unitary.of_positive
+#axioms dsnear.coefficient.axis
+#axioms LaplacePair.axis.standard

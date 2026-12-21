@@ -1,0 +1,6 @@
+import modular.finite_test_interpolation
+
+#axioms FunctionSamples.basis.expand
+#axioms finlim.synthesis
+#axioms finlim.interpolation
+#axioms csum.keep.interpolate

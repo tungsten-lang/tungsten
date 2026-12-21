@@ -1,0 +1,30 @@
+-- The action only sees the compact head block. Its entries
+-- are bounded by one, independently of the unipotent part.
+import modular.unitary_graph_tests
+import modular.definite_principal_stabilizer
+
++ fprec.trace_wave.abs (x : ℂ) : complex.abs (fprec.trace_wave x)=1
+  unfold fprec.trace_wave; rw [pfr.abs_e]
+  have e : complex.im (complex.add x (complex.conj x))=0 := by simp; ring
+  rw [e,mul_zero.real,exp_zero]
+
++ bgraph.response.entry (b k : ℕ) (κ : ℕ → ℕ) (e : ℤ) (B : ℕ → ℕ → ℂ)
+    (basis : cmat.metric_basis (schur.dim b κ) (schur.weyl_gram b κ) B) (z : ℂ) (S : ℕ → ℕ → ℂ)
+    (u : cmat.is_unitary b cmat.id S) (i j : ℕ) (hi : i<schur.dim b κ) (hj : j<schur.dim b κ) :
+    complex.abs (bgraph.response b k κ e B z S i j)≤1
+  have r : cmat.is_unitary (schur.dim b κ) cmat.id (schur.based b κ e B S)
+    unfold schur.based
+    exact cmat.in_basis.unitary _ _ _ _ basis (schur.weyl_rep_is_unitary b κ e S u)
+  unfold bgraph.response cuwa.response cmat.scalar_multiple fprec.arch_phase cmat.adj
+  rw [complex.abs_mul,fprec.trace_wave.abs,one_mul.real,complex.abs_conj]
+  exact cmat.unitary_entry_abs_le_one _ _ r j i hj hi
+
++ bgraph.response.bound (b k : ℕ) (κ : ℕ → ℕ) (e : ℤ) (B : ℕ → ℕ → ℂ)
+    (basis : cmat.metric_basis (schur.dim b κ) (schur.weyl_gram b κ) B) (z : ℂ) (S : ℕ → ℕ → ℂ)
+    (u : cmat.is_unitary b cmat.id S) (v : ℕ → ℂ) (i : ℕ) (hi : i<schur.dim b κ) :
+    complex.abs (cmat.apply (schur.dim b κ) (bgraph.response b k κ e B z S) v i)≤∑ j<schur.dim b κ, complex.abs (v j)
+  unfold cmat.apply
+  apply le_trans.real _ _ _ (csum.abs_le (schur.dim b κ) (fun j => complex.mul (bgraph.response b k κ e B z S i j) (v j)))
+  apply sum_le_sum_real_m50; intro j hj; rw [complex.abs_mul]
+  have h := bgraph.response.entry b k κ e B basis z S u i j hi hj
+  linarith [mul_le_mul_of_nonneg_right.real _ _ _ h (complex.abs_nonneg (v j))]

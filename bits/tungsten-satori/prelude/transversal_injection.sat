@@ -1,0 +1,25 @@
+-- A transformation that separates classes on a finite quotient
+-- reaches every class. It need not be constant on representatives.
+import finite_transversal
+
++ transversal.onto (P : α → Prop) (R : α → α → Prop)
+    (common : ∀ a b c, R a b → R a c → R b c) (n : ℕ) (f : ℕ → α)
+    (tab : transversal P R n f) (G : α → α)
+    (maps : ∀ x, P x → P (G x))
+    (separates : ∀ x y, P x → P y → R (G x) (G y) → R x y) :
+    transversal P R n (fun i => G (f i))
+  have good : ∀ i<n, P (G (f i)) := by intro i hi; exact maps _ (tab.1 i hi)
+  have inj : ∀ i<n, ∀ j<n, R (G (f i)) (G (f j)) → i=j
+    intro i hi j hj h; exact tab.2.1 i hi j hj (separates _ _ (tab.1 i hi) (tab.1 j hj) h)
+  refine ⟨good,inj,?_⟩
+  set ix := fun i => choice (fun j => j<n ∧ R (f j) (G (f i))) with hi
+  have pick : ∀ i<n, ix i<n ∧ R (f (ix i)) (G (f i))
+    intro i h; rw [hi]; exact choice.spec _ (tab.2.2 _ (good i h))
+  have hit : ∀ i<n, ∀ j<n, ix i=ix j → i=j
+    intro i a j b e
+    have v := (pick i a).2; rw [e] at v
+    exact inj i a j b (common _ _ _ v (pick j b).2)
+  intro x px; obtain ⟨j,hj,rel⟩ := tab.2.2 x px
+  obtain ⟨i,a,e⟩ := nat.surjective_of_injective n ix (fun l h => (pick l h).1) hit j hj
+  have v := (pick i a).2; rw [e] at v
+  exact ⟨i,a,common _ _ _ v rel⟩

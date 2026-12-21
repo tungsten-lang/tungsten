@@ -1,0 +1,40 @@
+-- Absolute convergence of approximating tables controls every
+-- restricted sum with the same error, even for infinite fibers.
+import analysis.family_redistribution
+import analysis.weierstrass_gamma
+import modular.cm_stabilizer_period
+
+-> cfam_abs.converges (P : α → Prop) (H : ℕ → α → ℂ) : Prop :=
+  ∃ L : α → ℂ, ∃ B, cfam_abs P L B ∧
+    ∀ ε : ℝ, 0<ε → ∃ N, ∀ t : ℕ, N≤t → cfam_abs P (fun x => complex.sub (H t x) (L x)) ε
+
++ cfam_sum.margin (P Q : α → Prop) (sub : ∀ a, Q a → P a) (H : ℕ → α → ℂ) (f : ℕ → ℂ)
+    (L : α → ℂ) (B : ℝ) (ab : cfam_abs P L B)
+    (lim : ∀ ε : ℝ, 0<ε → ∃ N, ∀ t : ℕ, N≤t → cfam_abs P (fun x => complex.sub (H t x) (L x)) ε)
+    (m : ∀ t, cfam_sum Q (H t) (f t)) :
+    cfam_sum Q L (clim f) ∧ ctends_to f (clim f)
+  obtain ⟨s,sum⟩ := cfam_sum.restrict_exists P Q L B ab sub
+  have h : ctends_to f s
+    intro ε pos
+    obtain ⟨N,b⟩ := lim (ε/2) (by linarith)
+    refine ⟨N,?_⟩; intro t ht
+    have e := cfam_sum.sub Q (H t) L (f t) s (m t) sum
+    have a := cfam_abs.subset P Q _ (ε/2) sub (b t ht)
+    have c := cfam_sum.abs_le Q _ _ _ a e
+    linarith
+  rw [clim.eq_of_tends_to f s h]; exact ⟨sum,h⟩
+
++ cfam_sum.redistribute.limit (P : α → Prop) (Q : β → Prop) (T : (α × β) → Prop)
+    (sub : ∀ z, T z → P (fst z) ∧ Q (snd z))
+    (H : ℕ → (α × β) → ℂ) (f : α → ℕ → ℂ) (g : β → ℕ → ℂ)
+    (lim : cfam_abs.converges T H)
+    (row : ∀ a, P a → ∀ t, cfam_sum (fun z => T z ∧ fst z=a) (H t) (f a t))
+    (col : ∀ b, Q b → ∀ t, cfam_sum (fun z => T z ∧ snd z=b) (H t) (g b t)) :
+    cfam_sum.redistribute P Q (fun a => clim (f a)) (fun b => clim (g b)) ∧
+    (∀ a, P a → ctends_to (f a) (clim (f a))) ∧ (∀ b, Q b → ctends_to (g b) (clim (g b)))
+  obtain ⟨L,B,ab,u⟩ := lim
+  have r : ∀ a, P a → cfam_sum (fun z => T z ∧ fst z=a) L (clim (f a)) ∧ ctends_to (f a) (clim (f a))
+    intro a ha; exact cfam_sum.margin T (fun z => T z ∧ fst z=a) (by intro z h; exact h.1) H (f a) L B ab u (row a ha)
+  have c : ∀ b, Q b → cfam_sum (fun z => T z ∧ snd z=b) L (clim (g b)) ∧ ctends_to (g b) (clim (g b))
+    intro b hb; exact cfam_sum.margin T (fun z => T z ∧ snd z=b) (by intro z h; exact h.1) H (g b) L B ab u (col b hb)
+  exact ⟨⟨T,L,B,sub,ab,by intro a ha; exact (r a ha).1,by intro b hb; exact (c b hb).1⟩,by intro a ha; exact (r a ha).2,by intro b hb; exact (c b hb).2⟩

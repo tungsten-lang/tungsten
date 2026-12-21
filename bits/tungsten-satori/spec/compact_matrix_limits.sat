@@ -1,0 +1,8 @@
+import modular.compact_matrix_limits
+
+#axioms cmat.tends.const
+#axioms cmat.tends.adj
+#axioms cmat.tends.mul
+#axioms cmat.tends.unitary
+#axioms cmat.tends.compact
+#axioms cmat.compact.select

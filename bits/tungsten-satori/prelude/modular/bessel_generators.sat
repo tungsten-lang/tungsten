@@ -1,0 +1,63 @@
+-- Embed the standard summand and the unipotent radical.
+import modular.finite_block_subgroup
+import modular.graded_summand
+import modular.graded_strong_approximation
+
++ cuwa.string_block.border (b s k : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) :
+    cuwa.string_block (b+s) b k (fher.border b g w)
+  intro i hi j hj no
+  have n : ¬(i<b ∧ j<b) := by intro a; apply no; right; exact a
+  rw [fher.border.entry b s g w i j hi hj,if_neg n]
+
++ fgl.block.border (b s k : ℕ) (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on (b+s) (cmat.mul (b+s) (J w) (T w)) cmat.id)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary b g) :
+    fgl.block (b+s) b k J T (fgl.chart (b+s) J T (fher.border b g))
+  have u : cm_adelic.left_unitary (b+s) (fher.border b g) :=
+    cm_adelic.left_unitary.block_diag b s g (fun _ => cmat.id) unit (cm_adelic.identity_unitary s)
+  apply fgl.block.chart (b+s) b k J T inv (fher.border b g) (ccpa.ginv (fher.border b g))
+  · intro w fw; exact cwfc.ginv_right (b+s) _ u w
+  · intro w fw; exact cuwa.string_block.border b s k g w
+  rw [cuwa.border.inverse]; intro w fw; exact cuwa.string_block.border b s k (ccpa.ginv g) w
+
++ fgl.isometry.border (E : ℂ → Prop) (field : csubfield E) (b s : ℕ) (H : ℕ → ℕ → ℂ) (sum : fher.summand b s H)
+    (A : ℕ → ℕ → ℂ) (e : ∀ i<b, ∀ j<b, E (A i j)) (unit : cmat.is_unitary b cmat.id A) :
+    fgl.isometry E (b+s) H (cmat.block_diag b A cmat.id)
+  have u : cm_adelic.left_unitary b (fun w => A) := by intro w; exact cmat.unitary_adj_mul_eq_id b A unit
+  have v : cm_adelic.left_unitary (b+s) (fher.border b (fun w => A)) :=
+    cm_adelic.left_unitary.block_diag b s (fun w => A) (fun _ => cmat.id) u (cm_adelic.identity_unitary s)
+  have nz := cwct.det_ne (b+s) _ v (fun _ => 0)
+  refine ⟨⟨?_,nz⟩,cuwa.border.gram b s H (fun w => A) u sum (fun _ => 0)⟩
+  intro i hi j hj
+  have h := fher.border.entry b s (fun w => A) (fun _ => 0) i j hi hj
+  unfold fher.border at h; rw [h]
+  by_cases q : i<b ∧ j<b
+  · rw [if_pos q]; exact e i q.1 j q.2
+  rw [if_neg q]; exact (cmat.gl_over.id E field (b+s)).1 i hi j hj
+
++ fgl.bessel.border (E : ℂ → Prop) (field : csubfield E) (b s k : ℕ) (H : ℕ → ℕ → ℂ) (sum : fher.summand b s H)
+    (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on (b+s) (cmat.mul (b+s) (J w) (T w)) cmat.id)
+    (A : ℕ → ℕ → ℂ) (e : ∀ i<b, ∀ j<b, E (A i j)) (unit : cmat.is_unitary b cmat.id A) :
+    fgl.bessel E (b+s) b k H J T (fgl.diagonal (b+s) J T (cmat.block_diag b A cmat.id))
+  have u : cm_adelic.left_unitary b (fun w => A) := by intro w; exact cmat.unitary_adj_mul_eq_id b A unit
+  exact ⟨⟨cmat.block_diag b A cmat.id,fgl.isometry.border E field b s H sum A e unit,rfl⟩,fgl.block.border b s k J T inv (fun w => A) u⟩
+
++ cuwa.string_block.radical (n b k : ℕ) (d : ℕ → ℕ) (same : ∀ i<n, d i=2*cuwa.string_grade b k i)
+    (A : ℕ → ℕ → ℂ) (u : cuwa.unipotent n d A) :
+    cuwa.string_block n b k A
+  intro i hi j hj no; apply u i hi j hj
+  intro h; apply no; left; rw [same i hi,same j hj] at h; omega
+
++ fgl.bessel.radical (E : ℂ → Prop) (n b k : ℕ) (H : ℕ → ℕ → ℂ)
+    (d : ℕ → ℕ) (same : ∀ i<n, d i=2*cuwa.string_grade b k i)
+    (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (Q : ℕ → ℕ → ℂ) (u : cuwa.rational_group E n d H Q) :
+    fgl.bessel E n b k H J T (fgl.diagonal n J T Q)
+  have nz := cuwa.unipotent.det n d Q u.1
+  refine ⟨⟨Q,⟨⟨u.2.2,nz⟩,u.2.1⟩,rfl⟩,?_⟩
+  apply fgl.block.chart n b k J T inv (fun w => Q) (fun w => cmat.inv n Q)
+  · intro w fw; exact cmat.mul_inv_eq_id n Q nz
+  · intro w fw; exact cuwa.string_block.radical n b k d same Q u.1
+  intro w fw; exact cuwa.string_block.radical n b k d same _ (cuwa.unipotent.inv n d Q u.1)

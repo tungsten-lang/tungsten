@@ -1,0 +1,852 @@
+-- The archimedean Weil action of the Siegel parabolic of W = V ⊕ V⁻ in the Schrödinger model on Y = {(v, −v)}, V₀ = 0
+-- (θ-invariance by doubling, module C; grh-compact Fock/FockVacuum.lean:30 `realMultiplier`, Construction/
+-- ThetaFunctional.lean:127 `weilMultiplier`, MixedModel/ZeroTermLaw.lean:29 `exists_hyp_levi_multiplier_nonneg`,
+-- :100 `zeroTerm_omega_levi`, DualPair/PairSplitting.lean:34 `theta_omega_ratEmbed_of_mul_k`).  Conventions of modules
+-- A/B/E (chsp., cswt., cmsl.): m(a) = `chsp.levi n a a'` (a' = (a†)⁻¹) maps y = [1; −1] to y a', so on functions of the
+-- Y-coordinate v the Levi acts by φ ↦ μ(a) φ(a† v); n(b) = `chsp.nplus` acts trivially on W/X ≅ Y, i.e. by a phase.
+--
+-- This module proves (0 custom axioms):
+--   1. ONE PLACE (pure ℂ-linear algebra): Lean's realMultiplier `cawp.real_mult` (conj det of the V⁻ block);
+--      realMultiplier(m(a)) = conj det ½(a + a') (`cawp.real_mult_levi`); EXACT VALUE realMultiplier(m(a))·det a =
+--      det ½(1 + a†a) (`cawp.levi_mult_value`); 1 + B†B is positive definite (`cawp.one_add_gram_pd`); POSITIVITY:
+--      realMultiplier(m(a))·det a is a positive real (`cawp.levi_mult_pos`, the phase fact of ZeroTermLaw:29 with
+--      υ(z) = z/|z|).  The Y-model multiplier μ(a) = conj det a (`cawp.ymult`: multiplicative, |μ(a)|² = |det a|²)
+--      is a POSITIVE multiple of realMultiplier(m(a)) (`cawp.ymult_phase`; for a family of places `cawp.lmult_phase`).
+--   2. THE ARCHIMEDEAN Y-MODEL on ℂ^(S·n) (S places, coordinates s·n + i as in `ctd.real_image`): block action
+--      `cawp.bact` of place families with A(Bx) = (AB)x (`cawp.bact_bact`), identity (`cawp.bact_id`); operators
+--        ω_∞(m(a)) φ(x) = ∏_s conj det a_s · φ(a† x)             (`cawp.levi_op`),
+--        ω_∞(n(b)) φ(x) = e(−(q + q̄)) φ(x), q = ∑_s ⟨x_s, B_s x_s⟩ (`cawp.unip_op`, `cawp.psi_inf`, `cawp.qform`);
+--      GROUP LAWS m(a)m(a') = m(aa') (`cawp.levi_op_mul`), n(b)n(b') = n(b + b') (`cawp.unip_op_add`) and the
+--      CONJUGATION LAW m(a) n(b) m(a)⁻¹ = n(a b a†) (`cawp.levi_unip_conj`).
+--   3. RATIONAL POINTS (E = cm_field d N, places s < φ(N), τ_s = `ctp.emb`): real_image(a v) = τ(a)·real_image(v)
+--      (`cawp.real_image_apply`), τ(a)† = τ(a†) (`cawp.fadj_emb`), relative trace = ∑_s τ_s (`cawp.relative_trace_eq`).
+--      The Y-model theta sum θ_Y(φ, f) = ∑_(Y ∈ Eⁿ) φ(Y_∞) f(α⁻¹Y) (`cawp.theta_Y` = `cthj.matrix_theta` with n × 1).
+--   4. θ-COMPATIBILITY FOR RATIONAL a, b:
+--      LEVI `cawp.theta_Y_levi`: θ_Y(ω_∞(m(a))φ, f ∘ a†) = (∏_s conj det τ_s(a)) · θ_Y(φ, f) for a ∈ GL_n(E)
+--        (reindexing Y ↦ a†Y by `cthj.matrix_theta.rational_change`);
+--      UNIPOTENT `cawp.theta_Y_unip`: θ_Y(ω_∞(n(b))φ, ω_f(n(b))f) = θ_Y(φ, f) for c ∈ E, b ∈ M_n(E), with
+--        B_s = τ_s(cb)/κ² (`cawp.ufam`) and ω_f(n(b))f(Z) = ψ_f(c⟨αZ, b αZ⟩) f(Z) (`cawp.unip_fin`, Satori's
+--        `cm_finite_phase.char`); the phase is 1 at rational points by the PRODUCT FORMULA ψ_∞(tr_(E/K) q)·ψ_f(q) = 1
+--        (`cawp.phase_product`, `cawp.qform_rat`, `cawp.fin_q_rat`, `cawp.char_const`).
+--
+-- Deviations / scope.  (i) The Y-model Levi multiplier is conj det a, not realMultiplier(m(a)) itself: the two have
+-- the same phase (item 1) but |realMultiplier(m(a))| = det ½(1 + a†a)/|det a| ≠ |det a| in general, and only
+-- |det a| (= |det a|_ℂ^(1/2)) makes the Y-model operator unitary and m(a) ↦ ω(m(a)) multiplicative (Lean's ω_∞ is
+-- normalised by realMultiplier in the Fock model; the passage Fock → Y-model is the integral in (iii)).  (ii) The phase
+-- constant c of n(b) is a parameter (any c ∈ E; the physical choice is fixed by the Y-model symplectic form, module E).
+-- The finite Levi multiplier is not formalised: θ_Y(m(a)·) picks up exactly the archimedean factor ∏ conj det τ_s(a),
+-- which the finite factor χ_f(det a)⁻¹ must cancel (υ trivial on E^×, product formula for |·|).  (iii) NO INTEGRAL OVER
+-- ℂⁿ IS USED.  The one unavoidable integral is the intertwiner from Satori's lattice/Fock-model tests (archimedean
+-- Bargmann kernel `cswt.arch_W`) to the Y-model, a partial Fourier transform along X(ℝ)^Φ ≅ ℂ^(φ(N)n) (Lean's zero
+-- term: mean over X(𝔸)/X(E)); this is module E's hypothesis (M1)/(M2) and is not done here — the operators above act
+-- on Y-model functions φ given as such.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_hermitian_split
+import modular.cm_theta_rational_change
+import modular.cm_theta_dictionary
+import number_theory.cm_adele_character
+import analysis.periodic_fourier
+import analysis.family_sum_multiples
+import algebra.cholesky_hadamard
+import algebra.auerbach_ostrowski
+import algebra.identity_metric
+
+-- ====================================================================================
+-- SECTION 1: ONE ARCHIMEDEAN PLACE — LEAN'S realMultiplier AND THE LEVI FACTOR m(a)
+-- ====================================================================================
+
+-- The negative–negative block of a 2n × 2n matrix (V⁻ coordinates n ≤ i < 2n of W = V ⊕ V⁻).
+-> cawp.nblk (n : ℕ) (g : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := g (n + i) (n + j)
+
+-- Lean `realMultiplier` (Fock/FockVacuum.lean:30) for J_W = diag(I_n, −I_n): conj det of the negative block.
+-> cawp.real_mult (n : ℕ) (g : ℕ → ℕ → ℂ) : ℂ := complex.conj (cmat.det n (cawp.nblk n g))
+
++ cawp.nblk_levi (n : ℕ) (a a' : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cawp.nblk n (chsp.levi n a a') i j = chsp.smul chsp.half (chsp.add a a') i j
+  unfold cawp.nblk chsp.levi chsp.blk
+  have h1 : ¬ (n + i < n) := by omega
+  have h2 : ¬ (n + j < n) := by omega
+  have h3 : n + i - n = i := by omega
+  have h4 : n + j - n = j := by omega
+  simp only [if_neg h1, if_neg h2, h3, h4]
+
+-- realMultiplier(m(a)) = conj det(½(a + a')).
++ cawp.real_mult_levi (n : ℕ) (a a' : ℕ → ℕ → ℂ) :
+    cawp.real_mult n (chsp.levi n a a') = complex.conj (cmat.det n (chsp.smul chsp.half (chsp.add a a')))
+  have e : ∀ i < n, ∀ j < n, cawp.nblk n (chsp.levi n a a') i j = chsp.smul chsp.half (chsp.add a a') i j
+    intro i hi j hj; exact cawp.nblk_levi n a a' i j
+  unfold cawp.real_mult
+  rw [cmat.det_congr n (cawp.nblk n (chsp.levi n a a')) (chsp.smul chsp.half (chsp.add a a')) e]
+
+-- EXACT VALUE: for a' with a'† a = 1 (a' = (a†)⁻¹, the hypothesis h' of `chsp.levi_parabolic`),
+--   realMultiplier(m(a)) · det a = det(½(1 + a† a)).
++ cawp.levi_mult_value (n : ℕ) (a a' : ℕ → ℕ → ℂ)
+    (h' : ∀ i < n, ∀ j < n, cmat.mul n (cmat.adj a') a i j = cmat.id i j) :
+    complex.mul (cawp.real_mult n (chsp.levi n a a')) (cmat.det n a) =
+      cmat.det n (chsp.smul chsp.half (chsp.add cmat.id (cmat.mul n (cmat.adj a) a)))
+  rw [cawp.real_mult_levi, ← cmat.det_adj, ← cmat.det_mul]
+  apply cmat.det_congr; intro i hi j hj
+  rw [chsp.adj_smul, chsp.adj_add, chsp.conj_half, chsp.mul_smul_l, chsp.mul_add_l, h' i hi j hj]
+  rw [chsp.smul_ap, chsp.add_ap]; ring
+
+-- ====================================================================================
+-- SECTION 2: POSITIVITY OF THE LEVI MULTIPLIER (Lean ZeroTermLaw.lean:29) AND THE Y-MODEL MULTIPLIER
+-- ====================================================================================
+
+private + cawp_apply_mul (n : ℕ) (A B : ℕ → ℕ → ℂ) (v : ℕ → ℂ) (i : ℕ) :
+    cmat.apply n (cmat.mul n A B) v i = cmat.apply n A (cmat.apply n B v) i
+  unfold cmat.apply cmat.mul
+  have hl : csum n (fun j => complex.mul (csum n (fun k => complex.mul (A i k) (B k j))) (v j)) = csum n (fun j => csum n (fun k => complex.mul (A i k) (complex.mul (B k j) (v j))))
+    apply csum.congr; intro j hj
+    rw [← csum.scale_right]
+    apply csum.congr; intro k hk
+    apply complex.ext <;> simp <;> ring
+  rw [hl, csum.swap]
+  apply csum.congr; intro k hk
+  rw [← csum.scale_left]
+
+-- ⟨v, B† w⟩ = ⟨B v, w⟩.
++ cawp.cdot_apply_adj (n : ℕ) (B : ℕ → ℕ → ℂ) (v w : ℕ → ℂ) :
+    cdot n v (cmat.apply n (cmat.adj B) w) = cdot n (cmat.apply n B v) w
+  unfold cdot cmat.apply cmat.adj
+  have l : csum n (fun i => complex.mul (complex.conj (v i)) (csum n (fun j => complex.mul (complex.conj (B j i)) (w j)))) =
+      csum n (fun i => csum n (fun j => complex.mul (complex.mul (complex.conj (B j i)) (complex.conj (v i))) (w j)))
+    apply csum.congr; intro i hi; rw [← csum.scale_left]; apply csum.congr; intro j hj; ring
+  have r : csum n (fun j => complex.mul (complex.conj (csum n (fun i => complex.mul (B j i) (v i)))) (w j)) =
+      csum n (fun j => csum n (fun i => complex.mul (complex.mul (complex.conj (B j i)) (complex.conj (v i))) (w j)))
+    apply csum.congr; intro j hj; rw [csum.conj, ← csum.scale_right]; apply csum.congr; intro i hi; rw [complex.conj_mul]
+  rw [l, r, csum.swap]
+
+-- ⟨v, (1 + B†B) v⟩ = ⟨v, v⟩ + ⟨Bv, Bv⟩.
++ cawp.gram_pairing (n : ℕ) (B : ℕ → ℕ → ℂ) (v : ℕ → ℂ) :
+    cmat.pairing n (chsp.add cmat.id (cmat.mul n (cmat.adj B) B)) v v =
+      complex.add (cmat.pairing n cmat.id v v) (cdot n (cmat.apply n B v) (cmat.apply n B v))
+  have e : cmat.apply n (chsp.add cmat.id (cmat.mul n (cmat.adj B) B)) v = fun i => complex.add (cmat.apply n cmat.id v i) (cmat.apply n (cmat.adj B) (cmat.apply n B v) i)
+    funext i; rw [← cawp_apply_mul]; unfold cmat.apply chsp.add; rw [← csum.add]; apply csum.congr; intro j hj; ring
+  unfold cmat.pairing; rw [e, cdot.add_right, cawp.cdot_apply_adj]
+
+-- 1 + B†B is positive definite.
++ cawp.one_add_gram_pd (n : ℕ) (B : ℕ → ℕ → ℂ) : cmat.is_pd n (chsp.add cmat.id (cmat.mul n (cmat.adj B) B))
+  have pid := cmat.pd_identity n
+  constructor
+  · intro i hi j hj
+    unfold chsp.add
+    rw [complex.conj_add]
+    have e1 : cmat.id i j = complex.conj (cmat.id j i) := pid.1 i hi j hj
+    have e2 : cmat.mul n (cmat.adj B) B i j = complex.conj (cmat.mul n (cmat.adj B) B j i)
+      unfold cmat.mul cmat.adj; rw [csum.conj]; apply csum.congr; intro k hk; rw [complex.conj_mul, complex.conj_conj]; ring
+    rw [← e1, ← e2]
+  · intro v nz
+    rw [cawp.gram_pairing]
+    have p := pid.2 v nz
+    have q := cdot.self_re_nonneg n (cmat.apply n B v)
+    have r : complex.re (complex.add (cmat.pairing n cmat.id v v) (cdot n (cmat.apply n B v) (cmat.apply n B v))) =
+        complex.re (cmat.pairing n cmat.id v v) + complex.re (cdot n (cmat.apply n B v) (cmat.apply n B v)) := by simp
+    rw [r]; linarith
+
+-- POSITIVITY (the phase fact behind Lean `exists_hyp_levi_multiplier_nonneg`): realMultiplier(m(a)) · det a is a positive
+-- real number; equivalently realMultiplier(m(a)) has the phase of conj(det a), i.e. realMultiplier(m(a))·υ(det a) > 0 with
+-- υ(z) = z/|z|.
++ cawp.levi_mult_pos (n : ℕ) (a a' : ℕ → ℕ → ℂ)
+    (h' : ∀ i < n, ∀ j < n, cmat.mul n (cmat.adj a') a i j = cmat.id i j) :
+    complex.im (complex.mul (cawp.real_mult n (chsp.levi n a a')) (cmat.det n a)) = 0 ∧
+      0 < complex.re (complex.mul (cawp.real_mult n (chsp.levi n a a')) (cmat.det n a))
+  rw [cawp.levi_mult_value n a a' h']
+  have sm : chsp.smul chsp.half (chsp.add cmat.id (cmat.mul n (cmat.adj a) a)) =
+      fun i j => complex.mul (complex.of_real (1 / 2)) (chsp.add cmat.id (cmat.mul n (cmat.adj a) a) i j) := by funext i; funext j; rfl
+  rw [sm, cmat.det_real_smul_eq n (1 / 2) (chsp.add cmat.id (cmat.mul n (cmat.adj a) a))]
+  have pd := cmat.pd_det_pos n (chsp.add cmat.id (cmat.mul n (cmat.adj a) a)) (cawp.one_add_gram_pd n a)
+  have h2 : (0 : ℝ) < 1 / 2 := by norm_num
+  have hp : 0 < ((1 / 2 : ℝ)) ^ n := pow_pos.real (1 / 2) n h2
+  have gen : ∀ (c : ℝ) (z : ℂ), 0 < c → complex.im z = 0 → 0 < complex.re z →
+      complex.im (complex.mul (complex.of_real c) z) = 0 ∧ 0 < complex.re (complex.mul (complex.of_real c) z)
+    intro c z hc hi hr; constructor
+    · simp; rw [hi]; ring
+    · simp; nlinarith
+  exact gen (((1 / 2 : ℝ)) ^ n) (cmat.det n (chsp.add cmat.id (cmat.mul n (cmat.adj a) a))) hp pd.1 pd.2
+
+-- The Levi multiplier of the Schrödinger model in Y (functions of v ∈ Y = {(v, −v)}, m(a) : v ↦ a'v):
+--   ω(m(a)) φ (v) = conj(det a) · φ(a† v),
+-- i.e. χ(det a)⁻¹ |det a|_ℂ^{1/2} with χ = υ|·|^{−1/2}, υ(z) = z/|z| (Lean ZeroTermLaw `zeroTerm_omega_levi`).
+-> cawp.ymult (n : ℕ) (a : ℕ → ℕ → ℂ) : ℂ := complex.conj (cmat.det n a)
+
++ cawp.ymult_mul (n : ℕ) (a b : ℕ → ℕ → ℂ) :
+    cawp.ymult n (cmat.mul n a b) = complex.mul (cawp.ymult n a) (cawp.ymult n b)
+  unfold cawp.ymult; rw [cmat.det_mul, complex.conj_mul]
+
+-- |ymult(a)|² = |det a|² (unitary normalisation |det a|_ℂ^{1/2} on L²(Y_τ) = L²(ℂⁿ)).
++ cawp.ymult_norm_sq (n : ℕ) (a : ℕ → ℕ → ℂ) : complex.norm_sq (cawp.ymult n a) = complex.norm_sq (cmat.det n a)
+  unfold cawp.ymult; rw [complex.norm_sq_conj]
+
+-- THE PHASE FACT: the Y-model multiplier is a positive real multiple of Lean's realMultiplier(m(a)).
++ cawp.ymult_phase (n : ℕ) (a a' : ℕ → ℕ → ℂ)
+    (h' : ∀ i < n, ∀ j < n, cmat.mul n (cmat.adj a') a i j = cmat.id i j) :
+    ∃ r : ℝ, 0 < r ∧ cawp.ymult n a = complex.mul (complex.of_real r) (cawp.real_mult n (chsp.levi n a a'))
+  have pos := cawp.levi_mult_pos n a a' h'
+  have key : ∀ (R0 z0 : ℂ), complex.im (complex.mul R0 z0) = 0 → 0 < complex.re (complex.mul R0 z0) →
+      ∃ r : ℝ, 0 < r ∧ complex.conj z0 = complex.mul (complex.of_real r) R0
+    intro R0 z0 hi hr
+    have nz : 0 < complex.norm_sq z0
+      by_contra no
+      have zq : complex.norm_sq z0 = 0 := by linarith [complex.norm_sq_nonneg z0]
+      have zz : z0 = complex.zero := (complex.norm_sq_eq_zero z0).mp zq
+      rw [zz] at hr; simp at hr
+    refine ⟨complex.norm_sq z0 / complex.re (complex.mul R0 z0), ?_, ?_⟩
+    · exact div_pos.real (complex.norm_sq z0) (complex.re (complex.mul R0 z0)) nz hr
+    · have hre : complex.re (complex.mul R0 z0) ≠ 0 := by linarith
+      simp at hi hr hre
+      unfold complex.norm_sq
+      apply complex.ext
+      · simp; field_simp; linear_combination (0 - complex.im z0) * hi
+      · simp; field_simp; linear_combination (0 - complex.re z0) * hi
+  unfold cawp.ymult
+  exact key (cawp.real_mult n (chsp.levi n a a')) (cmat.det n a) pos.1 pos.2
+
+-- ====================================================================================
+-- SECTION 3: THE ARCHIMEDEAN Y-MODEL ON ℂ^(S·n) — BLOCK ACTIONS OF PLACE FAMILIES
+-- Coordinates p = s·n + i (s < S places, i < n), as in `ctp.coord`/`ctd.real_image` (S = φ(N)); coordinates
+-- p ≥ S·n are left untouched.  A place family of n × n matrices is A : ℕ → ℕ → ℕ → ℂ (A s = the matrix at s).
+-- ====================================================================================
+
+private + cawp_divmod (s k n : ℕ) (hk : k < n) : (s * n + k) / n = s ∧ (s * n + k) % n = k
+  have hn : 0 < n := by omega
+  have e : s * n + k = k + n * s := by ring
+  have dm := div_mod_of_lt.nat k n hk
+  rw [e, add_mul_div.nat k s n hn, add_mul_mod.nat k s n, dm.1, dm.2]
+  constructor
+  · omega
+  · trivial
+
+private + cawp_lt (s S k n : ℕ) (hs : s < S) (hk : k < n) : s * n + k < S * n
+  have h1 : s + 1 ≤ S := by omega
+  have h2 : (s + 1) * n ≤ S * n := mul_le_mul_right.nat n (s + 1) S h1
+  have e : (s + 1) * n = s * n + n := by ring
+  omega
+
+private + cawp_split (p S n : ℕ) (hp : p < S * n) : p / n < S ∧ p % n < n ∧ p / n * n + p % n = p
+  have hn : 0 < n
+    by_contra no
+    have z : n = 0 := by omega
+    rw [z, mul_zero.nat] at hp; omega
+  have hdm := div_add_mod.nat p n
+  have hlt := mod_lt.nat p n hn
+  have c : n * (p / n) = p / n * n := by ring
+  have q : p / n < S
+    by_contra no
+    have h1 : S ≤ p / n := by omega
+    have h2 : S * n ≤ p / n * n := mul_le_mul_right.nat n S (p / n) h1
+    omega
+  refine ⟨q, hlt, ?_⟩
+  omega
+
+-- x ↦ (A_s x_s)_s blockwise (coordinates ≥ S·n fixed).
+-> cawp.bact (n S : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (x : ℕ → ℂ) (p : ℕ) : ℂ :=
+  if p < S * n then csum n (fun k => complex.mul (A (p / n) (p % n) k) (x (p / n * n + k))) else x p
+
++ cawp.bact_at (n S : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (x : ℕ → ℂ) (s i : ℕ) (hs : s < S) (hi : i < n) :
+    cawp.bact n S A x (s * n + i) = csum n (fun k => complex.mul (A s i k) (x (s * n + k)))
+  have lt := cawp_lt s S i n hs hi
+  have dm := cawp_divmod s i n hi
+  unfold cawp.bact; rw [if_pos lt, dm.1, dm.2]
+
++ cawp.bact_out (n S : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (x : ℕ → ℂ) (p : ℕ) (hp : ¬ (p < S * n)) : cawp.bact n S A x p = x p
+  unfold cawp.bact; rw [if_neg hp]
+
+-- Reduction of a statement at p < S·n to the block coordinates (s, i).
++ cawp.blockwise (n S : ℕ) (f g : ℕ → ℂ) (h : ∀ s < S, ∀ i < n, f (s * n + i) = g (s * n + i)) (p : ℕ) (hp : p < S * n) : f p = g p
+  have sp := cawp_split p S n hp
+  have e := h (p / n) sp.1 (p % n) sp.2.1
+  rw [sp.2.2] at e; exact e
+
+-- Pointwise products and adjoints of place families.
+-> cawp.fmul (n : ℕ) (A B : ℕ → ℕ → ℕ → ℂ) (s i j : ℕ) : ℂ := cmat.mul n (A s) (B s) i j
+
+-> cawp.fadj (A : ℕ → ℕ → ℕ → ℂ) (s i j : ℕ) : ℂ := complex.conj (A s j i)
+
++ cawp.fadj_fmul (n : ℕ) (A B : ℕ → ℕ → ℕ → ℂ) : cawp.fadj (cawp.fmul n A B) = cawp.fmul n (cawp.fadj B) (cawp.fadj A)
+  funext s; funext i; funext j
+  have e := cmat.adj_mul n (A s) (B s) i j
+  unfold cmat.adj at e
+  unfold cawp.fadj cawp.fmul; unfold cmat.adj; exact e
+
+-- Families agreeing on the blocks act alike.
++ cawp.bact_congr (n S : ℕ) (A B : ℕ → ℕ → ℕ → ℂ) (h : ∀ s < S, ∀ i < n, ∀ k < n, A s i k = B s i k) (x : ℕ → ℂ) :
+    cawp.bact n S A x = cawp.bact n S B x
+  funext p
+  by_cases hp : p < S * n
+  · have hb : ∀ s < S, ∀ i < n, cawp.bact n S A x (s * n + i) = cawp.bact n S B x (s * n + i)
+      intro s hs i hi
+      rw [cawp.bact_at n S A x s i hs hi, cawp.bact_at n S B x s i hs hi]
+      apply csum.congr; intro k hk; rw [h s hs i hi k hk]
+    exact cawp.blockwise n S (cawp.bact n S A x) (cawp.bact n S B x) hb p hp
+  · rw [cawp.bact_out n S A x p hp, cawp.bact_out n S B x p hp]
+
+-- GROUP LAW OF THE BLOCK ACTION: A(Bx) = (AB)x.
++ cawp.bact_bact (n S : ℕ) (A B : ℕ → ℕ → ℕ → ℂ) (x : ℕ → ℂ) :
+    cawp.bact n S A (cawp.bact n S B x) = cawp.bact n S (cawp.fmul n A B) x
+  funext p
+  by_cases hp : p < S * n
+  · have hb : ∀ s < S, ∀ i < n, cawp.bact n S A (cawp.bact n S B x) (s * n + i) = cawp.bact n S (cawp.fmul n A B) x (s * n + i)
+      intro s hs i hi
+      rw [cawp.bact_at n S A (cawp.bact n S B x) s i hs hi, cawp.bact_at n S (cawp.fmul n A B) x s i hs hi]
+      have e1 : csum n (fun k => complex.mul (A s i k) (cawp.bact n S B x (s * n + k))) =
+          csum n (fun k => csum n (fun l => complex.mul (A s i k) (complex.mul (B s k l) (x (s * n + l)))))
+        apply csum.congr; intro k hk; rw [cawp.bact_at n S B x s k hs hk, ← csum.scale_left]
+      have e2 : csum n (fun l => complex.mul (cawp.fmul n A B s i l) (x (s * n + l))) =
+          csum n (fun l => csum n (fun k => complex.mul (A s i k) (complex.mul (B s k l) (x (s * n + l)))))
+        apply csum.congr; intro l hl; unfold cawp.fmul cmat.mul; rw [← csum.scale_right]
+        apply csum.congr; intro k hk; ring
+      rw [e1, e2, csum.swap]
+    exact cawp.blockwise n S (cawp.bact n S A (cawp.bact n S B x)) (cawp.bact n S (cawp.fmul n A B) x) hb p hp
+  · rw [cawp.bact_out n S A (cawp.bact n S B x) p hp, cawp.bact_out n S B x p hp, cawp.bact_out n S (cawp.fmul n A B) x p hp]
+
+-- The identity family acts trivially.
++ cawp.bact_id (n S : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (h : ∀ s < S, ∀ i < n, ∀ k < n, A s i k = cmat.id i k) (x : ℕ → ℂ) :
+    cawp.bact n S A x = x
+  funext p
+  by_cases hp : p < S * n
+  · have hb : ∀ s < S, ∀ i < n, cawp.bact n S A x (s * n + i) = x (s * n + i)
+      intro s hs i hi
+      rw [cawp.bact_at n S A x s i hs hi]
+      have e : csum n (fun k => complex.mul (A s i k) (x (s * n + k))) = csum n (fun k => if k = i then x (s * n + k) else complex.zero)
+        apply csum.congr; intro k hk; rw [h s hs i hi k hk]; unfold cmat.id
+        by_cases ki : k = i
+        · have ik : i = k := by omega
+          rw [if_pos ik, if_pos ki]; ring
+        · have ik : ¬ (i = k) := by omega
+          rw [if_neg ik, if_neg ki]; ring
+      rw [e, csum.single n i (fun k => x (s * n + k)) hi]
+    exact cawp.blockwise n S (cawp.bact n S A x) x hb p hp
+  · rw [cawp.bact_out n S A x p hp]
+
+-- ====================================================================================
+-- SECTION 4: THE ARCHIMEDEAN LEVI AND UNIPOTENT OPERATORS ON FUNCTIONS OF ℂ^(S·n); GROUP LAWS
+--   ω_∞(m(a)) φ (x) = (∏_s conj det a_s) · φ(a† x)            (`cawp.levi_op`, a = (a_s)_s)
+--   ω_∞(n(b)) φ (x) = e(−(q + q̄)) · φ(x),  q = ∑_s ⟨x_s, B_s x_s⟩   (`cawp.unip_op`, B = (B_s)_s)
+-- ====================================================================================
+
+-> cawp.lmult (n S : ℕ) (A : ℕ → ℕ → ℕ → ℂ) : ℂ := cprod_c S (fun s => cawp.ymult n (A s))
+
++ cawp.fmul_ap (n : ℕ) (A B : ℕ → ℕ → ℕ → ℂ) (s : ℕ) : cawp.fmul n A B s = cmat.mul n (A s) (B s)
+  funext i; funext j; rfl
+
++ cawp.fadj_ap (A : ℕ → ℕ → ℕ → ℂ) (s : ℕ) : cawp.fadj A s = cmat.adj (A s)
+  funext i; funext j; rfl
+
++ cawp.lmult_mul (n S : ℕ) (A B : ℕ → ℕ → ℕ → ℂ) :
+    cawp.lmult n S (cawp.fmul n A B) = complex.mul (cawp.lmult n S A) (cawp.lmult n S B)
+  unfold cawp.lmult; rw [← cprod_c.mul]; apply cprod_c.congr; intro s hs
+  rw [cawp.fmul_ap, cawp.ymult_mul]
+
+-> cawp.levi_op (n S : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (phi : (ℕ → ℂ) → ℂ) (x : ℕ → ℂ) : ℂ :=
+  complex.mul (cawp.lmult n S A) (phi (cawp.bact n S (cawp.fadj A) x))
+
+-- m(a) m(a') = m(a a').
++ cawp.levi_op_mul (n S : ℕ) (A B : ℕ → ℕ → ℕ → ℂ) (phi : (ℕ → ℂ) → ℂ) (x : ℕ → ℂ) :
+    cawp.levi_op n S A (cawp.levi_op n S B phi) x = cawp.levi_op n S (cawp.fmul n A B) phi x
+  unfold cawp.levi_op
+  rw [cawp.bact_bact, ← cawp.fadj_fmul, cawp.lmult_mul]; ring
+
+-- The block of x at place s.
+-> cawp.blk (n : ℕ) (x : ℕ → ℂ) (s i : ℕ) : ℂ := x (s * n + i)
+
+-- q_B(x) = ∑_s ⟨x_s, B_s x_s⟩.
+-> cawp.qform (n S : ℕ) (B : ℕ → ℕ → ℕ → ℂ) (x : ℕ → ℂ) : ℂ :=
+  csum S (fun s => cdot n (cawp.blk n x s) (cmat.apply n (B s) (cawp.blk n x s)))
+
+-- ψ_∞(z) = e(−(z + z̄)): the archimedean partner of Satori's finite character e(tr ·) (`cm_finite_phase.char`).
+-> cawp.psi_inf (z : ℂ) : ℂ := pfr.e (complex.neg (complex.add z (complex.conj z)))
+
++ cawp.psi_inf_add (z w : ℂ) : cawp.psi_inf (complex.add z w) = complex.mul (cawp.psi_inf z) (cawp.psi_inf w)
+  unfold cawp.psi_inf; rw [← pfr.e_add, complex.conj_add]
+  have e : complex.neg (complex.add (complex.add z w) (complex.add (complex.conj z) (complex.conj w))) =
+      complex.add (complex.neg (complex.add z (complex.conj z))) (complex.neg (complex.add w (complex.conj w))) := by ring
+  rw [e]
+
+-> cawp.fadd (B B' : ℕ → ℕ → ℕ → ℂ) (s i j : ℕ) : ℂ := complex.add (B s i j) (B' s i j)
+
++ cawp.qform_add (n S : ℕ) (B B' : ℕ → ℕ → ℕ → ℂ) (x : ℕ → ℂ) :
+    cawp.qform n S (cawp.fadd B B') x = complex.add (cawp.qform n S B x) (cawp.qform n S B' x)
+  unfold cawp.qform; rw [← csum.add]; apply csum.congr; intro s hs
+  have e : cmat.apply n (cawp.fadd B B' s) (cawp.blk n x s) =
+      fun i => complex.add (cmat.apply n (B s) (cawp.blk n x s) i) (cmat.apply n (B' s) (cawp.blk n x s) i)
+    funext i; unfold cmat.apply; unfold cawp.fadd; rw [← csum.add]; apply csum.congr; intro j hj; ring
+  rw [e, cdot.add_right]
+
+-> cawp.unip_op (n S : ℕ) (B : ℕ → ℕ → ℕ → ℂ) (phi : (ℕ → ℂ) → ℂ) (x : ℕ → ℂ) : ℂ :=
+  complex.mul (cawp.psi_inf (cawp.qform n S B x)) (phi x)
+
+-- n(b) n(b') = n(b + b').
++ cawp.unip_op_add (n S : ℕ) (B B' : ℕ → ℕ → ℕ → ℂ) (phi : (ℕ → ℂ) → ℂ) (x : ℕ → ℂ) :
+    cawp.unip_op n S B (cawp.unip_op n S B' phi) x = cawp.unip_op n S (cawp.fadd B B') phi x
+  unfold cawp.unip_op; rw [cawp.qform_add, cawp.psi_inf_add]; ring
+
++ cawp.blk_bact (n S : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (x : ℕ → ℂ) (s : ℕ) (hs : s < S) (i : ℕ) (hi : i < n) :
+    cawp.blk n (cawp.bact n S A x) s i = cmat.apply n (A s) (cawp.blk n x s) i
+  unfold cawp.blk cmat.apply; rw [cawp.bact_at n S A x s i hs hi]
+
+private + cawp_cdot_congr (n : ℕ) (f f' g g' : ℕ → ℂ) (hf : ∀ i < n, f i = f' i) (hg : ∀ i < n, g i = g' i) :
+    cdot n f g = cdot n f' g'
+  unfold cdot; apply csum.congr; intro i hi; rw [hf i hi, hg i hi]
+
+private + cawp_apply_congr (n : ℕ) (M : ℕ → ℕ → ℂ) (v v' : ℕ → ℂ) (hv : ∀ j < n, v j = v' j) (i : ℕ) :
+    cmat.apply n M v i = cmat.apply n M v' i
+  unfold cmat.apply; apply csum.congr; intro j hj; rw [hv j hj]
+
+-- a b a† blockwise.
+-> cawp.fconj (n : ℕ) (A B : ℕ → ℕ → ℕ → ℂ) (s i j : ℕ) : ℂ := cmat.mul n (cmat.mul n (A s) (B s)) (cmat.adj (A s)) i j
+
++ cawp.fconj_ap (n : ℕ) (A B : ℕ → ℕ → ℕ → ℂ) (s : ℕ) : cawp.fconj n A B s = cmat.mul n (cmat.mul n (A s) (B s)) (cmat.adj (A s))
+  funext i; funext j; rfl
+
+-- ⟨a† y, b a† y⟩ = ⟨y, (a b a†) y⟩.
++ cawp.cdot_conj (n : ℕ) (A B : ℕ → ℕ → ℂ) (y : ℕ → ℂ) :
+    cdot n (cmat.apply n (cmat.adj A) y) (cmat.apply n B (cmat.apply n (cmat.adj A) y)) =
+      cdot n y (cmat.apply n (cmat.mul n (cmat.mul n A B) (cmat.adj A)) y)
+  rw [← cawp.cdot_apply_adj n (cmat.adj A) y (cmat.apply n B (cmat.apply n (cmat.adj A) y))]
+  have aa : cmat.adj (cmat.adj A) = A := by funext i; funext j; exact cmat.adj_adj A i j
+  have v : cmat.apply n (cmat.mul n (cmat.mul n A B) (cmat.adj A)) y = cmat.apply n A (cmat.apply n B (cmat.apply n (cmat.adj A) y))
+    funext i; rw [cawp_apply_mul, cawp_apply_mul]
+  rw [aa, v]
+
+-- q_B(a† x) = q_(a b a†)(x).
++ cawp.qform_bact (n S : ℕ) (A B : ℕ → ℕ → ℕ → ℂ) (x : ℕ → ℂ) :
+    cawp.qform n S B (cawp.bact n S (cawp.fadj A) x) = cawp.qform n S (cawp.fconj n A B) x
+  unfold cawp.qform; apply csum.congr; intro s hs
+  have hb : ∀ i < n, cawp.blk n (cawp.bact n S (cawp.fadj A) x) s i = cmat.apply n (cmat.adj (A s)) (cawp.blk n x s) i
+    intro i hi; rw [cawp.blk_bact n S (cawp.fadj A) x s hs i hi, cawp.fadj_ap]
+  have hb2 : ∀ i < n, cmat.apply n (B s) (cawp.blk n (cawp.bact n S (cawp.fadj A) x) s) i =
+      cmat.apply n (B s) (cmat.apply n (cmat.adj (A s)) (cawp.blk n x s)) i
+    intro i hi; exact cawp_apply_congr n (B s) (cawp.blk n (cawp.bact n S (cawp.fadj A) x) s) (cmat.apply n (cmat.adj (A s)) (cawp.blk n x s)) hb i
+  rw [cawp_cdot_congr n (cawp.blk n (cawp.bact n S (cawp.fadj A) x) s) (cmat.apply n (cmat.adj (A s)) (cawp.blk n x s)) (cmat.apply n (B s) (cawp.blk n (cawp.bact n S (cawp.fadj A) x) s)) (cmat.apply n (B s) (cmat.apply n (cmat.adj (A s)) (cawp.blk n x s))) hb hb2]
+  rw [cawp.cdot_conj, cawp.fconj_ap]
+
+-- CONJUGATION LAW: m(a) n(b) m(a)⁻¹ = n(a b a†)  (a' a right inverse of a on every block).
++ cawp.levi_unip_conj (n S : ℕ) (A A' B : ℕ → ℕ → ℕ → ℂ)
+    (inv : ∀ s < S, ∀ i < n, ∀ j < n, cmat.mul n (A s) (A' s) i j = cmat.id i j) (phi : (ℕ → ℂ) → ℂ) (x : ℕ → ℂ) :
+    cawp.levi_op n S A (cawp.unip_op n S B (cawp.levi_op n S A' phi)) x = cawp.unip_op n S (cawp.fconj n A B) phi x
+  have one : complex.mul (cawp.lmult n S A) (cawp.lmult n S A') = complex.one
+    rw [← cawp.lmult_mul]; unfold cawp.lmult; apply cprod_c.ones; intro s hs
+    rw [cawp.fmul_ap]; unfold cawp.ymult
+    have e : cmat.det n (cmat.mul n (A s) (A' s)) = cmat.det n cmat.id := cmat.det_congr n (cmat.mul n (A s) (A' s)) cmat.id (inv s hs)
+    rw [e, cmat.det_id]; apply complex.ext <;> simp
+  have idf : ∀ s < S, ∀ i < n, ∀ k < n, cawp.fmul n (cawp.fadj A') (cawp.fadj A) s i k = cmat.id i k
+    intro s hs i hi k hk
+    rw [← cawp.fadj_fmul]; unfold cawp.fadj cawp.fmul
+    rw [inv s hs k hk i hi, chsp.adj_id_ap]
+  unfold cawp.levi_op
+  unfold cawp.unip_op
+  unfold cawp.levi_op
+  rw [cawp.bact_bact, cawp.bact_id n S (cawp.fmul n (cawp.fadj A') (cawp.fadj A)) idf x, cawp.qform_bact]
+  have r : ∀ (l l' q f : ℂ), complex.mul l l' = complex.one → complex.mul l (complex.mul q (complex.mul l' f)) = complex.mul q f
+    intro l l' q f h1
+    have e2 : complex.mul l (complex.mul q (complex.mul l' f)) = complex.mul (complex.mul l l') (complex.mul q f) := by ring
+    rw [e2, h1]; ring
+  exact r (cawp.lmult n S A) (cawp.lmult n S A') (cawp.psi_inf (cawp.qform n S (cawp.fconj n A B) x)) (phi x) one
+
+-- ====================================================================================
+-- SECTION 5: RATIONAL POINTS — REAL IMAGES, THE RELATIVE TRACE, AND THE Y-MODEL THETA SUM
+-- E = cm_field d N, S = φ(N) places s with embeddings τ_s = `ctp.emb d N s`; the archimedean image of v ∈ Eⁿ is
+-- `ctd.real_image d N n v` (coordinate s·n + i is κ τ_s(v_i)).
+-- ====================================================================================
+
+-- The relative trace (sum over the units mod N) is the sum over the φ(N) places.
++ cawp.relative_trace_eq (d N : ℕ) (z : ℂ) : cm_trace.relative d N z = csum (euler_totient N) (fun s => ctp.emb d N s z)
+  have hrec : ∀ u : ℕ, u ≤ N → csum u (fun v => if zmod.is_unit N v then cm_gal d N v z else complex.zero) = csum (ctp.idx N u) (fun s => ctp.emb d N s z)
+    intro u
+    induction u with h0 r ih hr
+    · rw [ctp.idx_zero, csum.zero, csum.zero]
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      have rl : r ≤ N := by omega
+      have rN : r < N := by omega
+      have prev := ih rl
+      rw [csum.succ, ctp.idx_succ, prev]
+      by_cases hu : zmod.is_unit N r
+      · rw [if_pos hu, if_pos hu, csum.succ]
+        have pl : ctp.place N (ctp.idx N r) = r := ctp.place_idx N r hu rN
+        rw [ctp.emb_def, pl]
+      · rw [if_neg hu, if_neg hu]
+        have z0 : ctp.idx N r + 0 = ctp.idx N r := by omega
+        rw [z0]; ring
+  have le : N ≤ N := by omega
+  unfold cm_trace.relative; rw [← ctp.idx_total]; exact hrec N le
+
++ cawp.real_image_at (d N n s i : ℕ) (v : ℕ → ℂ) (hs : s < euler_totient N) (hi : i < n) :
+    ctd.real_image d N n v (s * n + i) = complex.mul (ctd.kap d) (ctp.emb d N s (v i))
+  have lt := cawp_lt s (euler_totient N) i n hs hi
+  have dm := cawp_divmod s i n hi
+  unfold ctd.real_image ctp.coord; rw [if_pos lt, dm.1, dm.2]
+
+-- The real image depends only on the first n coordinates.
++ cawp.real_image_congr (d N n : ℕ) (v v' : ℕ → ℂ) (h : ∀ i < n, v i = v' i) : ctd.real_image d N n v = ctd.real_image d N n v'
+  funext p
+  by_cases hp : p < euler_totient N * n
+  · have sp := cawp_split p (euler_totient N) n hp
+    unfold ctd.real_image ctp.coord; rw [if_pos hp, if_pos hp, h (p % n) sp.2.1]
+  · unfold ctd.real_image; rw [if_neg hp, if_neg hp]
+
+-- The place family (τ_s(a))_s of a rational matrix.
+-> cawp.emb_fam (d N : ℕ) (a : ℕ → ℕ → ℂ) (s i j : ℕ) : ℂ := ctp.emb d N s (a i j)
+
+-- τ(a v) = τ(a) τ(v) on real images: real_image(a v) = bact(τ(a)) real_image(v).
++ cawp.real_image_apply (d N n : ℕ) (hF : ctp.field_ok d N) (a : ℕ → ℕ → ℂ) (ha : ∀ i < n, ∀ j < n, cm_field d N (a i j))
+    (v : ℕ → ℂ) (hv : ∀ j < n, cm_field d N (v j)) :
+    ctd.real_image d N n (cmat.apply n a v) = cawp.bact n (euler_totient N) (cawp.emb_fam d N a) (ctd.real_image d N n v)
+  have fld := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  funext p
+  by_cases hp : p < euler_totient N * n
+  · have hb : ∀ s < euler_totient N, ∀ i < n, ctd.real_image d N n (cmat.apply n a v) (s * n + i) =
+        cawp.bact n (euler_totient N) (cawp.emb_fam d N a) (ctd.real_image d N n v) (s * n + i)
+      intro s hs i hi
+      have unit := (ctp.place_spec N s hs).2.1
+      rw [cawp.real_image_at d N n s i (cmat.apply n a v) hs hi, cawp.bact_at n (euler_totient N) (cawp.emb_fam d N a) (ctd.real_image d N n v) s i hs hi]
+      have terms : ∀ k < n, cm_field d N (complex.mul (a i k) (v k))
+        intro k hk; exact fld.1.2.2.2.2 (a i k) (v k) (ha i hi k hk) (hv k hk)
+      unfold cmat.apply
+      rw [ctp.emb_def, cm_gal.map_csum d N (ctp.place N s) hF.prime hF.d4 hF.N1_pos hF.not_dvd unit n (fun k => complex.mul (a i k) (v k)) terms]
+      rw [← csum.scale_left]; apply csum.congr; intro k hk
+      rw [cawp.real_image_at d N n s k v hs hk, cm_gal.map_mul d N (ctp.place N s) hF.prime hF.d4 hF.N1_pos hF.not_dvd unit (a i k) (v k) (ha i hi k hk) (hv k hk)]
+      unfold cawp.emb_fam; rw [ctp.emb_def, ctp.emb_def]; ring
+    exact cawp.blockwise n (euler_totient N) (ctd.real_image d N n (cmat.apply n a v)) (cawp.bact n (euler_totient N) (cawp.emb_fam d N a) (ctd.real_image d N n v)) hb p hp
+  · rw [cawp.bact_out n (euler_totient N) (cawp.emb_fam d N a) (ctd.real_image d N n v) p hp]
+    unfold ctd.real_image; rw [if_neg hp, if_neg hp]
+
+-- τ_s commutes with conjugation on E: the adjoint family of τ(a) is τ(a†).
++ cawp.fadj_emb (d N n : ℕ) (hF : ctp.field_ok d N) (a : ℕ → ℕ → ℂ) (ha : ∀ i < n, ∀ j < n, cm_field d N (a i j))
+    (s : ℕ) (hs : s < euler_totient N) (i : ℕ) (hi : i < n) (k : ℕ) (hk : k < n) :
+    cawp.fadj (cawp.emb_fam d N a) s i k = cawp.emb_fam d N (cmat.adj a) s i k
+  have unit := (ctp.place_spec N s hs).2.1
+  unfold cawp.fadj cawp.emb_fam cmat.adj
+  rw [ctp.emb_def, ctp.emb_def, cm_gal.conj_comm d N (ctp.place N s) hF.prime hF.d4 hF.N1_pos hF.not_dvd unit (a k i) (ha k hk i hi)]
+
+-- Archimedean coordinate of a rational point Y ∈ Y(E) = Eⁿ (an n × 1 matrix).
+-> cawp.yarch (d N n : ℕ) (Y : ℕ → ℕ → ℂ) (p : ℕ) : ℂ := ctd.real_image d N n (fun i => Y i 0) p
+
+-- THE Y-MODEL THETA SUM θ_Y(φ, f) = ∑_(Y ∈ Eⁿ) φ(Y_∞) f(α⁻¹Y): `cthj.matrix_theta` with n × 1 matrices.
+-> cawp.theta_Y (d N n : ℕ) (phi : (ℕ → ℂ) → ℂ) (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) : ℂ :=
+  cthj.matrix_theta d N n 1 (cawp.yarch d N n) phi f
+
++ cawp.theta_Y_eq (d N n : ℕ) (phi : (ℕ → ℂ) → ℂ) (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) :
+    cawp.theta_Y d N n phi f = cthj.usum (cmat.bounded_matrix (cm_field d N) n 1)
+      (fun Y => complex.mul (phi (cawp.yarch d N n Y)) (f (fun w => cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y)))
+  unfold cawp.theta_Y; exact cthj.matrix_theta.unordered d N n 1 (cawp.yarch d N n) phi f
+
+private + cawp_usum_smul (P : α → Prop) (f : α → ℂ) (c : ℂ) :
+    cthj.usum P (fun x => complex.mul c (f x)) = complex.mul c (cthj.usum P f)
+  by_cases exists_sum : ∃ s : ℂ, cfam_sum P f s
+  · obtain ⟨s, hs⟩ := exists_sum; rw [cthj.usum_eq P f s hs]; exact cthj.usum_eq P _ _ (cfam_sum.const_mul P f s c hs)
+  · rw [cthj.usum_not P f exists_sum, complex.mul_zero]
+    by_cases nz : c = complex.zero
+    · by_cases scaled : ∃ z : ℂ, cfam_sum P (fun x => complex.mul c (f x)) z
+      · obtain ⟨z, sum⟩ := scaled; rw [cthj.usum_eq P _ z sum]; exact cfam_sum.zero_of_zero_terms P _ z sum (by intro x fx; rw [nz, complex.zero_mul])
+      · exact cthj.usum_not P _ scaled
+    · apply cthj.usum_not; intro scaled; obtain ⟨z, sum⟩ := scaled; apply exists_sum
+      use complex.mul (complex.inv c) z
+      have undo := cfam_sum.const_mul P (fun x => complex.mul c (f x)) z (complex.inv c) sum
+      have same : (fun x => complex.mul (complex.inv c) (complex.mul c (f x))) = f := by funext x; rw [← complex.mul_assoc, complex.inv_mul_cancel c nz, complex.one_mul]
+      rw [same] at undo; exact undo
+
+private + cawp_conj_zero : complex.conj complex.zero = complex.zero := by apply complex.ext <;> simp
+
+-- The column of the rational change Y ↦ A Y (n × 1 matrices, right factor 1).
++ cawp.change_col (n : ℕ) (A Y : ℕ → ℕ → ℂ) (i : ℕ) (hi : i < n) :
+    cmat.change_matrix n 1 A cmat.id Y i 0 = cmat.apply n A (fun k => Y k 0) i
+  have z1 : 0 < 1 := by omega
+  unfold cmat.change_matrix cmat.pad_matrix; rw [if_pos hi]
+  rw [cmat.mul_id_right 1 (cmat.mul n A Y) i 0 z1]
+  unfold cmat.mul cmat.apply; trivial
+
+-- On rational points the archimedean Levi action is the rational change of variables Y ↦ a† Y.
++ cawp.levi_arch_rat (d N n : ℕ) (hF : ctp.field_ok d N) (a : ℕ → ℕ → ℂ) (ha : ∀ i < n, ∀ j < n, cm_field d N (a i j))
+    (Y : ℕ → ℕ → ℂ) (hY : cmat.bounded_matrix (cm_field d N) n 1 Y) :
+    cawp.bact n (euler_totient N) (cawp.fadj (cawp.emb_fam d N a)) (cawp.yarch d N n Y) =
+      cawp.yarch d N n (cmat.change_matrix n 1 (cmat.adj a) cmat.id Y)
+  have adj_e : ∀ i < n, ∀ j < n, cm_field d N (cmat.adj a i j)
+    intro i hi j hj; unfold cmat.adj; exact cm_field.conj_closed d N hF.prime hF.d4 hF.N1_pos hF.not_dvd (a j i) (ha j hj i hi)
+  have col_e : ∀ j < n, cm_field d N (Y j 0)
+    intro j hj; have z1 : 0 < 1 := by omega
+    exact hY.1 j hj 0 z1
+  have y1 : cawp.yarch d N n Y = ctd.real_image d N n (fun i => Y i 0) := by funext p; rfl
+  have y2 : cawp.yarch d N n (cmat.change_matrix n 1 (cmat.adj a) cmat.id Y) =
+      ctd.real_image d N n (fun i => cmat.change_matrix n 1 (cmat.adj a) cmat.id Y i 0) := by funext p; rfl
+  have cc : ∀ i < n, cmat.change_matrix n 1 (cmat.adj a) cmat.id Y i 0 = cmat.apply n (cmat.adj a) (fun k => Y k 0) i
+    intro i hi; exact cawp.change_col n (cmat.adj a) Y i hi
+  have fe : ∀ s < euler_totient N, ∀ i < n, ∀ k < n, cawp.fadj (cawp.emb_fam d N a) s i k = cawp.emb_fam d N (cmat.adj a) s i k
+    intro s hs i hi k hk; exact cawp.fadj_emb d N n hF a ha s hs i hi k hk
+  rw [y1, y2, cawp.real_image_congr d N n (fun i => cmat.change_matrix n 1 (cmat.adj a) cmat.id Y i 0) (cmat.apply n (cmat.adj a) (fun k => Y k 0)) cc]
+  rw [cawp.real_image_apply d N n hF (cmat.adj a) adj_e (fun k => Y k 0) col_e]
+  exact cawp.bact_congr n (euler_totient N) (cawp.fadj (cawp.emb_fam d N a)) (cawp.emb_fam d N (cmat.adj a)) fe (ctd.real_image d N n (fun i => Y i 0))
+
+-- θ-COMPATIBILITY OF THE LEVI FACTOR (reindexing Y ↦ a†Y, `cthj.matrix_theta.rational_change`): for a ∈ GL_n(E),
+--   θ_Y(ω_∞(m(a))φ, f ∘ a†) = (∏_s conj det τ_s(a)) · θ_Y(φ, f).
++ cawp.theta_Y_levi (d N n : ℕ) (hF : ctp.field_ok d N) (a : ℕ → ℕ → ℂ) (ha : ∀ i < n, ∀ j < n, cm_field d N (a i j))
+    (hdet : cmat.det n a ≠ complex.zero) (phi : (ℕ → ℂ) → ℂ) (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) :
+    cawp.theta_Y d N n (cawp.levi_op n (euler_totient N) (cawp.emb_fam d N a) phi)
+        (fun Z => f (fun w => cmat.change_matrix n 1 (cmat.adj a) cmat.id (Z w))) =
+      complex.mul (cawp.lmult n (euler_totient N) (cawp.emb_fam d N a)) (cawp.theta_Y d N n phi f)
+  have fld := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have adj_e : ∀ i < n, ∀ j < n, cm_field d N (cmat.adj a i j)
+    intro i hi j hj; unfold cmat.adj; exact cm_field.conj_closed d N hF.prime hF.d4 hF.N1_pos hF.not_dvd (a j i) (ha j hj i hi)
+  have adj_d : cmat.det n (cmat.adj a) ≠ complex.zero
+    rw [cmat.det_adj]; intro h0; apply hdet
+    rw [← complex.conj_conj (cmat.det n a), h0, cawp_conj_zero]
+  have id_e : ∀ i < 1, ∀ j < 1, cm_field d N (cmat.id i j)
+    intro i hi j hj; unfold cmat.id
+    by_cases e : i = j
+    · rw [if_pos e]; exact fld.1.2.1
+    · rw [if_neg e]; exact fld.1.1
+  have id_d : cmat.det 1 cmat.id ≠ complex.zero
+    rw [cmat.det_id]; intro h1
+    have hre : complex.re complex.one = complex.re complex.zero := by rw [h1]
+    simp at hre
+  have rc := cthj.matrix_theta.rational_change d N n 1 (cawp.yarch d N n) phi f (cmat.adj a) cmat.id fld adj_e adj_d id_e id_d
+  have u2 := cthj.matrix_theta.unordered d N n 1 (fun Y => cawp.yarch d N n (cmat.change_matrix n 1 (cmat.adj a) cmat.id Y)) phi (fun Z => f (fun w => cmat.change_matrix n 1 (cmat.adj a) cmat.id (Z w)))
+  rw [cawp.theta_Y_eq]
+  unfold cawp.theta_Y
+  rw [rc, u2, ← cawp_usum_smul]
+  apply cthj.usum_congr; intro Y hY
+  unfold cawp.levi_op
+  rw [cawp.levi_arch_rat d N n hF a ha Y hY]
+  ring
+
+-- ====================================================================================
+-- SECTION 6: THE UNIPOTENT RADICAL ON RATIONAL POINTS — THE PRODUCT FORMULA ψ_∞ ψ_f = 1
+-- n(b) for b ∈ M_n(E) with the phase parameter c ∈ E (Lean: the quadratic phase ψ(tr c⟨Y, bY⟩) on Y = W/X; for the
+-- physical n(b) of the diagonal splitting, c b is hermitian).  Archimedean family B_s = τ_s(c b)/κ² (κ = `ctd.kap d`,
+-- undoing the scaling of `ctd.real_image`); finite phase ψ_f(c ⟨αZ, b αZ⟩) with Satori's `cm_finite_phase.char`, the
+-- adelic hermitian form read at the conjugate place, and α = `cm_weil_alpha_at` undoing the twist Y ↦ α⁻¹Y of the
+-- theta sum.
+-- ====================================================================================
+
+-> cawp.ufam (d N : ℕ) (c : ℂ) (b : ℕ → ℕ → ℂ) (s i j : ℕ) : ℂ :=
+  complex.mul (complex.inv (complex.mul (ctd.kap d) (ctd.kap d))) (ctp.emb d N s (complex.mul c (b i j)))
+
+-> cawp.fin_q (d N n : ℕ) (c : ℂ) (b : ℕ → ℕ → ℂ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) : ℂ :=
+  complex.mul c (cdot n (fun i => complex.mul (cm_weil_alpha_at d N (cm_conj_place w)) (Z (cm_conj_place w) i 0))
+    (cmat.apply n b (fun j => complex.mul (cm_weil_alpha_at d N w) (Z w j 0))))
+
+-- ω_f(n(b)) f (Z) = ψ_f(c ⟨αZ, b αZ⟩) f(Z).
+-> cawp.unip_fin (d N n : ℕ) (c : ℂ) (b : ℕ → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  complex.mul (cm_finite_phase.char d N (cawp.fin_q d N n c b Z)) (f Z)
+
+private + cawp_one_ne_zero : complex.one ≠ complex.zero
+  intro h1
+  have hre : complex.re complex.one = complex.re complex.zero := by rw [h1]
+  simp at hre
+
+private + cawp_alpha_ne (d N : ℕ) (hN : 1 ≤ N) (w : ℂ → ℝ) : cm_weil_alpha_at d N w ≠ complex.zero
+  unfold cm_weil_alpha_at
+  by_cases h : cm_prime_ideal d N w (quad_c0 d)
+  · rw [if_pos h]; intro h0
+    have g := cm_rel_different_gen.ne_zero N hN
+    have m := complex.mul_inv_cancel (cm_rel_different_gen N) g
+    rw [h0, complex.mul_zero] at m
+    exact cawp_one_ne_zero m.symm
+  · rw [if_neg h]; exact cawp_one_ne_zero
+
+private + cawp_untwist (x y : ℂ) (hx : x ≠ complex.zero) : complex.mul x (complex.mul (complex.inv x) y) = y
+  rw [← complex.mul_assoc, complex.mul_inv_cancel x hx, complex.one_mul]
+
+-- At a rational point the finite phase argument is the constant c ⟨Y, bY⟩.
++ cawp.fin_q_rat (d N n : ℕ) (hN : 1 ≤ N) (c : ℂ) (b Y : ℕ → ℕ → ℂ) :
+    cawp.fin_q d N n c b (fun w => cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y) =
+      fun w => complex.mul c (cdot n (fun i => Y i 0) (cmat.apply n b (fun j => Y j 0)))
+  funext w
+  have u1 : (fun i => complex.mul (cm_weil_alpha_at d N (cm_conj_place w)) (cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N (cm_conj_place w))) Y i 0)) = fun i => Y i 0
+    funext i; unfold cmat.scalar_multiple
+    exact cawp_untwist (cm_weil_alpha_at d N (cm_conj_place w)) (Y i 0) (cawp_alpha_ne d N hN (cm_conj_place w))
+  have u2 : (fun j => complex.mul (cm_weil_alpha_at d N w) (cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y j 0)) = fun j => Y j 0
+    funext j; unfold cmat.scalar_multiple
+    exact cawp_untwist (cm_weil_alpha_at d N w) (Y j 0) (cawp_alpha_ne d N hN w)
+  unfold cawp.fin_q; rw [u1, u2]
+
+-- ψ_f of a constant q ∈ E is e(tr_(E/ℚ) q).
++ cawp.char_const (d N : ℕ) (hF : ctp.field_ok d N) (q : ℂ) (hq : cm_field d N q) :
+    cm_finite_phase.char d N (fun w => q) = pfr.e (cm_trace.absolute d N q)
+  have rep : cm_finite_phase.rep d N (fun w => q) q
+    refine ⟨hq, ?_⟩
+    intro p w pw
+    have z : complex.sub q q = complex.zero := by ring
+    rw [z, cpadic_place.zero p w pw]; norm_num
+  exact cm_finite_phase.of_rep d N hF.prime hF.d4 hF.N1_pos hF.not_dvd (fun w => q) q rep
+
+-- THE PRODUCT FORMULA: ψ_∞(tr_(E/K) q) · ψ_f(q) = 1.
++ cawp.phase_product (d N : ℕ) (q : ℂ) :
+    complex.mul (cawp.psi_inf (cm_trace.relative d N q)) (pfr.e (cm_trace.absolute d N q)) = complex.one
+  unfold cawp.psi_inf cm_trace.absolute
+  rw [← pfr.e_add]
+  have z : complex.add (complex.neg (complex.add (cm_trace.relative d N q) (complex.conj (cm_trace.relative d N q))))
+      (complex.add (cm_trace.relative d N q) (complex.conj (cm_trace.relative d N q))) = complex.zero := by ring
+  rw [z, pfr.e_zero]
+
+private + cawp_kap_ne (d : ℕ) (hd : 1 ≤ d) : complex.mul (ctd.kap d) (ctd.kap d) ≠ complex.zero
+  rw [ctd.kap_sq]
+  have dpos : (0 : ℝ) < (d : ℝ) := by auto
+  have sp := sqrt_pos (d : ℝ) dpos
+  have pp := pi_pos
+  have tp : (0 : ℝ) < 2 * pi := by linarith
+  have q := div_pos.real (2 * pi) (sqrt (d : ℝ)) tp sp
+  intro h0
+  have hre : complex.re (complex.of_real (2 * pi / sqrt (d : ℝ))) = complex.re complex.zero := by rw [h0]
+  simp at hre; linarith
+
+private + cawp_kap_conj (d : ℕ) : complex.conj (ctd.kap d) = ctd.kap d
+  unfold ctd.kap; apply complex.ext <;> simp
+
+-- Scaling identity: ⟨t e, (K⁻¹ C B)(t e)⟩ = C ⟨e, B e⟩ for real t with K = t² ≠ 0.
++ cawp.cdot_scaled (n : ℕ) (t C : ℂ) (ht : complex.conj t = t) (hK : complex.mul t t ≠ complex.zero) (B : ℕ → ℕ → ℂ) (e : ℕ → ℂ) :
+    cdot n (fun i => complex.mul t (e i)) (cmat.apply n (fun i j => complex.mul (complex.inv (complex.mul t t)) (complex.mul C (B i j))) (fun j => complex.mul t (e j))) =
+      complex.mul C (cdot n e (cmat.apply n B e))
+  have one : complex.mul (complex.mul t t) (complex.inv (complex.mul t t)) = complex.one := complex.mul_inv_cancel (complex.mul t t) hK
+  unfold cdot cmat.apply; rw [← csum.scale_left]; apply csum.congr; intro i hi
+  have inner : csum n (fun j => complex.mul (complex.mul (complex.inv (complex.mul t t)) (complex.mul C (B i j))) (complex.mul t (e j))) =
+      complex.mul (complex.mul (complex.inv (complex.mul t t)) (complex.mul C t)) (csum n (fun j => complex.mul (B i j) (e j)))
+    rw [← csum.scale_left]; apply csum.congr; intro j hj; ring
+  rw [inner, complex.conj_mul, ht]
+  have e2 : complex.mul (complex.mul t (complex.conj (e i))) (complex.mul (complex.mul (complex.inv (complex.mul t t)) (complex.mul C t)) (csum n (fun j => complex.mul (B i j) (e j)))) =
+      complex.mul (complex.mul (complex.mul t t) (complex.inv (complex.mul t t))) (complex.mul C (complex.mul (complex.conj (e i)) (csum n (fun j => complex.mul (B i j) (e j))))) := by ring
+  rw [e2, one]; ring
+
+-- τ_s(⟨y, b y⟩) = ⟨τ_s y, τ_s(b) τ_s y⟩ for y, b over E.
++ cawp.emb_cdot (d N n : ℕ) (hF : ctp.field_ok d N) (s : ℕ) (hs : s < euler_totient N) (b : ℕ → ℕ → ℂ)
+    (hb : ∀ i < n, ∀ j < n, cm_field d N (b i j)) (y : ℕ → ℂ) (hy : ∀ i < n, cm_field d N (y i)) :
+    ctp.emb d N s (cdot n y (cmat.apply n b y)) =
+      cdot n (fun i => ctp.emb d N s (y i)) (cmat.apply n (fun i j => ctp.emb d N s (b i j)) (fun j => ctp.emb d N s (y j)))
+  have fld := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have unit := (ctp.place_spec N s hs).2.1
+  have row : ∀ i < n, cm_field d N (cmat.apply n b y i)
+    intro i hi; unfold cmat.apply; apply csubring.csum_mem (cm_field d N) fld.1 n (fun j => complex.mul (b i j) (y j))
+    intro j hj; exact fld.1.2.2.2.2 (b i j) (y j) (hb i hi j hj) (hy j hj)
+  have terms : ∀ i < n, cm_field d N (complex.mul (complex.conj (y i)) (cmat.apply n b y i))
+    intro i hi
+    have cy := cm_field.conj_closed d N hF.prime hF.d4 hF.N1_pos hF.not_dvd (y i) (hy i hi)
+    exact fld.1.2.2.2.2 (complex.conj (y i)) (cmat.apply n b y i) cy (row i hi)
+  unfold cdot
+  rw [ctp.emb_def, cm_gal.map_csum d N (ctp.place N s) hF.prime hF.d4 hF.N1_pos hF.not_dvd unit n (fun i => complex.mul (complex.conj (y i)) (cmat.apply n b y i)) terms]
+  apply csum.congr; intro i hi
+  have cy := cm_field.conj_closed d N hF.prime hF.d4 hF.N1_pos hF.not_dvd (y i) (hy i hi)
+  rw [cm_gal.map_mul d N (ctp.place N s) hF.prime hF.d4 hF.N1_pos hF.not_dvd unit (complex.conj (y i)) (cmat.apply n b y i) cy (row i hi)]
+  rw [cm_gal.conj_comm d N (ctp.place N s) hF.prime hF.d4 hF.N1_pos hF.not_dvd unit (y i) (hy i hi)]
+  have rterms : ∀ j < n, cm_field d N (complex.mul (b i j) (y j))
+    intro j hj; exact fld.1.2.2.2.2 (b i j) (y j) (hb i hi j hj) (hy j hj)
+  unfold cmat.apply
+  rw [cm_gal.map_csum d N (ctp.place N s) hF.prime hF.d4 hF.N1_pos hF.not_dvd unit n (fun j => complex.mul (b i j) (y j)) rterms]
+  have inner : csum n (fun j => cm_gal d N (ctp.place N s) (complex.mul (b i j) (y j))) =
+      csum n (fun j => complex.mul (ctp.emb d N s (b i j)) (ctp.emb d N s (y j)))
+    apply csum.congr; intro j hj
+    rw [cm_gal.map_mul d N (ctp.place N s) hF.prime hF.d4 hF.N1_pos hF.not_dvd unit (b i j) (y j) (hb i hi j hj) (hy j hj), ctp.emb_def, ctp.emb_def]
+  rw [inner, ctp.emb_def]
+
+-- On rational points the archimedean quadratic phase is the relative trace of c ⟨Y, bY⟩.
++ cawp.qform_rat (d N n : ℕ) (hF : ctp.field_ok d N) (c : ℂ) (hc : cm_field d N c) (b : ℕ → ℕ → ℂ)
+    (hb : ∀ i < n, ∀ j < n, cm_field d N (b i j)) (Y : ℕ → ℕ → ℂ) (hY : ∀ i < n, cm_field d N (Y i 0)) :
+    cawp.qform n (euler_totient N) (cawp.ufam d N c b) (cawp.yarch d N n Y) =
+      cm_trace.relative d N (complex.mul c (cdot n (fun i => Y i 0) (cmat.apply n b (fun j => Y j 0))))
+  have fld := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have hd : 1 ≤ d := by have h := hF.prime.1; omega
+  rw [cawp.relative_trace_eq]; unfold cawp.qform; apply csum.congr; intro s hs
+  have unit := (ctp.place_spec N s hs).2.1
+  have hblk : ∀ i < n, cawp.blk n (cawp.yarch d N n Y) s i = complex.mul (ctd.kap d) (ctp.emb d N s (Y i 0))
+    intro i hi; unfold cawp.blk cawp.yarch; exact cawp.real_image_at d N n s i (fun k => Y k 0) hs hi
+  have hrow : ∀ i < n, cmat.apply n (cawp.ufam d N c b s) (cawp.blk n (cawp.yarch d N n Y) s) i =
+      cmat.apply n (fun i j => complex.mul (complex.inv (complex.mul (ctd.kap d) (ctd.kap d))) (complex.mul (ctp.emb d N s c) (ctp.emb d N s (b i j))))
+        (fun j => complex.mul (ctd.kap d) (ctp.emb d N s (Y j 0))) i
+    intro i hi; unfold cmat.apply; apply csum.congr; intro j hj
+    rw [hblk j hj]; unfold cawp.ufam ctp.emb
+    rw [cm_gal.map_mul d N (ctp.place N s) hF.prime hF.d4 hF.N1_pos hF.not_dvd unit c (b i j) hc (hb i hi j hj)]
+  rw [cawp_cdot_congr n (cawp.blk n (cawp.yarch d N n Y) s) (fun i => complex.mul (ctd.kap d) (ctp.emb d N s (Y i 0)))
+      (cmat.apply n (cawp.ufam d N c b s) (cawp.blk n (cawp.yarch d N n Y) s))
+      (cmat.apply n (fun i j => complex.mul (complex.inv (complex.mul (ctd.kap d) (ctd.kap d))) (complex.mul (ctp.emb d N s c) (ctp.emb d N s (b i j)))) (fun j => complex.mul (ctd.kap d) (ctp.emb d N s (Y j 0)))) hblk hrow]
+  rw [cawp.cdot_scaled n (ctd.kap d) (ctp.emb d N s c) (cawp_kap_conj d) (cawp_kap_ne d hd) (fun i j => ctp.emb d N s (b i j)) (fun i => ctp.emb d N s (Y i 0))]
+  have xin : cm_field d N (cdot n (fun i => Y i 0) (cmat.apply n b (fun j => Y j 0)))
+    unfold cdot; apply csubring.csum_mem (cm_field d N) fld.1 n
+    intro i hi
+    have cy := cm_field.conj_closed d N hF.prime hF.d4 hF.N1_pos hF.not_dvd (Y i 0) (hY i hi)
+    have r : cm_field d N (cmat.apply n b (fun j => Y j 0) i)
+      unfold cmat.apply; apply csubring.csum_mem (cm_field d N) fld.1 n
+      intro j hj; exact fld.1.2.2.2.2 (b i j) (Y j 0) (hb i hi j hj) (hY j hj)
+    exact fld.1.2.2.2.2 (complex.conj (Y i 0)) (cmat.apply n b (fun j => Y j 0) i) cy r
+  rw [ctp.emb_def d N s (complex.mul c (cdot n (fun i => Y i 0) (cmat.apply n b (fun j => Y j 0))))]
+  rw [cm_gal.map_mul d N (ctp.place N s) hF.prime hF.d4 hF.N1_pos hF.not_dvd unit c (cdot n (fun i => Y i 0) (cmat.apply n b (fun j => Y j 0))) hc xin]
+  rw [← ctp.emb_def d N s (cdot n (fun i => Y i 0) (cmat.apply n b (fun j => Y j 0))), cawp.emb_cdot d N n hF s hs b hb (fun i => Y i 0) hY]
+  rw [ctp.emb_def d N s c]
+
++ cawp.quad_mem (d N n : ℕ) (hF : ctp.field_ok d N) (c : ℂ) (hc : cm_field d N c) (b : ℕ → ℕ → ℂ)
+    (hb : ∀ i < n, ∀ j < n, cm_field d N (b i j)) (y : ℕ → ℂ) (hy : ∀ i < n, cm_field d N (y i)) :
+    cm_field d N (complex.mul c (cdot n y (cmat.apply n b y)))
+  have fld := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have xin : cm_field d N (cdot n y (cmat.apply n b y))
+    unfold cdot; apply csubring.csum_mem (cm_field d N) fld.1 n
+    intro i hi
+    have cy := cm_field.conj_closed d N hF.prime hF.d4 hF.N1_pos hF.not_dvd (y i) (hy i hi)
+    have r : cm_field d N (cmat.apply n b y i)
+      unfold cmat.apply; apply csubring.csum_mem (cm_field d N) fld.1 n
+      intro j hj; exact fld.1.2.2.2.2 (b i j) (y j) (hb i hi j hj) (hy j hj)
+    exact fld.1.2.2.2.2 (complex.conj (y i)) (cmat.apply n b y i) cy r
+  exact fld.1.2.2.2.2 c (cdot n y (cmat.apply n b y)) hc xin
+
+-- θ-COMPATIBILITY OF THE UNIPOTENT RADICAL: for c ∈ E and b ∈ M_n(E),
+--   θ_Y(ω_∞(n(b))φ, ω_f(n(b)) f) = θ_Y(φ, f)
+-- (the adelic phase ψ_∞ ψ_f(c ⟨Y, bY⟩) is 1 at every rational point Y: product formula `cawp.phase_product`).
++ cawp.theta_Y_unip (d N n : ℕ) (hF : ctp.field_ok d N) (c : ℂ) (hc : cm_field d N c) (b : ℕ → ℕ → ℂ)
+    (hb : ∀ i < n, ∀ j < n, cm_field d N (b i j)) (phi : (ℕ → ℂ) → ℂ) (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) :
+    cawp.theta_Y d N n (cawp.unip_op n (euler_totient N) (cawp.ufam d N c b) phi) (cawp.unip_fin d N n c b f) =
+      cawp.theta_Y d N n phi f
+  rw [cawp.theta_Y_eq, cawp.theta_Y_eq]
+  apply cthj.usum_congr; intro Y hY
+  have col : ∀ i < n, cm_field d N (Y i 0)
+    intro i hi; have z1 : 0 < 1 := by omega
+    exact hY.1 i hi 0 z1
+  have qin := cawp.quad_mem d N n hF c hc b hb (fun i => Y i 0) col
+  unfold cawp.unip_op cawp.unip_fin
+  rw [cawp.fin_q_rat d N n hF.N1_pos c b Y, cawp.char_const d N hF (complex.mul c (cdot n (fun i => Y i 0) (cmat.apply n b (fun j => Y j 0)))) qin]
+  rw [cawp.qform_rat d N n hF c hc b hb Y col]
+  have pp := cawp.phase_product d N (complex.mul c (cdot n (fun i => Y i 0) (cmat.apply n b (fun j => Y j 0))))
+  have r : ∀ (u v p q : ℂ), complex.mul u v = complex.one → complex.mul (complex.mul u p) (complex.mul v q) = complex.mul p q
+    intro u v p q h1
+    have e2 : complex.mul (complex.mul u p) (complex.mul v q) = complex.mul (complex.mul u v) (complex.mul p q) := by ring
+    rw [e2, h1]; ring
+  exact r _ _ _ _ pp
+
+-- THE PHASE FACT FOR A PLACE FAMILY: the archimedean Levi multiplier ∏_s conj det a_s is a positive real multiple of
+-- Lean's weilMultiplier at infinity ∏_s realMultiplier(m(a_s)) (a'_s = (a_s†)⁻¹).
++ cawp.lmult_phase (n S : ℕ) (A A' : ℕ → ℕ → ℕ → ℂ)
+    (h' : ∀ s < S, ∀ i < n, ∀ j < n, cmat.mul n (cmat.adj (A' s)) (A s) i j = cmat.id i j) :
+    ∃ r : ℝ, 0 < r ∧ cawp.lmult n S A = complex.mul (complex.of_real r) (cprod_c S (fun s => cawp.real_mult n (chsp.levi n (A s) (A' s))))
+  have hrec : ∀ m : ℕ, m ≤ S → ∃ r : ℝ, 0 < r ∧
+      cprod_c m (fun s => cawp.ymult n (A s)) = complex.mul (complex.of_real r) (cprod_c m (fun s => cawp.real_mult n (chsp.levi n (A s) (A' s))))
+    intro m
+    induction m with h0 k ih hk
+    · refine ⟨1, ?_, ?_⟩
+      · norm_num
+      · rw [cprod_c.zero_eq, cprod_c.zero_eq]; apply complex.ext <;> simp
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      have kl : k ≤ S := by omega
+      have kS : k < S := by omega
+      obtain ⟨r1, p1, e1⟩ := ih kl
+      have ph := cawp.ymult_phase n (A k) (A' k) (h' k kS)
+      obtain ⟨r2, p2, e2⟩ := ph
+      refine ⟨r1 * r2, ?_, ?_⟩
+      · nlinarith
+      · rw [cprod_c.succ_eq, cprod_c.succ_eq, e1, e2]
+        have om : complex.of_real (r1 * r2) = complex.mul (complex.of_real r1) (complex.of_real r2) := by apply complex.ext <;> simp <;> ring
+        rw [om]; ring
+  have le : S ≤ S := by omega
+  unfold cawp.lmult; exact hrec S le
+
+#axioms cawp.levi_mult_value
+#axioms cawp.levi_mult_pos
+#axioms cawp.ymult_phase
+#axioms cawp.lmult_phase
+#axioms cawp.bact_bact
+#axioms cawp.levi_op_mul
+#axioms cawp.unip_op_add
+#axioms cawp.levi_unip_conj
+#axioms cawp.real_image_apply
+#axioms cawp.relative_trace_eq
+#axioms cawp.phase_product
+#axioms cawp.qform_rat
+#axioms cawp.theta_Y_levi
+#axioms cawp.theta_Y_unip

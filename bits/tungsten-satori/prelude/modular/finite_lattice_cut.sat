@@ -1,0 +1,119 @@
+-- At a finite place where B and the identity give nested lattices,
+-- cut a representative down to the places where B is integral.
+import modular.finite_target_action
+import modular.primitive_frame_hermite
+
+-> cwct.bounded_at (n : ℕ) (B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) : Prop :=
+  ∀ i<n, ∀ j<n, w (B w i j)≤1
+
+-> cwct.comparable (n : ℕ) (B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : Prop :=
+  ∀ w, cfin_place w → cwct.bounded_at n B w ∨ cwct.bounded_at n (ccpa.ginv B) w
+
+-> cwct.keep (n : ℕ) (B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) : ℂ :=
+  if cwct.bounded_at n B w then complex.one else complex.zero
+
++ cwct.keep.entry (d N n : ℕ) (F : frame_ring.base (cm_field d N)) (B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d N n B) :
+    frame_ring.entry (cm_field d N) (cwct.keep n B)
+  refine ⟨?_,?_,?_⟩
+  · intro w fw; unfold cwct.keep
+    by_cases h : cwct.bounded_at n B w
+    · rw [if_pos h]; exact F.field.1.2.1
+    · rw [if_neg h]; exact F.field.1.1
+  · intro v w fv fw same
+    have e : cwct.bounded_at n B v ↔ cwct.bounded_at n B w
+      constructor
+      · intro h i hi j hj; rw [←(fher.same _ _ (ok.2 i hi j hj) v w fv fw same).2]; exact h i hi j hj
+      · intro h i hi j hj; rw [(fher.same _ _ (ok.2 i hi j hj) v w fv fw same).2]; exact h i hi j hj
+    unfold cwct.keep; by_cases h : cwct.bounded_at n B v
+    · rw [if_pos h,if_pos (e.mp h)]
+    have no : ¬cwct.bounded_at n B w := by intro a; exact h (e.mpr a)
+    rw [if_neg h,if_neg no]
+  · intro w fw; obtain ⟨p,pw⟩ := fw; unfold cwct.keep
+    by_cases h : cwct.bounded_at n B w
+    · rw [if_pos h,cpadic_place.one p w pw]; exact le_refl.real 1
+    · rw [if_neg h,cpadic_place.zero p w pw]; exact by decide
+
+-> cwct.cut_vec (u : ((ℂ → ℝ) → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ) (i : ℕ) : ℂ := complex.mul (u w) (x w i)
+
++ cwct.cut_vec.rep (d N p : ℕ) (F : frame_ring.base (cm_field d N)) (u : ((ℂ → ℝ) → ℂ)) (h : frame_ring.entry (cm_field d N) u)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N p x) : csdr.rep_pt d N p (cwct.cut_vec u x)
+  intro i hi; exact cm_finite_phase.represented.mul _ F.field u (fun w => x w i) (frame_ring.entry.rep _ u h) (rx i hi)
+
++ cwct.cut_vec.mv (n : ℕ) (B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (u : ((ℂ → ℝ) → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) :
+    clus.mv n B (cwct.cut_vec u x)=cwct.cut_vec u (clus.mv n B x)
+  funext w; funext i; unfold clus.mv cwct.cut_vec; rw [←csum.scale_left]
+  apply csum.congr; intro j hj; ring
+
++ cwct.keep.pull (n : ℕ) (B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (unit : cm_adelic.left_unitary n B) (cmp : cwct.comparable n B)
+    (x y : ((ℂ → ℝ) → ℕ → ℂ)) (near : cwop.near n x y) (intg : cm_adelic.integral_at cfin_place n (clus.mv n B y)) :
+    cwop.near n x (cwct.cut_vec (cwct.keep n B) x) ∧
+    cm_adelic.integral_at cfin_place n (clus.mv n B (cwct.cut_vec (cwct.keep n B) x))
+  have diff : ∀ w, cfin_place w → ∀ j<n, w (complex.sub (x w j) (y w j))≤1
+    intro w fw j hj; have e : complex.sub (x w j) (y w j)=complex.add (x w j) (complex.neg (y w j)) := by ring
+    rw [e]; exact near w fw j hj
+  constructor
+  · intro w fw i hi; obtain ⟨p,pw⟩ := fw
+    unfold cm_adelic.shift cwct.cut_vec cwct.keep
+    by_cases h : cwct.bounded_at n B w
+    · rw [if_pos h,complex.one_mul]; exact cwop.near_refl n x w ⟨p,pw⟩ i hi
+    obtain a | b := cmp w ⟨p,pw⟩
+    · exfalso; exact h a
+    have t := ccpa.mv_int n p w pw (ccpa.ginv B) (clus.mv n B y) b (intg w ⟨p,pw⟩) i hi
+    rw [ccpa.mv_mv n (ccpa.ginv B) B y w (ccpa.ginv_left n B unit w) i hi] at t
+    have v := nfres.add_le p w pw _ _ 1 (diff w ⟨p,pw⟩ i hi) t
+    rw [if_neg h,complex.zero_mul]
+    have e : complex.add (x w i) (complex.neg complex.zero)=complex.add (complex.sub (x w i) (y w i)) (y w i) := by ring
+    rw [e]; exact v
+  · rw [cwct.cut_vec.mv]; intro w fw i hi; obtain ⟨p,pw⟩ := fw
+    unfold cwct.cut_vec cwct.keep; by_cases h : cwct.bounded_at n B w
+    · rw [if_pos h,complex.one_mul]
+      have t := ccpa.mv_int n p w pw B (fun v k => complex.sub (x v k) (y v k)) h (diff w ⟨p,pw⟩) i hi
+      rw [ccpa.mv_sub] at t
+      have v := nfres.add_le p w pw _ _ 1 t (intg w ⟨p,pw⟩ i hi)
+      have e : complex.add (complex.sub (clus.mv n B x w i) (clus.mv n B y w i)) (clus.mv n B y w i)=clus.mv n B x w i := by ring
+      rw [e] at v; exact v
+    rw [if_neg h,complex.zero_mul,cpadic_place.zero p w pw]; norm_num
+
++ cwct.keep.blocks (n r : ℕ) (B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (unit : cm_adelic.left_unitary r B) (cmp : cwct.comparable r B)
+    (x y z : ((ℂ → ℝ) → ℕ → ℂ)) (near : cwop.near (n+r) x y)
+    (intg : cm_adelic.integral_at cfin_place (n+r) (clus.mv (n+r) (cwct.blocks n (fun _ => cmat.id) B) y))
+    (head : ∀ w, ∀ i<n, z w i=x w i ∨ z w i=complex.zero)
+    (tail : cm_adelic.tail n z=cwct.cut_vec (cwct.keep r B) (cm_adelic.tail n x)) :
+    cwop.near (n+r) x z ∧ cm_adelic.integral_at cfin_place (n+r) (clus.mv (n+r) (cwct.blocks n (fun _ => cmat.id) B) z)
+  have h := (cwop.near.split_blocks n r x y).mp near
+  have iy : cm_adelic.integral_at cfin_place n y
+    intro w fw i hi; rw [←cwct.blocks.fixed n r B y w i hi]; exact intg w fw i (by omega)
+  have ix := cwsc.int_of_near n y x iy (cwop.near_symm n _ _ h.1)
+  have iz : cm_adelic.integral_at cfin_place n z
+    intro w fw i hi; obtain l | t := head w i hi
+    · rw [l]; exact ix w fw i hi
+    rw [t]; exact cwop.int_zero n w fw i hi
+  have it : cm_adelic.integral_at cfin_place r (clus.mv r B (cm_adelic.tail n y))
+    intro w fw i hi
+    rw [←cwct.blocks.last n r (fun _ => cmat.id) B y w i]; exact intg w fw (n+i) (by omega)
+  have t := cwct.keep.pull r B unit cmp _ _ h.2 it
+  rw [←tail] at t
+  constructor
+  · exact (cwop.near.split_blocks n r x z).mpr ⟨cwop.near_of_int n x z ix iz,t.1⟩
+  apply (cm_adelic.integral_blocks cfin_place n r _).mpr
+  constructor
+  · intro w fw i hi; rw [cwct.blocks.fixed n r B z w i hi]; exact iz w fw i hi
+  · intro w fw i hi; unfold cm_adelic.tail; rw [cwct.blocks.last]; exact t.2 w fw i hi
+
++ cwct.keep.iterate (n r : ℕ) (B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x z : ((ℂ → ℝ) → ℕ → ℂ))
+    (tail : cm_adelic.tail n z=cwct.cut_vec (cwct.keep r B) (cm_adelic.tail n x))
+    (intg : cm_adelic.integral_at cfin_place (n+r) (clus.mv (n+r) (cwct.blocks n (fun _ => cmat.id) B) z)) :
+    let G := clus.mv (n+r) (cwct.blocks n (fun _ => cmat.id) B) in
+    cm_adelic.integral_at cfin_place (n+r) (G (G z))
+  have row : ∀ y, cm_adelic.tail n (clus.mv (n+r) (cwct.blocks n (fun _ => cmat.id) B) y)=clus.mv r B (cm_adelic.tail n y)
+    intro y; funext w; funext i; exact cwct.blocks.last n r (fun _ => cmat.id) B y w i
+  have t := ((cm_adelic.integral_blocks cfin_place n r _).mp intg).2
+  rw [row] at t
+  apply (cm_adelic.integral_blocks cfin_place n r _).mpr
+  constructor
+  · intro w fw i hi; rw [cwct.blocks.fixed n r B _ w i hi]; exact intg w fw i (by omega)
+  · rw [row,row]; intro w fw i hi; obtain ⟨p,pw⟩ := fw
+    by_cases h : cwct.bounded_at r B w
+    · exact ccpa.mv_int r p w pw B _ h (t w ⟨p,pw⟩) i hi
+    rw [tail,cwct.cut_vec.mv,cwct.cut_vec.mv]
+    unfold cwct.cut_vec cwct.keep; rw [if_neg h,complex.zero_mul,cpadic_place.zero p w pw]; norm_num

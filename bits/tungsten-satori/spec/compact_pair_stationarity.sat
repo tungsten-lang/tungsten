@@ -1,0 +1,5 @@
+import modular.compact_pair_stationarity
+
+#axioms AmpRule.sum.combination
+#axioms AmpRule.zero.combination
+#axioms pair_diff.has.stationary

@@ -1,0 +1,68 @@
+-- Separation in both directions makes symmetry independent of
+-- the choice of matrix norm or of an inverse-norm identity.
+import modular.two_factor_frobenius
+import modular.packing_window_mass
+import modular.unitary_commutator_estimate
+
+-> fcoord.action (n : ℕ) (F : α → ℕ → ℕ → ℂ) (C : α → Prop) (move : α → α → α) : Prop :=
+  ∀ x y, C x → C y → cmat.eq_on n (F y) (cmat.mul n (F (move x y)) (F x))
+
++ fcoord.action.reflect (n : ℕ) (F : α → ℕ → ℕ → ℂ) (C : α → Prop) (move : α → α → α)
+    (a : fcoord.action n F C move) (cl : ∀ x y, C x → C y → C (move x y))
+    (x y z : α) (cx : C x) (cy : C y) (cz : C z) (unit : cmat.det n (F y)≠complex.zero) :
+    cmat.radius n (dsnear.mat_sub (F (move y z)) cmat.id)=cmat.radius n (dsnear.mat_sub (F (move (move x y) (move x z))) cmat.id)
+  have b := a (move x y) (move x z) (cl x y cx cy) (cl x z cx cz)
+  have e : cmat.eq_on n (F z) (cmat.mul n (F (move (move x y) (move x z))) (F y))
+    intro i hi j hj
+    rw [a x z cx cz i hi j hj,cmat.mul_congr_left n _ _ (F x) i j (b i hi),cmat.mul_assoc]
+    rw [cmat.mul_congr_right n (F (move (move x y) (move x z))) (F y) (cmat.mul n (F (move x y)) (F x)) i j (by intro k hk; exact a x y cx cy k hk j hj)]
+  have u := fcoord.quotient n (F (move y z)) (F y) (F z) unit (a y z cy cz)
+  have v := fcoord.quotient n (F (move (move x y) (move x z))) (F y) (F z) unit e
+  apply cmat.radius.congr; intro i hi j hj; unfold dsnear.mat_sub
+  rw [u i hi j hj,v i hi j hj]
+
++ cmat.radius.product_error (n : ℕ) (A Y Z : ℕ → ℕ → ℂ) (e : cmat.eq_on n Z (cmat.mul n A Y)) :
+    cmat.radius n (dsnear.mat_sub Z cmat.id)≤cmat.radius n (dsnear.mat_sub A cmat.id)*cmat.radius n Y+cmat.radius n (dsnear.mat_sub Y cmat.id)
+  have eq : cmat.eq_on n (dsnear.mat_sub Z cmat.id) (fun i j => complex.add (cmat.mul n (dsnear.mat_sub A cmat.id) Y i j) (dsnear.mat_sub Y cmat.id i j))
+    intro i hi j hj
+    rw [dsnear.sub_mul,cmat.mul_id_left n Y i j hi]
+    unfold dsnear.mat_sub; rw [e i hi j hj]; ring
+  rw [cmat.radius.congr n _ _ eq]
+  apply le_trans.real _ _ _ (cmat.frob_add_le n (cmat.mul n (dsnear.mat_sub A cmat.id) Y) (dsnear.mat_sub Y cmat.id))
+  unfold cmat.radius at *
+  have h := cmat.radius.mul n (dsnear.mat_sub A cmat.id) Y
+  unfold cmat.radius at h; linarith
+-> LaplacePair.patch (P : LaplacePair α) (j : β → α) (R : ℝ) (x : β) : Prop :=
+  cmat.radius (P.d+P.r) (dsnear.mat_sub (P.first j x) cmat.id)≤1/R ∧ cmat.radius P.m (dsnear.mat_sub (P.second j x) cmat.id)≤1/R
+
+-> LaplacePair.close (P : LaplacePair α) (j : β → α) (move : β → β → β) (R : ℝ) (x y : β) : Prop :=
+  P.patch j R (move x y) ∧ P.patch j R (move y x)
+
++ LaplacePair.geometry.actions (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move) :
+    fcoord.action (P.d+P.r) (P.first j) C move ∧ fcoord.action P.m (P.second j) C move
+  constructor
+  · intro x y c d
+    have one := h.H.2.2.2.2.2.1 (j (move x y)) (j x)
+    rw [g.right x y c d] at one; exact one
+  intro x y c d
+  have two := h.H.2.2.2.2.2.2.1 (j (move x y)) (j x)
+  rw [g.right x y c d] at two; exact two
+
++ LaplacePair.geometry.translations (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move)
+    (cl : ∀ x y, C x → C y → C (move x y)) (R : ℝ) :
+    packing.translations C (P.close j move R) move
+  have b := LaplacePair.factors.bounds P l l2 h
+  have a := LaplacePair.geometry.actions P l l2 C j move h g
+  have u : ∀ x y z, C x → C y → C z → P.patch j R (move (move x y) (move x z)) → P.patch j R (move y z)
+    intro x y z cx cy cz e
+    have d := (cmat.indef_unitary_inv_eq _ _ b.hs _ (h.H.2.1 (j y))).1
+    have f := (cmat.indef_unitary_inv_eq _ _ b.hs2 _ (h.H.2.2.1 (j y))).1
+    unfold LaplacePair.patch
+    rw [fcoord.action.reflect _ (P.first j) C move a.1 cl x y z cx cy cz d,fcoord.action.reflect _ (P.second j) C move a.2 cl x y z cx cy cz f]
+    exact e
+  refine ⟨?_,cl,?_⟩
+  · intro x y cx cy e; exact ⟨e.2,e.1⟩
+  intro x y z cx cy cz e
+  exact ⟨u x y z cx cy cz e.1,u x z y cx cz cy e.2⟩

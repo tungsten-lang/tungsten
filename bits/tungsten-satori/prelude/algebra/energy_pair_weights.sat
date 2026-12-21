@@ -1,0 +1,113 @@
+-- The contribution of an unordered pair is charged to two directed
+-- weights. The total cost is at most 4C/T if the weight mass is ≤2T².
+import algebra.energy_links
+
++ l2.energy.cross (n : ℕ) (A B : ℕ → ℂ) (r : ℝ) (nn : 0≤r)
+    (h : cdot n A B=complex.zero ∨ l2.energy n A*l2.energy n B≤r^2) :
+    complex.re (cdot n A B)≤r
+  obtain z | sq := h
+  · rw [z]; exact nn
+  have c := cdot.cauchy_schwarz n A B
+  rw [cdot.self_re,cdot.self_re] at c
+  unfold complex.norm_sq at c; unfold l2.energy complex.norm_sq at sq
+  nlinarith
+
++ l2.pair_weight.sum (m : ℕ) (W : ℕ → ℕ → ℝ) (B T C : ℝ) (r : ℕ)
+    (b : 0<B) (p : 0<T) (nn : 0≤C) (room : 4*B^30*4^r≤T)
+    (bound : (∑ i<m, ∑ j<m, W i j)≤2*T^2) :
+    2*(∑ i<m, ∑ j<m, (C/(T^3))*W i j)≤((1/(B^30))*C)/(4^r)
+  have pp := pow_pos.real T 3 p
+  have hp := pow_pos.real B 30 b
+  have fp := pow_pos.real 4 r (by linarith)
+  have pos := div_nonneg.real C (T^3) nn (by linarith)
+  have h := mul_le_mul_of_nonneg_left.real _ _ _ bound pos
+  have eq : C/(T^3)*T^2=C/T
+    field_simp
+  have a : 4*C/T≤((1/(B^30))*C)/(4^r)
+    have t := mul_le_mul_of_nonneg_left.real _ _ C room nn
+    have e : (1/(B^30))*C/(4^r)=C/(B^30*4^r)
+      rw [←div_div.real]; field_simp
+    rw [e]; apply (div_le_iff.real _ _ T p).mpr
+    have e' : C/(B^30*4^r)*T=C*T/(B^30*4^r) := by field_simp
+    rw [e']; apply (le_div_iff.real _ _ _ (mul_pos.real _ _ hp fp)).mpr; linarith
+  simp only [sum_const_mul.real]
+  have div : 4*C/T=4*(C/T) := by field_simp
+  rw [div] at a; linarith
+
+-> l2.pairs (n : ℕ) (A : ℕ → ℂ) (T C w : ℝ) : Prop :=
+  ∀ δ : ℝ, 0<δ → ∃ (m : ℕ) (X : ℕ → ℕ → ℂ) (S : ℕ → Prop) (W : ℕ → ℕ → ℝ),
+    l2.energy n (l2.diff A (l2.total m X))≤δ ∧
+    (∑ j<m, if S j then l2.energy n (X j) else 0)≤w ∧
+    (∑ j<m, ∑ k<m, W j k)≤2*T^2 ∧
+    (∀ j<m, ∀ k<m, 0≤W j k) ∧
+    ∀ j<m, ∀ k<m, ¬(j=k ∧ S j) →
+      cdot n (X j) (X k)=complex.zero ∨
+      l2.energy n (X j)*l2.energy n (X k)≤(C/(T^3)*(W j k+W k j))^2
+
++ l2.pairs.links (n : ℕ) (A : ℕ → ℂ) (B T C w : ℝ) (r : ℕ)
+    (b : 0<B) (p : 0<T) (nn : 0≤C) (room : 4*B^30*4^r≤T)
+    (pairs : l2.pairs n A T C w) :
+    l2.links n A w (((1/(B^30))*C)/(4^r))
+  intro δ pos
+  obtain ⟨m,X,S,W,err,diag,total,good,h⟩ := pairs δ pos
+  have sum := l2.pair_weight.sum m W B T C r b p nn room total
+  refine ⟨m,X,fun j => if S j then l2.energy n (X j) else 0,fun j k => (C/(T^3))*W j k,err,diag,sum,?_⟩
+  intro j hj k hk
+  have cp := div_nonneg.real C (T^3) nn (pow_nonneg.real T 3 (by linarith))
+  have a := mul_nonneg.real _ _ cp (good j hj k hk)
+  have d := mul_nonneg.real _ _ cp (good k hk j hj)
+  by_cases sel : j=k ∧ S j
+  · obtain ⟨eq,mem⟩ := sel
+    rw [if_pos mem,if_pos eq.symm,←eq,cdot.self_re]
+    rw [←eq] at a
+    unfold l2.energy; linarith
+  have c := l2.energy.cross n (X j) (X k) (C/(T^3)*(W j k+W k j)) (by linarith) (h j hj k hk sel)
+  by_cases eq : k=j
+  · have no : ¬ S j := by intro ok; exact sel ⟨eq.symm,ok⟩
+    rw [if_neg no,if_pos eq]; linarith
+  rw [if_neg eq]; linarith
+
+-> l2.pair_levels (n d : ℕ) (K : ℕ → ℂ) (B T C w : ℝ) : Prop :=
+  ∃ (M : ℕ → ℂ) (A : ℕ → ℕ → ℂ), l2.pairs n M T C w ∧
+    (∀ i<n, A 0 i=complex.zero) ∧
+    (∀ j<d, l2.pairs n (l2.diff (A (j+1)) (A j)) T C 0) ∧
+    l2.energy n (l2.diff (l2.diff K M) (A d))≤(1/(B^30))*C
+
++ l2.pair_levels.levels (n d : ℕ) (K : ℕ → ℂ) (B T C w : ℝ)
+    (b : 0<B) (p : 0<T) (nn : 0≤C) (room : 4*B^30*4^d≤T)
+    (pairs : l2.pair_levels n d K B T C w) : l2.levels n d K B C w
+  have le : ∀ r≤d, 4*B^30*4^r≤T
+    intro r hr
+    have a := pow_le_pow_right.real 4 r d (by linarith) hr
+    have h := mul_le_mul_of_nonneg_left.real _ _ (4*B^30) a (by linarith [pow_pos.real B 30 b])
+    linarith
+  obtain ⟨M,A,main,z,h,tail⟩ := pairs
+  have a := l2.pairs.links n M B T C w 0 b p nn (le 0 (by omega)) main
+  have id : ∀ x : ℝ, x/1=x := by intro x; field_simp
+  rw [pow_zero.real,id] at a
+  refine ⟨M,A,a,z,?_,tail⟩
+  intro j hj; exact l2.pairs.links n _ B T C 0 (d-j) b p nn (le (d-j) (by omega)) (h j hj)
+
+-- Fourth root form of the tail scale, including when the exponent
+-- is not a multiple of four.
+-> l2.tail_scale (B : ℝ) (k f : ℕ) : ℝ := sqrt (sqrt (B^(k*f)))
+
++ l2.tail_scale.fourth (B : ℝ) (k f : ℕ) (b : 0<B) :
+    0<l2.tail_scale B k f ∧ (l2.tail_scale B k f)^4=B^(k*f)
+  have p := pow_pos.real B (k*f) b
+  have h := sqrt_pos _ p
+  unfold l2.tail_scale
+  refine ⟨sqrt_pos _ h,?_⟩
+  have e : ∀ a : ℝ, a^4=(a^2)^2 := by intro a; ring
+  rw [e,sq_sqrt _ (by linarith),sq_sqrt _ (by linarith)]
+
++ l2.tail_scale.room (B : ℝ) (k f d : ℕ) (big : 4≤B) (size : 4*(31+d)≤k*f) :
+    4*B^30*4^d≤l2.tail_scale B k f
+  have h := l2.tail_scale.fourth B k f (by linarith)
+  have a := pow_le_pow_left.real 4 B d (by linarith) big
+  have e := mul_le_mul.real 4 B (4^d) (B^d) big a (pow_nonneg.real 4 d (by linarith)) (by linarith)
+  have b := mul_le_mul_of_nonneg_left.real _ _ (B^30) e (pow_nonneg.real B 30 (by linarith))
+  have bound : 4*B^30*4^d≤B^(31+d) := by rw [pow_add.real]; linarith
+  apply le_trans.real _ _ _ bound
+  apply pow_le_pow_cancel.real (B^(31+d)) (l2.tail_scale B k f) 4 (by omega) (by linarith [h.1])
+  rw [←pow_mul.real,h.2]; exact pow_le_pow_right.real B ((31+d)*4) (k*f) (by linarith) (by omega)

@@ -1,0 +1,7 @@
+import modular.graded_block_compression
+
+#axioms cuwa.string_block.center
+#axioms cuwa.string_block.compress
+#axioms cuwa.string_block.cancel
+#axioms cuwa.string_block.last
+#axioms cuwa.string_block.integral

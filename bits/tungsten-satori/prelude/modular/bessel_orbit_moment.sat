@@ -1,0 +1,62 @@
+-- Apply the translated packing estimate at every sample time.
+import modular.translated_coefficient_tail
+import modular.bessel_summand_decay
+
+-> bframe.orbit (n : ℕ) (W Y S : Mat n n) : Mat n n :=
+  bframe.matrix n W (cmat.mul n S Y)
+
++ bframe.ambient.unitary (n d k : ℕ) (N : ℝ) (W : Mat n n) (K : (ℕ → ℕ → ℂ) → ℂ)
+    (Q : LaplacePair (ℕ → ℕ → ℂ)) (g : bframe.ambient n d k N W K Q) (size : n=d+(2*k+2))
+    (Y : Mat n n) (v : cmat.is_unitary n (bframe.metric d k N) Y) (S : Mat n n) (u : bframe.member d k N S) :
+    cmat.is_indef_unitary n Q.sign (bframe.orbit n W Y S)
+  have us : cmat.is_unitary n (bframe.metric d k N) S := by rw [size]; exact u.unit
+  exact bframe.matrix.isometry n W _ Q.sign g.regular g.gram _ (unitary.mul_mem n (bframe.metric d k N) S Y us v)
+
++ bframe.ambient.orbit_action (n d k : ℕ) (N : ℝ) (W : Mat n n) (K : (ℕ → ℕ → ℂ) → ℂ)
+    (Q : LaplacePair (ℕ → ℕ → ℂ)) (g : bframe.ambient n d k N W K Q)
+    (a : fcoord.action n (Q.first (chsp.trunc n)) (bframe.member d k N) (bframe.move n))
+    (Y S T : Mat n n) (u : bframe.member d k N S) (v : bframe.member d k N T) :
+    cmat.eq_on n (bframe.orbit n W Y T) (cmat.mul n (Q.first (chsp.trunc n) (bframe.move n S T)) (bframe.orbit n W Y S))
+  have e := a S T u v
+  unfold LaplacePair.first at e ⊢
+  rw [g.action S u,g.action T v] at e
+  have r := cmat.mul_eq_on n _ _ _ _ e (cmat.eq_on_refl n (bframe.matrix n W Y))
+  have h := bframe.matrix.product n W S Y g.regular
+  have b := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (Q.j (chsp.trunc n (bframe.move n S T)))) h
+  intro i hi j hj
+  have c := r i hi j hj
+  rw [cmat.mul_assoc] at c
+  unfold bframe.orbit; rw [bframe.matrix.product n W T Y g.regular i hi j hj,c,←b i hi j hj]
++ bframe.ambient.moment (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2*k+2))
+    (Y : ℕ → ℕ → ℂ) (v : cmat.is_unitary n (bframe.metric d k N) Y) (t : ℕ) :
+    (bframe.samples n d k N Q t).mean (fun S => (fcoord.envelope n (bframe.orbit n W Y S))^(8*Q.N))≤2*16^(8*Q.N)*1
+  obtain ⟨pos,b,f,geom⟩ := bframe.model.geometry n d k a N p l K Q h
+  have u := bframe.model.separated n d k a N p l K Q h size t
+  have a1 := (LaplacePair.geometry.actions Q l (dsnear.axis.test Q.m d a) (bframe.member d k N) (chsp.trunc n) (bframe.move n) f geom).1
+  rw [g.rank] at a1
+  have unit : ∀ S, bframe.member d k N S → cmat.is_indef_unitary (Q.d+Q.r) Q.sign (bframe.orbit n W Y S)
+    intro S c; rw [g.rank]; exact bframe.ambient.unitary n d k N W K Q g size Y v S c
+  have act : ∀ S T, bframe.member d k N S → bframe.member d k N T →
+      cmat.eq_on (Q.d+Q.r) (bframe.orbit n W Y T) (cmat.mul (Q.d+Q.r) (Q.first (chsp.trunc n) (bframe.move n S T)) (bframe.orbit n W Y S))
+    intro S T c e; rw [g.rank]
+    exact bframe.ambient.orbit_action n d k N W K Q g a1 Y S T c e
+  have r := LaplacePair.separated.translated Q l (dsnear.axis.test Q.m d a) (bframe.member d k N) (chsp.trunc n) (bframe.move n) f geom pos (bframe.move.member n d k N size) t _ u (bframe.orbit n W Y) unit act
+  rw [g.rank] at r; exact r
+
++ bframe.ambient.tail (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2*k+2))
+    (Y : ℕ → ℕ → ℂ) (v : cmat.is_unitary n (bframe.metric d k N) Y)
+    (R : ℝ) (r : 0≤R) (S : Mat n n) (u : bframe.member d k N S) (low : R≤cmat.radius n (bframe.orbit n W Y S)) :
+    complex.abs (K (cmat.mul n S Y))*R^(10*Q.N)≤(2*sqrt (n : ℝ))^(10*Q.N)*(fcoord.envelope n (bframe.orbit n W Y S))^(8*Q.N)
+  obtain ⟨pos,b,f,geom⟩ := bframe.model.geometry n d k a N p l K Q h
+  have coeff := f.left
+  have dim := h.factors.dim
+  have signs := (LaplacePair.factors.bounds Q l (dsnear.axis.test Q.m d a) f).hs
+  rw [g.rank] at coeff dim signs
+  have us : cmat.is_unitary n (bframe.metric d k N) S := by rw [size]; exact u.unit
+  rw [g.value _ (unitary.mul_mem n (bframe.metric d k N) S Y us v)]
+  have z : cmat.is_indef_unitary n Q.sign (bframe.orbit n W Y S) := by exact bframe.ambient.unitary n d k N W K Q Y S g size v u
+  exact dsnear.coefficient.tail n Q.sign Q.w Q.gap Q.psi (bframe.orbit n W Y S) Q.N R coeff dim signs z (bframe.model.gap n d k a N p l K Q h) r low

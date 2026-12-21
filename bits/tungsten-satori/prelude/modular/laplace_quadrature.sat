@@ -1,0 +1,52 @@
+-- The last step of the two-factor Laplace estimate on finite
+-- positive rules. Only a cofinal subsequence needs the mass bounds.
+import modular.bessel_graph_peak
+
+-> AmpRule.mass (R : AmpRule α) (D : α → Prop) : ℝ :=
+  ∑ l < R.size, if D (R.point l) then complex.re (R.weight l) else 0
+
+-> AmpRule.mean (R : AmpRule α) (f : α → ℝ) : ℝ :=
+  ∑ l < R.size, complex.re (R.weight l)*f (R.point l)
+
+-> AmpRule.sum (R : AmpRule α) (F : α → ℂ) : ℂ :=
+  csum R.size (fun l => complex.mul (R.weight l) (F (R.point l)))
+
++ AmpRule.cone (R : AmpRule α) (C D : α → Prop) (p : R.positive C)
+    (F : α → ℂ) (g : α → ℝ) (c : ℝ)
+    (cone : ∀ x, C x → 4*complex.abs (F x)≤8*(complex.re (F x)+16*c*g x))
+    (near : ∀ x, C x → D x → 1≤4*complex.abs (F x)) :
+    R.mass D≤8*complex.re (R.sum F)+128*c*R.mean g
+  unfold AmpRule.mass AmpRule.sum AmpRule.mean
+  rw [csum.re_eq,←sum_const_mul.real,←sum_const_mul.real,←sum_add.real]
+  apply sum_le_sum_real_m50; intro l hl
+  obtain ⟨inside,r,pos,w⟩ := p.2 l hl
+  have bound : (if D (R.point l) then 1 else 0)≤8*(complex.re (F (R.point l))+16*c*g (R.point l))
+    by_cases h : D (R.point l)
+    · rw [if_pos h]; linarith [near _ inside h,cone _ inside]
+    rw [if_neg h]; linarith [complex.abs_nonneg (F (R.point l)),cone _ inside]
+  have u := mul_le_mul_of_nonneg_left.real _ _ r bound (by linarith)
+  have a : complex.re (R.weight l)=r := by rw [w]; simp
+  have b : complex.re (complex.mul (R.weight l) (F (R.point l)))=r*complex.re (F (R.point l)) := by rw [w]; simp; ring
+  rw [a,b]; by_cases h : D (R.point l)
+  · rw [if_pos h] at u ⊢; linarith
+  rw [if_neg h] at u ⊢; linarith
+
++ AmpRule.cone.nonzero (R : ℕ → AmpRule α) (C D : α → Prop) (p : ∀ t, (R t).positive C)
+    (F : α → ℂ) (g : α → ℝ) (c : ℝ) (nn : 0≤c)
+    (cone : ∀ x, C x → 4*complex.abs (F x)≤8*(complex.re (F x)+16*c*g x))
+    (near : ∀ x, C x → D x → 1≤4*complex.abs (F x))
+    (a b : ℝ) (gap : 128*c*b<a)
+    (mass : ∀ N : ℕ, ∃ t, N≤t ∧ a≤(R t).mass D ∧ (R t).mean g≤b) :
+    ¬ctends_to (fun t => (R t).sum F) complex.zero
+  intro z; have lim := ((ctends_to.iff_re_im _ _).mp z).1
+  have pos : 0<(a-128*c*b)/8 := by linarith
+  obtain ⟨N,h⟩ := lim _ pos
+  obtain ⟨t,ht,lo,hi⟩ := mass N
+  have low := AmpRule.cone (R t) C D (p t) F g c cone near
+  have up := mul_le_mul_of_nonneg_left.real _ _ (128*c) hi (by linarith)
+  have small := h t ht
+  have zero : complex.re complex.zero=0 := by simp
+  have sub : ∀ r : ℝ, r-0=r := by intro r; ring
+  rw [zero,sub] at small
+  have le : 0≤complex.re ((R t).sum F) := by linarith
+  rw [abs_of_nonneg.real _ le] at small; linarith

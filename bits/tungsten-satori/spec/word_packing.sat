@@ -1,0 +1,4 @@
+import modular.word_packing
+
+#axioms word_space.expand
+#axioms word_space.card

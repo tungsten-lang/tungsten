@@ -1,0 +1,10 @@
+import modular.finite_block_fixed_maps
+
+#axioms fher.border.annihilate
+#axioms fher.border.image
+#axioms fher.border.precompose
+#axioms fher.border.postcompose
+#axioms finlim.fixed_right
+#axioms finlim.fixed_left
+#axioms finlim.fixed_inverse_right
+#axioms finlim.fixed_pair

@@ -1,0 +1,4 @@
+import modular.fiber_stabilizer_change
+
+#axioms amp.fiber.mul_right
+#axioms amp.fiber.change_cell

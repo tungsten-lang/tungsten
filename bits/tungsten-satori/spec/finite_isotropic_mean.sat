@@ -1,0 +1,9 @@
+import modular.finite_isotropic_mean
+
+#axioms finlim.domain
+#axioms finlim.orbit_fin
+#axioms finlim.zero_sum
+#axioms finlim.raw_sum
+#axioms finlim.move_sum
+#axioms finlim.orbit_zero
+#axioms finlim.mean_detect

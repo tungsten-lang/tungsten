@@ -1,0 +1,5 @@
+import modular.bessel_summand_limits
+
+#axioms bframe.matrix.tends
+#axioms bframe.ambient.tends
+#axioms BesselGraphSum.term.tends

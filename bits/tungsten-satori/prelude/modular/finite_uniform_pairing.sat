@@ -1,0 +1,123 @@
+-- One precision works for the entire integral lattice. This also
+-- controls characters on lattices pulled back by varying frames.
+import modular.finite_cm_stability
+import modular.finite_lattice_limits
+import modular.finite_frame_hom
+
++ finlim.uniform_bichar (d N m : ℕ) (field : ctp.field_ok d N)
+    (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (h : finlim.vector d N m X) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ k : ℕ, ∀ T, cm_adelic.integral_at cfin_place m T →
+      cm_adelic.bicharacter d N m T (X n)=cm_adelic.bicharacter d N m T (X (n+k))
+  obtain ⟨D,pos,ct,cl,cq⟩ := finlim.clear d N m field (X 0) (finlim.rep d N m X h 0)
+  obtain ⟨K,f⟩ := finlim.congruence d N m field X h D pos
+  refine ⟨K,?_⟩; intro n hn k T it
+  obtain ⟨U,small,lift⟩ := f n hn k
+  unfold cm_adelic.bicharacter
+  apply cm_adelic.phase_congr_integral; intro p w pw i hi
+  set b := ccm_box.den D with hb
+  set c := cm_adelic.phase_scale d N complex.one w with hc
+  set t := complex.conj (T (cm_conj_place w) i) with ht
+  have a : w (complex.mul b c)≤1 := by rw [hb,hc]; exact cl p w pw
+  have z : w (complex.mul b t)≤1
+    have fw : cfin_place w := ⟨p,pw⟩
+    have v : w t≤1 := by rw [ht]; exact it _ (frame_ring.at_conj w fw) i hi
+    rw [hb]; exact nfres.mul_le_one p w pw _ _ (cpadic_place.nat_le_one p w pw D) v
+  have dif := lift w i hi; unfold cm_adelic.difference at dif
+  have fact : complex.mul c (complex.sub (complex.mul t (X (n+k) w i)) (complex.mul t (X n w i)))=
+      complex.mul (complex.mul b c) (complex.mul (complex.mul b t) (U w i))
+    have sub : ∀ x y, complex.sub (complex.mul t x) (complex.mul t y)=complex.mul t (complex.sub x y) := by intro x y; ring
+    rw [sub,dif]; ring
+  rw [fact]
+  exact nfres.mul_le_one p w pw _ _ a (nfres.mul_le_one p w pw _ _ z (small w ⟨p,pw⟩ i hi))
+
+
++ finlim.column (d N m : ℕ) (field : ctp.field_ok d N)
+    (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (h : finlim.vector d N m X) :
+    finlim.adele (cm_field d N) m 1 (fun n => fher.column (X n))
+  refine ⟨?_,?_,?_⟩
+  · intro n i hi j hj; exact (h i hi).rep n
+  · intro p w pw i hi j hj; exact (h i hi).at_place p w pw
+  · obtain ⟨b,f⟩ := finlim.threshold m (fun i p => ∀ w, cpadic_place p w → ∀ n, w (X n w i)≤1)
+      (by intro i hi; obtain ⟨c,g⟩ := (h i hi).restricted; use c; intro p hp w pw; exact g p w pw hp)
+    refine ⟨b,?_⟩; intro p w pw hp n i hi j hj; exact f p hp i hi w pw n
+
++ finlim.mv (d N m : ℕ) (field : ctp.field_ok d N) (r : ℕ)
+    (A : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : finlim.adele (cm_field d N) r m A)
+    (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (h : finlim.vector d N m X) :
+    finlim.vector d N r (fun n => clus.mv m (A n) (X n))
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  have v := finlim.prod (cm_field d N) _ nf r m 1 A _ a (finlim.column d N m field X h)
+  intro i hi; exact finlim.cell _ r 1 _ v i 0 hi (by omega)
+
++ finlim.same_pairing (d N m : ℕ) (x y z : ((ℂ → ℝ) → ℕ → ℂ))
+    (eq : ∀ w, cfin_place w → ∀ i<m, y w i=z w i) :
+    cm_adelic.pairing d N m x y=cm_adelic.pairing d N m x z
+  have e : cm_adelic.bicharacter d N m y x=cm_adelic.bicharacter d N m z x
+    unfold cm_adelic.bicharacter
+    apply cm_adelic.phase_congr_integral; intro p w pw i hi
+    have fw : cfin_place w := ⟨p,pw⟩
+    rw [eq _ (frame_ring.at_conj w fw) i hi,complex.sub_self,complex.mul_zero,cpadic_place.zero p w pw]
+    linarith
+  unfold cm_adelic.pairing; rw [e]
+
++ finlim.lattice_transfer (d N m : ℕ) (field : ctp.field_ok d N)
+    (A B : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (a : finlim.adele (cm_field d N) m m A) (b : finlim.adele (cm_field d N) m m B)
+    (ab : ∀ n w, cfin_place w → cmat.eq_on m (frame_ring.prod m (A n) (B n) w) cmat.id)
+    (ba : ∀ n w, cfin_place w → cmat.eq_on m (frame_ring.prod m (B n) (A n) w) cmat.id) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ l : ℕ, K<l → ∀ z,
+      cm_adelic.integral_at cfin_place m (clus.mv m (A n) z) →
+      cm_adelic.integral_at cfin_place m (clus.mv m (A l) z)
+  obtain ⟨K,f⟩ := finlim.transition d N field m A B a b ab
+  refine ⟨K,?_⟩; intro n hn l hl z int
+  have it := fher.mv_int _ m m _ (f l hl n hn) _ int
+  rw [←fher.mv_mul,fher.mv_mul m m (B n)] at it
+  intro w fw i hi
+  have eq : clus.mv m (A l) (clus.mv m (frame_ring.prod m (B n) (A n)) z) w i=clus.mv m (A l) z w i
+    unfold clus.mv; apply csum.congr; intro j hj
+    have h := fher.mv_id m _ z w (ba n w fw) j hj
+    unfold clus.mv at h; rw [h]
+  rw [←eq]; exact it w fw i hi
+
++ finlim.lattice_pairing (d N m : ℕ) (field : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (A B : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (a : finlim.adele (cm_field d N) m m A) (b : finlim.adele (cm_field d N) m m B)
+    (ab : ∀ n w, cfin_place w → cmat.eq_on m (frame_ring.prod m (A n) (B n) w) cmat.id)
+    (ba : ∀ n w, cfin_place w → cmat.eq_on m (frame_ring.prod m (B n) (A n) w) cmat.id)
+    (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (h : finlim.vector d N m X) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ k : ℕ, ∀ z, cm_adelic.integral_at cfin_place m (clus.mv m (A n) z) →
+      cm_adelic.integral_at cfin_place m (clus.mv m (A (n+k)) z) ∧
+      cm_adelic.pairing d N m (X n) z=cm_adelic.pairing d N m (X (n+k)) z
+  obtain ⟨L,trans⟩ := finlim.lattice_transfer d N m field A B a b ab ba
+  set t := L+1 with ht
+  have big : L<t := by omega
+  have y := finlim.fixed _ m m _ (fher.star_rep _ F m m (B t) (b.rep t))
+  have u := finlim.mv d N m field m _ y X h
+  obtain ⟨K,f⟩ := finlim.uniform_bichar d N m field _ u
+  refine ⟨L+K,?_⟩; intro n hn k z int
+  refine ⟨trans n (by omega) (n+k) (by omega) z int,?_⟩
+  have q := f n (by omega) k _ (trans n (by omega) t big z int)
+  have e : ∀ Y, cm_adelic.pairing d N m Y z=
+      cm_adelic.pairing d N m (clus.mv m (frame_ring.star_mat (B t)) Y) (clus.mv m (A t) z)
+    intro Y; rw [←fher.pairing,fher.mv_mul]
+    apply finlim.same_pairing
+    intro w fw i hi; exact (fher.mv_id m _ z w (ba t w fw) i hi).symm
+  rw [e (X n),e (X (n+k))]; unfold cm_adelic.pairing; rw [q]
+
++ finlim.hom (E : ℂ → Prop) (F : frame_ring.base E) (n r : ℕ) (rp : 0<r)
+    (A B : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : finlim.adele E n n A) (b : finlim.adele E r r B) :
+    finlim.adele E (n*r) (n*r) (fun l => fher.hom r (A l) (B l))
+  obtain ⟨L,f⟩ := a.restricted
+  obtain ⟨M,g⟩ := b.restricted
+  refine ⟨fun l => fher.hom_rep E F n r _ _ (a.rep l) (b.rep l),?_,L+M,?_⟩
+  · intro p w pw i hi j hj
+    have x := a.at_place p w pw _ ((div_lt_iff_lt_mul.nat i n r rp).mpr hi) _ ((div_lt_iff_lt_mul.nat j n r rp).mpr hj)
+    have y := finlim.adj w r r _ _ (b.at_place p _ (cm_conj_place.is_place p w pw))
+    have z := y _ (mod_lt.nat j r rp) _ (mod_lt.nat i r rp)
+    simp only [fher.hom_apply]
+    exact finlim.mul p w pw _ _ _ _ x z
+  · intro p w pw hp l i hi j hj
+    rw [fher.hom_apply]
+    have x := f p w pw (by omega) l _ ((div_lt_iff_lt_mul.nat i n r rp).mpr hi) _ ((div_lt_iff_lt_mul.nat j n r rp).mpr hj)
+    have y := g p _ (cm_conj_place.is_place p w pw) (by omega) l _ (mod_lt.nat i r rp) _ (mod_lt.nat j r rp)
+    exact nfres.mul_le_one p w pw _ _ x y

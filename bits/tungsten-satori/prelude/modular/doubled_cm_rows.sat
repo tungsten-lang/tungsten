@@ -1,0 +1,75 @@
+-- The ordered labels of the initial CM space.
+import modular.log_weight_comparison
+import modular.separated_row_parameters
+
+-> cm_data.doubled (N0 s : ℕ) (X B Y : ℝ) (r m : ℕ) (D : ℕ → Prop) (v i : ℕ) : ℤ :=
+  2*cm_data.row_param N0 s X B Y r m D v i
+
++ cm_data.doubled.parity (N0 s : ℕ) (X B Y : ℝ) (r m : ℕ) (D : ℕ → Prop) (v : ℕ) (odd : r%2=1) :
+    ∀ i<r, ∃ t : ℤ, cm_data.doubled N0 s X B Y r m D v i+(r : ℤ)-1=2*t
+  have a := div_add_mod.nat r 2
+  have e : r=2*(r/2)+1 := by omega
+  have u : (r : ℤ)=2*((r/2 : ℕ) : ℤ)+1
+    have t : (r : ℤ)=((2*(r/2)+1 : ℕ) : ℤ) := by rw [←e]
+    have two : ((2 : ℕ) : ℤ)=2 := by norm_num
+    rw [cast_add.int,cast_mul.int,two,cast_one.int] at t; exact t
+  intro i hi; refine ⟨cm_data.row_param N0 s X B Y r m D v i+((r/2 : ℕ) : ℤ),?_⟩
+  unfold cm_data.doubled; linarith
+
++ cm_data.doubled.prefix (N0 s : ℕ) (X B Y : ℝ) (r m : ℕ) (D : ℕ → Prop) (v b : ℕ)
+    (head : cm_data.k r m=b+1) (even : 2*((b+1)/2)=b+1) :
+    ∀ i<b, cm_data.doubled N0 s X B Y r m D v i=(b : ℤ)-1-2*(i : ℤ)
+  have t : ((2*((b+1)/2) : ℕ) : ℤ)=((b+1 : ℕ) : ℤ) := by rw [even]
+  have two : ((2 : ℕ) : ℤ)=2 := by norm_num
+  rw [cast_mul.int,two,cast_add.int,cast_one.int] at t
+  intro i hi; unfold cm_data.doubled cm_data.row_param
+  rw [head,if_pos (by omega)]; linarith
+
++ cm_data.w.advance (N0 s : ℕ) (X B Y : ℝ) (r : ℕ) (D : ℕ → Prop) (v i j : ℕ) (lt : i<j) :
+    cm_data.w N0 s X B Y r D i v+2*r^8≤cm_data.w N0 s X B Y r D j v
+  have e := mul_le_mul_right.nat (2*r^8) (i+1) j (by omega)
+  have t : (i+1)*(2*r^8)=i*(2*r^8)+2*r^8 := by ring
+  unfold cm_data.w; omega
++ cm_data.doubled.space (N0 s : ℕ) (X B Y : ℝ) (r m : ℕ) (D : ℕ → Prop) (v b : ℕ)
+    (head : cm_data.k r m=b+1) :
+    ∀ i<r, ∀ j<r, b≤i → i<j →
+    cm_data.doubled N0 s X B Y r m D v j+4*((r^8 : ℕ) : ℤ)≤cm_data.doubled N0 s X B Y r m D v i
+  intro i hi j hj le lt
+  have t := cm_data.w.advance N0 s X B Y r D v (i+2-(b+1)) (j+2-(b+1)) (by omega)
+  have a := (cast_le.int _ _).mpr t
+  have two : ((2 : ℕ) : ℤ)=2 := by norm_num
+  rw [cast_add.int,cast_mul.int,two] at a
+  unfold cm_data.doubled cm_data.row_param; rw [head,if_neg (by omega),if_neg (by omega)]; linarith
+
++ cm_data.doubled.range (N0 d : ℕ) (c X B Y : ℝ) (s m r g0 g1 : ℕ) (π : ℂ) (D : ℕ → Prop)
+    (h : cm_data N0 d c X B Y s m r g0 g1 π D) (v b : ℕ)
+    (head : cm_data.k r m=b+1) (sz : b+m=r) :
+    let W := cm_data.w N0 s X B Y r D 0 v in
+    ∀ i<r, b≤i → -(4*(W : ℤ))≤cm_data.doubled N0 s X B Y r m D v i ∧
+      cm_data.doubled N0 s X B Y r m D v i≤ -(2*((W : ℤ)+((r^8 : ℕ) : ℤ)))
+  intro i hi le
+  have t := cm_data.w.advance N0 s X B Y r D v 0 (i+2-(b+1)) (by omega)
+  have u := cm_data.weight_ratio N0 d c X B Y s m r g0 g1 π D h (i+2-(b+1)) v (by omega)
+  have x := (cast_le.int _ _).mpr t; have y := (cast_le.int _ _).mpr u
+  have z := int_of_nat_nonneg (r^8)
+  have two : ((2 : ℕ) : ℤ)=2 := by norm_num
+  rw [cast_add.int,cast_mul.int,two] at x; rw [cast_mul.int,two] at y
+  unfold cm_data.doubled cm_data.row_param; rw [head,if_neg (by omega)]
+  constructor <;> linarith
++ cm_data.doubled.rows (N0 d : ℕ) (c X B Y : ℝ) (s m r g0 g1 : ℕ) (π : ℂ) (D : ℕ → Prop)
+    (h : cm_data N0 d c X B Y s m r g0 g1 π D) (v b : ℕ)
+    (head : cm_data.k r m=b+1) :
+    bframe.rows r b (cm_data.w N0 s X B Y r D 0 v) (r^8) (cm_data.doubled N0 s X B Y r m D v)
+  obtain ⟨lo,rk,scale,eq⟩ := cm_data.rank_ineqs N0 d c X B Y s m r g0 g1 π D h
+  unfold cm_data.t cm_data.h2 at scale
+  obtain ⟨ev,od⟩ := cm_data.m_even_and_r_odd N0 d c X B Y s m r g0 g1 π D h
+  have a := div_add_mod.nat m 2; have y := div_add_mod.nat r 2
+  have sz : b+m=r := by omega
+  have even : 2*((b+1)/2)=b+1
+    have q := div_add_mod.nat (b+1) 2
+    omega
+  refine ⟨by omega,by omega,by omega,?_,?_,?_,?_⟩
+  · unfold cm_data.w; omega
+  · exact cm_data.doubled.prefix N0 s X B Y r m D v b head even
+  · exact cm_data.doubled.range N0 d c X B Y s m r g0 g1 π D h v b head sz
+  exact cm_data.doubled.space N0 s X B Y r m D v b head

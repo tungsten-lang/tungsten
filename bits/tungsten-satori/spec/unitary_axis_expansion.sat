@@ -1,0 +1,10 @@
+import modular.unitary_axis_expansion
+
+#axioms dsnear.coord_proj.left
+#axioms dsnear.coord_proj.right
+#axioms dsnear.coord_proj.cost
+#axioms dsnear.coord_proj.bound
+#axioms dsnear.coord_proj.row
+#axioms dsnear.coord_proj.mass
+#axioms dsnear.axis.linear
+#axioms dsnear.axis.expand

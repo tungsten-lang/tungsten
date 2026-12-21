@@ -1,0 +1,146 @@
+-- For U close to 1 the commutator of a projection with U
+-- is nearly self-adjoint relative to its own size.
+import modular.frobenius_radius
+import modular.frobenius_midpoint
+import algebra.dyad_spread
+
++ dsnear.sub_mul (n : ℕ) (A B C : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n (dsnear.mat_sub A B) C i j=complex.sub (cmat.mul n A C i j) (cmat.mul n B C i j)
+  unfold cmat.mul dsnear.mat_sub; rw [←csum.sub]; apply csum.congr; intro k hk; ring
+
++ dsnear.mul_sub (n : ℕ) (A B C : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n A (dsnear.mat_sub B C) i j=complex.sub (cmat.mul n A B i j) (cmat.mul n A C i j)
+  unfold cmat.mul dsnear.mat_sub; rw [←csum.sub]; apply csum.congr; intro k hk; ring
+
++ dsnear.adj_sub (A B : ℕ → ℕ → ℂ) :
+    cmat.adj (dsnear.mat_sub A B)=dsnear.mat_sub (cmat.adj A) (cmat.adj B)
+  funext i; funext j; unfold cmat.adj dsnear.mat_sub; rw [complex.conj_sub]
+
++ dsnear.comm.adj (n : ℕ) (P U : ℕ → ℕ → ℂ) (proj : dsnear.is_star_proj n P)
+    (unit : cmat.is_unitary n cmat.id U) :
+    let Y := dsnear.comm n P U in cmat.eq_on n (cmat.mul n (cmat.adj U) Y) (cmat.mul n (cmat.adj Y) U)
+  have eq := cmat.unitary_adj_mul_eq_id n U unit
+  intro i hi j hj
+  have a : cmat.mul n (cmat.adj U) (cmat.mul n U P) i j=P i j
+    rw [←cmat.mul_assoc,cmat.mul_congr_left n _ cmat.id P i j (eq i hi),cmat.mul_id_left n _ i j hi]
+  have b : cmat.mul n (cmat.adj (cmat.mul n U P)) U i j=P i j
+    have e : ∀ k<n, cmat.adj (cmat.mul n U P) i k=cmat.mul n P (cmat.adj U) i k
+      intro k hk; rw [cmat.adj_mul,cmat.mul_congr_left n _ P _ i k (proj.2 i hi)]
+    rw [cmat.mul_congr_left n _ _ U i j e,cmat.mul_assoc,cmat.mul_congr_right n P (cmat.mul n (cmat.adj U) U) cmat.id i j (fun k hk => eq k hk j hj),cmat.mul_id_right n P i j hj]
+  have c : ∀ k<n, cmat.adj (cmat.mul n P U) i k=cmat.mul n (cmat.adj U) P i k
+    intro k hk; rw [cmat.adj_mul,cmat.mul_congr_right n (cmat.adj U) (cmat.adj P) P i k (fun l hl => proj.2 l hl k hk)]
+  unfold dsnear.comm
+  rw [dsnear.adj_sub,dsnear.mul_sub,dsnear.sub_mul,a,b,cmat.mul_congr_left n _ _ U i j c,cmat.mul_assoc]
+
++ dsnear.comm.diff (n : ℕ) (P U : ℕ → ℕ → ℂ) (proj : dsnear.is_star_proj n P)
+    (unit : cmat.is_unitary n cmat.id U) :
+    let Y := dsnear.comm n P U in let X := dsnear.mat_sub U cmat.id in
+    cmat.eq_on n (dsnear.mat_sub Y (cmat.adj Y))
+      (dsnear.mat_sub (cmat.mul n (cmat.adj Y) X) (cmat.mul n (cmat.adj X) Y))
+  have eq := dsnear.comm.adj n P U proj unit
+  have id : cmat.adj cmat.id=cmat.id := by funext i; funext j; exact cmat.adj_id i j
+  intro i hi j hj
+  rw [dsnear.adj_sub,id]
+  unfold dsnear.mat_sub
+  rw [dsnear.mul_sub,dsnear.sub_mul,cmat.mul_id_left n _ i j hi,cmat.mul_id_right n _ i j hj,eq i hi j hj]; ring
+
++ cmat.radius.adj (n : ℕ) (A : ℕ → ℕ → ℂ) : cmat.radius n (cmat.adj A)=cmat.radius n A
+  unfold cmat.radius; rw [cmat.frob_adjoint]
+
++ cmat.radius.sub (n : ℕ) (A B : ℕ → ℕ → ℂ) :
+    cmat.radius n (dsnear.mat_sub A B)≤cmat.radius n A+cmat.radius n B
+  have e : dsnear.mat_sub A B=(fun i j => complex.add (A i j) (complex.neg (B i j)))
+    funext i; funext j; unfold dsnear.mat_sub; ring
+  have f : cmat.frob_norm_sq n (fun i j => complex.neg (B i j))=cmat.frob_norm_sq n B
+    unfold cmat.frob_norm_sq; apply sum_congr.real; intro i hi; apply sum_congr.real; intro j hj
+    unfold complex.norm_sq; simp; ring
+  have le := cmat.frob_add_le n A (fun i j => complex.neg (B i j))
+  rw [f] at le; rw [e]; exact le
+
++ dsnear.comm.near (n : ℕ) (P U : ℕ → ℕ → ℂ) (proj : dsnear.is_star_proj n P)
+    (unit : cmat.is_unitary n cmat.id U) :
+    let Y := dsnear.comm n P U in let X := dsnear.mat_sub U cmat.id in
+    cmat.radius n (dsnear.mat_sub Y (cmat.adj Y))≤2*cmat.radius n X*cmat.radius n Y
+  rw [cmat.radius.congr n _ _ (dsnear.comm.diff n P U proj unit)]
+  set X := dsnear.mat_sub U cmat.id with hx
+  set Y := dsnear.comm n P U with hy
+  have a := cmat.radius.mul n (cmat.adj Y) X
+  have b := cmat.radius.mul n (cmat.adj X) Y
+  rw [cmat.radius.adj] at a b
+  linarith [cmat.radius.sub n (cmat.mul n (cmat.adj Y) X) (cmat.mul n (cmat.adj X) Y)]
+
++ cmat.radius.trace_mul (n : ℕ) (A B : ℕ → ℕ → ℂ) :
+    complex.abs (cmat.trace n (cmat.mul n A B))≤cmat.radius n A*cmat.radius n B
+  have t := cmat.norm_sq_trace_mul_le_frob n A B
+  rw [←complex.abs_sq,←cmat.radius.square,←cmat.radius.square] at t
+  have pos := mul_nonneg.real _ _ (cmat.radius.nn n A) (cmat.radius.nn n B)
+  nlinarith [complex.abs_nonneg (cmat.trace n (cmat.mul n A B))]
+
++ cmat.trace_adj_self (n : ℕ) (A : ℕ → ℕ → ℂ) :
+    cmat.trace n (cmat.mul n (cmat.adj A) A)=complex.of_real (cmat.frob_norm_sq n A)
+  unfold cmat.frob_norm_sq cmat.trace cmat.mul cmat.adj
+  rw [sum_swap_real (fun i j => complex.norm_sq (A i j)) n n,←csum.of_real_eq]
+  apply csum.congr; intro j hj; rw [←csum.of_real_eq]
+  apply csum.congr; intro i hi; exact complex.conj_mul_self_eq _
+
++ dsnear.comm.trace_square (n : ℕ) (P U : ℕ → ℕ → ℂ) (proj : dsnear.is_star_proj n P)
+    (unit : cmat.is_unitary n cmat.id U) :
+    let Y := dsnear.comm n P U in let X := dsnear.mat_sub U cmat.id in
+    complex.abs (complex.sub (cmat.trace n (cmat.mul n Y Y)) (complex.of_real (cmat.frob_norm_sq n Y)))≤
+      2*cmat.radius n X*cmat.frob_norm_sq n Y
+  have near := dsnear.comm.near n P U proj unit
+  set Y := dsnear.comm n P U with hy
+  have eq : complex.sub (cmat.trace n (cmat.mul n Y Y)) (complex.of_real (cmat.frob_norm_sq n Y))=
+      cmat.trace n (cmat.mul n (dsnear.mat_sub Y (cmat.adj Y)) Y)
+    rw [←cmat.trace_adj_self]; unfold cmat.trace; rw [←csum.sub]
+    apply csum.congr; intro i hi; rw [dsnear.sub_mul]
+  have le := mul_le_mul_of_nonneg_right.real _ _ _ near (cmat.radius.nn n Y)
+  rw [eq,←cmat.radius.square]
+  linarith [cmat.radius.trace_mul n (dsnear.mat_sub Y (cmat.adj Y)) Y]
+
++ cmat.radius.sub_zero (n : ℕ) (A B : ℕ → ℕ → ℂ) (eq : cmat.eq_on n A B) :
+    cmat.radius n (dsnear.mat_sub A B)=0
+  have zero : cmat.frob_norm_sq n (dsnear.mat_sub A B)=0
+    unfold cmat.frob_norm_sq
+    apply sum_below.eq_zero.real; intro i hi; apply sum_below.eq_zero.real; intro j hj
+    unfold dsnear.mat_sub; rw [eq i hi j hj,complex.sub_self]; unfold complex.norm_sq; simp
+  unfold cmat.radius; rw [zero,sqrt_zero]
+
++ dsnear.comm.shift (n : ℕ) (P U : ℕ → ℕ → ℂ) :
+    cmat.eq_on n (dsnear.comm n P (dsnear.mat_sub U cmat.id)) (dsnear.comm n P U)
+  intro i hi j hj; unfold dsnear.comm dsnear.mat_sub
+  rw [dsnear.mul_sub,dsnear.sub_mul,cmat.mul_id_left n P i j hi,cmat.mul_id_right n P i j hj]; ring
+
++ dsnear.comm.zero_trace (n : ℕ) (P Y : ℕ → ℕ → ℂ) :
+    cmat.trace n (cmat.mul n (dsnear.comm n P P) Y)=complex.zero
+  unfold cmat.trace cmat.mul; apply csum.zero_of_all_zero; intro i hi
+  apply csum.zero_of_all_zero; intro j hj; unfold dsnear.comm dsnear.mat_sub; ring
+
++ dsnear.comm.expand (n : ℕ) (P U : ℕ → ℕ → ℂ) (proj : dsnear.is_star_proj n P)
+    (unit : cmat.is_unitary n cmat.id U)
+    (small : cmat.radius n (dsnear.mat_sub U cmat.id)≤1/2) :
+    let X := dsnear.mat_sub U cmat.id in let Y := dsnear.comm n P U in
+    ∃ r : ℂ, cmat.det n (dsnear.mat_add cmat.id (cmat.mul n P X))=
+      complex.exp (complex.add
+        (complex.sub (cmat.trace n (cmat.mul n P (dsnear.log_one_add n X))) (complex.of_real (cmat.frob_norm_sq n Y/4))) r) ∧
+      complex.abs r≤101*cmat.radius n X*cmat.frob_norm_sq n Y
+  have h0 := dsnear.comm.zero_trace n P (dsnear.comm n P U)
+  have h1 := cmat.radius.sub_zero n _ _ (dsnear.comm.shift n P U)
+  have h2 := cmat.radius.sub_zero n P P (fun i hi j hj => by rfl)
+  have err := dsnear.comm.trace_square n P U proj unit
+  set X := dsnear.mat_sub U cmat.id with hx
+  set Y := dsnear.comm n P U with hy
+  have xp := cmat.radius.nn n X
+  have yp := cmat.radius.nn n Y
+  have b : cmat.radius n (dsnear.mat_sub (dsnear.comm n P X) Y)≤cmat.radius n X*cmat.radius n Y
+    rw [h1]; exact mul_nonneg.real _ _ xp yp
+  have c : cmat.radius n (dsnear.mat_sub P P)≤cmat.radius n Y := by rw [h2]; exact yp
+  obtain ⟨r,det,bound⟩ := dsnear.exists_det_compress_eq_exp_log_one_add n P P X Y (cmat.radius n X) (cmat.radius n Y) proj proj xp small yp (by unfold cmat.radius; linarith) h0 b (by unfold cmat.radius; linarith) c
+  rw [cmat.radius.square] at bound
+  set e := complex.mul (complex.of_real (1/4)) (complex.sub (complex.of_real (cmat.frob_norm_sq n Y)) (cmat.trace n (cmat.mul n Y Y))) with he
+  have norm : complex.abs e≤cmat.radius n X*cmat.frob_norm_sq n Y
+    rw [he,complex.abs_mul,complex.abs_of_real,abs_of_nonneg.real (1/4) (by linarith),complex.abs_sub_comm]
+    linarith [complex.abs_nonneg (complex.sub (cmat.trace n (cmat.mul n Y Y)) (complex.of_real (cmat.frob_norm_sq n Y)))]
+  refine ⟨complex.add r e,?_,?_⟩
+  · rw [det,he]; congr 1; ring
+  linarith [complex.abs_add_le r e]

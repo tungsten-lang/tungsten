@@ -1,0 +1,562 @@
+-- Short integral forms span (consumer for satori-rh `sfta.`, mismatch (iv) of cm_short_forms_assembly.sat).  Lean (compact
+-- edition GC = grh-compact/src/New): Columns/ChainValuation.lean:89 (`IsShort.sub_translate`), :105 (`span_isShort_eq_top`), :197
+-- (`ramifyingOp`), :243 (`ramifyingOp_finrank_comap_and_short`, its shortness half), :251 (`span_short_ramifiedColumns`).
+-- Model as in modular/cm_theta_chain.sat (ctch.) and modular/cm_mark_operator_type.sat (cmot.): a stage-0 form is φ k a on C
+-- class representatives × D = schur.fam_dim nP (fun _ => n) κ Schur coordinates, zero outside the box; integrality at a p-adic
+-- place v is `cmot.int_forms v C D` (Lean `integralColumns`; base points of Weyl's lattices absorbed in the readouts).
+--
+-- This module proves (0 custom axioms):
+--   1. SHORT FORMS.  `cssp.is_short` (Lean `IsShort B`): integral at every p-adic place of ℂ (`cpadic_place`) and every
+--      σ-conjugate of every class value has Weyl norm ≤ B (`cssp.arch_short`; with B = exp Bd this is literally satori-rh's
+--      `sfta.is_short nP rk κ C Bd` at rk 0, C 0).  `cssp.is_short_sub` (Lean `IsShort.sub_translate`: φ, ψ B-short ⇒ φ − ψ is
+--      4B-short, from the Gram-norm triangle inequality `schur.sqrt_weyl_norm_sq_add_le`), `cssp.is_short_sub_translate`.
+--   2. HEADLINE `cssp.span_is_short_eq_top` (Lean `span_isShort_eq_top`): every form of the box is a finite ℂ-combination
+--      (`cssp.span`) of B-short forms once every Schur coordinate vector has Weyl norm ≤ B; `cssp.span_is_short_eq_top_const`
+--      with the explicit constant `cssp.wconst` (trace of the Weyl Gram matrix).  Proof as in Lean: decompose into one-class
+--      delta forms (Lean `freeLevelEquiv` + `deltaForm`), each with values in a short integral spanning set of the value space.
+--   3. THE RAMIFYING OPERATOR.  `cssp.rop Z m` = ∏_(w<m) (1 − Z w) (Lean `ramifyingOp`), Z w the translations by the central
+--      units (Lean `centralRep (centralGen w)`), given as linear maps that keep integrality and archimedean shortness
+--      (`cssp.trans_ok`); `cssp.rop_clinear`, `cssp.rop_short` (Lean `ramifyingOp_finrank_comap_and_short`, shortness half:
+--      B-short ⇒ 4^m B-short), `cssp.rop_eq_sub` (Lean `exists_eq_sub_centralGen`, for commuting translations).
+--   4. HEADLINE `cssp.span_short_ramified` (Lean `span_short_ramifiedColumns`): with ramified forms `cssp.ramified` = the image
+--      of the box under ∏_(w<f) (1 − Z w), every ramified form is a finite combination of ramified B-short forms whenever
+--      4^f · (Weyl norm of every coordinate vector) ≤ B; `cssp.span_short_ramified_exp` with B = exp Bd and `cssp.wconst`.
+--
+-- Deviations.  (a) Forms are plain functions on the class box; Lean's level space / `freeLevelEquiv` (trivial stabilisers) is
+-- built in, so the per-class value space is all of ℂ^D and its integral lattice is the coordinate lattice.  Lean's short lattice
+-- basis (`exists_short_basis_stdSpace`, bound (6N(fn)²)^(6M)) and the spanning Weyl evaluations (`PolyRep.ext_weylEval`)
+-- therefore collapse to the coordinate vectors, and Lean's constant is replaced by their Weyl norms (`cssp.wconst`).
+-- (b) The translations z_w are parameters (`cssp.trans_ok`): linear, keeping integrality at every p-adic place and keeping
+-- archimedean B-shortness for every B (in Lean automatic: `IsShort` quantifies over all points g and z_w ∈ K_f).
+-- (c) Not ported: the dimension half of `ramifyingOp_finrank_comap_and_short` (dim T⁻¹p ≤ dim p + |s| dim/(N−1)) and
+-- `finrank_ker_one_sub_centralGen_le`; they need finrank of subspaces and the level/class count theory, and Lean's
+-- `span_short_ramifiedColumns` does not use them.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_mark_operator_type
+import modular.cm_theta_chain
+import algebra.weyl_cartan_products
+
+-- ====================================================================================
+-- SECTION 1: SHORT FORMS AND SPANS
+-- ====================================================================================
+
+-- Archimedean half of Lean `IsShort B`: every σ-conjugate of every class value has Weyl norm ≤ B.
+-> cssp.arch_short (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (C : ℕ) (B : ℝ) (φ : ℕ → ℕ → ℂ) : Prop :=
+  ∀ σ : ℂ → ℂ, cfield_aut σ → ∀ k < C, schur.weyl_norm_sq nP (fun _ => n) κ (fun I => σ (φ k I)) ≤ B
+
+-- p-adic half of Lean `IsShort B`: integral at every p-adic place of ℂ.
+-> cssp.int_all (C D : ℕ) (φ : ℕ → ℕ → ℂ) : Prop :=
+  ∀ (p : ℕ) (v : ℂ → ℝ), cpadic_place p v → cmot.int_forms v C D φ
+
+-- Lean `IsShort B φ`.
+-> cssp.is_short (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (C : ℕ) (B : ℝ) (φ : ℕ → ℕ → ℂ) : Prop :=
+  cssp.int_all C (schur.fam_dim nP (fun _ => n) κ) φ ∧ cssp.arch_short nP n κ C B φ
+
+-- The ℂ-span of a set of forms: finite combinations ∑_(i<m) c_i x_i.
+-> cssp.span (S : (ℕ → ℕ → ℂ) → Prop) (φ : ℕ → ℕ → ℂ) : Prop :=
+  ∃ m : ℕ, ∃ c : ℕ → ℂ, ∃ x : ℕ → ℕ → ℕ → ℂ, (∀ i < m, S (x i)) ∧ φ = val_mod.vsum cmot.f0 cmot.fadd m (fun i => cmot.fsmul (c i) (x i))
+
+-- Difference of forms.
+-> cssp.fsub (φ ψ : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ := cmot.fadd φ (cmot.fsmul (complex.neg complex.one) ψ)
+
+-- Coordinate vector e_i, and the one-class delta form with flattened index i (Lean `deltaForm`).
+-> cssp.ind (i : ℕ) : ℕ → ℂ := fun t => if t = i then complex.one else complex.zero
+
+-> cssp.delta (C D i : ℕ) : ℕ → ℕ → ℂ := cmot.unflat C D (cssp.ind i)
+
+-- Sum of the Weyl norms of the coordinate vectors (trace of the Weyl Gram matrix).
+-> cssp.wconst (nP n : ℕ) (κ : ℕ → ℕ → ℕ) : ℝ :=
+  ∑ a < schur.fam_dim nP (fun _ => n) κ, schur.weyl_norm_sq nP (fun _ => n) κ (cssp.ind a)
+
+-- ====================================================================================
+-- SECTION 2: HELPERS
+-- ====================================================================================
+
++ cssp.vsum_apply (m : ℕ) (x : ℕ → ℕ → ℕ → ℂ) (k a : ℕ) :
+    val_mod.vsum cmot.f0 cmot.fadd m x k a = csum m (fun i => x i k a)
+  induction m with q ih
+  · rw [val_mod.vsum_zero, csum.zero]
+    rfl
+  · rw [succ_eq_add_one.nat, val_mod.vsum_succ, csum.succ, ← ih]
+    rfl
+
++ cssp.unflat_box (C D : ℕ) (F : ℕ → ℂ) : cmot.box C D (cmot.unflat C D F) = cmot.unflat C D F
+  funext k
+  funext a
+  by_cases h : k < C ∧ a < D
+  · rw [cmot.box_in C D _ k a h.1 h.2]
+  · rw [cmot.box_out C D _ k a h, cmot.unflat_out C D F k a h]
+
++ cssp.int_forms_box (v : ℂ → ℝ) (C D : ℕ) (φ : ℕ → ℕ → ℂ) (h : cmot.int_forms v C D φ) : cmot.box C D φ = φ
+  unfold cmot.int_forms at h
+  obtain ⟨F, hF, e⟩ := h
+  rw [e]
+  exact cssp.unflat_box C D F
+
++ cssp.delta_box (C D i : ℕ) : cmot.box C D (cssp.delta C D i) = cssp.delta C D i
+  unfold cssp.delta
+  exact cssp.unflat_box C D (cssp.ind i)
+
++ cssp.aut_ind (σ : ℂ → ℂ) (hσ : cfield_aut σ) (i t : ℕ) : σ (cssp.ind i t) = cssp.ind i t
+  unfold cssp.ind
+  by_cases e : t = i
+  · rw [if_pos e, hσ.1]
+  · rw [if_neg e, cfield_aut.zero σ hσ]
+
+-- e_i read at (k, I) of the C × D box: e_(i % D) at the class i / D, zero at the other classes.
++ cssp.ind_rect (D k I i : ℕ) (hI : I < D) :
+    cssp.ind i (k * D + I) = (if k = i / D then cssp.ind (i % D) I else complex.zero)
+  have dm := ctch.div_mod_rect k D I hI
+  have hdm := div_add_mod.nat i D
+  by_cases e : k * D + I = i
+  · have hk : k = i / D
+      rw [← e]
+      exact dm.1.symm
+    have hI2 : I = i % D
+      rw [← e]
+      exact dm.2.symm
+    rw [if_pos hk]
+    unfold cssp.ind
+    rw [if_pos e, if_pos hI2]
+  · by_cases hk : k = i / D
+    · rw [if_pos hk]
+      unfold cssp.ind
+      rw [if_neg e]
+      have hne : ¬ I = i % D
+        intro hI2
+        apply e
+        rw [hk, hI2]
+        linarith
+      rw [if_neg hne]
+    · rw [if_neg hk]
+      unfold cssp.ind
+      rw [if_neg e]
+
+-- The Weyl norm only reads the first D coordinates.
++ cssp.wns_congr (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (u w : ℕ → ℂ) (h : ∀ I < schur.fam_dim nP (fun _ => n) κ, u I = w I) :
+    schur.weyl_norm_sq nP (fun _ => n) κ u = schur.weyl_norm_sq nP (fun _ => n) κ w
+  unfold schur.weyl_norm_sq schur.gram_form
+  have e : cmat.pairing (schur.fam_dim nP (fun _ => n) κ) (schur.weyl_gram_fam nP (fun _ => n) κ) u u = cmat.pairing (schur.fam_dim nP (fun _ => n) κ) (schur.weyl_gram_fam nP (fun _ => n) κ) w w
+    rw [cmat.pairing_double_sum, cmat.pairing_double_sum]
+    apply csum.congr
+    intro a ha
+    apply csum.congr
+    intro b hb
+    rw [h a ha, h b hb]
+  rw [e]
+
++ cssp.wns_zero (nP n : ℕ) (κ : ℕ → ℕ → ℕ) : schur.weyl_norm_sq nP (fun _ => n) κ (fun _ => complex.zero) = 0
+  unfold schur.weyl_norm_sq schur.gram_form
+  have hz : cmat.pairing (schur.fam_dim nP (fun _ => n) κ) (schur.weyl_gram_fam nP (fun _ => n) κ) (fun _ => complex.zero) (fun _ => complex.zero) = complex.zero
+    rw [cmat.pairing_double_sum]
+    apply csum.zero_of_all_zero
+    intro a ha
+    apply csum.zero_of_all_zero
+    intro b hb
+    apply complex.ext <;> simp
+  rw [hz, complex.zero_re]
+
++ cssp.wns_neg (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (u : ℕ → ℂ) :
+    schur.weyl_norm_sq nP (fun _ => n) κ (fun I => complex.mul (complex.neg complex.one) (u I)) = schur.weyl_norm_sq nP (fun _ => n) κ u
+  unfold schur.weyl_norm_sq schur.gram_form
+  have hc : complex.conj (complex.neg complex.one) = complex.neg complex.one
+    apply complex.ext <;> simp
+  have e : cmat.pairing (schur.fam_dim nP (fun _ => n) κ) (schur.weyl_gram_fam nP (fun _ => n) κ) (fun I => complex.mul (complex.neg complex.one) (u I)) (fun I => complex.mul (complex.neg complex.one) (u I)) = cmat.pairing (schur.fam_dim nP (fun _ => n) κ) (schur.weyl_gram_fam nP (fun _ => n) κ) u u
+    rw [cmat.pairing_double_sum, cmat.pairing_double_sum]
+    apply csum.congr
+    intro a ha
+    apply csum.congr
+    intro b hb
+    rw [complex.conj_mul, hc]
+    ring
+  rw [e]
+
+-- From the triangle inequality: Weyl norms ≤ B add to a Weyl norm ≤ 4B.
++ cssp.wns_add_le (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (u w : ℕ → ℂ) (B : ℝ)
+    (hu : schur.weyl_norm_sq nP (fun _ => n) κ u ≤ B) (hw : schur.weyl_norm_sq nP (fun _ => n) κ w ≤ B) :
+    schur.weyl_norm_sq nP (fun _ => n) κ (fun i => complex.add (u i) (w i)) ≤ 4 * B
+  have tri := schur.sqrt_weyl_norm_sq_add_le nP (fun _ => n) κ u w
+  have nu := schur.weyl_norm_sq_nonneg nP (fun _ => n) κ u
+  have nw := schur.weyl_norm_sq_nonneg nP (fun _ => n) κ w
+  have nuw := schur.weyl_norm_sq_nonneg nP (fun _ => n) κ (fun i => complex.add (u i) (w i))
+  have hB : 0 ≤ B := by linarith
+  have su := sqrt_le_sqrt (schur.weyl_norm_sq nP (fun _ => n) κ u) B nu hu
+  have sw := sqrt_le_sqrt (schur.weyl_norm_sq nP (fun _ => n) κ w) B nw hw
+  have s0 := sqrt_nonneg (schur.weyl_norm_sq nP (fun _ => n) κ (fun i => complex.add (u i) (w i)))
+  have sB := sqrt_nonneg B
+  have hle : sqrt (schur.weyl_norm_sq nP (fun _ => n) κ (fun i => complex.add (u i) (w i))) ≤ 2 * sqrt B := by linarith
+  have q1 := sq_sqrt (schur.weyl_norm_sq nP (fun _ => n) κ (fun i => complex.add (u i) (w i))) nuw
+  have q2 := sq_sqrt B hB
+  nlinarith
+
++ cssp.term_le_sum (f : ℕ → ℝ) (hf : ∀ k : ℕ, 0 ≤ f k) (m : ℕ) : ∀ a < m, f a ≤ ∑ k < m, f k
+  have hs : ∀ r : ℕ, 0 ≤ ∑ k < r, f k
+    intro r
+    induction r with t iht
+    · rw [sum_below_zero]
+      linarith
+    · rw [succ_eq_add_one.nat, sum_below_succ]
+      have h1 := hf t
+      linarith
+  induction m with a ha q ih a ha
+  · omega
+  · rw [succ_eq_add_one.nat] at ha
+    rw [succ_eq_add_one.nat, sum_below_succ]
+    by_cases hlt : a < q
+    · have h1 := ih a hlt
+      have h2 := hf q
+      linarith
+    · have he : a = q := by omega
+      rw [he]
+      have h1 := hs q
+      linarith
+
++ cssp.wns_le_wconst (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (a : ℕ) (ha : a < schur.fam_dim nP (fun _ => n) κ) :
+    schur.weyl_norm_sq nP (fun _ => n) κ (cssp.ind a) ≤ cssp.wconst nP n κ
+  unfold cssp.wconst
+  exact cssp.term_le_sum (fun b => schur.weyl_norm_sq nP (fun _ => n) κ (cssp.ind b)) (fun b => schur.weyl_norm_sq_nonneg nP (fun _ => n) κ (cssp.ind b)) (schur.fam_dim nP (fun _ => n) κ) a ha
+
+-- ====================================================================================
+-- SECTION 3: SHORT FORMS (Lean `IsShort`, `IsShort.sub_translate`)
+-- ====================================================================================
+
++ cssp.is_short_mono (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (C : ℕ) (B B' : ℝ) (hBB : B ≤ B') (φ : ℕ → ℕ → ℂ)
+    (h : cssp.is_short nP n κ C B φ) : cssp.is_short nP n κ C B' φ
+  refine ⟨h.1, ?_⟩
+  intro σ hσ k hk
+  have t := h.2 σ hσ k hk
+  linarith
+
++ cssp.int_forms_sub (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (C D : ℕ) (φ ψ : ℕ → ℕ → ℂ)
+    (hφ : cmot.int_forms v C D φ) (hψ : cmot.int_forms v C D ψ) : cmot.int_forms v C D (cssp.fsub φ ψ)
+  have hI := cmot.int_forms_submod v hv C D
+  have hn : v (complex.neg complex.one) ≤ 1
+    rw [hv.2.1, hv.1.2.1]
+    linarith
+  unfold cssp.fsub
+  exact hI.add_mem φ (cmot.fsmul (complex.neg complex.one) ψ) hφ (hI.smul_mem (complex.neg complex.one) hn ψ hψ)
+
++ cssp.arch_short_sub (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (C : ℕ) (B : ℝ) (φ ψ : ℕ → ℕ → ℂ)
+    (hφ : cssp.arch_short nP n κ C B φ) (hψ : cssp.arch_short nP n κ C B ψ) : cssp.arch_short nP n κ C (4 * B) (cssp.fsub φ ψ)
+  intro σ hσ k hk
+  have e : (fun I => σ (cssp.fsub φ ψ k I)) = (fun I => complex.add (σ (φ k I)) (complex.mul (complex.neg complex.one) (σ (ψ k I))))
+    funext I
+    unfold cssp.fsub cmot.fadd cmot.fsmul
+    rw [hσ.2.1, hσ.2.2.1, cfield_aut.neg σ hσ, hσ.1]
+  rw [e]
+  have h1 := hφ σ hσ k hk
+  have h2 := hψ σ hσ k hk
+  have e2 : schur.weyl_norm_sq nP (fun _ => n) κ (fun I => complex.mul (complex.neg complex.one) (σ (ψ k I))) = schur.weyl_norm_sq nP (fun _ => n) κ (fun I => σ (ψ k I)) := cssp.wns_neg nP n κ (fun I => σ (ψ k I))
+  have h3 : schur.weyl_norm_sq nP (fun _ => n) κ (fun I => complex.mul (complex.neg complex.one) (σ (ψ k I))) ≤ B
+    rw [e2]
+    exact h2
+  have key := cssp.wns_add_le nP n κ (fun I => σ (φ k I)) (fun I => complex.mul (complex.neg complex.one) (σ (ψ k I))) B h1 h3
+  exact key
+
+-- Lean `IsShort.sub_translate` (difference form): φ, ψ B-short ⇒ φ − ψ is 4B-short.
++ cssp.is_short_sub (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (C : ℕ) (B : ℝ) (φ ψ : ℕ → ℕ → ℂ)
+    (hφ : cssp.is_short nP n κ C B φ) (hψ : cssp.is_short nP n κ C B ψ) : cssp.is_short nP n κ C (4 * B) (cssp.fsub φ ψ)
+  refine ⟨?_, ?_⟩
+  · intro p v hv
+    exact cssp.int_forms_sub v (cpadic_place.ultrametric p v hv) C (schur.fam_dim nP (fun _ => n) κ) φ ψ (hφ.1 p v hv) (hψ.1 p v hv)
+  · exact cssp.arch_short_sub nP n κ C B φ ψ hφ.2 hψ.2
+
+-- A translation z (Lean `algFormRep _ _ k`, k ∈ K_f): linear, keeps integrality at every p-adic place and archimedean B-shortness.
+-> cssp.trans_ok (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (C : ℕ) (Z : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) : Prop :=
+  CLinear cmot.f0 cmot.fadd cmot.fsmul cmot.f0 cmot.fadd cmot.fsmul Z ∧
+  (∀ (p : ℕ) (v : ℂ → ℝ), cpadic_place p v → ∀ φ : ℕ → ℕ → ℂ, cmot.int_forms v C (schur.fam_dim nP (fun _ => n) κ) φ → cmot.int_forms v C (schur.fam_dim nP (fun _ => n) κ) (Z φ)) ∧
+  (∀ (B : ℝ) (φ : ℕ → ℕ → ℂ), cssp.arch_short nP n κ C B φ → cssp.arch_short nP n κ C B (Z φ))
+
++ cssp.trans_short (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (C : ℕ) (Z : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (hZ : cssp.trans_ok nP n κ C Z)
+    (B : ℝ) (φ : ℕ → ℕ → ℂ) (h : cssp.is_short nP n κ C B φ) : cssp.is_short nP n κ C B (Z φ)
+  refine ⟨?_, ?_⟩
+  · intro p v hv
+    exact hZ.2.1 p v hv φ (h.1 p v hv)
+  · exact hZ.2.2 B φ h.2
+
+-- HEADLINE (Lean `IsShort.sub_translate`): φ B-short ⇒ φ − zφ is 4B-short.
++ cssp.is_short_sub_translate (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (C : ℕ) (Z : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (hZ : cssp.trans_ok nP n κ C Z)
+    (B : ℝ) (φ : ℕ → ℕ → ℂ) (h : cssp.is_short nP n κ C B φ) : cssp.is_short nP n κ C (4 * B) (cssp.fsub φ (Z φ))
+  exact cssp.is_short_sub nP n κ C B φ (Z φ) h (cssp.trans_short nP n κ C Z hZ B φ h)
+
+-- ====================================================================================
+-- SECTION 4: SHORT FORMS SPAN (Lean `span_isShort_eq_top`)
+-- ====================================================================================
+
+-- Delta forms are integral (Lean `weylGauge_deltaForm_le`).
++ cssp.delta_int (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (C D i : ℕ) (hi : i < C * D) : cmot.int_forms v C D (cssp.delta C D i)
+  unfold cmot.int_forms
+  refine ⟨cssp.ind i, ?_, ?_⟩
+  · unfold val_mod_ring.free_vec
+    intro t
+    constructor
+    · intro ht
+      unfold cssp.ind
+      by_cases e : t = i
+      · rw [if_pos e, hv.1.2.1]
+        linarith
+      · rw [if_neg e, hv.1.1]
+        linarith
+    · intro ht
+      unfold cssp.ind
+      have e : ¬ t = i := by omega
+      rw [if_neg e]
+  · unfold cssp.delta
+    trivial
+
+-- Delta forms are short once the coordinate vectors are (Lean `weylNormSq_deltaForm_le`).
++ cssp.delta_arch (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (C : ℕ) (B : ℝ)
+    (hB : ∀ a < schur.fam_dim nP (fun _ => n) κ, schur.weyl_norm_sq nP (fun _ => n) κ (cssp.ind a) ≤ B) (i : ℕ) :
+    cssp.arch_short nP n κ C B (cssp.delta C (schur.fam_dim nP (fun _ => n) κ) i)
+  intro σ hσ k hk
+  have hD := schur.fam_dim_pos nP (fun _ => n) κ
+  have hB0 : 0 ≤ B
+    have t1 := hB 0 hD
+    have t2 := schur.weyl_norm_sq_nonneg nP (fun _ => n) κ (cssp.ind 0)
+    linarith
+  have hv : ∀ I < schur.fam_dim nP (fun _ => n) κ, σ (cssp.delta C (schur.fam_dim nP (fun _ => n) κ) i k I) = (if k = i / schur.fam_dim nP (fun _ => n) κ then cssp.ind (i % schur.fam_dim nP (fun _ => n) κ) I else complex.zero)
+    intro I hI
+    unfold cssp.delta
+    rw [cmot.unflat_in C (schur.fam_dim nP (fun _ => n) κ) (cssp.ind i) k I hk hI, cssp.aut_ind σ hσ i (k * schur.fam_dim nP (fun _ => n) κ + I), cssp.ind_rect (schur.fam_dim nP (fun _ => n) κ) k I i hI]
+  by_cases hki : k = i / schur.fam_dim nP (fun _ => n) κ
+  · have hc : ∀ I < schur.fam_dim nP (fun _ => n) κ, σ (cssp.delta C (schur.fam_dim nP (fun _ => n) κ) i k I) = cssp.ind (i % schur.fam_dim nP (fun _ => n) κ) I
+      intro I hI
+      rw [hv I hI, if_pos hki]
+    have e := cssp.wns_congr nP n κ (fun I => σ (cssp.delta C (schur.fam_dim nP (fun _ => n) κ) i k I)) (cssp.ind (i % schur.fam_dim nP (fun _ => n) κ)) hc
+    rw [e]
+    exact hB (i % schur.fam_dim nP (fun _ => n) κ) (mod_lt.nat i (schur.fam_dim nP (fun _ => n) κ) hD)
+  · have hc : ∀ I < schur.fam_dim nP (fun _ => n) κ, σ (cssp.delta C (schur.fam_dim nP (fun _ => n) κ) i k I) = complex.zero
+      intro I hI
+      rw [hv I hI, if_neg hki]
+    have e := cssp.wns_congr nP n κ (fun I => σ (cssp.delta C (schur.fam_dim nP (fun _ => n) κ) i k I)) (fun _ => complex.zero) hc
+    rw [e, cssp.wns_zero]
+    exact hB0
+
++ cssp.delta_short (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (C : ℕ) (B : ℝ)
+    (hB : ∀ a < schur.fam_dim nP (fun _ => n) κ, schur.weyl_norm_sq nP (fun _ => n) κ (cssp.ind a) ≤ B) (i : ℕ)
+    (hi : i < C * schur.fam_dim nP (fun _ => n) κ) : cssp.is_short nP n κ C B (cssp.delta C (schur.fam_dim nP (fun _ => n) κ) i)
+  refine ⟨?_, cssp.delta_arch nP n κ C B hB i⟩
+  intro p v hv
+  exact cssp.delta_int v (cpadic_place.ultrametric p v hv) C (schur.fam_dim nP (fun _ => n) κ) i hi
+
+-- A form of the box is the sum of its one-class delta forms (Lean `freeLevelEquiv`).
++ cssp.box_decomp (C D : ℕ) (φ : ℕ → ℕ → ℂ) (hφ : cmot.box C D φ = φ) :
+    φ = val_mod.vsum cmot.f0 cmot.fadd (C * D) (fun i => cmot.fsmul (ctch.flat D φ i) (cssp.delta C D i))
+  funext k
+  funext a
+  rw [cssp.vsum_apply]
+  by_cases h : k < C ∧ a < D
+  · have hlt : k * D + a < C * D := by nlinarith
+    have e : csum (C * D) (fun i => cmot.fsmul (ctch.flat D φ i) (cssp.delta C D i) k a) = csum (C * D) (fun i => if i = k * D + a then ctch.flat D φ i else complex.zero)
+      apply csum.congr
+      intro i hi
+      unfold cmot.fsmul cssp.delta
+      rw [cmot.unflat_in C D (cssp.ind i) k a h.1 h.2]
+      unfold cssp.ind
+      by_cases e2 : i = k * D + a
+      · rw [if_pos e2.symm, if_pos e2]
+        ring
+      · have e3 : ¬ k * D + a = i := by omega
+        rw [if_neg e2, if_neg e3]
+        ring
+    rw [e, csum.single (C * D) (k * D + a) (ctch.flat D φ) hlt]
+    unfold ctch.flat
+    have dm := ctch.div_mod_rect k D a h.2
+    rw [dm.1, dm.2]
+  · have e : csum (C * D) (fun i => cmot.fsmul (ctch.flat D φ i) (cssp.delta C D i) k a) = complex.zero
+      apply csum.zero_of_all_zero
+      intro i hi
+      unfold cmot.fsmul cssp.delta
+      rw [cmot.unflat_out C D (cssp.ind i) k a h]
+      ring
+    rw [e]
+    have e4 : φ k a = cmot.box C D φ k a := by rw [hφ]
+    rw [e4, cmot.box_out C D φ k a h]
+
+-- HEADLINE (Lean `span_isShort_eq_top`): if every Schur coordinate vector has Weyl norm ≤ B, every form of the box is a finite
+-- ℂ-combination of B-short forms.
++ cssp.span_is_short_eq_top (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (C : ℕ) (B : ℝ)
+    (hB : ∀ a < schur.fam_dim nP (fun _ => n) κ, schur.weyl_norm_sq nP (fun _ => n) κ (cssp.ind a) ≤ B)
+    (φ : ℕ → ℕ → ℂ) (hφ : cmot.box C (schur.fam_dim nP (fun _ => n) κ) φ = φ) :
+    cssp.span (cssp.is_short nP n κ C B) φ
+  refine ⟨C * schur.fam_dim nP (fun _ => n) κ, ctch.flat (schur.fam_dim nP (fun _ => n) κ) φ, cssp.delta C (schur.fam_dim nP (fun _ => n) κ), ?_, ?_⟩
+  · intro i hi
+    exact cssp.delta_short nP n κ C B hB i hi
+  · exact cssp.box_decomp C (schur.fam_dim nP (fun _ => n) κ) φ hφ
+
+-- The same with the explicit constant `cssp.wconst` (sum of the Weyl norms of the coordinate vectors).
++ cssp.span_is_short_eq_top_const (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (C : ℕ) (B : ℝ) (hB : cssp.wconst nP n κ ≤ B)
+    (φ : ℕ → ℕ → ℂ) (hφ : cmot.box C (schur.fam_dim nP (fun _ => n) κ) φ = φ) :
+    cssp.span (cssp.is_short nP n κ C B) φ
+  have hB' : ∀ a < schur.fam_dim nP (fun _ => n) κ, schur.weyl_norm_sq nP (fun _ => n) κ (cssp.ind a) ≤ B
+    intro a ha
+    have t := cssp.wns_le_wconst nP n κ a ha
+    linarith
+  exact cssp.span_is_short_eq_top nP n κ C B hB' φ hφ
+
+-- ====================================================================================
+-- SECTION 5: THE RAMIFYING OPERATOR (Lean `ramifyingOp`, `ramifyingOp_finrank_comap_and_short`, `exists_eq_sub_centralGen`)
+-- ====================================================================================
+
+-- Lean `ramifyingOp`: ∏_(w<m) (1 − z_w), z_w = Z w the translation by the central unit at the w-th prime dividing π.
+-> cssp.rop (Z : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ
+  | 0 => fun φ => φ
+  | m + 1 => fun φ => cssp.fsub (cssp.rop Z m φ) (Z m (cssp.rop Z m φ))
+
++ cssp.rop_zero (Z : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) : cssp.rop Z 0 φ = φ := by rfl
+
++ cssp.rop_succ (Z : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (m : ℕ) (φ : ℕ → ℕ → ℂ) :
+    cssp.rop Z (m + 1) φ = cssp.fsub (cssp.rop Z m φ) (Z m (cssp.rop Z m φ))
+  have hs : m + 1 = succ m := (succ_eq_add_one.nat m).symm
+  rw [hs]
+  rfl
+
+-- Lean's ramified columns: the image of the box under ∏_(w<f) (1 − z_w).
+-> cssp.ramified (C D : ℕ) (Z : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (f : ℕ) (φ : ℕ → ℕ → ℂ) : Prop :=
+  ∃ ψ : ℕ → ℕ → ℂ, cmot.box C D ψ = ψ ∧ φ = cssp.rop Z f ψ
+
++ cssp.fsub_clinear (F G : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (hF : CLinear cmot.f0 cmot.fadd cmot.fsmul cmot.f0 cmot.fadd cmot.fsmul F)
+    (hG : CLinear cmot.f0 cmot.fadd cmot.fsmul cmot.f0 cmot.fadd cmot.fsmul G) :
+    CLinear cmot.f0 cmot.fadd cmot.fsmul cmot.f0 cmot.fadd cmot.fsmul (fun φ => cssp.fsub (F φ) (G (F φ)))
+  refine ⟨?_, ?_, ?_⟩
+  · rw [hF.map_zero, hG.map_zero]
+    funext k
+    funext a
+    unfold cssp.fsub cmot.fadd cmot.fsmul cmot.f0
+    ring
+  · intro x y
+    rw [hF.map_add x y, hG.map_add (F x) (F y)]
+    funext k
+    funext a
+    unfold cssp.fsub cmot.fadd cmot.fsmul
+    ring
+  · intro c x
+    rw [hF.map_smul c x, hG.map_smul c (F x)]
+    funext k
+    funext a
+    unfold cssp.fsub cmot.fadd cmot.fsmul
+    ring
+
++ cssp.rop_clinear (Z : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (m : ℕ)
+    (hZ : ∀ w < m, CLinear cmot.f0 cmot.fadd cmot.fsmul cmot.f0 cmot.fadd cmot.fsmul (Z w)) :
+    CLinear cmot.f0 cmot.fadd cmot.fsmul cmot.f0 cmot.fadd cmot.fsmul (cssp.rop Z m)
+  have hrec : ∀ r : ℕ, r ≤ m → CLinear cmot.f0 cmot.fadd cmot.fsmul cmot.f0 cmot.fadd cmot.fsmul (cssp.rop Z r)
+    intro r
+    induction r with h0 r ih hr
+    · have e : cssp.rop Z 0 = (fun φ => φ)
+        funext φ
+        exact cssp.rop_zero Z φ
+      rw [e]
+      exact cmot.clinear_id cmot.f0 cmot.fadd cmot.fsmul
+    · rw [succ_eq_add_one.nat] at hr
+      rw [succ_eq_add_one.nat]
+      have e : cssp.rop Z (r + 1) = (fun φ => cssp.fsub (cssp.rop Z r φ) (Z r (cssp.rop Z r φ)))
+        funext φ
+        exact cssp.rop_succ Z r φ
+      rw [e]
+      exact cssp.fsub_clinear (cssp.rop Z r) (Z r) (ih (by omega)) (hZ r (by omega))
+  exact hrec m (by omega)
+
+-- HEADLINE (Lean `ramifyingOp_finrank_comap_and_short`, shortness half): ∏_(w<m) (1 − z_w) makes B-short forms 4^m B-short.
++ cssp.rop_short (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (C : ℕ) (Z : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (m : ℕ)
+    (hZ : ∀ w < m, cssp.trans_ok nP n κ C (Z w)) (B : ℝ) (φ : ℕ → ℕ → ℂ) (h : cssp.is_short nP n κ C B φ) :
+    cssp.is_short nP n κ C ((4 : ℝ) ^ m * B) (cssp.rop Z m φ)
+  have hrec : ∀ r : ℕ, r ≤ m → cssp.is_short nP n κ C ((4 : ℝ) ^ r * B) (cssp.rop Z r φ)
+    intro r
+    induction r with h0 r ih hr
+    · rw [cssp.rop_zero]
+      have e : (4 : ℝ) ^ 0 * B = B := by ring
+      rw [e]
+      exact h
+    · rw [succ_eq_add_one.nat] at hr
+      rw [succ_eq_add_one.nat, cssp.rop_succ]
+      have i1 := ih (by omega)
+      have i2 := cssp.is_short_sub_translate nP n κ C (Z r) (hZ r (by omega)) ((4 : ℝ) ^ r * B) (cssp.rop Z r φ) i1
+      have e : (4 : ℝ) ^ (r + 1) * B = 4 * ((4 : ℝ) ^ r * B)
+        rw [pow_succ_left.real (4 : ℝ) r]
+        ring
+      rw [e]
+      exact i2
+  exact hrec m (by omega)
+
++ cssp.lin_fsub (L : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (hL : CLinear cmot.f0 cmot.fadd cmot.fsmul cmot.f0 cmot.fadd cmot.fsmul L)
+    (x y : ℕ → ℕ → ℂ) : L (cssp.fsub x y) = cssp.fsub (L x) (L y)
+  unfold cssp.fsub
+  rw [hL.map_add, hL.map_smul]
+
+-- HEADLINE (Lean `exists_eq_sub_centralGen`): for commuting linear translations, ∏_(w<m) (1 − z_w) φ = ψ − z_w ψ for every w < m.
++ cssp.rop_eq_sub (Z : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (m : ℕ)
+    (hL : ∀ w < m, CLinear cmot.f0 cmot.fadd cmot.fsmul cmot.f0 cmot.fadd cmot.fsmul (Z w))
+    (hc : ∀ w < m, ∀ u < m, ∀ χ : ℕ → ℕ → ℂ, Z w (Z u χ) = Z u (Z w χ)) (w : ℕ) (hw : w < m) (φ : ℕ → ℕ → ℂ) :
+    ∃ ψ : ℕ → ℕ → ℂ, cssp.rop Z m φ = cssp.fsub ψ (Z w ψ)
+  have hrec : ∀ r : ℕ, r ≤ m → w < r → ∃ ψ : ℕ → ℕ → ℂ, cssp.rop Z r φ = cssp.fsub ψ (Z w ψ)
+    intro r
+    induction r with h0 h1 r ih hr hwr
+    · omega
+    · rw [succ_eq_add_one.nat] at hr hwr
+      by_cases he : w = r
+      · refine ⟨cssp.rop Z r φ, ?_⟩
+        rw [succ_eq_add_one.nat, cssp.rop_succ, he]
+      · have i1 := ih (by omega) (by omega)
+        obtain ⟨ψ', hψ'⟩ := i1
+        refine ⟨cssp.fsub ψ' (Z r ψ'), ?_⟩
+        rw [succ_eq_add_one.nat, cssp.rop_succ, hψ', cssp.lin_fsub (Z r) (hL r (by omega)) ψ' (Z w ψ'), cssp.lin_fsub (Z w) (hL w (by omega)) ψ' (Z r ψ'), hc r (by omega) w (by omega) ψ']
+        funext k
+        funext a
+        unfold cssp.fsub cmot.fadd cmot.fsmul
+        ring
+  exact hrec m (by omega) hw
+
+-- ====================================================================================
+-- SECTION 6: SHORT RAMIFIED FORMS SPAN THE RAMIFIED FORMS (Lean `span_short_ramifiedColumns`)
+-- ====================================================================================
+
+-- HEADLINE (Lean `span_short_ramifiedColumns`): if every Schur coordinate vector has Weyl norm ≤ B0 and 4^f B0 ≤ B, every
+-- ramified form is a finite ℂ-combination of ramified B-short forms.
++ cssp.span_short_ramified (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (C : ℕ) (Z : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (f : ℕ)
+    (hZ : ∀ w < f, cssp.trans_ok nP n κ C (Z w)) (B0 B : ℝ)
+    (hB0 : ∀ a < schur.fam_dim nP (fun _ => n) κ, schur.weyl_norm_sq nP (fun _ => n) κ (cssp.ind a) ≤ B0) (hB : (4 : ℝ) ^ f * B0 ≤ B)
+    (φ : ℕ → ℕ → ℂ) (hφ : cssp.ramified C (schur.fam_dim nP (fun _ => n) κ) Z f φ) :
+    cssp.span (fun χ => cssp.ramified C (schur.fam_dim nP (fun _ => n) κ) Z f χ ∧ cssp.is_short nP n κ C B χ) φ
+  obtain ⟨ψ, hψ, e⟩ := hφ
+  have hL := cssp.rop_clinear Z f (fun w hw => (hZ w hw).1)
+  have hdec := cssp.box_decomp C (schur.fam_dim nP (fun _ => n) κ) ψ hψ
+  refine ⟨C * schur.fam_dim nP (fun _ => n) κ, ctch.flat (schur.fam_dim nP (fun _ => n) κ) ψ, fun i => cssp.rop Z f (cssp.delta C (schur.fam_dim nP (fun _ => n) κ) i), ?_, ?_⟩
+  · intro i hi
+    have s0 := cssp.delta_short nP n κ C B0 hB0 i hi
+    have s1 := cssp.rop_short nP n κ C Z f hZ B0 (cssp.delta C (schur.fam_dim nP (fun _ => n) κ) i) s0
+    have s2 := cssp.is_short_mono nP n κ C ((4 : ℝ) ^ f * B0) B hB (cssp.rop Z f (cssp.delta C (schur.fam_dim nP (fun _ => n) κ) i)) s1
+    have r0 : cssp.ramified C (schur.fam_dim nP (fun _ => n) κ) Z f (cssp.rop Z f (cssp.delta C (schur.fam_dim nP (fun _ => n) κ) i))
+      exact ⟨cssp.delta C (schur.fam_dim nP (fun _ => n) κ) i, cssp.delta_box C (schur.fam_dim nP (fun _ => n) κ) i, by rfl⟩
+    exact ⟨r0, s2⟩
+  · rw [e]
+    have m1 := CLinear.map_vsum cmot.f0 cmot.fadd cmot.fsmul cmot.f0 cmot.fadd cmot.fsmul (cssp.rop Z f) hL (C * schur.fam_dim nP (fun _ => n) κ) (fun i => cmot.fsmul (ctch.flat (schur.fam_dim nP (fun _ => n) κ) ψ i) (cssp.delta C (schur.fam_dim nP (fun _ => n) κ) i))
+    rw [← hdec] at m1
+    rw [m1]
+    apply val_mod.vsum_congr
+    intro i hi
+    exact hL.map_smul (ctch.flat (schur.fam_dim nP (fun _ => n) κ) ψ i) (cssp.delta C (schur.fam_dim nP (fun _ => n) κ) i)
+
+-- The same with B = exp Bd (Lean: `D.budget.exp`) and the explicit constant: 4^f · cssp.wconst ≤ exp Bd.
++ cssp.span_short_ramified_exp (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (C : ℕ) (Z : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (f : ℕ)
+    (hZ : ∀ w < f, cssp.trans_ok nP n κ C (Z w)) (Bd : ℝ) (hB : (4 : ℝ) ^ f * cssp.wconst nP n κ ≤ exp Bd)
+    (φ : ℕ → ℕ → ℂ) (hφ : cssp.ramified C (schur.fam_dim nP (fun _ => n) κ) Z f φ) :
+    cssp.span (fun χ => cssp.ramified C (schur.fam_dim nP (fun _ => n) κ) Z f χ ∧ cssp.is_short nP n κ C (exp Bd) χ) φ
+  have hB0 : ∀ a < schur.fam_dim nP (fun _ => n) κ, schur.weyl_norm_sq nP (fun _ => n) κ (cssp.ind a) ≤ cssp.wconst nP n κ
+    intro a ha
+    exact cssp.wns_le_wconst nP n κ a ha
+  exact cssp.span_short_ramified nP n κ C Z f hZ (cssp.wconst nP n κ) (exp Bd) hB0 hB φ hφ
+
+#axioms cssp.is_short_sub
+#axioms cssp.is_short_sub_translate
+#axioms cssp.box_decomp
+#axioms cssp.span_is_short_eq_top
+#axioms cssp.span_is_short_eq_top_const
+#axioms cssp.rop_clinear
+#axioms cssp.rop_short
+#axioms cssp.rop_eq_sub
+#axioms cssp.span_short_ramified
+#axioms cssp.span_short_ramified_exp

@@ -1,0 +1,69 @@
+-- A compact unitary operator fixes a packet when the adjoint
+-- differences annihilate all its centres. Polarization removes the
+-- residual oscillator phase of the integral shifts.
+import modular.finite_packet_duality
+import modular.tame_center_conductor
+import modular.finite_oscillator_compact
+import modular.residue_packet_periods
+
++ cwfc.polarized_atom (N0 d s m : ℕ) (par : cm_params N0 d)
+    (G : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) m G)
+    (compact : ∀ w, cfin_place w → cmat.is_val_gl w m (G w))
+    (y : ((ℂ → ℝ) → ℕ → ℂ)) (ry : csdr.rep_pt d (cm_N1 N0 s) m y)
+    (pol : ∀ w, cfin_place w → (∀ i<m, y w i=complex.zero) ∨ (∀ i<m, y (cm_conj_place w) i=complex.zero)) :
+    let N := cm_N1 N0 s in
+    (∀ x, csdr.rep_pt d N m x → cm_adelic.integral_at cfin_place m x →
+      cm_adelic.pairing d N m (cm_adelic.difference x (clus.mv m (ccpa.ginv G) x)) y=complex.one) →
+    ∀ z, csdr.rep_pt d N m z →
+      cwfc.Om d N m G (cwop.act_scalar N0 d s m G) (cm_adelic.vacuum_translate d N m y) z=cm_adelic.vacuum_translate d N m y z
+  intro period z rz
+  have field := ctf.field_ok_of_params N0 d s par
+  have gy := ccpa.rep_mv d _ m field G ok.2 y ry
+  have delta := cm_adelic.center_integral N0 d s m par G ok y ry period
+  have vanish : ∀ w, (∀ k<m, y w k=complex.zero) → ∀ i<m, cm_adelic.difference y (clus.mv m G y) w i=complex.zero
+    intro w off i hi
+    have e : clus.mv m G y w i=complex.zero
+      unfold clus.mv; apply csum.zero_of_all_zero; intro k hk
+      rw [off k hk,complex.mul_zero]
+    unfold cm_adelic.difference; rw [e,off i hi,complex.sub_self]
+  have same : ∀ t, csdr.rep_pt d (cm_N1 N0 s) m t →
+      cm_adelic.vacuum_translate d (cm_N1 N0 s) m y t=cm_adelic.vacuum_translate d (cm_N1 N0 s) m (clus.mv m G y) t
+    intro t rt; symm
+    apply cm_adelic.vacuum_translate.integral_polarized_shift_represented N0 d s m par y (clus.mv m G y) t ry gy rt delta
+    intro w fw i hi
+    obtain a | b := pol w fw
+    · right; exact ⟨vanish w a i hi,a i hi⟩
+    · left; exact vanish _ b i hi
+  have op := cwfc.Om_op N0 d s m par G ok.1 ok.2 (cwop.act_scalar N0 d s m G)
+  rw [cwfc.Om_congr N0 d s m par G ok.1 ok.2 _ _ _ (cwfc.fin_translate _ _ _ y ry) same z rz]
+  have v := cwfc.fin_vac d _ m field
+  have r : ∀ a, cm_adelic.vacuum_translate d (cm_N1 N0 s) m a=cm_adelic.heisenberg d (cm_N1 N0 s) m a (cm_adelic.vacuum d (cm_N1 N0 s) m)
+    intro a; funext t; rfl
+  rw [r,r,op.heis _ v y ry z rz,ccpa.heis_apply d _ m y,finlim.vac_compact N0 d s m par G ok compact _ (csdr.rep_pt_shift d _ m field z y rz ry),ccpa.heis_apply]
+
++ FiniteVacuumPacket.stabilized (F : FiniteVacuumPacket) (N0 d s m : ℕ) (par : cm_params N0 d)
+    (G : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) m G)
+    (compact : ∀ w, cfin_place w → cmat.is_val_gl w m (G w))
+    (S : (ℂ → ℝ) → Prop) (dim : F.coordinates=m)
+    (loc : F.localized (cm_field d (cm_N1 N0 s)) S)
+    (apart : ∀ w, cfin_place w → S w → ¬S (cm_conj_place w)) :
+    let N := cm_N1 N0 s in
+    (∀ x, csdr.rep_pt d N m x → cm_adelic.integral_at cfin_place m x →
+      F.annihilates d N m (cm_adelic.difference x (clus.mv m (ccpa.ginv G) x))) →
+    let f := F.act d N (cm_adelic.vacuum d N m) in
+    ∀ z, csdr.rep_pt d N m z → cwfc.Om d N m G (cwop.act_scalar N0 d s m G) f z=f z
+  intro period z rz
+  have rep : ∀ h<F.terms, csdr.rep_pt d (cm_N1 N0 s) m (F.center h)
+    intro h hh i hi
+    exact ⟨fun w => F.center h w i,loc.family h hh i (by rw [dim]; exact hi),by intro w fw; rfl⟩
+  have a : F.act d (cm_N1 N0 s) (cm_adelic.vacuum d (cm_N1 N0 s) m)=
+      (fun y => csum F.terms (fun h => complex.mul (F.coefficient h) (cm_adelic.vacuum_translate d (cm_N1 N0 s) m (F.center h) y)))
+    funext y; unfold FiniteVacuumPacket.act cm_adelic.vacuum_translate; rw [dim]
+  have lin := cwfc.Om_lin N0 d s m par G ok.1 ok.2 (cwop.act_scalar N0 d s m G) F.terms F.coefficient (fun h => cm_adelic.vacuum_translate d (cm_N1 N0 s) m (F.center h)) (fun h hh => cwfc.fin_translate _ _ _ _ (rep h hh)) z rz
+  rw [a,lin]; apply csum.congr; intro h hh; congr 1
+  have pol : ∀ w, cfin_place w → (∀ i<m, F.center h w i=complex.zero) ∨ (∀ i<m, F.center h (cm_conj_place w) i=complex.zero)
+    intro w fw
+    by_cases yes : S w
+    · left; intro i hi; exact loc.off h hh i (by rw [dim]; exact hi) w (apart w fw yes)
+    · right; intro i hi; exact loc.off h hh i (by rw [dim]; exact hi) _ (by rw [cwfc.conj_twice]; exact yes)
+  exact cwfc.polarized_atom N0 d s m par G ok compact (F.center h) (rep h hh) pol (fun x rx ix => (period x rx ix h hh).2) z rz

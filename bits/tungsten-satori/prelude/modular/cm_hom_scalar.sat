@@ -1,0 +1,34 @@
+-- Simultaneous scalar action on a pair in the finite Weil representation.
+-- Only the two active matrix blocks need scale. Entries outside them are arbitrary.
+import modular.cm_hom_weil_pair
+
++ chwp.pt_scalar (N n : ℕ) (g h g' h' : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : ((ℂ → ℝ) → ℂ))
+    (norm : ∀ w, complex.mul (complex.conj (a (cm_conj_place w))) (a w)=complex.one)
+    (left : ∀ w, ∀ i<n, ∀ j<n, g' w i j=complex.mul (a w) (g w i j))
+    (right : ∀ w, ∀ i<N, ∀ j<N, h' w i j=complex.mul (a w) (h w i j))
+    (w : ℂ → ℝ) : cmat.eq_on (N*n) (chwp.pt n g' h' w) (chwp.pt n g h w)
+  intro p hp q hq
+  have pos : 0<n := by by_contra no; have eq : n=0 := by omega; rw [eq,mul_zero.nat] at hp; omega
+  have rp := (div_lt_iff_lt_mul.nat p N n pos).mpr hp
+  have rq := (div_lt_iff_lt_mul.nat q N n pos).mpr hq
+  rw [chwp.pt_w,chwp.pt_w,ccpa.ginv_eq,ccpa.ginv_eq]
+  unfold cmat.kronecker cmat.transpose cmat.adj
+  rw [right _ _ rq _ rp,left w _ (mod_lt.nat q n pos) _ (mod_lt.nat p n pos),complex.conj_mul,complex.mul_mul_mul_comm,norm w,complex.one_mul]
+
++ chwp.om_scalar (N0 d s N n : ℕ) (par : cm_params N0 d)
+    (g h g' h' : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : ((ℂ → ℝ) → ℂ))
+    (norm : ∀ w, complex.mul (complex.conj (a (cm_conj_place w))) (a w)=complex.one)
+    (left : ∀ w, ∀ i<n, ∀ j<n, g' w i j=complex.mul (a w) (g w i j))
+    (right : ∀ w, ∀ i<N, ∀ j<N, h' w i j=complex.mul (a w) (h w i j))
+    (og : cwct.ok d (cm_N1 N0 s) n g) (oh : cwct.ok d (cm_N1 N0 s) N h)
+    (og' : cwct.ok d (cm_N1 N0 s) n g') (oh' : cwct.ok d (cm_N1 N0 s) N h')
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) (N*n) f)
+    (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) (N*n) z) :
+    chwp.om N0 d s N n g' h' f z=chwp.om N0 d s N n g h f z
+  have u := chwp.pt_ok N0 d s N n par g h og oh
+  have u' := chwp.pt_ok N0 d s N n par g' h' og' oh'
+  have eq := chwp.pt_scalar N n g h g' h' a norm left right
+  have ea := cwct.act_agree N0 d s (N*n) par (chwp.pt n g' h') (chwp.pt n g h) u'.1 u.1 u'.2 u.2 eq
+  unfold chwp.om
+  rw [ea]
+  exact cwct.Om_agree N0 d s (N*n) par (chwp.pt n g' h') (chwp.pt n g h) u'.1 u.1 u'.2 u.2 eq (cwop.act_scalar N0 d s (N*n) (chwp.pt n g h)) f hf z hz

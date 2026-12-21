@@ -1,0 +1,5 @@
+import algebra.column_rescaling
+
+#axioms MetricFrame.contains_scaled
+#axioms MetricFrame.column_span.scaled_le
+#axioms MetricFrame.column_span.rescale

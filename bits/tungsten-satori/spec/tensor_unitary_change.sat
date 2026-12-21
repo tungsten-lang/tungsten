@@ -1,0 +1,7 @@
+import modular.tensor_unitary_change
+
+#axioms cmat.transition.eq
+#axioms cmat.transition.unitary
+#axioms cmat.transition.intertwines
+#axioms cmat.tensor_family.intertwines
+#axioms cmat.unitary_intertwines_adj

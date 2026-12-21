@@ -1,0 +1,4 @@
+import modular.finite_packet_stabilizer
+
+#axioms cwfc.polarized_atom
+#axioms FiniteVacuumPacket.stabilized

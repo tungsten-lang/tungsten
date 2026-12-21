@@ -1,0 +1,31 @@
+-- Pull a test functional through the action at the final vertex.
+import modular.finite_endpoint_actions
+import modular.finite_oscillator_sections
+
+-> finlim.at_target (N0 d s a b c : ℕ) (k : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (u : ℂ) (J : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) : ℂ :=
+  complex.mul u (J (cwfc.normalized N0 d s (b*a+c*b) (cwct.target a b (ccpa.ginv k)) f))
+
++ finlim.at_target.linear (N0 d s a b c : ℕ) (par : cm_params N0 d) (k : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (ko : cwct.ok d (cm_N1 N0 s) c k) (u : ℂ) (J : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (l : finlim.linear d (cm_N1 N0 s) (b*a+c*b) J) :
+    finlim.linear d (cm_N1 N0 s) (b*a+c*b) (finlim.at_target N0 d s a b c k u J)
+  have field := ctf.field_ok_of_params N0 d s par
+  have ok := cwct.target.ok d (cm_N1 N0 s) a b c field (ccpa.ginv k) ⟨cwfc.ginv_unitary c k ko.1,ccpa.ginv_rep d _ c field _ ko.2⟩
+  have h := finlim.linear.comp d (cm_N1 N0 s) (b*a+c*b) J l _ _ (cwfc.normalized.op N0 d s (b*a+c*b) par _ ok)
+  have e : (finlim.at_target N0 d s a b c k u J)=(fun f => complex.mul u (J (cwfc.normalized N0 d s (b*a+c*b) (cwct.target a b (ccpa.ginv k)) f))) := by funext f; rfl
+  rw [e]; exact finlim.linear.scale d _ _ _ h u
+
++ finlim.at_target.read (N0 d s a b c : ℕ) (par : cm_params N0 d) (k : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (ko : cwct.ok d (cm_N1 N0 s) c k) (u : ℂ) (J : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (l : finlim.linear d (cm_N1 N0 s) (b*a+c*b) J)
+    (bp : 0<b) (g h : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (go : cwct.ok d (cm_N1 N0 s) a g) (ho : cwct.ok d (cm_N1 N0 s) b h)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) (b*a+c*b) f) :
+    (finlim.at_target N0 d s a b c k u J) (cwfc.normalized N0 d s (b*a+c*b) (chwp.arrows a b g h (fun _ => cmat.id)) f)=complex.mul u (J (cwfc.normalized N0 d s (b*a+c*b) (chwp.arrows a b g h k) f))
+  have field := ctf.field_ok_of_params N0 d s par
+  have p := chwp.arrows.ok N0 d s a b c par g h (fun _ => cmat.id) go ho (chwp.one_ok N0 d s c par)
+  have q := cwct.target.ok d (cm_N1 N0 s) a b c field (ccpa.ginv k) ⟨cwfc.ginv_unitary c k ko.1,ccpa.ginv_rep d _ c field _ ko.2⟩
+  have r := chwp.arrows.ok N0 d s a b c par g h k go ho ko
+  have lhs := (cwfc.normalized.op N0 d s (b*a+c*b) par _ q).fin _ ((cwfc.normalized.op N0 d s (b*a+c*b) par _ p).fin f hf)
+  have rhs := (cwfc.normalized.op N0 d s (b*a+c*b) par _ r).fin f hf
+  unfold finlim.at_target; congr 1
+  apply l.add.congr _ _ lhs rhs
+  intro x rx
+  exact cwfc.normalized.product N0 d s (b*a+c*b) par _ _ _ p q r (chwp.arrows.finish a b c bp g h k) f hf x rx

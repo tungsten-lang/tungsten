@@ -1,0 +1,72 @@
+-- Normalize the actual polar integral, then isolate the equality
+-- of the two unnormalized integrals near the identity.
+import modular.canonical_polar_integral
+import modular.local_integral_limit
+
+-> dsnear.psi (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (g : Mat n n) : ℂ :=
+  complex.div (dsnear.polar.integral n s l g) (complex.of_real (dsnear.compact.norm n s l))
+
++ dsnear.compact.positive (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (dim : 1≤n) (sign : cmat.is_sign_vec n s)
+    (N L : ℕ) (β T : ℝ) (lab : dsnear.labels n L l) (size : (L : ℝ)≤β)
+    (count : n*n≤N) (big : (10 : ℝ)^12≤β) (scale : T=(N : ℝ)*log β) :
+    1≤T ∧ 0<dsnear.compact.norm n s l
+  have a := (cast_le.real _ _).mpr count; rw [cast_mul.real] at a
+  have b := (cast_le.real _ _).mpr dim; rw [cast_one.real] at b
+  have time : 1≤T
+    have lo : 1≤(N : ℝ) := by nlinarith
+    rw [scale]; nlinarith [(dsnear.scale.log β big).1]
+  have w := dsnear.labels.range n L s l (dsnear.lowest_k_type n s l) lab (fun i hi => by rfl)
+  have h := cmat.compact.rule.spec n s
+  have low := dsnear.polar.lower n N L s _ β T _ _ sign dim lab.1 w count size (by linarith) time scale h.pos h.unit (dsnear.compact.norm.spec n s l dim)
+  exact ⟨time,lt_of_lt_of_le.real _ _ _ (exp_pos (-(5000*T))) low⟩
+
++ dsnear.psi.scale (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (pos : 0<dsnear.compact.norm n s l) (g : Mat n n) :
+    complex.mul (complex.of_real (dsnear.compact.norm n s l)) (dsnear.psi n s l g)=dsnear.polar.integral n s l g
+  have ne : complex.of_real (dsnear.compact.norm n s l)≠complex.zero
+    intro hz
+    have r : complex.re (complex.of_real (dsnear.compact.norm n s l))=dsnear.compact.norm n s l := by simp
+    rw [hz] at r; simp at r; linarith
+  unfold dsnear.psi complex.div
+  rw [complex.mul_comm (dsnear.polar.integral n s l g),←complex.mul_assoc,complex.mul_inv_cancel _ ne]; ring
+
++ dsnear.psi.limit (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (pos : 0<dsnear.compact.norm n s l)
+    (sign : cmat.is_sign_vec n s) (g K Z : Mat n n) (hg : cmat.is_indef_unitary n s g)
+    (k : cmat.in_max_compact n s K) (z : cmat.is_indef_unitary n s Z) (pd : cmat.is_pd n Z)
+    (eq : cmat.eq_on n g (cmat.mul n K Z)) :
+    ctends_to (fun t => (cmat.compact.rule n s t).sum (dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) K Z)) (complex.mul (complex.of_real (dsnear.compact.norm n s l)) (dsnear.psi n s l g))
+  have h := dsnear.polar.integral.spec n s l g sign hg
+  unfold dsnear.polar.at at h
+  rw [dsnear.psi.scale n s l g pos,←h K Z k z pd eq]
+  exact dsnear.polar.limit n s l g K Z sign hg k z pd eq
+
++ dsnear.psi.coefficient (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (gap : ℕ)
+    (dim : 1≤n) (sign : cmat.is_sign_vec n s) (pos : 0<dsnear.compact.norm n s l)
+    (sep : ∀ i<n, ∀ j<n, s i≠s j → (gap : ℤ)≤dsnear.param_add_rho n l i-dsnear.param_add_rho n l j ∨ (gap : ℤ)≤dsnear.param_add_rho n l j-dsnear.param_add_rho n l i) :
+    dsnear.coefficient n s (dsnear.lowest_k_type n s l) gap (dsnear.psi n s l)
+  have r := cmat.compact.rule.spec n s
+  have t := dsnear.compact.norm.spec n s l dim
+  have b := dsnear.polar.unshift n s _ _ _ t
+  have h : dsnear.polar n s (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) gap (dsnear.psi n s l) (cmat.compact.rule n s) (dsnear.compact.norm n s l)
+    refine ⟨sign,sep,pos,r.pos,b,t,?_⟩
+    intro g K Z hg k z pd e
+    exact dsnear.psi.limit n s l g K Z pos sign hg k z pd e
+  exact dsnear.polar.coefficient n s _ _ gap _ _ _ h
+
+-> dsnear.matching (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (T : ℝ) : Prop :=
+  ∀ g, cmat.is_indef_unitary n s g → sqrt (cmat.frob_norm_sq n (dsnear.mat_sub g cmat.id))≤10*((1/(10 : ℝ)^13)/T) →
+    dsnear.local.value n s l g=dsnear.polar.integral n s l g
+
++ dsnear.psi.identities (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (T : ℝ) (ψ : Mat n n → ℂ)
+    (dim : 1≤n) (sign : cmat.is_sign_vec n s) (reg : ∀ i<n, ∀ j<n, l i=l j → i=j)
+    (time : 1≤T) (pos : 0<dsnear.compact.norm n s l)
+    (form : ∀ g, cmat.is_indef_unitary n s g → ψ g=dsnear.psi n s l g)
+    (same : dsnear.matching n s l T) :
+    dsnear.identities n s l T ψ (cmat.compact.rule n s) (dsnear.compact.norm n s l)
+  constructor
+  · intro g K Z hg k z pd e; rw [form g hg]
+    exact dsnear.psi.limit n s l g K Z pos sign hg k z pd e
+  intro g hg small
+  have low : (1/(10 : ℝ)^13)/T<1/10000
+    apply (div_lt_iff.real _ _ _ (by linarith)).mpr; linarith
+  rw [form g hg,dsnear.psi.scale n s l g pos,←same g hg small]
+  exact dsnear.local.limit n s l g dim sign reg hg (by linarith)

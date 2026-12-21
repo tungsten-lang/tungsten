@@ -1,0 +1,1326 @@
+-- Cartan double cosets at split places and the neighbour bound at a general Hecke point (consumer wave 1, M2 of the Theorem A
+-- gap map, satori-rh/THEOREM_A_CM_MAP.md §5 K2 "Consumer port plan"; Lean Lib/Adelic/Unitary/SpaceDefs.lean:77
+-- `basicDoubleCoset`, Lib/Weil/Unramified/HeckeGL.lean:93 `diagGL_mem_basicDoubleCoset`, :101 `mul_mul_mem_basicDoubleCoset`,
+-- :145 `basicDoubleCoset_eq`, New/Columns/LocalStatement.lean:106 `Data.IsGoodDatum.mem_raises` (its Cartan step) and
+-- `exists_eq_mul_neighborDiagonal_mul` of ValuationAtNonSplitPrimes.lean in the non-compact grh edition).  Model of
+-- modular/cm_kernel_gauge_neighbor.sat (ckgn.): E a subfield of ℂ (in the headline E = cm_field d N1), places are functions
+-- w : ℂ → ℝ, points are place families G : (ℂ → ℝ) → Mat N N, left unitary means G(w̄)† G(w) = 1, so G(w)⁻¹ = G(w̄)†.
+--
+-- This module proves (0 custom axioms):
+--   1. LOCAL CARTAN DECOMPOSITION over O_(E,w) = E ∩ {w ≤ 1} (`ccdc.cartan_local`, from the Smith form `clic.smith_exists` =
+--      `vmat.smith_normal_form` over the valuation domain O_(E,w)): if p is a uniformiser at w (`ccdc.unram`) and A is in the
+--      basic double coset (`ccdc.basic`: A integral, p A⁻¹ integral; Lean `basicDoubleCoset`), then A = K diag(e) L with
+--      K, L ∈ GL_N(O_(E,w)) and every e_b ∈ {p, 1} (`ccdc.cartan_at`, data packed as D 0..D 4).  Conversely
+--      `ccdc.basic_diag` (Lean `diagGL_mem_basicDoubleCoset`), `ccdc.basic_mul` (`mul_mul_mem_basicDoubleCoset`) and
+--      `ccdc.basic_of_cartan` (the other half of `basicDoubleCoset_eq`).
+--   2. COHERENT CHOICE (`ccdc.dat`, `ccdc.dat_same`): Hilbert choice of the local data depends only on the restriction of w
+--      to E and on G(w), so it is the same at places with the same restriction.
+--   3. GLUING (`ccdc.glue`, Lean `atSplits`): P at the places of a set Q of split places, (Pi(w̄))† at their conjugates, H
+--      elsewhere; left unitary (`ccdc.glue_unitary`), represented (`ccdc.glue_rep`), integral above p (`ccdc.glue_gl`).
+--   4. GLOBAL CARTAN DECOMPOSITION OF A HECKE POINT (`ccdc.hecke_pt` G Q: represented left-unitary G, Q a set of places above p
+--      coherent at finite places with no conjugate pair, p a uniformiser at Q, G(w) basic at w ∈ Q, G(w) ∈ GL_N(𝒪_w) at the
+--      other places above p).  HEADLINE `ccdc.cartan`: G = x · nbr_diag(mk) · y at every place, with x, y represented
+--      left-unitary points integral above p and mk a marking of Q (`ccdc.marking`: indices < N at places of Q, coherent at
+--      finite places, v(det G(w)) = ∏_b v(nbr_entry) at w ∈ Q (`ccdc.det_val`), so #{b : mk w b} = the order of det G(w);
+--      Lean `finrank_residueKer`, and `le_card_of_mem_basicDoubleCoset` is the bound b < N), no index marked at a place and
+--      its conjugate.  Concretely `ccdc.xpt`, `ccdc.ypt`, `ccdc.mk`, `ccdc.decomp`.
+--   5. NEIGHBOURS.  `ccdc.nbr_rep`/`ccdc.neighbor`: `ckgn.nbr_rep`/`ckgn.neighbor` with the marking required to be coherent
+--      only at finite places.  HEADLINE `ccdc.neighbor_all` (Lean `Data.IsGoodDatum.mem_raises` after the Cartan step): for a
+--      general Hecke point G, if every marking of Q for G satisfies the per-row charge bound by B, the tests at G
+--      (`ckgn.int_tests` for G with d = 1, transferred to (x, nbr_diag) by `ccdc.int_tests_of`) raise the gauges at every pair
+--      of represented left-unitary points by B.  No Cartan input is left to the caller.
+--
+-- Deviations.  (a) The marking coherence hypothesis of `ckgn.nbr_rep`/`ckgn.neighbor` (`mks` over all v1 v2 : ℂ → ℝ that
+-- agree on E) cannot hold for a nonempty marking: a function agreeing with a p-adic place on E but negative off E is not a
+-- place, so `mka` fails for it.  `ccdc.neighbor` restates `ckgn.neighbor` with `mks` at finite places (all `ckgn.nbr_rep`
+-- uses), and `ccdc.neighbor_all` is built on it.  (b) "p is a uniformiser at w ∈ Q" (`ccdc.unram`, Lean `hΛ.valuation_p`)
+-- and the integrality of G at the places above p outside Q ∪ Q̄ are fields of `ccdc.hecke_pt`, not derived from
+-- unramifiedness of E at p.  (c) θ-invariance and the ω group law stay named hypotheses exactly as in ckgn: (EQ)
+-- `ckgp.equivariant` and the tests `ckgn.int_tests` (here for the point G).  (d) The bound hB of `ccdc.neighbor_all` is
+-- quantified over all markings of Q for G (the box count `sum_card_boxes_le` / `sum_neighborExponent_add_neighborCharge_le`
+-- with Lean's `Data` shapes is not done here).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_kernel_gauge_neighbor
+import modular.cm_lattice_index_count
+
++ ccdc.mul_diag_r (n : ℕ) (A : ℕ → ℕ → ℂ) (t : ℕ → ℂ) (i j : ℕ) (hj : j < n) :
+    cmat.mul n A (cmat.diag t) i j = complex.mul (A i j) (t j)
+  unfold cmat.mul cmat.diag
+  have h1 : csum n (fun k => complex.mul (A i k) (if k = j then t k else complex.zero)) = csum n (fun k => if k = j then complex.mul (A i k) (t k) else complex.zero)
+    apply csum.congr
+    intro k hk
+    by_cases e : k = j
+    · rw [if_pos e, if_pos e]
+    · rw [if_neg e, if_neg e]
+      apply complex.ext <;> simp
+  rw [h1]
+  exact csum.single n j (fun k => complex.mul (A i k) (t k)) hj
+
+#axioms ccdc.mul_diag_r
+
++ ccdc.mul_diag_l (n : ℕ) (t : ℕ → ℂ) (A : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i < n) :
+    cmat.mul n (cmat.diag t) A i j = complex.mul (t i) (A i j)
+  unfold cmat.mul cmat.diag
+  have h1 : csum n (fun k => complex.mul (if i = k then t i else complex.zero) (A k j)) = csum n (fun k => if k = i then complex.mul (t k) (A k j) else complex.zero)
+    apply csum.congr
+    intro k hk
+    by_cases e : k = i
+    · have e2 : i = k := by omega
+      rw [if_pos e2, if_pos e, e]
+    · have e2 : ¬ (i = k) := by omega
+      rw [if_neg e2, if_neg e]
+      apply complex.ext <;> simp
+  rw [h1]
+  exact csum.single n i (fun k => complex.mul (t k) (A k j)) hi
+
+-> ccdc.pack (K Ki L Li : ℕ → ℕ → ℂ) (e : ℕ → ℂ) (s i j : ℕ) : ℂ :=
+  if s = 0 then K i j else (if s = 1 then Ki i j else (if s = 2 then L i j else (if s = 3 then Li i j else e i)))
+
+-> ccdc.ev (D : ℕ → ℕ → ℕ → ℂ) (b : ℕ) : ℂ := D 4 b 0
+
++ ccdc.pack_0 (K Ki L Li : ℕ → ℕ → ℂ) (e : ℕ → ℂ) : ccdc.pack K Ki L Li e 0 = K
+  funext i
+  funext j
+  unfold ccdc.pack
+  trivial
+
++ ccdc.pack_1 (K Ki L Li : ℕ → ℕ → ℂ) (e : ℕ → ℂ) : ccdc.pack K Ki L Li e 1 = Ki
+  funext i
+  funext j
+  unfold ccdc.pack
+  simp
+
++ ccdc.pack_2 (K Ki L Li : ℕ → ℕ → ℂ) (e : ℕ → ℂ) : ccdc.pack K Ki L Li e 2 = L
+  funext i
+  funext j
+  unfold ccdc.pack
+  simp
+
++ ccdc.pack_3 (K Ki L Li : ℕ → ℕ → ℂ) (e : ℕ → ℂ) : ccdc.pack K Ki L Li e 3 = Li
+  funext i
+  funext j
+  unfold ccdc.pack
+  simp
+
++ ccdc.pack_ev (K Ki L Li : ℕ → ℕ → ℂ) (e : ℕ → ℂ) : ccdc.ev (ccdc.pack K Ki L Li e) = e
+  funext b
+  unfold ccdc.ev ccdc.pack
+  simp
+
++ ccdc.v_p_mul (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) : (p : ℝ) * w (complex.of_real (p : ℝ)) = 1
+  rw [ckgn.v_p p w pw]
+  have hp2 : 2 ≤ p := pw.1.1
+  have hp_pos_r : (0 : ℝ) < (p : ℝ) := (cast_pos.real p).mpr (by omega)
+  have h := rpow.add (p : ℝ) 1 (-1)
+  have hz : (1 : ℝ) + (-1) = 0 := by ring
+  have hr0 : rpow (p : ℝ) 0 = 1 := by unfold rpow; simp [exp_zero]
+  have hrp1 : rpow (p : ℝ) 1 = (p : ℝ) := by unfold rpow; simp [exp_log (p : ℝ) hp_pos_r]
+  rw [hz, hr0, hrp1] at h
+  linarith
+
+-> ccdc.unram (E : ℂ → Prop) (p : ℕ) (w : ℂ → ℝ) : Prop := ∀ z : ℂ, E z → w z < 1 → (p : ℝ) * w z ≤ 1
+
+-> ccdc.basic (w : ℂ → ℝ) (N p : ℕ) (A Ai : ℕ → ℕ → ℂ) : Prop := cmat.is_val_int w N A ∧ ∀ i < N, ∀ j < N, w (Ai i j) ≤ (p : ℝ)
+
+prop_structure ccdc.cartan_at (E : ℂ → Prop) (w : ℂ → ℝ) (N p : ℕ) (A : ℕ → ℕ → ℂ) (D : ℕ → ℕ → ℕ → ℂ) :=
+  K_ent : ∀ i < N, ∀ j < N, clic.R E w (D 0 i j)
+  Ki_ent : ∀ i < N, ∀ j < N, clic.R E w (D 1 i j)
+  L_ent : ∀ i < N, ∀ j < N, clic.R E w (D 2 i j)
+  Li_ent : ∀ i < N, ∀ j < N, clic.R E w (D 3 i j)
+  K_inv : cmat.eq_on N (cmat.mul N (D 0) (D 1)) cmat.id
+  Ki_inv : cmat.eq_on N (cmat.mul N (D 1) (D 0)) cmat.id
+  L_inv : cmat.eq_on N (cmat.mul N (D 2) (D 3)) cmat.id
+  Li_inv : cmat.eq_on N (cmat.mul N (D 3) (D 2)) cmat.id
+  e_val : ∀ b < N, ccdc.ev D b = complex.of_real (p : ℝ) ∨ ccdc.ev D b = complex.one
+  eq : cmat.eq_on N A (cmat.mul N (cmat.mul N (D 0) (cmat.diag (ccdc.ev D))) (D 2))
+
++ ccdc.alg_left (n : ℕ) (A Ai K Dg L Li : ℕ → ℕ → ℂ) (hL : cmat.eq_on n (cmat.mul n L Li) cmat.id)
+    (hA : cmat.eq_on n A (cmat.mul n (cmat.mul n K Dg) L)) (hAi : cmat.eq_on n (cmat.mul n Ai A) cmat.id) :
+    cmat.eq_on n (cmat.mul n (cmat.mul n (cmat.mul n L Ai) K) Dg) cmat.id
+  have s1 : cmat.eq_on n (cmat.mul n A Li) (cmat.mul n K Dg)
+    have a1 : cmat.eq_on n (cmat.mul n A Li) (cmat.mul n (cmat.mul n (cmat.mul n K Dg) L) Li) := cmat.mul_eq_on n A (cmat.mul n (cmat.mul n K Dg) L) Li Li hA (cmat.eq_on_refl n Li)
+    have a2 := ckgn.assoc n (cmat.mul n K Dg) L Li
+    have a3 : cmat.eq_on n (cmat.mul n (cmat.mul n K Dg) (cmat.mul n L Li)) (cmat.mul n (cmat.mul n K Dg) cmat.id) := cmat.mul_eq_on n (cmat.mul n K Dg) (cmat.mul n K Dg) (cmat.mul n L Li) cmat.id (cmat.eq_on_refl n (cmat.mul n K Dg)) hL
+    have a4 := ckgn.mul_one n (cmat.mul n K Dg)
+    exact cmat.eq_on_trans n _ _ _ a1 (cmat.eq_on_trans n _ _ _ a2 (cmat.eq_on_trans n _ _ _ a3 a4))
+  have b1 := ckgn.assoc n (cmat.mul n L Ai) K Dg
+  have b2 : cmat.eq_on n (cmat.mul n (cmat.mul n L Ai) (cmat.mul n K Dg)) (cmat.mul n (cmat.mul n L Ai) (cmat.mul n A Li)) := cmat.mul_eq_on n (cmat.mul n L Ai) (cmat.mul n L Ai) (cmat.mul n K Dg) (cmat.mul n A Li) (cmat.eq_on_refl n (cmat.mul n L Ai)) (cmat.eq_on_symm n (cmat.mul n A Li) (cmat.mul n K Dg) s1)
+  have b3 := ckgn.assoc n L Ai (cmat.mul n A Li)
+  have b4 : cmat.eq_on n (cmat.mul n L (cmat.mul n Ai (cmat.mul n A Li))) (cmat.mul n L (cmat.mul n (cmat.mul n Ai A) Li)) := cmat.mul_eq_on n L L (cmat.mul n Ai (cmat.mul n A Li)) (cmat.mul n (cmat.mul n Ai A) Li) (cmat.eq_on_refl n L) (cmat.eq_on_symm n (cmat.mul n (cmat.mul n Ai A) Li) (cmat.mul n Ai (cmat.mul n A Li)) (ckgn.assoc n Ai A Li))
+  have b5 : cmat.eq_on n (cmat.mul n L (cmat.mul n (cmat.mul n Ai A) Li)) (cmat.mul n L (cmat.mul n cmat.id Li)) := cmat.mul_eq_on n L L (cmat.mul n (cmat.mul n Ai A) Li) (cmat.mul n cmat.id Li) (cmat.eq_on_refl n L) (cmat.mul_eq_on n (cmat.mul n Ai A) cmat.id Li Li hAi (cmat.eq_on_refl n Li))
+  have b6 : cmat.eq_on n (cmat.mul n L (cmat.mul n cmat.id Li)) (cmat.mul n L Li) := cmat.mul_eq_on n L L (cmat.mul n cmat.id Li) Li (cmat.eq_on_refl n L) (ckgn.one_mul n Li)
+  exact cmat.eq_on_trans n _ _ _ b1 (cmat.eq_on_trans n _ _ _ b2 (cmat.eq_on_trans n _ _ _ b3 (cmat.eq_on_trans n _ _ _ b4 (cmat.eq_on_trans n _ _ _ b5 (cmat.eq_on_trans n _ _ _ b6 hL)))))
+
+-> ccdc.nu (p : ℕ) (w : ℂ → ℝ) (t : ℂ) : ℂ := if w t < 1 then complex.mul t (complex.inv (complex.of_real (p : ℝ))) else t
+
+-> ccdc.ne (p : ℕ) (w : ℂ → ℝ) (t : ℂ) : ℂ := if w t < 1 then complex.of_real (p : ℝ) else complex.one
+
+-- A diagonal Smith entry t of an element of the basic double coset is a unit times p or a unit (p a uniformiser at w).
++ ccdc.normalize (E : ℂ → Prop) (field : csubfield E) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (un : ccdc.unram E p w)
+    (t : ℂ) (ht : clic.R E w t) (h1 : 1 ≤ (p : ℝ) * w t) :
+    t = complex.mul (ccdc.nu p w t) (ccdc.ne p w t) ∧ E (ccdc.nu p w t) ∧ w (ccdc.nu p w t) = 1 ∧
+      (ccdc.ne p w t = complex.of_real (p : ℝ) ∨ ccdc.ne p w t = complex.one)
+  have hp0 : complex.of_real (p : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero p (by have h2 := pw.1.1; omega)
+  have vp := ccdc.v_p_mul p w pw
+  by_cases lt : w t < 1
+  · have le := un t ht.1 lt
+    have e1 : ccdc.nu p w t = complex.mul t (complex.inv (complex.of_real (p : ℝ)))
+      unfold ccdc.nu
+      rw [if_pos lt]
+    have e2 : ccdc.ne p w t = complex.of_real (p : ℝ)
+      unfold ccdc.ne
+      rw [if_pos lt]
+    rw [e1, e2]
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · have c := complex.inv_mul_cancel (complex.of_real (p : ℝ)) hp0
+      have e : complex.mul (complex.mul t (complex.inv (complex.of_real (p : ℝ)))) (complex.of_real (p : ℝ)) = complex.mul t (complex.mul (complex.inv (complex.of_real (p : ℝ))) (complex.of_real (p : ℝ))) := by ring
+      rw [e, c, complex.mul_one]
+    · exact field.1.2.2.2.2 t (complex.inv (complex.of_real (p : ℝ))) ht.1 (field.2 (complex.of_real (p : ℝ)) (csubfield.of_nat_mem E field p) hp0)
+    · rw [cpadic_place.mul p w pw, cpadic_place.inv p w pw (complex.of_real (p : ℝ)) hp0]
+      have wpp : 0 < w (complex.of_real (p : ℝ)) := pw.2.2 (complex.of_real (p : ℝ)) hp0
+      have inv : 1 / w (complex.of_real (p : ℝ)) = (p : ℝ)
+        field_simp
+        linarith
+      rw [inv]
+      linarith
+    · left
+      rfl
+  · have eq1 : w t = 1
+      have a := ht.2
+      linarith
+    have e1 : ccdc.nu p w t = t
+      unfold ccdc.nu
+      rw [if_neg lt]
+    have e2 : ccdc.ne p w t = complex.one
+      unfold ccdc.ne
+      rw [if_neg lt]
+    rw [e1, e2]
+    refine ⟨?_, ht.1, eq1, ?_⟩
+    · rw [complex.mul_one]
+    · right
+      rfl
+
+-> ccdc.cscale (K : ℕ → ℕ → ℂ) (u : ℕ → ℂ) (i j : ℕ) : ℂ := complex.mul (K i j) (u j)
+
+-> ccdc.rscale (u : ℕ → ℂ) (K : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := complex.mul (complex.inv (u i)) (K i j)
+
+-> ccdc.nuv (p : ℕ) (w : ℂ → ℝ) (t : ℕ → ℂ) (b : ℕ) : ℂ := ccdc.nu p w (t b)
+
+-> ccdc.nev (p : ℕ) (w : ℂ → ℝ) (t : ℕ → ℂ) (b : ℕ) : ℂ := ccdc.ne p w (t b)
+
+-- A Smith form A = K diag(t) L with t = u e (u units, e ∈ {p, 1}) gives the Cartan form A = (K diag u) diag(e) L.
++ ccdc.cartan_of_smith (E : ℂ → Prop) (field : csubfield E) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (N : ℕ)
+    (A K Ki L Li : ℕ → ℕ → ℂ) (t u e : ℕ → ℂ) (sm : clic.smith E w N A K Ki L Li t)
+    (hu : ∀ b < N, t b = complex.mul (u b) (e b) ∧ E (u b) ∧ w (u b) = 1 ∧ (e b = complex.of_real (p : ℝ) ∨ e b = complex.one)) :
+    ccdc.cartan_at E w N p A (ccdc.pack (ccdc.cscale K u) (ccdc.rscale u Ki) L Li e)
+  have une : ∀ b < N, u b ≠ complex.zero
+    intro b hb z
+    have a := (hu b hb).2.2.1
+    rw [z, cpadic_place.zero p w pw] at a
+    linarith
+  have uinv : ∀ b < N, clic.R E w (complex.inv (u b))
+    intro b hb
+    refine ⟨field.2 (u b) (hu b hb).2.1 (une b hb), ?_⟩
+    rw [cpadic_place.inv p w pw (u b) (une b hb), (hu b hb).2.2.1]
+    linarith
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [ccdc.pack_0]
+    intro i hi j hj
+    unfold ccdc.cscale
+    refine ⟨field.1.2.2.2.2 (K i j) (u j) (sm.K_ent i hi j hj).1 (hu j hj).2.1, ?_⟩
+    rw [cpadic_place.mul p w pw, (hu j hj).2.2.1]
+    have a := (sm.K_ent i hi j hj).2
+    linarith
+  · rw [ccdc.pack_1]
+    intro i hi j hj
+    unfold ccdc.rscale
+    refine ⟨field.1.2.2.2.2 (complex.inv (u i)) (Ki i j) (uinv i hi).1 (sm.Ki_ent i hi j hj).1, ?_⟩
+    rw [cpadic_place.mul p w pw]
+    have a := (sm.Ki_ent i hi j hj).2
+    have b := (uinv i hi).2
+    have c := cpadic_place.nonneg p w pw (Ki i j)
+    nlinarith
+  · rw [ccdc.pack_2]
+    exact sm.L_ent
+  · rw [ccdc.pack_3]
+    exact sm.Li_ent
+  · rw [ccdc.pack_0, ccdc.pack_1]
+    intro i hi j hj
+    have e1 : cmat.mul N (ccdc.cscale K u) (ccdc.rscale u Ki) i j = cmat.mul N K Ki i j
+      unfold cmat.mul
+      apply csum.congr
+      intro k hk
+      unfold ccdc.cscale ccdc.rscale
+      have c := complex.mul_inv_cancel (u k) (une k hk)
+      have r : complex.mul (complex.mul (K i k) (u k)) (complex.mul (complex.inv (u k)) (Ki k j)) = complex.mul (complex.mul (K i k) (Ki k j)) (complex.mul (u k) (complex.inv (u k))) := by ring
+      rw [r, c, complex.mul_one]
+    rw [e1]
+    exact sm.K_inv i hi j hj
+  · rw [ccdc.pack_0, ccdc.pack_1]
+    intro i hi j hj
+    have e1 : cmat.mul N (ccdc.rscale u Ki) (ccdc.cscale K u) i j = complex.mul (complex.mul (complex.inv (u i)) (u j)) (cmat.mul N Ki K i j)
+      unfold cmat.mul
+      rw [← csum.scale_left]
+      apply csum.congr
+      intro k hk
+      unfold ccdc.cscale ccdc.rscale
+      ring
+    rw [e1, sm.Ki_inv i hi j hj]
+    unfold cmat.id
+    by_cases hij : i = j
+    · rw [if_pos hij, ← hij, complex.inv_mul_cancel (u i) (une i hi), complex.mul_one]
+    · rw [if_neg hij]
+      apply complex.ext <;> simp
+  · rw [ccdc.pack_2, ccdc.pack_3]
+    exact sm.L_inv
+  · rw [ccdc.pack_2, ccdc.pack_3]
+    exact sm.Li_inv
+  · rw [ccdc.pack_ev]
+    intro b hb
+    exact (hu b hb).2.2.2
+  · rw [ccdc.pack_0, ccdc.pack_2, ccdc.pack_ev]
+    intro i hi j hj
+    rw [sm.eq i hi j hj]
+    apply cmat.mul_congr_left
+    intro k hk
+    rw [ccdc.mul_diag_r N K t i k hk, ccdc.mul_diag_r N (ccdc.cscale K u) e i k hk, (hu k hk).1]
+    unfold ccdc.cscale
+    ring
+
+-- LOCAL CARTAN DECOMPOSITION (Lean `basicDoubleCoset_eq` with `diagGL_mem_basicDoubleCoset`, over O_(E,w) = E ∩ {w ≤ 1}):
+-- if p is a uniformiser at w and A is in the basic double coset (A integral, p A⁻¹ integral, A⁻¹ = Ai a left inverse), then
+-- A = K diag(e) L with K, L ∈ GL_N(O_(E,w)) and every e_b ∈ {p, 1}.
++ ccdc.cartan_local (E : ℂ → Prop) (field : csubfield E) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (un : ccdc.unram E p w)
+    (N : ℕ) (A Ai : ℕ → ℕ → ℂ) (hAE : ∀ i < N, ∀ j < N, E (A i j)) (hb : ccdc.basic w N p A Ai)
+    (hinv : cmat.eq_on N (cmat.mul N Ai A) cmat.id) : ∃ D : ℕ → ℕ → ℕ → ℂ, ccdc.cartan_at E w N p A D
+  have ent : ∀ i < N, ∀ j < N, clic.R E w (A i j)
+    intro i hi j hj
+    exact ⟨hAE i hi j hj, hb.1 i hi j hj⟩
+  have sm0 := clic.smith_exists E field p w pw N A ent
+  obtain ⟨K, Ki, L, Li, t, sm⟩ := sm0
+  have alg := ccdc.alg_left N A Ai K (cmat.diag t) L Li sm.L_inv sm.eq hinv
+  have ult := cpadic_place.ultrametric p w pw
+  have hp1 : (1 : ℝ) ≤ (p : ℝ)
+    have h2 : 2 ≤ p := pw.1.1
+    exact (cast_le.real 1 p).mpr (by omega)
+  have Lb : ∀ i < N, ∀ j < N, w (L i j) ≤ 1
+    intro i hi j hj
+    exact (sm.L_ent i hi j hj).2
+  have Kb : ∀ i < N, ∀ j < N, w (K i j) ≤ 1
+    intro i hi j hj
+    exact (sm.K_ent i hi j hj).2
+  have z1 : (0 : ℝ) ≤ 1 := by linarith
+  have zp : (0 : ℝ) ≤ (p : ℝ) := by linarith
+  have zp1 : (0 : ℝ) ≤ 1 * (p : ℝ) := by linarith
+  have bLA := cmat.is_val_int_mul_bound w ult N L Ai 1 (p : ℝ) z1 zp Lb hb.2
+  have bT := cmat.is_val_int_mul_bound w ult N (cmat.mul N L Ai) K (1 * (p : ℝ)) 1 zp1 z1 bLA Kb
+  have hu : ∀ b < N, t b = complex.mul (ccdc.nuv p w t b) (ccdc.nev p w t b) ∧ E (ccdc.nuv p w t b) ∧ w (ccdc.nuv p w t b) = 1 ∧ (ccdc.nev p w t b = complex.of_real (p : ℝ) ∨ ccdc.nev p w t b = complex.one)
+    intro b hb
+    have e := alg b hb b hb
+    rw [ccdc.mul_diag_r N (cmat.mul N (cmat.mul N L Ai) K) t b b hb] at e
+    have idb : cmat.id b b = complex.one
+      unfold cmat.id
+      rfl
+    rw [idb] at e
+    have v1 : w (complex.mul (cmat.mul N (cmat.mul N L Ai) K b b) (t b)) = w complex.one := by rw [e]
+    rw [cpadic_place.mul p w pw, cpadic_place.one p w pw] at v1
+    have bb := bT b hb b hb
+    have nn := cpadic_place.nonneg p w pw (t b)
+    have h1 : 1 ≤ (p : ℝ) * w (t b) := by nlinarith
+    have key := ccdc.normalize E field p w pw un (t b) (sm.t_ent b hb) h1
+    unfold ccdc.nuv ccdc.nev
+    exact key
+  have res := ccdc.cartan_of_smith E field p w pw N A K Ki L Li t (ccdc.nuv p w t) (ccdc.nev p w t) sm hu
+  exact ⟨ccdc.pack (ccdc.cscale K (ccdc.nuv p w t)) (ccdc.rscale (ccdc.nuv p w t) Ki) L Li (ccdc.nev p w t), res⟩
+
+#axioms ccdc.cartan_local
+
+-- Lean `mul_mul_mem_basicDoubleCoset`: k A k' stays in the basic double coset (with inverse k'⁻¹ A⁻¹ k⁻¹) for k, k' ∈ GL_N(𝒪_w).
++ ccdc.basic_mul (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (N : ℕ) (A Ai k ki k2 k2i : ℕ → ℕ → ℂ) (hb : ccdc.basic w N p A Ai)
+    (hk : cmat.is_val_int w N k) (hki : cmat.is_val_int w N ki) (hk2 : cmat.is_val_int w N k2) (hk2i : cmat.is_val_int w N k2i) :
+    ccdc.basic w N p (cmat.mul N (cmat.mul N k A) k2) (cmat.mul N (cmat.mul N k2i Ai) ki)
+  have ult := cpadic_place.ultrametric p w pw
+  have hp1 : (1 : ℝ) ≤ (p : ℝ)
+    have h2 : 2 ≤ p := pw.1.1
+    exact (cast_le.real 1 p).mpr (by omega)
+  have z1 : (0 : ℝ) ≤ 1 := by linarith
+  have zp : (0 : ℝ) ≤ (p : ℝ) := by linarith
+  have zp1 : (0 : ℝ) ≤ 1 * (p : ℝ) := by linarith
+  refine ⟨?_, ?_⟩
+  · exact cmat.is_val_int_mul w ult N (cmat.mul N k A) k2 (cmat.is_val_int_mul w ult N k A hk hb.1) hk2
+  · have b1 := cmat.is_val_int_mul_bound w ult N k2i Ai 1 (p : ℝ) z1 zp hk2i hb.2
+    have b2 := cmat.is_val_int_mul_bound w ult N (cmat.mul N k2i Ai) ki (1 * (p : ℝ)) 1 zp1 z1 b1 hki
+    intro i hi j hj
+    have a := b2 i hi j hj
+    linarith
+
+-> ccdc.dinv (e : ℕ → ℂ) (b : ℕ) : ℂ := complex.inv (e b)
+
+-- Lean `diagGL_mem_basicDoubleCoset`: diag(e) with every e_b ∈ {p, 1} is in the basic double coset, with inverse diag(e⁻¹).
++ ccdc.basic_diag (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (N : ℕ) (e : ℕ → ℂ)
+    (he : ∀ b < N, e b = complex.of_real (p : ℝ) ∨ e b = complex.one) :
+    ccdc.basic w N p (cmat.diag e) (cmat.diag (ccdc.dinv e)) ∧ cmat.eq_on N (cmat.mul N (cmat.diag (ccdc.dinv e)) (cmat.diag e)) cmat.id
+  have hp0 : complex.of_real (p : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero p (by have h2 := pw.1.1; omega)
+  have vp := ccdc.v_p_mul p w pw
+  have hp1 : (1 : ℝ) ≤ (p : ℝ)
+    have h2 : 2 ≤ p := pw.1.1
+    exact (cast_le.real 1 p).mpr (by omega)
+  have ne0 : ∀ b < N, e b ≠ complex.zero
+    intro b hb z
+    have o := he b hb
+    cases o with o1 o2
+    · rw [o1] at z
+      exact hp0 z
+    · rw [o2] at z
+      exact complex.one_ne_zero z
+  have z0 := cpadic_place.zero p w pw
+  refine ⟨⟨?_, ?_⟩, ?_⟩
+  · intro i hi j hj
+    unfold cmat.diag
+    by_cases h : i = j
+    · rw [if_pos h]
+      have o := he i hi
+      cases o with o1 o2
+      · rw [o1]
+        exact cpadic_place.nat_le_one p w pw p
+      · rw [o2, cpadic_place.one p w pw]
+        linarith
+    · rw [if_neg h]
+      linarith
+  · intro i hi j hj
+    unfold cmat.diag ccdc.dinv
+    by_cases h : i = j
+    · rw [if_pos h]
+      have o := he i hi
+      cases o with o1 o2
+      · rw [o1, cpadic_place.inv p w pw (complex.of_real (p : ℝ)) hp0]
+        have wpp : 0 < w (complex.of_real (p : ℝ)) := pw.2.2 (complex.of_real (p : ℝ)) hp0
+        have inv : 1 / w (complex.of_real (p : ℝ)) = (p : ℝ)
+          field_simp
+          linarith
+        rw [inv]
+        linarith
+      · rw [o2, cpadic_place.inv p w pw complex.one complex.one_ne_zero, cpadic_place.one p w pw]
+        linarith
+    · rw [if_neg h]
+      linarith
+  · intro i hi j hj
+    rw [ccdc.mul_diag_l N (ccdc.dinv e) (cmat.diag e) i j hi]
+    unfold cmat.diag cmat.id ccdc.dinv
+    by_cases h : i = j
+    · rw [if_pos h, if_pos h, complex.inv_mul_cancel (e i) (ne0 i hi)]
+    · rw [if_neg h, if_neg h]
+      apply complex.ext <;> simp
+
+-- Lean `basicDoubleCoset_eq` (the converse direction): a Cartan form K diag(e) L is in the basic double coset, with inverse
+-- L⁻¹ diag(e⁻¹) K⁻¹.
++ ccdc.basic_of_cartan (E : ℂ → Prop) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (N : ℕ) (A : ℕ → ℕ → ℂ) (D : ℕ → ℕ → ℕ → ℂ)
+    (h : ccdc.cartan_at E w N p A D) : ccdc.basic w N p A (cmat.mul N (cmat.mul N (D 3) (cmat.diag (ccdc.dinv (ccdc.ev D)))) (D 1))
+  have dg := ccdc.basic_diag p w pw N (ccdc.ev D) h.e_val
+  have hk : cmat.is_val_int w N (D 0)
+    intro i hi j hj
+    exact (h.K_ent i hi j hj).2
+  have hki : cmat.is_val_int w N (D 1)
+    intro i hi j hj
+    exact (h.Ki_ent i hi j hj).2
+  have hk2 : cmat.is_val_int w N (D 2)
+    intro i hi j hj
+    exact (h.L_ent i hi j hj).2
+  have hk2i : cmat.is_val_int w N (D 3)
+    intro i hi j hj
+    exact (h.Li_ent i hi j hj).2
+  have m := ccdc.basic_mul p w pw N (cmat.diag (ccdc.ev D)) (cmat.diag (ccdc.dinv (ccdc.ev D))) (D 0) (D 1) (D 2) (D 3) dg.1 hk hki hk2 hk2i
+  refine ⟨?_, m.2⟩
+  exact cmat.is_val_int_congr w N (cmat.mul N (cmat.mul N (D 0) (cmat.diag (ccdc.ev D))) (D 2)) A (cmat.eq_on_symm N A (cmat.mul N (cmat.mul N (D 0) (cmat.diag (ccdc.ev D))) (D 2)) h.eq) m.1
+
+#axioms ccdc.basic_mul
+#axioms ccdc.basic_diag
+#axioms ccdc.basic_of_cartan
+
+-- ====================================================================================
+-- SECTION 2: CHOOSING THE LOCAL CARTAN DATA COHERENTLY
+-- ====================================================================================
+
++ ccdc.R_same (E : ℂ → Prop) (w w2 : ℂ → ℝ) (same : cnf_same E w w2) (z : ℂ) (h : clic.R E w z) : clic.R E w2 z
+  refine ⟨h.1, ?_⟩
+  rw [← same z h.1]
+  exact h.2
+
++ ccdc.cartan_at_congr (E : ℂ → Prop) (w w2 : ℂ → ℝ) (N p : ℕ) (A A2 : ℕ → ℕ → ℂ) (D : ℕ → ℕ → ℕ → ℂ)
+    (same : cnf_same E w w2) (hA : cmat.eq_on N A A2) (h : ccdc.cartan_at E w N p A D) : ccdc.cartan_at E w2 N p A2 D
+  refine ⟨?_, ?_, ?_, ?_, h.K_inv, h.Ki_inv, h.L_inv, h.Li_inv, h.e_val, ?_⟩
+  · intro i hi j hj
+    exact ccdc.R_same E w w2 same (D 0 i j) (h.K_ent i hi j hj)
+  · intro i hi j hj
+    exact ccdc.R_same E w w2 same (D 1 i j) (h.Ki_ent i hi j hj)
+  · intro i hi j hj
+    exact ccdc.R_same E w w2 same (D 2 i j) (h.L_ent i hi j hj)
+  · intro i hi j hj
+    exact ccdc.R_same E w w2 same (D 3 i j) (h.Li_ent i hi j hj)
+  · exact cmat.eq_on_trans N A2 A (cmat.mul N (cmat.mul N (D 0) (cmat.diag (ccdc.ev D))) (D 2)) (cmat.eq_on_symm N A A2 hA) h.eq
+
+-- The chosen Cartan data of G at w (Hilbert choice on the local statement; it depends only on the place of E below w and
+-- the matrix G(w), so it is coherent across places with the same restriction to E).
+-> ccdc.dat (E : ℂ → Prop) (N p : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) : ℕ → ℕ → ℕ → ℂ :=
+  choice (fun D : ℕ → ℕ → ℕ → ℂ => ccdc.cartan_at E w N p (G w) D)
+
++ ccdc.dat_spec (E : ℂ → Prop) (N p : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (h : ∃ D : ℕ → ℕ → ℕ → ℂ, ccdc.cartan_at E w N p (G w) D) : ccdc.cartan_at E w N p (G w) (ccdc.dat E N p G w)
+  unfold ccdc.dat
+  exact choice.spec _ h
+
++ ccdc.dat_same (E : ℂ → Prop) (N p : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (v w : ℂ → ℝ) (same : cnf_same E v w)
+    (hG : cmat.eq_on N (G v) (G w)) : ccdc.dat E N p G v = ccdc.dat E N p G w
+  have ids : (fun D : ℕ → ℕ → ℕ → ℂ => ccdc.cartan_at E v N p (G v) D) = (fun D : ℕ → ℕ → ℕ → ℂ => ccdc.cartan_at E w N p (G w) D)
+    funext D
+    constructor
+    · intro h
+      exact ccdc.cartan_at_congr E v w N p (G v) (G w) D same hG h
+    · intro h
+      exact ccdc.cartan_at_congr E w v N p (G w) (G v) D (cnf_same.symm E v w same) (cmat.eq_on_symm N (G v) (G w) hG) h
+  unfold ccdc.dat
+  rw [ids]
+
+#axioms ccdc.dat_same
+
+-- ====================================================================================
+-- SECTION 3: GLUING LOCAL DATA AT A SET OF SPLIT PLACES INTO A LEFT-UNITARY POINT
+-- ====================================================================================
+
+-- P at the places of Q, the inverse adjoint Pi(w̄)† at their conjugates, H elsewhere (Lean `atSplits`).
+-> ccdc.glue (Q : (ℂ → ℝ) → Prop) (P Pi H : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (i j : ℕ) : ℂ :=
+  if Q w then P w i j else (if Q (cm_conj_place w) then cmat.adj (Pi (cm_conj_place w)) i j else H w i j)
+
++ ccdc.glue_pos (Q : (ℂ → ℝ) → Prop) (P Pi H : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (h : Q w) : ccdc.glue Q P Pi H w = P w
+  funext i
+  funext j
+  unfold ccdc.glue
+  rw [if_pos h]
+
++ ccdc.glue_conj (Q : (ℂ → ℝ) → Prop) (P Pi H : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (h1 : ¬ Q w) (h2 : Q (cm_conj_place w)) :
+    ccdc.glue Q P Pi H w = cmat.adj (Pi (cm_conj_place w))
+  funext i
+  funext j
+  unfold ccdc.glue
+  rw [if_neg h1, if_pos h2]
+
++ ccdc.glue_none (Q : (ℂ → ℝ) → Prop) (P Pi H : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (h1 : ¬ Q w) (h2 : ¬ Q (cm_conj_place w)) :
+    ccdc.glue Q P Pi H w = H w
+  funext i
+  funext j
+  unfold ccdc.glue
+  rw [if_neg h1, if_neg h2]
+
++ ccdc.adj_fun (A : ℕ → ℕ → ℂ) : cmat.adj (cmat.adj A) = A
+  funext i
+  funext j
+  exact cmat.adj_adj A i j
+
++ ccdc.adj_eq_on (n : ℕ) (A B : ℕ → ℕ → ℂ) (h : cmat.eq_on n A B) : cmat.eq_on n (cmat.adj A) (cmat.adj B)
+  intro i hi j hj
+  unfold cmat.adj
+  rw [h j hj i hi]
+
++ ccdc.adj_inv (n : ℕ) (A Ai : ℕ → ℕ → ℂ) (h : cmat.eq_on n (cmat.mul n Ai A) cmat.id) :
+    cmat.eq_on n (cmat.mul n (cmat.adj A) (cmat.adj Ai)) cmat.id
+  intro i hi j hj
+  rw [← cmat.adj_mul n Ai A i j]
+  have a := ccdc.adj_eq_on n (cmat.mul n Ai A) cmat.id h i hi j hj
+  rw [a]
+  exact cmat.adj_id i j
+
++ ccdc.glue_unitary (N : ℕ) (Q : (ℂ → ℝ) → Prop) (P Pi H : (ℂ → ℝ) → ℕ → ℕ → ℂ) (split : ∀ w : ℂ → ℝ, Q w → ¬ Q (cm_conj_place w))
+    (hP : ∀ w : ℂ → ℝ, Q w → cmat.eq_on N (cmat.mul N (Pi w) (P w)) cmat.id) (hH : cm_adelic.left_unitary N H) :
+    cm_adelic.left_unitary N (ccdc.glue Q P Pi H)
+  intro w
+  by_cases q1 : Q w
+  · have q2 := split w q1
+    have q3 : Q (cm_conj_place (cm_conj_place w)) := by rw [cuwa.conj_place_twice w]; exact q1
+    rw [ccdc.glue_pos Q P Pi H w q1, ccdc.glue_conj Q P Pi H (cm_conj_place w) q2 q3, cuwa.conj_place_twice w, ccdc.adj_fun]
+    exact hP w q1
+  · by_cases q2 : Q (cm_conj_place w)
+    · rw [ccdc.glue_conj Q P Pi H w q1 q2, ccdc.glue_pos Q P Pi H (cm_conj_place w) q2]
+      exact ccdc.adj_inv N (P (cm_conj_place w)) (Pi (cm_conj_place w)) (hP (cm_conj_place w) q2)
+    · have q3 : ¬ Q (cm_conj_place (cm_conj_place w)) := by rw [cuwa.conj_place_twice w]; exact q1
+      rw [ccdc.glue_none Q P Pi H w q1 q2, ccdc.glue_none Q P Pi H (cm_conj_place w) q2 q3]
+      exact hH w
+
++ ccdc.adj_gl (w : ℂ → ℝ) (N : ℕ) (A Ai : ℕ → ℕ → ℂ) (hA : ∀ i < N, ∀ j < N, cm_conj_place w (A i j) ≤ 1)
+    (hAi : ∀ i < N, ∀ j < N, cm_conj_place w (Ai i j) ≤ 1) (h1 : cmat.eq_on N (cmat.mul N A Ai) cmat.id)
+    (h2 : cmat.eq_on N (cmat.mul N Ai A) cmat.id) : cmat.is_val_gl w N (cmat.adj Ai)
+  refine ⟨?_, cmat.adj A, ?_, ?_, ?_⟩
+  · intro i hi j hj
+    unfold cmat.adj
+    exact hAi j hj i hi
+  · intro i hi j hj
+    unfold cmat.adj
+    exact hA j hj i hi
+  · exact ccdc.adj_inv N Ai A h1
+  · exact ccdc.adj_inv N A Ai h2
+
++ ccdc.glue_gl (p N : ℕ) (Q : (ℂ → ℝ) → Prop) (P Pi H : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hP : ∀ w : ℂ → ℝ, Q w → (∀ i < N, ∀ j < N, w (P w i j) ≤ 1) ∧ (∀ i < N, ∀ j < N, w (Pi w i j) ≤ 1) ∧
+      cmat.eq_on N (cmat.mul N (P w) (Pi w)) cmat.id ∧ cmat.eq_on N (cmat.mul N (Pi w) (P w)) cmat.id)
+    (hH : ∀ w : ℂ → ℝ, cpadic_place p w → ¬ Q w → ¬ Q (cm_conj_place w) → cmat.is_val_gl w N (H w)) :
+    ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w N (ccdc.glue Q P Pi H w)
+  intro w pw
+  by_cases q1 : Q w
+  · rw [ccdc.glue_pos Q P Pi H w q1]
+    have h := hP w q1
+    exact ⟨h.1, Pi w, h.2.1, h.2.2.1, h.2.2.2⟩
+  · by_cases q2 : Q (cm_conj_place w)
+    · rw [ccdc.glue_conj Q P Pi H w q1 q2]
+      have h := hP (cm_conj_place w) q2
+      exact ccdc.adj_gl w N (P (cm_conj_place w)) (Pi (cm_conj_place w)) h.1 h.2.1 h.2.2.1 h.2.2.2
+    · rw [ccdc.glue_none Q P Pi H w q1 q2]
+      exact hH w pw q1 q2
+
++ ccdc.fin_conj (w : ℂ → ℝ) (fw : cfin_place w) : cfin_place (cm_conj_place w)
+  obtain ⟨l, hl⟩ := fw
+  exact ⟨l, cm_conj_place.is_place l w hl⟩
+
++ ccdc.glue_rep (E : ℂ → Prop) (closed : ∀ x : ℂ, E x → E (complex.conj x)) (p N : ℕ) (Q : (ℂ → ℝ) → Prop)
+    (P Pi H : (ℂ → ℝ) → ℕ → ℕ → ℂ) (above : ∀ w : ℂ → ℝ, Q w → cpadic_place p w)
+    (same : ∀ v w : ℂ → ℝ, cfin_place v → cfin_place w → cnf_same E v w → (Q v ↔ Q w))
+    (hPE : ∀ w : ℂ → ℝ, Q w → ∀ i < N, ∀ j < N, E (P w i j) ∧ E (Pi w i j))
+    (hPc : ∀ v w : ℂ → ℝ, cfin_place v → cfin_place w → cnf_same E v w → Q v → P v = P w ∧ Pi v = Pi w)
+    (hH : ∀ i < N, ∀ j < N, cm_finite_phase.represented E (fun w => H w i j)) :
+    ∀ i < N, ∀ j < N, cm_finite_phase.represented E (fun w => ccdc.glue Q P Pi H w i j)
+  intro i hi j hj
+  have Hr := hH i hi j hj
+  have Hf := cuwa.rep_facts E (fun w => H w i j) Hr
+  obtain ⟨Y, fam, eqY⟩ := Hr
+  obtain ⟨B, hB⟩ := fam.restricted
+  apply cm_finite_phase.represented_of_finite
+  · intro w fw
+    by_cases q1 : Q w
+    · rw [ccdc.glue_pos Q P Pi H w q1]
+      exact (hPE w q1 i hi j hj).1
+    · by_cases q2 : Q (cm_conj_place w)
+      · rw [ccdc.glue_conj Q P Pi H w q1 q2]
+        unfold cmat.adj
+        exact closed (Pi (cm_conj_place w) j i) (hPE (cm_conj_place w) q2 j hj i hi).2
+      · rw [ccdc.glue_none Q P Pi H w q1 q2]
+        exact Hf.1 w fw
+  · intro v w fv fw s
+    have sc := cnf_same.conjugate E closed v w s
+    have fvc := ccdc.fin_conj v fv
+    have fwc := ccdc.fin_conj w fw
+    by_cases q1 : Q v
+    · have q1w := (same v w fv fw s).mp q1
+      rw [ccdc.glue_pos Q P Pi H v q1, ccdc.glue_pos Q P Pi H w q1w, (hPc v w fv fw s q1).1]
+    · have q1w : ¬ Q w
+        intro h
+        exact q1 ((same v w fv fw s).mpr h)
+      by_cases q2 : Q (cm_conj_place v)
+      · have q2w := (same (cm_conj_place v) (cm_conj_place w) fvc fwc sc).mp q2
+        rw [ccdc.glue_conj Q P Pi H v q1 q2, ccdc.glue_conj Q P Pi H w q1w q2w, (hPc (cm_conj_place v) (cm_conj_place w) fvc fwc sc q2).2]
+      · have q2w : ¬ Q (cm_conj_place w)
+          intro h
+          exact q2 ((same (cm_conj_place v) (cm_conj_place w) fvc fwc sc).mpr h)
+        rw [ccdc.glue_none Q P Pi H v q1 q2, ccdc.glue_none Q P Pi H w q1w q2w]
+        exact Hf.2 v w fv fw s
+  · refine ⟨B + p, ?_⟩
+    intro q w qw gt
+    have q1 : ¬ Q w
+      intro h
+      have e := cpadic_place.prime_unique p q w (above w h) qw
+      omega
+    have q2 : ¬ Q (cm_conj_place w)
+      intro h
+      have e := cpadic_place.prime_unique p q (cm_conj_place w) (above (cm_conj_place w) h) (cm_conj_place.is_place q w qw)
+      omega
+    rw [ccdc.glue_none Q P Pi H w q1 q2]
+    have e := eqY w ⟨q, qw⟩
+    rw [e]
+    exact hB q w qw (by omega)
+
+-> ccdc.one (w : ℂ → ℝ) (i j : ℕ) : ℂ := cmat.id i j
+
++ ccdc.one_rep (E : ℂ → Prop) (field : csubfield E) (N : ℕ) : ∀ i < N, ∀ j < N, cm_finite_phase.represented E (fun w => ccdc.one w i j)
+  intro i hi j hj
+  apply cm_finite_phase.represented_of_finite
+  · intro w fw
+    unfold ccdc.one cmat.id
+    by_cases h : i = j
+    · rw [if_pos h]
+      exact field.1.2.1
+    · rw [if_neg h]
+      exact field.1.1
+  · intro v w fv fw s
+    unfold ccdc.one
+    trivial
+  · refine ⟨0, ?_⟩
+    intro q w qw gt
+    unfold ccdc.one cmat.id
+    by_cases h : i = j
+    · rw [if_pos h, cpadic_place.one q w qw]
+      linarith
+    · rw [if_neg h, cpadic_place.zero q w qw]
+      linarith
+
++ ccdc.one_unitary (N : ℕ) : cm_adelic.left_unitary N ccdc.one
+  intro w i hi j hj
+  have e1 : ccdc.one w = cmat.id
+    funext a
+    funext b
+    rfl
+  have e2 : ccdc.one (cm_conj_place w) = cmat.id
+    funext a
+    funext b
+    rfl
+  rw [e1, e2, cmat.mul_id_right N (cmat.adj cmat.id) i j hj]
+  exact cmat.adj_id i j
+
+#axioms ccdc.glue_unitary
+#axioms ccdc.glue_gl
+#axioms ccdc.glue_rep
+
+-- ====================================================================================
+-- SECTION 4: THE GLOBAL CARTAN DECOMPOSITION OF A HECKE POINT
+-- ====================================================================================
+
+-- A Hecke point at a set Q of split places above p (Lean: `atSplits hΛ.1 g` with g l ∈ `basicDoubleCoset` at l ∈ Λ):
+-- a represented left-unitary family G, Q closed under "same place of E", containing no conjugate pair, p a uniformiser at
+-- the places of Q, G(w) in the basic double coset at w ∈ Q (G(w) integral and p·G(w)⁻¹ integral, G(w)⁻¹ = G(w̄)†), and
+-- G(w) ∈ GL_N(𝒪_w) at the other places above p (Lean: 1 there).
+prop_structure ccdc.hecke_pt (E : ℂ → Prop) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  unit : cm_adelic.left_unitary N G
+  rep : ∀ i < N, ∀ j < N, cm_finite_phase.represented E (fun w => G w i j)
+  above : ∀ w : ℂ → ℝ, Q w → cpadic_place p w
+  split : ∀ w : ℂ → ℝ, Q w → ¬ Q (cm_conj_place w)
+  same : ∀ v w : ℂ → ℝ, cfin_place v → cfin_place w → cnf_same E v w → (Q v ↔ Q w)
+  unram : ∀ w : ℂ → ℝ, Q w → ccdc.unram E p w
+  basic : ∀ w : ℂ → ℝ, Q w → ccdc.basic w N p (G w) (ccpa.ginv G w)
+  int : ∀ w : ℂ → ℝ, cpadic_place p w → ¬ Q w → ¬ Q (cm_conj_place w) → cmat.is_val_gl w N (G w)
+
+-> ccdc.slot (E : ℂ → Prop) (N p : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (s : ℕ) (w : ℂ → ℝ) (i j : ℕ) : ℂ := ccdc.dat E N p G w s i j
+
+-- The Cartan factors x, y and the marking mk (Lean `exists_eq_mul_neighborDiagonal_mul`): x = K at w ∈ Q, (K⁻¹)† at w̄,
+-- G elsewhere; y = L at w ∈ Q, (L⁻¹)† at w̄, 1 elsewhere; mk w b ⇔ w ∈ Q and the b-th Cartan exponent at w is p.
+-> ccdc.xpt (E : ℂ → Prop) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (i j : ℕ) : ℂ :=
+  ccdc.glue Q (ccdc.slot E N p G 0) (ccdc.slot E N p G 1) G w i j
+
+-> ccdc.ypt (E : ℂ → Prop) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (i j : ℕ) : ℂ :=
+  ccdc.glue Q (ccdc.slot E N p G 2) (ccdc.slot E N p G 3) ccdc.one w i j
+
+-> ccdc.mk (E : ℂ → Prop) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (b : ℕ) : Prop :=
+  Q w ∧ b < N ∧ ccdc.ev (ccdc.dat E N p G w) b = complex.of_real (p : ℝ)
+
++ ccdc.xpt_eq (E : ℂ → Prop) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    ccdc.xpt E N p Q G = ccdc.glue Q (ccdc.slot E N p G 0) (ccdc.slot E N p G 1) G
+  funext w
+  funext i
+  funext j
+  rfl
+
++ ccdc.ypt_eq (E : ℂ → Prop) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    ccdc.ypt E N p Q G = ccdc.glue Q (ccdc.slot E N p G 2) (ccdc.slot E N p G 3) ccdc.one
+  funext w
+  funext i
+  funext j
+  rfl
+
++ ccdc.slot_eq (E : ℂ → Prop) (N p : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (s : ℕ) (w : ℂ → ℝ) : ccdc.slot E N p G s w = ccdc.dat E N p G w s
+  funext i
+  funext j
+  rfl
+
++ ccdc.G_same (E : ℂ → Prop) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (H : ccdc.hecke_pt E N p Q G)
+    (v w : ℂ → ℝ) (fv : cfin_place v) (fw : cfin_place w) (s : cnf_same E v w) : cmat.eq_on N (G v) (G w)
+  intro i hi j hj
+  have h := (cuwa.rep_facts E (fun w => G w i j) (H.rep i hi j hj)).2 v w fv fw s
+  exact h
+
++ ccdc.spec (E : ℂ → Prop) (field : csubfield E) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (H : ccdc.hecke_pt E N p Q G) (w : ℂ → ℝ) (q : Q w) : ccdc.cartan_at E w N p (G w) (ccdc.dat E N p G w)
+  have pw := H.above w q
+  have hAE : ∀ i < N, ∀ j < N, E (G w i j)
+    intro i hi j hj
+    have h := (cuwa.rep_facts E (fun w => G w i j) (H.rep i hi j hj)).1 w ⟨p, pw⟩
+    exact h
+  have ex := ccdc.cartan_local E field p w pw (H.unram w q) N (G w) (ccpa.ginv G w) hAE (H.basic w q) (ccpa.ginv_left N G H.unit w)
+  exact ccdc.dat_spec E N p G w ex
+
++ ccdc.slot_same (E : ℂ → Prop) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (H : ccdc.hecke_pt E N p Q G)
+    (s : ℕ) (v w : ℂ → ℝ) (fv : cfin_place v) (fw : cfin_place w) (sm : cnf_same E v w) : ccdc.slot E N p G s v = ccdc.slot E N p G s w
+  rw [ccdc.slot_eq E N p G s v, ccdc.slot_eq E N p G s w, ccdc.dat_same E N p G v w sm (ccdc.G_same E N p Q G H v w fv fw sm)]
+
+-- x and y are represented left-unitary points, integral above p.
++ ccdc.x_unitary (E : ℂ → Prop) (field : csubfield E) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (H : ccdc.hecke_pt E N p Q G) : cm_adelic.left_unitary N (ccdc.xpt E N p Q G)
+  rw [ccdc.xpt_eq]
+  have hP : ∀ w : ℂ → ℝ, Q w → cmat.eq_on N (cmat.mul N (ccdc.slot E N p G 1 w) (ccdc.slot E N p G 0 w)) cmat.id
+    intro w q
+    rw [ccdc.slot_eq E N p G 1 w, ccdc.slot_eq E N p G 0 w]
+    exact (ccdc.spec E field N p Q G H w q).Ki_inv
+  exact ccdc.glue_unitary N Q (ccdc.slot E N p G 0) (ccdc.slot E N p G 1) G H.split hP H.unit
+
++ ccdc.y_unitary (E : ℂ → Prop) (field : csubfield E) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (H : ccdc.hecke_pt E N p Q G) : cm_adelic.left_unitary N (ccdc.ypt E N p Q G)
+  rw [ccdc.ypt_eq]
+  have hP : ∀ w : ℂ → ℝ, Q w → cmat.eq_on N (cmat.mul N (ccdc.slot E N p G 3 w) (ccdc.slot E N p G 2 w)) cmat.id
+    intro w q
+    rw [ccdc.slot_eq E N p G 3 w, ccdc.slot_eq E N p G 2 w]
+    exact (ccdc.spec E field N p Q G H w q).Li_inv
+  exact ccdc.glue_unitary N Q (ccdc.slot E N p G 2) (ccdc.slot E N p G 3) ccdc.one H.split hP (ccdc.one_unitary N)
+
++ ccdc.x_rep (E : ℂ → Prop) (field : csubfield E) (closed : ∀ x : ℂ, E x → E (complex.conj x)) (N p : ℕ) (Q : (ℂ → ℝ) → Prop)
+    (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (H : ccdc.hecke_pt E N p Q G) :
+    ∀ i < N, ∀ j < N, cm_finite_phase.represented E (fun w => ccdc.xpt E N p Q G w i j)
+  rw [ccdc.xpt_eq]
+  have hPE : ∀ w : ℂ → ℝ, Q w → ∀ i < N, ∀ j < N, E (ccdc.slot E N p G 0 w i j) ∧ E (ccdc.slot E N p G 1 w i j)
+    intro w q i hi j hj
+    rw [ccdc.slot_eq E N p G 0 w, ccdc.slot_eq E N p G 1 w]
+    have sp := ccdc.spec E field N p Q G H w q
+    exact ⟨(sp.K_ent i hi j hj).1, (sp.Ki_ent i hi j hj).1⟩
+  have hPc : ∀ v w : ℂ → ℝ, cfin_place v → cfin_place w → cnf_same E v w → Q v → ccdc.slot E N p G 0 v = ccdc.slot E N p G 0 w ∧ ccdc.slot E N p G 1 v = ccdc.slot E N p G 1 w
+    intro v w fv fw sm q
+    exact ⟨ccdc.slot_same E N p Q G H 0 v w fv fw sm, ccdc.slot_same E N p Q G H 1 v w fv fw sm⟩
+  exact ccdc.glue_rep E closed p N Q (ccdc.slot E N p G 0) (ccdc.slot E N p G 1) G H.above H.same hPE hPc H.rep
+
++ ccdc.y_rep (E : ℂ → Prop) (field : csubfield E) (closed : ∀ x : ℂ, E x → E (complex.conj x)) (N p : ℕ) (Q : (ℂ → ℝ) → Prop)
+    (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (H : ccdc.hecke_pt E N p Q G) :
+    ∀ i < N, ∀ j < N, cm_finite_phase.represented E (fun w => ccdc.ypt E N p Q G w i j)
+  rw [ccdc.ypt_eq]
+  have hPE : ∀ w : ℂ → ℝ, Q w → ∀ i < N, ∀ j < N, E (ccdc.slot E N p G 2 w i j) ∧ E (ccdc.slot E N p G 3 w i j)
+    intro w q i hi j hj
+    rw [ccdc.slot_eq E N p G 2 w, ccdc.slot_eq E N p G 3 w]
+    have sp := ccdc.spec E field N p Q G H w q
+    exact ⟨(sp.L_ent i hi j hj).1, (sp.Li_ent i hi j hj).1⟩
+  have hPc : ∀ v w : ℂ → ℝ, cfin_place v → cfin_place w → cnf_same E v w → Q v → ccdc.slot E N p G 2 v = ccdc.slot E N p G 2 w ∧ ccdc.slot E N p G 3 v = ccdc.slot E N p G 3 w
+    intro v w fv fw sm q
+    exact ⟨ccdc.slot_same E N p Q G H 2 v w fv fw sm, ccdc.slot_same E N p Q G H 3 v w fv fw sm⟩
+  exact ccdc.glue_rep E closed p N Q (ccdc.slot E N p G 2) (ccdc.slot E N p G 3) ccdc.one H.above H.same hPE hPc (ccdc.one_rep E field N)
+
++ ccdc.x_gl (E : ℂ → Prop) (field : csubfield E) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (H : ccdc.hecke_pt E N p Q G) : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w N (ccdc.xpt E N p Q G w)
+  rw [ccdc.xpt_eq]
+  have hP : ∀ w : ℂ → ℝ, Q w → (∀ i < N, ∀ j < N, w (ccdc.slot E N p G 0 w i j) ≤ 1) ∧ (∀ i < N, ∀ j < N, w (ccdc.slot E N p G 1 w i j) ≤ 1) ∧
+      cmat.eq_on N (cmat.mul N (ccdc.slot E N p G 0 w) (ccdc.slot E N p G 1 w)) cmat.id ∧ cmat.eq_on N (cmat.mul N (ccdc.slot E N p G 1 w) (ccdc.slot E N p G 0 w)) cmat.id
+    intro w q
+    rw [ccdc.slot_eq E N p G 0 w, ccdc.slot_eq E N p G 1 w]
+    have sp := ccdc.spec E field N p Q G H w q
+    refine ⟨?_, ?_, sp.K_inv, sp.Ki_inv⟩
+    · intro i hi j hj
+      exact (sp.K_ent i hi j hj).2
+    · intro i hi j hj
+      exact (sp.Ki_ent i hi j hj).2
+  exact ccdc.glue_gl p N Q (ccdc.slot E N p G 0) (ccdc.slot E N p G 1) G hP H.int
+
++ ccdc.y_gl (E : ℂ → Prop) (field : csubfield E) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (H : ccdc.hecke_pt E N p Q G) : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w N (ccdc.ypt E N p Q G w)
+  rw [ccdc.ypt_eq]
+  have hP : ∀ w : ℂ → ℝ, Q w → (∀ i < N, ∀ j < N, w (ccdc.slot E N p G 2 w i j) ≤ 1) ∧ (∀ i < N, ∀ j < N, w (ccdc.slot E N p G 3 w i j) ≤ 1) ∧
+      cmat.eq_on N (cmat.mul N (ccdc.slot E N p G 2 w) (ccdc.slot E N p G 3 w)) cmat.id ∧ cmat.eq_on N (cmat.mul N (ccdc.slot E N p G 3 w) (ccdc.slot E N p G 2 w)) cmat.id
+    intro w q
+    rw [ccdc.slot_eq E N p G 2 w, ccdc.slot_eq E N p G 3 w]
+    have sp := ccdc.spec E field N p Q G H w q
+    refine ⟨?_, ?_, sp.L_inv, sp.Li_inv⟩
+    · intro i hi j hj
+      exact (sp.L_ent i hi j hj).2
+    · intro i hi j hj
+      exact (sp.Li_ent i hi j hj).2
+  have hH : ∀ w : ℂ → ℝ, cpadic_place p w → ¬ Q w → ¬ Q (cm_conj_place w) → cmat.is_val_gl w N (ccdc.one w)
+    intro w pw q1 q2
+    have e : ccdc.one w = cmat.id
+      funext a
+      funext b
+      rfl
+    rw [e]
+    exact cmat.is_val_gl_id w (cpadic_place.ultrametric p w pw) N
+  exact ccdc.glue_gl p N Q (ccdc.slot E N p G 2) (ccdc.slot E N p G 3) ccdc.one hP hH
+
+#axioms ccdc.x_unitary
+#axioms ccdc.x_rep
+#axioms ccdc.y_gl
+
+-- The marking: no index is marked at a place and its conjugate, it is coherent at finite places, and lives above p.
++ ccdc.mk_conj (E : ℂ → Prop) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (H : ccdc.hecke_pt E N p Q G) :
+    ∀ w : ℂ → ℝ, ∀ b : ℕ, ccdc.mk E N p Q G w b → ¬ ccdc.mk E N p Q G (cm_conj_place w) b
+  intro w b m m2
+  exact H.split w m.1 m2.1
+
++ ccdc.mk_above (E : ℂ → Prop) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (H : ccdc.hecke_pt E N p Q G) :
+    ∀ w : ℂ → ℝ, ∀ b : ℕ, ccdc.mk E N p Q G w b → cpadic_place p w
+  intro w b m
+  exact H.above w m.1
+
++ ccdc.mk_sub (E : ℂ → Prop) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    ∀ w : ℂ → ℝ, ∀ b : ℕ, ccdc.mk E N p Q G w b → Q w ∧ b < N
+  intro w b m
+  exact ⟨m.1, m.2.1⟩
+
++ ccdc.mk_same (E : ℂ → Prop) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (H : ccdc.hecke_pt E N p Q G) :
+    ∀ v w : ℂ → ℝ, ∀ b : ℕ, cfin_place v → cfin_place w → cnf_same E v w → (ccdc.mk E N p Q G v b ↔ ccdc.mk E N p Q G w b)
+  intro v w b fv fw sm
+  have qq := H.same v w fv fw sm
+  have dd := ccdc.dat_same E N p G v w sm (ccdc.G_same E N p Q G H v w fv fw sm)
+  constructor
+  · intro m
+    refine ⟨qq.mp m.1, m.2.1, ?_⟩
+    rw [← dd]
+    exact m.2.2
+  · intro m
+    refine ⟨qq.mpr m.1, m.2.1, ?_⟩
+    rw [dd]
+    exact m.2.2
+
+-- The neighbour entries of the marking at the three kinds of places.
++ ccdc.nbr_pos (E : ℂ → Prop) (field : csubfield E) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (H : ccdc.hecke_pt E N p Q G) (w : ℂ → ℝ) (q : Q w) (b : ℕ) (hb : b < N) :
+    ckgn.nbr_entry p (ccdc.mk E N p Q G) w b = ccdc.ev (ccdc.dat E N p G w) b
+  have sp := ccdc.spec E field N p Q G H w q
+  unfold ckgn.nbr_entry
+  by_cases h : ccdc.ev (ccdc.dat E N p G w) b = complex.of_real (p : ℝ)
+  · have m : ccdc.mk E N p Q G w b := ⟨q, hb, h⟩
+    rw [if_pos m, h]
+  · have m : ¬ ccdc.mk E N p Q G w b
+      intro m
+      exact h m.2.2
+    have m2 : ¬ ccdc.mk E N p Q G (cm_conj_place w) b
+      intro m
+      exact H.split w q m.1
+    rw [if_neg m, if_neg m2]
+    have o := sp.e_val b hb
+    cases o with o1 o2
+    · exfalso
+      exact h o1
+    · rw [o2]
+
+-> ccdc.finv (p : ℕ) (D : ℕ → ℕ → ℕ → ℂ) (b : ℕ) : ℂ :=
+  if ccdc.ev D b = complex.of_real (p : ℝ) then complex.inv (complex.of_real (p : ℝ)) else complex.one
+
++ ccdc.nbr_conj (E : ℂ → Prop) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (q1 : ¬ Q w)
+    (q2 : Q (cm_conj_place w)) (b : ℕ) (hb : b < N) :
+    ckgn.nbr_entry p (ccdc.mk E N p Q G) w b = ccdc.finv p (ccdc.dat E N p G (cm_conj_place w)) b
+  unfold ckgn.nbr_entry ccdc.finv
+  have m1 : ¬ ccdc.mk E N p Q G w b
+    intro m
+    exact q1 m.1
+  rw [if_neg m1]
+  by_cases h : ccdc.ev (ccdc.dat E N p G (cm_conj_place w)) b = complex.of_real (p : ℝ)
+  · have m2 : ccdc.mk E N p Q G (cm_conj_place w) b := ⟨q2, hb, h⟩
+    rw [if_pos m2, if_pos h]
+  · have m2 : ¬ ccdc.mk E N p Q G (cm_conj_place w) b
+      intro m
+      exact h m.2.2
+    rw [if_neg m2, if_neg h]
+
++ ccdc.nbr_none (E : ℂ → Prop) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (q1 : ¬ Q w)
+    (q2 : ¬ Q (cm_conj_place w)) (b : ℕ) : ckgn.nbr_entry p (ccdc.mk E N p Q G) w b = complex.one
+  unfold ckgn.nbr_entry
+  have m1 : ¬ ccdc.mk E N p Q G w b
+    intro m
+    exact q1 m.1
+  have m2 : ¬ ccdc.mk E N p Q G (cm_conj_place w) b
+    intro m
+    exact q2 m.1
+  rw [if_neg m1, if_neg m2]
+
++ ccdc.nbr_eq (p N : ℕ) (mk : (ℂ → ℝ) → ℕ → Prop) (w : ℂ → ℝ) (f : ℕ → ℂ) (hf : ∀ b < N, ckgn.nbr_entry p mk w b = f b) :
+    cmat.eq_on N (ckgn.nbr_diag p mk w) (cmat.diag f)
+  intro i hi j hj
+  unfold ckgn.nbr_diag cmat.diag
+  by_cases h : i = j
+  · rw [if_pos h, if_pos h]
+    exact hf i hi
+  · rw [if_neg h, if_neg h]
+
+-> ccdc.cf (f : ℕ → ℂ) (b : ℕ) : ℂ := complex.conj (f b)
+
++ ccdc.adj_diag_cf (f : ℕ → ℂ) : cmat.adj (cmat.diag (ccdc.cf f)) = cmat.diag f
+  funext a
+  funext b
+  unfold cmat.adj cmat.diag ccdc.cf
+  by_cases h : a = b
+  · have h2 : b = a := by omega
+    rw [if_pos h2, if_pos h, h2, complex.conj_conj]
+  · have h2 : ¬ (b = a) := by omega
+    rw [if_neg h2, if_neg h]
+    apply complex.ext <;> simp
+
++ ccdc.alg_three (n : ℕ) (K De L Li Dc Ki : ℕ → ℕ → ℂ) (hL : cmat.eq_on n (cmat.mul n L Li) cmat.id)
+    (hD : cmat.eq_on n (cmat.mul n De Dc) cmat.id) (hK : cmat.eq_on n (cmat.mul n K Ki) cmat.id) :
+    cmat.eq_on n (cmat.mul n (cmat.mul n (cmat.mul n K De) L) (cmat.mul n (cmat.mul n Li Dc) Ki)) cmat.id
+  have t1 := ckgn.assoc n (cmat.mul n K De) L (cmat.mul n (cmat.mul n Li Dc) Ki)
+  have t2 : cmat.eq_on n (cmat.mul n L (cmat.mul n (cmat.mul n Li Dc) Ki)) (cmat.mul n Dc Ki)
+    have a1 := cmat.eq_on_symm n (cmat.mul n (cmat.mul n L (cmat.mul n Li Dc)) Ki) (cmat.mul n L (cmat.mul n (cmat.mul n Li Dc) Ki)) (ckgn.assoc n L (cmat.mul n Li Dc) Ki)
+    have a2 : cmat.eq_on n (cmat.mul n (cmat.mul n L (cmat.mul n Li Dc)) Ki) (cmat.mul n (cmat.mul n (cmat.mul n L Li) Dc) Ki) := cmat.mul_eq_on n (cmat.mul n L (cmat.mul n Li Dc)) (cmat.mul n (cmat.mul n L Li) Dc) Ki Ki (cmat.eq_on_symm n (cmat.mul n (cmat.mul n L Li) Dc) (cmat.mul n L (cmat.mul n Li Dc)) (ckgn.assoc n L Li Dc)) (cmat.eq_on_refl n Ki)
+    have a3 : cmat.eq_on n (cmat.mul n (cmat.mul n (cmat.mul n L Li) Dc) Ki) (cmat.mul n (cmat.mul n cmat.id Dc) Ki) := cmat.mul_eq_on n (cmat.mul n (cmat.mul n L Li) Dc) (cmat.mul n cmat.id Dc) Ki Ki (cmat.mul_eq_on n (cmat.mul n L Li) cmat.id Dc Dc hL (cmat.eq_on_refl n Dc)) (cmat.eq_on_refl n Ki)
+    have a4 : cmat.eq_on n (cmat.mul n (cmat.mul n cmat.id Dc) Ki) (cmat.mul n Dc Ki) := cmat.mul_eq_on n (cmat.mul n cmat.id Dc) Dc Ki Ki (ckgn.one_mul n Dc) (cmat.eq_on_refl n Ki)
+    exact cmat.eq_on_trans n _ _ _ a1 (cmat.eq_on_trans n _ _ _ a2 (cmat.eq_on_trans n _ _ _ a3 a4))
+  have t3 : cmat.eq_on n (cmat.mul n (cmat.mul n K De) (cmat.mul n L (cmat.mul n (cmat.mul n Li Dc) Ki))) (cmat.mul n (cmat.mul n K De) (cmat.mul n Dc Ki)) := cmat.mul_eq_on n (cmat.mul n K De) (cmat.mul n K De) (cmat.mul n L (cmat.mul n (cmat.mul n Li Dc) Ki)) (cmat.mul n Dc Ki) (cmat.eq_on_refl n (cmat.mul n K De)) t2
+  have t4 := ckgn.assoc n K De (cmat.mul n Dc Ki)
+  have t5 : cmat.eq_on n (cmat.mul n K (cmat.mul n De (cmat.mul n Dc Ki))) (cmat.mul n K (cmat.mul n (cmat.mul n De Dc) Ki)) := cmat.mul_eq_on n K K (cmat.mul n De (cmat.mul n Dc Ki)) (cmat.mul n (cmat.mul n De Dc) Ki) (cmat.eq_on_refl n K) (cmat.eq_on_symm n (cmat.mul n (cmat.mul n De Dc) Ki) (cmat.mul n De (cmat.mul n Dc Ki)) (ckgn.assoc n De Dc Ki))
+  have t6 : cmat.eq_on n (cmat.mul n K (cmat.mul n (cmat.mul n De Dc) Ki)) (cmat.mul n K (cmat.mul n cmat.id Ki)) := cmat.mul_eq_on n K K (cmat.mul n (cmat.mul n De Dc) Ki) (cmat.mul n cmat.id Ki) (cmat.eq_on_refl n K) (cmat.mul_eq_on n (cmat.mul n De Dc) cmat.id Ki Ki hD (cmat.eq_on_refl n Ki))
+  have t7 : cmat.eq_on n (cmat.mul n K (cmat.mul n cmat.id Ki)) (cmat.mul n K Ki) := cmat.mul_eq_on n K K (cmat.mul n cmat.id Ki) Ki (cmat.eq_on_refl n K) (ckgn.one_mul n Ki)
+  exact cmat.eq_on_trans n _ _ _ t1 (cmat.eq_on_trans n _ _ _ t3 (cmat.eq_on_trans n _ _ _ t4 (cmat.eq_on_trans n _ _ _ t5 (cmat.eq_on_trans n _ _ _ t6 (cmat.eq_on_trans n _ _ _ t7 hK)))))
+
+-- At the conjugate w of a place of Q: G(w) = (G(w̄)†)⁻¹ = (K⁻¹)† diag(f) (L⁻¹)† when G(w̄) = K diag(e) L and e · conj f = 1.
++ ccdc.conj_alg (n : ℕ) (G Gb K Ki L Li : ℕ → ℕ → ℂ) (e f : ℕ → ℂ) (hK : cmat.eq_on n (cmat.mul n K Ki) cmat.id)
+    (hL : cmat.eq_on n (cmat.mul n L Li) cmat.id) (hef : ∀ b < n, complex.mul (e b) (complex.conj (f b)) = complex.one)
+    (hGb : cmat.eq_on n Gb (cmat.mul n (cmat.mul n K (cmat.diag e)) L)) (hu : cmat.eq_on n (cmat.mul n (cmat.adj Gb) G) cmat.id) :
+    cmat.eq_on n G (cmat.mul n (cmat.mul n (cmat.adj Ki) (cmat.diag f)) (cmat.adj Li))
+  have s0 : cmat.eq_on n (cmat.mul n (cmat.diag e) (cmat.diag (ccdc.cf f))) cmat.id
+    intro i hi j hj
+    rw [ccdc.mul_diag_l n e (cmat.diag (ccdc.cf f)) i j hi]
+    unfold cmat.diag cmat.id ccdc.cf
+    by_cases h : i = j
+    · rw [if_pos h, if_pos h]
+      exact hef i hi
+    · rw [if_neg h, if_neg h]
+      apply complex.ext <;> simp
+  have s1a := ccdc.alg_three n K (cmat.diag e) L Li (cmat.diag (ccdc.cf f)) Ki hL s0 hK
+  have s1b : cmat.eq_on n (cmat.mul n Gb (cmat.mul n (cmat.mul n Li (cmat.diag (ccdc.cf f))) Ki)) (cmat.mul n (cmat.mul n (cmat.mul n K (cmat.diag e)) L) (cmat.mul n (cmat.mul n Li (cmat.diag (ccdc.cf f))) Ki)) := cmat.mul_eq_on n Gb (cmat.mul n (cmat.mul n K (cmat.diag e)) L) (cmat.mul n (cmat.mul n Li (cmat.diag (ccdc.cf f))) Ki) (cmat.mul n (cmat.mul n Li (cmat.diag (ccdc.cf f))) Ki) hGb (cmat.eq_on_refl n (cmat.mul n (cmat.mul n Li (cmat.diag (ccdc.cf f))) Ki))
+  have s1 := cmat.eq_on_trans n _ _ _ s1b s1a
+  have s2 := ccdc.adj_inv n (cmat.mul n (cmat.mul n Li (cmat.diag (ccdc.cf f))) Ki) Gb s1
+  have s3 : cmat.eq_on n (cmat.adj (cmat.mul n (cmat.mul n Li (cmat.diag (ccdc.cf f))) Ki)) (cmat.mul n (cmat.mul n (cmat.adj Ki) (cmat.diag f)) (cmat.adj Li))
+    intro i hi j hj
+    rw [cmat.adj_mul n (cmat.mul n Li (cmat.diag (ccdc.cf f))) Ki i j]
+    have c1 : ∀ k < n, cmat.adj (cmat.mul n Li (cmat.diag (ccdc.cf f))) k j = cmat.mul n (cmat.diag f) (cmat.adj Li) k j
+      intro k hk
+      rw [cmat.adj_mul n Li (cmat.diag (ccdc.cf f)) k j, ccdc.adj_diag_cf f]
+    rw [cmat.mul_congr_right n (cmat.adj Ki) (cmat.adj (cmat.mul n Li (cmat.diag (ccdc.cf f)))) (cmat.mul n (cmat.diag f) (cmat.adj Li)) i j c1]
+    rw [cmat.mul_assoc n (cmat.adj Ki) (cmat.diag f) (cmat.adj Li) i j]
+  have s4a : cmat.eq_on n (cmat.mul n (cmat.mul n (cmat.mul n (cmat.adj Ki) (cmat.diag f)) (cmat.adj Li)) (cmat.adj Gb)) (cmat.mul n (cmat.adj (cmat.mul n (cmat.mul n Li (cmat.diag (ccdc.cf f))) Ki)) (cmat.adj Gb)) := cmat.mul_eq_on n (cmat.mul n (cmat.mul n (cmat.adj Ki) (cmat.diag f)) (cmat.adj Li)) (cmat.adj (cmat.mul n (cmat.mul n Li (cmat.diag (ccdc.cf f))) Ki)) (cmat.adj Gb) (cmat.adj Gb) (cmat.eq_on_symm n (cmat.adj (cmat.mul n (cmat.mul n Li (cmat.diag (ccdc.cf f))) Ki)) (cmat.mul n (cmat.mul n (cmat.adj Ki) (cmat.diag f)) (cmat.adj Li)) s3) (cmat.eq_on_refl n (cmat.adj Gb))
+  have s4 := cmat.eq_on_trans n _ _ _ s4a s2
+  have u1 := cmat.eq_on_symm n (cmat.mul n cmat.id G) G (ckgn.one_mul n G)
+  have u2 : cmat.eq_on n (cmat.mul n cmat.id G) (cmat.mul n (cmat.mul n (cmat.mul n (cmat.mul n (cmat.adj Ki) (cmat.diag f)) (cmat.adj Li)) (cmat.adj Gb)) G) := cmat.mul_eq_on n cmat.id (cmat.mul n (cmat.mul n (cmat.mul n (cmat.adj Ki) (cmat.diag f)) (cmat.adj Li)) (cmat.adj Gb)) G G (cmat.eq_on_symm n (cmat.mul n (cmat.mul n (cmat.mul n (cmat.adj Ki) (cmat.diag f)) (cmat.adj Li)) (cmat.adj Gb)) cmat.id s4) (cmat.eq_on_refl n G)
+  have u3 := ckgn.assoc n (cmat.mul n (cmat.mul n (cmat.adj Ki) (cmat.diag f)) (cmat.adj Li)) (cmat.adj Gb) G
+  have u4 : cmat.eq_on n (cmat.mul n (cmat.mul n (cmat.mul n (cmat.adj Ki) (cmat.diag f)) (cmat.adj Li)) (cmat.mul n (cmat.adj Gb) G)) (cmat.mul n (cmat.mul n (cmat.mul n (cmat.adj Ki) (cmat.diag f)) (cmat.adj Li)) cmat.id) := cmat.mul_eq_on n (cmat.mul n (cmat.mul n (cmat.adj Ki) (cmat.diag f)) (cmat.adj Li)) (cmat.mul n (cmat.mul n (cmat.adj Ki) (cmat.diag f)) (cmat.adj Li)) (cmat.mul n (cmat.adj Gb) G) cmat.id (cmat.eq_on_refl n (cmat.mul n (cmat.mul n (cmat.adj Ki) (cmat.diag f)) (cmat.adj Li))) hu
+  have u5 := ckgn.mul_one n (cmat.mul n (cmat.mul n (cmat.adj Ki) (cmat.diag f)) (cmat.adj Li))
+  exact cmat.eq_on_trans n _ _ _ u1 (cmat.eq_on_trans n _ _ _ u2 (cmat.eq_on_trans n _ _ _ u3 (cmat.eq_on_trans n _ _ _ u4 u5)))
+
+#axioms ccdc.conj_alg
+
++ ccdc.x_pos (E : ℂ → Prop) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (q : Q w) :
+    ccdc.xpt E N p Q G w = ccdc.dat E N p G w 0
+  rw [ccdc.xpt_eq, ccdc.glue_pos Q (ccdc.slot E N p G 0) (ccdc.slot E N p G 1) G w q, ccdc.slot_eq]
+
++ ccdc.x_conj (E : ℂ → Prop) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (q1 : ¬ Q w)
+    (q2 : Q (cm_conj_place w)) : ccdc.xpt E N p Q G w = cmat.adj (ccdc.dat E N p G (cm_conj_place w) 1)
+  rw [ccdc.xpt_eq, ccdc.glue_conj Q (ccdc.slot E N p G 0) (ccdc.slot E N p G 1) G w q1 q2, ccdc.slot_eq]
+
++ ccdc.x_none (E : ℂ → Prop) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (q1 : ¬ Q w)
+    (q2 : ¬ Q (cm_conj_place w)) : ccdc.xpt E N p Q G w = G w
+  rw [ccdc.xpt_eq, ccdc.glue_none Q (ccdc.slot E N p G 0) (ccdc.slot E N p G 1) G w q1 q2]
+
++ ccdc.y_pos (E : ℂ → Prop) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (q : Q w) :
+    ccdc.ypt E N p Q G w = ccdc.dat E N p G w 2
+  rw [ccdc.ypt_eq, ccdc.glue_pos Q (ccdc.slot E N p G 2) (ccdc.slot E N p G 3) ccdc.one w q, ccdc.slot_eq]
+
++ ccdc.y_conj (E : ℂ → Prop) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (q1 : ¬ Q w)
+    (q2 : Q (cm_conj_place w)) : ccdc.ypt E N p Q G w = cmat.adj (ccdc.dat E N p G (cm_conj_place w) 3)
+  rw [ccdc.ypt_eq, ccdc.glue_conj Q (ccdc.slot E N p G 2) (ccdc.slot E N p G 3) ccdc.one w q1 q2, ccdc.slot_eq]
+
++ ccdc.y_none (E : ℂ → Prop) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (q1 : ¬ Q w)
+    (q2 : ¬ Q (cm_conj_place w)) : ccdc.ypt E N p Q G w = cmat.id
+  rw [ccdc.ypt_eq, ccdc.glue_none Q (ccdc.slot E N p G 2) (ccdc.slot E N p G 3) ccdc.one w q1 q2]
+  funext a
+  funext b
+  rfl
+
+-- GLOBAL CARTAN DECOMPOSITION (Lean `exists_eq_mul_neighborDiagonal_mul`): G(w) = x(w) · nbr_diag(mk)(w) · y(w) at every w.
++ ccdc.decomp (E : ℂ → Prop) (field : csubfield E) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (H : ccdc.hecke_pt E N p Q G) (w : ℂ → ℝ) :
+    cmat.eq_on N (G w) (cmat.mul N (cmat.mul N (ccdc.xpt E N p Q G w) (ckgn.nbr_diag p (ccdc.mk E N p Q G) w)) (ccdc.ypt E N p Q G w))
+  by_cases q1 : Q w
+  · have sp := ccdc.spec E field N p Q G H w q1
+    rw [ccdc.x_pos E N p Q G w q1, ccdc.y_pos E N p Q G w q1]
+    have hf : ∀ b < N, ckgn.nbr_entry p (ccdc.mk E N p Q G) w b = ccdc.ev (ccdc.dat E N p G w) b
+      intro b hb
+      exact ccdc.nbr_pos E field N p Q G H w q1 b hb
+    have hn := ccdc.nbr_eq p N (ccdc.mk E N p Q G) w (ccdc.ev (ccdc.dat E N p G w)) hf
+    have m1 : cmat.eq_on N (cmat.mul N (cmat.mul N (ccdc.dat E N p G w 0) (ckgn.nbr_diag p (ccdc.mk E N p Q G) w)) (ccdc.dat E N p G w 2)) (cmat.mul N (cmat.mul N (ccdc.dat E N p G w 0) (cmat.diag (ccdc.ev (ccdc.dat E N p G w)))) (ccdc.dat E N p G w 2)) := cmat.mul_eq_on N (cmat.mul N (ccdc.dat E N p G w 0) (ckgn.nbr_diag p (ccdc.mk E N p Q G) w)) (cmat.mul N (ccdc.dat E N p G w 0) (cmat.diag (ccdc.ev (ccdc.dat E N p G w)))) (ccdc.dat E N p G w 2) (ccdc.dat E N p G w 2) (cmat.mul_eq_on N (ccdc.dat E N p G w 0) (ccdc.dat E N p G w 0) (ckgn.nbr_diag p (ccdc.mk E N p Q G) w) (cmat.diag (ccdc.ev (ccdc.dat E N p G w))) (cmat.eq_on_refl N (ccdc.dat E N p G w 0)) hn) (cmat.eq_on_refl N (ccdc.dat E N p G w 2))
+    exact cmat.eq_on_trans N _ _ _ sp.eq (cmat.eq_on_symm N (cmat.mul N (cmat.mul N (ccdc.dat E N p G w 0) (ckgn.nbr_diag p (ccdc.mk E N p Q G) w)) (ccdc.dat E N p G w 2)) (cmat.mul N (cmat.mul N (ccdc.dat E N p G w 0) (cmat.diag (ccdc.ev (ccdc.dat E N p G w)))) (ccdc.dat E N p G w 2)) m1)
+  · by_cases q2 : Q (cm_conj_place w)
+    · have sp := ccdc.spec E field N p Q G H (cm_conj_place w) q2
+      rw [ccdc.x_conj E N p Q G w q1 q2, ccdc.y_conj E N p Q G w q1 q2]
+      have hp0 : complex.of_real (p : ℝ) ≠ complex.zero
+        have h2 := (H.above (cm_conj_place w) q2).1.1
+        exact complex.of_real_nat_ne_zero p (by omega)
+      have hef : ∀ b < N, complex.mul (ccdc.ev (ccdc.dat E N p G (cm_conj_place w)) b) (complex.conj (ccdc.finv p (ccdc.dat E N p G (cm_conj_place w)) b)) = complex.one
+        intro b hb
+        unfold ccdc.finv
+        by_cases h : ccdc.ev (ccdc.dat E N p G (cm_conj_place w)) b = complex.of_real (p : ℝ)
+        · rw [if_pos h, h, complex.conj_inv (complex.of_real (p : ℝ)) hp0, complex.conj_of_real]
+          exact complex.mul_inv_cancel (complex.of_real (p : ℝ)) hp0
+        · rw [if_neg h]
+          have o := sp.e_val b hb
+          cases o with o1 o2
+          · exfalso
+            exact h o1
+          · rw [o2, ckgn.conj_one, complex.mul_one]
+      have key := ccdc.conj_alg N (G w) (G (cm_conj_place w)) (ccdc.dat E N p G (cm_conj_place w) 0) (ccdc.dat E N p G (cm_conj_place w) 1) (ccdc.dat E N p G (cm_conj_place w) 2) (ccdc.dat E N p G (cm_conj_place w) 3)
+          (ccdc.ev (ccdc.dat E N p G (cm_conj_place w))) (ccdc.finv p (ccdc.dat E N p G (cm_conj_place w))) sp.K_inv sp.L_inv hef sp.eq (H.unit w)
+      have hf : ∀ b < N, ckgn.nbr_entry p (ccdc.mk E N p Q G) w b = ccdc.finv p (ccdc.dat E N p G (cm_conj_place w)) b
+        intro b hb
+        exact ccdc.nbr_conj E N p Q G w q1 q2 b hb
+      have hn := ccdc.nbr_eq p N (ccdc.mk E N p Q G) w (ccdc.finv p (ccdc.dat E N p G (cm_conj_place w))) hf
+      have m1 : cmat.eq_on N (cmat.mul N (cmat.mul N (cmat.adj (ccdc.dat E N p G (cm_conj_place w) 1)) (ckgn.nbr_diag p (ccdc.mk E N p Q G) w)) (cmat.adj (ccdc.dat E N p G (cm_conj_place w) 3))) (cmat.mul N (cmat.mul N (cmat.adj (ccdc.dat E N p G (cm_conj_place w) 1)) (cmat.diag (ccdc.finv p (ccdc.dat E N p G (cm_conj_place w))))) (cmat.adj (ccdc.dat E N p G (cm_conj_place w) 3))) := cmat.mul_eq_on N (cmat.mul N (cmat.adj (ccdc.dat E N p G (cm_conj_place w) 1)) (ckgn.nbr_diag p (ccdc.mk E N p Q G) w)) (cmat.mul N (cmat.adj (ccdc.dat E N p G (cm_conj_place w) 1)) (cmat.diag (ccdc.finv p (ccdc.dat E N p G (cm_conj_place w))))) (cmat.adj (ccdc.dat E N p G (cm_conj_place w) 3)) (cmat.adj (ccdc.dat E N p G (cm_conj_place w) 3)) (cmat.mul_eq_on N (cmat.adj (ccdc.dat E N p G (cm_conj_place w) 1)) (cmat.adj (ccdc.dat E N p G (cm_conj_place w) 1)) (ckgn.nbr_diag p (ccdc.mk E N p Q G) w) (cmat.diag (ccdc.finv p (ccdc.dat E N p G (cm_conj_place w)))) (cmat.eq_on_refl N (cmat.adj (ccdc.dat E N p G (cm_conj_place w) 1))) hn) (cmat.eq_on_refl N (cmat.adj (ccdc.dat E N p G (cm_conj_place w) 3)))
+      exact cmat.eq_on_trans N _ _ _ key (cmat.eq_on_symm N (cmat.mul N (cmat.mul N (cmat.adj (ccdc.dat E N p G (cm_conj_place w) 1)) (ckgn.nbr_diag p (ccdc.mk E N p Q G) w)) (cmat.adj (ccdc.dat E N p G (cm_conj_place w) 3))) (cmat.mul N (cmat.mul N (cmat.adj (ccdc.dat E N p G (cm_conj_place w) 1)) (cmat.diag (ccdc.finv p (ccdc.dat E N p G (cm_conj_place w))))) (cmat.adj (ccdc.dat E N p G (cm_conj_place w) 3))) m1)
+    · rw [ccdc.x_none E N p Q G w q1 q2, ccdc.y_none E N p Q G w q1 q2]
+      have hn : cmat.eq_on N (ckgn.nbr_diag p (ccdc.mk E N p Q G) w) cmat.id
+        intro i hi j hj
+        unfold ckgn.nbr_diag cmat.diag cmat.id
+        by_cases h : i = j
+        · rw [if_pos h, if_pos h, ccdc.nbr_none E N p Q G w q1 q2 i]
+        · rw [if_neg h, if_neg h]
+      have m1 : cmat.eq_on N (cmat.mul N (cmat.mul N (G w) (ckgn.nbr_diag p (ccdc.mk E N p Q G) w)) cmat.id) (cmat.mul N (cmat.mul N (G w) cmat.id) cmat.id) := cmat.mul_eq_on N (cmat.mul N (G w) (ckgn.nbr_diag p (ccdc.mk E N p Q G) w)) (cmat.mul N (G w) cmat.id) cmat.id cmat.id (cmat.mul_eq_on N (G w) (G w) (ckgn.nbr_diag p (ccdc.mk E N p Q G) w) cmat.id (cmat.eq_on_refl N (G w)) hn) (cmat.eq_on_refl N cmat.id)
+      have m2 := ckgn.mul_one N (cmat.mul N (G w) cmat.id)
+      have m3 := ckgn.mul_one N (G w)
+      have m4 := cmat.eq_on_trans N _ _ _ m1 (cmat.eq_on_trans N _ _ _ m2 m3)
+      exact cmat.eq_on_symm N (cmat.mul N (cmat.mul N (G w) (ckgn.nbr_diag p (ccdc.mk E N p Q G) w)) cmat.id) (G w) m4
+
+#axioms ccdc.decomp
+
+-- ====================================================================================
+-- SECTION 5: NEIGHBOUR POINTS AND THE RAISES BOUND AT A GENERAL HECKE POINT
+-- ====================================================================================
+
+-- `ckgn.nbr_entry_same`/`ckgn.nbr_rep` with the coherence of the marking required at finite places only.  (The hypothesis
+-- `mks` of `ckgn.nbr_rep`/`ckgn.neighbor` quantifies over all functions v1 v2 : ℂ → ℝ agreeing on E; together with `mka` it
+-- forces mk ≡ ⊥, since a function agreeing with a p-adic place on E can fail to be a place off E.)
++ ccdc.nbr_entry_same (E : ℂ → Prop) (closed : ∀ x : ℂ, E x → E (complex.conj x)) (p : ℕ) (mk : (ℂ → ℝ) → ℕ → Prop)
+    (mks : ∀ v w : ℂ → ℝ, ∀ b : ℕ, cfin_place v → cfin_place w → cnf_same E v w → (mk v b ↔ mk w b)) (v w : ℂ → ℝ)
+    (fv : cfin_place v) (fw : cfin_place w) (same : cnf_same E v w) (b : ℕ) :
+    ckgn.nbr_entry p mk v b = ckgn.nbr_entry p mk w b
+  have same' := cnf_same.conjugate E closed v w same
+  have i1 := mks v w b fv fw same
+  have i2 := mks (cm_conj_place v) (cm_conj_place w) b (ccdc.fin_conj v fv) (ccdc.fin_conj w fw) same'
+  unfold ckgn.nbr_entry
+  by_cases h1 : mk v b
+  · have h1' := i1.mp h1
+    rw [if_pos h1, if_pos h1']
+  · have h1' : ¬ mk w b
+      intro h
+      exact h1 (i1.mpr h)
+    rw [if_neg h1, if_neg h1']
+    by_cases h2 : mk (cm_conj_place v) b
+    · have h2' := i2.mp h2
+      rw [if_pos h2, if_pos h2']
+    · have h2' : ¬ mk (cm_conj_place w) b
+        intro h
+        exact h2 (i2.mpr h)
+      rw [if_neg h2, if_neg h2']
+
++ ccdc.nbr_rep (d N1 N p : ℕ) (hF : ctp.field_ok d N1) (hp : 0 < p) (mk : (ℂ → ℝ) → ℕ → Prop)
+    (mks : ∀ v w : ℂ → ℝ, ∀ b : ℕ, cfin_place v → cfin_place w → cnf_same (cm_field d N1) v w → (mk v b ↔ mk w b))
+    (mka : ∀ w : ℂ → ℝ, ∀ b : ℕ, mk w b → cpadic_place p w) :
+    ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d N1) (fun w => ckgn.nbr_diag p mk w i j)
+  intro i hi j hj
+  have hE := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have closed : ∀ x : ℂ, cm_field d N1 x → cm_field d N1 (complex.conj x) := cm_field.conj_closed d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have hmem : ∀ w : ℂ → ℝ, cfin_place w → cm_field d N1 (ckgn.nbr_diag p mk w i j)
+    intro w fw
+    have e : ckgn.nbr_diag p mk w i j = if i = j then ckgn.nbr_entry p mk w i else complex.zero := by rfl
+    rw [e]
+    by_cases hij : i = j
+    · rw [if_pos hij]
+      exact ckgn.nbr_entry_mem d N1 p hF hp mk w i
+    · rw [if_neg hij]
+      exact hE.1.1
+  have hcoh : ∀ v w : ℂ → ℝ, cfin_place v → cfin_place w → cnf_same (cm_field d N1) v w → ckgn.nbr_diag p mk v i j = ckgn.nbr_diag p mk w i j
+    intro v w fv fw same
+    have e1 : ckgn.nbr_diag p mk v i j = if i = j then ckgn.nbr_entry p mk v i else complex.zero := by rfl
+    have e2 : ckgn.nbr_diag p mk w i j = if i = j then ckgn.nbr_entry p mk w i else complex.zero := by rfl
+    rw [e1, e2, ccdc.nbr_entry_same (cm_field d N1) closed p mk mks v w fv fw same i]
+  have hres : ∀ (q : ℕ) (w : ℂ → ℝ), cpadic_place q w → p < q → w (ckgn.nbr_diag p mk w i j) ≤ 1
+    intro q w hw hq
+    have e : ckgn.nbr_diag p mk w i j = if i = j then ckgn.nbr_entry p mk w i else complex.zero := by rfl
+    rw [e]
+    by_cases hij : i = j
+    · rw [if_pos hij]
+      exact ckgn.nbr_entry_le p mk mka q w hw hq i
+    · rw [if_neg hij]
+      have z := cpadic_place.zero q w hw
+      linarith
+  have hres' : ∃ B : ℕ, ∀ (q : ℕ) (w : ℂ → ℝ), cpadic_place q w → B < q → w (ckgn.nbr_diag p mk w i j) ≤ 1 := ⟨p, hres⟩
+  exact cm_finite_phase.represented_of_finite (cm_field d N1) (fun w => ckgn.nbr_diag p mk w i j) hmem hcoh hres'
+
+-- The tests at a Hecke point G = x d y (y integral above p): `ckgn.int_tests` for G (with d = 1) gives it for (x, d).
++ ccdc.int_tests_of (d N1 N n p : ℕ) (v : ℂ → ℝ) (M : ℕ) (y : ℕ → ℕ → ℂ) (kp : ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (T : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (G x dd yy : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hdec : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.eq_on N (G w) (cmat.mul N (cmat.mul N (x w) (dd w)) (yy w)))
+    (hy : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w N (yy w))
+    (hT : ckgn.int_tests d N1 N n p v M y kp f T G ccdc.one) : ckgn.int_tests d N1 N n p v M y kp f T x dd
+  intro g0 h0 g0u h0u g0r h0r g0p h0p
+  apply hT g0 h0 g0u h0u g0r h0r g0p
+  intro w pw
+  have e1 : ccdc.one w = cmat.id
+    funext a
+    funext b
+    rfl
+  rw [e1]
+  have a := cmat.is_val_gl_mul w (cpadic_place.ultrametric p w pw) N (cmat.mul N (cmat.mul N (h0 w) (x w)) (dd w)) (yy w) (h0p w pw) (hy w pw)
+  have c1 := ckgn.assoc N (cmat.mul N (h0 w) (x w)) (dd w) (yy w)
+  have c2 := ckgn.assoc N (h0 w) (x w) (cmat.mul N (dd w) (yy w))
+  have c3 : cmat.eq_on N (cmat.mul N (h0 w) (cmat.mul N (x w) (cmat.mul N (dd w) (yy w)))) (cmat.mul N (h0 w) (cmat.mul N (cmat.mul N (x w) (dd w)) (yy w))) := cmat.mul_eq_on N (h0 w) (h0 w) (cmat.mul N (x w) (cmat.mul N (dd w) (yy w))) (cmat.mul N (cmat.mul N (x w) (dd w)) (yy w)) (cmat.eq_on_refl N (h0 w)) (cmat.eq_on_symm N (cmat.mul N (cmat.mul N (x w) (dd w)) (yy w)) (cmat.mul N (x w) (cmat.mul N (dd w) (yy w))) (ckgn.assoc N (x w) (dd w) (yy w)))
+  have c4 : cmat.eq_on N (cmat.mul N (h0 w) (cmat.mul N (cmat.mul N (x w) (dd w)) (yy w))) (cmat.mul N (h0 w) (G w)) := cmat.mul_eq_on N (h0 w) (h0 w) (cmat.mul N (cmat.mul N (x w) (dd w)) (yy w)) (G w) (cmat.eq_on_refl N (h0 w)) (cmat.eq_on_symm N (G w) (cmat.mul N (cmat.mul N (x w) (dd w)) (yy w)) (hdec w pw))
+  have c5 := cmat.eq_on_symm N (cmat.mul N (cmat.mul N (h0 w) (G w)) cmat.id) (cmat.mul N (h0 w) (G w)) (ckgn.mul_one N (cmat.mul N (h0 w) (G w)))
+  have call := cmat.eq_on_trans N _ _ _ c1 (cmat.eq_on_trans N _ _ _ c2 (cmat.eq_on_trans N _ _ _ c3 (cmat.eq_on_trans N _ _ _ c4 c5)))
+  exact cmat.is_val_gl_congr w N (cmat.mul N (cmat.mul N (cmat.mul N (h0 w) (x w)) (dd w)) (yy w)) (cmat.mul N (cmat.mul N (h0 w) (G w)) cmat.id) call a
+
+#axioms ccdc.nbr_rep
+#axioms ccdc.int_tests_of
+
+-- The p-adic valuation of det G(w) at w ∈ Q is the product of the neighbour entries (Lean: `basicDoubleCoset` fixes
+-- v(det g) = exp(−j); with this, #{b : mk w b} = j).
++ ccdc.v_cprod (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (f : ℕ → ℂ) : ∀ n : ℕ, w (cprod_c n f) = ∏ i < n, w (f i)
+  intro n
+  induction n with m ih
+  · rw [cprod_c.zero_eq, prod_below_zero, cpadic_place.one p w pw]
+  · rw [succ_eq_add_one.nat, cprod_c.succ_eq, prod_below_succ, cpadic_place.mul p w pw, ih]
+
++ ccdc.det_val (E : ℂ → Prop) (field : csubfield E) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (H : ccdc.hecke_pt E N p Q G) (w : ℂ → ℝ) (q : Q w) :
+    w (cmat.det N (G w)) = ∏ b < N, w (ckgn.nbr_entry p (ccdc.mk E N p Q G) w b)
+  have sp := ccdc.spec E field N p Q G H w q
+  have pw := H.above w q
+  have ult := cpadic_place.ultrametric p w pw
+  have e1 : cmat.det N (G w) = cmat.det N (cmat.mul N (cmat.mul N (ccdc.dat E N p G w 0) (cmat.diag (ccdc.ev (ccdc.dat E N p G w)))) (ccdc.dat E N p G w 2)) := cmat.det_congr N (G w) (cmat.mul N (cmat.mul N (ccdc.dat E N p G w 0) (cmat.diag (ccdc.ev (ccdc.dat E N p G w)))) (ccdc.dat E N p G w 2)) sp.eq
+  have Kint : cmat.is_val_int w N (ccdc.dat E N p G w 0)
+    intro i hi j hj
+    exact (sp.K_ent i hi j hj).2
+  have Kiint : cmat.is_val_int w N (ccdc.dat E N p G w 1)
+    intro i hi j hj
+    exact (sp.Ki_ent i hi j hj).2
+  have Lint : cmat.is_val_int w N (ccdc.dat E N p G w 2)
+    intro i hi j hj
+    exact (sp.L_ent i hi j hj).2
+  have Liint : cmat.is_val_int w N (ccdc.dat E N p G w 3)
+    intro i hi j hj
+    exact (sp.Li_ent i hi j hj).2
+  have k1 := cmat.is_val_gl_det_eq_one w ult N (ccdc.dat E N p G w 0) ⟨Kint, ccdc.dat E N p G w 1, Kiint, sp.K_inv, sp.Ki_inv⟩
+  have l1 := cmat.is_val_gl_det_eq_one w ult N (ccdc.dat E N p G w 2) ⟨Lint, ccdc.dat E N p G w 3, Liint, sp.L_inv, sp.Li_inv⟩
+  rw [e1, cmat.det_mul, cmat.det_mul, cmat.det_diag, cpadic_place.mul p w pw, cpadic_place.mul p w pw, k1, l1, ccdc.v_cprod p w pw (ccdc.ev (ccdc.dat E N p G w)) N]
+  have c : (∏ b < N, w (ccdc.ev (ccdc.dat E N p G w) b)) = ∏ b < N, w (ckgn.nbr_entry p (ccdc.mk E N p Q G) w b)
+    apply ckgp.prod_congr
+    intro b hb
+    rw [ccdc.nbr_pos E field N p Q G H w q b hb]
+  rw [c]
+  ring
+
+-- A marking of the places of Q for G: indices below N at places of Q, coherent at finite places, with v(det G(w)) equal to the
+-- product of the neighbour entries at w ∈ Q (so #{b : mk w b} is the order j of det G(w), Lean `finrank_residueKer`).
+-> ccdc.marking (E : ℂ → Prop) (N p : ℕ) (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (mk : (ℂ → ℝ) → ℕ → Prop) : Prop :=
+  (∀ w : ℂ → ℝ, ∀ b : ℕ, mk w b → Q w ∧ b < N) ∧ (∀ v w : ℂ → ℝ, ∀ b : ℕ, cfin_place v → cfin_place w → cnf_same E v w → (mk v b ↔ mk w b)) ∧
+    ∀ w : ℂ → ℝ, Q w → w (cmat.det N (G w)) = ∏ b < N, w (ckgn.nbr_entry p mk w b)
+
+-- HEADLINE (Cartan decomposition of a Hecke point; Lean `exists_eq_mul_neighborDiagonal_mul`, from `basicDoubleCoset_eq` +
+-- `diagGL_mem_basicDoubleCoset` at each place of Q): G = x · nbr_diag(mk) · y with x, y represented left-unitary points
+-- integral above p and mk a marking of Q with no index marked at a place and its conjugate.
++ ccdc.cartan (E : ℂ → Prop) (field : csubfield E) (closed : ∀ x : ℂ, E x → E (complex.conj x)) (N p : ℕ) (Q : (ℂ → ℝ) → Prop)
+    (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (H : ccdc.hecke_pt E N p Q G) :
+    ∃ (x yy : (ℂ → ℝ) → ℕ → ℕ → ℂ) (mk : (ℂ → ℝ) → ℕ → Prop),
+      cm_adelic.left_unitary N x ∧ (∀ i < N, ∀ j < N, cm_finite_phase.represented E (fun w => x w i j)) ∧
+      (∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w N (x w)) ∧
+      cm_adelic.left_unitary N yy ∧ (∀ i < N, ∀ j < N, cm_finite_phase.represented E (fun w => yy w i j)) ∧
+      (∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w N (yy w)) ∧
+      ccdc.marking E N p Q G mk ∧ (∀ w : ℂ → ℝ, ∀ b : ℕ, mk w b → ¬ mk (cm_conj_place w) b) ∧
+      ∀ w : ℂ → ℝ, cmat.eq_on N (G w) (cmat.mul N (cmat.mul N (x w) (ckgn.nbr_diag p mk w)) (yy w))
+  have xu := ccdc.x_unitary E field N p Q G H
+  have xr := ccdc.x_rep E field closed N p Q G H
+  have xg := ccdc.x_gl E field N p Q G H
+  have yu := ccdc.y_unitary E field N p Q G H
+  have yr := ccdc.y_rep E field closed N p Q G H
+  have yg := ccdc.y_gl E field N p Q G H
+  have mm : ccdc.marking E N p Q G (ccdc.mk E N p Q G) := ⟨ccdc.mk_sub E N p Q G, ccdc.mk_same E N p Q G H, ccdc.det_val E field N p Q G H⟩
+  have mc := ccdc.mk_conj E N p Q G H
+  have dec := ccdc.decomp E field N p Q G H
+  exact ⟨ccdc.xpt E N p Q G, ccdc.ypt E N p Q G, ccdc.mk E N p Q G, xu, xr, xg, yu, yr, yg, mm, mc, dec⟩
+
+#axioms ccdc.det_val
+#axioms ccdc.cartan
+
+-- `ckgn.neighbor` with the coherence of the marking required at finite places only (see `ccdc.nbr_rep`).
++ ccdc.neighbor (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (p : ℕ) (hp2 : p ≠ 2) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (hp : chi_k d p ≠ 1) (u : ℂ) (hu : v u = 1) (e ea : ℕ → ℤ) (c : ℂ) (hc1 : v c ≤ 1) (κ : ℕ → ℕ → ℕ)
+    (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ))
+    (T : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hEQ : ckgp.equivariant d (cm_N1 N0 s) N n κ e ea v (complex.mul c (ctf.jet_scale N0 d s u)) T)
+    (x : (ℂ → ℝ) → ℕ → ℕ → ℂ) (xu : cm_adelic.left_unitary N x)
+    (xr : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => x w i j))
+    (hx : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w N (x w)) (mk : (ℂ → ℝ) → ℕ → Prop)
+    (mkc : ∀ w : ℂ → ℝ, ∀ b : ℕ, mk w b → ¬ mk (cm_conj_place w) b)
+    (mks : ∀ v1 v2 : ℂ → ℝ, ∀ b : ℕ, cfin_place v1 → cfin_place v2 → cnf_same (cm_field d (cm_N1 N0 s)) v1 v2 → (mk v1 b ↔ mk v2 b))
+    (mka : ∀ w : ℂ → ℝ, ∀ b : ℕ, mk w b → cpadic_place p w)
+    (marked : ℕ → Prop) (wc : ℕ → ℕ → ℕ → ℕ)
+    (hw : ∀ e : ℕ, partner_exps d p e → is_charge_exponent (euler_totient (cm_N1 N0 s)) N (ctp.pr (cm_N1 N0 s) p e) marked wc) (B : ℝ)
+    (hB : ∀ i' : ℕ → ℕ, schur.is_weyl_index (euler_totient (cm_N1 N0 s)) N κ i' →
+      ckg.diag_weight (euler_totient (cm_N1 N0 s)) N κ ea v (ckgn.nbr_ud d (cm_N1 N0 s) p mk v) i' * rpow (p : ℝ) ((filling_charge (euler_totient (cm_N1 N0 s)) N κ wc (schur.weyl_filling N κ i') : ℝ) -
+        (predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) (erase_height_one κ marked) N +
+          gamma_prime d p * ((boxes (euler_totient (cm_N1 N0 s)) N κ : ℝ) - (boxes (euler_totient (cm_N1 N0 s)) N (erase_height_one κ marked) : ℝ)) -
+          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ)))) ≤ B)
+    (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ∀ j < M, ctd.inv_lattice d (cm_N1 N0 s) (N * n) (ccm_box.den 2) (y j)) (kp : ℕ → ℂ)
+    (hD : ∀ j < M, csd.int_datum N0 d s (N * n) (ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) (kp j))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) (N * n) p v M (fun j => ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) kp complex.one f)
+    (hT : ckgn.int_tests d (cm_N1 N0 s) N n p v M y kp f T x (ckgn.nbr_diag p mk))
+    (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (gu : cm_adelic.left_unitary n g)
+    (gr : ∀ i < n, ∀ j < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i j)) (hhu : cm_adelic.left_unitary N h)
+    (hr : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => h w i j)) :
+    ckgp.gauge_raises (euler_totient (cm_N1 N0 s)) N n κ e ea v (ckgn.readout d (cm_N1 N0 s) v h) (ckgn.readout d (cm_N1 N0 s) v g) B
+      (ckg.jet_mat (euler_totient (cm_N1 N0 s)) N n κ (csd.jet_series d (cm_N1 N0 s) (N * n) (complex.mul c (ctf.jet_scale N0 d s u)) (T g h)))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hp0 : 0 < p
+    have h2 := hv.1.1
+    omega
+  have du := ckgn.nbr_unitary p N hp0 mk mkc
+  have dr := ccdc.nbr_rep d (cm_N1 N0 s) N p hF hp0 mk mks mka
+  have hdiag := ckgn.nbr_readout d (cm_N1 N0 s) N p hF mk v
+  exact ckgn.raises_everywhere_charges N0 d s N n hP hNn p hp2 v hv hp u hu e ea c hc1 κ hκ T hEQ x (ckgn.nbr_diag p mk) xu xr hx du dr
+      (ckgn.nbr_ud d (cm_N1 N0 s) p mk v) hdiag marked wc hw B hB M y hy kp hD f hf hT g h gu gr hhu hr
+
+#axioms ccdc.neighbor
+
+-- HEADLINE `ccdc.neighbor_all` (Lean `Data.IsGoodDatum.mem_raises` with the Cartan step `exists_eq_mul_neighborDiagonal_mul`
+-- done here): for a general Hecke point G at a set Q of split places above p (`ccdc.hecke_pt`: G(w) in the basic double coset
+-- at w ∈ Q), p odd and not split, standard datum of level one, v(c) ≤ 1, if every marking mk of Q satisfies the per-row charge
+-- bound by B, the tests at G (`ckgn.int_tests` for G, with d = 1: T g0 h0 is a standard test whenever g0 and h0 G are integral
+-- above p) raise the gauges at every pair of represented left-unitary points by B.  No Cartan input is left to the caller;
+-- (EQ) and the tests at integral points stay hypotheses.
++ ccdc.neighbor_all (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (p : ℕ) (hp2 : p ≠ 2) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (hp : chi_k d p ≠ 1) (u : ℂ) (hu : v u = 1) (e ea : ℕ → ℤ) (c : ℂ) (hc1 : v c ≤ 1) (κ : ℕ → ℕ → ℕ)
+    (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ))
+    (T : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hEQ : ckgp.equivariant d (cm_N1 N0 s) N n κ e ea v (complex.mul c (ctf.jet_scale N0 d s u)) T)
+    (Q : (ℂ → ℝ) → Prop) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (HG : ccdc.hecke_pt (cm_field d (cm_N1 N0 s)) N p Q G)
+    (marked : ℕ → Prop) (wc : ℕ → ℕ → ℕ → ℕ)
+    (hw : ∀ e : ℕ, partner_exps d p e → is_charge_exponent (euler_totient (cm_N1 N0 s)) N (ctp.pr (cm_N1 N0 s) p e) marked wc) (B : ℝ)
+    (hB : ∀ mk : (ℂ → ℝ) → ℕ → Prop, ccdc.marking (cm_field d (cm_N1 N0 s)) N p Q G mk → ∀ i' : ℕ → ℕ, schur.is_weyl_index (euler_totient (cm_N1 N0 s)) N κ i' →
+      ckg.diag_weight (euler_totient (cm_N1 N0 s)) N κ ea v (ckgn.nbr_ud d (cm_N1 N0 s) p mk v) i' * rpow (p : ℝ) ((filling_charge (euler_totient (cm_N1 N0 s)) N κ wc (schur.weyl_filling N κ i') : ℝ) -
+        (predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) (erase_height_one κ marked) N +
+          gamma_prime d p * ((boxes (euler_totient (cm_N1 N0 s)) N κ : ℝ) - (boxes (euler_totient (cm_N1 N0 s)) N (erase_height_one κ marked) : ℝ)) -
+          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ)))) ≤ B)
+    (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ∀ j < M, ctd.inv_lattice d (cm_N1 N0 s) (N * n) (ccm_box.den 2) (y j)) (kp : ℕ → ℂ)
+    (hD : ∀ j < M, csd.int_datum N0 d s (N * n) (ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) (kp j))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) (N * n) p v M (fun j => ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) kp complex.one f)
+    (hT : ckgn.int_tests d (cm_N1 N0 s) N n p v M y kp f T G ccdc.one)
+    (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (gu : cm_adelic.left_unitary n g)
+    (gr : ∀ i < n, ∀ j < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i j)) (hhu : cm_adelic.left_unitary N h)
+    (hr : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => h w i j)) :
+    ckgp.gauge_raises (euler_totient (cm_N1 N0 s)) N n κ e ea v (ckgn.readout d (cm_N1 N0 s) v h) (ckgn.readout d (cm_N1 N0 s) v g) B
+      (ckg.jet_mat (euler_totient (cm_N1 N0 s)) N n κ (csd.jet_series d (cm_N1 N0 s) (N * n) (complex.mul c (ctf.jet_scale N0 d s u)) (T g h)))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have field := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have closed : ∀ x : ℂ, cm_field d (cm_N1 N0 s) x → cm_field d (cm_N1 N0 s) (complex.conj x) := cm_field.conj_closed d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have xu := ccdc.x_unitary (cm_field d (cm_N1 N0 s)) field N p Q G HG
+  have xr := ccdc.x_rep (cm_field d (cm_N1 N0 s)) field closed N p Q G HG
+  have hx := ccdc.x_gl (cm_field d (cm_N1 N0 s)) field N p Q G HG
+  have yg := ccdc.y_gl (cm_field d (cm_N1 N0 s)) field N p Q G HG
+  have mkc := ccdc.mk_conj (cm_field d (cm_N1 N0 s)) N p Q G HG
+  have mks := ccdc.mk_same (cm_field d (cm_N1 N0 s)) N p Q G HG
+  have mka := ccdc.mk_above (cm_field d (cm_N1 N0 s)) N p Q G HG
+  have mm : ccdc.marking (cm_field d (cm_N1 N0 s)) N p Q G (ccdc.mk (cm_field d (cm_N1 N0 s)) N p Q G) := ⟨ccdc.mk_sub (cm_field d (cm_N1 N0 s)) N p Q G, mks, ccdc.det_val (cm_field d (cm_N1 N0 s)) field N p Q G HG⟩
+  have hB' := hB (ccdc.mk (cm_field d (cm_N1 N0 s)) N p Q G) mm
+  have hdec : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.eq_on N (G w) (cmat.mul N (cmat.mul N (ccdc.xpt (cm_field d (cm_N1 N0 s)) N p Q G w) (ckgn.nbr_diag p (ccdc.mk (cm_field d (cm_N1 N0 s)) N p Q G) w)) (ccdc.ypt (cm_field d (cm_N1 N0 s)) N p Q G w))
+    intro w pw
+    exact ccdc.decomp (cm_field d (cm_N1 N0 s)) field N p Q G HG w
+  have hT' := ccdc.int_tests_of d (cm_N1 N0 s) N n p v M y kp f T G (ccdc.xpt (cm_field d (cm_N1 N0 s)) N p Q G) (ckgn.nbr_diag p (ccdc.mk (cm_field d (cm_N1 N0 s)) N p Q G)) (ccdc.ypt (cm_field d (cm_N1 N0 s)) N p Q G) hdec yg hT
+  exact ccdc.neighbor N0 d s N n hP hNn p hp2 v hv hp u hu e ea c hc1 κ hκ T hEQ (ccdc.xpt (cm_field d (cm_N1 N0 s)) N p Q G) xu xr hx
+      (ccdc.mk (cm_field d (cm_N1 N0 s)) N p Q G) mkc mks mka marked wc hw B hB' M y hy kp hD f hf hT' g h gu gr hhu hr
+
+#axioms ccdc.neighbor_all

@@ -1,0 +1,8 @@
+import modular.finite_primitive_lattice
+
+#axioms fher.mv_ext
+#axioms fher.frame.onto
+#axioms fher.primitive.integral
+#axioms fher.primitive.near
+#axioms cwct.scalar_on.commutes
+#axioms fher.frame.scalar_change

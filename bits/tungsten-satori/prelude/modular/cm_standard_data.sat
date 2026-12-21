@@ -1,0 +1,908 @@
+-- Standard data at rational points (Lean: New/Derivatives/Vacuum/IntegralVacuum.lean `integralAfter`, `standardData`,
+-- `IsVacuumScale`; JetIntegrality.lean `integralAfter.stdLattice_le`, `smul_mem_standardData_of_norm_le_one`,
+-- `finHeisenbergOp_intVacuum_mem_standardData`, `finHeisenbergOp_mem_standardData`; StandardDataProducts.lean
+-- `resolutionVectors`, `dagger_resolutionVectors`, `IsTightFrame.isResolution`, `mem_integralAfter_of_nsmul_mem`,
+-- `finiteImage_resolutionVectors_mem`, `exists_coprime_mul_mem_of_mem_integralAfter`, `exists_coprime_isTightFrame_sq`,
+-- `mul_neg_sum_mul_conj_mem_cmCurve_lattice`; Scale.lean `norm_periodFactor_mul_daggerForms_le_one`; Divisibility.lean
+-- `isIntegralAbove_of_finiteImage_mem`).
+--
+-- Model (as in modular/cm_integral_vacuum.sat): cm_params N0 d, N1 = q₁ = cm_N1 N0 s, E = cm_field d N1, rational vectors
+-- `cthj.rat_vec d N1 n`, finite image α⁻¹x = `cm_adelic.diagonal d N1 x`, a p-adic place ιₚ is a valuation
+-- `cpadic_place p v` (the places of E above p are the restrictions of the valuations w with `cpadic_place p w`).
+-- Lean's vacuum is replaced by the twisted test f* (`ctu.exists_star_test`) scaled by a nonzero κ (`csd.int_datum`,
+-- from `civ.exists_int_scale`).
+--
+-- This module proves:
+--   1. `csd.int_after` (Lean `integralAfter δ (· ∣ p)`), `csd.int_datum`, `csd.exists_int_datum`, `csd.std_data` (Lean
+--      `standardData`, compared at rational points), its closure under 0, +, integral scalars and finite sums
+--      (`csd.std_data.zero/.add/.smul/.csum/.congr`), the generators (`csd.gen_mem`), `csd.fin_heis_mem` (Lean
+--      `finHeisenbergOp_mem_standardData`, via `csd.fin_heis_gen`: H(α⁻¹x) H(α⁻¹y) = phase · H(α⁻¹(x + y)) at rational
+--      points, v(phase) = 1) and `csd.int_after_std_lattice` (Lean `integralAfter.stdLattice_le`).
+--   2. Resolution vectors `csd.res_vec` (index i = j n + c), `csd.dagger_res_vec`, `csd.is_tight_frame.is_resolution`
+--      (a tight frame of length b² with multiplicities m gives a resolution with multiplicities m_j k²),
+--      `csd.is_resolution_zeta_pow`.
+--   3. `csd.mem_int_after_of_nsmul_mem`, `csd.fin_image_res_vec_mem`, `csd.exists_coprime_mul_mem`,
+--      `csd.exists_coprime_mul_delta_mem` (rational form of `exists_rho_finiteImage_eq_and_coprime_mul_mem`),
+--      `csd.pos_of_not_dvd` (Lean `ne_zero_of_prime_coprime`).
+--   4. `csd.exists_coprime_tight_frame_sq`.
+--   5. `csd.mul_sum_mul_conj_mem_lattice` (Satori's sign +) and `csd.mul_neg_sum_mul_conj_mem_lattice` (Lean's sign).
+--   6. `csd.norm_period_factor_mul_dagger_le_one`, `csd.int_above_of_fin_image`.
+--   7. `csd.jet_series_eq_of_theta_eq`: Θ_f = ∑ a_k Θ_(G_k) for charted tests gives the same identity of jet series
+--      (tools: `csd.subst_csum`, `csd.ctaylor_csum`, `csd.line_eq`, `csd.line_an`).
+--
+-- Deviations from the Lean statements.  (a) Translation points are rational vectors and standard data are compared at
+-- rational points only (Satori has no adelic approximation; `cthj.jet_series` reads only these values).  (b) Lean's
+-- vacuum is κ f* (`csd.int_datum`, integrality part of `IsVacuumScale`; the conjugate bound `norm_gal_le` is in
+-- `civ.exists_mul_vac_integral_bounded`).  (c) Index types are bounds; Lean's `repeat_vectors` with multiplicity one is
+-- multiplicity q₁ per vector in `csd.is_resolution_zeta_pow` (as crp ties multiplicity to section degree), while
+-- `csd.exists_coprime_tight_frame_sq` repeats the frame b times with multiplicity one per copy.  (d) The lattice lemma of
+-- item 5 assumes m > 0 (Lean allows m = 0; in use m is prime to p).  (e) Item 7 needs charts of f and of the G_k only.
+-- `mulVec_mem_integralAfter` and the `omega_*` lemmas are not ported (no finite Weil operator in Satori).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_integral_vacuum
+
+-- ====================================================================================
+-- SECTION 1: INTEGRALITY AFTER δ, THE INTEGRAL DATUM, STANDARD DATA
+-- ====================================================================================
+
+-- Lean `integralAfter δ (fun w ↦ p ∈ w)`: the coordinates of δ α⁻¹ x are integral at every place above p.
+-> csd.int_after (d N1 n p : ℕ) (δ : ℂ) (x : ℕ → ℂ) : Prop :=
+  ∀ i < n, ∀ w : ℂ → ℝ, cpadic_place p w → w (complex.mul δ (cm_adelic.diagonal d N1 x w i)) ≤ 1
+
+-- Lean `IsVacuumScale` (integrality part) for the twisted test f*: f* is a test with a nonzero strong theta function and
+-- common charts, κ ≠ 0, and κ θ(ϱ(α⁻¹x) f*) is integral at every p-adic place for every rational x.
+-> csd.int_datum (N0 d s n : ℕ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℂ) : Prop :=
+  (cdo.is_theta_function d (cm_N1 N0 s) n (ctd.lattice d (cm_N1 N0 s) n) (ctd.theta d (cm_N1 N0 s) n fs) ∧ (∃ y0 : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n fs y0 ≠ complex.zero) ∧ cti.common_charts d (cm_N1 N0 s) n fs) ∧ kp ≠ complex.zero ∧
+    ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → ∀ x : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n x → v (complex.mul kp (cthj.theta (cthj.rat_vec d (cm_N1 N0 s) n) (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (fock.vacuum (euler_totient (cm_N1 N0 s) * n)) (ctd.rho d (cm_N1 N0 s) n x fs))) ≤ 1
+
+-- Lean `vacuumScale` / `isVacuumScale_vacuumScale` (rank n ≥ 1).
++ csd.exists_int_datum (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) :
+    ∃ (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℂ), csd.int_datum N0 d s n fs kp
+  obtain ⟨fs, c, hfs, hc, hv⟩ := civ.exists_int_scale N0 d s n hP hn
+  refine ⟨fs, c, ?_⟩
+  unfold csd.int_datum
+  exact ⟨hfs, hc, hv⟩
+
+-- The generator H(α⁻¹x)(κ f*) of standard data (Lean `V.finHeisenbergOp x (intVacuum V)`).
+-> csd.gen (d N1 n : ℕ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℂ) (x : ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  ctd.fin_heis d N1 n (cm_adelic.diagonal d N1 x) (fun z' => complex.mul kp (fs z')) z
+
+-- Lean `standardData V δ` at the place v above p: the tests that agree at all rational points with a finite combination
+-- ∑ a_k H(α⁻¹x_k)(κ f*) with v(a_k) ≤ 1 and x_k rational with δ α⁻¹x_k integral above p.
+-> csd.std_data (d N1 n p : ℕ) (v : ℂ → ℝ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp δ : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : Prop :=
+  ∃ (K : ℕ) (a : ℕ → ℂ) (x : ℕ → ℕ → ℂ), (∀ k < K, v (a k) ≤ 1 ∧ cthj.rat_vec d N1 n (x k) ∧ csd.int_after d N1 n p δ (x k)) ∧
+    ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → f (cm_adelic.diagonal d N1 g) = csum K (fun k => complex.mul (a k) (csd.gen d N1 n fs kp (x k) (cm_adelic.diagonal d N1 g)))
+
++ csd.gen_apply (d N1 n : ℕ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℂ) (x g : ℕ → ℂ) :
+    csd.gen d N1 n fs kp x (cm_adelic.diagonal d N1 g) = complex.mul (ctd.semichar d N1 n (cm_adelic.diagonal d N1 x)) (complex.mul (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 x) (cm_adelic.diagonal d N1 g)) (complex.mul kp (fs (cm_adelic.diagonal d N1 (fun i => complex.add (g i) (x i))))))
+  unfold csd.gen
+  rw [cfi.fin_heis_apply, cfi.rho_apply]
+
+-- Lean `integralAfter.stdLattice_le`: vectors of 𝔞₀ⁿ are integral after δ ∈ 𝓞_K at every place.
++ csd.int_after_std_lattice (d N1 n p : ℕ) (hF : ctp.field_ok d N1) (δ : ℂ) (hδ : quad_int d δ) (x : ℕ → ℂ) (hx : ctd.lattice d N1 n x) :
+    csd.int_after d N1 n p δ x
+  intro i hi w hw
+  rw [cpadic_place.mul p w hw, ctf.fin_image_eq]
+  have a := cm_int.padic_le_one d N1 p w hF.d4 hF.N1_pos hw δ (cm_int.of_quad_int d N1 hF.d4 hF.N1_pos δ hδ)
+  have b := ctf.in_lattice.at d N1 (x i) (hx.2 i hi) p w hw
+  have n1 := cpadic_place.nonneg p w hw δ
+  have n2 := cpadic_place.nonneg p w hw (complex.mul (complex.inv (cm_weil_alpha_at d N1 w)) (x i))
+  nlinarith
+
+-- ------------------------------------------------------------------------------------
+-- Closure of standard data
+-- ------------------------------------------------------------------------------------
+
++ csd.v_mul_le_one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (a b : ℂ) (ha : v a ≤ 1) (hb : v b ≤ 1) : v (complex.mul a b) ≤ 1
+  rw [cpadic_place.mul l v hv]
+  have n1 := cpadic_place.nonneg l v hv a
+  have n2 := cpadic_place.nonneg l v hv b
+  nlinarith
+
++ csd.int_after_add (d N1 n p : ℕ) (δ : ℂ) (x y : ℕ → ℂ) (hx : csd.int_after d N1 n p δ x) (hy : csd.int_after d N1 n p δ y) :
+    csd.int_after d N1 n p δ (fun i => complex.add (x i) (y i))
+  intro i hi w hw
+  have e : complex.mul δ (cm_adelic.diagonal d N1 (fun i => complex.add (x i) (y i)) w i) = complex.add (complex.mul δ (cm_adelic.diagonal d N1 x w i)) (complex.mul δ (cm_adelic.diagonal d N1 y w i))
+    rw [ctf.fin_image_eq, ctf.fin_image_eq, ctf.fin_image_eq]
+    ring
+  rw [e]
+  have m := cpadic_place.add_le_max p w hw (complex.mul δ (cm_adelic.diagonal d N1 x w i)) (complex.mul δ (cm_adelic.diagonal d N1 y w i))
+  have a := hx i hi w hw
+  have b := hy i hi w hw
+  have c := max_le.real _ _ 1 a b
+  linarith
+
+-- The zero test.
++ csd.std_data.zero (d N1 n p : ℕ) (v : ℂ → ℝ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp δ : ℂ) :
+    csd.std_data d N1 n p v fs kp δ (fun _ => complex.zero)
+  refine ⟨0, fun _ => complex.zero, fun _ => fun _ => complex.zero, ?_, ?_⟩
+  · intro k hk
+    exfalso
+    omega
+  · intro g hg
+    rw [csum.zero]
+
+-- Standard data only depend on the values at rational points.
++ csd.std_data.congr (d N1 n p : ℕ) (v : ℂ → ℝ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp δ : ℂ) (f f' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hf : csd.std_data d N1 n p v fs kp δ f) (same : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → f' (cm_adelic.diagonal d N1 g) = f (cm_adelic.diagonal d N1 g)) :
+    csd.std_data d N1 n p v fs kp δ f'
+  obtain ⟨K, a, x, hk, hval⟩ := hf
+  refine ⟨K, a, x, hk, ?_⟩
+  intro g hg
+  rw [same g hg]
+  exact hval g hg
+
+-- Lean `Submodule.add_mem` for `standardData`.
++ csd.std_data.add (d N1 n p : ℕ) (v : ℂ → ℝ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp δ : ℂ) (f f' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hf : csd.std_data d N1 n p v fs kp δ f) (hf' : csd.std_data d N1 n p v fs kp δ f') :
+    csd.std_data d N1 n p v fs kp δ (fun z => complex.add (f z) (f' z))
+  obtain ⟨K, a, x, hk, hval⟩ := hf
+  obtain ⟨K', a', x', hk', hval'⟩ := hf'
+  refine ⟨K + K', csv.cat K a a', csv.cat K x x', ?_, ?_⟩
+  · intro k hk2
+    by_cases c : k < K
+    · rw [csv.cat_lt K k a a' c, csv.cat_lt K k x x' c]
+      exact hk k c
+    · rw [csv.cat_ge K k a a' c, csv.cat_ge K k x x' c]
+      exact hk' (k - K) (by omega)
+  · intro g hg
+    rw [hval g hg, hval' g hg, csum.split_add]
+    have e1 : csum K (fun k => complex.mul (csv.cat K a a' k) (csd.gen d N1 n fs kp (csv.cat K x x' k) (cm_adelic.diagonal d N1 g))) = csum K (fun k => complex.mul (a k) (csd.gen d N1 n fs kp (x k) (cm_adelic.diagonal d N1 g)))
+      apply csum.congr
+      intro k hk3
+      rw [csv.cat_lt K k a a' hk3, csv.cat_lt K k x x' hk3]
+    have e2 : csum K' (fun j => complex.mul (csv.cat K a a' (K + j)) (csd.gen d N1 n fs kp (csv.cat K x x' (K + j)) (cm_adelic.diagonal d N1 g))) = csum K' (fun k => complex.mul (a' k) (csd.gen d N1 n fs kp (x' k) (cm_adelic.diagonal d N1 g)))
+      apply csum.congr
+      intro j hj
+      rw [csv.cat_add K j a a', csv.cat_add K j x x']
+    rw [e1, e2]
+
+-- Lean `smul_mem_standardData_of_norm_le_one`.
++ csd.std_data.smul (d N1 n p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp δ : ℂ) (c : ℂ) (hc : v c ≤ 1)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csd.std_data d N1 n p v fs kp δ f) :
+    csd.std_data d N1 n p v fs kp δ (fun z => complex.mul c (f z))
+  obtain ⟨K, a, x, hk, hval⟩ := hf
+  refine ⟨K, fun k => complex.mul c (a k), x, ?_, ?_⟩
+  · intro k hk2
+    have h := hk k hk2
+    exact ⟨csd.v_mul_le_one p v hv c (a k) hc h.1, h.2.1, h.2.2⟩
+  · intro g hg
+    rw [hval g hg, ← csum.scale_left]
+    apply csum.congr
+    intro k hk2
+    ring
+
+-- Finite integral combinations of standard data.
++ csd.std_data.csum (d N1 n p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp δ : ℂ) (K : ℕ) (c : ℕ → ℂ)
+    (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hc : ∀ k < K, v (c k) ≤ 1) (hF : ∀ k < K, csd.std_data d N1 n p v fs kp δ (F k)) :
+    csd.std_data d N1 n p v fs kp δ (fun z => csum K (fun k => complex.mul (c k) (F k z)))
+  have hrec : ∀ m : ℕ, m ≤ K → csd.std_data d N1 n p v fs kp δ (fun z => csum m (fun k => complex.mul (c k) (F k z)))
+    intro m
+    induction m with h0 r ih hr
+    · have e : (fun (z : (ℂ → ℝ) → ℕ → ℂ) => csum 0 (fun k => complex.mul (c k) (F k z))) = (fun (_ : (ℂ → ℝ) → ℕ → ℂ) => complex.zero)
+        funext z
+        rw [csum.zero]
+      rw [e]
+      exact csd.std_data.zero d N1 n p v fs kp δ
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      have e : (fun (z : (ℂ → ℝ) → ℕ → ℂ) => csum (r + 1) (fun k => complex.mul (c k) (F k z))) = (fun (z : (ℂ → ℝ) → ℕ → ℂ) => complex.add (csum r (fun k => complex.mul (c k) (F k z))) (complex.mul (c r) (F r z)))
+        funext z
+        rw [csum.succ]
+      rw [e]
+      have a := ih (by omega)
+      have b := csd.std_data.smul d N1 n p v hv fs kp δ (c r) (hc r (by omega)) (F r) (hF r (by omega))
+      exact csd.std_data.add d N1 n p v fs kp δ (fun z => csum r (fun k => complex.mul (c k) (F k z))) (fun z => complex.mul (c r) (F r z)) a b
+  exact hrec K (by omega)
+
+-- Lean `finHeisenbergOp_intVacuum_mem_standardData`.
++ csd.gen_mem (d N1 n p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp δ : ℂ) (x : ℕ → ℂ)
+    (hx : cthj.rat_vec d N1 n x) (hxi : csd.int_after d N1 n p δ x) :
+    csd.std_data d N1 n p v fs kp δ (csd.gen d N1 n fs kp x)
+  refine ⟨0 + 1, fun _ => complex.one, fun _ => x, ?_, ?_⟩
+  · intro k hk
+    have o := cpadic_place.one p v hv
+    refine ⟨by linarith, hx, hxi⟩
+  · intro g hg
+    rw [csum.succ, csum.zero, complex.zero_add, complex.one_mul]
+
+-- The root of unity relating H(α⁻¹x) H(α⁻¹y) and H(α⁻¹(x + y)) at rational points.
+-> csd.phase (d N1 n : ℕ) (x y : ℕ → ℂ) : ℂ :=
+  complex.mul (complex.mul (complex.mul (ctd.semichar d N1 n (cm_adelic.diagonal d N1 x)) (ctd.semichar d N1 n (cm_adelic.diagonal d N1 y))) (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 y) (cm_adelic.diagonal d N1 x))) (complex.inv (ctd.semichar d N1 n (cm_adelic.diagonal d N1 (fun i => complex.add (x i) (y i)))))
+
++ csd.semichar_ne_zero (d N1 n : ℕ) (hF : ctp.field_ok d N1) (x : ℕ → ℂ) (hx : cthj.rat_vec d N1 n x) :
+    ctd.semichar d N1 n (cm_adelic.diagonal d N1 x) ≠ complex.zero
+  intro h0
+  have pl := cpadic_place.exists d hF.prime
+  obtain ⟨v, hv⟩ := pl
+  have a := cfi.v_semichar d N1 n d hF v hv x hx
+  rw [h0, cpadic_place.zero d v hv] at a
+  linarith
+
++ csd.v_phase (d N1 n l : ℕ) (hF : ctp.field_ok d N1) (v : ℂ → ℝ) (hv : cpadic_place l v) (x y : ℕ → ℂ) (hx : cthj.rat_vec d N1 n x) (hy : cthj.rat_vec d N1 n y) :
+    v (csd.phase d N1 n x y) = 1
+  have R := ctd.std_datum d N1 n hF
+  have hxy := R.add x y hx hy
+  unfold csd.phase
+  rw [cpadic_place.mul l v hv, cpadic_place.mul l v hv, cpadic_place.mul l v hv]
+  rw [cpadic_place.inv l v hv _ (csd.semichar_ne_zero d N1 n hF (fun i => complex.add (x i) (y i)) hxy)]
+  rw [cfi.v_semichar d N1 n l hF v hv x hx, cfi.v_semichar d N1 n l hF v hv y hy, cfi.v_bichar d N1 n l hF v hv y x hy hx, cfi.v_semichar d N1 n l hF v hv (fun i => complex.add (x i) (y i)) hxy]
+  norm_num
+
++ csd.alg (sx bxg a s bkg bkx Q S : ℂ) (hS : S ≠ complex.zero) :
+    complex.mul sx (complex.mul bxg (complex.mul a (complex.mul s (complex.mul (complex.mul bkg bkx) Q)))) = complex.mul (complex.mul a (complex.mul (complex.mul (complex.mul sx s) bkx) (complex.inv S))) (complex.mul S (complex.mul (complex.mul bxg bkg) Q))
+  have e : complex.mul (complex.mul a (complex.mul (complex.mul (complex.mul sx s) bkx) (complex.inv S))) (complex.mul S (complex.mul (complex.mul bxg bkg) Q)) = complex.mul (complex.mul (complex.inv S) S) (complex.mul sx (complex.mul bxg (complex.mul a (complex.mul s (complex.mul (complex.mul bkg bkx) Q))))) := by ring
+  rw [e, complex.inv_mul_cancel S hS, complex.one_mul]
+
+-- H(α⁻¹x) H(α⁻¹y)(κ f*) = phase · H(α⁻¹(x + y))(κ f*) at rational points.
++ csd.fin_heis_gen (d N1 n : ℕ) (hF : ctp.field_ok d N1) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℂ) (x y g : ℕ → ℂ)
+    (hx : cthj.rat_vec d N1 n x) (hy : cthj.rat_vec d N1 n y) (hg : cthj.rat_vec d N1 n g) :
+    complex.mul (ctd.semichar d N1 n (cm_adelic.diagonal d N1 x)) (complex.mul (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 x) (cm_adelic.diagonal d N1 g)) (csd.gen d N1 n fs kp y (cm_adelic.diagonal d N1 (fun i => complex.add (g i) (x i))))) =
+      complex.mul (csd.phase d N1 n x y) (csd.gen d N1 n fs kp (fun i => complex.add (x i) (y i)) (cm_adelic.diagonal d N1 g))
+  have R := ctd.std_datum d N1 n hF
+  have hgx := R.add g x hg hx
+  have hxy := R.add x y hx hy
+  rw [csd.gen_apply, csd.gen_apply]
+  rw [cfi.bichar_add_right d N1 n hF y g x hy hg hx, cfi.bichar_add_left d N1 n hF x y g hx hy hg]
+  have ev : (fun i => complex.add (g i) (complex.add (x i) (y i))) = (fun i => complex.add (complex.add (g i) (x i)) (y i))
+    funext i
+    ring
+  rw [ev]
+  unfold csd.phase
+  have a := csd.alg (ctd.semichar d N1 n (cm_adelic.diagonal d N1 x)) (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 x) (cm_adelic.diagonal d N1 g)) complex.one (ctd.semichar d N1 n (cm_adelic.diagonal d N1 y)) (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 y) (cm_adelic.diagonal d N1 g)) (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 y) (cm_adelic.diagonal d N1 x)) (complex.mul kp (fs (cm_adelic.diagonal d N1 (fun i => complex.add (complex.add (g i) (x i)) (y i))))) (ctd.semichar d N1 n (cm_adelic.diagonal d N1 (fun i => complex.add (x i) (y i)))) (csd.semichar_ne_zero d N1 n hF (fun i => complex.add (x i) (y i)) hxy)
+  rw [complex.one_mul, complex.one_mul] at a
+  exact a
+
+-- Lean `finHeisenbergOp_mem_standardData`: standard data are stable under H(α⁻¹x) for rational x with δ α⁻¹x
+-- integral above p.
++ csd.fin_heis_mem (d N1 n p : ℕ) (hF : ctp.field_ok d N1) (v : ℂ → ℝ) (hv : cpadic_place p v) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp δ : ℂ)
+    (x : ℕ → ℂ) (hx : cthj.rat_vec d N1 n x) (hxi : csd.int_after d N1 n p δ x)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csd.std_data d N1 n p v fs kp δ f) :
+    csd.std_data d N1 n p v fs kp δ (ctd.fin_heis d N1 n (cm_adelic.diagonal d N1 x) f)
+  have R := ctd.std_datum d N1 n hF
+  obtain ⟨K, a, xs, hk, hval⟩ := hf
+  refine ⟨K, fun k => complex.mul (a k) (csd.phase d N1 n x (xs k)), fun k => fun i => complex.add (x i) (xs k i), ?_, ?_⟩
+  · intro k hk2
+    have h := hk k hk2
+    have ph := csd.v_phase d N1 n p hF v hv x (xs k) hx h.2.1
+    refine ⟨?_, R.add x (xs k) hx h.2.1, csd.int_after_add d N1 n p δ x (xs k) hxi h.2.2⟩
+    rw [cpadic_place.mul p v hv, ph]
+    linarith [h.1]
+  · intro g hg
+    have hgx := R.add g x hg hx
+    rw [cfi.fin_heis_apply, cfi.rho_apply, hval (fun i => complex.add (g i) (x i)) hgx, ← csum.scale_left, ← csum.scale_left]
+    apply csum.congr
+    intro k hk2
+    have h := hk k hk2
+    have e := csd.fin_heis_gen d N1 n hF fs kp x (xs k) g hx h.2.1 hg
+    have l : complex.mul (ctd.semichar d N1 n (cm_adelic.diagonal d N1 x)) (complex.mul (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 x) (cm_adelic.diagonal d N1 g)) (complex.mul (a k) (csd.gen d N1 n fs kp (xs k) (cm_adelic.diagonal d N1 (fun i => complex.add (g i) (x i)))))) = complex.mul (a k) (complex.mul (ctd.semichar d N1 n (cm_adelic.diagonal d N1 x)) (complex.mul (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 x) (cm_adelic.diagonal d N1 g)) (csd.gen d N1 n fs kp (xs k) (cm_adelic.diagonal d N1 (fun i => complex.add (g i) (x i))))))
+      ring
+    rw [l, e]
+    ring
+
+-- ====================================================================================
+-- SECTION 2: RESOLUTION VECTORS (Lean `resolutionVectors`, `dagger_resolutionVectors`, `IsTightFrame.isResolution`)
+-- ====================================================================================
+
+-- Lean `resolutionVectors w ν (j, c)`: the vector of Eⁿ with w_j / ν in the coordinate c and 0 elsewhere; the index
+-- (j, c) is flattened to i = j n + c.
+-> csd.res_vec (n : ℕ) (w : ℕ → ℂ) (nu i c : ℕ) : ℂ :=
+  if c = i % n then complex.mul (w (i / n)) (complex.of_real (1 / (nu : ℝ))) else complex.zero
+
++ csd.rcp_crat (nu : ℕ) (h : 0 < nu) : crat (complex.of_real (1 / (nu : ℝ)))
+  refine ⟨1, nu, h, ?_⟩
+  left
+  rw [cast_one.real]
+
++ csd.conj_zero : complex.conj complex.zero = complex.zero
+  apply complex.ext <;> simp
+
+-- The coordinates Φ_s(u_i c) of a resolution vector (x = s n + c).
++ csd.coord_res_vec (d N1 n : ℕ) (hF : ctp.field_ok d N1) (w : ℕ → ℂ) (nu : ℕ) (hnu : 0 < nu) (i x : ℕ) (hx : x / n < euler_totient N1)
+    (hw : cm_field d N1 (w (i / n))) :
+    ctp.coord d N1 n (csd.res_vec n w nu i) x = if x % n = i % n then complex.mul (ctp.emb d N1 (x / n) (w (i / n))) (complex.of_real (1 / (nu : ℝ))) else complex.zero
+  have q : quad_field d (complex.of_real (1 / (nu : ℝ))) := quad_field.of_crat d _ (csd.rcp_crat nu hnu)
+  have qE := cm_field.of_quad d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd _ q
+  unfold ctp.coord csd.res_vec
+  by_cases c : x % n = i % n
+  · rw [if_pos c, if_pos c, csv.emb_mul d N1 (x / n) hF hx _ _ hw qE, csv.emb_fix d N1 (x / n) hF hx _ q]
+  · rw [if_neg c, if_neg c, csv.emb_zero d N1 (x / n) hF hx]
+
+-- Lean `dagger_resolutionVectors`: the form u_i† z involves only the coordinate c, with coefficient conj(Φ_s(w_j))/ν.
++ csd.dagger_res_vec (d N1 n : ℕ) (hF : ctp.field_ok d N1) (w : ℕ → ℂ) (nu : ℕ) (hnu : 0 < nu) (i x : ℕ) (hx : x / n < euler_totient N1)
+    (hw : cm_field d N1 (w (i / n))) :
+    ctp.dagger d N1 n (csd.res_vec n w nu i) x = if x % n = i % n then complex.mul (complex.conj (ctp.emb d N1 (x / n) (w (i / n)))) (complex.of_real (1 / (nu : ℝ))) else complex.zero
+  unfold ctp.dagger
+  rw [csd.coord_res_vec d N1 n hF w nu hnu i x hx hw]
+  by_cases c : x % n = i % n
+  · rw [if_pos c, if_pos c, complex.conj_mul, complex.conj_of_real]
+  · rw [if_neg c, if_neg c, csd.conj_zero]
+
+-- The summand of the resolution identity at frame index j.
+-> csd.rterm (d N1 : ℕ) (w : ℕ → ℂ) (m : ℕ → ℕ) (k nu s t j : ℕ) : ℂ :=
+  complex.mul (complex.of_real ((m j * (k * k) : ℕ) : ℝ)) (complex.mul (complex.mul (ctp.emb d N1 s (w j)) (complex.of_real (1 / (nu : ℝ)))) (complex.mul (complex.conj (ctp.emb d N1 t (w j))) (complex.of_real (1 / (nu : ℝ)))))
+
++ csd.rterm_eq (d N1 : ℕ) (w : ℕ → ℂ) (m : ℕ → ℕ) (k nu s t j : ℕ) :
+    csd.rterm d N1 w m k nu s t j = complex.mul (complex.of_real (((k * k : ℕ) : ℝ) * (1 / (nu : ℝ)) * (1 / (nu : ℝ)))) (complex.mul (complex.of_real (m j : ℝ)) (complex.mul (ctp.emb d N1 s (w j)) (complex.conj (ctp.emb d N1 t (w j)))))
+  unfold csd.rterm
+  rw [cast_mul.real (m j) (k * k), complex.of_real_mul, complex.of_real_mul, complex.of_real_mul]
+  ring
+
+-- Lean `IsTightFrame.isResolution` (with multiplicities): a tight frame w of length b² with multiplicities m gives the
+-- resolution of the identity z = ∑_i m_j k² (u_i† z) u_i on Eⁿ, u_i = w_j / (b k) placed in the coordinate c (i = j n + c).
++ csd.is_tight_frame.is_resolution (d N1 n J : ℕ) (hF : ctp.field_ok d N1) (hn : 0 < n) (w : ℕ → ℂ) (m : ℕ → ℕ) (b k : ℕ)
+    (hw : ctf.is_tight_frame d N1 J w m (b * b)) (hb : 0 < b) (hk : 0 < k) :
+    ctp.is_resolution d N1 n (J * n) (csd.res_vec n w (b * k)) (fun i => m (i / n) * (k * k))
+  have hbk : 0 < b * k := mul_pos.nat b k hb hk
+  intro x hx y hy
+  have dx := ctp.div_lt n (euler_totient N1) x hx
+  have dy := ctp.div_lt n (euler_totient N1) y hy
+  show csum (J * n) (fun i => complex.mul (complex.of_real ((m (i / n) * (k * k) : ℕ) : ℝ)) (complex.mul (ctp.coord d N1 n (csd.res_vec n w (b * k) i) x) (ctp.dagger d N1 n (csd.res_vec n w (b * k) i) y))) = (if x = y then complex.one else complex.zero)
+  have e1 : csum (J * n) (fun i => complex.mul (complex.of_real ((m (i / n) * (k * k) : ℕ) : ℝ)) (complex.mul (ctp.coord d N1 n (csd.res_vec n w (b * k) i) x) (ctp.dagger d N1 n (csd.res_vec n w (b * k) i) y))) = csum J (fun j => if x % n = y % n then csd.rterm d N1 w m k (b * k) (x / n) (y / n) j else complex.zero)
+    rw [ctp.csum_flat J n]
+    apply csum.congr
+    intro j hj
+    have hwj := hw.field j hj
+    have hs : csum n (fun i => if i = x % n then (if x % n = y % n then csd.rterm d N1 w m k (b * k) (x / n) (y / n) j else complex.zero) else complex.zero) = (if x % n = y % n then csd.rterm d N1 w m k (b * k) (x / n) (y / n) j else complex.zero) := csum.single n (x % n) (fun _ => if x % n = y % n then csd.rterm d N1 w m k (b * k) (x / n) (y / n) j else complex.zero) dx.2
+    rw [← hs]
+    apply csum.congr
+    intro i hi
+    have fd := ctp.flat_div n j i hi
+    have hw' : cm_field d N1 (w ((j * n + i) / n)) := by rw [fd.1]; exact hwj
+    rw [csd.coord_res_vec d N1 n hF w (b * k) hbk (j * n + i) x dx.1 hw', csd.dagger_res_vec d N1 n hF w (b * k) hbk (j * n + i) y dy.1 hw']
+    rw [fd.1, fd.2]
+    by_cases c1 : i = x % n
+    · have c1' : x % n = i := c1.symm
+      rw [if_pos c1, if_pos c1']
+      by_cases c2 : x % n = y % n
+      · have c3 : y % n = i := by omega
+        rw [if_pos c3, if_pos c2]
+        unfold csd.rterm
+        trivial
+      · have c3 : ¬ (y % n = i) := by omega
+        rw [if_neg c3, if_neg c2, complex.mul_zero, complex.mul_zero]
+    · have c1' : ¬ (x % n = i) := by omega
+      rw [if_neg c1, if_neg c1', complex.zero_mul, complex.mul_zero]
+  rw [e1]
+  have ex := div_add_mod.nat x n
+  have ey := div_add_mod.nat y n
+  by_cases c2 : x % n = y % n
+  · have e2 : csum J (fun j => if x % n = y % n then csd.rterm d N1 w m k (b * k) (x / n) (y / n) j else complex.zero) = csum J (fun j => complex.mul (complex.of_real (((k * k : ℕ) : ℝ) * (1 / ((b * k : ℕ) : ℝ)) * (1 / ((b * k : ℕ) : ℝ)))) (complex.mul (complex.of_real (m j : ℝ)) (complex.mul (ctp.emb d N1 (x / n) (w j)) (complex.conj (ctp.emb d N1 (y / n) (w j))))))
+      apply csum.congr
+      intro j hj
+      rw [if_pos c2, csd.rterm_eq]
+    rw [e2, csum.scale_left, hw.sum_mul_conj (x / n) dx.1 (y / n) dy.1]
+    by_cases c4 : x / n = y / n
+    · have xy : x = y
+        rw [← ex, ← ey, c2, c4]
+      rw [if_pos c4, if_pos xy, ← complex.of_real_mul]
+      have b0 : (0 : ℝ) < (b : ℝ) := (cast_pos.real b).mpr hb
+      have k0 : (0 : ℝ) < (k : ℝ) := (cast_pos.real k).mpr hk
+      have bne : (b : ℝ) ≠ 0 := by linarith
+      have kne : (k : ℝ) ≠ 0 := by linarith
+      have hc : ((k * k : ℕ) : ℝ) * (1 / ((b * k : ℕ) : ℝ)) * (1 / ((b * k : ℕ) : ℝ)) * ((b * b : ℕ) : ℝ) = 1
+        rw [cast_mul.real k k, cast_mul.real b k, cast_mul.real b b]
+        field_simp
+      rw [hc, complex.of_real_one]
+    · have xy : ¬ (x = y)
+        intro h
+        apply c4
+        rw [h]
+      rw [if_neg c4, if_neg xy, complex.mul_zero]
+  · have xy : ¬ (x = y)
+      intro h
+      apply c2
+      rw [h]
+    rw [if_neg xy]
+    apply csum.zero_of_all_zero
+    intro j hj
+    rw [if_neg c2]
+
+-- Lean `isResolution_resolutionVectors_zeta_pow`: the vectors ζ^j / q₁ (j < q₁), placed in each coordinate, with
+-- multiplicity q₁ each (Lean: q₁ copies of each), are a resolution of the identity on Eⁿ.
++ csd.is_resolution_zeta_pow (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 0 < n) :
+    ctp.is_resolution d (cm_N1 N0 s) n (cm_N1 N0 s * n) (csd.res_vec n (fun j => cpow_nat (zeta_q (cm_N1 N0 s)) j) (cm_N1 N0 s * 1)) (fun i => cm_N1 N0 s * (1 * 1))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hq : 0 < cm_N1 N0 s := by have h := hF.N1_pos; omega
+  have hz := ctf.is_tight_frame_zeta_pow N0 d s hP (cm_N1 N0 s)
+  have r := csd.is_tight_frame.is_resolution d (cm_N1 N0 s) n (cm_N1 N0 s) hF hn (fun j => cpow_nat (zeta_q (cm_N1 N0 s)) j) (fun _ => cm_N1 N0 s) (cm_N1 N0 s) 1 hz hq (by omega)
+  exact r
+
+-- ====================================================================================
+-- SECTION 3: COPRIME MULTIPLES AND INTEGRALITY AT RATIONAL POINTS (Lean `mem_integralAfter_of_nsmul_mem`,
+-- `finiteImage_resolutionVectors_mem`, `exists_coprime_mul_mem_of_mem_integralAfter`)
+-- ====================================================================================
+
++ csd.quad_int_one (d : ℕ) : quad_int d complex.one
+  refine ⟨1, 0, ?_⟩
+  unfold c_of_int
+  apply complex.ext <;> simp
+
+-- Lean `mem_integralAfter_of_nsmul_mem`: if ν is prime to p and ν y ∈ 𝔞₀ⁿ then y is integral after δ above p.
++ csd.mem_int_after_of_nsmul_mem (d N1 n p : ℕ) (hF : ctp.field_ok d N1) (δ : ℂ) (hδ : quad_int d δ) (nu : ℕ) (hnu : 0 < nu) (hp : ¬ (p ∣ nu))
+    (y : ℕ → ℂ) (hy : ∀ i < n, ctf.in_lattice d N1 (complex.mul (complex.of_real (nu : ℝ)) (y i))) :
+    csd.int_after d N1 n p δ y
+  intro i hi w hw
+  have h := ctf.in_lattice.at d N1 _ (hy i hi) p w hw
+  have e : complex.mul (complex.inv (cm_weil_alpha_at d N1 w)) (complex.mul (complex.of_real (nu : ℝ)) (y i)) = complex.mul (complex.of_real (nu : ℝ)) (complex.mul (complex.inv (cm_weil_alpha_at d N1 w)) (y i)) := by ring
+  rw [e, cpadic_place.mul p w hw, cpadic_place.nat_unit p w hw nu hnu hp] at h
+  rw [cpadic_place.mul p w hw, ctf.fin_image_eq]
+  have a := cm_int.padic_le_one d N1 p w hF.d4 hF.N1_pos hw δ (cm_int.of_quad_int d N1 hF.d4 hF.N1_pos δ hδ)
+  have n1 := cpadic_place.nonneg p w hw δ
+  have n2 := cpadic_place.nonneg p w hw (complex.mul (complex.inv (cm_weil_alpha_at d N1 w)) (y i))
+  nlinarith
+
+-- Lean `finiteImage_resolutionVectors_mem`: for w_j ∈ 𝔞₀ and ν prime to p the resolution vectors are integral above p.
++ csd.fin_image_res_vec_mem (d N1 n p J : ℕ) (hF : ctp.field_ok d N1) (w : ℕ → ℂ) (hw : ∀ j < J, ctf.in_lattice d N1 (w j)) (nu : ℕ) (hnu : 0 < nu)
+    (hp : ¬ (p ∣ nu)) (i : ℕ) (hi : i < J * n) : csd.int_after d N1 n p complex.one (csd.res_vec n w nu i)
+  have dl := ctp.div_lt n J i hi
+  apply csd.mem_int_after_of_nsmul_mem d N1 n p hF complex.one (csd.quad_int_one d) nu hnu hp (csd.res_vec n w nu i)
+  intro c hc
+  unfold csd.res_vec
+  by_cases e : c = i % n
+  · rw [if_pos e]
+    have nr : (nu : ℝ) ≠ 0 := by have h := (cast_pos.real nu).mpr hnu; linarith
+    have e3 : complex.mul (complex.of_real (nu : ℝ)) (complex.mul (w (i / n)) (complex.of_real (1 / (nu : ℝ)))) = complex.mul (complex.of_real ((nu : ℝ) * (1 / (nu : ℝ)))) (w (i / n))
+      rw [complex.of_real_mul]
+      ring
+    have e4 : (nu : ℝ) * (1 / (nu : ℝ)) = 1 := by field_simp
+    rw [e3, e4, complex.of_real_one, complex.one_mul]
+    exact hw (i / n) dl.1
+  · rw [if_neg e, complex.mul_zero]
+    exact csv.in_lattice_zero d N1 hF
+
+-- One coordinate: removing the p-part of a denominator.
+-> csd.cop_pred (N0 d s p : ℕ) (y : ℂ) (L : ℕ) : Prop :=
+  1 ≤ L → ctf.in_lattice d (cm_N1 N0 s) (complex.mul (complex.of_real (L : ℝ)) y) → ∃ m : ℕ, 0 < m ∧ ¬ (p ∣ m) ∧ ctf.in_lattice d (cm_N1 N0 s) (complex.mul (complex.of_real (m : ℝ)) y)
+
++ csd.coprime_mul_one (N0 d s p : ℕ) (hP : cm_params N0 d) (hp : is_prime_nat p) (y : ℂ) (hy : cm_field d (cm_N1 N0 s) y)
+    (hyp : ∀ w : ℂ → ℝ, cpadic_place p w → w (complex.mul (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w)) y) ≤ 1) :
+    ∃ m : ℕ, 0 < m ∧ ¬ (p ∣ m) ∧ ctf.in_lattice d (cm_N1 N0 s) (complex.mul (complex.of_real (m : ℝ)) y)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hE := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have p2 := hp.1
+  have step : ∀ L : ℕ, (∀ q < L, csd.cop_pred N0 d s p y q) → csd.cop_pred N0 d s p y L
+    intro L ih
+    unfold csd.cop_pred
+    intro hL hlat
+    by_cases hd : p ∣ L
+    · obtain ⟨q, hq⟩ := (dvd.iff_exists p L (by omega)).mp hd
+      have q1 : 1 ≤ q
+        by_contra q0
+        have qz : q = 0 := by omega
+        rw [qz] at hq
+        omega
+      have qL : q < L
+        have h2 := mul_le_mul.nat 2 p q q p2 (by omega) (by omega) (by omega)
+        omega
+      have hlq : ctf.in_lattice d (cm_N1 N0 s) (complex.mul (complex.of_real (q : ℝ)) y)
+        apply ctf.in_lattice.of_at d (cm_N1 N0 s) _ (hE.1.2.2.2.2 _ _ (csubfield.of_nat_mem (cm_field d (cm_N1 N0 s)) hE q) hy)
+        intro l w hw
+        have ex : complex.mul (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w)) (complex.mul (complex.of_real (q : ℝ)) y) = complex.mul (complex.of_real (q : ℝ)) (complex.mul (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w)) y) := by ring
+        rw [ex, cpadic_place.mul l w hw]
+        have n1 := cpadic_place.nonneg l w hw (complex.of_real (q : ℝ))
+        have n2 := cpadic_place.nonneg l w hw (complex.mul (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w)) y)
+        by_cases hl : l = p
+        · rw [hl] at hw
+          have a := cpadic_place.nat_le_one p w hw q
+          have b := hyp w hw
+          nlinarith
+        · have l2 := hw.1.1
+          have hnd : ¬ (l ∣ p)
+            intro hdv
+            have c := is_prime_nat.dvd_cases p l hp (by omega) hdv
+            omega
+          have u := cpadic_place.nat_unit l w hw p (by omega) hnd
+          have hLl := ctf.in_lattice.at d (cm_N1 N0 s) _ hlat l w hw
+          have e2 : complex.mul (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w)) (complex.mul (complex.of_real (L : ℝ)) y) = complex.mul (complex.of_real (p : ℝ)) (complex.mul (complex.of_real (q : ℝ)) (complex.mul (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w)) y))
+            rw [hq, cast_mul.real, complex.of_real_mul]
+            ring
+          rw [e2, cpadic_place.mul l w hw, cpadic_place.mul l w hw, u] at hLl
+          linarith
+      exact ih q qL q1 hlq
+    · exact ⟨L, by omega, hd, hlat⟩
+  obtain ⟨L, hL, hlat⟩ := crp.exists_lattice_mul N0 d s hP y hy
+  exact nat.strong_induct (csd.cop_pred N0 d s p y) step L hL hlat
+
+-- Lean `exists_coprime_mul_mem_of_mem_integralAfter` (rational x): a vector integral above p becomes integral everywhere
+-- after multiplication by a number prime to p.
++ csd.exists_coprime_mul_mem (N0 d s n p : ℕ) (hP : cm_params N0 d) (hp : is_prime_nat p) (x : ℕ → ℂ) (hx : cthj.rat_vec d (cm_N1 N0 s) n x)
+    (hxi : csd.int_after d (cm_N1 N0 s) n p complex.one x) :
+    ∃ m : ℕ, 0 < m ∧ ¬ (p ∣ m) ∧ ∀ c < n, ctf.in_lattice d (cm_N1 N0 s) (complex.mul (complex.of_real (m : ℝ)) (x c))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have p2 := hp.1
+  have hrec : ∀ k : ℕ, k ≤ n → ∃ m : ℕ, 0 < m ∧ ¬ (p ∣ m) ∧ ∀ c < k, ctf.in_lattice d (cm_N1 N0 s) (complex.mul (complex.of_real (m : ℝ)) (x c))
+    intro k
+    induction k with h0 r ih hr
+    · have nd : ¬ (p ∣ 1)
+        intro h
+        have le := le_of_dvd.nat 1 p (by omega) h
+        omega
+      refine ⟨1, by omega, nd, ?_⟩
+      intro c hc
+      exfalso
+      omega
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      obtain ⟨m, hm, hmp, hml⟩ := ih (by omega)
+      have hyp : ∀ w : ℂ → ℝ, cpadic_place p w → w (complex.mul (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w)) (x r)) ≤ 1
+        intro w hw
+        have h := hxi r (by omega) w hw
+        rw [ctf.fin_image_eq, complex.one_mul] at h
+        exact h
+      obtain ⟨m', hm', hmp', hml'⟩ := csd.coprime_mul_one N0 d s p hP hp (x r) (hx.1 r (by omega)) hyp
+      refine ⟨m * m', mul_pos.nat m m' hm hm', ?_, ?_⟩
+      · intro hd
+        obtain h1 | h2 := hp.2 m m' hd
+        · exact hmp h1
+        · exact hmp' h2
+      · intro c hc
+        by_cases cr : c < r
+        · have e : complex.mul (complex.of_real ((m * m' : ℕ) : ℝ)) (x c) = complex.mul (complex.of_real (m' : ℝ)) (complex.mul (complex.of_real (m : ℝ)) (x c))
+            rw [cast_mul.real, complex.of_real_mul]
+            ring
+          rw [e]
+          exact csv.in_lattice_int_mul d (cm_N1 N0 s) hF _ _ (cm_int.of_nat d (cm_N1 N0 s) hF.d4 hF.N1_pos m') (hml c cr)
+        · have cr2 : c = r := by omega
+          rw [cr2]
+          have e : complex.mul (complex.of_real ((m * m' : ℕ) : ℝ)) (x r) = complex.mul (complex.of_real (m : ℝ)) (complex.mul (complex.of_real (m' : ℝ)) (x r))
+            rw [cast_mul.real, complex.of_real_mul]
+            ring
+          rw [e]
+          exact csv.in_lattice_int_mul d (cm_N1 N0 s) hF _ _ (cm_int.of_nat d (cm_N1 N0 s) hF.d4 hF.N1_pos m) hml'
+  exact hrec n (by omega)
+
+-- Lean `ne_zero_of_prime_coprime`.
++ csd.pos_of_not_dvd (p k : ℕ) (h : ¬ (p ∣ k)) : 0 < k
+  by_contra k0
+  have kz : k = 0 := by omega
+  apply h
+  rw [kz]
+  have e := div_add_mod.nat 0 p
+  show 0 % p = 0
+  omega
+
+-- Integrality after δ becomes integrality after 1 of δ x.
++ csd.int_after_mul (d N1 n p : ℕ) (δ : ℂ) (x : ℕ → ℂ) (hx : csd.int_after d N1 n p δ x) :
+    csd.int_after d N1 n p complex.one (fun i => complex.mul δ (x i))
+  intro i hi w hw
+  have h := hx i hi w hw
+  rw [ctf.fin_image_eq] at h
+  rw [ctf.fin_image_eq]
+  have e : complex.mul complex.one (complex.mul (complex.inv (cm_weil_alpha_at d N1 w)) (complex.mul δ (x i))) = complex.mul δ (complex.mul (complex.inv (cm_weil_alpha_at d N1 w)) (x i)) := by ring
+  rw [e]
+  exact h
+
+-- The rational form of Lean `exists_rho_finiteImage_eq_and_coprime_mul_mem` (γ = x): if δ α⁻¹x is integral above p,
+-- then m δ x ∈ 𝔞₀ⁿ for some m prime to p.
++ csd.exists_coprime_mul_delta_mem (N0 d s n p : ℕ) (hP : cm_params N0 d) (hp : is_prime_nat p) (δ : ℂ) (hδ : quad_int d δ) (x : ℕ → ℂ)
+    (hx : cthj.rat_vec d (cm_N1 N0 s) n x) (hxi : csd.int_after d (cm_N1 N0 s) n p δ x) :
+    ∃ m : ℕ, 0 < m ∧ ¬ (p ∣ m) ∧ ∀ c < n, ctf.in_lattice d (cm_N1 N0 s) (complex.mul (complex.of_real (m : ℝ)) (complex.mul δ (x c)))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hE := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have δE := cm_field.of_quad d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd δ (quad_int.to_quad_field d δ hδ)
+  have hδx : cthj.rat_vec d (cm_N1 N0 s) n (fun i => complex.mul δ (x i))
+    constructor
+    · intro i hi
+      exact hE.1.2.2.2.2 _ _ δE (hx.1 i hi)
+    · intro i hi
+      rw [hx.2 i hi]
+      ring
+  exact csd.exists_coprime_mul_mem N0 d s n p hP hp (fun i => complex.mul δ (x i)) hδx (csd.int_after_mul d (cm_N1 N0 s) n p δ x hxi)
+
+-- ====================================================================================
+-- SECTION 4: A TIGHT FRAME OF LENGTH b² WITH b PRIME TO p (Lean `exists_coprime_isTightFrame_sq`)
+-- ====================================================================================
+
+-- A unit modulo q is positive and prime to every divisor p ≥ 2 of q.
++ csd.not_dvd_of_unit (q p h : ℕ) (hq : 2 ≤ q) (hp : 2 ≤ p) (hpq : p ∣ q) (hu : zmod.is_unit q h) : 0 < h ∧ ¬ (p ∣ h)
+  obtain ⟨c, hcq, hc⟩ := hu
+  have one : 1 % q = 1 := (div_mod_of_lt.nat 1 q (by omega)).2
+  have dm := div_add_mod.nat (h * c) q
+  set T := (h * c) / q with hT
+  rw [hc, one] at dm
+  constructor
+  · by_contra h0
+    have hz : h = 0 := by omega
+    rw [hz, zero_mul.nat] at dm
+    omega
+  · intro hd
+    obtain ⟨a, ha⟩ := (dvd.iff_exists p h (by omega)).mp hd
+    obtain ⟨b, hb⟩ := (dvd.iff_exists p q (by omega)).mp hpq
+    rw [ha, hb] at dm
+    have e1 : p * b * T = p * (b * T) := by ring
+    have e2 : p * a * c = p * (a * c) := by ring
+    rw [e1, e2] at dm
+    by_cases hXY : a * c ≤ b * T
+    · have m := mul_le_mul.nat p p (a * c) (b * T) (by omega) hXY (by omega) (by omega)
+      omega
+    · have m := mul_le_mul.nat p p (b * T + 1) (a * c) (by omega) (by omega) (by omega) (by omega)
+      have e3 : p * (b * T + 1) = p * (b * T) + p := by ring
+      rw [e3] at m
+      omega
+
+-- Lean `exists_coprime_isTightFrame_sq`: a tight frame in 𝔞₀ with all multiplicities one whose length is b², b prime to
+-- p.  It repeats b times a tight frame of length b: the powers of ζ when p ∤ q₁, else the frame of length prime to q₁.
++ csd.exists_coprime_tight_frame_sq (N0 d s p : ℕ) (hP : cm_params N0 d) (hp : is_prime_nat p) :
+    ∃ b : ℕ, 0 < b ∧ ¬ (p ∣ b) ∧ ∃ (J : ℕ) (w : ℕ → ℂ), ctf.is_tight_frame d (cm_N1 N0 s) J w (fun _ => 1) (b * b)
+  have p2 := hp.1
+  have hq3 := cm_params.N1_ge_three N0 d s hP
+  have base : ∃ b : ℕ, 0 < b ∧ ¬ (p ∣ b) ∧ ∃ (J : ℕ) (v : ℕ → ℂ), ctf.is_tight_frame d (cm_N1 N0 s) J v (fun _ => 1) b
+    by_cases hd : p ∣ cm_N1 N0 s
+    · obtain ⟨h, J, v, hv, hlen, hu, hmem⟩ := csv.exists_is_tight_frame_coprime N0 d s hP
+      have nd := csd.not_dvd_of_unit (cm_N1 N0 s) p h (by omega) p2 hd hu
+      exact ⟨h, nd.1, nd.2, J, v, hv⟩
+    · have hz := ctf.is_tight_frame_zeta_pow N0 d s hP 1
+      have e : 1 * cm_N1 N0 s = cm_N1 N0 s := by omega
+      rw [e] at hz
+      exact ⟨cm_N1 N0 s, by omega, hd, cm_N1 N0 s, fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i, hz⟩
+  obtain ⟨b, hb, hpb, J, v, hv⟩ := base
+  have hfam : ∀ i < b, ctf.is_tight_frame d (cm_N1 N0 s) J ((fun (_ : ℕ) => v) i) (fun _ => 1) ((fun (_ : ℕ) => b) i)
+    intro i hi
+    exact hv
+  have hj := csv.is_tight_frame.join_family d (cm_N1 N0 s) b J (fun _ => v) (fun _ => b) hfam
+  rw [sum_const.nat] at hj
+  exact ⟨b, hb, hpb, b * J, fun x => v (x % J), hj⟩
+
+-- ====================================================================================
+-- SECTION 5: THE SHIFTS ARE PERIODS (Lean `mul_neg_sum_mul_conj_mem_cmCurve_lattice`)
+-- ====================================================================================
+
++ csd.clattice_nat_mul (w1 w2 z : ℂ) (h : clattice w1 w2 z) (l : ℕ) : clattice w1 w2 (complex.mul (complex.of_real (l : ℝ)) z)
+  obtain ⟨a, b, hab⟩ := h
+  refine ⟨(l : ℤ) * a, (l : ℤ) * b, ?_⟩
+  rw [hab, c_of_int.mul, c_of_int.mul, c_of_int.of_nat]
+  ring
+
++ csd.clattice_neg (w1 w2 z : ℂ) (h : clattice w1 w2 z) : clattice w1 w2 (complex.neg z)
+  obtain ⟨a, b, hab⟩ := h
+  refine ⟨-a, -b, ?_⟩
+  rw [hab, c_of_int.neg, c_of_int.neg]
+  ring
+
+-- ⟨m δ g, w⟩ = m δ ⟨g, w⟩ for m ∈ ℕ, δ ∈ 𝓞_K.
++ csd.herm_scale (d N1 m : ℕ) (hF : ctp.field_ok d N1) (δ : ℂ) (hδ : quad_int d δ) (g w : ℂ) (hg : cm_field d N1 g) :
+    ctf.herm d N1 (complex.mul (complex.of_real (m : ℝ)) (complex.mul δ g)) w = complex.mul (complex.mul (complex.of_real (m : ℝ)) δ) (ctf.herm d N1 g w)
+  have hd : 1 ≤ d := by have h := hF.prime.1; omega
+  have hK := quad_field.subfield d hd
+  have qm : quad_field d (complex.mul (complex.of_real (m : ℝ)) δ) := hK.1.2.2.2.2 _ _ (quad_field.of_crat d _ (crat.of_nat m)) (quad_int.to_quad_field d δ hδ)
+  have qE := cm_field.of_quad d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd _ qm
+  have e : complex.mul (complex.of_real (m : ℝ)) (complex.mul δ g) = complex.mul (complex.mul (complex.of_real (m : ℝ)) δ) g := by ring
+  rw [e]
+  unfold ctf.herm
+  rw [← csum.scale_left]
+  apply csum.congr
+  intro a ha
+  rw [csv.emb_mul d N1 a hF ha _ _ qE hg, csv.emb_fix d N1 a hF ha _ qm]
+  ring
+
+-- Lean `mul_neg_sum_mul_conj_mem_cmCurve_lattice`, with Satori's sign (the shift of crp is +b ⟨γ, w⟩): if m δ g ∈ 𝔞₀,
+-- w ∈ 𝔞₀ and m b ∣ k, then k δ (Ω₀/b) ⟨g, w⟩ is a period of the CM curve (m > 0 is assumed; Lean allows m = 0).
++ csd.mul_sum_mul_conj_mem_lattice (N0 d s m b k : ℕ) (hP : cm_params N0 d) (δ : ℂ) (hδ : quad_int d δ) (g w : ℂ) (hg : cm_field d (cm_N1 N0 s) g)
+    (hgm : ctf.in_lattice d (cm_N1 N0 s) (complex.mul (complex.of_real (m : ℝ)) (complex.mul δ g))) (hw : ctf.in_lattice d (cm_N1 N0 s) w)
+    (hm : 0 < m) (hb : 0 < b) (hdvd : m * b ∣ k) :
+    clattice (ctf.cm_curve d 0) (ctf.cm_curve d 1) (complex.mul (complex.mul (complex.of_real (k : ℝ)) δ) (complex.mul (complex.mul (ctf.cm_period d) (complex.inv (complex.of_real (b : ℝ)))) (ctf.herm d (cm_N1 N0 s) g w)))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hd4 := cm_params.d_mod4 N0 d hP
+  obtain ⟨l, hl⟩ := (dvd.iff_exists (m * b) k (mul_pos.nat m b hm hb)).mp hdvd
+  have per := ctf.mul_sum_mul_conj_mem_lattice N0 d s hP (ctf.cm_curve d 0) (ctf.cm_curve d 1) (ctf.cm_curve d 2) (ctf.cm_curve d 3) (ctf.cm_curve_is_cm d hd4) (ctf.cm_period d) (ctf.cm_period_mem_lattice d hd4) w (complex.mul (complex.of_real (m : ℝ)) (complex.mul δ g)) hgm hw
+  have per2 : clattice (ctf.cm_curve d 0) (ctf.cm_curve d 1) (complex.mul (ctf.cm_period d) (ctf.herm d (cm_N1 N0 s) (complex.mul (complex.of_real (m : ℝ)) (complex.mul δ g)) w)) := per
+  rw [csd.herm_scale d (cm_N1 N0 s) m hF δ hδ g w hg] at per2
+  have L := csd.clattice_nat_mul (ctf.cm_curve d 0) (ctf.cm_curve d 1) _ per2 l
+  have b0 : (b : ℝ) ≠ 0 := by have h := (cast_pos.real b).mpr hb; linarith
+  have bc : complex.of_real (b : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero b hb
+  have e : complex.mul (complex.mul (complex.of_real (k : ℝ)) δ) (complex.mul (complex.mul (ctf.cm_period d) (complex.inv (complex.of_real (b : ℝ)))) (ctf.herm d (cm_N1 N0 s) g w)) =
+      complex.mul (complex.mul (complex.of_real (b : ℝ)) (complex.inv (complex.of_real (b : ℝ)))) (complex.mul (complex.of_real (l : ℝ)) (complex.mul (ctf.cm_period d) (complex.mul (complex.mul (complex.of_real (m : ℝ)) δ) (ctf.herm d (cm_N1 N0 s) g w))))
+    rw [hl, cast_mul.real, cast_mul.real, complex.of_real_mul, complex.of_real_mul]
+    ring
+  rw [e, complex.mul_inv_cancel _ bc, complex.one_mul]
+  exact L
+
+-- Lean's sign: k δ · (−(Ω₀/b) ⟨g, w⟩) is a period.
++ csd.mul_neg_sum_mul_conj_mem_lattice (N0 d s m b k : ℕ) (hP : cm_params N0 d) (δ : ℂ) (hδ : quad_int d δ) (g w : ℂ) (hg : cm_field d (cm_N1 N0 s) g)
+    (hgm : ctf.in_lattice d (cm_N1 N0 s) (complex.mul (complex.of_real (m : ℝ)) (complex.mul δ g))) (hw : ctf.in_lattice d (cm_N1 N0 s) w)
+    (hm : 0 < m) (hb : 0 < b) (hdvd : m * b ∣ k) :
+    clattice (ctf.cm_curve d 0) (ctf.cm_curve d 1) (complex.mul (complex.mul (complex.of_real (k : ℝ)) δ) (complex.neg (complex.mul (complex.mul (ctf.cm_period d) (complex.inv (complex.of_real (b : ℝ)))) (ctf.herm d (cm_N1 N0 s) g w))))
+  have h := csd.clattice_neg (ctf.cm_curve d 0) (ctf.cm_curve d 1) _ (csd.mul_sum_mul_conj_mem_lattice N0 d s m b k hP δ hδ g w hg hgm hw hm hb hdvd)
+  have e : complex.mul (complex.mul (complex.of_real (k : ℝ)) δ) (complex.neg (complex.mul (complex.mul (ctf.cm_period d) (complex.inv (complex.of_real (b : ℝ)))) (ctf.herm d (cm_N1 N0 s) g w))) = complex.neg (complex.mul (complex.mul (complex.of_real (k : ℝ)) δ) (complex.mul (complex.mul (ctf.cm_period d) (complex.inv (complex.of_real (b : ℝ)))) (ctf.herm d (cm_N1 N0 s) g w))) := by ring
+  rw [e]
+  exact h
+
+-- ====================================================================================
+-- SECTION 6: INTEGRALITY OF THE DAGGER FORMS ABOVE p (Lean Scale `norm_periodFactor_mul_daggerForms_le_one`,
+-- Divisibility `isIntegralAbove_of_finiteImage_mem`)
+-- ====================================================================================
+
+-- Lean `norm_periodFactor_mul_daggerForms_le_one`: if α⁻¹y is integral above p, then ιₚ(periodFactor) · conj(Φ_a(y_c)) is
+-- integral (x = a n + c; u is the Chowla–Selberg unit argument of `ctf.period_factor`, v(u) = 1).
++ csd.norm_period_factor_mul_dagger_le_one (N0 d s n l : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place l v) (u : ℂ) (hu : v u = 1)
+    (y : ℕ → ℂ) (hy : cthj.rat_vec d (cm_N1 N0 s) n y) (hyi : csd.int_after d (cm_N1 N0 s) n l complex.one y) (x : ℕ) (hx : x < euler_totient (cm_N1 N0 s) * n) :
+    v (complex.mul (ctf.period_factor N0 d s u) (ctp.dagger d (cm_N1 N0 s) n y x)) ≤ 1
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have dl := ctp.div_lt n (euler_totient (cm_N1 N0 s)) x hx
+  have ha := dl.1
+  have wp := ctf.weight_place.is_place d (cm_N1 N0 s) (x / n) l hF ha v hv
+  have pos := ctf.alpha_norm_pos d (cm_N1 N0 s) (x / n) l hF ha v hv
+  have int := hyi (x % n) dl.2 (ctf.weight_place d (cm_N1 N0 s) (x / n) v) wp
+  rw [ctf.fin_image_eq, complex.one_mul] at int
+  have nz := ctf.alpha_ne_zero d (cm_N1 N0 s) hF.N1_pos (ctf.weight_place d (cm_N1 N0 s) (x / n) v)
+  rw [cpadic_place.mul l _ wp, cpadic_place.inv l _ wp (cm_weil_alpha_at d (cm_N1 N0 s) (ctf.weight_place d (cm_N1 N0 s) (x / n) v)) nz] at int
+  have ey : v (complex.conj (ctp.emb d (cm_N1 N0 s) (x / n) (y (x % n)))) = ctf.weight_place d (cm_N1 N0 s) (x / n) v (y (x % n))
+    rw [ctp.emb_eq_aut d (cm_N1 N0 s) (x / n) hF ha (y (x % n)) (hy.1 (x % n) dl.2)]
+    unfold ctf.weight_place
+    trivial
+  have ea : ctf.alpha_norm d (cm_N1 N0 s) (x / n) v = ctf.weight_place d (cm_N1 N0 s) (x / n) v (cm_weil_alpha_at d (cm_N1 N0 s) (ctf.weight_place d (cm_N1 N0 s) (x / n) v)) := by rfl
+  unfold ctp.dagger ctp.coord
+  rw [cpadic_place.mul l v hv, cnr.norm_period_factor N0 d s (x / n) l hP ha v hv u hu, ey]
+  rw [← ea] at int
+  exact int
+
+-- Lean `isIntegralAbove_of_finiteImage_mem`: for p ∤ q₁, if α⁻¹y is integral above p then so is y.
++ csd.int_above_of_fin_image (N0 d s n p : ℕ) (hP : cm_params N0 d) (hp : ¬ (p ∣ cm_N1 N0 s)) (y : ℕ → ℂ)
+    (hy : csd.int_after d (cm_N1 N0 s) n p complex.one y) (i : ℕ) (hi : i < n) (w : ℂ → ℝ) (hw : cpadic_place p w) : w (y i) ≤ 1
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have sp := (cm_weil_alpha_at.spec N0 d s p w hP hw).2.1
+  have q0 : 0 < cm_N1 N0 s := by have h := hF.N1_pos; omega
+  rw [cpadic_place.mul p w hw, cpadic_place.nat_unit p w hw (cm_N1 N0 s) q0 hp] at sp
+  have h := hy i hi w hw
+  rw [ctf.fin_image_eq, complex.one_mul] at h
+  have nz := ctf.alpha_ne_zero d (cm_N1 N0 s) hF.N1_pos w
+  have e : y i = complex.mul (cm_weil_alpha_at d (cm_N1 N0 s) w) (complex.mul (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w)) (y i))
+    rw [← complex.mul_assoc, complex.mul_inv_cancel _ nz, complex.one_mul]
+  rw [e, cpadic_place.mul p w hw]
+  have n1 := cpadic_place.nonneg p w hw (cm_weil_alpha_at d (cm_N1 N0 s) w)
+  have n2 := cpadic_place.nonneg p w hw (complex.mul (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w)) (y i))
+  nlinarith
+
+-- ====================================================================================
+-- SECTION 7: JET SERIES OF FINITE COMBINATIONS (glue for later modules)
+-- ====================================================================================
+
+-- The jet series of the brief's encoding (Lean `V.jetSeries c f`), coefficientwise.
+-> csd.jet_series (d N1 n : ℕ) (c : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (e : ℕ → ℕ) : ℂ :=
+  cthj.jet_series (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) c f e
+
++ csd.csum_mul_swap (B K : ℕ) (a : ℕ → ℂ) (T : ℕ → ℕ → ℂ) (P : ℕ → ℂ) :
+    csum B (fun i => complex.mul (csum K (fun k => complex.mul (a k) (T k i))) (P i)) = csum K (fun k => complex.mul (a k) (csum B (fun i => complex.mul (T k i) (P i))))
+  have l : csum B (fun i => complex.mul (csum K (fun k => complex.mul (a k) (T k i))) (P i)) = csum B (fun i => csum K (fun k => complex.mul (a k) (complex.mul (T k i) (P i))))
+    apply csum.congr
+    intro i hi
+    rw [← csum.scale_right]
+    apply csum.congr
+    intro k hk
+    ring
+  have r : csum K (fun k => complex.mul (a k) (csum B (fun i => complex.mul (T k i) (P i)))) = csum K (fun k => csum B (fun i => complex.mul (a k) (complex.mul (T k i) (P i))))
+    apply csum.congr
+    intro k hk
+    rw [← csum.scale_left]
+  rw [l, r, csum.swap]
+
+-- Substitution into a multivariate series is linear in the series.
++ csd.subst_csum (X K : ℕ) (L : ℕ → (ℕ → ℕ) → ℂ) (a : ℕ → ℂ) (S : ℕ → (ℕ → ℕ) → ℂ) (beta : ℕ → ℕ) :
+    sernau.mvps_subst X 1 L (fun e => csum K (fun k => complex.mul (a k) (S k e))) beta = csum K (fun k => complex.mul (a k) (sernau.mvps_subst X 1 L (S k) beta))
+  unfold sernau.mvps_subst
+  exact csd.csum_mul_swap (sernau.box_card X (fun _ => sernau.midx_deg 1 beta)) K a (fun k i => S k (sernau.box_at X (fun _ => sernau.midx_deg 1 beta) i)) (fun i => sernau.mvps_prod_pow X 1 L (sernau.box_at X (fun _ => sernau.midx_deg 1 beta) i) beta)
+
++ csd.an_csum (K : ℕ) (a : ℕ → ℂ) (g : ℕ → ℂ → ℂ) (hg : ∀ k < K, is_canalytic_at (g k) complex.zero) :
+    is_canalytic_at (fun t => csum K (fun k => complex.mul (a k) (g k t))) complex.zero
+  have hrec : ∀ m : ℕ, m ≤ K → is_canalytic_at (fun t => csum m (fun k => complex.mul (a k) (g k t))) complex.zero
+    intro m
+    induction m with h0 r ih hr
+    · have e : (fun (t : ℂ) => csum 0 (fun k => complex.mul (a k) (g k t))) = (fun (_ : ℂ) => complex.zero)
+        funext t
+        rw [csum.zero]
+      rw [e]
+      exact is_canalytic_at.const complex.zero complex.zero
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      have e : (fun (t : ℂ) => csum (r + 1) (fun k => complex.mul (a k) (g k t))) = (fun (t : ℂ) => complex.add (csum r (fun k => complex.mul (a k) (g k t))) (complex.mul (a r) (g r t)))
+        funext t
+        rw [csum.succ]
+      rw [e]
+      have a1 := ih (by omega)
+      have a2 := is_canalytic_at.const_mul (a r) (g r) complex.zero (hg r (by omega))
+      exact is_canalytic_at.add (fun t => csum r (fun k => complex.mul (a k) (g k t))) (fun t => complex.mul (a r) (g r t)) complex.zero a1 a2
+  exact hrec K (by omega)
+
+-- Taylor coefficients of a finite combination of functions analytic at 0.
++ csd.ctaylor_csum (K : ℕ) (a : ℕ → ℂ) (g : ℕ → ℂ → ℂ) (hg : ∀ k < K, is_canalytic_at (g k) complex.zero) (j : ℕ) :
+    ctaylor (fun t => csum K (fun k => complex.mul (a k) (g k t))) j = csum K (fun k => complex.mul (a k) (ctaylor (g k) j))
+  have hrec : ∀ m : ℕ, m ≤ K → ctaylor (fun t => csum m (fun k => complex.mul (a k) (g k t))) j = csum m (fun k => complex.mul (a k) (ctaylor (g k) j))
+    intro m
+    induction m with h0 r ih hr
+    · have e : (fun (t : ℂ) => csum 0 (fun k => complex.mul (a k) (g k t))) = (fun (_ : ℂ) => complex.zero)
+        funext t
+        rw [csum.zero]
+      have hz : ctaylor (fun (_ : ℂ) => complex.zero) = (fun k => if k = 0 then complex.zero else complex.zero) := tay.of_ps (fun (_ : ℂ) => complex.zero) (fun k => if k = 0 then complex.zero else complex.zero) 1 (tay.ps_const complex.zero complex.zero)
+      rw [e, hz, csum.zero]
+      show (if j = 0 then complex.zero else complex.zero) = complex.zero
+      by_cases j0 : j = 0
+      · rw [if_pos j0]
+      · rw [if_neg j0]
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      have e : (fun (t : ℂ) => csum (r + 1) (fun k => complex.mul (a k) (g k t))) = (fun (t : ℂ) => complex.add (csum r (fun k => complex.mul (a k) (g k t))) (complex.mul (a r) (g r t)))
+        funext t
+        rw [csum.succ]
+      have hg' : ∀ k < r, is_canalytic_at (g k) complex.zero
+        intro k hk
+        exact hg k (by omega)
+      have an1 := csd.an_csum r a g hg'
+      have an2 := is_canalytic_at.const_mul (a r) (g r) complex.zero (hg r (by omega))
+      have t1 : ctaylor (fun (t : ℂ) => complex.add (csum r (fun k => complex.mul (a k) (g k t))) (complex.mul (a r) (g r t))) = sernau.fps_add (ctaylor (fun (t : ℂ) => csum r (fun k => complex.mul (a k) (g k t)))) (ctaylor (fun (t : ℂ) => complex.mul (a r) (g r t))) := ctaylor.add (fun (t : ℂ) => csum r (fun k => complex.mul (a k) (g k t))) (fun (t : ℂ) => complex.mul (a r) (g r t)) an1 an2
+      have t2 : ctaylor (fun (t : ℂ) => complex.mul (a r) (g r t)) = sernau.fps_smul (a r) (ctaylor (g r)) := ctaylor.smul (a r) (g r) (hg r (by omega))
+      rw [e, t1, csum.succ]
+      unfold sernau.fps_add
+      rw [t2, ih (by omega)]
+      unfold sernau.fps_smul
+      trivial
+  exact hrec K (by omega)
+
+-- On a chart (Lean `F ∈ V.finitePart`), the restriction of the jet series to the line through v is the Taylor series of
+-- t ↦ Θ_F(c t v) (`cthl.taylor_line_eq_subst_jet_series`), and that function is analytic at 0.
++ csd.line_eq (d N1 n : ℕ) (c : ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hF : crp.charted d N1 n F) (v : ℕ → ℂ) (k : ℕ) :
+    sernau.mvps_subst (euler_totient N1 * n) 1 (fun p => sernau.mvps_linear 1 (fun _ => v p)) (cthj.jet_series (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) c F) (sernau.midx_single 0 k) =
+      ctaylor (fun t => cthl.entire_theta (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) F (cthl.line c t v)) k
+  unfold crp.charted at hF
+  obtain ⟨Fr, u, gm, M, ch, bd⟩ := hF
+  exact (cthl.taylor_line_eq_subst_jet_series Fr u (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) F gm ch M bd c v k).symm
+
++ csd.line_an (d N1 n : ℕ) (c : ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hF : crp.charted d N1 n F) (v : ℕ → ℂ) :
+    is_canalytic_at (fun t => cthl.entire_theta (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) F (cthl.line c t v)) complex.zero
+  unfold crp.charted at hF
+  obtain ⟨Fr, u, gm, M, ch, bd⟩ := hF
+  have h1 : (0 : ℝ) < 1 := by linarith
+  have ps := cthl.line_power_series Fr u (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) F gm ch M bd c v 1 h1
+  unfold is_canalytic_at
+  exact ⟨cthl.taylor_coeff (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) F c v, 1, ps⟩
+
+-- Glue: if f and the G_k are charted and Θ_f = ∑_k a_k Θ_(G_k), then the jet series satisfy the same identity
+-- coefficientwise (Satori has no injectivity of f ↦ Θ_f, so identities of tests are kept at the level of Θ and jets).
++ csd.jet_series_eq_of_theta_eq (d N1 n K : ℕ) (c : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : crp.charted d N1 n f) (a : ℕ → ℂ)
+    (G : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hG : ∀ k < K, crp.charted d N1 n (G k))
+    (h : ∀ y : ℕ → ℂ, ctd.theta d N1 n f y = csum K (fun k => complex.mul (a k) (ctd.theta d N1 n (G k) y))) :
+    cms2.eqm (euler_totient N1 * n) (csd.jet_series d N1 n c f) (fun e => csum K (fun k => complex.mul (a k) (csd.jet_series d N1 n c (G k) e)))
+  unfold ctd.theta at h
+  have h_line : ∀ v : ℕ → ℂ, ∀ k : ℕ, sernau.mvps_subst (euler_totient N1 * n) 1 (fun p => sernau.mvps_linear 1 (fun _ => v p)) (cthj.jet_series (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) c f) (sernau.midx_single 0 k) = sernau.mvps_subst (euler_totient N1 * n) 1 (fun p => sernau.mvps_linear 1 (fun _ => v p)) (fun e => csum K (fun j => complex.mul (a j) (cthj.jet_series (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) c (G j) e))) (sernau.midx_single 0 k)
+    intro v k
+    have hs : sernau.mvps_subst (euler_totient N1 * n) 1 (fun p => sernau.mvps_linear 1 (fun _ => v p)) (fun e => csum K (fun j => complex.mul (a j) (cthj.jet_series (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) c (G j) e))) (sernau.midx_single 0 k) = csum K (fun j => complex.mul (a j) (sernau.mvps_subst (euler_totient N1 * n) 1 (fun p => sernau.mvps_linear 1 (fun _ => v p)) (cthj.jet_series (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) c (G j)) (sernau.midx_single 0 k))) := csd.subst_csum (euler_totient N1 * n) K (fun p => sernau.mvps_linear 1 (fun _ => v p)) a (fun j => cthj.jet_series (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) c (G j)) (sernau.midx_single 0 k)
+    rw [hs, csd.line_eq d N1 n c f hf v k]
+    have e2 : csum K (fun j => complex.mul (a j) (sernau.mvps_subst (euler_totient N1 * n) 1 (fun p => sernau.mvps_linear 1 (fun _ => v p)) (cthj.jet_series (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) c (G j)) (sernau.midx_single 0 k))) = csum K (fun j => complex.mul (a j) (ctaylor (fun t => cthl.entire_theta (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) (G j) (cthl.line c t v)) k))
+      apply csum.congr
+      intro j hj
+      rw [csd.line_eq d N1 n c (G j) (hG j hj) v k]
+    rw [e2]
+    have ef : (fun (t : ℂ) => cthl.entire_theta (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) f (cthl.line c t v)) = (fun (t : ℂ) => csum K (fun j => complex.mul (a j) (cthl.entire_theta (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) (G j) (cthl.line c t v))))
+      funext t
+      exact h (cthl.line c t v)
+    rw [ef]
+    have hg : ∀ j < K, is_canalytic_at (fun t => cthl.entire_theta (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) (G j) (cthl.line c t v)) complex.zero
+      intro j hj
+      exact csd.line_an d N1 n c (G j) (hG j hj) v
+    have ct : ctaylor (fun (t : ℂ) => csum K (fun j => complex.mul (a j) (cthl.entire_theta (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) (G j) (cthl.line c t v)))) k = csum K (fun j => complex.mul (a j) (ctaylor (fun t => cthl.entire_theta (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) (G j) (cthl.line c t v)) k)) := csd.ctaylor_csum K a (fun j t => cthl.entire_theta (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) (G j) (cthl.line c t v)) hg k
+    exact ct
+  unfold cms2.eqm
+  intro e he
+  unfold csd.jet_series
+  exact ctf.mvps_eq_of_forall_line (euler_totient N1 * n) (cthj.jet_series (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) c f) (fun e => csum K (fun j => complex.mul (a j) (cthj.jet_series (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) c (G j) e))) h_line e he
+
+#axioms csd.exists_int_datum
+#axioms csd.gen_apply
+#axioms csd.int_after_std_lattice
+#axioms csd.std_data.add
+#axioms csd.std_data.smul
+#axioms csd.std_data.csum
+#axioms csd.gen_mem
+#axioms csd.fin_heis_mem
+#axioms csd.dagger_res_vec
+#axioms csd.is_tight_frame.is_resolution
+#axioms csd.mem_int_after_of_nsmul_mem
+#axioms csd.fin_image_res_vec_mem
+#axioms csd.exists_coprime_mul_mem
+#axioms csd.exists_coprime_tight_frame_sq
+#axioms csd.mul_sum_mul_conj_mem_lattice
+#axioms csd.mul_neg_sum_mul_conj_mem_lattice
+#axioms csd.norm_period_factor_mul_dagger_le_one
+#axioms csd.int_above_of_fin_image
+#axioms csd.ctaylor_csum
+#axioms csd.jet_series_eq_of_theta_eq
+#axioms csd.is_resolution_zeta_pow
+#axioms csd.exists_coprime_mul_delta_mem

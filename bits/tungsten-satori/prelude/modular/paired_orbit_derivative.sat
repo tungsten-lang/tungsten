@@ -1,0 +1,44 @@
+-- Varying x to xP and x* to Qx* changes Y=x*Bx to QYP.
+import modular.compact_matrix_pair
+import modular.matrix_product_derivative
+
++ cmat.mul.assoc (n : ℕ) (A B C : Mat n n) :
+    cmat.mul n (cmat.mul n A B) C=cmat.mul n A (cmat.mul n B C)
+  funext i; funext j; exact cmat.mul_assoc n A B C i j
+
++ cmat.mul.adjoint (n : ℕ) (A B : Mat n n) :
+    cmat.adj (cmat.mul n A B)=cmat.mul n (cmat.adj B) (cmat.adj A)
+  funext i; funext j; exact cmat.adj_mul n A B i j
+
+-> cmat.orbit_value (n : ℕ) (B x : Mat n n) : Mat n n :=
+  cmat.mul n (cmat.mul n (cmat.adj x) B) x
+
++ cmat.orbit_pair.sandwich (n : ℕ) (B x P Q : Mat n n) :
+    cmat.orbit_pair n B x P Q=cmat.mul n (cmat.mul n Q (cmat.orbit_value n B x)) P
+  unfold cmat.orbit_pair cmat.orbit_value; simp only [cmat.mul.assoc]
+
++ cmat.orbit_pair.translate (n : ℕ) (B x U : Mat n n) :
+    cmat.orbit_pair n B x U (cmat.adj U)=cmat.orbit_value n B (cmat.mul n x U)
+  unfold cmat.orbit_pair cmat.orbit_value; rw [cmat.mul.adjoint]
+
++ cmat.orbit_pair.has (n : ℕ) (s : ℕ → ℝ) (B : Mat n n) (i j : ℕ) (hi : i<n) (hj : j<n) :
+    pair_diff.has (cmat.in_max_compact n s) n (fun x P Q => cmat.orbit_pair n B x P Q i j)
+      (fun x => cmat.orbit_value n B x i j)
+      (fun x H K => complex.add (cmat.mul n K (cmat.orbit_value n B x) i j) (cmat.mul n (cmat.orbit_value n B x) H i j))
+  constructor
+  · intro x a b X Y Z U V W u v
+    have l : ∀ (R S T M : Mat n n), cmat.combination n a b R S T →
+        cmat.mul n T M i j=complex.add (complex.mul a (cmat.mul n R M i j)) (complex.mul b (cmat.mul n S M i j))
+      intro R S T M h; unfold cmat.mul; rw [←csum.scale_left,←csum.scale_left,←csum.add]
+      apply csum.congr; intro k hk; rw [h i hi k hk]; ring
+    have r : ∀ (R S T M : Mat n n), cmat.combination n a b R S T →
+        cmat.mul n M T i j=complex.add (complex.mul a (cmat.mul n M R i j)) (complex.mul b (cmat.mul n M S i j))
+      intro R S T M h; unfold cmat.mul; rw [←csum.scale_left,←csum.scale_left,←csum.add]
+      apply csum.congr; intro k hk; rw [h k hk j hj]; ring
+    rw [l U V W _ v,r X Y Z _ u]; ring
+  intro P Q H K p q
+  have b : ∀ i<n, ∀ j<n, ∃ M, 0<M ∧ ∀ x, cmat.in_max_compact n s x → complex.abs (cmat.orbit_value n B x i j)≤M
+    intro i hi j hj; obtain ⟨M,pos,f,g⟩ := cmat.orbit_pair.test n s B i hi j hj
+    exact ⟨M,pos,f⟩
+  have d := expansion.matrix.sandwich _ n P Q (cmat.orbit_value n B) H K p q b
+  simp only [cmat.orbit_pair.sandwich]; exact d i hi j hj

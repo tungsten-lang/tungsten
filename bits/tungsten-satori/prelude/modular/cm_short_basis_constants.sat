@@ -1,0 +1,941 @@
+-- Explicit field constants for the class-count bound of modular/cm_short_basis.sat (brief FC).
+--
+-- cscb names its two field constants by choice: cscb.Bd (ccm_lattice.comb_bound) and cscb.CE (cm_field.embedding_energy).
+-- Here both are made explicit (f = φ(N1)):
+--   csbk.Bd d N1 = 1 + (d + 2)·f                                  (csbk.comb_ok_explicit)
+--   csbk.CE N1   = 1 + 8·f²·(f!)²·((N1²)^f)^f  ≤ 9·N1^(2f²+2f+2)   (csbk.coeff_ok_explicit, csbk.CE_le)
+-- Bd: |Φ_u(Σ m_i b_i)| = |Σ_j coef_j ζ^(uj)| ≤ f K (1 + |c0|).  CE: the inverse of the Vandermonde matrix A of the
+-- CM-type roots ζ^(a_t) has adjugate entries = determinants of unimodular-entry matrices (≤ (f−1)!, csbk.det_abs_le) and
+-- |det A|² = ∏ |ζ^a − ζ^b|² ≥ N1^(−2·f²) by the chord bound (csbk.det_lower), so ‖A⁻¹‖²_HS ≤ f²(f!)²N1^(2f²) (csbk.hs_le).
+-- cscb's proof of the class count uses its constants only through cscb.comb_ok / cscb.coeff_ok, so it is re-run with
+-- arbitrary witnesses (csbk.class_count_gen) and instantiated with the explicit ones (csbk.class_count_explicit), giving
+--   B = (2 S + 1)^(4 f n²),  S = ⌊CE f R²⌋ + 1,  R = n c² + n (n c²) Bd                       (csbk.B_eq), and
+--   log B ≤ 4 f n² (log 21 + (2f² + 2f + 5) log N1 + 4 log(n+1) + 2 log(c²+1) + 2 log(d+3))     (csbk.log_B_le).
+-- 0 custom axioms (oracle:arith, oracle:ring only).
+
+import modular.cm_short_basis
+
+-- ====================================================================================
+-- SECTION 1: THE EMBEDDINGS OF INTEGRAL-BASIS COMBINATIONS
+-- ====================================================================================
+
++ csbk.gal_comb (d N1 u : ℕ) (F : ctp.field_ok d N1) (z : ℕ → ℤ) :
+    cm_gal d N1 u (cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) z) =
+      cpoly_eval (cmli.coef d (euler_totient N1) z) (euler_totient N1) (cpow_nat (zeta_q N1) u)
+  have coeff : ∀ j < euler_totient N1, quad_field d (cmli.coef d (euler_totient N1) z j)
+    intro j jj
+    exact quad_int.to_quad_field d _ (cmli.coef_int d (euler_totient N1) z j)
+  rw [cmli.comb_split, cm_gal.eval_poly d N1 u F.prime F.d4 F.N1_pos F.not_dvd _ coeff]
+
++ csbk.root_abs (N1 u : ℕ) (hN : 1 ≤ N1) : complex.abs (cpow_nat (zeta_q N1) u) = 1
+  have hu := uproot.cexp_is_unitary_prim N1 (by omega)
+  unfold is_unitary_prim_root at hu
+  have hns : complex.norm_sq (zeta_q N1) = 1 := hu.2.1
+  have ns : complex.norm_sq (cpow_nat (zeta_q N1) u) = 1 := cpow_nat.norm_sq_one (zeta_q N1) u hns
+  have sq := complex.abs_sq (cpow_nat (zeta_q N1) u)
+  have nn := complex.abs_nonneg (cpow_nat (zeta_q N1) u)
+  have le : complex.abs (cpow_nat (zeta_q N1) u) ≤ 1 := by nlinarith
+  have ge : 1 ≤ complex.abs (cpow_nat (zeta_q N1) u) := by nlinarith
+  linarith
+
++ csbk.c0_abs (d : ℕ) : complex.abs (quad_c0 d) ≤ (d : ℝ) + 1
+  have dn := cast_nonneg.real d
+  have hsq : sqrt (d : ℝ) * sqrt (d : ℝ) = (d : ℝ) := by nlinarith [sq_sqrt (d : ℝ) dn]
+  have ns : complex.norm_sq (quad_c0 d) * 4 = 1 + (d : ℝ)
+    unfold quad_c0 complex.norm_sq
+    simp
+    nlinarith
+  have sq := complex.abs_sq (quad_c0 d)
+  have nn := complex.abs_nonneg (quad_c0 d)
+  nlinarith
+
+-- |Σ_j c_j w^j| ≤ Σ_j |c_j| on the unit circle.
++ csbk.eval_abs (c : ℕ → ℂ) (n : ℕ) (w : ℂ) (hw : complex.abs w = 1) :
+    complex.abs (cpoly_eval c n w) ≤ ∑ j < n, complex.abs (c j)
+  unfold cpoly_eval
+  have t := csum.abs_le n (fun j => complex.mul (c j) (cpow_nat w j))
+  have e : (∑ j < n, complex.abs (complex.mul (c j) (cpow_nat w j))) = (∑ j < n, complex.abs (c j))
+    apply sum_below.congr
+    intro j jj
+    rw [complex.abs_mul, complex.abs_cpow_nat, hw, one_pow.real]
+    ring
+  linarith
+
+-- |coef_j| ≤ K (1 + |c0|) ≤ K (d + 2) for coordinates in [−K, K].
++ csbk.coef_abs (d f : ℕ) (m : ℕ → ℤ) (K : ℕ) (hm : ∀ i < 2 * f, -(K : ℤ) ≤ m i ∧ m i ≤ (K : ℤ)) (j : ℕ) (hj : j < f) :
+    complex.abs (cmli.coef d f m j) ≤ ((d : ℝ) + 2) * (K : ℝ)
+  unfold cmli.coef
+  have a := complex.abs_add_le (c_of_int (m j)) (complex.mul (c_of_int (m (f + j))) (quad_c0 d))
+  rw [complex.abs_mul] at a
+  have b1 := nfmk.abs_of_int_le (m j) K (hm j (by omega)).1 (hm j (by omega)).2
+  have b2 := nfmk.abs_of_int_le (m (f + j)) K (hm (f + j) (by omega)).1 (hm (f + j) (by omega)).2
+  have c0 := csbk.c0_abs d
+  have n1 := complex.abs_nonneg (c_of_int (m (f + j)))
+  have n2 := complex.abs_nonneg (quad_c0 d)
+  have kn := cast_nonneg.real K
+  nlinarith
+
+-- ====================================================================================
+-- SECTION 2: THE EXPLICIT COMBINATION CONSTANT Bd
+-- ====================================================================================
+
+-> csbk.Bd (d N1 : ℕ) : ℝ := 1 + ((d : ℝ) + 2) * ((euler_totient N1 : ℕ) : ℝ)
+
++ csbk.comb_ok_explicit (d N1 : ℕ) (F : ctp.field_ok d N1) : cscb.comb_ok d N1 (csbk.Bd d N1)
+  have fn := cast_nonneg.real (euler_totient N1)
+  have dn := cast_nonneg.real d
+  have L := cm_field.ccm_lattice_basis d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  refine ⟨?_, ?_⟩
+  · unfold csbk.Bd
+    nlinarith
+  · intro m K hm j hj hu
+    have xint := cint_comb.int (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) (euler_totient N1) (cm_lattice_basis d N1) L m
+    have sp := (cm_gal_aut.spec d N1 j F.prime F.d4 F.N1_pos F.not_dvd hu).2 _ xint.1
+    rw [sp, csbk.gal_comb d N1 j F m]
+    have ev := csbk.eval_abs (cmli.coef d (euler_totient N1) m) (euler_totient N1) (cpow_nat (zeta_q N1) j) (csbk.root_abs N1 j F.N1_pos)
+    have each : ∀ i < euler_totient N1, complex.abs (cmli.coef d (euler_totient N1) m i) ≤ ((d : ℝ) + 2) * (K : ℝ)
+      intro i hi
+      exact csbk.coef_abs d (euler_totient N1) m K hm i hi
+    have sum := sum_below.le_const.real (fun i => complex.abs (cmli.coef d (euler_totient N1) m i)) (((d : ℝ) + 2) * (K : ℝ)) (euler_totient N1) each
+    have kn := cast_nonneg.real K
+    unfold csbk.Bd
+    nlinarith
+
+#axioms csbk.comb_ok_explicit
+
+-- ====================================================================================
+-- SECTION 3: DETERMINANTS OF UNIMODULAR-ENTRY MATRICES AND OF THE ROOT VANDERMONDE
+-- ====================================================================================
+
++ csbk.csign_abs (k : ℕ) : complex.abs (csign k) = 1
+  unfold csign
+  by_cases h : k % 2 = 0
+  · rw [if_pos h, complex.abs_one_eq]
+  · rw [if_neg h, complex.abs_neg, complex.abs_one_eq]
+
+-- |det_m A| ≤ m! when every entry has absolute value ≤ 1 (Laplace expansion along the last row).
++ csbk.det_abs_le (m : ℕ) : ∀ A : ℕ → ℕ → ℂ, (∀ i j : ℕ, complex.abs (A i j) ≤ 1) → complex.abs (cmat.det m A) ≤ ((fact m : ℕ) : ℝ)
+  induction m with A0 hA0 k ih A hA
+  · rw [cmat.det_zero_eq, complex.abs_one_eq, fact_zero]
+    norm_num
+  · rw [succ_eq_add_one.nat, cmat.det_succ_eq k A, fact_succ, cast_mul.real, cast_add.real]
+    have t := csum.abs_le (k + 1) (fun j => complex.mul (csign (k + j)) (complex.mul (A k j) (cmat.det k (minor_mat A k j))))
+    have each : ∀ j < k + 1, complex.abs (complex.mul (csign (k + j)) (complex.mul (A k j) (cmat.det k (minor_mat A k j)))) ≤ ((fact k : ℕ) : ℝ)
+      intro j jj
+      rw [complex.abs_mul, complex.abs_mul, csbk.csign_abs]
+      have mi : ∀ a b : ℕ, complex.abs (minor_mat A k j a b) ≤ 1
+        intro a b
+        unfold minor_mat
+        exact hA _ _
+      have dm := ih (minor_mat A k j) mi
+      have ak := hA k j
+      have n1 := complex.abs_nonneg (A k j)
+      have n2 := complex.abs_nonneg (cmat.det k (minor_mat A k j))
+      nlinarith
+    have s := sum_below.le_const.real (fun j => complex.abs (complex.mul (csign (k + j)) (complex.mul (A k j) (cmat.det k (minor_mat A k j))))) ((fact k : ℕ) : ℝ) (k + 1) each
+    rw [cast_add.real] at s
+    have one : ((1 : ℕ) : ℝ) = 1 := by norm_num
+    rw [one] at s ⊢
+    linarith
+
+-- The chord bound |ζ^k − 1|² N² ≥ 1 for 0 < k < N.
++ csbk.chord (N k : ℕ) (hN : 2 ≤ N) (k1 : 1 ≤ k) (kN : k < N) :
+    1 ≤ complex.norm_sq (complex.sub (cpow_nat (zeta_q N) k) complex.one) * ((N : ℝ) * (N : ℝ))
+  have cb := chord_zeta_lower_bound N k hN k1 kN
+  have Np : (0 : ℝ) < (N : ℝ) := (cast_pos.real N).mpr (by omega)
+  have kr : (1 : ℝ) ≤ (k : ℝ) := by have v := (cast_le.real 1 k).mpr k1; simp at v; exact v
+  have kN' : (k : ℝ) + 1 ≤ (N : ℝ) := by have v := (cast_le.real (k + 1) N).mpr (by omega); rw [cast_add.real] at v; simp at v; exact v
+  set x := (k : ℝ) / (N : ℝ) with hx
+  have xN : x * (N : ℝ) = (k : ℝ) := by rw [hx]; field_simp
+  set a := complex.abs (complex.sub (cpow_nat (zeta_q N) k) complex.one) with ha
+  have sq := complex.abs_sq (complex.sub (cpow_nat (zeta_q N) k) complex.one)
+  rw [← ha] at sq
+  have an := complex.abs_nonneg (complex.sub (cpow_nat (zeta_q N) k) complex.one)
+  rw [← ha] at an
+  have e : 4 * x * (1 - x) * ((N : ℝ) * (N : ℝ)) = 4 * (x * (N : ℝ)) * ((N : ℝ) - x * (N : ℝ)) := by ring
+  rw [xN] at e
+  have NN : 0 ≤ (N : ℝ) * (N : ℝ) := by nlinarith
+  have m := mul_le_mul_of_nonneg_left.real (4 * x * (1 - x)) a ((N : ℝ) * (N : ℝ)) cb NN
+  have lower : (N : ℝ) ≤ 4 * (k : ℝ) * ((N : ℝ) - (k : ℝ)) := by nlinarith
+  have aNN : (N : ℝ) ≤ a * ((N : ℝ) * (N : ℝ)) := by nlinarith
+  have aN : 1 ≤ a * (N : ℝ) := by nlinarith
+  rw [← sq]
+  nlinarith
+
+private + csbk.pair_lt (N a b : ℕ) (ha : a < N) (ba : b < a) :
+    1 ≤ complex.norm_sq (complex.sub (cpow_nat (zeta_q N) a) (cpow_nat (zeta_q N) b)) * ((N : ℝ) * (N : ℝ))
+  have hu := uproot.cexp_is_unitary_prim N (by omega)
+  unfold is_unitary_prim_root at hu
+  have hns : complex.norm_sq (zeta_q N) = 1 := hu.2.1
+  have e0 : cpow_nat (zeta_q N) a = complex.mul (cpow_nat (zeta_q N) b) (cpow_nat (zeta_q N) (a - b))
+    have s : b + (a - b) = a := by omega
+    rw [← cpow_nat.add, s]
+  rw [e0]
+  have e1 : complex.sub (complex.mul (cpow_nat (zeta_q N) b) (cpow_nat (zeta_q N) (a - b))) (cpow_nat (zeta_q N) b) = complex.mul (cpow_nat (zeta_q N) b) (complex.sub (cpow_nat (zeta_q N) (a - b)) complex.one) := by ring
+  rw [e1, complex.norm_sq_mul, cpow_nat.norm_sq_one (zeta_q N) b hns]
+  have c := csbk.chord N (a - b) (by omega) (by omega) (by omega)
+  nlinarith
+
++ csbk.pair (N a b : ℕ) (ha : a < N) (hb : b < N) (ne : a ≠ b) :
+    1 ≤ complex.norm_sq (complex.sub (cpow_nat (zeta_q N) a) (cpow_nat (zeta_q N) b)) * ((N : ℝ) * (N : ℝ))
+  by_cases lt : b < a
+  · exact csbk.pair_lt N a b ha lt
+  · have c := csbk.pair_lt N b a hb (by omega)
+    have s1 := complex.abs_sq (complex.sub (cpow_nat (zeta_q N) a) (cpow_nat (zeta_q N) b))
+    have s2 := complex.abs_sq (complex.sub (cpow_nat (zeta_q N) b) (cpow_nat (zeta_q N) a))
+    rw [complex.abs_sub_comm (cpow_nat (zeta_q N) a) (cpow_nat (zeta_q N) b)] at s1
+    rw [← s1]
+    rw [← s2] at c
+    exact c
+
+-- 1 ≤ |∏ g|² Q^n when every factor has 1 ≤ |g_i|² Q (Q ≥ 1).
++ csbk.prod_lower (Q : ℝ) (hQ : 1 ≤ Q) (n : ℕ) (g : ℕ → ℂ) (h : ∀ i < n, 1 ≤ complex.norm_sq (g i) * Q) :
+    1 ≤ complex.norm_sq (cprod_c n g) * Q ^ n
+  have hrec : ∀ k : ℕ, k ≤ n → 1 ≤ complex.norm_sq (cprod_c k g) * Q ^ k
+    intro k
+    induction k with h0 r ih hr
+    · rw [cprod_c.zero_eq, complex.norm_sq_one, pow_zero.real]
+      norm_num
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [cprod_c.succ_eq, complex.norm_sq_mul, pow_succ_left.real]
+      have i1 := ih (by omega)
+      have i2 := h r (by omega)
+      have p1 := complex.norm_sq_nonneg (cprod_c r g)
+      have p2 := complex.norm_sq_nonneg (g r)
+      have q0 := pow_nonneg.real Q r (by linarith)
+      nlinarith
+  exact hrec n (by omega)
+
+-> csbk.roots (N : ℕ) (place : ℕ → ℕ) (t : ℕ) : ℂ := cpow_nat (zeta_q N) (place t)
+
++ csbk.det_lower (N : ℕ) (hN : 1 ≤ N) (place : ℕ → ℕ) (range : ∀ t < euler_totient N, place t < N)
+    (inj : ∀ t < euler_totient N, ∀ u < euler_totient N, place t = place u → t = u) :
+    1 ≤ complex.norm_sq (cmat.det (euler_totient N) (cmat.transpose (vander_T (csbk.roots N place)))) *
+      ((((N : ℝ) * (N : ℝ)) ^ euler_totient N) ^ euler_totient N)
+  rw [cmat.det_transpose, cmat.det_vandermonde]
+  have Nr : (1 : ℝ) ≤ (N : ℝ) := by have v := (cast_le.real 1 N).mpr hN; simp at v; exact v
+  have Q1 : (1 : ℝ) ≤ (N : ℝ) * (N : ℝ) := by nlinarith
+  have inner : ∀ i < euler_totient N, 1 ≤ complex.norm_sq (cprod_c i (fun j => complex.sub (csbk.roots N place i) (csbk.roots N place j))) * ((N : ℝ) * (N : ℝ)) ^ euler_totient N
+    intro i ii
+    have hyp : ∀ j < i, 1 ≤ complex.norm_sq (complex.sub (csbk.roots N place i) (csbk.roots N place j)) * ((N : ℝ) * (N : ℝ))
+      intro j jj
+      unfold csbk.roots
+      have ne : place i ≠ place j
+        intro e
+        have b := inj i ii j (by omega) e
+        omega
+      exact csbk.pair N (place i) (place j) (range i ii) (range j (by omega)) ne
+    have pl := csbk.prod_lower ((N : ℝ) * (N : ℝ)) Q1 i (fun j => complex.sub (csbk.roots N place i) (csbk.roots N place j)) hyp
+    have pw := pow_le_pow_right.real ((N : ℝ) * (N : ℝ)) i (euler_totient N) Q1 (by omega)
+    have ns := complex.norm_sq_nonneg (cprod_c i (fun j => complex.sub (csbk.roots N place i) (csbk.roots N place j)))
+    have m := mul_le_mul_of_nonneg_left.real (((N : ℝ) * (N : ℝ)) ^ i) (((N : ℝ) * (N : ℝ)) ^ euler_totient N) (complex.norm_sq (cprod_c i (fun j => complex.sub (csbk.roots N place i) (csbk.roots N place j)))) pw ns
+    linarith
+  have P1 := one_le_pow.real ((N : ℝ) * (N : ℝ)) (euler_totient N) Q1
+  exact csbk.prod_lower (((N : ℝ) * (N : ℝ)) ^ euler_totient N) P1 (euler_totient N) (fun i => cprod_c i (fun j => complex.sub (csbk.roots N place i) (csbk.roots N place j))) inner
+
+#axioms csbk.det_abs_le
+#axioms csbk.det_lower
+
+-- ====================================================================================
+-- SECTION 4: THE EXPLICIT COORDINATE CONSTANT CE
+-- ====================================================================================
+
++ csbk.vander_entry (N : ℕ) (hN : 1 ≤ N) (place : ℕ → ℕ) (i j : ℕ) :
+    complex.abs (cmat.transpose (vander_T (csbk.roots N place)) i j) ≤ 1
+  unfold cmat.transpose vander_T csbk.roots
+  rw [complex.abs_cpow_nat, csbk.root_abs N (place i) hN, one_pow.real]
+  norm_num
+
+-- ‖A⁻¹‖²_HS ≤ f · f · (N²)^(f²) · (f!)² for the transposed root Vandermonde A.
++ csbk.hs_le (N : ℕ) (hN : 1 ≤ N) (place : ℕ → ℕ) (range : ∀ t < euler_totient N, place t < N)
+    (inj : ∀ t < euler_totient N, ∀ u < euler_totient N, place t = place u → t = u) :
+    cmat.hs_norm_sq (euler_totient N) (euler_totient N) (cmat.inv (euler_totient N) (cmat.transpose (vander_T (csbk.roots N place)))) ≤
+      ((euler_totient N : ℕ) : ℝ) * (((euler_totient N : ℕ) : ℝ) * (((((N : ℝ) * (N : ℝ)) ^ euler_totient N) ^ euler_totient N) * (((fact (euler_totient N) : ℕ) : ℝ) * ((fact (euler_totient N) : ℕ) : ℝ))))
+  have low := csbk.det_lower N hN place range inj
+  set f := euler_totient N with hf
+  set A := cmat.transpose (vander_T (csbk.roots N place)) with hA
+  set P := (((N : ℝ) * (N : ℝ)) ^ f) ^ f with hP
+  set G := ((fact f : ℕ) : ℝ) with hG
+  have dn := complex.norm_sq_nonneg (cmat.det f A)
+  have dz : cmat.det f A ≠ complex.zero
+    intro z
+    rw [z, complex.norm_sq_zero] at low
+    nlinarith
+  have dpos : 0 < complex.norm_sq (cmat.det f A)
+    by_contra no
+    have z0 : complex.norm_sq (cmat.det f A) = 0 := by linarith
+    rw [z0] at low
+    nlinarith
+  have invle : 1 / complex.norm_sq (cmat.det f A) ≤ P
+    have e : 1 / complex.norm_sq (cmat.det f A) * complex.norm_sq (cmat.det f A) = 1 := by field_simp
+    nlinarith
+  have Gle : ((fact (f - 1) : ℕ) : ℝ) ≤ G := by rw [hG]; exact (cast_le.real _ _).mpr (fact_le_fact (f - 1) f (by omega))
+  have entry : ∀ r < f, complex.norm_sq (cmat.inv f A r r) ≤ P * (G * G) ∧ ∀ s < f, complex.norm_sq (cmat.inv f A r s) ≤ P * (G * G)
+    intro r rr
+    have gen : ∀ s : ℕ, complex.norm_sq (cmat.inv f A r s) ≤ P * (G * G)
+      intro s
+      unfold cmat.inv cmat.adjugate cmat.cofactor
+      rw [complex.norm_sq_mul, complex.norm_sq_inv (cmat.det f A) dz, complex.norm_sq_mul]
+      have ent : ∀ a b : ℕ, complex.abs (minor_mat A s r a b) ≤ 1
+        intro a b
+        unfold minor_mat
+        rw [hA]
+        exact csbk.vander_entry N hN place _ _
+      have cof := csbk.det_abs_le (f - 1) (minor_mat A s r) ent
+      have s1 := complex.abs_sq (cmat.det (f - 1) (minor_mat A s r))
+      have a0 := complex.abs_nonneg (cmat.det (f - 1) (minor_mat A s r))
+      have s2 := complex.abs_sq (csign (s + r))
+      rw [csbk.csign_abs] at s2
+      have g0 : 0 ≤ ((fact (f - 1) : ℕ) : ℝ) := cast_nonneg.real _
+      have m1 : complex.norm_sq (cmat.det (f - 1) (minor_mat A s r)) ≤ G * G := by nlinarith
+      have m0 := complex.norm_sq_nonneg (cmat.det (f - 1) (minor_mat A s r))
+      have i0 : 0 ≤ 1 / complex.norm_sq (cmat.det f A) := by have q := one_div_pos.real _ dpos; linarith
+      rw [← s2]
+      have GG : 0 ≤ G * G := by nlinarith
+      have p0 : 0 ≤ P := by linarith
+      nlinarith
+    exact ⟨gen r, fun s _ => gen s⟩
+  unfold cmat.hs_norm_sq
+  have rows : ∀ r < f, (∑ s < f, complex.norm_sq (cmat.inv f A r s)) ≤ (f : ℝ) * (P * (G * G))
+    intro r rr
+    exact sum_below.le_const.real (fun s => complex.norm_sq (cmat.inv f A r s)) (P * (G * G)) f (entry r rr).2
+  exact sum_below.le_const.real (fun r => ∑ s < f, complex.norm_sq (cmat.inv f A r s)) ((f : ℝ) * (P * (G * G))) f rows
+
+-- The energy inequality of cm_field.embedding_energy with its constant 1 + 8‖A⁻¹‖²_HS made visible.
++ csbk.energy_hs (d N : ℕ) (F : ctp.field_ok d N) (place : ℕ → ℕ) (range : ∀ t < euler_totient N, place t < N)
+    (inj : ∀ t < euler_totient N, ∀ u < euler_totient N, place t = place u → t = u) (z : ℕ → ℤ) (h : ℕ) (hh : h < 2 * euler_totient N) :
+    ((z h : ℤ) : ℝ) * ((z h : ℤ) : ℝ) ≤ (1 + 8 * cmat.hs_norm_sq (euler_totient N) (euler_totient N) (cmat.inv (euler_totient N) (cmat.transpose (vander_T (csbk.roots N place))))) *
+      (∑ t < euler_totient N, complex.norm_sq (cm_gal d N (place t) (cint_comb (2 * euler_totient N) (cm_lattice_basis d N) z)))
+  set f := euler_totient N with hf
+  set A := cmat.transpose (vander_T (csbk.roots N place)) with hA
+  have distinct : ∀ i < f, ∀ j < i, csbk.roots N place i ≠ csbk.roots N place j
+    intro i ii j jj same
+    unfold csbk.roots at same
+    have eq := zeta_q.pow_inj N F.N1_pos (place i) (place j) (range i ii) (range j (by omega)) same
+    have bad := inj i ii j (by omega) eq
+    omega
+  have det : cmat.det f A ≠ complex.zero := by rw [hA, cmat.det_transpose]; exact cmat.det_vandermonde_ne_zero f (csbk.roots N place) distinct
+  set B := cmat.hs_norm_sq f f (cmat.inv f A) with hB
+  have nn : 0 ≤ B := by rw [hB]; exact cmat.hs_norm_sq_nonneg f f _
+  set w := cmli.coef d f z with hw
+  set x := cint_comb (2 * f) (cm_lattice_basis d N) z with hx
+  have val : ∀ t : ℕ, cmat.apply f A w t = cm_gal d N (place t) x
+    intro t
+    rw [hx, hf, csbk.gal_comb d N (place t) F z]
+    unfold cmat.apply cpoly_eval
+    apply csum.congr
+    intro j jj
+    rw [hw, hA, hf]
+    unfold cmat.transpose vander_T csbk.roots
+    ring
+  have e := cmat.inverse_energy f A det w
+  rw [cdot.self_re, cdot.self_re, ← hB] at e
+  have eval : (∑ t < f, complex.norm_sq (cmat.apply f A w t)) = (∑ t < f, complex.norm_sq (cm_gal d N (place t) x)) := by apply sum_below.congr; intro t tt; rw [val t]
+  rw [eval] at e
+  have nonneg := sum_nonneg.real (fun t => complex.norm_sq (cm_gal d N (place t) x)) f (fun t _ => complex.norm_sq_nonneg _)
+  have each : ∀ j < f, complex.norm_sq (w j) ≤ ∑ t < f, complex.norm_sq (w t) := by intro j jj; exact single_le_sum.real (fun t => complex.norm_sq (w t)) f j (fun t _ => complex.norm_sq_nonneg (w t)) jj
+  have hd : 1 ≤ d := by have p := F.prime.1; omega
+  by_cases lo : h < f
+  · have a := (cmli.coefficient_bound d f hd z h).1
+    rw [← hw] at a
+    have ew := each h lo
+    nlinarith
+  · set j := h - f with hj
+    have jj : j < f := by omega
+    have ind : f + j = h := by omega
+    have b := (cmli.coefficient_bound d f hd z j).2
+    rw [ind, ← hw] at b
+    have ew := each j jj
+    nlinarith
+
+-> csbk.CE (N1 : ℕ) : ℝ :=
+  1 + 8 * (((euler_totient N1 : ℕ) : ℝ) * (((euler_totient N1 : ℕ) : ℝ) * (((((N1 : ℝ) * (N1 : ℝ)) ^ euler_totient N1) ^ euler_totient N1) * (((fact (euler_totient N1) : ℕ) : ℝ) * ((fact (euler_totient N1) : ℕ) : ℝ)))))
+
++ csbk.CE_ge_one (N1 : ℕ) (hN : 1 ≤ N1) : 1 ≤ csbk.CE N1
+  have Nr : (1 : ℝ) ≤ (N1 : ℝ) := by have v := (cast_le.real 1 N1).mpr hN; simp at v; exact v
+  have Q1 : (1 : ℝ) ≤ (N1 : ℝ) * (N1 : ℝ) := by nlinarith
+  have P1 := one_le_pow.real (((N1 : ℝ) * (N1 : ℝ)) ^ euler_totient N1) (euler_totient N1) (one_le_pow.real ((N1 : ℝ) * (N1 : ℝ)) (euler_totient N1) Q1)
+  have fn := cast_nonneg.real (euler_totient N1)
+  have gn := cast_nonneg.real (fact (euler_totient N1))
+  have g2 : 0 ≤ ((fact (euler_totient N1) : ℕ) : ℝ) * ((fact (euler_totient N1) : ℕ) : ℝ) := by nlinarith
+  have t1 : 0 ≤ (((((N1 : ℝ) * (N1 : ℝ)) ^ euler_totient N1) ^ euler_totient N1) * (((fact (euler_totient N1) : ℕ) : ℝ) * ((fact (euler_totient N1) : ℕ) : ℝ))) := by nlinarith
+  have t2 : 0 ≤ ((euler_totient N1 : ℕ) : ℝ) * (((((N1 : ℝ) * (N1 : ℝ)) ^ euler_totient N1) ^ euler_totient N1) * (((fact (euler_totient N1) : ℕ) : ℝ) * ((fact (euler_totient N1) : ℕ) : ℝ))) := by nlinarith
+  have t3 : 0 ≤ ((euler_totient N1 : ℕ) : ℝ) * (((euler_totient N1 : ℕ) : ℝ) * (((((N1 : ℝ) * (N1 : ℝ)) ^ euler_totient N1) ^ euler_totient N1) * (((fact (euler_totient N1) : ℕ) : ℝ) * ((fact (euler_totient N1) : ℕ) : ℝ)))) := by nlinarith
+  unfold csbk.CE
+  linarith
+
++ csbk.coeff_ok_explicit (d N1 : ℕ) (F : ctp.field_ok d N1) : cscb.coeff_ok d N1 (csbk.CE N1)
+  have range : ∀ t < euler_totient N1, ctp.place N1 t < N1
+    intro t ht
+    exact (ctp.place_spec N1 t ht).1
+  have inj : ∀ t < euler_totient N1, ∀ u < euler_totient N1, ctp.place N1 t = ctp.place N1 u → t = u
+    intro t ht u hu e
+    have a := (ctp.place_spec N1 t ht).2.2
+    have b := (ctp.place_spec N1 u hu).2.2
+    rw [e] at a
+    omega
+  refine ⟨csbk.CE_ge_one N1 F.N1_pos, ?_⟩
+  intro z h hh
+  have en := csbk.energy_hs d N1 F (ctp.place N1) range inj z h hh
+  have hs := csbk.hs_le N1 F.N1_pos (ctp.place N1) range inj
+  have S0 := sum_nonneg.real (fun t => complex.norm_sq (cm_gal d N1 (ctp.place N1 t) (cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) z))) (euler_totient N1) (fun t _ => complex.norm_sq_nonneg _)
+  have le : 1 + 8 * cmat.hs_norm_sq (euler_totient N1) (euler_totient N1) (cmat.inv (euler_totient N1) (cmat.transpose (vander_T (csbk.roots N1 (ctp.place N1))))) ≤ csbk.CE N1
+    unfold csbk.CE
+    linarith
+  have m := mul_le_mul_of_nonneg_right.real _ _ (∑ t < euler_totient N1, complex.norm_sq (cm_gal d N1 (ctp.place N1 t) (cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) z))) le S0
+  linarith
+
+#axioms csbk.hs_le
+#axioms csbk.coeff_ok_explicit
+
+-- ====================================================================================
+-- SECTION 5: THE CLASS COUNT FOR ANY WITNESSES Bd, CE OF cscb.comb_ok / cscb.coeff_ok
+-- ====================================================================================
+-- cscb's sections 4, 6, 7 re-run with the field constants as parameters (cscb uses its choice-named constants).
+
++ csbk.reduce (d N1 : ℕ) (F : ctp.field_ok d N1) (Bd : ℝ) (hB : cscb.comb_ok d N1 Bd) (a : ℂ) (ha : cm_field d N1 a) :
+    ∃ b : ℂ, cnf_int (cm_field d N1) b ∧ cscb.small d N1 Bd (complex.sub a b)
+  have nf := cm_field.cnf d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  have L := cm_field.ccm_lattice_basis d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  have row : ∀ q < 1, cm_field d N1 ((fun _ => a) q)
+    intro q hq
+    exact ha
+  have cd := cnf.common_denominator (cm_field d N1) (2 * euler_totient N1) nf 1 (fun _ => a) row
+  obtain ⟨D, hD, hint⟩ := cd
+  have ia : cnf_int (cm_field d N1) (complex.mul (complex.of_real (D : ℝ)) a) := hint 0 (by omega)
+  have sp := L.basis_span (complex.mul (complex.of_real (D : ℝ)) a) ia
+  obtain ⟨m, hm⟩ := sp
+  refine ⟨cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) (fun h => cscb.fl D (m h)), cint_comb.int (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) (euler_totient N1) (cm_lattice_basis d N1) L (fun h => cscb.fl D (m h)), ?_⟩
+  have e1 : complex.mul (complex.of_real (D : ℝ)) (complex.sub a (cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) (fun h => cscb.fl D (m h)))) = complex.sub (complex.mul (complex.of_real (D : ℝ)) a) (complex.mul (complex.of_real (D : ℝ)) (cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) (fun h => cscb.fl D (m h)))) := by ring
+  have key : complex.mul (complex.of_real (D : ℝ)) (complex.sub a (cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) (fun h => cscb.fl D (m h)))) = cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) (fun h => m h - (D : ℤ) * cscb.fl D (m h))
+    rw [e1, hm, cscb.comb_scale, cint_comb.sub]
+  have bounds : ∀ i < 2 * euler_totient N1, -(D : ℤ) ≤ m i - (D : ℤ) * cscb.fl D (m i) ∧ m i - (D : ℤ) * cscb.fl D (m i) ≤ (D : ℤ)
+    intro i hi
+    have f := cscb.fl_spec D hD (m i)
+    constructor
+    · omega
+    · exact f.2
+  intro j hj hu
+  have bnd := hB.2 (fun h => m h - (D : ℤ) * cscb.fl D (m h)) D bounds j hj hu
+  rw [← key] at bnd
+  have aut := (cm_gal_aut.spec d N1 j F.prime F.d4 F.N1_pos F.not_dvd hu).1
+  rw [aut.2.2.1, cfield_aut.of_nat (cm_gal_aut d N1 j) aut D, complex.abs_mul, complex.abs_of_real_nonneg (D : ℝ) (cast_nonneg.real D)] at bnd
+  have Dpos : (0 : ℝ) < ((D : ℕ) : ℝ) := (cast_pos.real D).mpr (by omega)
+  by_contra big
+  have lt : Bd < complex.abs (cm_gal_aut d N1 j (complex.sub a (cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) (fun h => cscb.fl D (m h))))) := by linarith
+  nlinarith
+
+-> csbk.good_entry (d N1 n : ℕ) (Bd : ℝ) (Yi : ℕ → ℕ → ℂ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (i j : ℕ) (x : ℂ) : Prop :=
+  cm_field d N1 x ∧ cscb.small d N1 Bd x ∧ ∀ w : ℂ → ℝ, cfin_place w → w (complex.sub (cmat.mul n Yi (g w) i j) x) ≤ 1
+
++ csbk.entry_exists (N0 d s n : ℕ) (hP : cm_params N0 d) (Bd : ℝ) (hB : cscb.comb_ok d (cm_N1 N0 s) Bd) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (go : cwct.ok d (cm_N1 N0 s) n g) (Yi : ℕ → ℕ → ℂ) (hYi : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (Yi i j)) (i j : ℕ) (hi : i < n) (hj : j < n) :
+    ∃ x : ℂ, csbk.good_entry d (cm_N1 N0 s) n Bd Yi g i j x
+  have F := ctf.field_ok_of_params N0 d s hP
+  have field := cm_field.subfield d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  have rep := ckgn.lmul_rep d (cm_N1 N0 s) n F Yi hYi g go.2 i hi j hj
+  obtain ⟨Yf, fam, eq⟩ := rep
+  have r := cm_finite_phase.family.rep d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd Yf fam
+  obtain ⟨a, ra⟩ := r
+  have rd := csbk.reduce d (cm_N1 N0 s) F Bd hB a ra.1
+  obtain ⟨b, hb, sm⟩ := rd
+  refine ⟨complex.sub a b, ?_, sm, ?_⟩
+  · rw [complex.sub_eq_add_neg]
+    exact field.1.2.2.1 _ _ ra.1 (field.1.2.2.2.1 _ hb.1)
+  · intro w fw
+    obtain ⟨p, pw⟩ := fw
+    have e1 : cmat.mul n Yi (g w) i j = Yf w := eq w ⟨p, pw⟩
+    have e2 : complex.sub (cmat.mul n Yi (g w) i j) (complex.sub a b) = complex.add (complex.sub (Yf w) a) b
+      rw [e1]
+      ring
+    rw [e2]
+    exact nfres.add_le p w pw _ _ 1 (ra.2 p w pw) (hb.2 p w pw)
+
+-> csbk.good (d N1 n : ℕ) (Bd : ℝ) (Yi : ℕ → ℕ → ℂ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (X : ℕ → ℕ → ℂ) : Prop :=
+  (∀ i < n, ∀ j < n, cm_field d N1 (X i j) ∧ cscb.small d N1 Bd (X i j)) ∧
+    ∀ w : ℂ → ℝ, cfin_place w → cscb.near n w (cmat.mul n Yi (g w)) X
+
+-> csbk.approx (d N1 n : ℕ) (Bd : ℝ) (Yi : ℕ → ℕ → ℂ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := choice (csbk.good_entry d N1 n Bd Yi g i j)
+
++ csbk.approx_good (N0 d s n : ℕ) (hP : cm_params N0 d) (Bd : ℝ) (hB : cscb.comb_ok d (cm_N1 N0 s) Bd) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (go : cwct.ok d (cm_N1 N0 s) n g) (Yi : ℕ → ℕ → ℂ) (hYi : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (Yi i j)) :
+    csbk.good d (cm_N1 N0 s) n Bd Yi g (csbk.approx d (cm_N1 N0 s) n Bd Yi g)
+  have spec : ∀ i < n, ∀ j < n, csbk.good_entry d (cm_N1 N0 s) n Bd Yi g i j (csbk.approx d (cm_N1 N0 s) n Bd Yi g i j)
+    intro i hi j hj
+    unfold csbk.approx
+    exact choice.spec (csbk.good_entry d (cm_N1 N0 s) n Bd Yi g i j) (csbk.entry_exists N0 d s n hP Bd hB g go Yi hYi i j hi hj)
+  refine ⟨?_, ?_⟩
+  · intro i hi j hj
+    exact ⟨(spec i hi j hj).1, (spec i hi j hj).2.1⟩
+  · intro w fw i hi j hj
+    exact (spec i hi j hj).2.2 w fw
+
+-- The coordinate bound S(R) = ⌊CE φ(N1) R²⌋ + 1 for any witness CE.
+-> csbk.S (CE : ℝ) (N1 : ℕ) (R : ℝ) : ℕ := nat_floor (CE * ((euler_totient N1 : ℕ) : ℝ) * (R * R)) + 1
+
++ csbk.coeff_bound (d N1 : ℕ) (F : ctp.field_ok d N1) (CE : ℝ) (hC : cscb.coeff_ok d N1 CE) (R : ℝ) (hR : 0 ≤ R) (z : ℕ → ℤ)
+    (sx : cscb.small d N1 R (cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) z)) :
+    ∀ h < 2 * euler_totient N1, -((csbk.S CE N1 R : ℕ) : ℤ) ≤ z h ∧ z h ≤ ((csbk.S CE N1 R : ℕ) : ℤ)
+  intro h hh
+  have L := cm_field.ccm_lattice_basis d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  have xint := cint_comb.int (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) (euler_totient N1) (cm_lattice_basis d N1) L z
+  have e := hC.2 z h hh
+  have each : ∀ t < euler_totient N1, complex.norm_sq (cm_gal d N1 (ctp.place N1 t) (cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) z)) ≤ R * R
+    intro t ht
+    have ps := ctp.place_spec N1 t ht
+    have sp := (cm_gal_aut.spec d N1 (ctp.place N1 t) F.prime F.d4 F.N1_pos F.not_dvd ps.2.1).2 _ xint.1
+    rw [← sp, ← complex.abs_sq]
+    have a := sx (ctp.place N1 t) ps.1 ps.2.1
+    have a0 := complex.abs_nonneg (cm_gal_aut d N1 (ctp.place N1 t) (cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) z))
+    nlinarith
+  have sum := sum_below.le_const.real (fun t => complex.norm_sq (cm_gal d N1 (ctp.place N1 t) (cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) z))) (R * R) (euler_totient N1) each
+  have C1 := hC.1
+  have m := mul_le_mul_of_nonneg_left.real _ _ CE sum (by linarith)
+  have phin := cast_nonneg.real (euler_totient N1)
+  have RR : 0 ≤ R * R := by nlinarith
+  have xn : 0 ≤ CE * ((euler_totient N1 : ℕ) : ℝ) * (R * R)
+    have p1 : 0 ≤ CE * ((euler_totient N1 : ℕ) : ℝ) := by nlinarith
+    nlinarith
+  have fl := nat_floor.spec (CE * ((euler_totient N1 : ℕ) : ℝ) * (R * R)) xn
+  have zz : ((z h : ℤ) : ℝ) * ((z h : ℤ) : ℝ) ≤ ((csbk.S CE N1 R : ℕ) : ℝ)
+    unfold csbk.S
+    have r : CE * (((euler_totient N1 : ℕ) : ℝ) * (R * R)) = CE * ((euler_totient N1 : ℕ) : ℝ) * (R * R) := by ring
+    linarith
+  have zi : z h * z h ≤ ((csbk.S CE N1 R : ℕ) : ℤ)
+    have c : ((z h * z h : ℤ) : ℝ) ≤ ((((csbk.S CE N1 R : ℕ) : ℤ)) : ℝ)
+      rw [int_cast_mul.real]
+      exact zz
+    exact (int_cast_le.real _ _).mp c
+  have bd : z h ≤ z h * z h ∧ -(z h) ≤ z h * z h
+    by_cases p : 1 ≤ z h
+    · constructor
+      · nlinarith
+      · nlinarith
+    · by_cases q : z h ≤ -1
+      · constructor
+        · nlinarith
+        · nlinarith
+      · have z0 : z h = 0 := by omega
+        rw [z0]
+        constructor
+        · norm_num
+        · norm_num
+  constructor
+  · linarith
+  · linarith
+
++ csbk.code_spec (d N1 n : ℕ) (F : ctp.field_ok d N1) (CE : ℝ) (hC : cscb.coeff_ok d N1 CE) (R : ℝ) (hR : 0 ≤ R) (M : ℕ → ℕ → ℂ) (adm : cscb.adm d N1 n R M) :
+    cscb.code_pred d N1 n (csbk.S CE N1 R) M (cscb.code d N1 n (csbk.S CE N1 R) M)
+  have bound : ∀ t < cscb.dim N1 n, -((csbk.S CE N1 R : ℕ) : ℤ) ≤ cscb.vec d N1 n M t ∧ cscb.vec d N1 n M t ≤ ((csbk.S CE N1 R : ℕ) : ℤ)
+    intro t ht
+    have ix := cscb.index_split N1 n t ht
+    have a := adm (t / (2 * euler_totient N1) / n) ix.1 (t / (2 * euler_totient N1) % n) ix.2.1
+    have e := cscb.coef_spec d N1 F _ a.1
+    have sx : cscb.small d N1 R (cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) (cscb.coef d N1 (M (t / (2 * euler_totient N1) / n) (t / (2 * euler_totient N1) % n))))
+      rw [← e]
+      exact a.2
+    unfold cscb.vec
+    exact csbk.coeff_bound d N1 F CE hC R hR _ sx _ ix.2.2
+  have cube := (integer_box.cube (cscb.dim N1 n) (csbk.S CE N1 R)).2.2 (cscb.vec d N1 n M) bound
+  obtain ⟨k, hk, hp⟩ := cube
+  have ex : ∃ k0 : ℕ, cscb.code_pred d N1 n (csbk.S CE N1 R) M k0 := ⟨k, hk, hp⟩
+  unfold cscb.code
+  exact choice.spec (cscb.code_pred d N1 n (csbk.S CE N1 R) M) ex
+
++ csbk.code_inj (d N1 n : ℕ) (F : ctp.field_ok d N1) (CE : ℝ) (hC : cscb.coeff_ok d N1 CE) (R : ℝ) (hR : 0 ≤ R) (M M' : ℕ → ℕ → ℂ) (adm : cscb.adm d N1 n R M)
+    (adm' : cscb.adm d N1 n R M') (e : cscb.code d N1 n (csbk.S CE N1 R) M = cscb.code d N1 n (csbk.S CE N1 R) M') :
+    ∀ i < 2 * n, ∀ j < n, M i j = M' i j
+  have c1 := csbk.code_spec d N1 n F CE hC R hR M adm
+  have c2 := csbk.code_spec d N1 n F CE hC R hR M' adm'
+  rw [e] at c1
+  have same : ∀ t < cscb.dim N1 n, cscb.vec d N1 n M t = cscb.vec d N1 n M' t
+    intro t ht
+    rw [← c1.2 t ht, c2.2 t ht]
+  intro i hi j hj
+  have hc : ∀ h < 2 * euler_totient N1, cscb.coef d N1 (M i j) h = cscb.coef d N1 (M' i j) h
+    intro h hh
+    have u1 := div_mod_unique.nat ((i * n + j) * (2 * euler_totient N1) + h) (2 * euler_totient N1) (i * n + j) h (by ring) hh
+    have u2 := div_mod_unique.nat (i * n + j) n i j (by ring) hj
+    have tlt : (i * n + j) * (2 * euler_totient N1) + h < cscb.dim N1 n
+      unfold cscb.dim
+      have a : i * n + j + 1 ≤ 2 * n * n := by nlinarith
+      nlinarith
+    have sv := same _ tlt
+    unfold cscb.vec at sv
+    rw [← u1.1, ← u1.2, ← u2.1, ← u2.2] at sv
+    exact sv
+  rw [cscb.coef_spec d N1 F (M i j) (adm i hi j hj).1, cscb.coef_spec d N1 F (M' i j) (adm' i hi j hj).1]
+  unfold cint_comb
+  apply csum.congr
+  intro h hh
+  rw [hc h hh]
+
+-> csbk.pdata (d N1 n : ℕ) (Bd c : ℝ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cscb.data n (cscb.gram n (cscb.basis d N1 n c g).1) (cmat.mul n (cscb.gram n (cscb.basis d N1 n c g).1) (csbk.approx d N1 n Bd (cscb.basis d N1 n c g).2 g))
+
+-- R = n c² + n (n c²) Bd and B = (2 S(R) + 1)^(4 φ(N1) n²) for the witnesses Bd, CE.
+-> csbk.R (n : ℕ) (Bd c : ℝ) : ℝ := (n : ℝ) * (c * c) + (n : ℝ) * (((n : ℝ) * (c * c)) * Bd)
+
+-> csbk.B (N1 n : ℕ) (Bd CE c : ℝ) : ℕ := gaussian.box_cut (cscb.dim N1 n) (csbk.S CE N1 (csbk.R n Bd c))
+
+-> csbk.pcode (d N1 n : ℕ) (Bd CE c : ℝ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℕ := cscb.code d N1 n (csbk.S CE N1 (csbk.R n Bd c)) (csbk.pdata d N1 n Bd c g)
+
++ csbk.B_eq (N1 n : ℕ) (Bd CE c : ℝ) :
+    csbk.B N1 n Bd CE c = (2 * csbk.S CE N1 (csbk.R n Bd c) + 1) ^ (4 * euler_totient N1 * n * n)
+  unfold csbk.B gaussian.box_cut cscb.dim
+  have e : 2 * n * n * (2 * euler_totient N1) = 4 * euler_totient N1 * n * n := by ring
+  rw [e]
+
++ csbk.R_nonneg (n : ℕ) (Bd c : ℝ) (B1 : 1 ≤ Bd) : 0 ≤ csbk.R n Bd c
+  have nn := cast_nonneg.real n
+  have cc : 0 ≤ c * c := by nlinarith
+  have a : 0 ≤ (n : ℝ) * (c * c) := by nlinarith
+  have b : 0 ≤ (n : ℝ) * (c * c) * Bd := by nlinarith
+  have b2 : 0 ≤ (n : ℝ) * ((n : ℝ) * (c * c) * Bd) := by nlinarith
+  unfold csbk.R
+  linarith
+
++ csbk.data_adm (N0 d s n : ℕ) (hP : cm_params N0 d) (Bd : ℝ) (hB : cscb.comb_ok d (cm_N1 N0 s) Bd) (c : ℝ) (hc : 0 ≤ c) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g)
+    (Y Yi X : ℕ → ℕ → ℂ) (bo : cscb.basis_ok d (cm_N1 N0 s) n c g Y Yi) (ag : csbk.good d (cm_N1 N0 s) n Bd Yi g X) :
+    cscb.adm d (cm_N1 N0 s) n (csbk.R n Bd c) (cscb.data n (cscb.gram n Y) (cmat.mul n (cscb.gram n Y) X))
+  have F := ctf.field_ok_of_params N0 d s hP
+  have field := cm_field.subfield d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  have B1 := hB.1
+  have hY : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (Y i j) ∧ cscb.small d (cm_N1 N0 s) c (Y i j)
+    intro i hi j hj
+    exact ⟨(bo.1 i hi j hj).1, (bo.1 i hi j hj).2.2⟩
+  have gs := cscb.gram_small d (cm_N1 N0 s) n F c hc Y hY
+  have adjm : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (cmat.adj Y i j)
+    intro i hi j hj
+    unfold cmat.adj
+    exact cwct.conj_closed N0 d s hP (Y j i) (bo.1 j hj i hi).1
+  have Ym : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (Y i j)
+    intro i hi j hj
+    exact (bo.1 i hi j hj).1
+  have gmem := cscb.mul_mem (cm_field d (cm_N1 N0 s)) field n (cmat.adj Y) Y adjm Ym
+  have Xm : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (X i j)
+    intro i hi j hj
+    exact (ag.1 i hi j hj).1
+  have Xs : ∀ i < n, ∀ j < n, cscb.small d (cm_N1 N0 s) Bd (X i j)
+    intro i hi j hj
+    exact (ag.1 i hi j hj).2
+  have nn := cast_nonneg.real n
+  have cc : 0 ≤ c * c := by nlinarith
+  have a0 : 0 ≤ (n : ℝ) * (c * c) := by nlinarith
+  have Hs := cscb.small_mul d (cm_N1 N0 s) n F (cscb.gram n Y) X ((n : ℝ) * (c * c)) Bd a0 gs Xs
+  have Hm := cscb.mul_mem (cm_field d (cm_N1 N0 s)) field n (cscb.gram n Y) X gmem Xm
+  have b1 : 0 ≤ (n : ℝ) * (c * c) * Bd := mul_nonneg.real _ _ a0 (by linarith)
+  have b0 : 0 ≤ (n : ℝ) * ((n : ℝ) * (c * c) * Bd) := mul_nonneg.real _ _ nn b1
+  intro i hi j hj
+  unfold cscb.data
+  by_cases lt : i < n
+  · rw [if_pos lt]
+    refine ⟨⟨gmem i lt j hj, ?_⟩, ?_⟩
+    · intro l v hv
+      exact cscb.gram_int n g go.1 Y bo.2.2 v ⟨l, hv⟩ i lt j hj
+    · apply cscb.small_mono d (cm_N1 N0 s) ((n : ℝ) * (c * c)) (csbk.R n Bd c) (cscb.gram n Y i j) (gs i lt j hj)
+      unfold csbk.R
+      linarith
+  · rw [if_neg lt]
+    have i2 : i - n < n := by omega
+    refine ⟨⟨Hm (i - n) i2 j hj, ?_⟩, ?_⟩
+    · intro l v hv
+      exact cscb.H_int n g go.1 Y Yi X bo.2.1 bo.2.2 l v hv (ag.2 v ⟨l, hv⟩) (i - n) i2 j hj
+    · apply cscb.small_mono d (cm_N1 N0 s) ((n : ℝ) * ((n : ℝ) * (c * c) * Bd)) (csbk.R n Bd c) (cmat.mul n (cscb.gram n Y) X (i - n) j) (Hs (i - n) i2 j hj)
+      unfold csbk.R
+      linarith
+
++ csbk.same_class_of_eq_data (N0 d s n : ℕ) (hP : cm_params N0 d) (Bd c : ℝ) (g g' : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (go : cwct.ok d (cm_N1 N0 s) n g) (go' : cwct.ok d (cm_N1 N0 s) n g') (Y Yi X Y' Yi' X' : ℕ → ℕ → ℂ)
+    (bo : cscb.basis_ok d (cm_N1 N0 s) n c g Y Yi) (ag : csbk.good d (cm_N1 N0 s) n Bd Yi g X)
+    (bo' : cscb.basis_ok d (cm_N1 N0 s) n c g' Y' Yi') (ag' : csbk.good d (cm_N1 N0 s) n Bd Yi' g' X')
+    (e : ∀ i < 2 * n, ∀ j < n, cscb.data n (cscb.gram n Y) (cmat.mul n (cscb.gram n Y) X) i j = cscb.data n (cscb.gram n Y') (cmat.mul n (cscb.gram n Y') X') i j) :
+    csrp.same_class (cm_field d (cm_N1 N0 s)) n g g'
+  have gr : cmat.eq_on n (cscb.gram n Y) (cscb.gram n Y')
+    intro i hi j hj
+    have t := e i (by omega) j hj
+    unfold cscb.data at t
+    rw [if_pos hi, if_pos hi] at t
+    exact t
+  have hh : cmat.eq_on n (cmat.mul n (cscb.gram n Y) X) (cmat.mul n (cscb.gram n Y') X')
+    intro i hi j hj
+    have t := e (n + i) (by omega) j hj
+    unfold cscb.data at t
+    have nl : ¬ (n + i < n) := by omega
+    rw [if_neg nl, if_neg nl] at t
+    have ii : n + i - n = i := by omega
+    rw [ii] at t
+    exact t
+  have XX := cscb.X_unique n Y Yi Y' X X' bo.2.1 gr hh
+  have nr' : ∀ w : ℂ → ℝ, cfin_place w → cscb.near n w (cmat.mul n Yi' (g' w)) X
+    intro w fw i hi j hj
+    rw [XX i hi j hj]
+    exact ag'.2 w fw i hi j hj
+  have hY' : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (Y' i j)
+    intro i hi j hj
+    exact (bo'.1 i hi j hj).1
+  have hYi : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (Yi i j)
+    intro i hi j hj
+    exact (bo.1 i hi j hj).2.1
+  exact cscb.same_class_of_data N0 d s n hP g g' go go' Y Yi Y' Yi' X hY' hYi bo.2.1 bo'.2.1 bo.2.2 bo'.2.2 gr ag.2 nr'
+
++ csbk.pdata_adm (N0 d s n : ℕ) (hP : cm_params N0 d) (Bd : ℝ) (hB : cscb.comb_ok d (cm_N1 N0 s) Bd) (c : ℝ) (hc : 0 ≤ c) (sb : cscb.short_basis N0 d s n c)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g) :
+    cscb.adm d (cm_N1 N0 s) n (csbk.R n Bd c) (csbk.pdata d (cm_N1 N0 s) n Bd c g)
+  have bo := cscb.basis_spec N0 d s n c sb g go
+  have hYi : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) ((cscb.basis d (cm_N1 N0 s) n c g).2 i j)
+    intro i hi j hj
+    exact (bo.1 i hi j hj).2.1
+  have ag := csbk.approx_good N0 d s n hP Bd hB g go (cscb.basis d (cm_N1 N0 s) n c g).2 hYi
+  unfold csbk.pdata
+  exact csbk.data_adm N0 d s n hP Bd hB c hc g go (cscb.basis d (cm_N1 N0 s) n c g).1 (cscb.basis d (cm_N1 N0 s) n c g).2 (csbk.approx d (cm_N1 N0 s) n Bd (cscb.basis d (cm_N1 N0 s) n c g).2 g) bo ag
+
++ csbk.same_class_of_code (N0 d s n : ℕ) (hP : cm_params N0 d) (Bd CE : ℝ) (hB : cscb.comb_ok d (cm_N1 N0 s) Bd) (hC : cscb.coeff_ok d (cm_N1 N0 s) CE)
+    (c : ℝ) (hc : 0 ≤ c) (sb : cscb.short_basis N0 d s n c)
+    (g g' : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g) (go' : cwct.ok d (cm_N1 N0 s) n g')
+    (e : csbk.pcode d (cm_N1 N0 s) n Bd CE c g = csbk.pcode d (cm_N1 N0 s) n Bd CE c g') : csrp.same_class (cm_field d (cm_N1 N0 s)) n g g'
+  have F := ctf.field_ok_of_params N0 d s hP
+  have hR := csbk.R_nonneg n Bd c hB.1
+  unfold csbk.pcode at e
+  have inj := csbk.code_inj d (cm_N1 N0 s) n F CE hC (csbk.R n Bd c) hR (csbk.pdata d (cm_N1 N0 s) n Bd c g) (csbk.pdata d (cm_N1 N0 s) n Bd c g') (csbk.pdata_adm N0 d s n hP Bd hB c hc sb g go) (csbk.pdata_adm N0 d s n hP Bd hB c hc sb g' go') e
+  unfold csbk.pdata at inj
+  have bo := cscb.basis_spec N0 d s n c sb g go
+  have bo' := cscb.basis_spec N0 d s n c sb g' go'
+  have hYi : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) ((cscb.basis d (cm_N1 N0 s) n c g).2 i j)
+    intro i hi j hj
+    exact (bo.1 i hi j hj).2.1
+  have hYi' : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) ((cscb.basis d (cm_N1 N0 s) n c g').2 i j)
+    intro i hi j hj
+    exact (bo'.1 i hi j hj).2.1
+  have ag := csbk.approx_good N0 d s n hP Bd hB g go (cscb.basis d (cm_N1 N0 s) n c g).2 hYi
+  have ag' := csbk.approx_good N0 d s n hP Bd hB g' go' (cscb.basis d (cm_N1 N0 s) n c g').2 hYi'
+  exact csbk.same_class_of_eq_data N0 d s n hP Bd c g g' go go' (cscb.basis d (cm_N1 N0 s) n c g).1 (cscb.basis d (cm_N1 N0 s) n c g).2 (csbk.approx d (cm_N1 N0 s) n Bd (cscb.basis d (cm_N1 N0 s) n c g).2 g) (cscb.basis d (cm_N1 N0 s) n c g').1 (cscb.basis d (cm_N1 N0 s) n c g').2 (csbk.approx d (cm_N1 N0 s) n Bd (cscb.basis d (cm_N1 N0 s) n c g').2 g') bo ag bo' ag' inj
+
+-> csbk.rep_pred (N0 d s n : ℕ) (Bd CE c : ℝ) (k : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  cwct.ok d (cm_N1 N0 s) n g ∧ csbk.pcode d (cm_N1 N0 s) n Bd CE c g = k
+
+-> csbk.rep (N0 d s n : ℕ) (Bd CE c : ℝ) (k : ℕ) : (ℂ → ℝ) → ℕ → ℕ → ℂ := if (∃ g : (ℂ → ℝ) → ℕ → ℕ → ℂ, csbk.rep_pred N0 d s n Bd CE c k g) then choice (csbk.rep_pred N0 d s n Bd CE c k) else (fun _ => cmat.id)
+
++ csbk.rep_ok (N0 d s n : ℕ) (hP : cm_params N0 d) (Bd CE c : ℝ) (k : ℕ) : cwct.ok d (cm_N1 N0 s) n (csbk.rep N0 d s n Bd CE c k)
+  unfold csbk.rep
+  by_cases ex : ∃ g : (ℂ → ℝ) → ℕ → ℕ → ℂ, csbk.rep_pred N0 d s n Bd CE c k g
+  · rw [if_pos ex]
+    exact (choice.spec (csbk.rep_pred N0 d s n Bd CE c k) ex).1
+  · rw [if_neg ex]
+    exact cscb.id_ok N0 d s n hP
+
+-- The class count for ANY witnesses Bd ⊨ cscb.comb_ok, CE ⊨ cscb.coeff_ok (cscb.class_count is the choice instance).
++ csbk.class_count_gen (N0 d s n : ℕ) (Bd CE c : ℝ) (hP : cm_params N0 d) (hB : cscb.comb_ok d (cm_N1 N0 s) Bd)
+    (hC : cscb.coeff_ok d (cm_N1 N0 s) CE) (hc : 0 ≤ c) (sb : cscb.short_basis N0 d s n c) :
+    ∃ Rp : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ, (∀ k < csbk.B (cm_N1 N0 s) n Bd CE c, cwct.ok d (cm_N1 N0 s) n (Rp k)) ∧
+      ∀ g : (ℂ → ℝ) → ℕ → ℕ → ℂ, cwct.ok d (cm_N1 N0 s) n g → ∃ k < csbk.B (cm_N1 N0 s) n Bd CE c, csrp.same_class (cm_field d (cm_N1 N0 s)) n g (Rp k)
+  refine ⟨csbk.rep N0 d s n Bd CE c, ?_, ?_⟩
+  · intro k hk
+    exact csbk.rep_ok N0 d s n hP Bd CE c k
+  · intro g go
+    have F := ctf.field_ok_of_params N0 d s hP
+    have hR := csbk.R_nonneg n Bd c hB.1
+    have cs := csbk.code_spec d (cm_N1 N0 s) n F CE hC (csbk.R n Bd c) hR (csbk.pdata d (cm_N1 N0 s) n Bd c g) (csbk.pdata_adm N0 d s n hP Bd hB c hc sb g go)
+    refine ⟨csbk.pcode d (cm_N1 N0 s) n Bd CE c g, ?_, ?_⟩
+    · unfold csbk.pcode csbk.B
+      exact cs.1
+    · have ex : ∃ g' : (ℂ → ℝ) → ℕ → ℕ → ℂ, csbk.rep_pred N0 d s n Bd CE c (csbk.pcode d (cm_N1 N0 s) n Bd CE c g) g'
+        refine ⟨g, ?_⟩
+        exact ⟨go, rfl⟩
+      have sp := choice.spec (csbk.rep_pred N0 d s n Bd CE c (csbk.pcode d (cm_N1 N0 s) n Bd CE c g)) ex
+      have rk : csbk.rep N0 d s n Bd CE c (csbk.pcode d (cm_N1 N0 s) n Bd CE c g) = choice (csbk.rep_pred N0 d s n Bd CE c (csbk.pcode d (cm_N1 N0 s) n Bd CE c g))
+        unfold csbk.rep
+        rw [if_pos ex]
+      rw [rk]
+      exact csbk.same_class_of_code N0 d s n hP Bd CE hB hC c hc sb g (choice (csbk.rep_pred N0 d s n Bd CE c (csbk.pcode d (cm_N1 N0 s) n Bd CE c g))) go sp.1 sp.2.symm
+
+-- HEADLINE: the class count with the explicit constants Bd = 1 + (d + 2) φ(N1), CE = 1 + 8 φ² (φ!)² N1^(2φ²).
++ csbk.class_count_explicit (N0 d s n : ℕ) (c : ℝ) (hP : cm_params N0 d) (hc : 0 ≤ c) (sb : cscb.short_basis N0 d s n c) :
+    ∃ Rp : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ,
+      (∀ k < csbk.B (cm_N1 N0 s) n (csbk.Bd d (cm_N1 N0 s)) (csbk.CE (cm_N1 N0 s)) c, cwct.ok d (cm_N1 N0 s) n (Rp k)) ∧
+      ∀ g : (ℂ → ℝ) → ℕ → ℕ → ℂ, cwct.ok d (cm_N1 N0 s) n g →
+        ∃ k < csbk.B (cm_N1 N0 s) n (csbk.Bd d (cm_N1 N0 s)) (csbk.CE (cm_N1 N0 s)) c, csrp.same_class (cm_field d (cm_N1 N0 s)) n g (Rp k)
+  have F := ctf.field_ok_of_params N0 d s hP
+  have hB := csbk.comb_ok_explicit d (cm_N1 N0 s) F
+  have hC := csbk.coeff_ok_explicit d (cm_N1 N0 s) F
+  exact csbk.class_count_gen N0 d s n (csbk.Bd d (cm_N1 N0 s)) (csbk.CE (cm_N1 N0 s)) c hP hB hC hc sb
+
+#axioms csbk.class_count_gen
+#axioms csbk.class_count_explicit
+
+-- ====================================================================================
+-- SECTION 6: log B IS POLYNOMIAL IN φ(N1), n, log N1, log d, log (c² + 1)
+-- ====================================================================================
+
++ csbk.fact_le_pow (k : ℕ) : ((fact k : ℕ) : ℝ) ≤ (k : ℝ) ^ k
+  induction k with j ih
+  · rw [fact_zero, pow_zero.real]
+    norm_num
+  · rw [succ_eq_add_one.nat, fact_succ, cast_mul.real, cast_add.real, pow_succ_left.real]
+    have one : ((1 : ℕ) : ℝ) = 1 := by norm_num
+    rw [one]
+    have jn := cast_nonneg.real j
+    have mono := pow_le_pow_left.real (j : ℝ) ((j : ℝ) + 1) j jn (by linarith)
+    have F2 : ((fact j : ℕ) : ℝ) ≤ ((j : ℝ) + 1) ^ j := by linarith
+    have m := mul_le_mul_of_nonneg_left.real _ _ ((j : ℝ) + 1) F2 (by linarith)
+    linarith
+
++ csbk.CE_le (N1 : ℕ) (hN : 1 ≤ N1) :
+    csbk.CE N1 ≤ 9 * (N1 : ℝ) ^ ((euler_totient N1 + euler_totient N1) * euler_totient N1 + euler_totient N1 + euler_totient N1 + 2)
+  unfold csbk.CE
+  have f1 : 1 ≤ euler_totient N1 := euler_totient.pos N1 hN
+  have fN : euler_totient N1 ≤ N1 := csv.totient_le N1
+  set f := euler_totient N1 with hf
+  have Nr : (1 : ℝ) ≤ (N1 : ℝ) := by have v := (cast_le.real 1 N1).mpr hN; simp at v; exact v
+  have fr1 : (1 : ℝ) ≤ (f : ℝ) := by have v := (cast_le.real 1 f).mpr f1; simp at v; exact v
+  have frN : (f : ℝ) ≤ (N1 : ℝ) := (cast_le.real f N1).mpr fN
+  have G1 : (1 : ℝ) ≤ ((fact f : ℕ) : ℝ)
+    have fp : 1 ≤ fact f := by have q := fact_pos f; omega
+    have v := (cast_le.real 1 (fact f)).mpr fp
+    simp at v
+    exact v
+  have GN : ((fact f : ℕ) : ℝ) ≤ (N1 : ℝ) ^ f
+    have a := csbk.fact_le_pow f
+    have b := pow_le_pow_left.real (f : ℝ) (N1 : ℝ) f (cast_nonneg.real f) frN
+    linarith
+  have Pe : (((N1 : ℝ) * (N1 : ℝ)) ^ f) ^ f = (N1 : ℝ) ^ ((f + f) * f) := by rw [pow_mul.real, pow_add.real, mul_pow.real]
+  have Ne : (N1 : ℝ) ^ ((f + f) * f + f + f + 2) = (N1 : ℝ) ^ ((f + f) * f) * (N1 : ℝ) ^ f * (N1 : ℝ) ^ f * ((N1 : ℝ) * (N1 : ℝ)) := by rw [pow_add.real, pow_add.real, pow_add.real, pow_two.real]
+  rw [Pe, Ne]
+  have P1 := one_le_pow.real (N1 : ℝ) ((f + f) * f) Nr
+  have Nf1 := one_le_pow.real (N1 : ℝ) f Nr
+  have g2 : ((fact f : ℕ) : ℝ) * ((fact f : ℕ) : ℝ) ≤ (N1 : ℝ) ^ f * (N1 : ℝ) ^ f := by nlinarith
+  have x1 := mul_le_mul_of_nonneg_left.real _ _ ((N1 : ℝ) ^ ((f + f) * f)) g2 (by linarith)
+  have y0 : 1 ≤ (N1 : ℝ) ^ ((f + f) * f) * (((fact f : ℕ) : ℝ) * ((fact f : ℕ) : ℝ)) := by nlinarith
+  have x2 : (f : ℝ) * ((N1 : ℝ) ^ ((f + f) * f) * (((fact f : ℕ) : ℝ) * ((fact f : ℕ) : ℝ))) ≤ (N1 : ℝ) * ((N1 : ℝ) ^ ((f + f) * f) * ((N1 : ℝ) ^ f * (N1 : ℝ) ^ f)) := by nlinarith
+  have y1 : 1 ≤ (f : ℝ) * ((N1 : ℝ) ^ ((f + f) * f) * (((fact f : ℕ) : ℝ) * ((fact f : ℕ) : ℝ))) := by nlinarith
+  have x3 : (f : ℝ) * ((f : ℝ) * ((N1 : ℝ) ^ ((f + f) * f) * (((fact f : ℕ) : ℝ) * ((fact f : ℕ) : ℝ)))) ≤ (N1 : ℝ) * ((N1 : ℝ) * ((N1 : ℝ) ^ ((f + f) * f) * ((N1 : ℝ) ^ f * (N1 : ℝ) ^ f))) := by nlinarith
+  have y2 : 1 ≤ (f : ℝ) * ((f : ℝ) * ((N1 : ℝ) ^ ((f + f) * f) * (((fact f : ℕ) : ℝ) * ((fact f : ℕ) : ℝ)))) := by nlinarith
+  have e : (N1 : ℝ) * ((N1 : ℝ) * ((N1 : ℝ) ^ ((f + f) * f) * ((N1 : ℝ) ^ f * (N1 : ℝ) ^ f))) = (N1 : ℝ) ^ ((f + f) * f) * (N1 : ℝ) ^ f * (N1 : ℝ) ^ f * ((N1 : ℝ) * (N1 : ℝ)) := by ring
+  linarith
+
++ csbk.R_le (d N1 n : ℕ) (hN : 1 ≤ N1) (c : ℝ) :
+    csbk.R n (csbk.Bd d N1) c ≤ ((n : ℝ) + 1) * ((n : ℝ) + 1) * (c * c + 1) * (((d : ℝ) + 3) * (N1 : ℝ))
+  unfold csbk.R csbk.Bd
+  have f1 : 1 ≤ euler_totient N1 := euler_totient.pos N1 hN
+  have fN : euler_totient N1 ≤ N1 := csv.totient_le N1
+  have fr1 : (1 : ℝ) ≤ ((euler_totient N1 : ℕ) : ℝ) := by have v := (cast_le.real 1 (euler_totient N1)).mpr f1; simp at v; exact v
+  have frN : ((euler_totient N1 : ℕ) : ℝ) ≤ (N1 : ℝ) := (cast_le.real (euler_totient N1) N1).mpr fN
+  have dn := cast_nonneg.real d
+  have nn := cast_nonneg.real n
+  have u0 : 0 ≤ c * c := by nlinarith
+  set Bd := 1 + ((d : ℝ) + 2) * ((euler_totient N1 : ℕ) : ℝ) with hBd
+  have B1 : 1 ≤ Bd := by nlinarith
+  have BN : Bd ≤ ((d : ℝ) + 3) * (N1 : ℝ) := by nlinarith
+  have s1 : 1 + (n : ℝ) * Bd ≤ ((n : ℝ) + 1) * Bd := by nlinarith
+  have e : (n : ℝ) * (c * c) + (n : ℝ) * ((n : ℝ) * (c * c) * Bd) = ((n : ℝ) * (c * c)) * (1 + (n : ℝ) * Bd) := by ring
+  rw [e]
+  have nu : 0 ≤ (n : ℝ) * (c * c) := by nlinarith
+  have t1 := mul_le_mul_of_nonneg_left.real _ _ ((n : ℝ) * (c * c)) s1 nu
+  have nu2 : (n : ℝ) * (c * c) ≤ ((n : ℝ) + 1) * (c * c + 1) := by nlinarith
+  have q0 : 0 ≤ ((n : ℝ) + 1) * Bd := by nlinarith
+  have t2 := mul_le_mul_of_nonneg_right.real _ _ (((n : ℝ) + 1) * Bd) nu2 q0
+  have r0 : 0 ≤ ((n : ℝ) + 1) * (c * c + 1) * ((n : ℝ) + 1) := by nlinarith
+  have t3 := mul_le_mul_of_nonneg_left.real _ _ (((n : ℝ) + 1) * (c * c + 1) * ((n : ℝ) + 1)) BN r0
+  have e2 : ((n : ℝ) + 1) * (c * c + 1) * (((n : ℝ) + 1) * Bd) = ((n : ℝ) + 1) * (c * c + 1) * ((n : ℝ) + 1) * Bd := by ring
+  have e3 : ((n : ℝ) + 1) * (c * c + 1) * ((n : ℝ) + 1) * (((d : ℝ) + 3) * (N1 : ℝ)) = ((n : ℝ) + 1) * ((n : ℝ) + 1) * (c * c + 1) * (((d : ℝ) + 3) * (N1 : ℝ)) := by ring
+  linarith
+
+-- 2 S + 1 ≤ 21 N1^E (n+1)^4 (c²+1)^2 (d+3)^2 with E = 2φ² + 2φ + 5.
++ csbk.S_le (d N1 n : ℕ) (hN : 1 ≤ N1) (c : ℝ) :
+    ((2 * csbk.S (csbk.CE N1) N1 (csbk.R n (csbk.Bd d N1) c) + 1 : ℕ) : ℝ) ≤
+      21 * (N1 : ℝ) ^ ((euler_totient N1 + euler_totient N1) * euler_totient N1 + euler_totient N1 + euler_totient N1 + 5) *
+        ((n : ℝ) + 1) ^ 4 * (c * c + 1) ^ 2 * ((d : ℝ) + 3) ^ 2
+  have CEl := csbk.CE_le N1 hN
+  have CE1 := csbk.CE_ge_one N1 hN
+  have Rl := csbk.R_le d N1 n hN c
+  have F1 : 1 ≤ euler_totient N1 := euler_totient.pos N1 hN
+  have B1 : 1 ≤ csbk.Bd d N1
+    unfold csbk.Bd
+    have a := cast_nonneg.real d
+    have b := cast_nonneg.real (euler_totient N1)
+    nlinarith
+  have R0 := csbk.R_nonneg n (csbk.Bd d N1) c B1
+  have fN : euler_totient N1 ≤ N1 := csv.totient_le N1
+  set a := (euler_totient N1 + euler_totient N1) * euler_totient N1 + euler_totient N1 + euler_totient N1 + 2 with ha
+  have e5 : (euler_totient N1 + euler_totient N1) * euler_totient N1 + euler_totient N1 + euler_totient N1 + 5 = a + 3 := by rw [ha]; omega
+  rw [e5, pow_add.real]
+  set f := euler_totient N1 with hf
+  set CE := csbk.CE N1 with hCE
+  set R := csbk.R n (csbk.Bd d N1) c with hR
+  have Nr : (1 : ℝ) ≤ (N1 : ℝ) := by have v := (cast_le.real 1 N1).mpr hN; simp at v; exact v
+  have frN : (f : ℝ) ≤ (N1 : ℝ) := (cast_le.real f N1).mpr fN
+  have fn := cast_nonneg.real f
+  have dn := cast_nonneg.real d
+  have nn := cast_nonneg.real n
+  have u0 : 0 ≤ c * c := by nlinarith
+  set W := ((n : ℝ) + 1) * ((n : ℝ) + 1) * (c * c + 1) * (((d : ℝ) + 3) * (N1 : ℝ)) with hW
+  have W1 : 1 ≤ W := by
+    have p1 : 1 ≤ ((n : ℝ) + 1) * ((n : ℝ) + 1) := by nlinarith
+    have p2 : 1 ≤ ((n : ℝ) + 1) * ((n : ℝ) + 1) * (c * c + 1) := by nlinarith
+    have p3 : 1 ≤ ((d : ℝ) + 3) * (N1 : ℝ) := by nlinarith
+    rw [hW]
+    nlinarith
+  have Pa := one_le_pow.real (N1 : ℝ) a Nr
+  have RR : R * R ≤ W * W := by nlinarith
+  have RR0 : 0 ≤ R * R := by nlinarith
+  have cf : 0 ≤ CE * (f : ℝ) := mul_nonneg.real _ _ (by linarith) fn
+  have x0 : 0 ≤ CE * (f : ℝ) * (R * R) := mul_nonneg.real _ _ cf RR0
+  have fl := nat_floor.spec (CE * (f : ℝ) * (R * R)) x0
+  have Scast : ((2 * csbk.S CE N1 R + 1 : ℕ) : ℝ) = 2 * ((nat_floor (CE * (f : ℝ) * (R * R)) : ℕ) : ℝ) + 3
+    unfold csbk.S
+    push_cast
+    rw [← hf]
+    ring
+  rw [Scast]
+  have m1 : CE * (f : ℝ) ≤ (9 * (N1 : ℝ) ^ a) * (N1 : ℝ) := by nlinarith
+  have m2 : CE * (f : ℝ) * (R * R) ≤ (9 * (N1 : ℝ) ^ a) * (N1 : ℝ) * (W * W) := by nlinarith
+  have b1 : 1 ≤ (N1 : ℝ) ^ a * (N1 : ℝ) := by nlinarith
+  have b2 : 1 ≤ W * W := by nlinarith
+  have big : 1 ≤ (N1 : ℝ) ^ a * (N1 : ℝ) * (W * W)
+    have m := mul_le_mul_of_nonneg_left.real 1 (W * W) ((N1 : ℝ) ^ a * (N1 : ℝ)) b2 (by linarith)
+    linarith
+  have e : 21 * ((N1 : ℝ) ^ a * (N1 : ℝ) ^ 3) * ((n : ℝ) + 1) ^ 4 * (c * c + 1) ^ 2 * ((d : ℝ) + 3) ^ 2 = 21 * ((N1 : ℝ) ^ a * (N1 : ℝ) * (W * W)) := by rw [hW]; ring
+  rw [e]
+  linarith
+
+-- HEADLINE: log B ≤ 4 φ n² (log 21 + (2φ² + 2φ + 5) log N1 + 4 log(n+1) + 2 log(c²+1) + 2 log(d+3)), φ = φ(N1).
++ csbk.log_B_le (d N1 n : ℕ) (hN : 1 ≤ N1) (c : ℝ) :
+    log ((csbk.B N1 n (csbk.Bd d N1) (csbk.CE N1) c : ℕ) : ℝ) ≤
+      4 * ((euler_totient N1 : ℕ) : ℝ) * (n : ℝ) * (n : ℝ) *
+        (log 21 + (2 * ((euler_totient N1 : ℕ) : ℝ) * ((euler_totient N1 : ℕ) : ℝ) + 2 * ((euler_totient N1 : ℕ) : ℝ) + 5) * log (N1 : ℝ) +
+          4 * log ((n : ℝ) + 1) + 2 * log (c * c + 1) + 2 * log ((d : ℝ) + 3))
+  have Sl := csbk.S_le d N1 n hN c
+  rw [csbk.B_eq, cast_pow.real]
+  set S := csbk.S (csbk.CE N1) N1 (csbk.R n (csbk.Bd d N1) c) with hS
+  set f := euler_totient N1 with hf
+  have Nr : (1 : ℝ) ≤ (N1 : ℝ) := by have v := (cast_le.real 1 N1).mpr hN; simp at v; exact v
+  have dn := cast_nonneg.real d
+  have nn := cast_nonneg.real n
+  have fn := cast_nonneg.real f
+  have u0 : 0 ≤ c * c := by nlinarith
+  have Sp : (0 : ℝ) < ((2 * S + 1 : ℕ) : ℝ) := (cast_pos.real (2 * S + 1)).mpr (by omega)
+  have lp := log_pow ((2 * S + 1 : ℕ) : ℝ) (4 * f * n * n) Sp
+  rw [lp]
+  have c4 : ((4 * f * n * n : ℕ) : ℝ) = 4 * (f : ℝ) * (n : ℝ) * (n : ℝ) := by push_cast
+  rw [c4]
+  set E := (f + f) * f + f + f + 5 with hE
+  have p1 : (0 : ℝ) < (N1 : ℝ) ^ E := pow_pos.real (N1 : ℝ) E (by linarith)
+  have p2 : (0 : ℝ) < ((n : ℝ) + 1) ^ 4 := pow_pos.real ((n : ℝ) + 1) 4 (by linarith)
+  have p3 : (0 : ℝ) < (c * c + 1) ^ 2 := pow_pos.real (c * c + 1) 2 (by linarith)
+  have p4 : (0 : ℝ) < ((d : ℝ) + 3) ^ 2 := pow_pos.real ((d : ℝ) + 3) 2 (by linarith)
+  have q1 : (0 : ℝ) < 21 * (N1 : ℝ) ^ E := by nlinarith
+  have q2 : (0 : ℝ) < 21 * (N1 : ℝ) ^ E * ((n : ℝ) + 1) ^ 4 := by nlinarith
+  have q3 : (0 : ℝ) < 21 * (N1 : ℝ) ^ E * ((n : ℝ) + 1) ^ 4 * (c * c + 1) ^ 2 := by nlinarith
+  have q4 : (0 : ℝ) < 21 * (N1 : ℝ) ^ E * ((n : ℝ) + 1) ^ 4 * (c * c + 1) ^ 2 * ((d : ℝ) + 3) ^ 2 := by nlinarith
+  have mono := (log_le_log _ _ Sp q4).mpr Sl
+  rw [log_mul _ _ q3 p4, log_mul _ _ q2 p3, log_mul _ _ q1 p2, log_mul 21 _ (by norm_num) p1] at mono
+  rw [log_pow (N1 : ℝ) E (by linarith), log_pow ((n : ℝ) + 1) 4 (by linarith), log_pow (c * c + 1) 2 (by linarith), log_pow ((d : ℝ) + 3) 2 (by linarith)] at mono
+  have cE : ((E : ℕ) : ℝ) = 2 * (f : ℝ) * (f : ℝ) + 2 * (f : ℝ) + 5 := by rw [hE]; push_cast; ring
+  have c2 : ((2 : ℕ) : ℝ) = 2 := by norm_num
+  have c4' : ((4 : ℕ) : ℝ) = 4 := by norm_num
+  rw [cE, c2, c4'] at mono
+  have k0 : 0 ≤ 4 * (f : ℝ) * (n : ℝ) * (n : ℝ) := by nlinarith
+  have m := mul_le_mul_of_nonneg_left.real _ _ (4 * (f : ℝ) * (n : ℝ) * (n : ℝ)) mono k0
+  linarith
+
+#axioms csbk.log_B_le

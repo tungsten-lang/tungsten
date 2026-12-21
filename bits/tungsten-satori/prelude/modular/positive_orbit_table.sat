@@ -1,0 +1,97 @@
+-- Indices t*n+y and s*n+x stand for the translates of columns y and x.
+-- The first argument of cdot is conjugate linear.
+import modular.finite_action_gram
+import algebra.block_permutation
+import algebra.unitary_orbit_moments
+
+-> galg.orbit_table (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (n : ℕ)
+    (F : ℕ → ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  F (m (v (j/n)) (i/n)) (j%n) (i%n)
+
+-> galg.orbit_shift (m : ℕ → ℕ → ℕ) (n s i : ℕ) : ℕ :=
+  m s (i/n)*n+i%n
+
++ galg.orbit_index (N n t y : ℕ) (ht : t<N) (hy : y<n) : t*n+y<N*n
+  have a : t+1≤N := by omega
+  have b : (t+1)*n≤N*n := by nlinarith
+  nlinarith
+
++ galg.orbit_shift.action (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ)
+    (G : FinGroup N e m v) (n : ℕ) : FinAction N e m (N*n) (galg.orbit_shift m n)
+  refine ⟨?_,?_,?_⟩
+  · intro s hs i hi
+    have a := cmat.block_range N n i hi
+    exact galg.orbit_index N n _ _ (G.mul_lt s hs _ a.1) a.2
+  · intro i hi
+    unfold galg.orbit_shift; rw [G.one_mul _ (cmat.block_range N n i hi).1]
+    have eq := div_add_mod.nat i n; nlinarith
+  · intro s hs t ht i hi
+    have a := cmat.block_range N n i hi
+    have b := galg.flat_coord n (m t (i/n)) _ a.2
+    unfold galg.orbit_shift; rw [b.1,b.2,G.mul_assoc s hs t ht _ a.1]
+
++ galg.orbit_table.fixed (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ)
+    (G : FinGroup N e m v) (n : ℕ) (F : ℕ → ℕ → ℕ → ℂ)
+    (s : ℕ) (hs : s<N) (i : ℕ) (hi : i<N*n) (j : ℕ) (hj : j<N*n) :
+    galg.orbit_table m v n F (galg.orbit_shift m n s i) (galg.orbit_shift m n s j)=galg.orbit_table m v n F i j
+  have a := cmat.block_range N n i hi
+  have b := cmat.block_range N n j hj
+  have c := galg.flat_coord n (m s (i/n)) _ a.2
+  have d := galg.flat_coord n (m s (j/n)) _ b.2
+  unfold galg.orbit_table galg.orbit_shift
+  rw [c.1,c.2,d.1,d.2,FinGroup.inv_mul_rev N e m v G s _ hs b.1]
+  rw [G.mul_assoc _ (G.inv_lt _ b.1) _ (G.inv_lt s hs) _ (G.mul_lt s hs _ a.1)]
+  rw [←G.mul_assoc _ (G.inv_lt s hs) s hs _ a.1,G.inv_mul s hs,G.one_mul _ a.1]
+
+-> galg.orbit_frame (n d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (i p : ℕ) : ℂ :=
+  galg.orbit_matrix d ρ Q (p/n) i (p%n)
+
+-> galg.orbit_spans (N n d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) : Prop :=
+  ∃ Y : ℕ → ℕ → ℂ, cmat.eq_on d (cmat.mul (N*n) (galg.orbit_frame n d ρ Q) Y) cmat.id
+
++ galg.orbit_table.gram (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ)
+    (G : FinGroup N e m v) (n d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ)
+    (rep : galg.is_unitary_rep N e m d ρ) :
+    cmat.eq_on (N*n) (galg.orbit_table m v n (galg.orbit_coeff d ρ Q))
+      (cmat.gram_cols d (galg.orbit_frame n d ρ Q))
+  intro i hi j hj
+  have a := cmat.block_range N n i hi
+  have b := cmat.block_range N n j hj
+  exact (galg.orbit_pair N e m v d G ρ rep (j/n) (i/n) b.1 a.1 (fun k => Q k (j%n)) (fun k => Q k (i%n))).symm
+
++ galg.orbit_table.entry (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ)
+    (G : FinGroup N e m v) (n : ℕ) (F : ℕ → ℕ → ℕ → ℂ)
+    (s x y : ℕ) (hs : s<N) (hx : x<n) (hy : y<n) :
+    galg.orbit_table m v n F (s*n+y) (e*n+x)=F s x y
+  have a := galg.flat_coord n s y hy
+  have b := galg.flat_coord n e x hx
+  unfold galg.orbit_table
+  rw [a.1,a.2,b.1,b.2,FinGroup.inv_one N e m v G,G.one_mul s hs]
+
++ galg.orbit_table.realize (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ)
+    (G : FinGroup N e m v) (n : ℕ) (F : ℕ → ℕ → ℕ → ℂ)
+    (pos : cmat.is_psd (N*n) (galg.orbit_table m v n F)) :
+    ∃ (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ), d≤N*n ∧
+      galg.is_unitary_rep N e m d ρ ∧ galg.orbit_spans N n d ρ Q ∧
+      ∀ s<N, ∀ x<n, ∀ y<n, galg.orbit_coeff d ρ Q s x y=F s x y
+  obtain ⟨d,ρ,X,Y,bound,rep,gram,span,action⟩ := FinAction.gram_rep N e m v G (N*n) (galg.orbit_shift m n) (galg.orbit_shift.action N e m v G n) (galg.orbit_table m v n F) pos (fun s hs i hi j hj => galg.orbit_table.fixed N e m v G n F s hs i hi j hj)
+  set Q := fun i x => X i (e*n+x) with hq
+  have col : ∀ i<d, ∀ p<N*n, galg.orbit_frame n d ρ Q i p=X i p
+    intro i hi p hp
+    have a := cmat.block_range N n p hp
+    have b := galg.flat_coord n e _ a.2
+    have c := action (p/n) a.1 i hi (e*n+p%n) (galg.orbit_index N n _ _ G.one_lt a.2)
+    unfold galg.orbit_shift at c
+    have eq : p/n*n+p%n=p := by have z := div_add_mod.nat p n; nlinarith
+    rw [b.1,b.2,G.mul_one _ a.1,eq] at c
+    rw [hq]; exact c
+  refine ⟨d,ρ,Q,bound,rep,?_,?_⟩
+  · use Y; intro i hi j hj
+    rw [cmat.mul_congr_left (N*n) _ X Y i j (col i hi)]; exact span i hi j hj
+  intro s hs x hx y hy
+  have a := galg.orbit_index N n s y hs hy
+  have b := galg.orbit_index N n e x G.one_lt hx
+  have t := galg.orbit_table.gram N e m v G n d ρ Q rep
+  rw [←galg.orbit_table.entry N e m v G n F s x y hs hx hy]
+  rw [←galg.orbit_table.entry N e m v G n (galg.orbit_coeff d ρ Q) s x y hs hx hy,t _ a _ b,gram _ a _ b]
+  unfold cmat.gram_cols cmat.mul cmat.adj; apply csum.congr; intro k hk; rw [col k hk _ a,col k hk _ b]

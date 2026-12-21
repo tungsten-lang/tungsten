@@ -1,0 +1,48 @@
+-- Entry bounds on the lowest occupied block diagonal survive
+-- multiplication even if the blocks above it are unbounded.
+import modular.graded_block_order
+import analysis.family_sum
+
+-> cmat.band (n : ℕ) (d : ℕ → ℕ) (p : ℕ) (A : Mat n n) : Prop :=
+  ∀ i<n, ∀ j<n, d j+p<d i → A i j=complex.zero
+
+-> cmat.band.edge (n : ℕ) (d : ℕ → ℕ) (p : ℕ) (A : Mat n n) (a : ℝ) : Prop :=
+  ∀ i<n, ∀ j<n, d i=d j+p → complex.abs (A i j)≤a
+
++ cmat.band.mul (n : ℕ) (d : ℕ → ℕ) (p q : ℕ) (A B : Mat n n)
+    (x : cmat.band n d p A) (y : cmat.band n d q B) :
+    cmat.band n d (p+q) (cmat.mul n A B)
+  intro i hi j hj lt
+  unfold cmat.mul; apply csum.zero_of_all_zero; intro k hk
+  by_cases e : d k+p<d i
+  · rw [x i hi k hk e,complex.zero_mul]
+  rw [y k hk j hj (by omega),complex.mul_zero]
+
++ cmat.band.edge.mul (n : ℕ) (d : ℕ → ℕ) (p q : ℕ) (A B : Mat n n)
+    (x : cmat.band n d p A) (y : cmat.band n d q B) (a b : ℝ) (u : 0≤a) (v : 0≤b)
+    (s : cmat.band.edge n d p A a) (t : cmat.band.edge n d q B b) :
+    cmat.band.edge n d (p+q) (cmat.mul n A B) ((n : ℝ)*(a*b))
+  intro i hi j hj eq
+  have L : ∀ k<n, complex.abs (complex.mul (A i k) (B k j))≤a*b
+    intro k hk
+    by_cases e : d k+p<d i
+    · rw [x i hi k hk e,complex.zero_mul,complex.abs_zero]; exact mul_nonneg.real _ _ u v
+    by_cases f : d j+q<d k
+    · rw [y k hk j hj f,complex.mul_zero,complex.abs_zero]; exact mul_nonneg.real _ _ u v
+    rw [complex.abs_mul]
+    have r := mul_le_mul_of_nonneg_right.real _ _ _ (s i hi k hk (by omega)) (complex.abs_nonneg (B k j))
+    have z := mul_le_mul_of_nonneg_left.real _ _ _ (t k hk j hj (by omega)) u
+    linarith
+  have h := sum_le.real (fun k => complex.abs (complex.mul (A i k) (B k j))) (fun _ => a*b) n L
+  rw [sum_const.real] at h; unfold cmat.mul
+  exact le_trans.real _ _ _ (cfs.csum_abs_le n (fun k => complex.mul (A i k) (B k j))) h
+
++ cuwa.string_block.band (n b k : ℕ) (A : Mat n n) (a : cuwa.string_block n b k A) :
+    cmat.band n (cuwa.string_grade b k) 0 A
+  intro i hi j hj lt
+  have f : ¬cuwa.string_order b k i j
+    intro z; obtain w | w := z
+    · omega
+    unfold cuwa.string_grade at lt; rw [if_pos w.1,if_pos w.2] at lt; omega
+  have ne : i≠j := by intro e; rw [e] at lt; omega
+  rw [a i hi j hj f]; unfold cmat.id; rw [if_neg ne]

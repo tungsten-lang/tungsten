@@ -1,0 +1,35 @@
+-- Separation by periods gives a nonsingular Gram matrix in the
+-- target even for a semidefinite ambient metric.
+import algebra.frame_periods
+import algebra.column_span_frame
+import modular.definite_level_forms
+
++ MetricFrame.regular_of_period_separation (F : MetricFrame) (M : ℕ) (V : ℕ → ℕ → ℂ)
+    (psd : cmat.is_psd F.ambient F.metric)
+    (sep : ∀ z : ℕ → ℂ, (∀ a<M, cmat.apply F.dim (cmat.adj (F.periods V)) z a=complex.zero) →
+      ∀ i<F.dim, z i=complex.zero) : F.regular
+  intro zero
+  obtain ⟨z,nz,ker⟩ := cmat.exists_nonzero_ker_of_det_zero F.dim F.gram zero
+  have null : cmat.pairing F.ambient F.metric (F.synthesize z) (F.synthesize z)=complex.zero
+    rw [←MetricFrame.gram_pairing]
+    unfold cmat.pairing cdot cmat.apply
+    apply csum.zero_of_all_zero; intro i hi; rw [ker i hi,complex.mul_zero]
+  obtain ⟨i,hi,ne⟩ := nz
+  have vanish : ∀ a<M, cmat.apply F.dim (cmat.adj (F.periods V)) z a=complex.zero
+    intro a ha
+    rw [MetricFrame.period_adjoint F V z psd.1 a]
+    have cs := cmat.psd_pairing_cauchy_schwarz F.ambient F.metric psd (fun r => V r a) (F.synthesize z)
+    rw [null] at cs
+    have h0 : complex.re complex.zero=0 := by rfl
+    rw [h0,mul_zero.real] at cs
+    apply (complex.norm_sq_eq_zero _).mp
+    exact le_antisymm.real _ _ cs (complex.norm_sq_nonneg _)
+  exact ne (sep z vanish i hi)
+
++ MetricFrame.regular_of_period_transport (S F : MetricFrame) (M : ℕ) (V W : ℕ → ℕ → ℂ) (k : ℂ)
+    (reg : S.regular) (herm : cmat.is_hermitian S.ambient S.metric) (sep : S.detects M V)
+    (dim : F.dim=S.dim) (psd : cmat.is_psd F.ambient F.metric)
+    (map : ∀ i<S.dim, ∀ a<M, S.periods V i a=complex.mul k (F.periods W i a)) : F.regular
+  apply MetricFrame.regular_of_period_separation F M W psd
+  rw [dim]; intro z hz
+  exact MetricFrame.period_separation S M V (F.periods W) k reg herm sep map z hz

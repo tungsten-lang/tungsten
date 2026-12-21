@@ -1,0 +1,1510 @@
+-- An orthogonal O_K-frame inside 𝔞₀ⁿ (first step of the dimension-one theorem for theta functions, Lean
+-- `Space.isThetaFunction_iff`, Lib/Weil/Construction/ThetaDictionary.lean).
+--
+-- Setting.  cm_params N0 d, N1 = cm_N1 N0 s, E = cm_field d N1, K = quad_field d, O_K = quad_int d, X = φ(N1)·n.  Vectors
+-- are ℕ → ℂ (rational vectors `cthj.rat_vec`), 𝔞₀ⁿ = `ctd.lattice`, A = `ctd.real_image` (A = κ·τ, κ² = 2π/√d),
+-- h(x, y) = Tr_(E/K) ∑_c conj(x_c) y_c = ⟨τ x, τ y⟩ (`cof.herm`, `cof.herm_trace`).
+--
+-- This module proves:
+--   1. GRAM–SCHMIDT over a subfield K ⊂ ℂ for a positive definite K-valued hermitian form with integral norms on a
+--      lattice (`cof.gram_schmidt`, data `cof.gs_data`, coordinates unique: `cof.coeff_unique`, `cof.coeff_eq`); its
+--      hypotheses hold for the trace form t(u, v) = Tr_(E/K)(ū v) on E with the 𝔞₀-lattice (`cof.field_data`; t(u,u) ∈ ℕ
+--      on 𝔞₀: `cof.form_int`; denominators: `cof.denom`).  Hence `cof.exists_frame`: an h-orthogonal K-basis
+--      x_0 … x_(X−1) of Eⁿ in 𝔞₀ⁿ with h(x_i, x_i) = m_i ≥ 1 natural numbers and unique K-coordinates for every rational
+--      vector (`cof.frame`; x_i = w_(i/n) e_(i mod n) for an orthogonal 𝔞₀-basis w of E over K).
+--   2. COORDINATES: ⟨A x, A y⟩ = κ² h(x, y) (`cof.image_cdot`); e_i = A x_i / r_i, r_i = √(κ² m_i) (`cof.unit`,
+--      `cof.rad`, `cof.image_unit`) are orthonormal (`cof.unit_orth`) and complete, z = ∑ ⟨e_i, z⟩ e_i on the first X
+--      coordinates (`cof.unit_complete`); A(∑ κ_i x_i) = ∑ κ_i A x_i for κ_i ∈ K (`cof.image_comb`).
+--   3. SIGNED SHIFTS ON M = ⊕ O_K x_i: M ⊂ 𝔞₀ⁿ (`cof.comb_lattice`), semichar(∑ κ_i x_i) = ∏ semichar(κ_i x_i)
+--      (`cof.semichar_comb`), the signed shift by ∑_(i<k+1) is the one by ∑_(i<k) after the one by κ_k x_k
+--      (`cof.signed_shift_comb_succ`), invariance under each κ x_i gives invariance under M (`cof.invariant_comb`).
+--      In the coordinates ζ (U(ζ) = ∑ ζ_j e_j, `cof.ucoord`) a function fixed by the signed shifts by 𝔞₀ⁿ satisfies in
+--      each coordinate the `cth_space` functional equation f(z + l) = chi_i(l) cth_factor(r_i, c₀ r_i, m_i, l, z) f(z)
+--      for l ∈ O_K r_i (`cof.coord_law`, `cof.coord_law_theta` for `ctd.is_theta_function … (ctd.lattice …)`), with
+--      area π m_i (`cof.area_eq`, `cof.factor_eq`: the factor is exp(z l̄ + |l|²/2)) and the m_i-semicharacter
+--      chi_i(l) = conj semichar((l/r_i) x_i) (`cof.chi_semichar`).
+--   4. DUALITY: M ⊂ 𝔞₀ⁿ ⊂ M^∨ (`cof.mlat_le_lattice`, `cof.lattice_le_mdual`), rat_phase(∑ κ_i x_i, c x_j) =
+--      e(2 m_j Im(κ̄_j c)/√d) (`cof.rat_phase_coord`), and M^∨ in coordinates (`cof.mdual_iff`).
+--
+-- Not proved here: the analyticity half of `cth_space` for the coordinate functions (only the functional equation);
+-- finite representative systems of 𝔞₀ⁿ/M and M^∨/M and |M^∨/M| = ∏ m_i²; the optional x_i ∈ ℚ(ζ)ⁿ.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_fourier_inversion
+import modular.cm_explicit_test
+import analysis.theta_space
+
+-- ====================================================================================
+-- SECTION 1: SPANS
+-- ====================================================================================
+
++ cof.nat_mem (K : ℂ → Prop) (hK : csubring K) (n : ℕ) : K (complex.of_real (n : ℝ))
+  induction n with r ih
+  · have e : complex.of_real ((0 : ℕ) : ℝ) = complex.zero := by apply complex.ext <;> simp
+    rw [e]; exact hK.1
+  · rw [succ_eq_add_one.nat]
+    have e : complex.of_real (((r + 1) : ℕ) : ℝ) = complex.add (complex.of_real (r : ℝ)) complex.one
+      apply complex.ext <;> simp
+    rw [e]; exact hK.2.2.1 _ _ ih hK.2.1
+
++ cof.span_congr (K : ℂ → Prop) (k : ℕ) (f g : ℕ → ℂ) (u : ℂ) (hfg : ∀ i < k, f i = g i) (hu : cspan K k f u) : cspan K k g u
+  obtain ⟨a, ha, hua⟩ := hu
+  refine ⟨a, ha, ?_⟩
+  rw [hua]; apply csum.congr; intro i hi; rw [hfg i hi]
+
++ cof.span_trans (K : ℂ → Prop) (hK : csubring K) (k k' : ℕ) (f g : ℕ → ℂ) (u : ℂ) (hf : ∀ i < k, cspan K k' g (f i)) (hu : cspan K k f u) : cspan K k' g u
+  obtain ⟨a, ha, hua⟩ := hu
+  rw [hua]
+  apply cspan.csum K hK k' g k
+  intro i hi
+  exact cspan.smul K hK k' g (a i) (f i) (ha i hi) (hf i hi)
+
++ cof.span_mono (K : ℂ → Prop) (hK : csubring K) (k k' : ℕ) (f : ℕ → ℂ) (u : ℂ) (hk : k ≤ k') (hu : cspan K k f u) : cspan K k' f u
+  have hb : ∀ i < k, cspan K k' f (f i)
+    intro i hi; exact cspan.basis K hK k' f i (by omega)
+  exact cof.span_trans K hK k k' f f u hb hu
+
+-- ====================================================================================
+-- SECTION 2: GRAM–SCHMIDT OVER A SUBFIELD K OF ℂ
+--
+-- V ⊂ ℂ is a K-vector space with K-basis b_0 … b_(N−1), t a positive definite hermitian form on V with values in K
+-- (K-linear in the second variable), L ⊂ V a "lattice" on which t(u, u) is a natural number and into which every
+-- element of V can be moved by a positive integer.  Then V has an L-valued t-orthogonal K-basis with t(x_i, x_i) = m_i
+-- positive integers (`cof.gram_schmidt`), and coordinates in it are unique (`cof.coeff_unique`).
+-- ====================================================================================
+
+prop_structure cof.gs_data (K V : ℂ → Prop) (t : ℂ → ℂ → ℂ) (N : ℕ) (b : ℕ → ℂ) (L : ℂ → Prop) :=
+  field : csubfield K
+  zero : V complex.zero
+  add : ∀ u v : ℂ, V u → V v → V (complex.add u v)
+  smul : ∀ k u : ℂ, K k → V u → V (complex.mul k u)
+  t_add : ∀ u v w : ℂ, V u → V v → V w → t u (complex.add v w) = complex.add (t u v) (t u w)
+  t_smul : ∀ k u v : ℂ, K k → V u → V v → t u (complex.mul k v) = complex.mul k (t u v)
+  t_conj : ∀ u v : ℂ, V u → V v → t v u = complex.conj (t u v)
+  t_K : ∀ u v : ℂ, V u → V v → K (t u v)
+  t_pos : ∀ u : ℂ, V u → u ≠ complex.zero → 0 < complex.re (t u u)
+  span : ∀ u : ℂ, V u → cspan K N b u
+  bmem : ∀ j < N, V (b j)
+  indep : ∀ c : ℕ → ℂ, (∀ j < N, K (c j)) → csum N (fun j => complex.mul (c j) (b j)) = complex.zero → ∀ j < N, c j = complex.zero
+  L_V : ∀ u : ℂ, L u → V u
+  denom : ∀ u : ℂ, V u → ∃ D : ℕ, 1 ≤ D ∧ L (complex.mul (complex.of_real (D : ℝ)) u)
+  t_int : ∀ u : ℂ, L u → ∃ m : ℕ, t u u = complex.of_real (m : ℝ)
+
+prop_structure cof.gs_frame (t : ℂ → ℂ → ℂ) (N : ℕ) (L : ℂ → Prop) (x : ℕ → ℂ) (m : ℕ → ℕ) :=
+  mem : ∀ i < N, L (x i)
+  orth : ∀ i < N, ∀ j < N, i ≠ j → t (x i) (x j) = complex.zero
+  norm : ∀ i < N, 1 ≤ m i ∧ t (x i) (x i) = complex.of_real ((m i : ℕ) : ℝ)
+
+-- t is K-linear in its second variable on finite K-combinations.
++ cof.t_csum (K V : ℂ → Prop) (t : ℂ → ℂ → ℂ) (N : ℕ) (b : ℕ → ℂ) (L : ℂ → Prop) (hD : cof.gs_data K V t N b L)
+    (u : ℂ) (hu : V u) (x κ : ℕ → ℂ) (k : ℕ) (hx : ∀ i < k, V (x i)) (hκ : ∀ i < k, K (κ i)) :
+    V (csum k (fun i => complex.mul (κ i) (x i))) ∧
+      t u (csum k (fun i => complex.mul (κ i) (x i))) = csum k (fun i => complex.mul (κ i) (t u (x i)))
+  have hrec : ∀ r : ℕ, r ≤ k → V (csum r (fun i => complex.mul (κ i) (x i))) ∧ t u (csum r (fun i => complex.mul (κ i) (x i))) = csum r (fun i => complex.mul (κ i) (t u (x i)))
+    intro r
+    induction r with h0 r ih hr
+    · rw [csum.zero, csum.zero]
+      have z0 : K complex.zero := hD.field.1.1
+      have e : complex.mul complex.zero complex.zero = complex.zero := by ring
+      have tz := hD.t_smul complex.zero u complex.zero z0 hu hD.zero
+      rw [e, complex.zero_mul] at tz
+      exact ⟨hD.zero, tz⟩
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      obtain ⟨v1, t1⟩ := ih (by omega)
+      have vr : V (complex.mul (κ r) (x r)) := hD.smul (κ r) (x r) (hκ r (by omega)) (hx r (by omega))
+      rw [csum.succ, csum.succ]
+      refine ⟨hD.add _ _ v1 vr, ?_⟩
+      rw [hD.t_add u _ _ hu v1 vr, t1, hD.t_smul (κ r) u (x r) (hκ r (by omega)) hu (hx r (by omega))]
+  exact hrec k (by omega)
+
+-- In an orthogonal family, t(x_j, ∑ κ_i x_i) = κ_j t(x_j, x_j).
++ cof.t_coeff (K V : ℂ → Prop) (t : ℂ → ℂ → ℂ) (N : ℕ) (b : ℕ → ℂ) (L : ℂ → Prop) (hD : cof.gs_data K V t N b L)
+    (x κ : ℕ → ℂ) (k : ℕ) (hx : ∀ i < k, V (x i)) (hκ : ∀ i < k, K (κ i)) (horth : ∀ i < k, ∀ j < k, i ≠ j → t (x i) (x j) = complex.zero)
+    (j : ℕ) (hj : j < k) :
+    t (x j) (csum k (fun i => complex.mul (κ i) (x i))) = complex.mul (κ j) (t (x j) (x j))
+  rw [(cof.t_csum K V t N b L hD (x j) (hx j hj) x κ k hx hκ).2]
+  have e : csum k (fun i => complex.mul (κ i) (t (x j) (x i))) = csum k (fun i => if i = j then complex.mul (κ i) (t (x j) (x i)) else complex.zero)
+    apply csum.congr; intro i hi
+    by_cases hij : i = j
+    · rw [if_pos hij]
+    · rw [if_neg hij]
+      have hji : j ≠ i := by intro e2; exact hij e2.symm
+      rw [horth j hj i hi hji, complex.mul_zero]
+  rw [e, csum.single k j _ hj]
+
++ cof.conj_zero : complex.conj complex.zero = complex.zero
+  apply complex.ext <;> simp
+
++ cof.of_real_nat_ne_zero (D : ℕ) (hD : 1 ≤ D) : complex.of_real (D : ℝ) ≠ complex.zero
+  intro h0
+  have hre : complex.re (complex.of_real (D : ℝ)) = complex.re complex.zero := by rw [h0]
+  simp at hre
+  have c1 : (1 : ℝ) ≤ (D : ℝ) := by auto
+  linarith
+
+-- The coefficients of the dependence relation b_k − ∑_(j<k) a_j b_j = 0.
+-> cof.dep (a : ℕ → ℂ) (k j : ℕ) : ℂ := if j < k then a j else (if j = k then complex.neg complex.one else complex.zero)
+
++ cof.dep_self (a : ℕ → ℂ) (k : ℕ) : cof.dep a k k = complex.neg complex.one
+  have e : cof.dep a k k = (if k < k then a k else (if k = k then complex.neg complex.one else complex.zero)) := by rfl
+  have n1 : ¬ (k < k) := by omega
+  have kk : k = k := by rfl
+  rw [e, if_neg n1, if_pos kk]
+
+-- A basis vector b_k is not in the span of b_0 … b_(k−1).
++ cof.not_in_prev_span (K V : ℂ → Prop) (t : ℂ → ℂ → ℂ) (N : ℕ) (b : ℕ → ℂ) (L : ℂ → Prop) (hD : cof.gs_data K V t N b L)
+    (k : ℕ) (hk : k < N) (h : cspan K k b (b k)) : False
+  obtain ⟨a, ha, hab⟩ := h
+  have hR := hD.field.1
+  have cK : ∀ j < N, K (cof.dep a k j)
+    intro j hj; unfold cof.dep
+    by_cases h1 : j < k
+    · rw [if_pos h1]; exact ha j h1
+    · rw [if_neg h1]
+      by_cases h2 : j = k
+      · rw [if_pos h2]; exact hR.2.2.2.1 _ hR.2.1
+      · rw [if_neg h2]; exact hR.1
+  have split := csum.split_add (k + 1) (N - (k + 1)) (fun j => complex.mul (cof.dep a k j) (b j))
+  have hN : k + 1 + (N - (k + 1)) = N := by omega
+  rw [hN] at split
+  have tail : csum (N - (k + 1)) (fun j => complex.mul (cof.dep a k (k + 1 + j)) (b (k + 1 + j))) = complex.zero
+    apply csum.zero_of_all_zero; intro j hj
+    have e : cof.dep a k (k + 1 + j) = complex.zero
+      unfold cof.dep
+      have n1 : ¬ (k + 1 + j < k) := by omega
+      have n2 : ¬ (k + 1 + j = k) := by omega
+      rw [if_neg n1, if_neg n2]
+    rw [e, complex.zero_mul]
+  have head : csum (k + 1) (fun j => complex.mul (cof.dep a k j) (b j)) = complex.add (csum k (fun j => complex.mul (a j) (b j))) (complex.mul (complex.neg complex.one) (b k))
+    rw [csum.succ]
+    have e1 : csum k (fun j => complex.mul (cof.dep a k j) (b j)) = csum k (fun j => complex.mul (a j) (b j))
+      apply csum.congr; intro j hj; unfold cof.dep; rw [if_pos hj]
+    have e2 : cof.dep a k k = complex.neg complex.one := cof.dep_self a k
+    rw [e1, e2]
+  have tot : csum N (fun j => complex.mul (cof.dep a k j) (b j)) = complex.zero
+    rw [split, tail, head, ← hab]; ring
+  have z := hD.indep (cof.dep a k) cK tot k hk
+  have e2 : cof.dep a k k = complex.neg complex.one := cof.dep_self a k
+  rw [e2] at z
+  have o : complex.one = complex.zero
+    calc complex.one = complex.neg (complex.neg complex.one) := by ring
+      _ = complex.neg complex.zero := by rw [z]
+      _ = complex.zero := by ring
+  exact complex.one_ne_zero o
+
+-- Stage k of the Gram–Schmidt process: an orthogonal L-family x_0 … x_(k−1) with the same K-span as b_0 … b_(k−1).
+-> cof.gs_stage (K : ℂ → Prop) (t : ℂ → ℂ → ℂ) (b : ℕ → ℂ) (L : ℂ → Prop) (k : ℕ) (x : ℕ → ℂ) (m : ℕ → ℕ) : Prop :=
+  cof.gs_frame t k L x m ∧ (∀ j < k, cspan K k x (b j)) ∧ (∀ i < k, cspan K k b (x i))
+
+-> cof.ext (x : ℕ → ℂ) (k : ℕ) (z : ℂ) (i : ℕ) : ℂ := if i = k then z else x i
+
+-> cof.extn (m : ℕ → ℕ) (k a i : ℕ) : ℕ := if i = k then a else m i
+
++ cof.ext_ne (x : ℕ → ℂ) (k : ℕ) (z : ℂ) (i : ℕ) (h : i ≠ k) : cof.ext x k z i = x i
+  have e : cof.ext x k z i = (if i = k then z else x i) := by rfl
+  rw [e, if_neg h]
+
++ cof.ext_eq (x : ℕ → ℂ) (k : ℕ) (z : ℂ) : cof.ext x k z k = z
+  have e : cof.ext x k z k = (if k = k then z else x k) := by rfl
+  have kk : k = k := by rfl
+  rw [e, if_pos kk]
+
++ cof.extn_ne (m : ℕ → ℕ) (k a i : ℕ) (h : i ≠ k) : cof.extn m k a i = m i
+  have e : cof.extn m k a i = (if i = k then a else m i) := by rfl
+  rw [e, if_neg h]
+
++ cof.extn_eq (m : ℕ → ℕ) (k a : ℕ) : cof.extn m k a k = a
+  have e : cof.extn m k a k = (if k = k then a else m k) := by rfl
+  have kk : k = k := by rfl
+  rw [e, if_pos kk]
+
+-- The projection coefficient t(x_i, w)/m_i.
+-> cof.proj (t : ℂ → ℂ → ℂ) (x : ℕ → ℂ) (m : ℕ → ℕ) (w : ℂ) (i : ℕ) : ℂ :=
+  complex.mul (t (x i) w) (complex.inv (complex.of_real ((m i : ℕ) : ℝ)))
+
++ cof.proj_def (t : ℂ → ℂ → ℂ) (x : ℕ → ℂ) (m : ℕ → ℕ) (w : ℂ) (i : ℕ) :
+    cof.proj t x m w i = complex.mul (t (x i) w) (complex.inv (complex.of_real ((m i : ℕ) : ℝ))) := by rfl
+
+-> cof.psum (t : ℂ → ℂ → ℂ) (x : ℕ → ℂ) (m : ℕ → ℕ) (w : ℂ) (k : ℕ) : ℂ := csum k (fun i => complex.mul (cof.proj t x m w i) (x i))
+
++ cof.psum_def (t : ℂ → ℂ → ℂ) (x : ℕ → ℂ) (m : ℕ → ℕ) (w : ℂ) (k : ℕ) :
+    cof.psum t x m w k = csum k (fun i => complex.mul (cof.proj t x m w i) (x i)) := by rfl
+
+-- The Gram–Schmidt projection y = b_k − ∑_(i<k) (t(x_i, b_k)/m_i) x_i: nonzero, orthogonal to x_0 … x_(k−1).
++ cof.gs_proj (K V : ℂ → Prop) (t : ℂ → ℂ → ℂ) (N : ℕ) (b : ℕ → ℂ) (L : ℂ → Prop) (hD : cof.gs_data K V t N b L)
+    (k : ℕ) (hk : k < N) (x : ℕ → ℂ) (m : ℕ → ℕ) (hs : cof.gs_stage K t b L k x m) :
+    ∃ y S : ℂ, V y ∧ y ≠ complex.zero ∧ (∀ j < k, t (x j) y = complex.zero) ∧ cspan K k x S ∧ b k = complex.add y S ∧ cspan K (k + 1) b y
+  obtain ⟨hfr, hbx, hxb⟩ := hs
+  have hR := hD.field.1
+  have xV : ∀ i < k, V (x i)
+    intro i hi; exact hD.L_V _ (hfr.mem i hi)
+  have mne : ∀ i < k, complex.of_real ((m i : ℕ) : ℝ) ≠ complex.zero
+    intro i hi; exact cof.of_real_nat_ne_zero (m i) (hfr.norm i hi).1
+  have bV : V (b k) := hD.bmem k hk
+  have cK : ∀ i < k, K (cof.proj t x m (b k) i)
+    intro i hi; rw [cof.proj_def]
+    exact hR.2.2.2.2 _ _ (hD.t_K _ _ (xV i hi) bV) (hD.field.2 _ (cof.nat_mem K hR (m i)) (mne i hi))
+  have SV : V (cof.psum t x m (b k) k)
+    rw [cof.psum_def]; exact (cof.t_csum K V t N b L hD (b k) bV x (cof.proj t x m (b k)) k xV cK).1
+  have nK : K (complex.neg complex.one) := hR.2.2.2.1 _ hR.2.1
+  have nSV : V (complex.mul (complex.neg complex.one) (cof.psum t x m (b k) k)) := hD.smul _ _ nK SV
+  have yV : V (complex.add (b k) (complex.mul (complex.neg complex.one) (cof.psum t x m (b k) k))) := hD.add _ _ bV nSV
+  have ty : ∀ j < k, t (x j) (complex.add (b k) (complex.mul (complex.neg complex.one) (cof.psum t x m (b k) k))) = complex.zero
+    intro j hj
+    rw [hD.t_add (x j) (b k) _ (xV j hj) bV nSV, hD.t_smul _ (x j) _ nK (xV j hj) SV, cof.psum_def]
+    rw [cof.t_coeff K V t N b L hD x (cof.proj t x m (b k)) k xV cK hfr.orth j hj, (hfr.norm j hj).2, cof.proj_def]
+    have e : complex.mul (complex.mul (t (x j) (b k)) (complex.inv (complex.of_real ((m j : ℕ) : ℝ)))) (complex.of_real ((m j : ℕ) : ℝ)) = t (x j) (b k)
+      rw [complex.mul_assoc, complex.inv_mul_cancel _ (mne j hj), complex.mul_one]
+    rw [e]; ring
+  have Sx : cspan K k x (cof.psum t x m (b k) k)
+    refine ⟨cof.proj t x m (b k), cK, ?_⟩
+    rw [cof.psum_def]
+  have y0 : complex.add (b k) (complex.mul (complex.neg complex.one) (cof.psum t x m (b k) k)) ≠ complex.zero
+    intro hy0
+    have hbk : b k = cof.psum t x m (b k) k
+      calc b k = complex.add (complex.add (b k) (complex.mul (complex.neg complex.one) (cof.psum t x m (b k) k))) (cof.psum t x m (b k) k) := by ring
+        _ = complex.add complex.zero (cof.psum t x m (b k) k) := by rw [hy0]
+        _ = cof.psum t x m (b k) k := by ring
+    have h1 : cspan K k x (b k)
+      rw [hbk]; exact Sx
+    have h2 := cof.span_trans K hR k k x b (b k) hxb h1
+    exact cof.not_in_prev_span K V t N b L hD k hk h2
+  have bk_eq : b k = complex.add (complex.add (b k) (complex.mul (complex.neg complex.one) (cof.psum t x m (b k) k))) (cof.psum t x m (b k) k) := by ring
+  have Sb : cspan K (k + 1) b (cof.psum t x m (b k) k) := cof.span_mono K hR k (k + 1) b _ (by omega) (cof.span_trans K hR k k x b _ hxb Sx)
+  have yb : cspan K (k + 1) b (complex.add (b k) (complex.mul (complex.neg complex.one) (cof.psum t x m (b k) k)))
+    exact cspan.add K hR (k + 1) b _ _ (cspan.basis K hR (k + 1) b k (by omega)) (cspan.smul K hR (k + 1) b _ _ nK Sb)
+  exact ⟨complex.add (b k) (complex.mul (complex.neg complex.one) (cof.psum t x m (b k) k)), cof.psum t x m (b k) k, yV, y0, ty, Sx, bk_eq, yb⟩
+
+-- One Gram–Schmidt step: x_k = D y with D clearing the denominators of y.
++ cof.gs_step (K V : ℂ → Prop) (t : ℂ → ℂ → ℂ) (N : ℕ) (b : ℕ → ℂ) (L : ℂ → Prop) (hD : cof.gs_data K V t N b L)
+    (k : ℕ) (hk : k < N) (x : ℕ → ℂ) (m : ℕ → ℕ) (hs : cof.gs_stage K t b L k x m) :
+    ∃ x' : ℕ → ℂ, ∃ m' : ℕ → ℕ, cof.gs_stage K t b L (k + 1) x' m'
+  obtain ⟨y, S, yV, y0, ty, Sx, bk_eq, yb⟩ := cof.gs_proj K V t N b L hD k hk x m hs
+  obtain ⟨hfr, hbx, hxb⟩ := hs
+  have hR := hD.field.1
+  have xV : ∀ i < k, V (x i)
+    intro i hi; exact hD.L_V _ (hfr.mem i hi)
+  obtain ⟨D, hD1, hLD⟩ := hD.denom y yV
+  have DK : K (complex.of_real (D : ℝ)) := cof.nat_mem K hR D
+  have Dne : complex.of_real (D : ℝ) ≠ complex.zero := cof.of_real_nat_ne_zero D hD1
+  have zV : V (complex.mul (complex.of_real (D : ℝ)) y) := hD.L_V _ hLD
+  have z0 : complex.mul (complex.of_real (D : ℝ)) y ≠ complex.zero := complex.mul_ne_zero _ _ Dne y0
+  obtain ⟨a, ha⟩ := hD.t_int _ hLD
+  have a1 : 1 ≤ a
+    have p := hD.t_pos _ zV z0
+    rw [ha] at p; simp at p
+    by_contra no
+    have a0 : a = 0 := by omega
+    rw [a0] at p; simp at p
+  have tz : ∀ j < k, t (x j) (complex.mul (complex.of_real (D : ℝ)) y) = complex.zero
+    intro j hj; rw [hD.t_smul _ (x j) y DK (xV j hj) yV, ty j hj, complex.mul_zero]
+  have tz' : ∀ j < k, t (complex.mul (complex.of_real (D : ℝ)) y) (x j) = complex.zero
+    intro j hj; rw [hD.t_conj (x j) _ (xV j hj) zV, tz j hj, cof.conj_zero]
+  have xe : ∀ i < k, cof.ext x k (complex.mul (complex.of_real (D : ℝ)) y) i = x i
+    intro i hi; exact cof.ext_ne x k _ i (by omega)
+  have me : ∀ i < k, cof.extn m k a i = m i
+    intro i hi; exact cof.extn_ne m k a i (by omega)
+  refine ⟨cof.ext x k (complex.mul (complex.of_real (D : ℝ)) y), cof.extn m k a, ?_⟩
+  have fr : cof.gs_frame t (k + 1) L (cof.ext x k (complex.mul (complex.of_real (D : ℝ)) y)) (cof.extn m k a)
+    refine ⟨?_, ?_, ?_⟩
+    · intro i hi
+      by_cases hik : i = k
+      · rw [hik, cof.ext_eq]; exact hLD
+      · rw [cof.ext_ne x k _ i hik]; exact hfr.mem i (by omega)
+    · intro i hi j hj hij
+      by_cases hik : i = k
+      · have hjk : j ≠ k := by omega
+        rw [hik, cof.ext_eq, cof.ext_ne x k _ j hjk]; exact tz' j (by omega)
+      · by_cases hjk : j = k
+        · rw [hjk, cof.ext_eq, cof.ext_ne x k _ i hik]; exact tz i (by omega)
+        · rw [cof.ext_ne x k _ i hik, cof.ext_ne x k _ j hjk]; exact hfr.orth i (by omega) j (by omega) hij
+    · intro i hi
+      by_cases hik : i = k
+      · rw [hik, cof.ext_eq, cof.extn_eq]; exact ⟨a1, ha⟩
+      · rw [cof.ext_ne x k _ i hik, cof.extn_ne m k a i hik]; exact hfr.norm i (by omega)
+  have xe' : ∀ i < k, x i = cof.ext x k (complex.mul (complex.of_real (D : ℝ)) y) i
+    intro i hi; rw [xe i hi]
+  have Sx' : cspan K (k + 1) (cof.ext x k (complex.mul (complex.of_real (D : ℝ)) y)) S
+    exact cof.span_mono K hR k (k + 1) _ S (by omega) (cof.span_congr K k x _ S xe' Sx)
+  have zx' : cspan K (k + 1) (cof.ext x k (complex.mul (complex.of_real (D : ℝ)) y)) (complex.mul (complex.of_real (D : ℝ)) y)
+    have h := cspan.basis K hR (k + 1) (cof.ext x k (complex.mul (complex.of_real (D : ℝ)) y)) k (by omega)
+    rw [cof.ext_eq] at h; exact h
+  have iK : K (complex.inv (complex.of_real (D : ℝ))) := hD.field.2 _ DK Dne
+  have bk_eq2 : b k = complex.add (complex.mul (complex.inv (complex.of_real (D : ℝ))) (complex.mul (complex.of_real (D : ℝ)) y)) S
+    rw [← complex.mul_assoc, complex.inv_mul_cancel _ Dne, complex.one_mul]; exact bk_eq
+  refine ⟨fr, ?_, ?_⟩
+  · intro j hj
+    by_cases hjk : j = k
+    · rw [hjk, bk_eq2]
+      exact cspan.add K hR (k + 1) _ _ _ (cspan.smul K hR (k + 1) _ _ _ iK zx') Sx'
+    · exact cof.span_mono K hR k (k + 1) _ (b j) (by omega) (cof.span_congr K k x _ (b j) xe' (hbx j (by omega)))
+  · intro i hi
+    by_cases hik : i = k
+    · rw [hik, cof.ext_eq]; exact cspan.smul K hR (k + 1) b _ _ DK yb
+    · rw [cof.ext_ne x k _ i hik]; exact cof.span_mono K hR k (k + 1) b (x i) (by omega) (hxb i (by omega))
+
+-- GRAM–SCHMIDT: an L-valued t-orthogonal K-basis x_0 … x_(N−1) of V with t(x_i, x_i) = m_i ≥ 1.
++ cof.gram_schmidt (K V : ℂ → Prop) (t : ℂ → ℂ → ℂ) (N : ℕ) (b : ℕ → ℂ) (L : ℂ → Prop) (hD : cof.gs_data K V t N b L) :
+    ∃ x : ℕ → ℂ, ∃ m : ℕ → ℕ, cof.gs_frame t N L x m ∧ ∀ u : ℂ, V u → cspan K N x u
+  have hR := hD.field.1
+  have hrec : ∀ k : ℕ, k ≤ N → ∃ x : ℕ → ℂ, ∃ m : ℕ → ℕ, cof.gs_stage K t b L k x m
+    intro k
+    induction k with h0 r ih hr
+    · refine ⟨fun _ => complex.zero, fun _ => 0, ?_⟩
+      refine ⟨?_, ?_, ?_⟩
+      · refine ⟨?_, ?_, ?_⟩
+        · intro i hi; omega
+        · intro i hi; omega
+        · intro i hi; omega
+      · intro j hj; omega
+      · intro i hi; omega
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      obtain ⟨x, m, hs⟩ := ih (by omega)
+      exact cof.gs_step K V t N b L hD r (by omega) x m hs
+  obtain ⟨x, m, hs⟩ := hrec N (by omega)
+  obtain ⟨hfr, hbx, hxb⟩ := hs
+  refine ⟨x, m, hfr, ?_⟩
+  intro u hu
+  exact cof.span_trans K hR N N b x u hbx (hD.span u hu)
+
+-- The coordinates in an orthogonal frame are κ_j = t(x_j, u)/m_j; in particular they are unique.
++ cof.coeff_eq (K V : ℂ → Prop) (t : ℂ → ℂ → ℂ) (N : ℕ) (b : ℕ → ℂ) (L : ℂ → Prop) (hD : cof.gs_data K V t N b L)
+    (x : ℕ → ℂ) (m : ℕ → ℕ) (hF : cof.gs_frame t N L x m) (κ : ℕ → ℂ) (hκ : ∀ i < N, K (κ i)) (u : ℂ)
+    (hu : u = csum N (fun i => complex.mul (κ i) (x i))) (j : ℕ) (hj : j < N) : κ j = cof.proj t x m u j
+  have xV : ∀ i < N, V (x i)
+    intro i hi; exact hD.L_V _ (hF.mem i hi)
+  have mne : complex.of_real ((m j : ℕ) : ℝ) ≠ complex.zero := cof.of_real_nat_ne_zero (m j) (hF.norm j hj).1
+  rw [cof.proj_def, hu, cof.t_coeff K V t N b L hD x κ N xV hκ hF.orth j hj, (hF.norm j hj).2]
+  rw [complex.mul_assoc, complex.mul_inv_cancel _ mne, complex.mul_one]
+
++ cof.coeff_unique (K V : ℂ → Prop) (t : ℂ → ℂ → ℂ) (N : ℕ) (b : ℕ → ℂ) (L : ℂ → Prop) (hD : cof.gs_data K V t N b L)
+    (x : ℕ → ℂ) (m : ℕ → ℕ) (hF : cof.gs_frame t N L x m) (κ κ' : ℕ → ℂ) (hκ : ∀ i < N, K (κ i)) (hκ' : ∀ i < N, K (κ' i))
+    (h : csum N (fun i => complex.mul (κ i) (x i)) = csum N (fun i => complex.mul (κ' i) (x i))) : ∀ j < N, κ j = κ' j
+  intro j hj
+  have hu : csum N (fun i => complex.mul (κ' i) (x i)) = csum N (fun i => complex.mul (κ i) (x i)) := h.symm
+  rw [cof.coeff_eq K V t N b L hD x m hF κ hκ (csum N (fun i => complex.mul (κ' i) (x i))) hu j hj]
+  rw [cof.coeff_eq K V t N b L hD x m hF κ' hκ' (csum N (fun i => complex.mul (κ' i) (x i))) (by rfl) j hj]
+
+-- ====================================================================================
+-- SECTION 3: THE TRACE FORM OF E = cm_field d N1 OVER K = quad_field d
+--
+-- t(u, v) = Tr_(E/K)(ū v) = ∑_(a < φ(N1)) conj(Φ_a u) Φ_a v (`cof.form`, `cof.form_trace`).  It is K-linear, hermitian,
+-- K-valued and positive definite, and t(u, u) is a natural number for u ∈ 𝔞₀ (`cof.form_int`); every element of E
+-- has a positive integer multiple in 𝔞₀ (`cof.denom`).  So Gram–Schmidt applies (`cof.field_data`).
+-- ====================================================================================
+
+-> cof.form (d N1 : ℕ) (u v : ℂ) : ℂ := csum (euler_totient N1) (fun a => complex.mul (complex.conj (ctp.emb d N1 a u)) (ctp.emb d N1 a v))
+
++ cof.form_def (d N1 : ℕ) (u v : ℂ) :
+    cof.form d N1 u v = csum (euler_totient N1) (fun a => complex.mul (complex.conj (ctp.emb d N1 a u)) (ctp.emb d N1 a v)) := by rfl
+
++ cof.emb_add (d N1 a : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) (u v : ℂ) (hu : cm_field d N1 u) (hv : cm_field d N1 v) :
+    ctp.emb d N1 a (complex.add u v) = complex.add (ctp.emb d N1 a u) (ctp.emb d N1 a v)
+  rw [ctp.emb_def, ctp.emb_def, ctp.emb_def]
+  exact cm_gal.map_add d N1 (ctp.place N1 a) hF.prime hF.d4 hF.N1_pos hF.not_dvd (ctp.place_spec N1 a ha).2.1 u v hu hv
+
++ cof.emb_smul (d N1 a : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) (k u : ℂ) (hk : quad_field d k) (hu : cm_field d N1 u) :
+    ctp.emb d N1 a (complex.mul k u) = complex.mul k (ctp.emb d N1 a u)
+  have pa := (ctp.place_spec N1 a ha).2.1
+  have kE := cm_field.of_quad d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd k hk
+  rw [ctp.emb_def, ctp.emb_def]
+  rw [cm_gal.map_mul d N1 (ctp.place N1 a) hF.prime hF.d4 hF.N1_pos hF.not_dvd pa k u kE hu]
+  rw [cm_gal.fix_quad d N1 (ctp.place N1 a) hF.prime hF.d4 hF.N1_pos hF.not_dvd pa k hk]
+
++ cof.emb_ne_zero (d N1 a : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) (u : ℂ) (hu : cm_field d N1 u) (u0 : u ≠ complex.zero) :
+    ctp.emb d N1 a u ≠ complex.zero
+  have pa := (ctp.place_spec N1 a ha).2.1
+  have hE := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have m := cm_gal.map_mul d N1 (ctp.place N1 a) hF.prime hF.d4 hF.N1_pos hF.not_dvd pa u (complex.inv u) hu (hE.2 u hu u0)
+  rw [complex.mul_inv_cancel u u0, cm_gal.map_one d N1 (ctp.place N1 a) hF.prime hF.d4 hF.N1_pos hF.not_dvd pa] at m
+  intro z
+  rw [ctp.emb_def] at z
+  rw [z, complex.zero_mul] at m
+  exact complex.one_ne_zero m
+
++ cof.form_add (d N1 : ℕ) (hF : ctp.field_ok d N1) (u v w : ℂ) (hv : cm_field d N1 v) (hw : cm_field d N1 w) :
+    cof.form d N1 u (complex.add v w) = complex.add (cof.form d N1 u v) (cof.form d N1 u w)
+  rw [cof.form_def, cof.form_def, cof.form_def, ← csum.add]
+  apply csum.congr; intro a ha
+  rw [cof.emb_add d N1 a hF ha v w hv hw]; ring
+
++ cof.form_smul (d N1 : ℕ) (hF : ctp.field_ok d N1) (k u v : ℂ) (hk : quad_field d k) (hv : cm_field d N1 v) :
+    cof.form d N1 u (complex.mul k v) = complex.mul k (cof.form d N1 u v)
+  rw [cof.form_def, cof.form_def, ← csum.scale_left]
+  apply csum.congr; intro a ha
+  rw [cof.emb_smul d N1 a hF ha k v hk hv]; ring
+
++ cof.form_conj (d N1 : ℕ) (u v : ℂ) : cof.form d N1 v u = complex.conj (cof.form d N1 u v)
+  rw [cof.form_def, cof.form_def, csum.conj]
+  apply csum.congr; intro a ha
+  rw [complex.conj_mul, complex.conj_conj]; ring
+
++ cof.form_trace (d N1 : ℕ) (hF : ctp.field_ok d N1) (u v : ℂ) (hu : cm_field d N1 u) (hv : cm_field d N1 v) :
+    cof.form d N1 u v = cm_trace.relative d N1 (complex.mul v (complex.conj u))
+  rw [ctf.trace_mul_conj d N1 hF v u hv hu, cof.form_def]
+  apply csum.congr; intro a ha; ring
+
++ cof.form_K (d N1 : ℕ) (hF : ctp.field_ok d N1) (u v : ℂ) (hu : cm_field d N1 u) (hv : cm_field d N1 v) : quad_field d (cof.form d N1 u v)
+  have hE := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have uc := cm_field.conj_closed d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd u hu
+  rw [cof.form_trace d N1 hF u v hu hv]
+  exact cm_trace.relative_quad d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd _ (hE.1.2.2.2.2 _ _ hv uc)
+
++ cof.re_conj_mul (z : ℂ) : complex.re (complex.mul (complex.conj z) z) = complex.norm_sq z
+  rw [complex.mul_comm, complex.mul_conj]; simp
+
++ cof.form_re (d N1 : ℕ) (u : ℂ) : complex.re (cof.form d N1 u u) = ∑ a < euler_totient N1, complex.norm_sq (ctp.emb d N1 a u)
+  rw [cof.form_def, csum.re]
+  apply sum_congr.real; intro a ha; exact cof.re_conj_mul (ctp.emb d N1 a u)
+
++ cof.form_pos (d N1 : ℕ) (hF : ctp.field_ok d N1) (u : ℂ) (hu : cm_field d N1 u) (u0 : u ≠ complex.zero) : 0 < complex.re (cof.form d N1 u u)
+  have p1 := euler_totient.pos N1 hF.N1_pos
+  have e := csum.succ_zero (euler_totient N1 - 1) (fun a => complex.mul (complex.conj (ctp.emb d N1 a u)) (ctp.emb d N1 a u))
+  have hφ : euler_totient N1 - 1 + 1 = euler_totient N1 := by omega
+  rw [hφ] at e
+  rw [cof.form_def, e, complex.add_re, cof.re_conj_mul, csum.re]
+  have z0 := complex.norm_sq_pos _ (cof.emb_ne_zero d N1 0 hF (by omega) u hu u0)
+  have nn : 0 ≤ ∑ i < euler_totient N1 - 1, complex.re (complex.mul (complex.conj (ctp.emb d N1 (i + 1) u)) (ctp.emb d N1 (i + 1) u))
+    apply sum_nonneg.real; intro i hi; rw [cof.re_conj_mul]; exact complex.norm_sq_nonneg _
+  linarith
+
+-- On 𝔞₀ the norm t(u, u) is a natural number (an integer of K that is real and ≥ 0).
++ cof.form_int (N0 d s : ℕ) (hP : cm_params N0 d) (u : ℂ) (hu : ctf.in_lattice d (cm_N1 N0 s) u) :
+    ∃ m : ℕ, cof.form d (cm_N1 N0 s) u u = complex.of_real (m : ℝ)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hd : 1 ≤ d := by have h := hF.prime.1; omega
+  have q := ctf.sum_mul_conj_mem_quad_int N0 d s hP u u hu hu
+  have e : csum (euler_totient (cm_N1 N0 s)) (fun a => complex.mul (ctp.emb d (cm_N1 N0 s) a u) (complex.conj (ctp.emb d (cm_N1 N0 s) a u))) = cof.form d (cm_N1 N0 s) u u
+    rw [cof.form_def]; apply csum.congr; intro a ha; ring
+  rw [e] at q
+  obtain ⟨a, b, hab⟩ := q
+  have sym := cof.form_conj d (cm_N1 N0 s) u u
+  have hi : complex.im (cof.form d (cm_N1 N0 s) u u) = complex.im (complex.conj (cof.form d (cm_N1 N0 s) u u)) := by rw [← sym]
+  simp at hi
+  have im0 : complex.im (cof.form d (cm_N1 N0 s) u u) = 0 := by linarith
+  have him : complex.im (complex.add (c_of_int a) (complex.mul (c_of_int b) (quad_c0 d))) = (b : ℝ) * (sqrt (d : ℝ) / 2)
+    unfold c_of_int quad_c0; simp
+  have hre : complex.re (complex.add (c_of_int a) (complex.mul (c_of_int b) (quad_c0 d))) = (a : ℝ) + (b : ℝ) * (1 / 2)
+    unfold c_of_int quad_c0; simp; ring
+  rw [hab, him] at im0
+  have dp : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by omega)
+  have s0 : 0 < sqrt (d : ℝ) := sqrt_pos (d : ℝ) dp
+  have b0 : (b : ℝ) = 0
+    have s2 : sqrt (d : ℝ) / 2 ≠ 0 := by linarith
+    calc (b : ℝ) = (b : ℝ) * (sqrt (d : ℝ) / 2) / (sqrt (d : ℝ) / 2) := by field_simp
+      _ = 0 := by rw [im0]; simp
+  have re_nn : 0 ≤ complex.re (cof.form d (cm_N1 N0 s) u u)
+    rw [cof.form_re]; apply sum_nonneg.real; intro i hi; exact complex.norm_sq_nonneg _
+  rw [hab, hre, b0] at re_nn
+  have a_nn : (0 : ℝ) ≤ (a : ℝ) := by linarith
+  have a0 : 0 ≤ a
+    have c := (int_cast_le.real 0 a).mp (by simp; exact a_nn)
+    exact c
+  obtain ⟨t, ht⟩ := lsum.int_to_nat a a0
+  refine ⟨t, ?_⟩
+  apply complex.ext
+  · rw [hab, hre, b0, ← ht]; simp
+  · rw [hab, him, b0]; simp
+
+-- Every element of E has a positive integer multiple in 𝔞₀.
++ cof.denom (N0 d s : ℕ) (hP : cm_params N0 d) (u : ℂ) (hu : cm_field d (cm_N1 N0 s) u) :
+    ∃ D : ℕ, 1 ≤ D ∧ ctf.in_lattice d (cm_N1 N0 s) (complex.mul (complex.of_real (D : ℝ)) u)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hE := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  obtain ⟨D, hD1, hv⟩ := cnf.exists_int_mult (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) (cm_field.cnf d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd) u hu
+  have DE : cm_field d (cm_N1 N0 s) (complex.of_real (D : ℝ)) := cof.nat_mem (cm_field d (cm_N1 N0 s)) hE.1 D
+  have mE : cm_field d (cm_N1 N0 s) (complex.mul (complex.of_real (D : ℝ)) u) := hE.1.2.2.2.2 _ _ DE hu
+  have cn : cnf_int (cm_field d (cm_N1 N0 s)) (complex.mul (complex.of_real (D : ℝ)) u)
+    unfold cnf_int; exact ⟨mE, hv⟩
+  have ci : cm_int d (cm_N1 N0 s) (complex.mul (complex.of_real (D : ℝ)) u) := (cm_int.iff_cnf_int d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd _).mpr cn
+  exact ⟨D, hD1, ctf.fin_image_int_mem N0 d s hP _ ci⟩
+
+-- The powers ζ^i (i < φ(N1)) are a K-basis of E, and the trace form satisfies the hypotheses of Gram–Schmidt.
++ cof.field_data (N0 d s : ℕ) (hP : cm_params N0 d) :
+    cof.gs_data (quad_field d) (cm_field d (cm_N1 N0 s)) (cof.form d (cm_N1 N0 s)) (euler_totient (cm_N1 N0 s)) (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) (ctf.in_lattice d (cm_N1 N0 s))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hd : 1 ≤ d := by have h := hF.prime.1; omega
+  have hE := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have hK := quad_field.subfield d hd
+  refine ⟨hK, hE.1.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro u v hu hv; exact hE.1.2.2.1 u v hu hv
+  · intro k u hk hu; exact hE.1.2.2.2.2 _ _ (cm_field.of_quad d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd k hk) hu
+  · intro u v w hu hv hw; exact cof.form_add d (cm_N1 N0 s) hF u v w hv hw
+  · intro k u v hk hu hv; exact cof.form_smul d (cm_N1 N0 s) hF k u v hk hv
+  · intro u v hu hv; exact cof.form_conj d (cm_N1 N0 s) u v
+  · intro u v hu hv; exact cof.form_K d (cm_N1 N0 s) hF u v hu hv
+  · intro u hu u0; exact cof.form_pos d (cm_N1 N0 s) hF u hu u0
+  · intro u hu; exact hu
+  · intro j hj; exact csubring.cpow_mem (cm_field d (cm_N1 N0 s)) hE.1 (zeta_q (cm_N1 N0 s)) (cm_field.zeta_mem d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd) j
+  · intro c hc h0 j hj
+    have h0' : csum (euler_totient (cm_N1 N0 s)) (fun i => complex.mul (c i) (cpow_nat (zeta_q (cm_N1 N0 s)) i)) = complex.zero := h0
+    have z0 : ∀ i < euler_totient (cm_N1 N0 s), quad_field d ((fun _ => complex.zero) i)
+      intro i hi; exact hK.1.1
+    have heq : cpoly_eval c (euler_totient (cm_N1 N0 s)) (zeta_q (cm_N1 N0 s)) = cpoly_eval (fun _ => complex.zero) (euler_totient (cm_N1 N0 s)) (zeta_q (cm_N1 N0 s))
+      rw [ctf.eval_def, ctf.eval_def, h0']
+      symm; apply csum.zero_of_all_zero; intro i hi; exact complex.zero_mul _
+    exact cm_field.unique_coords d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd c (fun _ => complex.zero) hc z0 heq j hj
+  · intro u hu; exact hu.1
+  · intro u hu; exact cof.denom N0 d s hP u hu
+  · intro u hu; exact cof.form_int N0 d s hP u hu
+
+-- An orthogonal 𝔞₀-basis of E over K for the trace form, with integral norms m_a ≥ 1.
++ cof.exists_field_frame (N0 d s : ℕ) (hP : cm_params N0 d) :
+    ∃ w : ℕ → ℂ, ∃ m : ℕ → ℕ, cof.gs_frame (cof.form d (cm_N1 N0 s)) (euler_totient (cm_N1 N0 s)) (ctf.in_lattice d (cm_N1 N0 s)) w m ∧
+      ∀ u : ℂ, cm_field d (cm_N1 N0 s) u → cspan (quad_field d) (euler_totient (cm_N1 N0 s)) w u
+  exact cof.gram_schmidt (quad_field d) (cm_field d (cm_N1 N0 s)) (cof.form d (cm_N1 N0 s)) (euler_totient (cm_N1 N0 s)) (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) (ctf.in_lattice d (cm_N1 N0 s)) (cof.field_data N0 d s hP)
+
+-- ====================================================================================
+-- SECTION 4: THE ORTHOGONAL FRAME OF Eⁿ (Lean-side: an h-orthogonal K-basis of Eⁿ inside 𝔞₀ⁿ)
+--
+-- h(x, y) = Tr_(E/K) ∑_c conj(x_c) y_c = ⟨τ x, τ y⟩ on the coordinates τ = `ctp.coord` (`cof.herm`, `cof.herm_trace`).
+-- From an orthogonal 𝔞₀-basis w_0 … w_(φ−1) of E over K, x_i = w_(i / n) e_(i mod n) (i < X = φ(N1) n, `cof.vec`) is
+-- an h-orthogonal K-basis of Eⁿ in 𝔞₀ⁿ with h(x_i, x_i) = m_(i / n) (`cof.exists_frame`, packaged as `cof.frame`).
+-- ====================================================================================
+
+-> cof.herm (d N1 n : ℕ) (x y : ℕ → ℂ) : ℂ := cdot (euler_totient N1 * n) (ctp.coord d N1 n x) (ctp.coord d N1 n y)
+
+-> cof.vec (w : ℕ → ℂ) (n i p : ℕ) : ℂ := if p = i % n then w (i / n) else complex.zero
+
+-- The K-combination ∑_(i<X) κ_i x_i of vectors.
+-> cof.comb (X : ℕ) (κ : ℕ → ℂ) (x : ℕ → ℕ → ℂ) (p : ℕ) : ℂ := csum X (fun i => complex.mul (κ i) (x i p))
+
++ cof.comb_def (X : ℕ) (κ : ℕ → ℂ) (x : ℕ → ℕ → ℂ) (p : ℕ) : cof.comb X κ x p = csum X (fun i => complex.mul (κ i) (x i p)) := by rfl
+
++ cof.vec_def (w : ℕ → ℂ) (n i p : ℕ) : cof.vec w n i p = (if p = i % n then w (i / n) else complex.zero) := by rfl
+
++ cof.herm_def (d N1 n : ℕ) (x y : ℕ → ℂ) : cof.herm d N1 n x y = cdot (euler_totient N1 * n) (ctp.coord d N1 n x) (ctp.coord d N1 n y) := by rfl
+
+-- h is the sum of the trace forms of the components.
++ cof.herm_eq_sum (d N1 n : ℕ) (x y : ℕ → ℂ) : cof.herm d N1 n x y = csum n (fun c => cof.form d N1 (x c) (y c))
+  rw [cof.herm_def]; unfold cdot
+  rw [csum.rectangular_table (euler_totient N1) n]
+  rw [csum.swap (euler_totient N1) n (fun a b => complex.mul (complex.conj (ctp.coord d N1 n x (a * n + b))) (ctp.coord d N1 n y (a * n + b)))]
+  apply csum.congr; intro c hc
+  rw [cof.form_def]; apply csum.congr; intro a ha
+  have dm := ctd.div_mod a c n hc
+  unfold ctp.coord; rw [dm.1, dm.2]
+
++ cof.herm_trace (d N1 n : ℕ) (hF : ctp.field_ok d N1) (x y : ℕ → ℂ) (hx : cthj.rat_vec d N1 n x) (hy : cthj.rat_vec d N1 n y) :
+    cof.herm d N1 n x y = cm_trace.relative d N1 (cdot n x y)
+  rw [cof.herm_def, ctd.trace_cdot d N1 n hF x y hx.1 hy.1]
+
++ cof.emb_zero (d N1 a : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) : ctp.emb d N1 a complex.zero = complex.zero
+  rw [ctp.emb_def]; exact cm_gal.map_zero d N1 (ctp.place N1 a) hF.prime hF.d4 hF.N1_pos hF.not_dvd (ctp.place_spec N1 a ha).2.1
+
++ cof.form_zero_left (d N1 : ℕ) (hF : ctp.field_ok d N1) (v : ℂ) : cof.form d N1 complex.zero v = complex.zero
+  rw [cof.form_def]; apply csum.zero_of_all_zero; intro a ha
+  rw [cof.emb_zero d N1 a hF ha, cof.conj_zero, complex.zero_mul]
+
++ cof.form_zero_right (d N1 : ℕ) (hF : ctp.field_ok d N1) (u : ℂ) : cof.form d N1 u complex.zero = complex.zero
+  rw [cof.form_def]; apply csum.zero_of_all_zero; intro a ha
+  rw [cof.emb_zero d N1 a hF ha, complex.mul_zero]
+
++ cof.vec_at (w : ℕ → ℂ) (n a b p : ℕ) (hb : b < n) : cof.vec w n (a * n + b) p = (if p = b then w a else complex.zero)
+  have dm := ctd.div_mod a b n hb
+  rw [cof.vec_def, dm.1, dm.2]
+
+-- Component p < n of ∑ κ_i x_i is ∑_a κ_(a n + p) w_a; components p ≥ n vanish.
++ cof.comb_lt (w κ : ℕ → ℂ) (n M p : ℕ) (hp : p < n) :
+    cof.comb (M * n) κ (cof.vec w n) p = csum M (fun a => complex.mul (κ (a * n + p)) (w a))
+  rw [cof.comb_def, csum.rectangular_table M n]
+  apply csum.congr; intro a ha
+  have e : csum n (fun b => complex.mul (κ (a * n + b)) (cof.vec w n (a * n + b) p)) = csum n (fun b => if b = p then complex.mul (κ (a * n + b)) (w a) else complex.zero)
+    apply csum.congr; intro b hb
+    rw [cof.vec_at w n a b p hb]
+    by_cases hbp : b = p
+    · have hpb : p = b := hbp.symm
+      rw [if_pos hpb, if_pos hbp]
+    · have hpb : ¬ (p = b) := by intro e2; exact hbp e2.symm
+      rw [if_neg hpb, if_neg hbp, complex.mul_zero]
+  rw [e, csum.single n p _ hp]
+
++ cof.comb_ge (w κ : ℕ → ℂ) (n M p : ℕ) (hp : n ≤ p) : cof.comb (M * n) κ (cof.vec w n) p = complex.zero
+  rw [cof.comb_def, csum.rectangular_table M n]
+  apply csum.zero_of_all_zero; intro a ha
+  apply csum.zero_of_all_zero; intro b hb
+  have hpb : ¬ (p = b) := by omega
+  rw [cof.vec_at w n a b p hb, if_neg hpb, complex.mul_zero]
+
++ cof.lattice_zero (N0 d s : ℕ) (hP : cm_params N0 d) : ctf.in_lattice d (cm_N1 N0 s) complex.zero
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have c0 : cm_int d (cm_N1 N0 s) complex.zero
+    unfold cm_int; exact cspan.zero (quad_int d) (quad_int.subring d hF.d4) (euler_totient (cm_N1 N0 s)) (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i)
+  exact ctf.fin_image_int_mem N0 d s hP _ c0
+
++ cof.idx_lt (a c n M : ℕ) (ha : a < M) (hc : c < n) : a * n + c < M * n
+  have h1 : (a + 1) * n ≤ M * n := by nlinarith
+  nlinarith
+
++ cof.div_mod_eq (i n : ℕ) : i / n * n + i % n = i
+  have e := div_add_mod.nat i n
+  have e2 : i / n * n = n * (i / n) := mul_comm.nat _ _
+  omega
+
+-> cof.vnorm (m : ℕ → ℕ) (n i : ℕ) : ℕ := m (i / n)
+
+-> cof.flat (F : ℕ → ℕ → ℂ) (n i : ℕ) : ℂ := F (i % n) (i / n)
+
+-> cof.span_pred (K : ℂ → Prop) (M : ℕ) (w g : ℕ → ℂ) (c : ℕ) (κ : ℕ → ℂ) : Prop :=
+  (∀ a < M, K (κ a)) ∧ g c = csum M (fun a => complex.mul (κ a) (w a))
+
++ cof.skolem (P : ℕ → (ℕ → ℂ) → Prop) (n : ℕ) (h : ∀ c < n, ∃ κ : ℕ → ℂ, P c κ) : ∃ F : ℕ → ℕ → ℂ, ∀ c < n, P c (F c)
+  refine ⟨fun c => choice (P c), ?_⟩
+  intro c hc
+  exact choice.spec (P c) (h c hc)
+
+-- THE FRAME (Lean-side data of the dimension-one argument): x_i ∈ 𝔞₀ⁿ for i < X = φ(N1) n, h(x_i, x_j) = 0 for i ≠ j,
+-- h(x_i, x_i) = m_i ≥ 1, and every rational vector γ is ∑_i κ_i x_i with κ_i ∈ K, uniquely.
+prop_structure cof.frame (d N1 n : ℕ) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) :=
+  mem : ∀ i < euler_totient N1 * n, ctd.lattice d N1 n (x i)
+  orth : ∀ i < euler_totient N1 * n, ∀ j < euler_totient N1 * n, i ≠ j → cof.herm d N1 n (x i) (x j) = complex.zero
+  norm : ∀ i < euler_totient N1 * n, 1 ≤ m i ∧ cof.herm d N1 n (x i) (x i) = complex.of_real ((m i : ℕ) : ℝ)
+  span : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → ∃ κ : ℕ → ℂ, (∀ i < euler_totient N1 * n, quad_field d (κ i)) ∧ g = cof.comb (euler_totient N1 * n) κ x
+  unique : ∀ κ κ' : ℕ → ℂ, (∀ i < euler_totient N1 * n, quad_field d (κ i)) → (∀ i < euler_totient N1 * n, quad_field d (κ' i)) → cof.comb (euler_totient N1 * n) κ x = cof.comb (euler_totient N1 * n) κ' x → ∀ i < euler_totient N1 * n, κ i = κ' i
+
++ cof.exists_frame (N0 d s n : ℕ) (hP : cm_params N0 d) : ∃ x : ℕ → ℕ → ℂ, ∃ m : ℕ → ℕ, cof.frame d (cm_N1 N0 s) n x m
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hE := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have hD := cof.field_data N0 d s hP
+  obtain ⟨w, mw, hfr, hsp⟩ := cof.exists_field_frame N0 d s hP
+  refine ⟨cof.vec w n, cof.vnorm mw n, ?_, ?_, ?_, ?_, ?_⟩
+  · intro i hi
+    have cp := ctd.coord_place d (cm_N1 N0 s) n i hi
+    refine ⟨⟨?_, ?_⟩, ?_⟩
+    · intro p hp; rw [cof.vec_def]
+      by_cases h1 : p = i % n
+      · rw [if_pos h1]; exact (hfr.mem (i / n) cp.1).1
+      · rw [if_neg h1]; exact hE.1.1
+    · intro p hp
+      have h1 : ¬ (p = i % n) := by omega
+      rw [cof.vec_def, if_neg h1]
+    · intro p hp; rw [cof.vec_def]
+      by_cases h1 : p = i % n
+      · rw [if_pos h1]; exact hfr.mem (i / n) cp.1
+      · rw [if_neg h1]; exact cof.lattice_zero N0 d s hP
+  · intro i hi j hj hij
+    have cpi := ctd.coord_place d (cm_N1 N0 s) n i hi
+    have cpj := ctd.coord_place d (cm_N1 N0 s) n j hj
+    rw [cof.herm_eq_sum]; apply csum.zero_of_all_zero; intro c hc
+    rw [cof.vec_def w n i c, cof.vec_def w n j c]
+    by_cases h1 : c = i % n
+    · rw [if_pos h1]
+      by_cases h2 : c = j % n
+      · rw [if_pos h2]
+        have hm : i % n = j % n := by rw [← h1, ← h2]
+        have hq : i / n ≠ j / n
+          intro e
+          apply hij
+          calc i = i / n * n + i % n := (cof.div_mod_eq i n).symm
+            _ = j / n * n + j % n := by rw [e, hm]
+            _ = j := cof.div_mod_eq j n
+        exact hfr.orth (i / n) cpi.1 (j / n) cpj.1 hq
+      · rw [if_neg h2]; exact cof.form_zero_right d (cm_N1 N0 s) hF _
+    · rw [if_neg h1]; exact cof.form_zero_left d (cm_N1 N0 s) hF _
+  · intro i hi
+    have cp := ctd.coord_place d (cm_N1 N0 s) n i hi
+    have ev : cof.vnorm mw n i = mw (i / n) := by rfl
+    rw [ev]
+    refine ⟨(hfr.norm (i / n) cp.1).1, ?_⟩
+    rw [cof.herm_eq_sum]
+    have e : csum n (fun c => cof.form d (cm_N1 N0 s) (cof.vec w n i c) (cof.vec w n i c)) = csum n (fun c => if c = i % n then cof.form d (cm_N1 N0 s) (w (i / n)) (w (i / n)) else complex.zero)
+      apply csum.congr; intro c hc
+      rw [cof.vec_def w n i c]
+      by_cases h1 : c = i % n
+      · rw [if_pos h1, if_pos h1]
+      · rw [if_neg h1, if_neg h1]; exact cof.form_zero_left d (cm_N1 N0 s) hF _
+    rw [e, csum.single n (i % n) _ cp.2]
+    exact (hfr.norm (i / n) cp.1).2
+  · intro g hg
+    have h1 : ∀ c < n, ∃ κ : ℕ → ℂ, cof.span_pred (quad_field d) (euler_totient (cm_N1 N0 s)) w g c κ
+      intro c hc
+      obtain ⟨κ, hκ, hgk⟩ := hsp (g c) (hg.1 c hc)
+      exact ⟨κ, hκ, hgk⟩
+    obtain ⟨F, hFs⟩ := cof.skolem (cof.span_pred (quad_field d) (euler_totient (cm_N1 N0 s)) w g) n h1
+    refine ⟨cof.flat F n, ?_, ?_⟩
+    · intro i hi
+      have cp := ctd.coord_place d (cm_N1 N0 s) n i hi
+      have ev : cof.flat F n i = F (i % n) (i / n) := by rfl
+      rw [ev]; exact (hFs (i % n) cp.2).1 (i / n) cp.1
+    · funext p
+      by_cases hp : p < n
+      · rw [cof.comb_lt w (cof.flat F n) n (euler_totient (cm_N1 N0 s)) p hp]
+        have e : csum (euler_totient (cm_N1 N0 s)) (fun a => complex.mul (cof.flat F n (a * n + p)) (w a)) = csum (euler_totient (cm_N1 N0 s)) (fun a => complex.mul (F p a) (w a))
+          apply csum.congr; intro a ha
+          have dm := ctd.div_mod a p n hp
+          have ev : cof.flat F n (a * n + p) = F ((a * n + p) % n) ((a * n + p) / n) := by rfl
+          rw [ev, dm.1, dm.2]
+        rw [e]; exact (hFs p hp).2
+      · rw [cof.comb_ge w (cof.flat F n) n (euler_totient (cm_N1 N0 s)) p (by omega)]
+        exact hg.2 p (by omega)
+  · intro κ κ' hκ hκ' heq i hi
+    have cp := ctd.coord_place d (cm_N1 N0 s) n i hi
+    have e1 : cof.comb (euler_totient (cm_N1 N0 s) * n) κ (cof.vec w n) (i % n) = cof.comb (euler_totient (cm_N1 N0 s) * n) κ' (cof.vec w n) (i % n) := by rw [heq]
+    rw [cof.comb_lt w κ n (euler_totient (cm_N1 N0 s)) (i % n) cp.2, cof.comb_lt w κ' n (euler_totient (cm_N1 N0 s)) (i % n) cp.2] at e1
+    have k1 : ∀ a < euler_totient (cm_N1 N0 s), quad_field d (κ (a * n + i % n))
+      intro a ha; exact hκ _ (cof.idx_lt a (i % n) n _ ha cp.2)
+    have k2 : ∀ a < euler_totient (cm_N1 N0 s), quad_field d (κ' (a * n + i % n))
+      intro a ha; exact hκ' _ (cof.idx_lt a (i % n) n _ ha cp.2)
+    have hu := cof.coeff_unique (quad_field d) (cm_field d (cm_N1 N0 s)) (cof.form d (cm_N1 N0 s)) (euler_totient (cm_N1 N0 s)) (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) (ctf.in_lattice d (cm_N1 N0 s)) hD w mw hfr (fun a => κ (a * n + i % n)) (fun a => κ' (a * n + i % n)) k1 k2 e1 (i / n) cp.1
+    have hu' : κ (i / n * n + i % n) = κ' (i / n * n + i % n) := hu
+    rw [cof.div_mod_eq i n] at hu'
+    exact hu'
+
+-- ====================================================================================
+-- SECTION 5: ORTHONORMAL COORDINATES ON ℂ^X
+--
+-- A = `ctd.real_image` (A x = κ τ x, κ² = 2π/√d), ⟨A x, A y⟩ = κ² h(x, y) (`cof.image_cdot`).  With r_i = |A x_i| =
+-- √(κ² m_i) (`cof.rad`) and e_i = A x_i / r_i (`cof.unit`): ⟨e_i, e_j⟩ = δ_ij (`cof.unit_orth`), every z ∈ ℂ^X is
+-- ∑_i ⟨e_i, z⟩ e_i on the first X coordinates (`cof.unit_complete`, via a one-sided inverse of a square matrix), and
+-- A(∑ κ_i x_i) = ∑ κ_i A(x_i) for κ_i ∈ K (`cof.image_comb`).
+-- ====================================================================================
+
+-> cof.rad (d : ℕ) (m : ℕ → ℕ) (i : ℕ) : ℝ := sqrt (2 * pi / sqrt (d : ℝ) * (m i : ℝ))
+
+-> cof.unit (d N1 n : ℕ) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (i p : ℕ) : ℂ :=
+  complex.mul (complex.of_real (1 / cof.rad d m i)) (ctd.real_image d N1 n (x i) p)
+
++ cof.unit_def (d N1 n : ℕ) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (i p : ℕ) :
+    cof.unit d N1 n x m i p = complex.mul (complex.of_real (1 / cof.rad d m i)) (ctd.real_image d N1 n (x i) p) := by rfl
+
++ cof.ri_def (d N1 n : ℕ) (g : ℕ → ℂ) (p : ℕ) :
+    ctd.real_image d N1 n g p = (if p < euler_totient N1 * n then complex.mul (ctd.kap d) (ctp.coord d N1 n g p) else complex.zero) := by rfl
+
++ cof.kap2_pos (d : ℕ) (hd : 1 ≤ d) : 0 < 2 * pi / sqrt (d : ℝ)
+  have dp : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by omega)
+  have s0 : 0 < sqrt (d : ℝ) := sqrt_pos (d : ℝ) dp
+  have p0 := pi_pos
+  apply div_pos.real; linarith; exact s0
+
++ cof.rad_sq (d : ℕ) (hd : 1 ≤ d) (m : ℕ → ℕ) (i : ℕ) : cof.rad d m i * cof.rad d m i = 2 * pi / sqrt (d : ℝ) * (m i : ℝ)
+  have k0 := cof.kap2_pos d hd
+  have mn : (0 : ℝ) ≤ (m i : ℝ) := by auto
+  have nn : 0 ≤ 2 * pi / sqrt (d : ℝ) * (m i : ℝ) := by nlinarith
+  unfold cof.rad; exact (sqrt_spec _ nn).2
+
++ cof.rad_pos (d : ℕ) (hd : 1 ≤ d) (m : ℕ → ℕ) (i : ℕ) (hm : 1 ≤ m i) : 0 < cof.rad d m i
+  have k0 := cof.kap2_pos d hd
+  have mn : (1 : ℝ) ≤ (m i : ℝ) := by auto
+  have pp : 0 < 2 * pi / sqrt (d : ℝ) * (m i : ℝ) := by nlinarith
+  unfold cof.rad; exact sqrt_pos _ pp
+
+-- ⟨A x, A y⟩ = κ² h(x, y).
++ cof.image_cdot (d N1 n : ℕ) (x y : ℕ → ℂ) :
+    cdot (euler_totient N1 * n) (ctd.real_image d N1 n x) (ctd.real_image d N1 n y) = complex.mul (complex.of_real (2 * pi / sqrt (d : ℝ))) (cof.herm d N1 n x y)
+  rw [ctd.real_image_cdot d N1 n x y, cof.herm_def]
+
++ cof.cdot_smul_real (X : ℕ) (a b : ℝ) (u v : ℕ → ℂ) :
+    cdot X (fun p => complex.mul (complex.of_real a) (u p)) (fun p => complex.mul (complex.of_real b) (v p)) = complex.mul (complex.of_real (a * b)) (cdot X u v)
+  unfold cdot; rw [← csum.scale_left]; apply csum.congr; intro p hp
+  rw [complex.conj_mul, complex.conj_of_real, complex.of_real_mul]; ring
+
++ cof.unit_fun (d N1 n : ℕ) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (i : ℕ) :
+    cof.unit d N1 n x m i = (fun p => complex.mul (complex.of_real (1 / cof.rad d m i)) (ctd.real_image d N1 n (x i) p))
+  funext p; rw [cof.unit_def]
+
+-- The vectors e_i are orthonormal.
++ cof.unit_orth (d N1 n : ℕ) (hF : ctp.field_ok d N1) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (hfr : cof.frame d N1 n x m) :
+    ∀ i < euler_totient N1 * n, ∀ j < euler_totient N1 * n, cdot (euler_totient N1 * n) (cof.unit d N1 n x m i) (cof.unit d N1 n x m j) = cmat.id i j
+  have hd : 1 ≤ d := by have h := hF.prime.1; omega
+  intro i hi j hj
+  rw [cof.unit_fun d N1 n x m i, cof.unit_fun d N1 n x m j, cof.cdot_smul_real, cof.image_cdot]
+  by_cases hij : i = j
+  · rw [← hij, (hfr.norm i hi).2]
+    have id1 : cmat.id i i = complex.one := by unfold cmat.id; rfl
+    rw [id1, ← complex.of_real_mul, ← complex.of_real_mul]
+    have r0 := cof.rad_pos d hd m i (hfr.norm i hi).1
+    have rs := cof.rad_sq d hd m i
+    have rne : cof.rad d m i ≠ 0 := by linarith
+    have e : 1 / cof.rad d m i * (1 / cof.rad d m i) * (2 * pi / sqrt (d : ℝ) * (m i : ℝ)) = 1
+      rw [← rs]; field_simp
+    rw [e]; exact complex.of_real_one
+  · have z : cmat.id i j = complex.zero := by unfold cmat.id; rw [if_neg hij]
+    rw [z, hfr.orth i hi j hj hij]; ring
+
+-> cof.umat (d N1 n : ℕ) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (p j : ℕ) : ℂ := cof.unit d N1 n x m j p
+
+-> cof.umat_adj (d N1 n : ℕ) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (i p : ℕ) : ℂ := complex.conj (cof.unit d N1 n x m i p)
+
++ cof.umat_def (d N1 n : ℕ) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (p j : ℕ) : cof.umat d N1 n x m p j = cof.unit d N1 n x m j p := by rfl
+
++ cof.umat_adj_def (d N1 n : ℕ) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (i p : ℕ) : cof.umat_adj d N1 n x m i p = complex.conj (cof.unit d N1 n x m i p) := by rfl
+
+-- Completeness: z = ∑_i ⟨e_i, z⟩ e_i on the coordinates p < X.
++ cof.unit_complete (d N1 n : ℕ) (hF : ctp.field_ok d N1) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (hfr : cof.frame d N1 n x m) (z : ℕ → ℂ) :
+    ∀ p < euler_totient N1 * n, z p = csum (euler_totient N1 * n) (fun i => complex.mul (cdot (euler_totient N1 * n) (cof.unit d N1 n x m i) z) (cof.unit d N1 n x m i p))
+  have orth := cof.unit_orth d N1 n hF x m hfr
+  have left : cmat.eq_on (euler_totient N1 * n) (cmat.mul (euler_totient N1 * n) (cof.umat_adj d N1 n x m) (cof.umat d N1 n x m)) cmat.id
+    intro i hi j hj
+    rw [← orth i hi j hj]; unfold cmat.mul cdot; apply csum.congr; intro k hk
+    rw [cof.umat_adj_def, cof.umat_def]
+  have right := cmat.right_inverse_of_left (euler_totient N1 * n) (cof.umat d N1 n x m) (cof.umat_adj d N1 n x m) left
+  intro p hp
+  have e1 : csum (euler_totient N1 * n) (fun i => complex.mul (cdot (euler_totient N1 * n) (cof.unit d N1 n x m i) z) (cof.unit d N1 n x m i p)) =
+      csum (euler_totient N1 * n) (fun i => csum (euler_totient N1 * n) (fun q => complex.mul (complex.mul (cof.unit d N1 n x m i p) (complex.conj (cof.unit d N1 n x m i q))) (z q)))
+    apply csum.congr; intro i hi
+    unfold cdot; rw [complex.mul_comm, ← csum.scale_left]
+    apply csum.congr; intro q hq; ring
+  rw [e1, csum.swap]
+  have e2 : csum (euler_totient N1 * n) (fun q => csum (euler_totient N1 * n) (fun i => complex.mul (complex.mul (cof.unit d N1 n x m i p) (complex.conj (cof.unit d N1 n x m i q))) (z q))) =
+      csum (euler_totient N1 * n) (fun q => if q = p then z q else complex.zero)
+    apply csum.congr; intro q hq
+    rw [csum.scale_right]
+    have r := right p hp q hq
+    have e3 : cmat.mul (euler_totient N1 * n) (cof.umat d N1 n x m) (cof.umat_adj d N1 n x m) p q = csum (euler_totient N1 * n) (fun i => complex.mul (cof.unit d N1 n x m i p) (complex.conj (cof.unit d N1 n x m i q)))
+      unfold cmat.mul; apply csum.congr; intro i hi; rw [cof.umat_adj_def, cof.umat_def]
+    rw [← e3, r]
+    unfold cmat.id
+    by_cases hqp : q = p
+    · have hpq : p = q := hqp.symm
+      rw [if_pos hpq, if_pos hqp, complex.one_mul]
+    · have hpq : ¬ (p = q) := by intro e4; exact hqp e4.symm
+      rw [if_neg hpq, if_neg hqp, complex.zero_mul]
+  rw [e2, csum.single (euler_totient N1 * n) p _ hp]
+
+-- A(∑ κ_i x_i) = ∑ κ_i A(x_i) for κ_i ∈ K and rational vectors x_i.
++ cof.image_comb (d N1 n : ℕ) (hF : ctp.field_ok d N1) (J : ℕ) (κ : ℕ → ℂ) (x : ℕ → ℕ → ℂ) (hκ : ∀ i < J, quad_field d (κ i))
+    (hx : ∀ i < J, cthj.rat_vec d N1 n (x i)) (p : ℕ) :
+    ctd.real_image d N1 n (cof.comb J κ x) p = csum J (fun i => complex.mul (κ i) (ctd.real_image d N1 n (x i) p))
+  by_cases hp : p < euler_totient N1 * n
+  · have cp := ctd.coord_place d N1 n p hp
+    have hv : ∀ j < J, cm_field d N1 ((fun i => x i (p % n)) j)
+      intro j hj; exact (hx j hj).1 (p % n) cp.2
+    have el : ctp.emb d N1 (p / n) (csum J (fun i => complex.mul (κ i) (x i (p % n)))) = csum J (fun i => complex.mul (κ i) (ctp.emb d N1 (p / n) (x i (p % n))))
+      exact (cxt.emb_lin d N1 hF (p / n) cp.1 J κ (fun i => x i (p % n)) hκ hv).1
+    have ec : ctp.coord d N1 n (cof.comb J κ x) p = ctp.emb d N1 (p / n) (csum J (fun i => complex.mul (κ i) (x i (p % n)))) := by rfl
+    rw [cof.ri_def d N1 n (cof.comb J κ x) p, if_pos hp, ec, el, ← csum.scale_left]
+    apply csum.congr; intro i hi
+    have ec2 : ctp.coord d N1 n (x i) p = ctp.emb d N1 (p / n) (x i (p % n)) := by rfl
+    rw [cof.ri_def d N1 n (x i) p, if_pos hp, ec2]; ring
+  · rw [cof.ri_def d N1 n (cof.comb J κ x) p, if_neg hp]
+    symm; apply csum.zero_of_all_zero; intro i hi
+    rw [cof.ri_def d N1 n (x i) p, if_neg hp, complex.mul_zero]
+
+-- A x_i = r_i e_i.
++ cof.image_unit (d N1 n : ℕ) (hF : ctp.field_ok d N1) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (hfr : cof.frame d N1 n x m) (i : ℕ) (hi : i < euler_totient N1 * n) (p : ℕ) :
+    ctd.real_image d N1 n (x i) p = complex.mul (complex.of_real (cof.rad d m i)) (cof.unit d N1 n x m i p)
+  have hd : 1 ≤ d := by have h := hF.prime.1; omega
+  have r0 := cof.rad_pos d hd m i (hfr.norm i hi).1
+  have rne : cof.rad d m i ≠ 0 := by linarith
+  have e : cof.rad d m i * (1 / cof.rad d m i) = 1 := by field_simp
+  rw [cof.unit_def, ← complex.mul_assoc, ← complex.of_real_mul, e, complex.of_real_one, complex.one_mul]
+
+-- ====================================================================================
+-- SECTION 6: THE LATTICE M = ⊕ O_K x_i ⊂ 𝔞₀ⁿ AND THE FACTORIZATION OF THE SIGNED SHIFTS
+--
+-- For κ_i ∈ O_K: ∑ κ_i x_i ∈ 𝔞₀ⁿ (`cof.comb_lattice`), the cross terms ⟨A(∑_(i<k) κ_i x_i), A(κ_k x_k)⟩ vanish
+-- (`cof.cdot_cross`), so semichar(∑ κ_i x_i) = ∏ semichar(κ_i x_i) (`cof.semichar_comb`) and the signed shift by
+-- ∑_(i<k+1) κ_i x_i is the signed shift by ∑_(i<k) κ_i x_i after the one by κ_k x_k (`cof.signed_shift_comb_succ`);
+-- a function fixed by every signed shift κ x_i (κ ∈ O_K, i < X) is fixed by the signed shifts by M
+-- (`cof.invariant_comb`).
+-- ====================================================================================
+
+-> cof.smulv (c : ℂ) (y : ℕ → ℂ) (p : ℕ) : ℂ := complex.mul c (y p)
+
++ cof.smulv_def (c : ℂ) (y : ℕ → ℂ) (p : ℕ) : cof.smulv c y p = complex.mul c (y p) := by rfl
+
++ cof.lattice_smul (N0 d s n : ℕ) (hP : cm_params N0 d) (c : ℂ) (hc : quad_int d c) (y : ℕ → ℂ) (hy : ctd.lattice d (cm_N1 N0 s) n y) :
+    ctd.lattice d (cm_N1 N0 s) n (cof.smulv c y)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hE := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have cE := cm_field.of_quad d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd c (quad_int.to_quad_field d c hc)
+  have cI := cm_int.of_quad_int d (cm_N1 N0 s) hF.d4 hF.N1_pos c hc
+  refine ⟨⟨?_, ?_⟩, ?_⟩
+  · intro p hp; rw [cof.smulv_def]; exact hE.1.2.2.2.2 _ _ cE (hy.1.1 p hp)
+  · intro p hp; rw [cof.smulv_def, hy.1.2 p hp, complex.mul_zero]
+  · intro p hp
+    rw [cof.smulv_def]
+    apply ctf.in_lattice.of_at d (cm_N1 N0 s) _ (hE.1.2.2.2.2 _ _ cE (hy.1.1 p hp))
+    intro l w hw
+    have e : complex.mul (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w)) (complex.mul c (y p)) = complex.mul c (complex.mul (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w)) (y p)) := by ring
+    rw [e, cpadic_place.mul l w hw]
+    have a1 := cm_int.padic_le_one d (cm_N1 N0 s) l w hF.d4 hF.N1_pos hw c cI
+    have a2 := ctf.in_lattice.at d (cm_N1 N0 s) (y p) (hy.2 p hp) l w hw
+    have n1 := cpadic_place.nonneg l w hw c
+    have n2 := cpadic_place.nonneg l w hw (complex.mul (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w)) (y p))
+    nlinarith
+
++ cof.comb_zero (κ : ℕ → ℂ) (x : ℕ → ℕ → ℂ) : cof.comb 0 κ x = (fun _ => complex.zero)
+  funext p; rw [cof.comb_def, csum.zero]
+
++ cof.comb_succ (J : ℕ) (κ : ℕ → ℂ) (x : ℕ → ℕ → ℂ) :
+    cof.comb (J + 1) κ x = (fun p => complex.add (cof.comb J κ x p) (cof.smulv (κ J) (x J) p))
+  funext p; rw [cof.comb_def, cof.comb_def, csum.succ, cof.smulv_def]
+
++ cof.comb_lattice (N0 d s n : ℕ) (hP : cm_params N0 d) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (hfr : cof.frame d (cm_N1 N0 s) n x m)
+    (κ : ℕ → ℂ) (hκ : ∀ i < euler_totient (cm_N1 N0 s) * n, quad_int d (κ i)) :
+    ∀ k : ℕ, k ≤ euler_totient (cm_N1 N0 s) * n → ctd.lattice d (cm_N1 N0 s) n (cof.comb k κ x)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have sg := ctd.lattice_subgroup d (cm_N1 N0 s) n hF
+  intro k
+  induction k with h0 r ih hk
+  · rw [cof.comb_zero]; exact sg.zero
+  · rw [succ_eq_add_one.nat] at hk ⊢
+    rw [cof.comb_succ]
+    exact sg.add _ _ (ih (by omega)) (cof.lattice_smul N0 d s n hP (κ r) (hκ r (by omega)) (x r) (hfr.mem r (by omega)))
+
++ cof.image_smulv (d N1 n : ℕ) (hF : ctp.field_ok d N1) (c : ℂ) (hc : quad_field d c) (y : ℕ → ℂ) (hy : cthj.rat_vec d N1 n y) :
+    ctd.real_image d N1 n (cof.smulv c y) = (fun p => complex.mul c (ctd.real_image d N1 n y p))
+  funext p
+  by_cases hp : p < euler_totient N1 * n
+  · have cp := ctd.coord_place d N1 n p hp
+    have e1 : ctp.coord d N1 n (cof.smulv c y) p = ctp.emb d N1 (p / n) (complex.mul c (y (p % n))) := by rfl
+    have e2 : ctp.coord d N1 n y p = ctp.emb d N1 (p / n) (y (p % n)) := by rfl
+    rw [cof.ri_def d N1 n (cof.smulv c y) p, cof.ri_def d N1 n y p, if_pos hp, if_pos hp, e1, e2]
+    rw [cof.emb_smul d N1 (p / n) hF cp.1 c (y (p % n)) hc (hy.1 (p % n) cp.2)]; ring
+  · rw [cof.ri_def d N1 n (cof.smulv c y) p, cof.ri_def d N1 n y p, if_neg hp, if_neg hp, complex.mul_zero]
+
++ cof.image_comb_fun (d N1 n : ℕ) (hF : ctp.field_ok d N1) (J : ℕ) (κ : ℕ → ℂ) (x : ℕ → ℕ → ℂ) (hκ : ∀ i < J, quad_field d (κ i))
+    (hx : ∀ i < J, cthj.rat_vec d N1 n (x i)) :
+    ctd.real_image d N1 n (cof.comb J κ x) = (fun p => csum J (fun i => complex.mul (κ i) (ctd.real_image d N1 n (x i) p)))
+  funext p; exact cof.image_comb d N1 n hF J κ x hκ hx p
+
++ cof.cdot_comb_left (X J : ℕ) (a : ℕ → ℂ) (U : ℕ → ℕ → ℂ) (V : ℕ → ℂ) :
+    cdot X (fun p => csum J (fun i => complex.mul (a i) (U i p))) V = csum J (fun i => complex.mul (complex.conj (a i)) (cdot X (U i) V))
+  unfold cdot
+  have e : csum X (fun p => complex.mul (complex.conj (csum J (fun i => complex.mul (a i) (U i p)))) (V p)) = csum X (fun p => csum J (fun i => complex.mul (complex.conj (a i)) (complex.mul (complex.conj (U i p)) (V p))))
+    apply csum.congr; intro p hp
+    rw [csum.conj, complex.mul_comm, ← csum.scale_left]
+    apply csum.congr; intro i hi
+    rw [complex.conj_mul]; ring
+  rw [e, csum.swap]
+  apply csum.congr; intro i hi
+  rw [csum.scale_left]
+
+-- The cross term of ∑_(i<k) κ_i x_i and κ_k x_k vanishes.
++ cof.cdot_cross (d N1 n : ℕ) (hF : ctp.field_ok d N1) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (hfr : cof.frame d N1 n x m)
+    (κ : ℕ → ℂ) (hκ : ∀ i < euler_totient N1 * n, quad_field d (κ i)) (k : ℕ) (hk : k < euler_totient N1 * n) :
+    cdot (euler_totient N1 * n) (ctd.real_image d N1 n (cof.comb k κ x)) (ctd.real_image d N1 n (cof.smulv (κ k) (x k))) = complex.zero
+  have hκ' : ∀ i < k, quad_field d (κ i)
+    intro i hi; exact hκ i (by omega)
+  have hx : ∀ i < k, cthj.rat_vec d N1 n (x i)
+    intro i hi; exact (hfr.mem i (by omega)).1
+  rw [cof.image_comb_fun d N1 n hF k κ x hκ' hx, cof.image_smulv d N1 n hF (κ k) (hκ k hk) (x k) (hfr.mem k hk).1]
+  rw [cdot.scale_right, cof.cdot_comb_left]
+  have z : csum k (fun i => complex.mul (complex.conj (κ i)) (cdot (euler_totient N1 * n) (ctd.real_image d N1 n (x i)) (ctd.real_image d N1 n (x k)))) = complex.zero
+    apply csum.zero_of_all_zero; intro i hi
+    rw [cof.image_cdot, hfr.orth i (by omega) k hk (by omega)]; ring
+  rw [z, complex.mul_zero]
+
++ cof.half_comm_one (X : ℕ) (a b : ℕ → ℂ) (h : cdot X a b = complex.zero) : ctd.half_comm X a b = complex.one
+  unfold ctd.half_comm
+  rw [← cdot.conj_symm X a b, h, cof.conj_zero]
+  have e : complex.mul (complex.of_real (1/2)) (complex.sub complex.zero complex.zero) = complex.zero := by ring
+  rw [e, complex.exp_zero]
+
++ cof.image_zero (d N1 n : ℕ) (hF : ctp.field_ok d N1) : ctd.real_image d N1 n (fun _ => complex.zero) = (fun _ => complex.zero)
+  funext p
+  by_cases hp : p < euler_totient N1 * n
+  · have cp := ctd.coord_place d N1 n p hp
+    have e1 : ctp.coord d N1 n (fun _ => complex.zero) p = ctp.emb d N1 (p / n) complex.zero := by rfl
+    rw [cof.ri_def d N1 n (fun _ => complex.zero) p, if_pos hp, e1, cof.emb_zero d N1 (p / n) hF cp.1, complex.mul_zero]
+  · rw [cof.ri_def d N1 n (fun _ => complex.zero) p, if_neg hp]
+
++ cof.semichar_zero (N0 d s n : ℕ) (hP : cm_params N0 d) :
+    ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (fun _ => complex.zero)) = complex.one
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have h0 := (ctd.lattice_subgroup d (cm_N1 N0 s) n hF).zero
+  have sa : ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.add complex.zero complex.zero)) =
+      complex.mul (complex.mul (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (fun _ => complex.zero))) (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (fun _ => complex.zero))))
+        (ctd.half_comm (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n (fun _ => complex.zero)) (ctd.real_image d (cm_N1 N0 s) n (fun _ => complex.zero)))
+    exact ctd.semichar_add N0 d s n hP (fun _ => complex.zero) (fun _ => complex.zero) h0 h0
+  have ev : (fun i => complex.add complex.zero complex.zero) = (fun _ : ℕ => complex.zero)
+    funext i; ring
+  have hc : ctd.half_comm (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n (fun _ => complex.zero)) (ctd.real_image d (cm_N1 N0 s) n (fun _ => complex.zero)) = complex.one
+    apply cof.half_comm_one
+    rw [cof.image_zero d (cm_N1 N0 s) n hF]; exact ctd.cdot_zero_left _ _
+  rw [ev, hc, complex.mul_one, ctd.semichar_sq N0 d s n hP (fun _ => complex.zero) h0] at sa
+  exact sa
+
+-- semichar(∑ κ_i x_i) = ∏ semichar(κ_i x_i) for κ_i ∈ O_K.
++ cof.semichar_comb (N0 d s n : ℕ) (hP : cm_params N0 d) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (hfr : cof.frame d (cm_N1 N0 s) n x m)
+    (κ : ℕ → ℂ) (hκ : ∀ i < euler_totient (cm_N1 N0 s) * n, quad_int d (κ i)) :
+    ∀ k : ℕ, k ≤ euler_totient (cm_N1 N0 s) * n →
+      ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (cof.comb k κ x)) =
+        cprod_c k (fun i => ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (cof.smulv (κ i) (x i))))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hκ' : ∀ i < euler_totient (cm_N1 N0 s) * n, quad_field d (κ i)
+    intro i hi; exact quad_int.to_quad_field d (κ i) (hκ i hi)
+  intro k
+  induction k with h0 r ih hk
+  · rw [cof.comb_zero, cof.semichar_zero N0 d s n hP, cprod_c.zero_eq]
+  · rw [succ_eq_add_one.nat] at hk ⊢
+    have l1 := cof.comb_lattice N0 d s n hP x m hfr κ hκ r (by omega)
+    have l2 := cof.lattice_smul N0 d s n hP (κ r) (hκ r (by omega)) (x r) (hfr.mem r (by omega))
+    have hc := cof.half_comm_one _ _ _ (cof.cdot_cross d (cm_N1 N0 s) n hF x m hfr κ hκ' r (by omega))
+    rw [cof.comb_succ, ctd.semichar_add N0 d s n hP _ _ l1 l2, hc, complex.mul_one, ih (by omega), cprod_c.succ_eq]
+
+-- The signed shift by ∑_(i<k+1) κ_i x_i is the signed shift by ∑_(i<k) κ_i x_i after the signed shift by κ_k x_k.
++ cof.signed_shift_comb_succ (N0 d s n : ℕ) (hP : cm_params N0 d) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (hfr : cof.frame d (cm_N1 N0 s) n x m)
+    (κ : ℕ → ℂ) (hκ : ∀ i < euler_totient (cm_N1 N0 s) * n, quad_int d (κ i)) (k : ℕ) (hk : k < euler_totient (cm_N1 N0 s) * n)
+    (F : (ℕ → ℂ) → ℂ) (y : ℕ → ℂ) :
+    ctd.signed_shift d (cm_N1 N0 s) n (cof.comb (k + 1) κ x) F y =
+      ctd.signed_shift d (cm_N1 N0 s) n (cof.comb k κ x) (ctd.signed_shift d (cm_N1 N0 s) n (cof.smulv (κ k) (x k)) F) y
+  have l1 := cof.comb_lattice N0 d s n hP x m hfr κ hκ k (by omega)
+  have l2 := cof.lattice_smul N0 d s n hP (κ k) (hκ k hk) (x k) (hfr.mem k hk)
+  rw [cof.comb_succ]
+  exact ctd.signed_shift_add N0 d s n hP _ _ l1 l2 F y
+
++ cof.signed_shift_zero (N0 d s n : ℕ) (hP : cm_params N0 d) (F : (ℕ → ℂ) → ℂ) (y : ℕ → ℂ) :
+    ctd.signed_shift d (cm_N1 N0 s) n (fun _ => complex.zero) F y = F y
+  have hF := ctf.field_ok_of_params N0 d s hP
+  rw [ctd.signed_shift_def, cof.semichar_zero N0 d s n hP, complex.one_mul]
+  unfold ctd.rat_shift
+  rw [cof.image_zero d (cm_N1 N0 s) n hF, ctd.shift_zero]
+
+-- A function fixed by the signed shifts by κ x_i (κ ∈ O_K, i < X) is fixed by the signed shifts by all of M.
++ cof.invariant_comb (N0 d s n : ℕ) (hP : cm_params N0 d) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (hfr : cof.frame d (cm_N1 N0 s) n x m)
+    (F : (ℕ → ℂ) → ℂ) (hinv : ∀ i < euler_totient (cm_N1 N0 s) * n, ∀ c : ℂ, quad_int d c → ∀ y : ℕ → ℂ, ctd.signed_shift d (cm_N1 N0 s) n (cof.smulv c (x i)) F y = F y)
+    (κ : ℕ → ℂ) (hκ : ∀ i < euler_totient (cm_N1 N0 s) * n, quad_int d (κ i)) (y : ℕ → ℂ) :
+    ctd.signed_shift d (cm_N1 N0 s) n (cof.comb (euler_totient (cm_N1 N0 s) * n) κ x) F y = F y
+  have hrec : ∀ k : ℕ, k ≤ euler_totient (cm_N1 N0 s) * n → ∀ y : ℕ → ℂ, ctd.signed_shift d (cm_N1 N0 s) n (cof.comb k κ x) F y = F y
+    intro k
+    induction k with h0 y0 r ih hk y1
+    · rw [cof.comb_zero]; exact cof.signed_shift_zero N0 d s n hP F y0
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      rw [cof.signed_shift_comb_succ N0 d s n hP x m hfr κ hκ r (by omega) F y1]
+      have ef : ctd.signed_shift d (cm_N1 N0 s) n (cof.smulv (κ r) (x r)) F = F
+        funext z; exact hinv r (by omega) (κ r) (hκ r (by omega)) z
+      rw [ef]; exact ih (by omega) y1
+  exact hrec _ (by omega) y
+
+-- ====================================================================================
+-- SECTION 7: THE SIGNED SHIFTS IN THE ORTHONORMAL COORDINATES
+--
+-- U(ζ) = ∑_(j<X) ζ_j e_j (`cof.ucoord`), ζ[i ↦ z] = `cof.upd ζ i z`.  For a function F fixed by the signed shifts by
+-- 𝔞₀ⁿ (e.g. a theta function for 𝔞₀ⁿ, `ctd.is_theta_function d N1 n (ctd.lattice d N1 n)`), each coordinate function
+-- f(z) = F(U(ζ[i ↦ z])) satisfies the functional equation of analysis/theta_space.sat's `cth_space` for the periods
+-- w1 = r_i = |A x_i|, w2 = c₀ r_i (lattice O_K r_i, area π m_i, degree m_i) with the multiplier
+-- chi_i(l) = conj semichar((l/r_i) x_i) (`cof.coord_law`, `cof.coord_law_theta`), and chi_i is an m_i-semicharacter
+-- (`cof.chi_semichar`).
+-- ====================================================================================
+
+-> cof.ucoord (d N1 n : ℕ) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (ζ : ℕ → ℂ) (p : ℕ) : ℂ :=
+  csum (euler_totient N1 * n) (fun j => complex.mul (ζ j) (cof.unit d N1 n x m j p))
+
+-> cof.upd (ζ : ℕ → ℂ) (i : ℕ) (z : ℂ) (j : ℕ) : ℂ := if j = i then z else ζ j
+
+-> cof.lunit (d N1 n : ℕ) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (i : ℕ) (l : ℂ) (p : ℕ) : ℂ := complex.mul l (cof.unit d N1 n x m i p)
+
+-- l / r_i (an element of O_K when l lies in the lattice O_K r_i).
+-> cof.lcoef (d : ℕ) (m : ℕ → ℕ) (i : ℕ) (l : ℂ) : ℂ := complex.mul l (complex.inv (complex.of_real (cof.rad d m i)))
+
+-> cof.chi (d N1 n : ℕ) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (i : ℕ) (l : ℂ) : ℂ :=
+  complex.conj (ctd.semichar d N1 n (cm_adelic.diagonal d N1 (cof.smulv (cof.lcoef d m i l) (x i))))
+
++ cof.ucoord_fun (d N1 n : ℕ) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (ζ : ℕ → ℂ) :
+    cof.ucoord d N1 n x m ζ = (fun p => csum (euler_totient N1 * n) (fun j => complex.mul (ζ j) (cof.unit d N1 n x m j p)))
+  funext p; rfl
+
++ cof.ucoord_def (d N1 n : ℕ) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (ζ : ℕ → ℂ) (p : ℕ) :
+    cof.ucoord d N1 n x m ζ p = csum (euler_totient N1 * n) (fun j => complex.mul (ζ j) (cof.unit d N1 n x m j p)) := by rfl
+
++ cof.upd_def (ζ : ℕ → ℂ) (i : ℕ) (z : ℂ) (j : ℕ) : cof.upd ζ i z j = (if j = i then z else ζ j) := by rfl
+
++ cof.lunit_fun (d N1 n : ℕ) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (i : ℕ) (l : ℂ) :
+    cof.lunit d N1 n x m i l = (fun p => complex.mul l (cof.unit d N1 n x m i p))
+  funext p; rfl
+
++ cof.lunit_def (d N1 n : ℕ) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (i : ℕ) (l : ℂ) (p : ℕ) :
+    cof.lunit d N1 n x m i l p = complex.mul l (cof.unit d N1 n x m i p) := by rfl
+
++ cof.cdot_comb_right (X J : ℕ) (u : ℕ → ℂ) (a : ℕ → ℂ) (U : ℕ → ℕ → ℂ) :
+    cdot X u (fun p => csum J (fun j => complex.mul (a j) (U j p))) = csum J (fun j => complex.mul (a j) (cdot X u (U j)))
+  unfold cdot
+  have e : csum X (fun p => complex.mul (complex.conj (u p)) (csum J (fun j => complex.mul (a j) (U j p)))) = csum X (fun p => csum J (fun j => complex.mul (a j) (complex.mul (complex.conj (u p)) (U j p))))
+    apply csum.congr; intro p hp
+    rw [← csum.scale_left]; apply csum.congr; intro j hj; ring
+  rw [e, csum.swap]
+  apply csum.congr; intro j hj
+  rw [csum.scale_left]
+
+-- ⟨e_i, U(ζ)⟩ = ζ_i.
++ cof.cdot_unit_ucoord (d N1 n : ℕ) (hF : ctp.field_ok d N1) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (hfr : cof.frame d N1 n x m) (ζ : ℕ → ℂ)
+    (i : ℕ) (hi : i < euler_totient N1 * n) : cdot (euler_totient N1 * n) (cof.unit d N1 n x m i) (cof.ucoord d N1 n x m ζ) = ζ i
+  have orth := cof.unit_orth d N1 n hF x m hfr
+  rw [cof.ucoord_fun, cof.cdot_comb_right]
+  have e : csum (euler_totient N1 * n) (fun j => complex.mul (ζ j) (cdot (euler_totient N1 * n) (cof.unit d N1 n x m i) (cof.unit d N1 n x m j))) = csum (euler_totient N1 * n) (fun j => if j = i then ζ j else complex.zero)
+    apply csum.congr; intro j hj
+    rw [orth i hi j hj]; unfold cmat.id
+    by_cases hji : j = i
+    · have hij : i = j := hji.symm
+      rw [if_pos hij, if_pos hji, complex.mul_one]
+    · have hij : ¬ (i = j) := by intro e2; exact hji e2.symm
+      rw [if_neg hij, if_neg hji, complex.mul_zero]
+  rw [e, csum.single (euler_totient N1 * n) i _ hi]
+
+-- U(ζ[i ↦ z + l]) = U(ζ[i ↦ z]) + l e_i.
++ cof.ucoord_upd (d N1 n : ℕ) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (ζ : ℕ → ℂ) (i : ℕ) (hi : i < euler_totient N1 * n) (z l : ℂ) :
+    (fun p => complex.add (cof.ucoord d N1 n x m (cof.upd ζ i z) p) (cof.lunit d N1 n x m i l p)) = cof.ucoord d N1 n x m (cof.upd ζ i (complex.add z l))
+  funext p
+  rw [cof.ucoord_def, cof.ucoord_def, cof.lunit_def]
+  have e : csum (euler_totient N1 * n) (fun j => complex.mul (cof.upd ζ i (complex.add z l) j) (cof.unit d N1 n x m j p)) =
+      csum (euler_totient N1 * n) (fun j => complex.add (complex.mul (cof.upd ζ i z j) (cof.unit d N1 n x m j p)) (if j = i then complex.mul l (cof.unit d N1 n x m j p) else complex.zero))
+    apply csum.congr; intro j hj
+    rw [cof.upd_def, cof.upd_def]
+    by_cases hji : j = i
+    · rw [if_pos hji, if_pos hji, if_pos hji]; ring
+    · rw [if_neg hji, if_neg hji, if_neg hji]; ring
+  rw [e, csum.add, csum.single (euler_totient N1 * n) i _ hi]
+
+-- A(κ x_i) = (κ r_i) e_i.
++ cof.image_smul_unit (d N1 n : ℕ) (hF : ctp.field_ok d N1) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (hfr : cof.frame d N1 n x m)
+    (i : ℕ) (hi : i < euler_totient N1 * n) (c : ℂ) (hc : quad_field d c) :
+    ctd.real_image d N1 n (cof.smulv c (x i)) = cof.lunit d N1 n x m i (complex.mul c (complex.of_real (cof.rad d m i)))
+  rw [cof.image_smulv d N1 n hF c hc (x i) (hfr.mem i hi).1, cof.lunit_fun]
+  funext p
+  rw [cof.image_unit d N1 n hF x m hfr i hi p]; ring
+
++ cof.semichar_unit (d N1 n : ℕ) (X : (ℂ → ℝ) → ℕ → ℂ) : complex.mul (complex.conj (ctd.semichar d N1 n X)) (ctd.semichar d N1 n X) = complex.one
+  have u := cm_finite_phase.unit d N1 (cm_adelic.phase_argument d N1 n (quad_c0 d) X X)
+  have e : ctd.semichar d N1 n X = cm_finite_phase.char d N1 (cm_adelic.phase_argument d N1 n (quad_c0 d) X X) := by rfl
+  rw [e, complex.mul_comm, complex.mul_conj, ← complex.abs_sq, u]
+  exact complex.of_real_one
+
++ cof.area_eq (d : ℕ) (r : ℝ) : cth_area (complex.of_real r) (complex.mul (quad_c0 d) (complex.of_real r)) = r * r * (sqrt (d : ℝ) / 2)
+  unfold cth_area quad_c0; simp; ring
+
+-- For the periods (r_i, c₀ r_i) and degree m_i the factor of automorphy is exp(z l̄ + |l|²/2).
++ cof.factor_eq (d : ℕ) (hd : 1 ≤ d) (m : ℕ → ℕ) (i : ℕ) (hm : 1 ≤ m i) (l z : ℂ) :
+    cth_factor (complex.of_real (cof.rad d m i)) (complex.mul (quad_c0 d) (complex.of_real (cof.rad d m i))) (m i) l z =
+      complex.exp (complex.add (complex.mul z (complex.conj l)) (complex.of_real (complex.norm_sq l / 2)))
+  unfold cth_factor
+  rw [cof.area_eq, cof.rad_sq d hd m i]
+  have dp : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by omega)
+  have s0 : 0 < sqrt (d : ℝ) := sqrt_pos (d : ℝ) dp
+  have sne : sqrt (d : ℝ) ≠ 0 := by linarith
+  have mpos : (1 : ℝ) ≤ (m i : ℝ) := by auto
+  have mne : (m i : ℝ) ≠ 0 := by linarith
+  have pne : pi ≠ 0 := by have p0 := pi_pos; linarith
+  have e : pi * (m i : ℝ) / (2 * pi / sqrt (d : ℝ) * (m i : ℝ) * (sqrt (d : ℝ) / 2)) = 1 := by field_simp
+  rw [e, complex.of_real_one, complex.one_mul]
+
++ cof.half_norm (l : ℂ) : complex.mul (complex.of_real (1/2)) (complex.mul (complex.conj l) l) = complex.of_real (complex.norm_sq l / 2)
+  rw [complex.mul_comm (complex.conj l) l, complex.mul_conj, ← complex.of_real_mul]
+  have e : 1/2 * complex.norm_sq l = complex.norm_sq l / 2 := by ring
+  rw [e]
+
++ cof.alg_law (s c W Q e1 e2 : ℂ) (h1 : complex.mul c s = complex.one) (h2 : complex.mul e1 e2 = complex.one) (hq : complex.mul s (complex.mul e2 W) = Q) :
+    W = complex.mul (complex.mul c e1) Q
+  rw [← hq]
+  calc W = complex.mul (complex.mul (complex.mul c s) (complex.mul e1 e2)) W := by rw [h1, h2]; ring
+    _ = complex.mul (complex.mul c e1) (complex.mul s (complex.mul e2 W)) := by ring
+
++ cof.lcoef_def (d : ℕ) (m : ℕ → ℕ) (i : ℕ) (l : ℂ) : cof.lcoef d m i l = complex.mul l (complex.inv (complex.of_real (cof.rad d m i))) := by rfl
+
+-- A point l of the lattice O_K r (periods r, c₀ r) is κ r with κ = l / r ∈ O_K.
++ cof.lattice_coeff (d : ℕ) (r : ℝ) (hr : r ≠ 0) (l : ℂ) (hl : clattice (complex.of_real r) (complex.mul (quad_c0 d) (complex.of_real r)) l) :
+    quad_int d (complex.mul l (complex.inv (complex.of_real r))) ∧ complex.mul (complex.mul l (complex.inv (complex.of_real r))) (complex.of_real r) = l
+  obtain ⟨a, b, hab⟩ := hl
+  have rne : complex.of_real r ≠ complex.zero
+    intro h0
+    have hre : complex.re (complex.of_real r) = complex.re complex.zero := by rw [h0]
+    simp at hre; exact hr hre
+  have ri := complex.mul_inv_cancel _ rne
+  have ri' := complex.inv_mul_cancel _ rne
+  constructor
+  · refine ⟨a, b, ?_⟩
+    rw [hab]
+    calc complex.mul (complex.add (complex.mul (c_of_int a) (complex.of_real r)) (complex.mul (c_of_int b) (complex.mul (quad_c0 d) (complex.of_real r)))) (complex.inv (complex.of_real r)) =
+        complex.mul (complex.add (c_of_int a) (complex.mul (c_of_int b) (quad_c0 d))) (complex.mul (complex.of_real r) (complex.inv (complex.of_real r))) := by ring
+      _ = complex.add (c_of_int a) (complex.mul (c_of_int b) (quad_c0 d)) := by rw [ri]; ring
+  · rw [complex.mul_assoc, ri', complex.mul_one]
+
+-- THE COORDINATE LAW: for F fixed by the signed shifts by 𝔞₀ⁿ, f(z) = F(U(ζ[i ↦ z])) satisfies
+-- f(z + l) = chi_i(l) · cth_factor(r_i, c₀ r_i, m_i, l, z) · f(z) for every l ∈ O_K r_i.
++ cof.coord_law (N0 d s n : ℕ) (hP : cm_params N0 d) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (hfr : cof.frame d (cm_N1 N0 s) n x m)
+    (F : (ℕ → ℂ) → ℂ) (hinv : ∀ g : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n g → ∀ y : ℕ → ℂ, ctd.signed_shift d (cm_N1 N0 s) n g F y = F y)
+    (i : ℕ) (hi : i < euler_totient (cm_N1 N0 s) * n) (ζ : ℕ → ℂ) (l : ℂ)
+    (hl : clattice (complex.of_real (cof.rad d m i)) (complex.mul (quad_c0 d) (complex.of_real (cof.rad d m i))) l) (z : ℂ) :
+    F (cof.ucoord d (cm_N1 N0 s) n x m (cof.upd ζ i (complex.add z l))) =
+      complex.mul (complex.mul (cof.chi d (cm_N1 N0 s) n x m i l) (cth_factor (complex.of_real (cof.rad d m i)) (complex.mul (quad_c0 d) (complex.of_real (cof.rad d m i))) (m i) l z))
+        (F (cof.ucoord d (cm_N1 N0 s) n x m (cof.upd ζ i z)))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hd : 1 ≤ d := by have h := hF.prime.1; omega
+  have hm := (hfr.norm i hi).1
+  have r0 := cof.rad_pos d hd m i hm
+  have rne : cof.rad d m i ≠ 0 := by linarith
+  obtain ⟨qk, kl⟩ := cof.lattice_coeff d (cof.rad d m i) rne l hl
+  rw [← cof.lcoef_def] at qk kl
+  have gl : ctd.lattice d (cm_N1 N0 s) n (cof.smulv (cof.lcoef d m i l) (x i)) := cof.lattice_smul N0 d s n hP _ qk (x i) (hfr.mem i hi)
+  have h1 := hinv _ gl (cof.ucoord d (cm_N1 N0 s) n x m (cof.upd ζ i z))
+  have er : ctd.rat_shift d (cm_N1 N0 s) n (cof.smulv (cof.lcoef d m i l) (x i)) F (cof.ucoord d (cm_N1 N0 s) n x m (cof.upd ζ i z)) =
+      ctd.shift (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n (cof.smulv (cof.lcoef d m i l) (x i))) F (cof.ucoord d (cm_N1 N0 s) n x m (cof.upd ζ i z)) := by rfl
+  rw [ctd.signed_shift_def, er, cof.image_smul_unit d (cm_N1 N0 s) n hF x m hfr i hi _ (quad_int.to_quad_field d _ qk), kl, ctd.shift_def] at h1
+  rw [cof.ucoord_upd d (cm_N1 N0 s) n x m ζ i hi z l, cof.lunit_fun] at h1
+  rw [cdot.scale_left (euler_totient (cm_N1 N0 s) * n) l (cof.unit d (cm_N1 N0 s) n x m i) (cof.ucoord d (cm_N1 N0 s) n x m (cof.upd ζ i z))] at h1
+  rw [cdot.scale_left (euler_totient (cm_N1 N0 s) * n) l (cof.unit d (cm_N1 N0 s) n x m i) (fun p => complex.mul l (cof.unit d (cm_N1 N0 s) n x m i p))] at h1
+  rw [cdot.scale_right (euler_totient (cm_N1 N0 s) * n) l (cof.unit d (cm_N1 N0 s) n x m i) (cof.unit d (cm_N1 N0 s) n x m i)] at h1
+  rw [cof.cdot_unit_ucoord d (cm_N1 N0 s) n hF x m hfr (cof.upd ζ i z) i hi, cof.unit_orth d (cm_N1 N0 s) n hF x m hfr i hi i hi] at h1
+  have id1 : cmat.id i i = complex.one := by unfold cmat.id; rfl
+  have u1 : cof.upd ζ i z i = z
+    rw [cof.upd_def]
+    have ii : i = i := by rfl
+    rw [if_pos ii]
+  rw [id1, u1, complex.mul_one] at h1
+  rw [cof.factor_eq d hd m i hm l z]
+  have ec : cof.chi d (cm_N1 N0 s) n x m i l = complex.conj (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (cof.smulv (cof.lcoef d m i l) (x i)))) := by rfl
+  rw [ec]
+  have hE : complex.add (complex.mul (complex.conj l) z) (complex.mul (complex.of_real (1/2)) (complex.mul (complex.conj l) l)) = complex.add (complex.mul z (complex.conj l)) (complex.of_real (complex.norm_sq l / 2))
+    rw [cof.half_norm, complex.mul_comm (complex.conj l) z]
+  have hx : complex.mul (complex.exp (complex.add (complex.mul z (complex.conj l)) (complex.of_real (complex.norm_sq l / 2)))) (complex.exp (complex.neg (complex.add (complex.mul (complex.conj l) z) (complex.mul (complex.of_real (1/2)) (complex.mul (complex.conj l) l))))) = complex.one
+    rw [hE, ← complex.exp_add]
+    have z0 : complex.add (complex.add (complex.mul z (complex.conj l)) (complex.of_real (complex.norm_sq l / 2))) (complex.neg (complex.add (complex.mul z (complex.conj l)) (complex.of_real (complex.norm_sq l / 2)))) = complex.zero := by ring
+    rw [z0, complex.exp_zero]
+  have su := cof.semichar_unit d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (cof.smulv (cof.lcoef d m i l) (x i)))
+  exact cof.alg_law _ _ _ _ _ _ su hx h1
+
+-- The coordinate function z ↦ F(U(ζ[i ↦ z])).
+-> cof.cfun (d N1 n : ℕ) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (F : (ℕ → ℂ) → ℂ) (ζ : ℕ → ℂ) (i : ℕ) (z : ℂ) : ℂ :=
+  F (cof.ucoord d N1 n x m (cof.upd ζ i z))
+
+-- For a theta function F for 𝔞₀ⁿ, every coordinate function satisfies the functional equation of `cth_space`
+-- (its second conjunct) for the periods (r_i, c₀ r_i), degree m_i and multiplier chi_i.
++ cof.coord_law_theta (N0 d s n : ℕ) (hP : cm_params N0 d) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (hfr : cof.frame d (cm_N1 N0 s) n x m)
+    (F : (ℕ → ℂ) → ℂ) (hth : ctd.is_theta_function d (cm_N1 N0 s) n (ctd.lattice d (cm_N1 N0 s) n) F)
+    (i : ℕ) (hi : i < euler_totient (cm_N1 N0 s) * n) (ζ : ℕ → ℂ) :
+    ∀ l : ℂ, clattice (complex.of_real (cof.rad d m i)) (complex.mul (quad_c0 d) (complex.of_real (cof.rad d m i))) l → ∀ z : ℂ,
+      cof.cfun d (cm_N1 N0 s) n x m F ζ i (complex.add z l) =
+        complex.mul (complex.mul (cof.chi d (cm_N1 N0 s) n x m i l) (cth_factor (complex.of_real (cof.rad d m i)) (complex.mul (quad_c0 d) (complex.of_real (cof.rad d m i))) (m i) l z)) (cof.cfun d (cm_N1 N0 s) n x m F ζ i z)
+  intro l hl z
+  have e1 : cof.cfun d (cm_N1 N0 s) n x m F ζ i (complex.add z l) = F (cof.ucoord d (cm_N1 N0 s) n x m (cof.upd ζ i (complex.add z l))) := by rfl
+  have e2 : cof.cfun d (cm_N1 N0 s) n x m F ζ i z = F (cof.ucoord d (cm_N1 N0 s) n x m (cof.upd ζ i z)) := by rfl
+  rw [e1, e2]
+  exact cof.coord_law N0 d s n hP x m hfr F hth.signed_shift_eq i hi ζ l hl z
+
++ cof.conj_exp (z : ℂ) : complex.conj (complex.exp z) = complex.exp (complex.conj z)
+  unfold complex.exp
+  have e : 0 - complex.im z = -(complex.im z) := by ring
+  apply complex.ext
+  · simp
+    rw [e, cos_neg]
+  · simp
+    rw [e, sin_neg]
+    ring
+
++ cof.abs_conj (z : ℂ) : complex.abs (complex.conj z) = complex.abs z
+  unfold complex.abs; rw [complex.norm_sq_conj]
+
++ cof.half_comm_lunit (d N1 n : ℕ) (hF : ctp.field_ok d N1) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (hfr : cof.frame d N1 n x m) (i : ℕ) (hi : i < euler_totient N1 * n) (l1 l2 : ℂ) :
+    ctd.half_comm (euler_totient N1 * n) (cof.lunit d N1 n x m i l1) (cof.lunit d N1 n x m i l2) =
+      complex.exp (complex.mul (complex.of_real (1/2)) (complex.sub (complex.mul (complex.conj l1) l2) (complex.mul (complex.conj l2) l1)))
+  unfold ctd.half_comm
+  rw [cof.lunit_fun d N1 n x m i l1, cof.lunit_fun d N1 n x m i l2]
+  rw [cdot.scale_left, cdot.scale_left, cdot.scale_right, cdot.scale_right, cof.unit_orth d N1 n hF x m hfr i hi i hi]
+  have id1 : cmat.id i i = complex.one := by unfold cmat.id; rfl
+  rw [id1, complex.mul_one, complex.mul_one]
+
+
++ cof.ez (l1 l2 : ℂ) :
+    complex.conj (complex.mul (complex.of_real (1/2)) (complex.sub (complex.mul (complex.conj l1) l2) (complex.mul (complex.conj l2) l1))) = complex.mk 0 (complex.im (complex.mul l1 (complex.conj l2)))
+  apply complex.ext
+  · simp; ring
+  · simp; ring
+
++ cof.ea (S M I : ℝ) (hS : S ≠ 0) (hM : M ≠ 0) : pi * M * (I / (2 * pi / S * M * (S / 2))) = I
+  have pne : pi ≠ 0 := by have p0 := pi_pos; linarith
+  field_simp
+
++ cof.chi_eq (d N1 n : ℕ) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (i : ℕ) (l : ℂ) :
+    cof.chi d N1 n x m i l = complex.conj (ctd.semichar d N1 n (cm_adelic.diagonal d N1 (cof.smulv (cof.lcoef d m i l) (x i)))) := by rfl
+
++ cof.chi_law (N0 d s n : ℕ) (hP : cm_params N0 d) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (hfr : cof.frame d (cm_N1 N0 s) n x m)
+    (i : ℕ) (hi : i < euler_totient (cm_N1 N0 s) * n) (l1 l2 : ℂ)
+    (h1 : clattice (complex.of_real (cof.rad d m i)) (complex.mul (quad_c0 d) (complex.of_real (cof.rad d m i))) l1)
+    (h2 : clattice (complex.of_real (cof.rad d m i)) (complex.mul (quad_c0 d) (complex.of_real (cof.rad d m i))) l2) :
+    cof.chi d (cm_N1 N0 s) n x m i (complex.add l1 l2) =
+      complex.mul (complex.mul (cof.chi d (cm_N1 N0 s) n x m i l1) (cof.chi d (cm_N1 N0 s) n x m i l2)) (complex.exp (complex.mk 0 (pi * ((m i : ℕ) : ℝ) * (complex.im (complex.mul l1 (complex.conj l2)) / cth_area (complex.of_real (cof.rad d m i)) (complex.mul (quad_c0 d) (complex.of_real (cof.rad d m i)))))))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hd : 1 ≤ d := by have h := hF.prime.1; omega
+  have hm := (hfr.norm i hi).1
+  have r0 := cof.rad_pos d hd m i hm
+  have rne : cof.rad d m i ≠ 0 := by linarith
+  obtain ⟨q1, k1⟩ := cof.lattice_coeff d (cof.rad d m i) rne l1 h1
+  obtain ⟨q2, k2⟩ := cof.lattice_coeff d (cof.rad d m i) rne l2 h2
+  rw [← cof.lcoef_def] at q1 k1 q2 k2
+  have g1 := cof.lattice_smul N0 d s n hP _ q1 (x i) (hfr.mem i hi)
+  have g2 := cof.lattice_smul N0 d s n hP _ q2 (x i) (hfr.mem i hi)
+  have esum : cof.smulv (cof.lcoef d m i (complex.add l1 l2)) (x i) = (fun p => complex.add (cof.smulv (cof.lcoef d m i l1) (x i) p) (cof.smulv (cof.lcoef d m i l2) (x i) p))
+    funext p; rw [cof.smulv_def, cof.smulv_def, cof.smulv_def, cof.lcoef_def, cof.lcoef_def, cof.lcoef_def]; ring
+  rw [cof.chi_eq d (cm_N1 N0 s) n x m i (complex.add l1 l2), cof.chi_eq d (cm_N1 N0 s) n x m i l1, cof.chi_eq d (cm_N1 N0 s) n x m i l2, esum]
+  rw [ctd.semichar_add N0 d s n hP _ _ g1 g2]
+  rw [cof.image_smul_unit d (cm_N1 N0 s) n hF x m hfr i hi _ (quad_int.to_quad_field d _ q1), k1]
+  rw [cof.image_smul_unit d (cm_N1 N0 s) n hF x m hfr i hi _ (quad_int.to_quad_field d _ q2), k2]
+  rw [cof.half_comm_lunit d (cm_N1 N0 s) n hF x m hfr i hi l1 l2, complex.conj_mul, complex.conj_mul, cof.conj_exp, cof.ez]
+  have dp : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by omega)
+  have s0 : 0 < sqrt (d : ℝ) := sqrt_pos (d : ℝ) dp
+  have sne : sqrt (d : ℝ) ≠ 0 := by linarith
+  have mpos : (1 : ℝ) ≤ (m i : ℝ) := by auto
+  have mne : (m i : ℝ) ≠ 0 := by linarith
+  rw [cof.area_eq, cof.rad_sq d hd m i, cof.ea (sqrt (d : ℝ)) (m i : ℝ) (complex.im (complex.mul l1 (complex.conj l2))) sne mne]
+
+
++ cof.chi_abs (d N1 n : ℕ) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (i : ℕ) (l : ℂ) : complex.abs (cof.chi d N1 n x m i l) = 1
+  rw [cof.chi_eq d N1 n x m i l, cof.abs_conj]
+  exact cm_finite_phase.unit d N1 (cm_adelic.phase_argument d N1 n (quad_c0 d) (cm_adelic.diagonal d N1 (cof.smulv (cof.lcoef d m i l) (x i))) (cm_adelic.diagonal d N1 (cof.smulv (cof.lcoef d m i l) (x i))))
+
+-- chi_i is an m_i-semicharacter for the lattice O_K r_i (the multiplier of a classical theta space of degree m_i).
++ cof.chi_semichar (N0 d s n : ℕ) (hP : cm_params N0 d) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (hfr : cof.frame d (cm_N1 N0 s) n x m)
+    (i : ℕ) (hi : i < euler_totient (cm_N1 N0 s) * n) :
+    cth_semichar (complex.of_real (cof.rad d m i)) (complex.mul (quad_c0 d) (complex.of_real (cof.rad d m i))) (m i) (cof.chi d (cm_N1 N0 s) n x m i)
+  unfold cth_semichar
+  constructor
+  · intro l hl; exact cof.chi_abs d (cm_N1 N0 s) n x m i l
+  · intro l1 l2 h1 h2; exact cof.chi_law N0 d s n hP x m hfr i hi l1 l2 h1 h2
+
+-- ====================================================================================
+-- SECTION 8: M ⊂ 𝔞₀ⁿ ⊂ M^∨
+--
+-- M = {∑ κ_i x_i : κ_i ∈ O_K} (`cof.mlat`), M^∨ = {γ rational : rat_phase(γ, M) = 1} (`cof.mdual`).  M ⊂ 𝔞₀ⁿ ⊂ M^∨
+-- (`cof.mlat_le_lattice`, `cof.lattice_le_mdual`, from `ctd.rat_phase_lattice`).  In the coordinates γ = ∑ κ_i x_i
+-- (κ_i ∈ K): rat_phase(γ, c x_j) = e(2 m_j Im(κ̄_j c)/√d) (`cof.rat_phase_coord`), so γ ∈ M^∨ iff for every j and
+-- every c ∈ O_K, e(2 m_j Im(κ̄_j c)/√d) = 1, i.e. κ_j ∈ (1/m_j)·(dual of O_K for (a, b) ↦ 2 Im(ā b)/√d)
+-- (`cof.mdual_iff`).
+-- ====================================================================================
+
+-> cof.mlat (d N1 n : ℕ) (x : ℕ → ℕ → ℂ) (g : ℕ → ℂ) : Prop :=
+  ∃ κ : ℕ → ℂ, (∀ i < euler_totient N1 * n, quad_int d (κ i)) ∧ g = cof.comb (euler_totient N1 * n) κ x
+
+-> cof.mdual (d N1 n : ℕ) (x : ℕ → ℕ → ℂ) (g : ℕ → ℂ) : Prop :=
+  cthj.rat_vec d N1 n g ∧ ∀ y : ℕ → ℂ, cof.mlat d N1 n x y → ctd.rat_phase d N1 n g y = complex.one
+
++ cof.mlat_le_lattice (N0 d s n : ℕ) (hP : cm_params N0 d) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (hfr : cof.frame d (cm_N1 N0 s) n x m)
+    (g : ℕ → ℂ) (hg : cof.mlat d (cm_N1 N0 s) n x g) : ctd.lattice d (cm_N1 N0 s) n g
+  obtain ⟨κ, hκ, e⟩ := hg
+  rw [e]; exact cof.comb_lattice N0 d s n hP x m hfr κ hκ _ (by omega)
+
++ cof.lattice_le_mdual (N0 d s n : ℕ) (hP : cm_params N0 d) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (hfr : cof.frame d (cm_N1 N0 s) n x m)
+    (g : ℕ → ℂ) (hg : ctd.lattice d (cm_N1 N0 s) n g) : cof.mdual d (cm_N1 N0 s) n x g
+  refine ⟨hg.1, ?_⟩
+  intro y hy
+  exact ctd.rat_phase_lattice N0 d s n hP g y hg (cof.mlat_le_lattice N0 d s n hP x m hfr y hy)
+
++ cof.mlat_le_mdual (N0 d s n : ℕ) (hP : cm_params N0 d) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (hfr : cof.frame d (cm_N1 N0 s) n x m)
+    (g : ℕ → ℂ) (hg : cof.mlat d (cm_N1 N0 s) n x g) : cof.mdual d (cm_N1 N0 s) n x g
+  exact cof.lattice_le_mdual N0 d s n hP x m hfr g (cof.mlat_le_lattice N0 d s n hP x m hfr g hg)
+
++ cof.rat_phase_def (d N1 n : ℕ) (g g' : ℕ → ℂ) :
+    ctd.rat_phase d N1 n g g' = pfr.e (complex.of_real (complex.im (cdot (euler_totient N1 * n) (ctd.real_image d N1 n g) (ctd.real_image d N1 n g')) / pi)) := by rfl
+
++ cof.im_real_mul (r : ℝ) (w : ℂ) : complex.im (complex.mul (complex.of_real r) w) = r * complex.im w
+  unfold complex.of_real; simp
+
+-- rat_phase(∑ κ_i x_i, c x_j) = e(2 m_j Im(κ̄_j c)/√d).
++ cof.rat_phase_coord (d N1 n : ℕ) (hF : ctp.field_ok d N1) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (hfr : cof.frame d N1 n x m)
+    (κ : ℕ → ℂ) (hκ : ∀ i < euler_totient N1 * n, quad_field d (κ i)) (j : ℕ) (hj : j < euler_totient N1 * n) (c : ℂ) (hc : quad_field d c) :
+    ctd.rat_phase d N1 n (cof.comb (euler_totient N1 * n) κ x) (cof.smulv c (x j)) =
+      pfr.e (complex.of_real (2 * (m j : ℝ) * complex.im (complex.mul (complex.conj (κ j)) c) / sqrt (d : ℝ)))
+  have hd : 1 ≤ d := by have h := hF.prime.1; omega
+  have hx : ∀ i < euler_totient N1 * n, cthj.rat_vec d N1 n (x i)
+    intro i hi; exact (hfr.mem i hi).1
+  rw [cof.rat_phase_def, cof.image_comb_fun d N1 n hF _ κ x hκ hx, cof.image_smulv d N1 n hF c hc (x j) (hx j hj)]
+  rw [cdot.scale_right, cof.cdot_comb_left]
+  have e : csum (euler_totient N1 * n) (fun i => complex.mul (complex.conj (κ i)) (cdot (euler_totient N1 * n) (ctd.real_image d N1 n (x i)) (ctd.real_image d N1 n (x j)))) =
+      csum (euler_totient N1 * n) (fun i => if i = j then complex.mul (complex.conj (κ i)) (complex.mul (complex.of_real (2 * pi / sqrt (d : ℝ))) (complex.of_real ((m i : ℕ) : ℝ))) else complex.zero)
+    apply csum.congr; intro i hi
+    rw [cof.image_cdot]
+    by_cases hij : i = j
+    · rw [if_pos hij, hij, (hfr.norm j hj).2]
+    · rw [if_neg hij, hfr.orth i hi j hj hij]; ring
+  rw [e, csum.single (euler_totient N1 * n) j _ hj]
+  have e2 : complex.mul c (complex.mul (complex.conj (κ j)) (complex.mul (complex.of_real (2 * pi / sqrt (d : ℝ))) (complex.of_real ((m j : ℕ) : ℝ)))) =
+      complex.mul (complex.of_real (2 * pi / sqrt (d : ℝ) * (m j : ℝ))) (complex.mul (complex.conj (κ j)) c)
+    rw [complex.of_real_mul]; ring
+  rw [e2, cof.im_real_mul]
+  have dp : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by omega)
+  have s0 : 0 < sqrt (d : ℝ) := sqrt_pos (d : ℝ) dp
+  have sne : sqrt (d : ℝ) ≠ 0 := by linarith
+  have pne : pi ≠ 0 := by have p0 := pi_pos; linarith
+  have e3 : 2 * pi / sqrt (d : ℝ) * (m j : ℝ) * complex.im (complex.mul (complex.conj (κ j)) c) / pi = 2 * (m j : ℝ) * complex.im (complex.mul (complex.conj (κ j)) c) / sqrt (d : ℝ) := by field_simp
+  rw [e3]
+
+-> cof.delta (c : ℂ) (j i : ℕ) : ℂ := if i = j then c else complex.zero
+
++ cof.comb_delta (X : ℕ) (x : ℕ → ℕ → ℂ) (c : ℂ) (j : ℕ) (hj : j < X) : cof.comb X (cof.delta c j) x = cof.smulv c (x j)
+  funext p
+  rw [cof.comb_def, cof.smulv_def]
+  have e : csum X (fun i => complex.mul (cof.delta c j i) (x i p)) = csum X (fun i => if i = j then complex.mul c (x i p) else complex.zero)
+    apply csum.congr; intro i hi
+    have ed : cof.delta c j i = (if i = j then c else complex.zero) := by rfl
+    rw [ed]
+    by_cases hij : i = j
+    · rw [if_pos hij, if_pos hij]
+    · rw [if_neg hij, if_neg hij, complex.zero_mul]
+  rw [e, csum.single X j _ hj]
+
++ cof.rat_phase_zero_right (d N1 n : ℕ) (hF : ctp.field_ok d N1) (g : ℕ → ℂ) : ctd.rat_phase d N1 n g (fun _ => complex.zero) = complex.one
+  rw [cof.rat_phase_def, cof.image_zero d N1 n hF]
+  have z : cdot (euler_totient N1 * n) (ctd.real_image d N1 n g) (fun _ => complex.zero) = complex.zero
+    unfold cdot; apply csum.zero_of_all_zero; intro p hp; exact complex.mul_zero _
+  rw [z]
+  have e : complex.of_real (complex.im complex.zero / pi) = complex.zero := by apply complex.ext <;> simp
+  rw [e, pfr.e_zero]
+
+-- THE DUAL IN COORDINATES: for γ = ∑ κ_i x_i (κ_i ∈ K), γ ∈ M^∨ iff e(2 m_j Im(κ̄_j c)/√d) = 1 for all j < X, c ∈ O_K.
++ cof.mdual_iff (N0 d s n : ℕ) (hP : cm_params N0 d) (x : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (hfr : cof.frame d (cm_N1 N0 s) n x m)
+    (κ : ℕ → ℂ) (hκ : ∀ i < euler_totient (cm_N1 N0 s) * n, quad_field d (κ i)) :
+    cof.mdual d (cm_N1 N0 s) n x (cof.comb (euler_totient (cm_N1 N0 s) * n) κ x) ↔
+      ∀ j < euler_totient (cm_N1 N0 s) * n, ∀ c : ℂ, quad_int d c → pfr.e (complex.of_real (2 * (m j : ℝ) * complex.im (complex.mul (complex.conj (κ j)) c) / sqrt (d : ℝ))) = complex.one
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hR := quad_int.subring d hF.d4
+  constructor
+  · intro hdual j hj c hc
+    have hm : cof.mlat d (cm_N1 N0 s) n x (cof.smulv c (x j))
+      refine ⟨cof.delta c j, ?_, ?_⟩
+      · intro i hi
+        have ed : cof.delta c j i = (if i = j then c else complex.zero) := by rfl
+        rw [ed]
+        by_cases hij : i = j
+        · rw [if_pos hij]; exact hc
+        · rw [if_neg hij]; exact hR.1
+      · rw [cof.comb_delta _ x c j hj]
+    rw [← cof.rat_phase_coord d (cm_N1 N0 s) n hF x m hfr κ hκ j hj c (quad_int.to_quad_field d c hc)]
+    exact hdual.2 _ hm
+  · intro hcond
+    have hx : ∀ i < euler_totient (cm_N1 N0 s) * n, cthj.rat_vec d (cm_N1 N0 s) n (x i)
+      intro i hi; exact (hfr.mem i hi).1
+    have hrv : cthj.rat_vec d (cm_N1 N0 s) n (cof.comb (euler_totient (cm_N1 N0 s) * n) κ x)
+      have fld := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+      refine ⟨?_, ?_⟩
+      · intro p hp
+        rw [cof.comb_def]
+        have p0 : 0 < euler_totient (cm_N1 N0 s)
+          have h := euler_totient.pos (cm_N1 N0 s) hF.N1_pos; omega
+        have hv : ∀ i < euler_totient (cm_N1 N0 s) * n, cm_field d (cm_N1 N0 s) ((fun i => x i p) i)
+          intro i hi; exact (hx i hi).1 p hp
+        exact (cxt.emb_lin d (cm_N1 N0 s) hF 0 p0 _ κ (fun i => x i p) hκ hv).2
+      · intro p hp
+        rw [cof.comb_def]; apply csum.zero_of_all_zero; intro i hi
+        rw [(hx i hi).2 p hp, complex.mul_zero]
+    refine ⟨hrv, ?_⟩
+    intro y hy
+    obtain ⟨κ', hκ', ey⟩ := hy
+    rw [ey]
+    have hrec : ∀ k : ℕ, k ≤ euler_totient (cm_N1 N0 s) * n → ctd.rat_phase d (cm_N1 N0 s) n (cof.comb (euler_totient (cm_N1 N0 s) * n) κ x) (cof.comb k κ' x) = complex.one
+      intro k
+      induction k with h0 r ih hk
+      · rw [cof.comb_zero]; exact cof.rat_phase_zero_right d (cm_N1 N0 s) n hF _
+      · rw [succ_eq_add_one.nat] at hk ⊢
+        have l1 := cof.comb_lattice N0 d s n hP x m hfr κ' hκ' r (by omega)
+        have l2 := cof.lattice_smul N0 d s n hP (κ' r) (hκ' r (by omega)) (x r) (hfr.mem r (by omega))
+        rw [cof.comb_succ, ctd.rat_phase_add_right d (cm_N1 N0 s) n hF _ _ _ l1.1 l2.1, ih (by omega)]
+        rw [cof.rat_phase_coord d (cm_N1 N0 s) n hF x m hfr κ hκ r (by omega) (κ' r) (quad_int.to_quad_field d _ (hκ' r (by omega)))]
+        rw [hcond r (by omega) (κ' r) (hκ' r (by omega)), complex.one_mul]
+    exact hrec _ (by omega)
+
+#axioms cof.gram_schmidt
+#axioms cof.coeff_unique
+#axioms cof.field_data
+#axioms cof.exists_frame
+#axioms cof.unit_orth
+#axioms cof.unit_complete
+#axioms cof.image_comb
+#axioms cof.semichar_comb
+#axioms cof.invariant_comb
+#axioms cof.coord_law
+#axioms cof.coord_law_theta
+#axioms cof.chi_semichar
+#axioms cof.lattice_le_mdual
+#axioms cof.rat_phase_coord
+#axioms cof.mdual_iff

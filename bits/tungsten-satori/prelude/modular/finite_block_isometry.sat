@@ -1,0 +1,118 @@
+-- Inclusion of the unitary group of a standard summand in finite
+-- adelic coordinates. Away from the orthogonal splitting the input
+-- may be taken to be the identity.
+import modular.finite_frame_isometry
+import modular.cm_unitary_block_sum
+import algebra.valuation_subring
+
+-> fher.border (b : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : ((ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  fun w => cmat.block_diag b (g w) cmat.id
+
++ fher.border.entry (b s : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) (i j : ℕ) (hi : i<b+s) (hj : j<b+s) :
+    fher.border b g w i j=if i<b ∧ j<b then g w i j else cmat.id i j
+  rw [←cmat.block_diag_id b s i hi j hj]
+  unfold fher.border cmat.block_diag
+  by_cases a : i<b
+  · by_cases c : j<b
+    · have z : i<b ∧ j<b := ⟨a,c⟩
+      simp only [if_pos z,if_pos a,if_pos c]
+    have z : ¬(i<b ∧ j<b) := by omega
+    simp only [if_neg z,if_pos a,if_neg c]
+  have z : ¬(i<b ∧ j<b) := by omega
+  simp only [if_neg z,if_neg a]
+
++ fher.border.column (b s : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) (L : ℕ → ℕ → ℂ) (i j : ℕ) (hj : j<b+s) :
+    cmat.mul (b+s) L (fher.border b g w) i j=if j<b then cmat.mul b L (g w) i j else L i j
+  by_cases h : j<b
+  · rw [if_pos h]; unfold cmat.mul
+    rw [←csum.truncate b (b+s) (by omega) (fun k => complex.mul (L i k) (g w k j))]
+    apply csum.congr; intro k hk
+    rw [fher.border.entry b s g w k j hk hj]; by_cases a : k<b
+    · rw [if_pos (by omega),if_pos a]
+    rw [if_neg (by omega),if_neg a]; unfold cmat.id; rw [if_neg (by omega),complex.mul_zero]
+  rw [if_neg h]
+  have eq : ∀ k<b+s, fher.border b g w k j=cmat.id k j
+    intro k hk; rw [fher.border.entry b s g w k j hk hj,if_neg (by omega)]
+  rw [cmat.mul_congr_right (b+s) L _ _ i j eq,cmat.mul_id_right (b+s) L i j hj]
+
+-> fher.summand (b s : ℕ) (J : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<b+s, ∀ j<b+s, i<b ∨ j<b → J i j=cmat.id i j
+
++ fher.border.commutes (b s : ℕ) (J : ℕ → ℕ → ℂ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ)
+    (h : cmat.eq_on b (g w) cmat.id ∨ fher.summand b s J) :
+    cmat.eq_on (b+s) (cmat.mul (b+s) J (fher.border b g w)) (cmat.mul (b+s) (fher.border b g w) J)
+  intro i hi j hj
+  cases h with a d
+  · have u : cmat.eq_on (b+s) (fher.border b g w) cmat.id
+      intro l hl k hk; rw [fher.border.entry b s g w l k hl hk]
+      by_cases z : l<b ∧ k<b
+      · rw [if_pos z]; exact a l z.1 k z.2
+      rw [if_neg z]
+    rw [cmat.mul_congr_left (b+s) _ _ J i j (u i hi),cmat.mul_id_left (b+s) J i j hi,cmat.mul_congr_right (b+s) J _ cmat.id i j (by intro k hk; exact u k hk j hj),cmat.mul_id_right (b+s) J i j hj]
+  by_cases e : i<b ∨ j<b
+  · have l : ∀ k<b+s, complex.mul (J i k) (fher.border b g w k j)=complex.mul (cmat.id i k) (fher.border b g w k j)
+      intro k hk; by_cases u : i<b ∨ k<b
+      · rw [d i hi k hk u]
+      have z : ¬(k<b ∧ j<b) := by intro h; apply u; right; exact h.1
+      rw [fher.border.entry b s g w k j hk hj,if_neg z]
+      have diff : k≠j := by intro eq; apply u; rw [eq]; exact e
+      unfold cmat.id; rw [if_neg diff,complex.mul_zero,complex.mul_zero]
+    have r : ∀ k<b+s, complex.mul (fher.border b g w i k) (J k j)=complex.mul (fher.border b g w i k) (cmat.id k j)
+      intro k hk; by_cases u : k<b ∨ j<b
+      · rw [d k hk j hj u]
+      have z : ¬(i<b ∧ k<b) := by intro h; apply u; left; exact h.2
+      rw [fher.border.entry b s g w i k hi hk,if_neg z]
+      have diff : i≠k := by intro eq; apply u; rw [←eq]; exact e
+      unfold cmat.id; rw [if_neg diff,complex.zero_mul,complex.zero_mul]
+    have x : cmat.mul (b+s) J (fher.border b g w) i j=cmat.mul (b+s) cmat.id (fher.border b g w) i j := csum.congr _ _ _ l
+    have y : cmat.mul (b+s) (fher.border b g w) J i j=cmat.mul (b+s) (fher.border b g w) cmat.id i j := csum.congr _ _ _ r
+    rw [x,y,cmat.mul_id_left (b+s) _ i j hi,cmat.mul_id_right (b+s) _ i j hj]
+  have a : ¬i<b := by intro h; apply e; left; exact h
+  have c : ¬j<b := by intro h; apply e; right; exact h
+  have x : ∀ k<b+s, fher.border b g w k j=cmat.id k j
+    intro k hk; rw [fher.border.entry b s g w k j hk hj,if_neg (by omega)]
+  have y : ∀ k<b+s, fher.border b g w i k=cmat.id i k
+    intro k hk; rw [fher.border.entry b s g w i k hi hk,if_neg (by omega)]
+  rw [cmat.mul_congr_left (b+s) _ _ J i j y,cmat.mul_id_left (b+s) J i j hi,cmat.mul_congr_right (b+s) J _ cmat.id i j x,cmat.mul_id_right (b+s) J i j hj]
+
++ fher.border.gram (b s : ℕ) (L g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (u : cm_adelic.left_unitary b g)
+    (h : ∀ w, cfin_place w → cmat.eq_on b (g w) cmat.id ∨
+      fher.summand b s (cmat.mul (b+s) (frame_ring.star_mat L w) (L w))) :
+    frame_ring.equal_gram (b+s) (b+s) (frame_ring.prod (b+s) L (fher.border b g)) L
+  have unit := cm_adelic.left_unitary.block_diag b s g (fun _ => cmat.id) u (cm_adelic.identity_unitary s)
+  intro w fw i hi j hj
+  have c := fher.border.commutes b s _ g w (h w fw)
+  set n := b+s with hn
+  set U := fher.border b g with hU
+  change frame_ring.prod n (frame_ring.star_mat (frame_ring.prod n L U)) (frame_ring.prod n L U) w i j=cmat.mul n (frame_ring.star_mat L w) (L w) i j
+  rw [←fher.prod_star]; unfold frame_ring.prod
+  rw [cmat.mul_assoc]
+  have col : ∀ k<n, cmat.mul n (frame_ring.star_mat L w) (cmat.mul n (L w) (U w)) k j=
+      cmat.mul n (U w) (cmat.mul n (frame_ring.star_mat L w) (L w)) k j
+    intro k hk; rw [←cmat.mul_assoc]; exact c k hk j hj
+  have row : ∀ k<n, cmat.mul n (frame_ring.star_mat U w) (U w) i k=cmat.id i k := by intro k hk; rw [hU]; exact unit w i hi k hk
+  rw [cmat.mul_congr_right n _ _ _ i j col,←cmat.mul_assoc,cmat.mul_congr_left n _ _ _ i j row,cmat.mul_id_left n _ i j hi]
+
+-> fher.include_block (b s : ℕ) (R L g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : ((ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  fher.change (b+s) R (frame_ring.prod (b+s) L (fher.border b g))
+
++ fher.include_block.ok (d N r b s : ℕ) (nf : cnf (cm_field d N) r) (R L g : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (inv : ∀ w, cmat.eq_on (b+s) (frame_ring.prod (b+s) R L w) cmat.id)
+    (a : fher.rep (cm_field d N) (b+s) (b+s) R) (c : fher.rep (cm_field d N) (b+s) (b+s) L)
+    (ok : cwct.ok d N b g)
+    (h : ∀ w, cfin_place w → cmat.eq_on b (g w) cmat.id ∨
+      fher.summand b s (cmat.mul (b+s) (frame_ring.star_mat L w) (L w))) :
+    cwct.ok d N (b+s) (fher.include_block b s R L g)
+  have v := cmat.block_diag_represented _ r b s nf g (fun _ => cmat.id) ok.2 (fun i _ j _ => cmat.identity_represented _ r nf i j)
+  have out := fher.rep.mul _ r _ (b+s) (b+s) nf L (fher.border b g) c v
+  exact fher.change_ok d N r (b+s) nf L R _ inv a out (fher.border.gram b s L g ok.1 h)
+
++ fher.include_block.coordinates (b s : ℕ) (R L g : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (inv : ∀ w, cmat.eq_on (b+s) (frame_ring.prod (b+s) R L w) cmat.id) (w : ℂ → ℝ) (fw : cfin_place w) :
+    cmat.eq_on (b+s) (cmat.mul (b+s) (R w) (cmat.mul (b+s) (fher.include_block b s R L g w) (L w))) (fher.border b g w)
+  intro i hi j hj
+  have map := fher.change_maps (b+s) L R (frame_ring.prod (b+s) L (fher.border b g)) inv
+  have c : ∀ k<b+s, cmat.mul (b+s) (fher.include_block b s R L g w) (L w) k j=cmat.mul (b+s) (L w) (fher.border b g w) k j
+    intro k hk; exact map w fw k hk j hj
+  have r : ∀ k<b+s, cmat.mul (b+s) (R w) (L w) i k=cmat.id i k := by intro k hk; exact inv w i hi k hk
+  rw [cmat.mul_congr_right (b+s) (R w) _ _ i j c,←cmat.mul_assoc,cmat.mul_congr_left (b+s) _ _ _ i j r,cmat.mul_id_left (b+s) _ i j hi]

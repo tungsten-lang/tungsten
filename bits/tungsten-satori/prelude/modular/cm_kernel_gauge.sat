@@ -1,0 +1,625 @@
+-- p-adic gauges of theta-lift jets at the identity point (Lean: New/UpperBound/Kernels/ThetaLiftGauge.lean, the part
+-- that needs no Weil operator ω).
+--
+-- Model as in modular/cm_standard_data_divisibility.sat: E = cm_field d N1 with N1 = cm_N1 N0 s and nP = φ(N1) infinite
+-- places τ < nP; the theta lift between the standard definite spaces of ranks n (Lean `n`) and N (Lean `n'`, N = card n')
+-- has data on the space of N × n matrices, the standard space of rank N n; its jet matrix at scale c is the Schur jet
+-- `schur_jet nP N n κ (csd.jet_series d N1 (N n) c f) i' i` (Lean `schurJet κ (V.jetSeries c f) i' i`), indexed by the
+-- families of fillings i' (rows, `schur.is_weyl_index nP N κ`) and i (columns, `schur.is_weyl_index nP n κ`).  The
+-- p-adic place is `cpadic_place p v` (Lean ιₚ, ‖ιₚ z‖ = v z); the Chowla–Selberg unit of the jet scale is a parameter u
+-- with v u = 1 (as in csdd).
+--
+-- This module proves:
+--   1. `ckg.weyl_gauge_add_le_max` (Lean `weylGauge_add_le_max`) for the ultrametric Weyl gauge `def_forms.weyl_gauge`.
+--   2. `ckg.diag_weight` (Lean `diagonalWeight`), `ckg.diag_weight_nonneg`, `ckg.diag_weight_one`.
+--   3. Lean `Kernel.raises` at the identity point (g, h) = (1, 1), d = d' = 1: `ckg.raises_series nP N n κ v B F` says that
+--      every Schur-jet entry of the series F has v ≤ max B 0, and `ckg.raises d N1 N n κ v c B f` is this for the jet
+--      series of the datum f at scale c.  It is the additive monoid of Lean: `ckg.raises_series.zero`, `.add`, `.smul`
+--      (Lean `smul_mem_raises`: v z · B ≤ B'), `.mono`, `.congr`; on data `ckg.raises.zero`, `ckg.raises.zero_smul`, `ckg.raises.smul`,
+--      `ckg.raises.add` (for jet-summable data, e.g. charted data) and `ckg.raises.add_std` (standard data).
+--      `ckg.raises_series.gauge_le` shows that it is Lean's gauge statement at the identity point: the jet matrix
+--      multiplies the Weyl gauge (`def_forms.weyl_gauge` at g⁻¹ = 1) by at most max B 0.
+--   4. `ckg.raises_of_schur_jet_le` (Lean `omega_mem_raises_of_schurJet_le` at x = d = y = 1, u = 1), and
+--      `ckg.raises_of_jet_minor_prod_le` (Lean `omega_mem_raises_of_jet_minorProd_le` at x = d = y = 1, u = 1).
+--   5. `ckg.minor_prod_is_homogeneous`, `ckg.minor_prod_int`: Lean `minorProd i' y` is homogeneous of degree `boxes`
+--      with integral coefficients for integral y.
+--   6. `ckg.mem_raises_of_std_data` (Lean `mem_raises_of_standardData`), `ckg.mem_raises_predicted_divisibility`
+--      (Lean `mem_raises_predictedDivisibility`), `ckg.smul_mem_raises_of_dvd` (Lean `smul_mem_raises_of_dvd`; the level is a
+--      natural number Nl > 0, Lean `[NeZero N]`, and the multiplier dd may be 0).
+--
+-- Not ported (they need the Weil operator ω on standard data, `pairWeil`, `vacuumDatum`, `schrodingerOp` or a modulus 𝔪,
+-- which Satori's prelude does not have yet): `omega_mem_raises_iff`, `pairWeil_mem_standardData`, the general-point
+-- versions of `omega_mem_raises_of_schurJet_le` / `_of_jet_minorProd_le` (translates by (1, x d y)), and everything from
+-- `absNorm_span_natCast_eq_pow_numInfPlaces` on (:397–560: ideal norms of 𝓞_E, residue rings modulo 𝔪, vacuum data).
+--
+-- Deviations from the Lean statements.  (a) `Kernel.raises` is stated at the identity point only, on the Schur-jet
+-- entries (the jet map at (1, 1) is the Schur-jet matrix, `ckg.raises_series.gauge_le`).  (b) Lean's hypothesis
+-- `IsLiftWeight` enters only through `FitsRanks` (∀ τ < nP, `schur.fits_ranks n N (κ τ)`), which is a hypothesis of the
+-- results that bound Schur jets by jets along products of minors (Satori's Schur entries `schur.generic_entry` are not
+-- known to have integral coefficients, so `mem_raises_of_standardData` goes through the minor products, as Lean's
+-- `omega_mem_raises_of_jet_minorProd_le` does).  (c) As in csdd, the rank N n is at least one and the unit u of the jet
+-- scale is a parameter with v u = 1.  (d) The diagonal weight is stated for the weights v(u τ b) of complex u (ℂ_p is
+-- (ℂ, v)) with integer exponents through `ckg.rzpow`.  (e) Additivity of `ckg.raises` on data needs summability of the
+-- theta sums (Satori's θ is an unordered sum that is 0 when it diverges); it holds for standard data.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_standard_data_divisibility
+import modular.definite_level_forms
+
+-- ====================================================================================
+-- SECTION 1: THE ULTRAMETRIC GAUGE AND THE DIAGONAL WEIGHT (Lean `weylGauge_add_le_max`, `diagonalWeight`)
+-- ====================================================================================
+
+-- Lean `weylGauge_add_le_max`: the p-adic gauge is ultrametric in the vector.
++ ckg.weyl_gauge_add_le_max (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ) (v : ℂ → ℝ) (hv : is_ultrametric_norm v)
+    (g_inv : ℕ → ℕ → ℕ → ℂ) (ξ η : ℕ → ℂ) :
+    def_forms.weyl_gauge F n_fam κ_fam e_fam v g_inv (fun a => complex.add (ξ a) (η a)) ≤
+      max (def_forms.weyl_gauge F n_fam κ_fam e_fam v g_inv ξ) (def_forms.weyl_gauge F n_fam κ_fam e_fam v g_inv η)
+  have h0 := def_forms.weyl_gauge_nonneg F n_fam κ_fam e_fam v hv g_inv ξ
+  have h1 := le_max_left.real (def_forms.weyl_gauge F n_fam κ_fam e_fam v g_inv ξ) (def_forms.weyl_gauge F n_fam κ_fam e_fam v g_inv η)
+  have h2 := le_max_right.real (def_forms.weyl_gauge F n_fam κ_fam e_fam v g_inv ξ) (def_forms.weyl_gauge F n_fam κ_fam e_fam v g_inv η)
+  have hr : 0 ≤ max (def_forms.weyl_gauge F n_fam κ_fam e_fam v g_inv ξ) (def_forms.weyl_gauge F n_fam κ_fam e_fam v g_inv η) := by linarith
+  exact def_forms.weyl_gauge_add_le F n_fam κ_fam e_fam v hv g_inv ξ η _ hr h1 h2
+
+-- Integer powers of reals (x^k for k ≥ 0, 1 / x^(−k) for k < 0).
+-> ckg.rzpow (x : ℝ) (k : ℤ) : ℝ := if 0 ≤ k then x ^ (nat_of_int k) else 1 / (x ^ (nat_of_int (-k)))
+
++ ckg.rzpow_nonneg (x : ℝ) (hx : 0 ≤ x) (k : ℤ) : 0 ≤ ckg.rzpow x k
+  unfold ckg.rzpow
+  by_cases hk : 0 ≤ k
+  · rw [if_pos hk]
+    exact pow_nonneg.real x (nat_of_int k) hx
+  · rw [if_neg hk]
+    exact one_div_nonneg.real _ (pow_nonneg.real x (nat_of_int (-k)) hx)
+
++ ckg.rzpow_one (k : ℤ) : ckg.rzpow 1 k = 1
+  unfold ckg.rzpow
+  by_cases hk : 0 ≤ k
+  · rw [if_pos hk, one_pow.real]
+  · rw [if_neg hk, one_pow.real]
+    norm_num
+
++ ckg.prod_nonneg (n : ℕ) (f : ℕ → ℝ) (h : ∀ i < n, 0 ≤ f i) : 0 ≤ ∏ i < n, f i
+  have hrec : ∀ m : ℕ, m ≤ n → 0 ≤ ∏ i < m, f i
+    intro m
+    induction m with hm r ih hm
+    · rw [prod_below_zero]
+      norm_num
+    · rw [succ_eq_add_one.nat] at hm ⊢
+      rw [prod_below_succ]
+      exact mul_nonneg.real _ _ (ih (by omega)) (h r (by omega))
+  exact hrec n (by omega)
+
++ ckg.prod_one (n : ℕ) (f : ℕ → ℝ) (h : ∀ i < n, f i = 1) : (∏ i < n, f i) = 1
+  have hrec : ∀ m : ℕ, m ≤ n → (∏ i < m, f i) = 1
+    intro m
+    induction m with hm r ih hm
+    · rw [prod_below_zero]
+    · rw [succ_eq_add_one.nat] at hm ⊢
+      rw [prod_below_succ, ih (by omega), h r (by omega)]
+      norm_num
+  exact hrec n (by omega)
+
+-- Lean `diagonalWeight e u i'`: for the diagonal matrices u τ (entries u τ b, b < N) and exponents e τ, the product over
+-- the places τ of v(det u τ)^(e τ) and of the v(u τ b) over the boxes of the filling i' τ (b the row of the box).
+-> ckg.diag_weight (nP N : ℕ) (κ : ℕ → ℕ → ℕ) (e : ℕ → ℤ) (v : ℂ → ℝ) (u : ℕ → ℕ → ℂ) (i' : ℕ → ℕ) : ℝ :=
+  ∏ τ < nP, (ckg.rzpow (∏ b < N, v (u τ b)) (e τ) * (∏ h < N, (∏ j < κ τ h, (∏ t < h, v (u τ (schur.weyl_filling N κ i' τ h j t))))))
+
+-- Lean `diagonalWeight_nonneg`.
++ ckg.diag_weight_nonneg (p nP N : ℕ) (κ : ℕ → ℕ → ℕ) (e : ℕ → ℤ) (v : ℂ → ℝ) (hv : cpadic_place p v) (u : ℕ → ℕ → ℂ) (i' : ℕ → ℕ) :
+    0 ≤ ckg.diag_weight nP N κ e v u i'
+  unfold ckg.diag_weight
+  apply ckg.prod_nonneg
+  intro τ hτ
+  have h1 : 0 ≤ ∏ b < N, v (u τ b)
+    apply ckg.prod_nonneg
+    intro b hb
+    exact cpadic_place.nonneg p v hv (u τ b)
+  have h2 : 0 ≤ ∏ h < N, (∏ j < κ τ h, (∏ t < h, v (u τ (schur.weyl_filling N κ i' τ h j t))))
+    apply ckg.prod_nonneg
+    intro h hh
+    apply ckg.prod_nonneg
+    intro j hj
+    apply ckg.prod_nonneg
+    intro t ht
+    exact cpadic_place.nonneg p v hv _
+  exact mul_nonneg.real _ _ (ckg.rzpow_nonneg _ h1 (e τ)) h2
+
+-- Lean `diagonalWeight_one`.
++ ckg.diag_weight_one (p nP N : ℕ) (κ : ℕ → ℕ → ℕ) (e : ℕ → ℤ) (v : ℂ → ℝ) (hv : cpadic_place p v) (i' : ℕ → ℕ) :
+    ckg.diag_weight nP N κ e v (fun _ _ => complex.one) i' = 1
+  unfold ckg.diag_weight
+  apply ckg.prod_one
+  intro τ hτ
+  have h1 : (∏ b < N, v complex.one) = 1
+    apply ckg.prod_one
+    intro b hb
+    exact cpadic_place.one p v hv
+  have h2 : (∏ h < N, (∏ j < κ τ h, (∏ t < h, v complex.one))) = 1
+    apply ckg.prod_one
+    intro h hh
+    apply ckg.prod_one
+    intro j hj
+    apply ckg.prod_one
+    intro t ht
+    exact cpadic_place.one p v hv
+  rw [h1, h2, ckg.rzpow_one]
+  norm_num
+
+-- ====================================================================================
+-- SECTION 2: LEAN `Kernel.raises` AT THE IDENTITY POINT (`raises`, `smul_mem_raises`)
+-- ====================================================================================
+
+-- The series F raises gauges by at most max B 0 at the identity point: every Schur-jet entry (Lean `schurJet κ F i' i`,
+-- the entry of the jet map at (g, h) = (1, 1)) has v ≤ max B 0.  The factor is max B 0 so that 0 raises by every B.
+-> ckg.raises_series (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (v : ℂ → ℝ) (B : ℝ) (F : (ℕ → ℕ) → ℂ) : Prop :=
+  ∀ i' i : ℕ → ℕ, schur.is_weyl_index nP N κ i' → schur.is_weyl_index nP n κ i → v (schur_jet nP N n κ F i' i) ≤ max B 0
+
+-- Lean `f ∈ (thetaKernel κ c …).raises 1 1 B` at the identity point: the jet series of the datum f on the space of
+-- N × n matrices (rank N n) at scale c raises gauges by at most max B 0.
+-> ckg.raises (d N1 N n : ℕ) (κ : ℕ → ℕ → ℕ) (v : ℂ → ℝ) (c : ℂ) (B : ℝ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : Prop :=
+  ckg.raises_series (euler_totient N1) N n κ v B (csd.jet_series d N1 (N * n) c f)
+
++ ckg.schur_jet_add (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (F G : (ℕ → ℕ) → ℂ) (i' i : ℕ → ℕ) :
+    schur_jet nP N n κ (sernau.mvps_add F G) i' i = complex.add (schur_jet nP N n κ F i' i) (schur_jet nP N n κ G i' i)
+  unfold schur_jet mv_jet
+  exact mvpoly.fock_pairing_add_right (nP * (N * n)) (boxes nP N κ) (schur.generic_entry nP N n κ i' i) F G
+
++ ckg.schur_jet_smul (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (z : ℂ) (F : (ℕ → ℕ) → ℂ) (i' i : ℕ → ℕ) :
+    schur_jet nP N n κ (sernau.mvps_smul z F) i' i = complex.mul z (schur_jet nP N n κ F i' i)
+  unfold schur_jet mv_jet
+  exact mvpoly.fock_pairing_smul_right (nP * (N * n)) (boxes nP N κ) z (schur.generic_entry nP N n κ i' i) F
+
+-- The Schur jets only read the coefficients at multi-indices.
++ ckg.schur_jet_congr (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (F G : (ℕ → ℕ) → ℂ) (h : cms2.eqm (nP * (N * n)) F G) (i' i : ℕ → ℕ) :
+    schur_jet nP N n κ F i' i = schur_jet nP N n κ G i' i
+  unfold schur_jet
+  exact csdd.jet_congr (nP * (N * n)) (boxes nP N κ) (schur.generic_entry nP N n κ i' i) F G h
+
++ ckg.schur_jet_zero (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (i' i : ℕ → ℕ) : schur_jet nP N n κ sernau.mvps_zero i' i = complex.zero
+  have h : cms2.eqm (nP * (N * n)) sernau.mvps_zero (sernau.mvps_smul complex.zero sernau.mvps_zero)
+    intro e he
+    rw [cms2.smul_def, complex.zero_mul]
+    rfl
+  rw [ckg.schur_jet_congr nP N n κ _ _ h i' i, ckg.schur_jet_smul, complex.zero_mul]
+
+-- Lean `zero_mem'`.
++ ckg.raises_series.zero (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (B : ℝ) :
+    ckg.raises_series nP N n κ v B sernau.mvps_zero
+  intro i' i hi' hi
+  rw [ckg.schur_jet_zero, cpadic_place.zero p v hv]
+  exact le_max_right.real B 0
+
+-- Lean `add_mem'` (the gauge is ultrametric).
++ ckg.raises_series.add (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (B : ℝ) (F G : (ℕ → ℕ) → ℂ)
+    (hF : ckg.raises_series nP N n κ v B F) (hG : ckg.raises_series nP N n κ v B G) :
+    ckg.raises_series nP N n κ v B (sernau.mvps_add F G)
+  intro i' i hi' hi
+  rw [ckg.schur_jet_add]
+  have h1 := cpadic_place.add_le_max p v hv (schur_jet nP N n κ F i' i) (schur_jet nP N n κ G i' i)
+  have h2 := max_le.real (v (schur_jet nP N n κ F i' i)) (v (schur_jet nP N n κ G i' i)) (max B 0) (hF i' i hi' hi) (hG i' i hi' hi)
+  linarith
+
+-- v z · max B 0 ≤ max B' 0 when v z · B ≤ B'.
++ ckg.mul_max_le (a B B' : ℝ) (ha : 0 ≤ a) (h : a * B ≤ B') : a * max B 0 ≤ max B' 0
+  have k := le_max_left.real B' 0
+  have k0 := le_max_right.real B' 0
+  by_cases hB : 0 ≤ B
+  · rw [max_eq_left.real B 0 hB]
+    linarith
+  · have hB' : B ≤ 0 := by linarith
+    rw [max_eq_right.real B 0 hB', mul_zero.real]
+    exact k0
+
+-- Lean `smul_mem_raises`: if F raises by B and v z · B ≤ B', then z F raises by B'.
++ ckg.raises_series.smul (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (B B' : ℝ) (F : (ℕ → ℕ) → ℂ)
+    (hF : ckg.raises_series nP N n κ v B F) (z : ℂ) (hz : v z * B ≤ B') :
+    ckg.raises_series nP N n κ v B' (sernau.mvps_smul z F)
+  intro i' i hi' hi
+  rw [ckg.schur_jet_smul, cpadic_place.mul p v hv]
+  have h1 := hF i' i hi' hi
+  have h0 := cpadic_place.nonneg p v hv z
+  have h2 := mul_le_mul_of_nonneg_left.real (v (schur_jet nP N n κ F i' i)) (max B 0) (v z) h1 h0
+  have h3 := ckg.mul_max_le (v z) B B' h0 hz
+  linarith
+
++ ckg.raises_series.mono (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (v : ℂ → ℝ) (B B' : ℝ) (hB : B ≤ B') (F : (ℕ → ℕ) → ℂ)
+    (hF : ckg.raises_series nP N n κ v B F) : ckg.raises_series nP N n κ v B' F
+  intro i' i hi' hi
+  have h1 := hF i' i hi' hi
+  have h2 := max_le_max.real B 0 B' 0 hB (by linarith)
+  linarith
+
++ ckg.raises_series.congr (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (v : ℂ → ℝ) (B : ℝ) (F G : (ℕ → ℕ) → ℂ) (h : cms2.eqm (nP * (N * n)) F G)
+    (hF : ckg.raises_series nP N n κ v B F) : ckg.raises_series nP N n κ v B G
+  intro i' i hi' hi
+  rw [← ckg.schur_jet_congr nP N n κ F G h i' i]
+  exact hF i' i hi' hi
+
+-- On data.  The zero datum raises by every B (Lean `zero_mem'`).
++ ckg.raises.zero (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (d N1 N n : ℕ) (κ : ℕ → ℕ → ℕ) (c : ℂ) (B : ℝ) :
+    ckg.raises d N1 N n κ v c B (fun _ => complex.zero)
+  have hs := cthj.jet_series_smul_test (euler_totient N1 * (N * n)) (cthj.rat_vec d N1 (N * n)) (ctd.real_image d N1 (N * n)) (cm_adelic.diagonal d N1) c complex.zero (fun _ => complex.zero)
+  have ef : (fun (z : (ℂ → ℝ) → ℕ → ℂ) => complex.mul complex.zero complex.zero) = (fun (z : (ℂ → ℝ) → ℕ → ℂ) => complex.zero)
+    funext z
+    rw [complex.zero_mul]
+  rw [ef] at hs
+  unfold ckg.raises
+  intro i' i hi' hi
+  rw [csdd.jet_series_eq, hs, ckg.schur_jet_smul, complex.zero_mul, cpadic_place.zero p v hv]
+  exact le_max_right.real B 0
+
+-- Lean `smul_mem_raises` on data: if f raises by B and v z · B ≤ B', then z f raises by B'.
++ ckg.raises.smul (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (d N1 N n : ℕ) (κ : ℕ → ℕ → ℕ) (c : ℂ) (B B' : ℝ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : ckg.raises d N1 N n κ v c B f) (z : ℂ) (hz : v z * B ≤ B') :
+    ckg.raises d N1 N n κ v c B' (fun w => complex.mul z (f w))
+  unfold ckg.raises at hf ⊢
+  rw [csdd.jet_series_eq] at hf ⊢
+  rw [cthj.jet_series_smul_test]
+  exact ckg.raises_series.smul p v hv (euler_totient N1) N n κ B B' _ hf z hz
+
+-- The theta sums of a charted datum converge (`cthj.jet_summable_of_chart`).
++ ckg.summable_of_charted (d N1 n : ℕ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : crp.charted d N1 n f) :
+    cthj.jet_summable (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) f
+  unfold crp.charted at hf
+  obtain ⟨Fr, uu, gm, M, ch, bd⟩ := hf
+  exact cthj.jet_summable_of_chart Fr uu (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) f gm ch M bd
+
+-- Lean `add_mem'` on data whose theta sums converge.
++ ckg.raises.add (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (d N1 N n : ℕ) (κ : ℕ → ℕ → ℕ) (c : ℂ) (B : ℝ)
+    (f f' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (sf : cthj.jet_summable (euler_totient N1 * (N * n)) (cthj.rat_vec d N1 (N * n)) (ctd.real_image d N1 (N * n)) (cm_adelic.diagonal d N1) f)
+    (sf' : cthj.jet_summable (euler_totient N1 * (N * n)) (cthj.rat_vec d N1 (N * n)) (ctd.real_image d N1 (N * n)) (cm_adelic.diagonal d N1) f')
+    (hf : ckg.raises d N1 N n κ v c B f) (hf' : ckg.raises d N1 N n κ v c B f') :
+    ckg.raises d N1 N n κ v c B (fun w => complex.add (f w) (f' w))
+  unfold ckg.raises at hf hf' ⊢
+  rw [csdd.jet_series_eq] at hf hf' ⊢
+  have he := cthj.jet_series_add_test (euler_totient N1 * (N * n)) (cthj.rat_vec d N1 (N * n)) (ctd.real_image d N1 (N * n)) (cm_adelic.diagonal d N1) c f f' sf sf'
+  have hadd := ckg.raises_series.add p v hv (euler_totient N1) N n κ B _ _ hf hf'
+  have hq : cms2.eqm (euler_totient N1 * (N * n)) (sernau.mvps_add (cthj.jet_series (euler_totient N1 * (N * n)) (cthj.rat_vec d N1 (N * n)) (ctd.real_image d N1 (N * n)) (cm_adelic.diagonal d N1) c f) (cthj.jet_series (euler_totient N1 * (N * n)) (cthj.rat_vec d N1 (N * n)) (ctd.real_image d N1 (N * n)) (cm_adelic.diagonal d N1) c f')) (cthj.jet_series (euler_totient N1 * (N * n)) (cthj.rat_vec d N1 (N * n)) (ctd.real_image d N1 (N * n)) (cm_adelic.diagonal d N1) c (fun w => complex.add (f w) (f' w)))
+    intro e he2
+    rw [he e he2]
+  exact ckg.raises_series.congr (euler_totient N1) N n κ v B _ _ hq hadd
+
+-- Lean `add_mem'` for standard data (they are charted, `csdp.std_data_charted`).
++ ckg.raises.add_std (N0 d s N n p : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place p v) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp δ : ℂ)
+    (hD : csd.int_datum N0 d s (N * n) fs kp) (κ : ℕ → ℕ → ℕ) (c : ℂ) (B : ℝ) (f f' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hsf : csd.std_data d (cm_N1 N0 s) (N * n) p v fs kp δ f) (hsf' : csd.std_data d (cm_N1 N0 s) (N * n) p v fs kp δ f')
+    (hf : ckg.raises d (cm_N1 N0 s) N n κ v c B f) (hf' : ckg.raises d (cm_N1 N0 s) N n κ v c B f') :
+    ckg.raises d (cm_N1 N0 s) N n κ v c B (fun w => complex.add (f w) (f' w))
+  have ch := csdp.std_data_charted N0 d s (N * n) p hP v fs kp δ hD f hsf
+  have ch' := csdp.std_data_charted N0 d s (N * n) p hP v fs kp δ hD f' hsf'
+  exact ckg.raises.add p v hv d (cm_N1 N0 s) N n κ c B f f' (ckg.summable_of_charted d (cm_N1 N0 s) (N * n) f ch) (ckg.summable_of_charted d (cm_N1 N0 s) (N * n) f' ch') hf hf'
+
+-- ====================================================================================
+-- SECTION 3: PRODUCTS OF MINORS ARE HOMOGENEOUS AND INTEGRAL
+-- ====================================================================================
+
++ ckg.minor_prod_eq (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (y : ℕ → ℕ → ℕ → ℂ) :
+    minor_prod nP N n κ T y = sernau.mvps_subst (nP * N * N * N) (nP * (N * n))
+      (fun o => sernau.mvps_linear (nP * (N * n)) (fun x => direction_subst N n (fun _ _ _ => complex.one) (fun τ h k a => y τ a k) x o)) (column_det_prod nP N κ T)
+  unfold minor_prod mvpoly.lin_subst
+  trivial
+
+-- Lean `isHomogeneous` of `minorProd i' y`: the product of minors is homogeneous of degree `boxes`.
++ ckg.minor_prod_is_homogeneous (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (hT : is_row_filling nP N κ T)
+    (y : ℕ → ℕ → ℕ → ℂ) : mvpoly.is_homogeneous (nP * (N * n)) (boxes nP N κ) (minor_prod nP N n κ T y)
+  have hf0 : ∀ o < nP * N * N * N, sernau.mvps_linear (nP * (N * n)) (fun x => direction_subst N n (fun _ _ _ => complex.one) (fun τ h k a => y τ a k) x o) sernau.midx_zero = complex.zero
+    intro o ho
+    exact cms2.linear_zero (nP * (N * n)) (fun x => direction_subst N n (fun _ _ _ => complex.one) (fun τ h k a => y τ a k) x o)
+  have hord := snf.subst_van (nP * N * N * N) (nP * (N * n)) (boxes nP N κ) (fun o => sernau.mvps_linear (nP * (N * n)) (fun x => direction_subst N n (fun _ _ _ => complex.one) (fun τ h k a => y τ a k) x o))
+      hf0 (column_det_prod nP N κ T) (column_det_prod.is_homogeneous nP N κ T hT).2
+  constructor
+  · exact minor_prod.deg_le nP N n κ T hT y
+  · rw [ckg.minor_prod_eq]
+    exact hord
+
+-- A linear form with integral coefficients is integral.
++ ckg.linear_int (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (X : ℕ) (c : ℕ → ℂ) (hc : ∀ x < X, v (c x) ≤ 1) :
+    cms2.int v (sernau.mvps_linear X c)
+  intro e
+  rw [cms2.linear_def]
+  apply cpadic_place.csum_le p v hv X _ 1 (by norm_num)
+  intro x hx
+  by_cases hcnd : (∀ y < X, e y = (if y = x then 1 else 0))
+  · rw [if_pos hcnd]
+    exact hc x hx
+  · rw [if_neg hcnd, cpadic_place.zero p v hv]
+    norm_num
+
+-- For integral matrices y_τ the product of minors has integral coefficients.
++ ckg.minor_prod_int (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ)
+    (y : ℕ → ℕ → ℕ → ℂ) (hy : ∀ τ < nP, ∀ a < n, ∀ k : ℕ, v (y τ a k) ≤ 1) : cms2.int v (minor_prod nP N n κ T y)
+  have hc : ∀ τ h b : ℕ, v ((fun (_ : ℕ) (_ : ℕ) (_ : ℕ) => complex.one) τ h b) ≤ 1
+    intro τ h b
+    rw [cpadic_place.one p v hv]
+    norm_num
+  have hβ : ∀ τ < nP, ∀ h < N, ∀ k < h, ∀ a < n, v ((fun (τ' : ℕ) (h' : ℕ) (k' : ℕ) (a' : ℕ) => y τ' a' k') τ h k a) ≤ 1
+    intro τ hτ h hh k hk a ha
+    exact hy τ hτ a ha k
+  have hZ : ∀ o < nP * N * N * N, cms2.int v (sernau.mvps_linear (nP * (N * n)) (fun x => direction_subst N n (fun _ _ _ => complex.one) (fun τ h k a => y τ a k) x o))
+    intro o ho
+    apply ckg.linear_int p v hv (nP * (N * n)) (fun x => direction_subst N n (fun _ _ _ => complex.one) (fun τ h k a => y τ a k) x o)
+    intro x hx
+    exact cjc.dsub_int p v hv nP N n (fun _ _ _ => complex.one) (fun τ h k a => y τ a k) hc hβ x o hx
+  rw [ckg.minor_prod_eq]
+  exact snf.subst_int p v hv (nP * N * N * N) (nP * (N * n)) (fun o => sernau.mvps_linear (nP * (N * n)) (fun x => direction_subst N n (fun _ _ _ => complex.one) (fun τ h k a => y τ a k) x o)) hZ
+      (column_det_prod nP N κ T) (cjc.column_det_prod_int p v hv nP N κ T)
+
+-- ====================================================================================
+-- SECTION 4: BOUNDS FOR STANDARD DATA AT THE IDENTITY POINT (Lean `omega_mem_raises_of_schurJet_le`,
+-- `omega_mem_raises_of_jet_minorProd_le` at x = d = y = 1, `mem_raises_of_standardData`,
+-- `mem_raises_predictedDivisibility`, `smul_mem_raises_of_dvd`)
+-- ====================================================================================
+
+-- Lean `omega_mem_raises_of_schurJet_le` at x = d = y = 1 (so u = 1): if every standard datum of level δ has weighted
+-- Schur-jet entries diagonalWeight · v(entry) ≤ B, a standard datum raises by B.
++ ckg.raises_of_schur_jet_le (d N1 N n p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp δ : ℂ)
+    (κ : ℕ → ℕ → ℕ) (ea : ℕ → ℤ) (c : ℂ) (B : ℝ) (Ψ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hΨ : csd.std_data d N1 (N * n) p v fs kp δ Ψ)
+    (h_bound : ∀ f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, csd.std_data d N1 (N * n) p v fs kp δ f → ∀ i' i : ℕ → ℕ,
+      schur.is_weyl_index (euler_totient N1) N κ i' → schur.is_weyl_index (euler_totient N1) n κ i →
+      ckg.diag_weight (euler_totient N1) N κ ea v (fun _ _ => complex.one) i' * v (schur_jet (euler_totient N1) N n κ (csd.jet_series d N1 (N * n) c f) i' i) ≤ B) :
+    ckg.raises d N1 N n κ v c B Ψ
+  intro i' i hi' hi
+  have h1 := h_bound Ψ hΨ i' i hi' hi
+  rw [ckg.diag_weight_one p (euler_totient N1) N κ ea v hv i', one_mul.real] at h1
+  have h2 := le_max_left.real B 0
+  linarith
+
+-- Lean `omega_mem_raises_of_jet_minorProd_le` at x = d = y = 1 (so u = 1): under FitsRanks, if the weighted jets along all
+-- products of minors P_y (y integral) of every standard datum are ≤ B, a standard datum raises by B.
++ ckg.raises_of_jet_minor_prod_le (d N1 N n p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp δ : ℂ)
+    (κ : ℕ → ℕ → ℕ) (hκ : ∀ τ < euler_totient N1, schur.fits_ranks n N (κ τ)) (ea : ℕ → ℤ) (c : ℂ) (B : ℝ)
+    (Ψ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hΨ : csd.std_data d N1 (N * n) p v fs kp δ Ψ)
+    (h_bound : ∀ f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, csd.std_data d N1 (N * n) p v fs kp δ f → ∀ i' : ℕ → ℕ,
+      schur.is_weyl_index (euler_totient N1) N κ i' → ∀ y : ℕ → ℕ → ℕ → ℂ, (∀ τ a k : ℕ, v (y τ a k) ≤ 1) →
+      ckg.diag_weight (euler_totient N1) N κ ea v (fun _ _ => complex.one) i' *
+        v (mv_jet (euler_totient N1 * (N * n)) (boxes (euler_totient N1) N κ) (minor_prod (euler_totient N1) N n κ (schur.weyl_filling N κ i') y) (csd.jet_series d N1 (N * n) c f)) ≤ B) :
+    ckg.raises d N1 N n κ v c B Ψ
+  intro i' i hi' hi
+  have hsel := exists_norm_schur_jet_le_norm_jet_minor_prod p v hv (euler_totient N1) N n κ hκ (csd.jet_series d N1 (N * n) c Ψ) i' i hi' hi
+  obtain ⟨y, hy1, hy2⟩ := hsel
+  have h1 := h_bound Ψ hΨ i' hi' y hy1
+  rw [ckg.diag_weight_one p (euler_totient N1) N κ ea v hv i', one_mul.real] at h1
+  have h2 := le_max_left.real B 0
+  linarith
+
+-- Lean `mem_raises_of_standardData`: under FitsRanks, a standard datum f of level δ ≠ 0 (δ ∈ 𝓞_K) at the place v raises
+-- gauges, for the kernel of scale c · jetScale, by at most v(c / (conj δ · d))^B, B = `boxes` (the boxes in the columns of
+-- height below N).
++ ckg.mem_raises_of_std_data (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (u : ℂ) (hu : v u = 1) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℂ) (hD : csd.int_datum N0 d s (N * n) fs kp)
+    (δ : ℂ) (hδ : quad_int d δ) (hδ0 : δ ≠ complex.zero) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csd.std_data d (cm_N1 N0 s) (N * n) p v fs kp δ f)
+    (c : ℂ) (κ : ℕ → ℕ → ℕ) (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ)) :
+    ckg.raises d (cm_N1 N0 s) N n κ v (complex.mul c (ctf.jet_scale N0 d s u))
+      ((v (complex.mul c (complex.inv (complex.mul (complex.conj δ) (complex.of_real (d : ℝ)))))) ^ boxes (euler_totient (cm_N1 N0 s)) N κ) f
+  intro i' i hi' hi
+  have hsel := exists_norm_schur_jet_le_norm_jet_minor_prod p v hv (euler_totient (cm_N1 N0 s)) N n κ hκ (csd.jet_series d (cm_N1 N0 s) (N * n) (complex.mul c (ctf.jet_scale N0 d s u)) f) i' i hi' hi
+  obtain ⟨y, hy1, hy2⟩ := hsel
+  have hT := schur.weyl_filling.is_row_filling (euler_totient (cm_N1 N0 s)) N κ i' hi'
+  have hy : ∀ τ < (euler_totient (cm_N1 N0 s)), ∀ a < n, ∀ k : ℕ, v (y τ a k) ≤ 1
+    intro τ hτ a ha k
+    exact hy1 τ a k
+  have hQh := ckg.minor_prod_is_homogeneous (euler_totient (cm_N1 N0 s)) N n κ (schur.weyl_filling N κ i') hT y
+  have hQi := ckg.minor_prod_int p v hv (euler_totient (cm_N1 N0 s)) N n κ (schur.weyl_filling N κ i') y hy
+  have hQ : ∀ e : ℕ → ℕ, v (minor_prod (euler_totient (cm_N1 N0 s)) N n κ (schur.weyl_filling N κ i') y e) ≤ 1
+    intro e
+    exact hQi e
+  have hb := csdd.norm_jet_jet_series_le_pow N0 d s (N * n) hP hNn p v hv u hu fs kp hD δ hδ hδ0 f hf c
+      (minor_prod (euler_totient (cm_N1 N0 s)) N n κ (schur.weyl_filling N κ i') y) (boxes (euler_totient (cm_N1 N0 s)) N κ) hQh hQ (boxes (euler_totient (cm_N1 N0 s)) N κ)
+  have hm := le_max_left.real ((v (complex.mul c (complex.inv (complex.mul (complex.conj δ) (complex.of_real (d : ℝ)))))) ^ boxes (euler_totient (cm_N1 N0 s)) N κ) 0
+  linarith
+
+-- Lean `mem_raises_predictedDivisibility`: at a prime p not split in ℚ(√−d), under FitsRanks, a standard datum of level
+-- one raises gauges, for the kernel of scale c · jetScale with v(c) ≤ 1, by at most p^(−(D − f N³ (1 + log_p max(L, 1)))),
+-- D the predicted divisibility, f = φ(N1) the number of infinite places, L = `boxes`.
++ ckg.mem_raises_predicted_divisibility (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (p : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (hp : chi_k d p ≠ 1) (u : ℂ) (hu : v u = 1) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℂ)
+    (hD : csd.int_datum N0 d s (N * n) fs kp) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csd.std_data d (cm_N1 N0 s) (N * n) p v fs kp complex.one f)
+    (c : ℂ) (hc : v c ≤ 1) (κ : ℕ → ℕ → ℕ) (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ)) :
+    ckg.raises d (cm_N1 N0 s) N n κ v (complex.mul c (ctf.jet_scale N0 d s u))
+      (rpow (p : ℝ) (-(predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) κ N -
+        (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))) f
+  intro i' i hi' hi
+  have hsel := exists_norm_schur_jet_le_norm_jet_minor_prod p v hv (euler_totient (cm_N1 N0 s)) N n κ hκ (csd.jet_series d (cm_N1 N0 s) (N * n) (complex.mul c (ctf.jet_scale N0 d s u)) f) i' i hi' hi
+  obtain ⟨y, hy1, hy2⟩ := hsel
+  have hT := schur.weyl_filling.is_row_filling (euler_totient (cm_N1 N0 s)) N κ i' hi'
+  have hy : ∀ τ < (euler_totient (cm_N1 N0 s)), ∀ a < n, ∀ k : ℕ, v (y τ a k) ≤ 1
+    intro τ hτ a ha k
+    exact hy1 τ a k
+  have hb := csdd.norm_jet_minor_prod_jet_series_le N0 d s N n hP hNn p v hv hp u hu fs kp hD f hf c hc κ (schur.weyl_filling N κ i') hT y hy
+  have hm := le_max_left.real (rpow (p : ℝ) (-(predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) κ N -
+      ((euler_totient (cm_N1 N0 s)) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))) 0
+  linarith
+
+-- The zero multiple of any datum raises by every B.
++ ckg.raises.zero_smul (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (d N1 N n : ℕ) (κ : ℕ → ℕ → ℕ) (c : ℂ) (B : ℝ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : ckg.raises d N1 N n κ v c B (fun w => complex.mul complex.zero (f w))
+  unfold ckg.raises
+  rw [csdd.jet_series_eq, cthj.jet_series_smul_test]
+  intro i' i hi' hi
+  rw [ckg.schur_jet_smul, complex.zero_mul, cpadic_place.zero p v hv]
+  exact le_max_right.real B 0
+
++ ckg.of_real_pow (x : ℝ) (L : ℕ) : complex.of_real (x ^ L) = cpow_nat (complex.of_real x) L
+  induction L with r ih
+  · rw [pow_zero.real, cpow_nat.zero_eq, complex.of_real_one]
+  · rw [succ_eq_add_one.nat, pow_succ.real, complex.of_real_mul, ih, cpow_nat.succ_eq]
+
+-- Lean `smul_mem_raises_of_dvd`: under FitsRanks, let v(c) ≤ 1 and let dd · f be standard data of level Nl ≠ 0 (a natural
+-- number).  If dd (Nl d)^B divides M (B = `boxes`), then M f does not increase the gauges (raises by 1) for the kernel of
+-- scale c · jetScale.
++ ckg.smul_mem_raises_of_dvd (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (u : ℂ) (hu : v u = 1) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℂ) (hD : csd.int_datum N0 d s (N * n) fs kp)
+    (κ : ℕ → ℕ → ℕ) (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ)) (Nl dd M : ℕ) (hNl : 0 < Nl)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hf : csd.std_data d (cm_N1 N0 s) (N * n) p v fs kp (complex.of_real (Nl : ℝ)) (fun w => complex.mul (complex.of_real (dd : ℝ)) (f w)))
+    (c : ℂ) (hc : v c ≤ 1) (hM : dd * (Nl * d) ^ boxes (euler_totient (cm_N1 N0 s)) N κ ∣ M) :
+    ckg.raises d (cm_N1 N0 s) N n κ v (complex.mul c (ctf.jet_scale N0 d s u)) 1 (fun w => complex.mul (complex.of_real (M : ℝ)) (f w))
+  have hd0 : 0 < d := by have h := hP.d_prime.1; omega
+  by_cases hdd : dd = 0
+  · have hM0 : M = 0
+      rw [hdd, zero_mul.nat] at hM
+      have h2 : M % 0 = 0 := hM
+      rw [mod_zero.nat] at h2
+      exact h2
+    rw [hM0, cast_zero.real, complex.of_real_zero]
+    exact ckg.raises.zero_smul p v hv d (cm_N1 N0 s) N n κ (complex.mul c (ctf.jet_scale N0 d s u)) 1 f
+  · have hddp : 0 < dd := by omega
+    have hNd : 0 < Nl * d := mul_pos.nat Nl d hNl hd0
+    have hpw : 0 < (Nl * d) ^ boxes (euler_totient (cm_N1 N0 s)) N κ := pow_pos.nat (Nl * d) (boxes (euler_totient (cm_N1 N0 s)) N κ) hNd
+    have hDp : 0 < dd * (Nl * d) ^ boxes (euler_totient (cm_N1 N0 s)) N κ := mul_pos.nat dd _ hddp hpw
+    have hq := (dvd.iff_exists (dd * (Nl * d) ^ boxes (euler_totient (cm_N1 N0 s)) N κ) M hDp).mp hM
+    obtain ⟨q, hMq⟩ := hq
+    have hδ : quad_int d (complex.of_real (Nl : ℝ))
+      rw [← c_of_int.of_nat Nl]
+      exact quad_int.of_int d (Nl : ℤ)
+    have hδ0 := complex.of_real_nat_ne_zero Nl hNl
+    have hA := ckg.mem_raises_of_std_data N0 d s N n hP hNn p v hv u hu fs kp hD (complex.of_real (Nl : ℝ)) hδ hδ0
+        (fun w => complex.mul (complex.of_real (dd : ℝ)) (f w)) hf c κ hκ
+    rw [complex.conj_of_real] at hA
+    -- The multiplier z = (Nl d)^B q.
+    have ha0 : complex.mul (complex.of_real (Nl : ℝ)) (complex.of_real (d : ℝ)) ≠ complex.zero :=
+        complex.mul_ne_zero (complex.of_real (Nl : ℝ)) (complex.of_real (d : ℝ)) hδ0 (complex.of_real_nat_ne_zero d hd0)
+    have hApos := hv.2.2 (complex.mul (complex.of_real (Nl : ℝ)) (complex.of_real (d : ℝ))) ha0
+    have ez : complex.of_real ((((Nl * d) ^ boxes (euler_totient (cm_N1 N0 s)) N κ * q : ℕ)) : ℝ) =
+        complex.mul (cpow_nat (complex.mul (complex.of_real (Nl : ℝ)) (complex.of_real (d : ℝ))) (boxes (euler_totient (cm_N1 N0 s)) N κ)) (complex.of_real (q : ℝ))
+      rw [cast_mul.real, cast_pow.real, cast_mul.real, complex.of_real_mul, ckg.of_real_pow, complex.of_real_mul]
+    have hvz : v (complex.of_real ((((Nl * d) ^ boxes (euler_totient (cm_N1 N0 s)) N κ * q : ℕ)) : ℝ)) =
+        (v (complex.mul (complex.of_real (Nl : ℝ)) (complex.of_real (d : ℝ)))) ^ boxes (euler_totient (cm_N1 N0 s)) N κ * v (complex.of_real (q : ℝ))
+      rw [ez, cpadic_place.mul p v hv, cpadic_place.pow p v hv]
+    have hvc : v (complex.mul c (complex.inv (complex.mul (complex.of_real (Nl : ℝ)) (complex.of_real (d : ℝ))))) =
+        v c * (1 / v (complex.mul (complex.of_real (Nl : ℝ)) (complex.of_real (d : ℝ))))
+      rw [cpadic_place.mul p v hv, cpadic_place.inv p v hv _ ha0]
+    set A := v (complex.mul (complex.of_real (Nl : ℝ)) (complex.of_real (d : ℝ))) with hAdef
+    have k1 : A * (1 / A) = 1 := by field_simp
+    have k2 : A ^ boxes (euler_totient (cm_N1 N0 s)) N κ * (1 / A) ^ boxes (euler_totient (cm_N1 N0 s)) N κ = 1
+      rw [← mul_pow.real, k1, one_pow.real]
+    have hcL := pow_le_one.real (v c) (boxes (euler_totient (cm_N1 N0 s)) N κ) (cpadic_place.nonneg p v hv c) hc
+    have hcL0 := pow_nonneg.real (v c) (boxes (euler_totient (cm_N1 N0 s)) N κ) (cpadic_place.nonneg p v hv c)
+    have hq1 := cpadic_place.nat_le_one p v hv q
+    have hq0 := cpadic_place.nonneg p v hv (complex.of_real (q : ℝ))
+    have hz : v (complex.of_real ((((Nl * d) ^ boxes (euler_totient (cm_N1 N0 s)) N κ * q : ℕ)) : ℝ)) *
+        (v (complex.mul c (complex.inv (complex.mul (complex.of_real (Nl : ℝ)) (complex.of_real (d : ℝ)))))) ^ boxes (euler_totient (cm_N1 N0 s)) N κ ≤ 1
+      rw [hvz, hvc, mul_pow.real]
+      have e3 : A ^ boxes (euler_totient (cm_N1 N0 s)) N κ * v (complex.of_real (q : ℝ)) * ((v c) ^ boxes (euler_totient (cm_N1 N0 s)) N κ * (1 / A) ^ boxes (euler_totient (cm_N1 N0 s)) N κ) =
+          v (complex.of_real (q : ℝ)) * (v c) ^ boxes (euler_totient (cm_N1 N0 s)) N κ * (A ^ boxes (euler_totient (cm_N1 N0 s)) N κ * (1 / A) ^ boxes (euler_totient (cm_N1 N0 s)) N κ) := by ring
+      rw [e3, k2, mul_one.real]
+      nlinarith
+    have hsm := ckg.raises.smul p v hv d (cm_N1 N0 s) N n κ (complex.mul c (ctf.jet_scale N0 d s u)) _ 1 _ hA
+        (complex.of_real ((((Nl * d) ^ boxes (euler_totient (cm_N1 N0 s)) N κ * q : ℕ)) : ℝ)) hz
+    have eM : complex.of_real (M : ℝ) = complex.mul (complex.of_real ((((Nl * d) ^ boxes (euler_totient (cm_N1 N0 s)) N κ * q : ℕ)) : ℝ)) (complex.of_real (dd : ℝ))
+      rw [hMq, cast_mul.real, cast_mul.real, cast_mul.real, complex.of_real_mul, complex.of_real_mul, complex.of_real_mul]
+      ring
+    have ef : (fun (w : (ℂ → ℝ) → ℕ → ℂ) => complex.mul (complex.of_real ((((Nl * d) ^ boxes (euler_totient (cm_N1 N0 s)) N κ * q : ℕ)) : ℝ)) (complex.mul (complex.of_real (dd : ℝ)) (f w))) =
+        (fun (w : (ℂ → ℝ) → ℕ → ℂ) => complex.mul (complex.of_real (M : ℝ)) (f w))
+      funext w
+      rw [eM]
+      ring
+    rw [ef] at hsm
+    exact hsm
+
+-- ====================================================================================
+-- SECTION 5: `ckg.raises_series` IS LEAN'S GAUGE STATEMENT AT THE IDENTITY POINT
+-- ====================================================================================
+
+-- The jet matrix at the identity point, with rows and columns enumerated by the families of fillings
+-- (`schur.fam_index`, the enumeration of the Kronecker products of `schur.weyl_rep_fam`).
+-> ckg.jet_mat (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (F : (ℕ → ℕ) → ℂ) (J' J : ℕ) : ℂ :=
+  schur_jet nP N n κ F (schur.fam_index nP N κ J') (schur.fam_index nP n κ J)
+
++ ckg.fam_dim_eq (n : ℕ) (κ : ℕ → ℕ → ℕ) (nP : ℕ) : schur.fam_dim nP (fun _ => n) κ = schur.fam_card nP n κ
+  induction nP with r ih
+  · rw [schur.fam_dim_zero]
+    rfl
+  · rw [succ_eq_add_one.nat, schur.fam_dim_succ, schur.fam_card_succ, ih]
+
++ ckg.vec_norm_congr (D : ℕ) (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (ξ η : ℕ → ℂ) (h : ∀ a < D, ξ a = η a) :
+    def_forms.vec_ult_norm D v ξ = def_forms.vec_ult_norm D v η
+  have n1 := def_forms.vec_ult_norm_nonneg D v hv ξ
+  have n2 := def_forms.vec_ult_norm_nonneg D v hv η
+  have s1 := (def_forms.vec_ult_norm_le_iff D v hv ξ (def_forms.vec_ult_norm D v ξ) n1).mp (by linarith)
+  have s2 := (def_forms.vec_ult_norm_le_iff D v hv η (def_forms.vec_ult_norm D v η) n2).mp (by linarith)
+  have h1 : def_forms.vec_ult_norm D v ξ ≤ def_forms.vec_ult_norm D v η
+    apply (def_forms.vec_ult_norm_le_iff D v hv ξ (def_forms.vec_ult_norm D v η) n2).mpr
+    intro a ha
+    rw [h a ha]
+    exact s2 a ha
+  have h2 : def_forms.vec_ult_norm D v η ≤ def_forms.vec_ult_norm D v ξ
+    apply (def_forms.vec_ult_norm_le_iff D v hv η (def_forms.vec_ult_norm D v ξ) n1).mpr
+    intro a ha
+    rw [← h a ha]
+    exact s1 a ha
+  linarith
+
+-- Lean `weylGauge κ e 1 ξ = ‖ξ‖`: at the identity point the Weyl gauge is the sup norm of ξ.
++ ckg.weyl_gauge_one (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (e : ℕ → ℤ) (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (ξ : ℕ → ℂ) :
+    def_forms.weyl_gauge nP (fun _ => n) κ e v (fun _ => cmat.id) ξ = def_forms.vec_ult_norm (schur.fam_dim nP (fun _ => n) κ) v ξ
+  unfold def_forms.weyl_gauge
+  apply ckg.vec_norm_congr (schur.fam_dim nP (fun _ => n) κ) v hv
+  intro a ha
+  unfold cmat.apply
+  have e1 : ∀ j < schur.fam_dim nP (fun _ => n) κ, complex.mul (schur.weyl_rep_fam nP (fun _ => n) κ e (fun _ => cmat.id) a j) (ξ j) =
+      complex.mul (ξ j) (cmat.id a j)
+    intro j hj
+    rw [schur.weyl_rep_fam_one nP (fun _ => n) κ e a ha j hj, complex.mul_comm]
+  rw [csum.congr (schur.fam_dim nP (fun _ => n) κ) _ _ e1]
+  exact csm.csum_id_right (schur.fam_dim nP (fun _ => n) κ) a ha ξ
+
+-- Lean `Φ ∈ k.raises 1 1 B` at (g, h) = (1, 1): if F raises by B, its jet matrix multiplies the Weyl gauge by at most
+-- max B 0: weylGauge κ ea 1 (jetMap ξ) ≤ max B 0 · weylGauge κ e 1 ξ.
++ ckg.raises_series.gauge_le (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (e ea : ℕ → ℤ) (B : ℝ)
+    (F : (ℕ → ℕ) → ℂ) (hF : ckg.raises_series nP N n κ v B F) (ξ : ℕ → ℂ) :
+    def_forms.weyl_gauge nP (fun _ => N) κ ea v (fun _ => cmat.id) (cmat.apply (schur.fam_dim nP (fun _ => n) κ) (ckg.jet_mat nP N n κ F) ξ) ≤
+      max B 0 * def_forms.weyl_gauge nP (fun _ => n) κ e v (fun _ => cmat.id) ξ
+  have hu := cpadic_place.ultrametric p v hv
+  rw [ckg.weyl_gauge_one nP N κ ea v hu, ckg.weyl_gauge_one nP n κ e v hu]
+  have hG0 := def_forms.vec_ult_norm_nonneg (schur.fam_dim nP (fun _ => n) κ) v hu ξ
+  have hB0 := le_max_right.real B 0
+  have hr : 0 ≤ max B 0 * def_forms.vec_ult_norm (schur.fam_dim nP (fun _ => n) κ) v ξ := mul_nonneg.real _ _ hB0 hG0
+  have hxi := (def_forms.vec_ult_norm_le_iff (schur.fam_dim nP (fun _ => n) κ) v hu ξ (def_forms.vec_ult_norm (schur.fam_dim nP (fun _ => n) κ) v ξ) hG0).mp (by linarith)
+  apply (def_forms.vec_ult_norm_le_iff (schur.fam_dim nP (fun _ => N) κ) v hu _ _ hr).mpr
+  intro a ha
+  unfold cmat.apply
+  apply cpadic_place.csum_le p v hv (schur.fam_dim nP (fun _ => n) κ) _ _ hr
+  intro j hj
+  rw [cpadic_place.mul p v hv]
+  have haN : a < schur.fam_card nP N κ
+    rw [← ckg.fam_dim_eq N κ nP]
+    exact ha
+  have hjn : j < schur.fam_card nP n κ
+    rw [← ckg.fam_dim_eq n κ nP]
+    exact hj
+  have h1 : v (ckg.jet_mat nP N n κ F a j) ≤ max B 0
+    unfold ckg.jet_mat
+    exact hF _ _ (schur.fam_index.is_weyl_index nP N κ a haN) (schur.fam_index.is_weyl_index nP n κ j hjn)
+  have h2 := hxi j hj
+  have h3 := cpadic_place.nonneg p v hv (ckg.jet_mat nP N n κ F a j)
+  have h4 := cpadic_place.nonneg p v hv (ξ j)
+  have h5 := mul_le_mul_of_nonneg_left.real (v (ξ j)) (def_forms.vec_ult_norm (schur.fam_dim nP (fun _ => n) κ) v ξ) (v (ckg.jet_mat nP N n κ F a j)) h2 h3
+  have h6 := mul_le_mul_of_nonneg_right.real (v (ckg.jet_mat nP N n κ F a j)) (max B 0) (def_forms.vec_ult_norm (schur.fam_dim nP (fun _ => n) κ) v ξ) h1 hG0
+  linarith
+
+-- ====================================================================================
+-- ZERO-AXIOM VERIFICATION
+-- ====================================================================================
+
+#axioms ckg.weyl_gauge_add_le_max
+#axioms ckg.diag_weight_nonneg
+#axioms ckg.diag_weight_one
+#axioms ckg.raises_series.zero
+#axioms ckg.raises_series.add
+#axioms ckg.raises_series.smul
+#axioms ckg.raises.zero
+#axioms ckg.raises.smul
+#axioms ckg.raises.add
+#axioms ckg.raises.add_std
+#axioms ckg.minor_prod_is_homogeneous
+#axioms ckg.minor_prod_int
+#axioms ckg.raises_of_schur_jet_le
+#axioms ckg.raises_of_jet_minor_prod_le
+#axioms ckg.mem_raises_of_std_data
+#axioms ckg.mem_raises_predicted_divisibility
+#axioms ckg.smul_mem_raises_of_dvd
+#axioms ckg.raises_series.gauge_le

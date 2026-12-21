@@ -1,0 +1,42 @@
+-- Relate classes defined by an intrinsic relation to the fibres
+-- of a map. No finite enumeration or decidable equality is needed.
+import choice
+
+-> fibre_class (A : α → Prop) (R : α → α → Prop) (T : α → Prop) : Prop :=
+  ∃ a, A a ∧ T=(fun b => A b ∧ R a b)
+
++ fibre_class.eq (A : α → Prop) (R : α → α → Prop) (f : α → β)
+    (same : ∀ a b, A a → A b → (R a b ↔ f a=f b))
+    (T : α → Prop) (h : fibre_class A R T) :
+    A (choice T) ∧ T=(fun b => A b ∧ f (choice T)=f b)
+  obtain ⟨a,ha,e⟩ := h
+  have t : T a := by rw [e]; exact ⟨ha,(same a a ha ha).mpr (by rfl)⟩
+  have c := choice.spec T ⟨a,t⟩
+  have z : A (choice T) ∧ R a (choice T)
+    have q : ∀ b, T b → A b ∧ R a b := by rw [e]; intro b hb; exact hb
+    exact q _ c
+  refine ⟨z.1,?_⟩
+  rw [←(same a _ ha z.1).mp z.2,e]
+  funext b; constructor
+  · intro h; exact ⟨h.1,(same a b ha h.1).mp h.2⟩
+  intro h; exact ⟨h.1,(same a b ha h.1).mpr h.2⟩
+
++ fibre_class.bijection (A : α → Prop) (R : α → α → Prop) (B : β → Prop) (f : α → β)
+    (into : ∀ a, A a → B (f a)) (onto : ∀ b, B b → ∃ a, A a ∧ f a=b)
+    (same : ∀ a b, A a → A b → (R a b ↔ f a=f b)) :
+    let J := fibre_class A R in let u := fun T => f (choice T) in
+    (∀ T, J T → A (choice T)) ∧ (∀ T, J T → B (u T)) ∧
+    (∀ T S, J T → J S → u T=u S → T=S) ∧ ∀ b, B b → ∃ T, J T ∧ u T=b
+  have rep := fibre_class.eq A R f same
+  refine ⟨fun T h => (rep T h).1,fun T h => into _ (rep T h).1,?_,?_⟩
+  · intro T S h k e
+    have a := (rep T h).2; have b := (rep S k).2
+    rw [e] at a; rw [a,←b]
+  intro b hb
+  obtain ⟨a,ha,e⟩ := onto b hb
+  set T := fun x => A x ∧ R a x with hT
+  have t : T a := by rw [hT]; exact ⟨ha,(same a a ha ha).mpr (by rfl)⟩
+  have h : fibre_class A R T := ⟨a,ha,hT⟩
+  refine ⟨T,h,?_⟩
+  rw [(rep T h).2] at t
+  rw [t.2,e]

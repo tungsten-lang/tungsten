@@ -1,0 +1,5 @@
+import modular.bessel_phase_product
+
+#axioms fprec.trace_wave.sum
+#axioms fprec.trace_wave.diagonal
+#axioms fprec.character.product

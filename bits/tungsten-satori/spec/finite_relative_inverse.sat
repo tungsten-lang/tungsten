@@ -1,0 +1,7 @@
+import modular.finite_relative_inverse
+
+#axioms cwct.source.inverse
+#axioms cwct.middle.inverse
+#axioms cwfc.normalized.undo
+#axioms cwfc.relative.inverse
+#axioms cwfc.relative.weighted_inverse

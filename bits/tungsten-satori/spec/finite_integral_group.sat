@@ -1,0 +1,6 @@
+import modular.finite_integral_group
+
+#axioms fgl.cut.rep
+#axioms fgl.level.regular
+#axioms fgl.level.cut
+#axioms fgl.level.sub

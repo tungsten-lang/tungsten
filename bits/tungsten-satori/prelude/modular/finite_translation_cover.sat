@@ -1,0 +1,191 @@
+-- A finite choice of representatives for a scalar congruence, without
+-- requiring an inverse for the scalar or making a unitary assumption.
+import modular.finite_isotropic_limits
+import modular.cm_lattice_index_count
+import finite_transversal
+
++ finlim.integral_classes (d N m : ℕ) (field : ctp.field_ok d N) (G : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (rep : fher.rep (cm_field d N) m m G) :
+    ∃ L : ℕ, ∃ Y : ℕ → ((ℂ → ℝ) → ℕ → ℂ), ∀ t, clic.P0 d N m t → ∃ i<L,
+      cm_adelic.integral_at cfin_place m (clus.mv m G (fun w j => complex.add (t w j) (complex.neg (Y i w j))))
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  have norm := cm_field.norm_data d N field.prime field.d4 field.N1_pos field.not_dvd
+  obtain ⟨B,bd⟩ := (finlim.fixed _ m m G rep).restricted
+  obtain ⟨M0,pr,w0,finite,cover⟩ := cnf.places_below (cm_field d N) (2*euler_totient N) nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) norm B
+  have small : ∀ w, cfin_place w → ¬cmat.is_val_int w m (G w) → ∃ i<M0, cnf_same (cm_field d N) w (w0 i)
+    intro w fw nonint; obtain ⟨p,pw⟩ := fw
+    have b : p≤B := by by_contra big; exact nonint (bd p w pw (by omega) 0)
+    exact cover p w b pw
+  obtain ⟨M,w,list,bad,covers⟩ := hexist.clist (cm_field d N) M0 w0 (fun v => ¬cmat.is_val_int v m (G v)) small
+  obtain ⟨Y,table⟩ := clic.global_count d N m field G rep M w list M (by omega)
+  have full := clic.grep_congr _ _ _ (clic.Tj_full d N m field G rep M w list covers) _ Y table
+  refine ⟨∏ l<M, (cplace_norm (cm_field d N) (w l))^(nat_of_int (cmat.saturation_order (cm_field d N) (w l) m (G (w l)))),Y,?_⟩
+  intro t ht; obtain ⟨i,hi,h,uniq⟩ := full.unique t ht
+  exact ⟨i,hi,h.2⟩
+
++ finlim.residues (d N m : ℕ) (field : ctp.field_ok d N) (a : ℂ) (mem : cm_field d N a) :
+    ∃ L : ℕ, ∃ Y : ℕ → ((ℂ → ℝ) → ℕ → ℂ), ∀ t, clic.P0 d N m t → ∃ i<L,
+      ∀ w, cfin_place w → ∀ j<m, w (complex.mul a (complex.sub (t w j) (Y i w j)))≤1
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  have rep : fher.rep (cm_field d N) m m (fun w => cmat.diag (fun _ => a))
+    intro i hi j hj; apply clic.rep_const _ _ nf
+    unfold cmat.diag; by_cases e : i=j
+    · rw [if_pos e]; exact mem
+    · rw [if_neg e]; exact nf.1.1.1
+  obtain ⟨L,Y,u⟩ := finlim.integral_classes d N m field _ rep
+  refine ⟨L,Y,?_⟩; intro t ht
+  obtain ⟨i,hi,h⟩ := u t ht; refine ⟨i,hi,?_⟩
+  intro w fw j hj
+  have e := h w fw j hj
+  have eq : complex.sub (t w j) (Y i w j)=complex.add (t w j) (complex.neg (Y i w j)) := by ring
+  rw [clic.mv_vec m _ _ w j hj,clic.vec_diag m _ _ j hj] at e
+  rw [eq]; exact e
+
+-> finlim.cleared (m D : ℕ) (x : ((ℂ → ℝ) → ℕ → ℂ)) : Prop :=
+  ∀ i<m, cm_adelic.clears D (fun w => x w i)
+
++ finlim.cleared_add (m D : ℕ) (x y : ((ℂ → ℝ) → ℕ → ℂ)) (hx : finlim.cleared m D x) (hy : finlim.cleared m D y) :
+    finlim.cleared m D (cm_adelic.shift x y)
+  intro i hi p w pw
+  have eq : ∀ a b c, complex.mul a (complex.add b c)=complex.add (complex.mul a b) (complex.mul a c) := by intro a b c; ring
+  unfold cm_adelic.shift; rw [eq]
+  exact nfres.add_le p w pw _ _ 1 (hx i hi p w pw) (hy i hi p w pw)
+
++ finlim.cleared_hit (m D : ℕ) (x y t : ((ℂ → ℝ) → ℕ → ℂ)) (hx : finlim.cleared m D x) (hy : finlim.cleared m D y)
+    (hit : cm_adelic.integral_at cfin_place m (cm_adelic.shift (cm_adelic.shift x t) y)) :
+    finlim.cleared m D t
+  have z := finlim.cleared_add m D x y hx hy
+  intro i hi p w pw
+  have a := nfres.mul_le_one p w pw (ccm_box.den D) _ (cpadic_place.nat_le_one p w pw D) (hit w ⟨p,pw⟩ i hi)
+  have u := nfres.sub_le p w pw _ _ 1 a (z i hi p w pw)
+  have eq : complex.sub (complex.mul (ccm_box.den D) (cm_adelic.shift (cm_adelic.shift x t) y w i)) (complex.mul (ccm_box.den D) (cm_adelic.shift x y w i))=complex.mul (ccm_box.den D) (t w i)
+    unfold cm_adelic.shift; ring
+  rw [eq] at u; exact u
+
+-> finlim.square (m D : ℕ) (X Y U : ((ℂ → ℝ) → ℕ → ℂ)) : Prop :=
+  ∀ w, ∀ i<m, cm_adelic.difference X Y w i=complex.mul (ccm_box.den D) (complex.mul (ccm_box.den D) (U w i))
+
++ finlim.bichar_square (d N m D : ℕ) (T X Y U : ((ℂ → ℝ) → ℕ → ℂ))
+    (ct : finlim.cleared m D T) (cl : cm_adelic.clears D (cm_adelic.phase_scale d N complex.one))
+    (small : cm_adelic.integral_input m U) (lift : finlim.square m D X Y U) :
+    cm_adelic.bicharacter d N m T X=cm_adelic.bicharacter d N m T Y
+  unfold cm_adelic.bicharacter
+  apply cm_adelic.phase_congr_integral; intro p w pw i hi
+  set b := ccm_box.den D with hb
+  set c := cm_adelic.phase_scale d N complex.one w with hc
+  set t := complex.conj (T (cm_conj_place w) i) with ht
+  have a : w (complex.mul b c)≤1 := by rw [hb,hc]; exact cl p w pw
+  have z : w (complex.mul b t)≤1
+    have g := ct i hi p (cm_conj_place w) (cm_conj_place.is_place p w pw)
+    have e : complex.conj (ccm_box.den D)=ccm_box.den D := by unfold ccm_box.den; rw [complex.conj_of_real]
+    unfold cm_conj_place at g; rw [complex.conj_mul,e] at g
+    rw [hb,ht]; exact g
+  have dif := lift w i hi; unfold cm_adelic.difference at dif
+  have fact : complex.mul c (complex.sub (complex.mul t (Y w i)) (complex.mul t (X w i)))=
+      complex.mul (complex.mul b c) (complex.mul (complex.mul b t) (U w i))
+    have sub : ∀ x y, complex.sub (complex.mul t x) (complex.mul t y)=complex.mul t (complex.sub x y) := by intro x y; ring
+    rw [sub,dif,hb]; ring
+  rw [fact]
+  exact nfres.mul_le_one p w pw _ _ a (nfres.mul_le_one p w pw _ _ z (small w ⟨p,pw⟩ i hi))
+
++ finlim.packet_square (d N m D r : ℕ) (field : ctp.field_ok d N)
+    (a : ℕ → ℂ) (T : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (rt : ∀ i<r, csdr.rep_pt d N m (T i)) (ct : ∀ i<r, finlim.cleared m D (T i))
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (comb : ∀ x, csdr.rep_pt d N m x → f x=cwfc.comb d N m r a T x)
+    (cl : cm_adelic.clears D (cm_adelic.phase_scale d N complex.one))
+    (cq : cm_adelic.clears D (cm_adelic.phase_scale d N (quad_c0 d)))
+    (X Y U : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m X) (ry : csdr.rep_pt d N m Y) (cx : finlim.cleared m D X)
+    (small : cm_adelic.integral_input m U) (lift : finlim.square m D X Y U) :
+    ∀ x, csdr.rep_pt d N m x → ctd.fin_heis d N m X f x=ctd.fin_heis d N m Y f x
+  intro x hx
+  unfold ctd.fin_heis
+  rw [ctd.semichar.square d N m D X Y U cx cq small lift,finlim.distribute d N m field f r a T comb X x rx hx,finlim.distribute d N m field f r a T comb Y x ry hx]
+  congr 1; apply csum.congr; intro i hi
+  have h : finlim.square m D (cm_adelic.shift (T i) X) (cm_adelic.shift (T i) Y) U
+    intro w j hj; rw [←lift w j hj]; unfold cm_adelic.difference cm_adelic.shift; ring
+  have near := cm_adelic.center_congruence_of_square d N m D (cm_adelic.shift (T i) X) (cm_adelic.shift (T i) Y) U (finlim.cleared_add m D _ _ (ct i hi) cx) cl cq small h
+  rw [cwfc.heis_vt d N m field X (T i) x rx (rt i hi) hx,cwfc.heis_vt d N m field Y (T i) x ry (rt i hi) hx,finlim.bichar_square d N m D _ X Y U (ct i hi) cl small lift]
+  unfold cm_adelic.vacuum_translate
+  rw [cm_adelic.heisenberg_center_congr d N m _ _ near]
+
+-- Group the shifts which hit a fixed argument according to the packet
+-- summand they hit, then by the integral residue inside its support.
+-> finlim.hit (x t y : ((ℂ → ℝ) → ℕ → ℂ)) : ((ℂ → ℝ) → ℕ → ℂ) := cm_adelic.shift (cm_adelic.shift x t) y
+
++ finlim.hits (d N m r : ℕ) (field : ctp.field_ok d N) (a : ℕ → ℂ) (T : ℕ → ((ℂ → ℝ) → ℕ → ℂ))
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (comb : ∀ x, csdr.rep_pt d N m x → f x=cwfc.comb d N m r a T x)
+    (x t : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) (rt : csdr.rep_pt d N m t)
+    (live : ctd.fin_heis d N m t f x≠complex.zero) :
+    ∃ i<r, cm_adelic.integral_at cfin_place m (finlim.hit x t (T i))
+  by_contra none
+  have zero : f (cm_adelic.shift x t)=complex.zero
+    rw [comb _ (csdr.rep_pt_shift d N m field x t rx rt)]
+    unfold cwfc.comb; apply csum.zero_of_all_zero; intro i hi
+    have z : cm_adelic.vacuum d N m (finlim.hit x t (T i))=complex.zero
+      by_contra nz; apply none
+      exact ⟨i,hi,(cwsc.vac_ne_iff d N m _).mp nz⟩
+    unfold finlim.hit at z
+    unfold cm_adelic.vacuum_translate cm_adelic.heisenberg; rw [z,complex.mul_zero,complex.mul_zero]
+  apply live; unfold ctd.fin_heis cm_adelic.heisenberg; rw [zero,complex.mul_zero,complex.mul_zero]
+
+-> finlim.residue (m : ℕ) (a : ℂ) (x y : ((ℂ → ℝ) → ℕ → ℂ)) : Prop :=
+  ∀ w, cfin_place w → ∀ i<m, w (complex.mul a (complex.sub (x w i) (y w i)))≤1
+
++ finlim.hit_close (m D : ℕ) (pos : 1≤D) (x y t u v : ((ℂ → ℝ) → ℕ → ℂ)) :
+    let a := complex.mul (complex.inv (ccm_box.den D)) (complex.inv (ccm_box.den D)) in
+    finlim.residue m a (finlim.hit x t y) v → finlim.residue m a (finlim.hit x u y) v →
+      ∃ U, cm_adelic.integral_input m U ∧ finlim.square m D t u U
+  intro h g
+  set b := ccm_box.den D with hb
+  have nz : b≠complex.zero := by rw [hb]; exact ccm_box.den_ne_zero D pos
+  set a := complex.mul (complex.inv b) (complex.inv b) with ha
+  refine ⟨fun w i => complex.mul a (complex.sub (u w i) (t w i)),?_,?_⟩
+  · intro w fw i hi
+    obtain ⟨p,pw⟩ := fw
+    have r := nfres.sub_le p w pw _ _ 1 (g w ⟨p,pw⟩ i hi) (h w ⟨p,pw⟩ i hi)
+    have e : complex.sub (complex.mul a (complex.sub (finlim.hit x u y w i) (v w i))) (complex.mul a (complex.sub (finlim.hit x t y w i) (v w i)))=complex.mul a (complex.sub (u w i) (t w i))
+      unfold finlim.hit cm_adelic.shift; ring
+    rw [e] at r; exact r
+  · intro w i hi; rw [←hb,ha]
+    have e : ∀ z, complex.mul b (complex.mul b (complex.mul (complex.mul (complex.inv b) (complex.inv b)) z))=z
+      intro z
+      have r : complex.mul b (complex.mul b (complex.mul (complex.mul (complex.inv b) (complex.inv b)) z))=complex.mul (complex.mul b (complex.inv b)) (complex.mul (complex.mul b (complex.inv b)) z) := by ring
+      rw [r,complex.mul_inv_cancel _ nz,complex.one_mul,complex.one_mul]
+    rw [e]; rfl
+
++ finlim.translation_cover (d N m : ℕ) (field : ctp.field_ok d N) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d N m f)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) :
+    ∃ r L : ℕ, ∃ B : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℂ) → Prop,
+      (∀ t, csdr.rep_pt d N m t → ctd.fin_heis d N m t f x≠complex.zero → ∃ i<r, ∃ j<L, B i j t) ∧
+      (∀ i<r, ∀ j<L, ∀ t u, csdr.rep_pt d N m t → csdr.rep_pt d N m u → B i j t → B i j u →
+        ∀ z, csdr.rep_pt d N m z → ctd.fin_heis d N m t f z=ctd.fin_heis d N m u f z)
+  obtain ⟨r,a,T,rt,comb⟩ := fin
+  set Z := fun i => if i<r then T i else x with hZ
+  set F := FiniteVacuumPacket.mk m (r+1) Z (fun _ => complex.one) (fun _ _ => complex.one) with hF
+  have rep : ∀ i<r+1, csdr.rep_pt d N m (Z i)
+    intro i hi; rw [hZ]; by_cases s : i<r
+    · rw [if_pos s]; exact rt i s
+    · rw [if_neg s]; exact rx
+  obtain ⟨D,clear⟩ := FiniteVacuumPacket.represented_phase_denominator F d N field (by rw [hF]; intro i hi; exact rep i hi)
+  have cx : finlim.cleared m D x
+    have z : Z r=x := by rw [hZ,if_neg (by omega)]
+    rw [←z]; rw [hF] at clear; exact clear.centers r (by simp; omega)
+  have ct : ∀ i<r, finlim.cleared m D (T i)
+    intro i hi; have z : Z i=T i := by rw [hZ,if_pos hi]
+    rw [←z]; rw [hF] at clear; exact clear.centers i (by simp; omega)
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  have pos := clear.positive
+  have den : cm_field d N (complex.inv (ccm_box.den D)) := nf.1.2 _ (csubfield.of_nat_mem _ nf.1 D) (ccm_box.den_ne_zero D pos)
+  set b := complex.mul (complex.inv (ccm_box.den D)) (complex.inv (ccm_box.den D)) with hb
+  have mb : cm_field d N b := by rw [hb]; exact nf.1.1.2.2.2.2 _ _ den den
+  obtain ⟨L,Y,cover⟩ := finlim.residues d N m field b mb
+  refine ⟨r,L,fun i j t => cm_adelic.integral_at cfin_place m (finlim.hit x t (T i)) ∧ finlim.residue m b (finlim.hit x t (T i)) (Y j),?_,?_⟩
+  · intro t tr live
+    obtain ⟨i,hi,g⟩ := finlim.hits d N m r field a T f comb x t rx tr live
+    have h := csdr.rep_pt_shift d N m field _ _ (csdr.rep_pt_shift d N m field x t rx tr) (rt i hi)
+    obtain ⟨j,hj,l⟩ := cover (finlim.hit x t (T i)) ⟨h,g⟩
+    exact ⟨i,hi,j,hj,g,l⟩
+  · intro i hi j hj t u tr ur p q
+    have bound := finlim.cleared_hit m D x (T i) t cx (ct i hi) p.1
+    rw [hb] at p q
+    obtain ⟨U,small,lift⟩ := finlim.hit_close m D pos x (T i) t u (Y j) p.2 q.2
+    exact finlim.packet_square d N m D r field a T rt ct f comb clear.linear clear.quadratic t u U tr ur bound small lift

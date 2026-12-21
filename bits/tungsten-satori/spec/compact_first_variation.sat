@@ -1,0 +1,4 @@
+import modular.compact_first_variation
+
+#axioms dsnear.stationary.of_variation
+#axioms dsnear.splitting.of_variation

@@ -1,0 +1,7 @@
+import modular.matrix_subsequence_criterion
+
+#axioms select.ctends.of_subsequences
+#axioms cmat.tends.along
+#axioms cmat.tends.congr
+#axioms cmat.tends.unique
+#axioms cmat.tends.of_subsequences

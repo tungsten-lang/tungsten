@@ -1,0 +1,49 @@
+-- Linear term of (1+t)^m for arbitrary integral m.
+import modular.elementary_diagonal_character
+
++ expansion.scalar (C : α → Prop) (z : ℂ) :
+    expansion C (fun _ _ => z) (fun _ => z) (fun _ => complex.zero)
+  apply expansion.constant C _ (complex.abs z+1)
+  · linarith [complex.abs_nonneg z]
+  intro x h; linarith
+
++ expansion.step_factor (C : α → Prop) :
+    expansion C (fun t _ => cmat.step_factor t) (fun _ => complex.one) (fun _ => complex.one)
+  have h : ∀ x, C x → complex.abs complex.one≤complex.abs complex.one+1 := by intro x k; linarith
+  have p := expansion.affine C (fun _ => complex.one) (fun _ => complex.one) (complex.abs complex.one+1) (by linarith [complex.abs_nonneg complex.one]) h h
+  apply expansion.congr _ _ _ _ _ _ _ p
+  · intro t x k; unfold cmat.step_factor; ring
+  · intro x k; rfl
+  intro x k; rfl
+
++ expansion.step_nat (C : α → Prop) (m : ℕ) :
+    expansion C (fun t _ => cpow_nat (cmat.step_factor t) m) (fun _ => complex.one) (fun _ => complex.of_real (m : ℝ))
+  induction m with r ih
+  · rw [cast_zero.real,complex.of_real_zero]; exact expansion.scalar C complex.one
+  have p := expansion.mul C _ _ _ _ _ _ ih (expansion.step_factor C)
+  apply expansion.congr _ _ _ _ _ _ _ p
+  · intro t x k; rfl
+  · intro x k; ring
+  intro x k; rw [succ_eq_add_one.nat,cast_succ.real]; apply complex.ext <;> simp <;> ring
+
++ expansion.step_integer (C : α → Prop) (m : ℤ) :
+    expansion C (fun t _ => hmat.czpow (cmat.step_factor t) m) (fun _ => complex.one) (fun _ => complex.of_real (m : ℝ))
+  unfold hmat.czpow; by_cases e : 0≤m
+  · have a := int_of_nat_of_int m e
+    have b : ((nat_of_int m : ℕ) : ℝ)=(m : ℝ) := by rw [a]
+    rw [if_pos e,←b]; exact expansion.step_nat C (nat_of_int m)
+  rw [if_neg e]
+  have a := int_of_nat_of_int (-m) (by omega)
+  have b : ((nat_of_int (-m) : ℕ) : ℝ)= -(m : ℝ)
+    have u : ((nat_of_int (-m) : ℕ) : ℝ)=((-m : ℤ) : ℝ) := by rw [a]
+    have v : ((-m : ℤ) : ℝ)+(m : ℝ)=0
+      rw [←int_cast_add.real]; have z : -m+m=0 := by omega
+      rw [z,int_cast_zero.real]
+    linarith
+  have v : complex.abs complex.one=1 := by unfold complex.abs complex.norm_sq; simp; rw [sqrt_one]
+  have y : complex.inv complex.one=complex.one := complex.inv_unique _ _ (by ring)
+  have p := expansion.inv C _ _ _ (expansion.step_nat C (nat_of_int (-m))) 1 (by linarith) (by intro x k; linarith)
+  apply expansion.congr _ _ _ _ _ _ _ p
+  · intro t x k; rfl
+  · intro x k; exact y
+  intro x k; rw [y,b]; apply complex.ext <;> simp <;> ring

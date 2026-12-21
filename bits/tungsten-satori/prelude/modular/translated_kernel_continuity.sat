@@ -1,0 +1,67 @@
+-- Local uniformity in the translating argument Y.
+import modular.window_dominated_limit
+import modular.bessel_coordinate_limits
+import modular.bessel_summand_limits
+import modular.compact_test_minimum
+
++ cmat.tends.radius_bound (n : ℕ) (F : ℕ → Mat n n) (A : Mat n n) (h : cmat.tends n F A) :
+    ∃ N : ℕ, ∀ t, N≤t → cmat.radius n (F t)≤1+cmat.radius n A
+  obtain ⟨N,v⟩ := cmat.tends.dist n F A h 1 (by linarith)
+  refine ⟨N,?_⟩; intro t ht
+  have e : (fun i j => complex.add (dsnear.mat_sub (F t) A i j) (A i j))=F t
+    funext i; funext j; unfold dsnear.mat_sub; ring
+  have a := cmat.frob_add_le n (dsnear.mat_sub (F t) A) A
+  rw [e] at a
+  have b : cmat.radius n (F t)≤cmat.radius n (dsnear.mat_sub (F t) A)+cmat.radius n A := a
+  have r := v t ht; unfold cmat.dist at r; linarith
+
++ complex.abs_sub_le_sum (x y : ℂ) :
+    complex.abs (complex.sub x y)≤complex.abs x+complex.abs y
+  have a := complex.abs_add_le x (complex.neg y)
+  have e : complex.sub x y=complex.add x (complex.neg y) := by ring
+  rw [complex.abs_neg] at a; rw [e]; exact a
+
++ bframe.ambient.nearby (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2*k+2))
+    (Y : ℕ → ℕ → ℂ) (v : cmat.is_unitary n (bframe.metric d k N) Y)
+    (F : ℕ → Mat n n) (u : ∀ t, cmat.is_unitary n (bframe.metric d k N) (F t)) (c : cmat.tends n F Y) :
+    ∃ M : ℝ, 0<M ∧ ∃ T : ℕ, ∀ t, T≤t → ∀ S, bframe.member d k N S →
+    complex.abs (complex.sub (K (cmat.mul n S (F t))) (K (cmat.mul n S Y)))*
+      ((Q.both (chsp.trunc n)).size S)^(8*Q.N+1)≤M
+  obtain ⟨T,r⟩ := cmat.tends.radius_bound n _ _ (bframe.matrix.tends n W F Y c)
+  set B := fun Z => (2*sqrt (n : ℝ))^(18*Q.N)*(cmat.radius n (bframe.matrix n W Z)+sqrt (Q.m : ℝ))^(8*Q.N+1) with e
+  set A := (2*sqrt (n : ℝ))^(18*Q.N)*(1+cmat.radius n (bframe.matrix n W Y)+sqrt (Q.m : ℝ))^(8*Q.N+1) with eq
+  refine ⟨1+|A+B Y|,by linarith [abs_nonneg.real (A+B Y)],T,?_⟩
+  intro t ht S s
+  have le : B (F t)≤A
+    rw [e,eq]; apply mul_le_mul_of_nonneg_left.real
+    · apply pow_le_pow_left.real
+      · linarith [cmat.radius.nn n (bframe.matrix n W (F t)),sqrt_nonneg (Q.m : ℝ)]
+      linarith [r t ht]
+    apply pow_nonneg.real; linarith [sqrt_nonneg (n : ℝ)]
+  have z := pow_nonneg.real _ (8*Q.N+1) (LaplacePair.geometry.size_nn Q (chsp.trunc n) S)
+  have z1 := mul_le_mul_of_nonneg_right.real _ _ _ (complex.abs_sub_le_sum (K (cmat.mul n S (F t))) (K (cmat.mul n S Y))) z
+  have b := bframe.ambient.decay n d k a N p l K Q h W g size Y v S s
+  have d1 := bframe.ambient.decay n d k a N p l K Q h W g size (F t) (u t) S s
+  rw [e] at le ⊢; linarith [le_abs_self.real (A+(2*sqrt (n : ℝ))^(18*Q.N)*(cmat.radius n (bframe.matrix n W Y)+sqrt (Q.m : ℝ))^(8*Q.N+1))]
++ bframe.ambient.uniform_limit (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2*k+2))
+    (Y : ℕ → ℕ → ℂ) (v : cmat.is_unitary n (bframe.metric d k N) Y)
+    (F : ℕ → Mat n n) (u : ∀ t, cmat.is_unitary n (bframe.metric d k N) (F t)) (c : cmat.tends n F Y) :
+    ∀ δ : ℝ, 0<δ → ∃ T : ℕ, ∀ t, T≤t → ∀ S, bframe.member d k N S →
+      complex.abs (complex.sub (K (cmat.mul n S (F t))) (K (cmat.mul n S Y)))≤δ*Q.majorant (chsp.trunc n S)
+  obtain ⟨pos,b,f,geom⟩ := bframe.model.geometry n d k a N p l K Q h
+  have near := bframe.ambient.nearby n d k a N p l K Q h W g size Y v F u c
+  apply LaplacePair.majorant.uniform_limit Q (bframe.member d k N) (chsp.trunc n) h.factors.dim h.factors.norm f.hg (fun t S => complex.sub (K (cmat.mul n S (F t))) (K (cmat.mul n S Y))) near
+  intro q hq X x A t
+  have d1 := bframe.ambient.recover n d k N W K Q g X A x t
+  have unit : ∀ i, cmat.is_unitary n (bframe.metric d k N) (X i)
+    intro i; rw [size]; exact (x i).unit
+  have r := cmat.tends.mul n _ _ _ _ d1 (cmat.tends.along n F Y c q hq)
+  have s := cmat.tends.mul n _ _ _ _ d1 (cmat.tends.const n Y)
+  have v1 := bframe.ambient.tends n d k a N p l K Q h W g _ _ r (fun i => unitary.mul_mem n (bframe.metric d k N) (X i) (F (q i)) (unit i) (u (q i)))
+  have v2 := bframe.ambient.tends n d k a N p l K Q h W g _ _ s (fun i => unitary.mul_mem n (bframe.metric d k N) (X i) Y (unit i) v)
+  have z := ctends_to.sub _ _ _ _ v1 v2
+  rw [complex.sub_self] at z; exact z

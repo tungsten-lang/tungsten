@@ -1,0 +1,76 @@
+-- A common rational denominator contributes its logarithm to the height of a family.
+import number_theory.place_heights
+import von_mangoldt
+import adelic
+
++ height_le.of_common_denominator (p : α → ℕ) (v : α → ℂ → ℝ) (places : place_family p v) (k : ℕ) (pos : 0<k)
+    (x y : α → ℂ) (c : ℝ) (height : height_le p v c y) (local : ∀ s, v s (complex.mul (complex.of_real (k : ℝ)) (x s))≤v s (y s)) :
+    height_le p v (log (k : ℝ)+c) x
+  obtain ⟨H,alpha,e,nz,arch,bounds,M0,event⟩ := height
+  set K := complex.of_real (k : ℝ) with hK; have kp := (cast_pos.real k).mpr pos
+  have norm : complex.abs K=(k : ℝ)
+    have sq := complex.abs_sq K; rw [hK] at sq; unfold complex.norm_sq at sq; simp at sq
+    have nn := complex.abs_nonneg K; rw [hK] at nn ⊢; nlinarith
+  refine ⟨complex.mul H K,alpha+log (k : ℝ),e,complex.mul_ne_zero H K nz (by rw [hK]; exact complex.of_real_nat_ne_zero k pos),?_,?_,M0,?_⟩
+  · intro f hf; have fixed : f K=K := by rw [hK,cfield_aut.of_nat f hf k]
+    rw [hf.2.2.1 H K,complex.abs_mul,fixed,norm,exp_add,exp_log _ kp]
+    exact mul_le_mul_of_nonneg_right.real _ _ _ (arch f hf) (cast_nonneg.real k)
+  · intro s; have est := mul_le_mul_of_nonneg_left.real _ _ (v s H) (local s) (cpadic_place.nonneg (p s) (v s) (places s) H)
+    have bound := bounds s; rw [cpadic_place.mul (p s) (v s) (places s)] at bound
+    rw [complex.mul_assoc,cpadic_place.mul (p s) (v s) (places s)]; exact le_trans.real _ _ _ est bound
+  · intro M big; have budget := event M big; linarith
+
++ height_le.of_integral_multiple (p : α → ℕ) (v : α → ℂ → ℝ) (places : place_family p v) (k : ℕ) (pos : 0<k) (x : α → ℂ)
+    (local : ∀ s, v s (complex.mul (complex.of_real (k : ℝ)) (x s))≤1) : height_le p v (log (k : ℝ)) x
+  have h := height_le.of_common_denominator p v places k pos x (fun _ => complex.one) 0 (height_le.one p v places)
+    (by intro s; rw [cpadic_place.one (p s) (v s) (places s)]; exact local s)
+  rw [add_zero.real] at h; exact h
+
++ cpadic_place.drop_coprime_factor (p a b : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (bp : 0<b) (coprime : ¬(p∣b)) (x : ℂ) :
+    w (complex.mul (complex.of_real ((a*b : ℕ) : ℝ)) x)=w (complex.mul (complex.of_real (a : ℝ)) x)
+  rw [cast_mul.real,complex.of_real_mul,cpadic_place.mul p w pw,cpadic_place.mul p w pw,cpadic_place.nat_unit p w pw b bp coprime,cpadic_place.mul p w pw]; ring
+
++ cpadic_place.compare_nat_denominators (p a b : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (ap : 0<a) (bp : 0<b)
+    (order : vp p a≤vp p b) (x : ℂ) :
+    w (complex.mul (complex.of_real (b : ℝ)) x)≤w (complex.mul (complex.of_real (a : ℝ)) x)
+  have pr := pw.1.1
+  have cast := (cast_le.real (vp p a) (vp p b)).mpr order
+  have val := pw.2.1.2.2.2.2.2.2
+  rw [cpadic_place.mul p w pw,cpadic_place.mul p w pw,val b,val a,padic.abs_pos_val p b (by omega),padic.abs_pos_val p a (by omega)]
+  apply mul_le_mul_of_nonneg_right.real
+  · exact rpow_le_of_exp_le (p : ℝ) _ _ ((cast_le.real 1 p).mpr (by omega)) (by linarith)
+  · exact cpadic_place.nonneg p w pw x
+
++ height_le.of_varying_levels (p : α → ℕ) (w : α → ℂ → ℝ) (places : place_family p w) (q a b : ℕ) (qp : 0<q)
+    (u : α → ℕ) (positive : ∀ i, 0<u i) (delta : α → ℂ)
+    (local : ∀ i, w i (complex.mul (complex.of_real (((q^a)*(u i)^b : ℕ) : ℝ)) (delta i))≤1) :
+    (∀ L : ℕ, 0<L → (∀ i, vp (p i) (u i)≤vp (p i) L) → height_le p w ((a : ℝ)*log (q : ℝ)+(b : ℝ)*log (L : ℝ)) delta) ∧
+    height_le p w ((a : ℝ)*log (q : ℝ)) (fun i => if (p i)∣(u i) then complex.zero else delta i)
+  have qpow := pow_pos.nat q a qp
+  constructor
+  · intro L pos orders
+    have common : ∀ i, w i (complex.mul (complex.of_real (((q^a)*(L^b) : ℕ) : ℝ)) (delta i))≤1
+      intro i; have ll := positive i; have pp := (places i).1
+      have ord : vp (p i) ((q^a)*(u i)^b)≤vp (p i) ((q^a)*L^b)
+        rw [vp.mul (p i) _ _ pp qpow (pow_pos.nat _ b ll),vp.mul (p i) _ _ pp qpow (pow_pos.nat L b pos),vp.pow (p i) (u i) b pp ll,vp.pow (p i) L b pp pos]
+        have le := mul_le_mul_left.nat b _ _ (orders i); omega
+      have cmp := cpadic_place.compare_nat_denominators (p i) ((q^a)*(u i)^b) ((q^a)*L^b) (w i) (places i) (mul_pos.nat _ _ qpow (pow_pos.nat _ b ll)) (mul_pos.nat _ _ qpow (pow_pos.nat _ b pos)) ord (delta i)
+      exact le_trans.real _ _ _ cmp (local i)
+    have ht := height_le.of_integral_multiple p w places ((q^a)*(L^b)) (mul_pos.nat _ _ qpow (pow_pos.nat L b pos)) delta common
+    rw [cast_mul.real,log_mul _ _ ((cast_pos.real _).mpr qpow) ((cast_pos.real _).mpr (pow_pos.nat L b pos)),log_pow.nat q a (by omega),log_pow.nat L b (by omega)] at ht; exact ht
+  · set f := fun i => if (p i)∣(u i) then complex.zero else delta i with hf
+    have integral : ∀ i, w i (complex.mul (complex.of_real (((q^a) : ℕ) : ℝ)) (f i))≤1
+      intro i; rw [hf]; by_cases bad : (p i)∣(u i)
+      · rw [if_pos bad,complex.mul_zero,(places i).2.1.1]; linarith
+      · rw [if_neg bad]; have ll := positive i; have prime := (places i).1
+        have off : ¬((p i)∣(u i)^b) := prime_not_dvd_pow (p i) (u i) b prime bad
+        have eq := cpadic_place.drop_coprime_factor (p i) (q^a) ((u i)^b) (w i) (places i) (pow_pos.nat _ b ll) off (delta i)
+        rw [←eq]; exact local i
+    have ht := height_le.of_integral_multiple p w places (q^a) qpow f integral; rw [log_pow.nat q a (by omega)] at ht; exact ht
+
+
+#axioms height_le.of_common_denominator
+#axioms height_le.of_integral_multiple
+#axioms cpadic_place.drop_coprime_factor
+#axioms cpadic_place.compare_nat_denominators
+#axioms height_le.of_varying_levels

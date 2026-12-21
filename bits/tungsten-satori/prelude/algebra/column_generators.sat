@@ -1,0 +1,115 @@
+-- Choose independent generators from finite column expansions. A prescribed
+-- suffix of the original matrix can be kept, including all rows off the block.
+import determinant
+import algebra.valued_matrix_and_sylvester
+
++ cmat.det_generator (d j m : ℕ) (hj : j < d) (A : ℕ → ℕ → ℂ)
+    (c : ℕ → ℂ) (z : ℕ → ℕ → ℂ)
+    (col : ∀ r < d, A r j = csum m (fun i => complex.mul (c i) (z i r)))
+    (ne : cmat.det d A ≠ complex.zero) :
+    ∃ i < m, cmat.det d (set_col A j (z i)) ≠ complex.zero
+  have expand : ∀ q : ℕ,
+      cmat.det d (set_col A j (fun r => csum q (fun i => complex.mul (c i) (z i r)))) =
+      csum q (fun i => complex.mul (c i) (cmat.det d (set_col A j (z i)))) := by
+    intro q; induction q with k ih
+    · have e : (fun r => csum 0 (fun i => complex.mul (c i) (z i r))) =
+          (fun r => complex.add (complex.mul complex.zero (z 0 r)) (complex.mul complex.zero (z 0 r))) := by
+        funext r
+        rw [csum.zero, complex.zero_mul, complex.zero_add]
+      rw [e, cmat.det_col_linear d A j complex.zero complex.zero (z 0) (z 0) hj, complex.zero_mul, complex.zero_add, csum.zero]
+    · rw [succ_eq_add_one.nat]
+      have e : (fun r => csum (k+1) (fun i => complex.mul (c i) (z i r))) =
+          (fun r => complex.add (complex.mul complex.one (csum k (fun i => complex.mul (c i) (z i r)))) (complex.mul (c k) (z k r))) := by
+        funext r
+        rw [csum.succ, complex.mul_one_l]
+      rw [e, cmat.det_col_linear d A j complex.one (c k) (fun r => csum k (fun i => complex.mul (c i) (z i r))) (z k) hj, ih, complex.mul_one_l, csum.succ]
+  have eq : cmat.det d A = cmat.det d (set_col A j (fun r => csum m (fun i => complex.mul (c i) (z i r)))) := by
+    apply cmat.det_congr
+    intro r hr a ha
+    unfold set_col
+    by_cases h : a = j
+    · rw [if_pos h, h, col r hr]
+    · rw [if_neg h]
+  by_contra no
+  apply ne
+  rw [eq, expand]
+  apply csum.zero_of_all_zero
+  intro i hi
+  have h : cmat.det d (set_col A j (z i)) = complex.zero := by
+    by_contra hn
+    exact no ⟨i, hi, hn⟩
+  rw [h, complex.mul_zero]
+
++ cmat.select_generators (d n : ℕ) (le : n ≤ d) (A : ℕ → ℕ → ℂ)
+    (det : cmat.det d A ≠ complex.zero) (seed : α) (S : ℕ → α → Prop) (F : ℕ → α → ℕ → ℂ)
+    (span : ∀ j < n, ∃ (m : ℕ) (c : ℕ → ℂ) (x : ℕ → α),
+      (∀ i < m, S j (x i)) ∧ ∀ r < d, A r j = csum m (fun i => complex.mul (c i) (F j (x i) r))) :
+    ∃ (B : ℕ → ℕ → ℂ) (y : ℕ → α), cmat.det d B ≠ complex.zero ∧
+      (∀ j < n, S j (y j) ∧ ∀ r : ℕ, B r j = F j (y j) r) ∧
+      ∀ j : ℕ, n ≤ j → ∀ r : ℕ, B r j = A r j
+  have aux : ∀ q : ℕ, q ≤ n → ∃ (B : ℕ → ℕ → ℂ) (y : ℕ → α), cmat.det d B ≠ complex.zero ∧
+      (∀ j < q, S j (y j) ∧ ∀ r : ℕ, B r j = F j (y j) r) ∧
+      ∀ j : ℕ, q ≤ j → ∀ r : ℕ, B r j = A r j := by
+    intro q; induction q with h0 k ih hk
+    · refine ⟨A, fun _ => seed, det, ?_, ?_⟩
+      · intro j hj; omega
+      · intro j hj r; rfl
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      obtain ⟨B, y, ne, short, tail⟩ := ih (by omega)
+      obtain ⟨m, c, x, ok, col⟩ := span k (by omega)
+      have colB : ∀ r < d, B r k = csum m (fun i => complex.mul (c i) (F k (x i) r)) := by
+        intro r hr
+        rw [tail k (by omega) r, col r hr]
+      obtain ⟨i, hi, indep⟩ := cmat.det_generator d k m (by omega) B c (fun i => F k (x i)) colB ne
+      refine ⟨set_col B k (F k (x i)), fun j => if j = k then x i else y j, indep, ?_, ?_⟩
+      · intro j hj
+        by_cases h : j = k
+        · rw [if_pos h, h]
+          refine ⟨ok i hi, ?_⟩
+          intro r; unfold set_col
+          trivial
+        · rw [if_neg h]
+          have w := short j (by omega)
+          refine ⟨w.1, ?_⟩
+          intro r; unfold set_col
+          rw [if_neg h, w.2 r]
+      · intro j hj r
+        have h : j ≠ k := by omega
+        unfold set_col
+        rw [if_neg h, tail j (by omega) r]
+  exact aux n (by omega)
+
+-- Keep an independent prefix, using only original coordinate vectors
+-- to complete it. This preserves any bounds known on those vectors.
++ cmat.extend_standard (d n : ℕ) (V : ℕ → ℕ → ℂ) (le : n ≤ d)
+    (ind : ∀ c : ℕ → ℂ, (∀ r<d, csum n (fun j => complex.mul (V r j) (c j)) = complex.zero) →
+      ∀ j<n, c j = complex.zero) :
+    ∃ (B : ℕ → ℕ → ℂ) (z : ℕ → ℕ), cmat.det d B ≠ complex.zero ∧
+      (∀ j<n, ∀ r<d, B r j = V r j) ∧ ∀ j<d, n≤j → z j<d ∧ ∀ r : ℕ, B r j = cmat.id r (z j)
+  obtain ⟨U, ne, keep⟩ := cmat.exists_gl_extending_cols n d V le ind
+  set F := fun (j i r : ℕ) => if j<n then V r j else cmat.id r i with hF
+  have span : ∀ j<d, ∃ (m : ℕ) (c : ℕ → ℂ) (x : ℕ → ℕ), (∀ i<m, x i<d) ∧
+      ∀ r<d, U r j = csum m (fun i => complex.mul (c i) (F j (x i) r)) := by
+    intro j hj
+    by_cases h : j<n
+    · refine ⟨1, fun _ => complex.one, fun _ => j, fun i hi => hj, ?_⟩
+      intro r hr
+      have one : 1=0+1 := by omega
+      rw [one,csum.succ,csum.zero,complex.zero_add,complex.mul_one_l,hF,if_pos h,keep r hr j h]
+    · refine ⟨d, fun i => U i j, fun i => i, fun i hi => hi, ?_⟩
+      intro r hr
+      have prod := cmat.mul_id_left d U r j hr
+      unfold cmat.mul at prod
+      rw [←prod]
+      apply csum.congr
+      intro i hi
+      rw [hF, if_neg h, complex.mul_comm]
+  obtain ⟨B,z,det,cols,tail⟩ := cmat.select_generators d d (by omega) U ne 0 (fun j i => i<d) F span
+  refine ⟨B,z,det,?_,?_⟩
+  · intro j hj r hr
+    rw [(cols j (by omega)).2 r,hF,if_pos hj]
+  · intro j hj h
+    have hn : ¬ j<n := by omega
+    refine ⟨(cols j hj).1, ?_⟩
+    intro r
+    rw [(cols j hj).2 r,hF,if_neg hn]

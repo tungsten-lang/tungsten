@@ -1,0 +1,5 @@
+import modular.finite_relative_congruence
+
+#axioms cwfc.normalized.same
+#axioms cwfc.relative.same
+#axioms cwfc.relative.one

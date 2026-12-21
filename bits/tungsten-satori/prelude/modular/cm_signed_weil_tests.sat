@@ -1,0 +1,628 @@
+-- Tests on V⁻ and on W = V ⊕ V⁻, the theta function θ_W, and the box formula θ_W(f ⊠ g) = θ_V(f) θ_(V⁻)(g)
+-- (θ-invariance by doubling, module B; Lean MixedModel/ProductsAndTransport.lean `omega_boxProd`, ThetaInvariance.lean
+-- `exists_theta_boxProd_ne_zero`).  Conventions: V = E^n with Gram I (modular/cm_weil_operator.sat, cwop.), finite tests
+-- ((ℂ → ℝ) → ℕ → ℂ) → ℂ, θ_V = `ctd.theta`; W(𝔸_f) = points with n + n coordinates (V first, V⁻ = `cm_adelic.tail n`),
+-- f ⊠ g = Codex's `cwop.box_test`, source systems of W = Codex's `cwop.box_rows`.
+--
+-- This module proves (0 custom axioms):
+--   1. Unordered sums: `cswt.usum_conj` (usum commutes with conj) and FUBINI `cswt.usum_prod`: for R = pair(P × Q)
+--      injectively and h(pair x y) = a x · b y, usum R h = usum P a · usum Q b, with NO summability hypothesis (if a or b
+--      is not summable both sides are 0: a summable slice of h would make the factor summable, `cswt.slice_sum`).
+--   2. V⁻ (Gram −I) in the conjugate model: `cswt.conj_test`, vacuum `cswt.vac_neg` = conj vac, Heisenberg operators
+--      `cswt.heis_neg` (character conj B), rational translates `cswt.rho_neg`, kernel `cswt.ker_neg` = conj K
+--      (`cswt.ker_neg_eq`: = ϱ⁻(−y) vac⁻), Weil operator `cswt.omega_neg` (= Codex's `cwop.omega_negative`,
+--      `cswt.omega_neg_eq_negative`), with ω⁻_c(γ) f = conj(ω_(c̄)(γ) f̄) (`cswt.omega_neg_conj`), and
+--      θ_(V⁻)(g)(y) = conj θ_V(ḡ)(y) (`cswt.theta_neg`), as a series `cswt.theta_neg_series`; θ_(V⁻) of vac⁻, ϱ⁻, ω⁻ is
+--      the conjugate θ (`cswt.theta_neg_vac`, `cswt.theta_neg_rho`, `cswt.theta_neg_omega`).
+--   3. θ_W (`cswt.theta_W`): the `cthj.theta` unordered sum over W(E) = E^(n+n) = V(E) × V(E) (`cswt.vjoin`,
+--      `cswt.rat_vec_split`) with archimedean component the product Gaussian `cswt.arch_W` (Bargmann kernel on V,
+--      conjugate kernel on V⁻).
+--   4. THE BOX FORMULA `cswt.theta_box`: θ_W(f ⊠ g)(y, y') = θ_V(f)(y) · θ_(V⁻)(g)(y') for every f depending only on the V
+--      coordinates (`clus.local n f`) and every g — unconditional (no convergence hypothesis), by item 1.
+--   5. W objects: vacuum `cswt.vac_W` = vac ⊠ vac⁻, Heisenberg `cswt.heis_W` with ϱ_W(y)(f ⊠ g) = ϱ(y)f ⊠ ϱ⁻(y'')g
+--      (`cswt.heis_W_box`), kernel `cswt.ker_W` = ϱ_W(−y) vac_W (`cswt.ker_W_eq`), Weil operator `cswt.omega_W`.
+--      BOX COMPATIBILITY `cswt.omega_W_box`: ω_W(diag(A, B))(f ⊠ g) = ω_V(A) f ⊠ ω_(V⁻)(B) g (scalar c·e, source system
+--      `cwop.box_rows`, any A, B, scalars, sources); θ-level `cswt.theta_W_omega_box`; with saturation scalars
+--      `cswt.omega_W_box_sat` (c·e = act(A)·act(B) = `cwop.act_scalar` of diag(A, B), Codex's block_diag law).
+--   6. NON-VANISHING: θ_W(vac_W)(y, y') = Θ_vac(y) conj Θ_vac(y') (`cswt.theta_W_vac`), so θ_W(vac ⊠ vac⁻) ≢ 0 ⇔
+--      Θ_vac ≢ 0 (`cswt.theta_W_vac_ne_iff`); θ_W(f ⊠ f̄)(y, y) = θ_V(f)(y) conj θ_V(f)(y) (`cswt.theta_W_box_conj`); and,
+--      under the vacuum chart `hch` alone, Lean's `exists_theta_boxProd_ne_zero`: some f ⊠ f̄ with f = ϱ(α⁻¹δ) f_δ has
+--      θ_W ≢ 0 (`cswt.exists_theta_box_ne`, from `ctn.exists_ne_zero`).
+--
+-- Deviations: Θ_vac ≢ 0 itself is not provable in general (modular/cm_theta_coeff_unique.sat: it can fail when the
+-- semicharacter has odd characteristic), so "θ_W(vac ⊠ vac) ≢ 0" is proved as the equivalence with Θ_vac ≢ 0, and the
+-- unconditional non-vanishing (under the chart hch) uses f* = ϱ(α⁻¹δ) f_δ instead of the vacuum.  The V⁻ normalising
+-- scalar is a free parameter of `cswt.omega_neg` (conj model: ω⁻_e = conj ω_(ē)); `cswt.omega_W_box_sat` uses e = act(B).
+-- θ_W is stated as a `cthj.theta` unordered sum over E^(n+n) (identity archimedean map), not via `cthj.matrix_theta`.
+-- ω_W is defined for every G (for use with the Siegel-parabolic factorisation) but only block-diagonal G are computed here.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_weil_local_gauss
+import modular.cm_weil_block_sources
+import modular.cm_weil_block_scalar
+import modular.cm_negative_weil_packet
+import modular.cm_theta_nonzero
+import analysis.family_sum_multiples
+
+-- ====================================================================================
+-- SECTION 1: UNORDERED SUMS — CONJUGATION AND FUBINI FOR PRODUCT FAMILIES
+-- ====================================================================================
+
++ cswt.conj_zero : complex.conj complex.zero = complex.zero := by apply complex.ext <;> simp
+
+-- usum commutes with conjugation (also when the family is not summable: both sides are 0).
++ cswt.usum_conj (P : α → Prop) (g : α → ℂ) : cthj.usum P (fun a => complex.conj (g a)) = complex.conj (cthj.usum P g)
+  by_cases ex : ∃ S : ℂ, cfam_sum P g S
+  · obtain ⟨S, hS⟩ := ex
+    have hc := cfam_sum.conjugate P g S hS
+    rw [cthj.usum_eq P g S hS, cthj.usum_eq P (fun a => complex.conj (g a)) (complex.conj S) hc]
+  · have nc : ¬ (∃ T : ℂ, cfam_sum P (fun a => complex.conj (g a)) T)
+      intro hT
+      obtain ⟨T, sT⟩ := hT
+      have back := cfam_sum.conjugate P (fun a => complex.conj (g a)) T sT
+      have fe : (fun a => complex.conj (complex.conj (g a))) = g := by funext a; rw [complex.conj_conj]
+      rw [fe] at back
+      exact ex ⟨complex.conj T, back⟩
+    rw [cthj.usum_not P g ex, cthj.usum_not P (fun a => complex.conj (g a)) nc, cswt.conj_zero]
+
+-- A slice u(Q) of a summable family on R, on which h = c·b with c ≠ 0, makes b summable on Q.
++ cswt.slice_sum (Q : β → Prop) (R : γ → Prop) (u : β → γ) (hu_in : ∀ y, Q y → R (u y))
+    (hu_inj : ∀ y y', Q y → Q y' → u y = u y' → y = y') (h : γ → ℂ) (b : β → ℂ) (c : ℂ) (hc : c ≠ complex.zero)
+    (hub : ∀ y, Q y → h (u y) = complex.mul c (b y)) (T : ℂ) (hT : cfam_sum R h T) : ∃ S : ℂ, cfam_sum Q b S
+  obtain ⟨B, hB⟩ := cfam_sum.exists_abs R h T hT
+  set R' := fun z => ∃ y, Q y ∧ u y = z with hR'
+  have sub : ∀ z, R' z → R z
+    intro z hz
+    rw [hR'] at hz
+    obtain ⟨y, qy, e⟩ := hz
+    rw [← e]; exact hu_in y qy
+  have ab' := cfam_abs.subset R R' h B sub hB
+  have hin' : ∀ y, Q y → R' (u y)
+    intro y qy; rw [hR']; exact ⟨y, qy, by rfl⟩
+  have surj' : ∀ z, R' z → ∃ y, Q y ∧ u y = z
+    intro z hz; rw [hR'] at hz; exact hz
+  have abQ := cfam_abs.reindex Q R' u hin' hu_inj surj' h B ab'
+  have ab2 := cfam_abs.const_mul Q (fun y => h (u y)) B (complex.inv c) abQ
+  have inv := complex.mul_inv_cancel c hc
+  have pt : ∀ y, Q y → complex.mul (complex.inv c) (h (u y)) = b y
+    intro y qy
+    rw [hub y qy]
+    calc complex.mul (complex.inv c) (complex.mul c (b y)) = complex.mul (complex.mul c (complex.inv c)) (b y) := by ring
+         _ = b y := by rw [inv, complex.one_mul]
+  have iff : ∀ y, Q y ↔ Q y := by intro y; constructor <;> intro t <;> exact t
+  have ab3 := cfam_abs.congr Q Q (fun y => complex.mul (complex.inv c) (h (u y))) b (complex.abs (complex.inv c) * B) iff pt ab2
+  exact cfam_abs.exists_sum Q b (complex.abs (complex.inv c) * B) ab3
+
+-- If every term of h vanishes on R, usum R h = 0.
++ cswt.usum_zero_terms (R : γ → Prop) (h : γ → ℂ) (off : ∀ z, R z → h z = complex.zero) : cthj.usum R h = complex.zero
+  by_cases ex : ∃ T : ℂ, cfam_sum R h T
+  · obtain ⟨T, hT⟩ := ex
+    rw [cthj.usum_eq R h T hT]
+    exact cfam_sum.zero_of_zero_terms R h T hT off
+  · exact cthj.usum_not R h ex
+
+-- FUBINI FOR UNORDERED SUMS (no summability hypothesis): if R is the injective image of P × Q under pair and
+-- h (pair x y) = a x · b y, then usum R h = usum P a · usum Q b.  (If a or b is not summable, both sides are 0.)
++ cswt.usum_prod (P : α → Prop) (Q : β → Prop) (R : γ → Prop) (pair : α → β → γ) (a : α → ℂ) (b : β → ℂ) (h : γ → ℂ)
+    (hinj : ∀ x x' y y', P x → P x' → Q y → Q y' → pair x y = pair x' y' → x = x' ∧ y = y')
+    (hR : ∀ z, R z ↔ ∃ x y, P x ∧ Q y ∧ z = pair x y)
+    (hh : ∀ x y, P x → Q y → h (pair x y) = complex.mul (a x) (b y)) :
+    cthj.usum R h = complex.mul (cthj.usum P a) (cthj.usum Q b)
+  have hin : ∀ x y, P x → Q y → R (pair x y)
+    intro x y px qy; exact (hR (pair x y)).mpr ⟨x, y, px, qy, by rfl⟩
+  by_cases sa : ∃ S : ℂ, cfam_sum P a S
+  · by_cases sb : ∃ S : ℂ, cfam_sum Q b S
+    · obtain ⟨S1, h1⟩ := sa
+      obtain ⟨S2, h2⟩ := sb
+      obtain ⟨B1, a1⟩ := cfam_sum.exists_abs P a S1 h1
+      obtain ⟨B2, a2⟩ := cfam_sum.exists_abs Q b S2 h2
+      have tot := cfam_sum.prod P Q R pair a b h hinj hR hh B1 B2 S1 S2 a1 a2 h1 h2
+      rw [cthj.usum_eq R h (complex.mul S1 S2) tot, cthj.usum_eq P a S1 h1, cthj.usum_eq Q b S2 h2]
+    · rw [cthj.usum_not Q b sb, complex.mul_zero]
+      by_cases sh : ∃ T : ℂ, cfam_sum R h T
+      · obtain ⟨T, hT⟩ := sh
+        by_cases live : ∃ x0, P x0 ∧ a x0 ≠ complex.zero
+        · obtain ⟨x0, px0, nz⟩ := live
+          have hub : ∀ y, Q y → h (pair x0 y) = complex.mul (a x0) (b y)
+            intro y qy; exact hh x0 y px0 qy
+          have hin0 : ∀ y, Q y → R (pair x0 y)
+            intro y qy; exact hin x0 y px0 qy
+          have inj0 : ∀ y y', Q y → Q y' → pair x0 y = pair x0 y' → y = y'
+            intro y y' qy qy' e; exact (hinj x0 x0 y y' px0 px0 qy qy' e).2
+          have got := cswt.slice_sum Q R (fun y => pair x0 y) hin0 inj0 h b (a x0) nz hub T hT
+          exfalso; exact sb got
+        · have off : ∀ z, R z → h z = complex.zero
+            intro z rz
+            obtain ⟨x, y, px, qy, e⟩ := (hR z).mp rz
+            have ax : a x = complex.zero
+              by_contra ne
+              exact live ⟨x, px, ne⟩
+            rw [e, hh x y px qy, ax, complex.zero_mul]
+          exact cswt.usum_zero_terms R h off
+      · exact cthj.usum_not R h sh
+  · rw [cthj.usum_not P a sa, complex.zero_mul]
+    by_cases sh : ∃ T : ℂ, cfam_sum R h T
+    · obtain ⟨T, hT⟩ := sh
+      by_cases live : ∃ y0, Q y0 ∧ b y0 ≠ complex.zero
+      · obtain ⟨y0, qy0, nz⟩ := live
+        have hub : ∀ x, P x → h (pair x y0) = complex.mul (b y0) (a x)
+          intro x px; rw [hh x y0 px qy0]; ring
+        have hin0 : ∀ x, P x → R (pair x y0)
+          intro x px; exact hin x y0 px qy0
+        have inj0 : ∀ x x', P x → P x' → pair x y0 = pair x' y0 → x = x'
+          intro x x' px px' e; exact (hinj x x' y0 y0 px px' qy0 qy0 e).1
+        have got := cswt.slice_sum P R (fun x => pair x y0) hin0 inj0 h a (b y0) nz hub T hT
+        exfalso; exact sa got
+      · have off : ∀ z, R z → h z = complex.zero
+          intro z rz
+          obtain ⟨x, y, px, qy, e⟩ := (hR z).mp rz
+          have bx : b y = complex.zero
+            by_contra ne
+            exact live ⟨y, qy, ne⟩
+          rw [e, hh x y px qy, bx, complex.mul_zero]
+        exact cswt.usum_zero_terms R h off
+    · exact cthj.usum_not R h sh
+
+-- ====================================================================================
+-- SECTION 2: RATIONAL VECTORS OF W = V ⊕ V⁻:  W(E) = V(E) × V(E)  (first n / last n coordinates)
+-- ====================================================================================
+
+-> cswt.vjoin (n : ℕ) (a b : ℕ → ℂ) (i : ℕ) : ℂ := if i < n then a i else b (i - n)
+-> cswt.vhead (n : ℕ) (g : ℕ → ℂ) (i : ℕ) : ℂ := if i < n then g i else complex.zero
+-> cswt.vtail (n : ℕ) (g : ℕ → ℂ) (i : ℕ) : ℂ := g (n + i)
+
++ cswt.vjoin_lt (n : ℕ) (a b : ℕ → ℂ) (i : ℕ) (hi : i < n) : cswt.vjoin n a b i = a i
+  unfold cswt.vjoin; rw [if_pos hi]
+
++ cswt.vjoin_ge (n : ℕ) (a b : ℕ → ℂ) (i : ℕ) (hi : ¬ i < n) : cswt.vjoin n a b i = b (i - n)
+  unfold cswt.vjoin; rw [if_neg hi]
+
++ cswt.vtail_vjoin (n : ℕ) (a b : ℕ → ℂ) : cswt.vtail n (cswt.vjoin n a b) = b
+  funext i
+  have ge : ¬ n + i < n := by omega
+  have e : n + i - n = i := by omega
+  unfold cswt.vtail; rw [cswt.vjoin_ge n a b (n + i) ge, e]
+
++ cswt.rat_vec_vjoin (d N n : ℕ) (a b : ℕ → ℂ) (ha : cthj.rat_vec d N n a) (hb : cthj.rat_vec d N n b) :
+    cthj.rat_vec d N (n + n) (cswt.vjoin n a b)
+  constructor
+  · intro i hi
+    by_cases lt : i < n
+    · rw [cswt.vjoin_lt n a b i lt]; exact ha.1 i lt
+    · rw [cswt.vjoin_ge n a b i lt]; exact hb.1 (i - n) (by omega)
+  · intro i hi
+    have lt : ¬ i < n := by omega
+    rw [cswt.vjoin_ge n a b i lt]; exact hb.2 (i - n) (by omega)
+
++ cswt.vjoin_inj (d N n : ℕ) (a a' b b' : ℕ → ℂ) (ha : cthj.rat_vec d N n a) (ha' : cthj.rat_vec d N n a')
+    (e : cswt.vjoin n a b = cswt.vjoin n a' b') : a = a' ∧ b = b'
+  constructor
+  · funext i
+    by_cases lt : i < n
+    · have ei : cswt.vjoin n a b i = cswt.vjoin n a' b' i := by rw [e]
+      rw [cswt.vjoin_lt n a b i lt, cswt.vjoin_lt n a' b' i lt] at ei; exact ei
+    · have ge : n ≤ i := by omega
+      rw [ha.2 i ge, ha'.2 i ge]
+  · have t := cswt.vtail_vjoin n a b
+    rw [e, cswt.vtail_vjoin n a' b'] at t
+    rw [t]
+
++ cswt.rat_vec_split (d N n : ℕ) (g : ℕ → ℂ) (hg : cthj.rat_vec d N (n + n) g) :
+    cthj.rat_vec d N n (cswt.vhead n g) ∧ cthj.rat_vec d N n (cswt.vtail n g) ∧ g = cswt.vjoin n (cswt.vhead n g) (cswt.vtail n g)
+  refine ⟨?_, ?_, ?_⟩
+  · constructor
+    · intro i hi; unfold cswt.vhead; rw [if_pos hi]; exact hg.1 i (by omega)
+    · intro i hi
+      have lt : ¬ i < n := by omega
+      unfold cswt.vhead; rw [if_neg lt]
+  · constructor
+    · intro i hi; unfold cswt.vtail; exact hg.1 (n + i) (by omega)
+    · intro i hi; unfold cswt.vtail; exact hg.2 (n + i) (by omega)
+  · funext i
+    by_cases lt : i < n
+    · rw [cswt.vjoin_lt _ _ _ i lt]; unfold cswt.vhead; rw [if_pos lt]
+    · rw [cswt.vjoin_ge _ _ _ i lt]; unfold cswt.vtail
+      have e : n + (i - n) = i := by omega
+      rw [e]
+
++ cswt.diag_tail (d N n : ℕ) (a b : ℕ → ℂ) : cm_adelic.tail n (cm_adelic.diagonal d N (cswt.vjoin n a b)) = cm_adelic.diagonal d N b
+  funext w; funext i
+  have ge : ¬ n + i < n := by omega
+  have e : n + i - n = i := by omega
+  unfold cm_adelic.tail cm_adelic.diagonal; rw [cswt.vjoin_ge n a b (n + i) ge, e]
+
++ cswt.diag_head (d N n : ℕ) (a b : ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) (hi : i < n) :
+    cm_adelic.diagonal d N (cswt.vjoin n a b) w i = cm_adelic.diagonal d N a w i
+  unfold cm_adelic.diagonal; rw [cswt.vjoin_lt n a b i hi]
+
+-- The archimedean image of a vector of V sees only its first n coordinates.
++ cswt.real_image_congr (d N n : ℕ) (g g' : ℕ → ℂ) (same : ∀ i, i < n → g i = g' i) : ctd.real_image d N n g = ctd.real_image d N n g'
+  funext p
+  unfold ctd.real_image
+  by_cases hp : p < euler_totient N * n
+  · rw [if_pos hp, if_pos hp]
+    have pos : 0 < n
+      by_contra z
+      have z0 : n = 0 := by omega
+      rw [z0] at hp
+      have m0 : euler_totient N * 0 = 0 := by ring
+      rw [m0] at hp; omega
+    have lt := mod_lt.nat p n pos
+    unfold ctp.coord; rw [same (p % n) lt]
+  · rw [if_neg hp, if_neg hp]
+
++ cswt.real_image_vjoin (d N n : ℕ) (a b : ℕ → ℂ) : ctd.real_image d N n (cswt.vjoin n a b) = ctd.real_image d N n a
+  apply cswt.real_image_congr; intro i hi; exact cswt.vjoin_lt n a b i hi
+
+-- ====================================================================================
+-- SECTION 3: THE NEGATIVE DEFINITE SPACE V⁻ (GRAM −I): THE CONJUGATE MODEL
+-- Tests on V⁻(𝔸_f) are functions of the same points; every V⁻ object is the complex conjugate of the V object applied
+-- to the conjugate test (the Heisenberg character of −⟨,⟩ is the conjugate character).
+-- ====================================================================================
+
+-> cswt.conj_test (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) : ℂ := complex.conj (f x)
+
++ cswt.conj_test_def (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) : cswt.conj_test f x = complex.conj (f x) := by rfl
+
++ cswt.conj_test_conj (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : cswt.conj_test (cswt.conj_test f) = f
+  funext x; rw [cswt.conj_test_def, cswt.conj_test_def, complex.conj_conj]
+
+-- The vacuum of V⁻.
+-> cswt.vac_neg (d N n : ℕ) (x : (ℂ → ℝ) → ℕ → ℂ) : ℂ := complex.conj (cm_adelic.vacuum d N n x)
+
++ cswt.vac_neg_eq (d N n : ℕ) : cswt.vac_neg d N n = cswt.conj_test (cm_adelic.vacuum d N n)
+  funext x; unfold cswt.vac_neg; rw [cswt.conj_test_def]
+
+-- The Heisenberg operators of V⁻:  ϱ⁻(y) g (x) = conj(B(y, x)) g(x + y).
+-> cswt.heis_neg (d N n : ℕ) (y : (ℂ → ℝ) → ℕ → ℂ) (g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  complex.mul (complex.conj (cm_adelic.bicharacter d N n y x)) (g (cm_adelic.shift x y))
+
++ cswt.heis_neg_conj (d N n : ℕ) (y : (ℂ → ℝ) → ℕ → ℂ) (g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    cswt.heis_neg d N n y g x = complex.conj (cm_adelic.heisenberg d N n y (cswt.conj_test g) x)
+  unfold cswt.heis_neg cm_adelic.heisenberg; rw [complex.conj_mul, cswt.conj_test_def, complex.conj_conj]
+
+-- Rational Heisenberg translates ϱ⁻(α⁻¹ t) of V⁻ (the V⁻ analogue of `ctd.rho`).
+-> cswt.rho_neg (d N n : ℕ) (t : ℕ → ℂ) (g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  cswt.heis_neg d N n (cm_adelic.diagonal d N t) g x
+
++ cswt.rho_neg_def (d N n : ℕ) (t : ℕ → ℂ) (g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    cswt.rho_neg d N n t g x = cswt.heis_neg d N n (cm_adelic.diagonal d N t) g x := by rfl
+
++ cswt.rho_neg_conj (d N n : ℕ) (t : ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    cswt.conj_test (cswt.rho_neg d N n t (cswt.conj_test f)) = ctd.rho d N n t f
+  funext x
+  rw [cswt.conj_test_def, cswt.rho_neg_def, cswt.heis_neg_conj, complex.conj_conj, cswt.conj_test_conj]
+  unfold ctd.rho
+  trivial
+
+-- The reproducing kernel of V⁻: K⁻(z, y) = conj K(z, y) = ϱ⁻(−y) vac⁻ (z).
+-> cswt.ker_neg (d N n : ℕ) (z y : (ℂ → ℝ) → ℕ → ℂ) : ℂ := complex.conj (cwop.ker d N n z y)
+
++ cswt.ker_neg_eq (d N n : ℕ) (z y : (ℂ → ℝ) → ℕ → ℂ) :
+    cswt.ker_neg d N n z y = cswt.heis_neg d N n (fun w i => complex.neg (y w i)) (cswt.vac_neg d N n) z
+  rw [cswt.heis_neg_conj, cswt.vac_neg_eq, cswt.conj_test_conj]
+  unfold cswt.ker_neg cwop.ker cm_adelic.vacuum_translate
+  trivial
+
+-- THE FINITE WEIL OPERATOR OF V⁻ (same source systems as `cwop.omega`, conjugate kernel):
+--   ω⁻(g) f (z) = c · ∑_k f(g u_k) · conj K(z, u_k).
+-> cswt.omega_neg (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  complex.mul c (csum K (fun k => complex.mul (f (clus.mv n g (u k))) (cswt.ker_neg d N n z (u k))))
+
+-- It is Codex's `cwop.omega_negative`.
++ cswt.omega_neg_eq_negative (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    cswt.omega_neg d N n g c K u f z = cwop.omega_negative d N n g c K u f z
+  unfold cswt.omega_neg cwop.omega_negative cswt.ker_neg
+  trivial
+
+-- ω⁻(g) is the conjugate of ω(g):  ω⁻_c(g) f = conj(ω_(c̄)(g) f̄).
++ cswt.omega_neg_conj (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    cswt.omega_neg d N n g c K u f z = complex.conj (cwop.omega d N n g (complex.conj c) K u (cswt.conj_test f) z)
+  rw [cswt.omega_neg_eq_negative]
+  have fe : f = (fun x => complex.conj (cswt.conj_test f x))
+    funext x; rw [cswt.conj_test_def, complex.conj_conj]
+  have key := cwop.omega_negative.conj d N n g c K u (cswt.conj_test f) z
+  rw [← fe] at key
+  exact key
+
++ cswt.omega_neg_conj_test (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    cswt.conj_test (cswt.omega_neg d N n g c K u (cswt.conj_test f)) = cwop.omega d N n g (complex.conj c) K u f
+  funext z
+  rw [cswt.conj_test_def, cswt.omega_neg_conj, complex.conj_conj, cswt.conj_test_conj]
+
+-- ====================================================================================
+-- SECTION 4: θ_V AND θ_(V⁻) AS UNORDERED SUMS OVER V(E)
+-- ====================================================================================
+
+-- θ_V(f)(y) = ∑_(γ ∈ V(E)) vac(Aγ) e^⟨Aγ, y⟩ f(α⁻¹γ)  (Bargmann kernel form of `ctd.theta`).
++ cswt.theta_series (d N n : ℕ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (y : ℕ → ℂ) :
+    ctd.theta d N n f y = cthj.usum (cthj.rat_vec d N n)
+      (fun γ => complex.mul (cthl.kernel (euler_totient N * n) y (ctd.real_image d N n γ)) (f (cm_adelic.diagonal d N γ)))
+  unfold ctd.theta; rw [cthl.entire_theta_eq_kernel]; unfold cthj.theta
+  apply cthj.usum_congr; intro γ hγ; unfold cthj.term; trivial
+
+-- θ_(V⁻)(g)(y) = conj θ_V(ḡ)(y): the θ function of the conjugate model (antiholomorphic in y).
+-> cswt.theta_neg (d N n : ℕ) (g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (y : ℕ → ℂ) : ℂ :=
+  complex.conj (ctd.theta d N n (cswt.conj_test g) y)
+
+-- θ_(V⁻)(g)(y) = ∑_(γ ∈ V(E)) conj(vac(Aγ) e^⟨Aγ, y⟩) g(α⁻¹γ).
++ cswt.theta_neg_series (d N n : ℕ) (g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (y : ℕ → ℂ) :
+    cswt.theta_neg d N n g y = cthj.usum (cthj.rat_vec d N n)
+      (fun γ => complex.mul (complex.conj (cthl.kernel (euler_totient N * n) y (ctd.real_image d N n γ))) (g (cm_adelic.diagonal d N γ)))
+  unfold cswt.theta_neg; rw [cswt.theta_series, ← cswt.usum_conj]
+  apply cthj.usum_congr; intro γ hγ
+  rw [complex.conj_mul, cswt.conj_test_def, complex.conj_conj]
+
++ cswt.theta_neg_conj_test (d N n : ℕ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (y : ℕ → ℂ) :
+    cswt.theta_neg d N n (cswt.conj_test f) y = complex.conj (ctd.theta d N n f y)
+  unfold cswt.theta_neg; rw [cswt.conj_test_conj]
+
+-- The vacuum, the rational Heisenberg translates and the Weil operators of V⁻ have the conjugate θ functions.
++ cswt.theta_neg_vac (d N n : ℕ) (y : ℕ → ℂ) :
+    cswt.theta_neg d N n (cswt.vac_neg d N n) y = complex.conj (ctd.theta d N n (cm_adelic.vacuum d N n) y)
+  rw [cswt.vac_neg_eq, cswt.theta_neg_conj_test]
+
++ cswt.theta_neg_rho (d N n : ℕ) (t : ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (y : ℕ → ℂ) :
+    cswt.theta_neg d N n (cswt.rho_neg d N n t (cswt.conj_test f)) y = complex.conj (ctd.theta d N n (ctd.rho d N n t f) y)
+  unfold cswt.theta_neg; rw [cswt.rho_neg_conj]
+
++ cswt.theta_neg_omega (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (y : ℕ → ℂ) :
+    cswt.theta_neg d N n (cswt.omega_neg d N n g c K u (cswt.conj_test f)) y =
+      complex.conj (ctd.theta d N n (cwop.omega d N n g (complex.conj c) K u f) y)
+  unfold cswt.theta_neg; rw [cswt.omega_neg_conj_test]
+
+-- ====================================================================================
+-- SECTION 5: θ_W ON W = V ⊕ V⁻ AND THE BOX FORMULA θ_W(f ⊠ g) = θ_V(f) θ_(V⁻)(g)
+-- ====================================================================================
+
+-- The archimedean component of W: the product Gaussian, holomorphic Bargmann kernel on V, conjugate kernel on V⁻.
+-> cswt.arch_W (d N n : ℕ) (y y' g : ℕ → ℂ) : ℂ :=
+  complex.mul (cthl.kernel (euler_totient N * n) y (ctd.real_image d N n g))
+    (complex.conj (cthl.kernel (euler_totient N * n) y' (ctd.real_image d N n (cswt.vtail n g))))
+
+-- θ_W(F)(y, y') = ∑_(γ ∈ W(E)) arch_W(y, y')(γ) F(α⁻¹γ), W(E) = E^(n+n) (`cthj.theta` with identity archimedean map).
+-> cswt.theta_W (d N n : ℕ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (y y' : ℕ → ℂ) : ℂ :=
+  cthj.theta (cthj.rat_vec d N (n + n)) (fun g => g) (cm_adelic.diagonal d N) (cswt.arch_W d N n y y') F
+
++ cswt.theta_W_series (d N n : ℕ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (y y' : ℕ → ℂ) :
+    cswt.theta_W d N n F y y' = cthj.usum (cthj.rat_vec d N (n + n))
+      (fun γ => complex.mul (cswt.arch_W d N n y y' γ) (F (cm_adelic.diagonal d N γ)))
+  unfold cswt.theta_W cthj.theta
+  apply cthj.usum_congr; intro γ hγ; unfold cthj.term; trivial
+
+-- THE BOX FORMULA (Fubini for unordered sums, no summability hypothesis): for f depending only on the V coordinates,
+--   θ_W(f ⊠ g)(y, y') = θ_V(f)(y) · θ_(V⁻)(g)(y').
++ cswt.theta_box (d N n : ℕ) (f g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : clus.local n f) (y y' : ℕ → ℂ) :
+    cswt.theta_W d N n (cwop.box_test n f g) y y' = complex.mul (ctd.theta d N n f y) (cswt.theta_neg d N n g y')
+  rw [cswt.theta_W_series, cswt.theta_series, cswt.theta_neg_series]
+  set X := euler_totient N * n with hX
+  have hinj : ∀ x x' z z', cthj.rat_vec d N n x → cthj.rat_vec d N n x' → cthj.rat_vec d N n z → cthj.rat_vec d N n z' →
+      cswt.vjoin n x z = cswt.vjoin n x' z' → x = x' ∧ z = z'
+    intro x x' z z' hx hx' hz hz' e
+    exact cswt.vjoin_inj d N n x x' z z' hx hx' e
+  have hR : ∀ v, cthj.rat_vec d N (n + n) v ↔ ∃ x z, cthj.rat_vec d N n x ∧ cthj.rat_vec d N n z ∧ v = cswt.vjoin n x z
+    intro v; constructor
+    · intro hv
+      have sp := cswt.rat_vec_split d N n v hv
+      exact ⟨cswt.vhead n v, cswt.vtail n v, sp.1, sp.2.1, sp.2.2⟩
+    · intro ex
+      obtain ⟨x, z, hx, hz, e⟩ := ex
+      rw [e]; exact cswt.rat_vec_vjoin d N n x z hx hz
+  have hh : ∀ x z, cthj.rat_vec d N n x → cthj.rat_vec d N n z →
+      complex.mul (cswt.arch_W d N n y y' (cswt.vjoin n x z)) (cwop.box_test n f g (cm_adelic.diagonal d N (cswt.vjoin n x z))) =
+        complex.mul (complex.mul (cthl.kernel X y (ctd.real_image d N n x)) (f (cm_adelic.diagonal d N x)))
+          (complex.mul (complex.conj (cthl.kernel X y' (ctd.real_image d N n z))) (g (cm_adelic.diagonal d N z)))
+    intro x z hx hz
+    have fe : f (cm_adelic.diagonal d N (cswt.vjoin n x z)) = f (cm_adelic.diagonal d N x)
+      apply hf; intro w i hi; exact cswt.diag_head d N n x z w i hi
+    unfold cswt.arch_W cwop.box_test
+    rw [cswt.real_image_vjoin, cswt.vtail_vjoin, cswt.diag_tail, fe, ← hX]
+    ring
+  exact cswt.usum_prod (cthj.rat_vec d N n) (cthj.rat_vec d N n) (cthj.rat_vec d N (n + n)) (cswt.vjoin n)
+      (fun γ => complex.mul (cthl.kernel X y (ctd.real_image d N n γ)) (f (cm_adelic.diagonal d N γ)))
+      (fun γ => complex.mul (complex.conj (cthl.kernel X y' (ctd.real_image d N n γ))) (g (cm_adelic.diagonal d N γ)))
+      (fun γ => complex.mul (cswt.arch_W d N n y y' γ) (cwop.box_test n f g (cm_adelic.diagonal d N γ))) hinj hR hh
+
+-- ====================================================================================
+-- SECTION 6: VACUUM, HEISENBERG OPERATORS, KERNEL AND FINITE WEIL OPERATOR OF W = V ⊕ V⁻; BOX COMPATIBILITY
+-- Points of W(𝔸_f) are points with n + n coordinates (V first, V⁻ last, `cm_adelic.tail n`); f ⊠ g = `cwop.box_test`.
+-- ====================================================================================
+
+-- vac_W = vac ⊠ vac⁻.
+-> cswt.vac_W (d N n : ℕ) (x : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  complex.mul (cm_adelic.vacuum d N n x) (cswt.vac_neg d N n (cm_adelic.tail n x))
+
++ cswt.vac_W_box (d N n : ℕ) : cswt.vac_W d N n = cwop.box_test n (cm_adelic.vacuum d N n) (cswt.vac_neg d N n)
+  funext x; unfold cswt.vac_W cwop.box_test; trivial
+
+-- Heisenberg operators of W: the character of ⟨,⟩_V ⊕ (−⟨,⟩_V) is B(y, x) · conj B(y'', x'') (y'', x'' the V⁻ parts).
+-> cswt.heis_W (d N n : ℕ) (y : (ℂ → ℝ) → ℕ → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  complex.mul (complex.mul (cm_adelic.bicharacter d N n y x) (complex.conj (cm_adelic.bicharacter d N n (cm_adelic.tail n y) (cm_adelic.tail n x))))
+    (F (cm_adelic.shift x y))
+
++ cswt.tail_shift (n : ℕ) (x y : (ℂ → ℝ) → ℕ → ℂ) : cm_adelic.tail n (cm_adelic.shift x y) = cm_adelic.shift (cm_adelic.tail n x) (cm_adelic.tail n y)
+  funext w; funext i; unfold cm_adelic.tail cm_adelic.shift; trivial
+
+-- ϱ_W(y)(f ⊠ g) = ϱ(y) f ⊠ ϱ⁻(y'') g.
++ cswt.heis_W_box (d N n : ℕ) (y : (ℂ → ℝ) → ℕ → ℂ) (f g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    cswt.heis_W d N n y (cwop.box_test n f g) x =
+      cwop.box_test n (cm_adelic.heisenberg d N n y f) (cswt.heis_neg d N n (cm_adelic.tail n y) g) x
+  unfold cswt.heis_W cwop.box_test cm_adelic.heisenberg cswt.heis_neg
+  rw [cswt.tail_shift]
+  ring
+
+-- The reproducing kernel of W: K_W(z, y) = K(z, y) conj K(z'', y'') = ϱ_W(−y) vac_W (z).
+-> cswt.ker_W (d N n : ℕ) (z y : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  complex.mul (cwop.ker d N n z y) (cswt.ker_neg d N n (cm_adelic.tail n z) (cm_adelic.tail n y))
+
++ cswt.ker_W_eq (d N n : ℕ) (z y : (ℂ → ℝ) → ℕ → ℂ) :
+    cswt.ker_W d N n z y = cswt.heis_W d N n (fun w i => complex.neg (y w i)) (cswt.vac_W d N n) z
+  rw [cswt.vac_W_box, cswt.heis_W_box]
+  have tn : cm_adelic.tail n (fun w i => complex.neg (y w i)) = (fun w i => complex.neg (cm_adelic.tail n y w i))
+    funext w; funext i; unfold cm_adelic.tail; trivial
+  have k1 : cwop.ker d N n z y = cm_adelic.heisenberg d N n (fun w i => complex.neg (y w i)) (cm_adelic.vacuum d N n) z
+    unfold cwop.ker cm_adelic.vacuum_translate; trivial
+  unfold cswt.ker_W cwop.box_test
+  rw [tn, k1, cswt.ker_neg_eq]
+
+-- THE FINITE WEIL OPERATOR OF W (source system (K, u) of points with n + n coordinates, scalar c):
+--   ω_W(G) F (z) = c · ∑_k F(G u_k) · K_W(z, u_k).
+-> cswt.omega_W (d N n : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  complex.mul c (csum K (fun k => complex.mul (F (clus.mv (n + n) G (u k))) (cswt.ker_W d N n z (u k))))
+
++ cswt.omega_W_def (d N n : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    cswt.omega_W d N n G c K u F z = complex.mul c (csum K (fun k => complex.mul (F (clus.mv (n + n) G (u k))) (cswt.ker_W d N n z (u k)))) := by rfl
+
++ cswt.ker_join (d N n : ℕ) (z u v : (ℂ → ℝ) → ℕ → ℂ) : cwop.ker d N n z (cm_adelic.join n u v) = cwop.ker d N n z u
+  unfold cwop.ker
+  apply cm_adelic.vacuum_translate.congr_both_finite
+  · intro w fw i ii; rw [cm_adelic.join_apply_first n u v w i ii]
+  · intro w fw i ii; rfl
+
+-- BOX COMPATIBILITY for block-diagonal (γ, γ'): with the product source system (`cwop.box_rows`) and scalar c·e,
+--   ω_W(diag(A, B)) (f ⊠ g) = ω_V(A) f ⊠ ω_(V⁻)(B) g   (any scalars, any source lists; no hypothesis on the points).
++ cswt.omega_W_box (d N n K J : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c e : ℂ)
+    (f g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (u v : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hf : clus.local n f) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    cswt.omega_W d N n (fun w => cmat.block_diag n (A w) (B w)) (complex.mul c e) (K * J) (cwop.box_rows n J u v) (cwop.box_test n f g) z =
+      cwop.box_test n (cwop.omega d N n A c K u f) (cswt.omega_neg d N n B e J v g) z
+  have hf' : ∀ x y : (ℂ → ℝ) → ℕ → ℂ, (∀ w : ℂ → ℝ, ∀ i<n, x w i=y w i) → f x=f y
+    intro x y same; exact hf x y same
+  have terms : csum (K * J) (fun k => complex.mul (cwop.box_test n f g (clus.mv (n + n) (fun w => cmat.block_diag n (A w) (B w)) (cwop.box_rows n J u v k))) (cswt.ker_W d N n z (cwop.box_rows n J u v k))) =
+      complex.mul (csum K (fun i => cwop.term d N n A f z (u i))) (csum J (fun j => complex.mul (g (clus.mv n B (v j))) (cswt.ker_neg d N n (cm_adelic.tail n z) (v j))))
+    rw [csum.rectangular_table, ← csum.scale_right]; apply csum.congr; intro i ii; rw [← csum.scale_left]; apply csum.congr; intro j jj
+    have ids := div_mod_unique.nat (i*J+j) J i j (by ring) jj
+    have row : cwop.box_rows n J u v (i*J+j) = cm_adelic.join n (u i) (v j)
+      funext w; funext t; unfold cwop.box_rows; rw [← ids.1, ← ids.2]
+    rw [row, cwop.box_test.mv_block_diag n n A B f g hf', cm_adelic.tail_join]
+    rw [clus.mv.congr_coordinates n A (cm_adelic.join n (u i) (v j)) (u i) (by intro w k kk; exact cm_adelic.join_apply_first n _ _ w k kk)]
+    unfold cswt.ker_W cwop.term
+    rw [cm_adelic.tail_join, cswt.ker_join]
+    ring
+  rw [cswt.omega_W_def, terms]
+  unfold cwop.box_test cswt.omega_neg cwop.omega
+  ring
+
++ cswt.local_of_finite (n : ℕ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (h : cwop.finite_local n F) : clus.local n F
+  intro X Z same
+  apply h; intro w fw i hi; exact same w i hi
+
+-- θ-LEVEL BOX COMPATIBILITY: for block-diagonal (A, B),
+--   θ_W(ω_W(diag(A, B))(f ⊠ g))(y, y') = θ_V(ω_V(A) f)(y) · θ_(V⁻)(ω_(V⁻)(B) g)(y').
++ cswt.theta_W_omega_box (d N n K J : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c e : ℂ)
+    (f g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (u v : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hf : clus.local n f) (y y' : ℕ → ℂ) :
+    cswt.theta_W d N n (cswt.omega_W d N n (fun w => cmat.block_diag n (A w) (B w)) (complex.mul c e) (K * J) (cwop.box_rows n J u v) (cwop.box_test n f g)) y y' =
+      complex.mul (ctd.theta d N n (cwop.omega d N n A c K u f) y) (cswt.theta_neg d N n (cswt.omega_neg d N n B e J v g) y')
+  have fe : cswt.omega_W d N n (fun w => cmat.block_diag n (A w) (B w)) (complex.mul c e) (K * J) (cwop.box_rows n J u v) (cwop.box_test n f g) =
+      cwop.box_test n (cwop.omega d N n A c K u f) (cswt.omega_neg d N n B e J v g)
+    funext z; exact cswt.omega_W_box d N n K J A B c e f g u v hf z
+  have lo := cswt.local_of_finite n (cwop.omega d N n A c K u f) (cwop.local_omega d N n A c K u f)
+  rw [fe]
+  exact cswt.theta_box d N n (cwop.omega d N n A c K u f) (cswt.omega_neg d N n B e J v g) lo y y'
+
+-- With the saturation scalars: the scalar act(A)·act(B) of the box source system is Codex's saturation scalar of the
+-- block matrix (`cwop.act_scalar.block_diag`), for left-unitary represented A, B.
++ cswt.omega_W_box_sat (N0 d s n K J : ℕ) (par : cm_params N0 d) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (au : cm_adelic.left_unitary n A) (bu : cm_adelic.left_unitary n B)
+    (ar : ∀ i<n, ∀ j<n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => A w i j))
+    (br : ∀ i<n, ∀ j<n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => B w i j))
+    (f g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (u v : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hf : clus.local n f) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    cswt.omega_W d (cm_N1 N0 s) n (fun w => cmat.block_diag n (A w) (B w)) (cwop.act_scalar N0 d s (n + n) (fun w => cmat.block_diag n (A w) (B w)))
+        (K * J) (cwop.box_rows n J u v) (cwop.box_test n f g) z =
+      cwop.box_test n (cwop.omega d (cm_N1 N0 s) n A (cwop.act_scalar N0 d s n A) K u f)
+        (cswt.omega_neg d (cm_N1 N0 s) n B (cwop.act_scalar N0 d s n B) J v g) z
+  have sc := cwop.act_scalar.block_diag N0 d s n n par A B au bu ar br
+  rw [sc]
+  exact cswt.omega_W_box d (cm_N1 N0 s) n K J A B (cwop.act_scalar N0 d s n A) (cwop.act_scalar N0 d s n B) f g u v hf z
+
+-- ====================================================================================
+-- SECTION 7: NON-VANISHING OF θ_W ON BOX PRODUCTS
+-- ====================================================================================
+
+-- θ_W(f ⊠ f̄)(y, y) = |θ_V(f)(y)|²-type product θ_V(f)(y) · conj θ_V(f)(y).
++ cswt.theta_W_box_conj (d N n : ℕ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : clus.local n f) (y y' : ℕ → ℂ) :
+    cswt.theta_W d N n (cwop.box_test n f (cswt.conj_test f)) y y' = complex.mul (ctd.theta d N n f y) (complex.conj (ctd.theta d N n f y'))
+  rw [cswt.theta_box d N n f (cswt.conj_test f) hf y y', cswt.theta_neg_conj_test]
+
++ cswt.theta_W_box_conj_ne (d N n : ℕ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : clus.local n f) (y : ℕ → ℂ)
+    (hne : ctd.theta d N n f y ≠ complex.zero) :
+    cswt.theta_W d N n (cwop.box_test n f (cswt.conj_test f)) y y ≠ complex.zero
+  rw [cswt.theta_W_box_conj d N n f hf y y]
+  exact complex.mul_ne_zero _ _ hne (complex.conj_ne_zero _ hne)
+
+-- θ_W of the W-vacuum: θ_W(vac_W)(y, y') = Θ_vac(y) · conj Θ_vac(y').
++ cswt.theta_W_vac (d N n : ℕ) (y y' : ℕ → ℂ) :
+    cswt.theta_W d N n (cswt.vac_W d N n) y y' =
+      complex.mul (ctd.theta d N n (cm_adelic.vacuum d N n) y) (complex.conj (ctd.theta d N n (cm_adelic.vacuum d N n) y'))
+  rw [cswt.vac_W_box, cswt.vac_neg_eq]
+  exact cswt.theta_W_box_conj d N n (cm_adelic.vacuum d N n) (clus.local_vacuum d N n) y y'
+
+-- θ_W(vac ⊠ vac⁻) ≢ 0 exactly when Θ_vac ≢ 0.
++ cswt.theta_W_vac_ne_iff (d N n : ℕ) :
+    (∃ y y' : ℕ → ℂ, cswt.theta_W d N n (cswt.vac_W d N n) y y' ≠ complex.zero) ↔
+      (∃ y : ℕ → ℂ, ctd.theta d N n (cm_adelic.vacuum d N n) y ≠ complex.zero)
+  constructor
+  · intro ex
+    obtain ⟨y, y', ne⟩ := ex
+    refine ⟨y, ?_⟩
+    intro z
+    apply ne
+    rw [cswt.theta_W_vac, z, complex.zero_mul]
+  · intro ex
+    obtain ⟨y, ne⟩ := ex
+    refine ⟨y, y, ?_⟩
+    rw [cswt.theta_W_vac]
+    exact complex.mul_ne_zero _ _ ne (complex.conj_ne_zero _ ne)
+
+-- LEAN `exists_theta_boxProd_ne_zero` (under the chart of the finite vacuum that gives the nonzero strong theta function
+-- Θ* of `ctn.exists_ne_zero`): some box product f ⊠ g of a V-test f (depending only on the V coordinates) and a V⁻-test
+-- g = f̄ has θ_W(f ⊠ g) ≢ 0.  Explicitly f = ϱ(α⁻¹δ) f_δ, (y, y') = (−Aδ, −Aδ).
++ cswt.exists_theta_box_ne (N0 d s n : ℕ) (hP : cm_params N0 d) (hch : crp.charted d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n)) :
+    ∃ (f g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (y y' : ℕ → ℂ), clus.local n f ∧ g = cswt.conj_test f ∧
+      cswt.theta_W d (cm_N1 N0 s) n (cwop.box_test n f g) y y' ≠ complex.zero
+  obtain ⟨δ, hδ, hs, hne⟩ := ctn.exists_ne_zero N0 d s n hP hch
+  have lf := clus.local_star d (cm_N1 N0 s) n δ
+  rw [ctn.star_test_def] at lf
+  have nz := cswt.theta_W_box_conj_ne d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n δ (ctn.tw d (cm_N1 N0 s) n δ)) lf
+      (fun p => complex.neg (ctd.real_image d (cm_N1 N0 s) n δ p)) hne
+  exact ⟨ctd.rho d (cm_N1 N0 s) n δ (ctn.tw d (cm_N1 N0 s) n δ), cswt.conj_test (ctd.rho d (cm_N1 N0 s) n δ (ctn.tw d (cm_N1 N0 s) n δ)),
+    fun p => complex.neg (ctd.real_image d (cm_N1 N0 s) n δ p), fun p => complex.neg (ctd.real_image d (cm_N1 N0 s) n δ p), lf, by rfl, nz⟩
+
+#axioms cswt.usum_conj
+#axioms cswt.slice_sum
+#axioms cswt.usum_prod
+#axioms cswt.rat_vec_vjoin
+#axioms cswt.vjoin_inj
+#axioms cswt.rat_vec_split
+#axioms cswt.real_image_vjoin
+#axioms cswt.heis_neg_conj
+#axioms cswt.rho_neg_conj
+#axioms cswt.ker_neg_eq
+#axioms cswt.omega_neg_eq_negative
+#axioms cswt.omega_neg_conj
+#axioms cswt.omega_neg_conj_test
+#axioms cswt.theta_series
+#axioms cswt.theta_neg_series
+#axioms cswt.theta_neg_conj_test
+#axioms cswt.theta_neg_vac
+#axioms cswt.theta_neg_rho
+#axioms cswt.theta_neg_omega
+#axioms cswt.theta_W_series
+#axioms cswt.theta_box
+#axioms cswt.heis_W_box
+#axioms cswt.ker_W_eq
+#axioms cswt.omega_W_box
+#axioms cswt.theta_W_omega_box
+#axioms cswt.omega_W_box_sat
+#axioms cswt.theta_W_box_conj
+#axioms cswt.theta_W_box_conj_ne
+#axioms cswt.theta_W_vac
+#axioms cswt.theta_W_vac_ne_iff
+#axioms cswt.exists_theta_box_ne

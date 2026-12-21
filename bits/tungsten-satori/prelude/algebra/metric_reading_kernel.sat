@@ -1,0 +1,214 @@
+-- Intersect a metric frame with successive homogeneous coordinate readings.
+import algebra.metric_row_kernel
+import algebra.finite_function_samples
+import finite_range
+
++ MetricFrame.gram_pd (F : MetricFrame) (reg : F.regular) (pd : cmat.is_pd F.ambient F.metric) : cmat.is_pd F.dim F.gram
+  constructor
+  · intro i ii j jj
+    have a := cmat.adj_cross_gram F.ambient F.metric F.basis F.basis pd.1 i j
+    unfold MetricFrame.gram cmat.cross_gram cmat.frame_dual; unfold cmat.cross_gram cmat.frame_dual at a
+    unfold cmat.adj at a; rw [a,cmat.mul_assoc]
+  · intro v nz; rw [MetricFrame.gram_pairing]; apply pd.2
+    by_contra no; have zero : ∀ i<F.ambient, F.synthesize v i=complex.zero := by intro i ii; by_contra ne; exact no ⟨i,ii,ne⟩
+    obtain ⟨k,kk,active⟩ := nz; exact active (MetricFrame.independent_of_regular F reg v zero k kk)
+
+-> MetricFrame.cut (F : MetricFrame) (r : Vec F.ambient) : MetricFrame :=
+  let row := fun k => cmat.mul F.ambient (fun _ => r) F.basis 0 k in
+  let K := MetricFrame.row_kernel F.dim F.gram row in MetricFrame.mk F.ambient K.dim F.metric (cmat.mul F.dim F.basis K.basis)
+
++ MetricFrame.cut_spec (F : MetricFrame) (r : Vec F.ambient) (reg : F.regular) (pd : cmat.is_pd F.ambient F.metric) :
+    let H := F.cut r in H.ambient=F.ambient ∧ H.metric=F.metric ∧ H.regular ∧
+    (H.dim=F.dim ∨ H.dim+1=F.dim) ∧
+    (∀ v : Vec F.ambient, H.contains v ↔ F.contains v ∧ csum F.ambient (fun i => complex.mul (r i) (v i))=complex.zero) ∧
+    ((∃ v : Vec F.ambient, F.contains v ∧ csum F.ambient (fun i => complex.mul (r i) (v i))≠complex.zero) → H.dim+1=F.dim)
+  set row := fun k => cmat.mul F.ambient (fun _ => r) F.basis 0 k with hr
+  set K := MetricFrame.row_kernel F.dim F.gram row with hK; set H := F.cut r with hH
+  have A : H.ambient=F.ambient ∧ H.metric=F.metric ∧ H.dim=K.dim ∧ H.basis=cmat.mul F.dim F.basis K.basis := by
+    rw [hH]; unfold MetricFrame.cut; rw [←hr,←hK]; exact ⟨rfl,rfl,rfl,rfl⟩
+  have spec := MetricFrame.row_kernel_spec F.dim F.gram row (MetricFrame.gram_pd F reg pd); rw [←hK] at spec
+  have nest : ∀ z : Vec H.dim, H.synthesize z=F.synthesize (K.synthesize z)
+    intro z; unfold MetricFrame.synthesize; rw [A.2.2.1,A.2.2.2,cmat.apply_mul_fun F.dim K.dim]
+  have indep := MetricFrame.independent_of_regular F reg; have kd := MetricFrame.independent_of_regular K spec.2.2.2.1
+  have regular : H.regular
+    apply MetricFrame.regular_of_independent H (by rw [A.1,A.2.1]; exact pd)
+    intro z zero j jj; rw [nest z,A.1] at zero; rw [A.2.2.1] at jj
+    exact kd z (by intro k kk; apply indep (K.synthesize z) zero k; rw [←spec.1]; exact kk) j jj
+  have contract : ∀ (v : Vec F.ambient) (u : Vec F.dim), (∀ i<F.ambient, v i=F.synthesize u i) →
+      csum F.ambient (fun i => complex.mul (r i) (v i))=csum F.dim (fun k => complex.mul (row k) (u k))
+    intro v u h
+    have whole : csum F.ambient (fun i => complex.mul (r i) (v i))=cmat.apply F.ambient (fun _ => r) (F.synthesize u) 0 := by
+      unfold cmat.apply; apply csum.congr; intro i ii; rw [h i ii]
+    rw [whole]; unfold MetricFrame.synthesize; rw [←cmat.apply_mul_fun F.ambient F.dim]; unfold cmat.apply; rw [hr]
+  have mem : ∀ v : Vec F.ambient, H.contains v ↔ F.contains v ∧ csum F.ambient (fun i => complex.mul (r i) (v i))=complex.zero
+    intro v; constructor
+    · intro hv; obtain ⟨z,hz⟩ := hv; rw [nest z,A.1] at hz
+      have km : K.contains (K.synthesize z) := by use z; intro i ii; rfl
+      exact ⟨⟨K.synthesize z,hz⟩,(by rw [contract v (K.synthesize z) hz]; exact (spec.2.2.2.2 _).mp km)⟩
+    · intro both; obtain ⟨u,hu⟩ := both.1; have zero := both.2; rw [contract v u hu] at zero
+      obtain ⟨z,hz⟩ := (spec.2.2.2.2 u).mpr zero
+      use z; intro i ii; rw [A.1] at ii; rw [nest z,hu i ii]; unfold MetricFrame.synthesize cmat.apply
+      apply csum.congr; intro k kk; rw [hz k (by rw [spec.1]; exact kk)]; unfold MetricFrame.synthesize cmat.apply; trivial
+  have size := spec.2.2.1
+  by_cases live : ∃ k<F.dim, row k≠complex.zero
+  · rw [if_pos live] at size; obtain ⟨k,kk,nz⟩ := live
+    have down : H.dim+1=F.dim := by rw [A.2.2.1,size]; omega
+    exact ⟨A.1,A.2.1,regular,(by right; exact down),mem,fun _ => down⟩
+  · rw [if_neg live] at size
+    refine ⟨A.1,A.2.1,regular,(by left; rw [A.2.2.1,size]),mem,?_⟩
+    intro witness; obtain ⟨v,vm,nz⟩ := witness; obtain ⟨u,hu⟩ := vm; rw [contract v u hu] at nz
+    have zero : csum F.dim (fun k => complex.mul (row k) (u k))=complex.zero := by
+      apply csum.zero_of_all_zero; intro k kk; have z : row k=complex.zero := by by_contra ne; exact live ⟨k,kk,ne⟩
+      rw [z,complex.zero_mul]
+    exfalso; exact nz zero
+
+#axioms MetricFrame.cut_spec
+
+-> FunctionSamples.kernel_prefix (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (G : Mat n n) (m : ℕ) : MetricFrame :=
+  nat_rec (MetricFrame.mk n n G cmat.id) (fun q F => F.cut (fun k => e k (I.point q))) m
+
++ FunctionSamples.basis.kernel_prefix (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (D : α → Prop) (base : I.basis n e D)
+    (G : Mat n n) (pd : cmat.is_pd n G) (m : ℕ) : m≤I.size →
+    let F := I.kernel_prefix n e G m in F.ambient=n ∧ F.metric=G ∧ F.regular ∧ F.dim+m=n ∧
+      ∀ v : Vec n, F.contains v ↔ ∀ j<m, period.synthesis n e v (I.point j)=complex.zero
+  induction m with bound q ih bound
+  · set F := I.kernel_prefix n e G 0 with hF
+    have f : F=MetricFrame.mk n n G cmat.id := by rw [hF]; unfold FunctionSamples.kernel_prefix; rw [nat_rec_zero]
+    have a : F.ambient=n ∧ F.dim=n ∧ F.metric=G ∧ F.basis=cmat.id := by rw [f]; exact ⟨rfl,rfl,rfl,rfl⟩
+    have id : ∀ v : Vec n, ∀ i<n, F.synthesize v i=v i := by intro v i ii; unfold MetricFrame.synthesize; rw [a.2.1,a.2.2.2]; exact cmat.apply_id_m50 n v i ii
+    have reg : F.regular
+      apply MetricFrame.regular_of_independent F (by rw [a.1,a.2.2.1]; exact pd)
+      intro u zero k kk; rw [a.1] at zero; rw [a.2.1] at kk; have z := zero k kk; rw [id u k kk] at z; exact z
+    refine ⟨a.1,a.2.2.1,reg,(by rw [a.2.1]; omega),?_⟩; intro v; constructor
+    · intro mem j jj; omega
+    · intro all; use v; intro i ii; rw [a.1] at ii; exact (id v i ii).symm
+  · set F := I.kernel_prefix n e G q with hF; set H := I.kernel_prefix n e G (succ q) with hH
+    have prev := ih (by omega)
+    have step : H=F.cut (fun k => e k (I.point q)) := by rw [hH,hF]; unfold FunctionSamples.kernel_prefix; rw [nat_rec_succ]
+    have cut := MetricFrame.cut_spec F (fun k => e k (I.point q)) prev.2.2.1 (by rw [prev.1,prev.2.1]; exact pd)
+    rw [←step] at cut
+    have hit : ∃ v : Vec n, F.contains v ∧ csum F.ambient (fun i => complex.mul (e i (I.point q)) (v i))≠complex.zero
+      obtain ⟨v,read⟩ := base.interpolate (fun j => cmat.id j q)
+      use v; constructor
+      · apply (prev.2.2.2.2 v).mpr; intro j jj; rw [read j (by omega)]; unfold cmat.id; rw [if_neg (by omega)]
+      · rw [prev.1]; change period.synthesis n e v (I.point q)≠complex.zero; rw [read q (by omega)]; unfold cmat.id; exact complex.one_ne_zero
+    have down := cut.2.2.2.2.2 hit; have size := prev.2.2.2.1
+    refine ⟨(by rw [cut.1,prev.1]),(by rw [cut.2.1,prev.2.1]),cut.2.2.1,(by omega),?_⟩
+    intro v; have both := cut.2.2.2.2.1 v; rw [prev.1] at both
+    constructor
+    · intro hv j jj; have pair := both.mp hv; by_cases last : j=q
+      · rw [last]; exact pair.2
+      · exact (prev.2.2.2.2 v).mp pair.1 j (by omega)
+    · intro all; apply both.mpr; exact ⟨(prev.2.2.2.2 v).mpr (by intro j jj; exact all j (by omega)),all q (by omega)⟩
+
++ FunctionSamples.basis.kernel_frame (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (D : α → Prop) (base : I.basis n e D)
+    (G : Mat n n) (pd : cmat.is_pd n G) :
+    let F := I.kernel_prefix n e G I.size in F.ambient=n ∧ F.metric=G ∧ F.regular ∧ F.dim+I.size=n ∧
+      (∀ v : Vec n, F.contains v ↔ ∀ x, D x → period.synthesis n e v x=complex.zero) ∧
+      ∀ (v : Vec n) (x : α), D x → period.synthesis n e (F.project v) x=complex.zero
+  set F := I.kernel_prefix n e G I.size with hF
+  have prefix := FunctionSamples.basis.kernel_prefix (n := n) I e D base G pd I.size (by omega); rw [←hF] at prefix
+  have exact_kernel : ∀ v : Vec n, F.contains v ↔ ∀ x, D x → period.synthesis n e v x=complex.zero
+    intro v; constructor
+    · intro mem; exact base.detect v ((prefix.2.2.2.2 v).mp mem)
+    · intro vanishes; apply (prefix.2.2.2.2 v).mpr; intro j jj; exact vanishes (I.point j) (base.domain j jj)
+  exact ⟨prefix.1,prefix.2.1,prefix.2.2.1,prefix.2.2.2.1,exact_kernel,(by intro v; exact (exact_kernel (F.project v)).mp (MetricFrame.project_mem F v))⟩
+
+#axioms MetricFrame.gram_pd
+#axioms FunctionSamples.basis.kernel_prefix
+#axioms FunctionSamples.basis.kernel_frame
+
++ FunctionSamples.basis.size_le_readings (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (D : α → Prop) (base : I.basis n e D)
+    (m : ℕ) (rows : Mat m n) (cover : ∀ x, D x → ∃ j<m, ∀ k<n, e k x=rows j k) : I.size≤m
+  by_contra many
+  set key := fun j => choice (fun l => l<m ∧ ∀ k<n, e k (I.point j)=rows l k) with hk
+  have entry : ∀ j<I.size, key j<m ∧ ∀ k<n, e k (I.point j)=rows (key j) k
+    intro j jj; rw [hk]; exact choice.spec _ (cover (I.point j) (base.domain j jj))
+  obtain ⟨u,uu,v,vv,lt,same⟩ := nat.pigeonhole I.size m key (by omega) (by intro j jj; exact (entry j jj).1)
+  obtain ⟨z,read⟩ := base.interpolate (fun j => cmat.id j u)
+  have eq : period.synthesis n e z (I.point u)=period.synthesis n e z (I.point v)
+    unfold period.synthesis; apply csum.congr; intro k kk; rw [(entry u uu).2 k kk,(entry v vv).2 k kk,same]
+  rw [read u uu,read v vv] at eq; unfold cmat.id at eq
+  have ne : v≠u := by omega; simp [ne] at eq
+  exact complex.one_ne_zero eq
+
+#axioms FunctionSamples.basis.size_le_readings
+
+-> FunctionSamples.nullspace (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (G : Mat n n) : MetricFrame := I.kernel_prefix n e G I.size
+
+prop_structure FunctionSamples.solution_space (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (D : α → Prop) (G : Mat n n) (point : Vec n → α → Prop) :=
+  basis : I.basis n e D
+  ambient : (I.nullspace n e G).ambient=n
+  metric : (I.nullspace n e G).metric=G
+  regular : (I.nullspace n e G).regular
+  dimension : (I.nullspace n e G).dim+I.size=n
+  contains : ∀ v : Vec n, (I.nullspace n e G).contains v ↔ ∀ x, D x → point v x
+  test : ∀ v : Vec n, (∀ x, D x → point v x) ↔ ∀ k<I.size, point v (I.point k)
+  project : ∀ v : Vec n, ∀ x, D x → point ((I.nullspace n e G).project v) x
+  first : I.size<n → let F := I.nullspace n e G in (∃ k<n, F.basis k 0≠complex.zero) ∧ ∀ x, D x → point (fun k => F.basis k 0) x
+
++ FunctionSamples.common_kernel (n : ℕ) (e : ℕ → α → ℂ) (D : α → Prop) (G : Mat n n) (pd : cmat.is_pd n G)
+    (point : Vec n → α → Prop) (law : ∀ x, D x → ∀ v : Vec n, point v x ↔ period.synthesis n e v x=complex.zero) :
+    ∃ I : FunctionSamples α, I.solution_space n e D G point
+  obtain ⟨I,base⟩ := FunctionSamples.exists_basis D n e
+  set F := I.kernel_prefix n e G I.size with hF
+  have frame := FunctionSamples.basis.kernel_frame (n := n) I e D base G pd; rw [←hF] at frame
+  have all : ∀ v : Vec n, F.contains v ↔ ∀ x, D x → point v x
+    intro v; constructor
+    · intro inside x dx; exact (law x dx v).mpr ((frame.2.2.2.2.1 v).mp inside x dx)
+    · intro points; apply (frame.2.2.2.2.1 v).mpr; intro x dx; exact (law x dx v).mp (points x dx)
+  use I; unfold FunctionSamples.solution_space FunctionSamples.nullspace; rw [←hF]; refine ⟨base,frame.1,frame.2.1,frame.2.2.1,frame.2.2.2.1,all,?_,?_,?_⟩
+  · intro v; constructor
+    · intro every k kk; exact every (I.point k) (base.domain k kk)
+    · intro sample x dx; have tested : ∀ k<I.size, period.synthesis n e v (I.point k)=complex.zero := by intro k kk; exact (law (I.point k) (base.domain k kk) v).mp (sample k kk)
+      exact (law x dx v).mpr (base.detect v tested x dx)
+  · intro v; exact (all (F.project v)).mp (MetricFrame.project_mem F v)
+  · intro few; have rank := frame.2.2.2.1; have pos : 0<F.dim := by omega
+    have nonzero := MetricFrame.basis_nonzero F frame.2.2.1 0 pos; rw [frame.1] at nonzero
+    exact ⟨nonzero,(all (fun k => F.basis k 0)).mp (MetricFrame.basis_mem F 0 pos)⟩
+
+#axioms FunctionSamples.common_kernel
+
++ FunctionSamples.solution_space.first_of_cover (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (D : α → Prop) (G : Mat n n)
+    (point : Vec n → α → Prop) (sol : I.solution_space n e D G point) (m : ℕ) (rows : Mat m n) (small : m<n)
+    (cover : ∀ x, D x → ∃ j<m, ∀ k<n, e k x=rows j k) :
+    let F := I.nullspace n e G in (∃ k<n, F.basis k 0≠complex.zero) ∧ ∀ x, D x → point (fun k => F.basis k 0) x
+  have bound := FunctionSamples.basis.size_le_readings (n := n) (m := m) I e D sol.basis rows cover
+  exact sol.first (by omega)
+
+#axioms FunctionSamples.solution_space.first_of_cover
+
++ FunctionSamples.solution_space.first_on_list (I : FunctionSamples α) (n : ℕ) (e : ℕ → α → ℂ) (D : α → Prop) (G : Mat n n)
+    (point : Vec n → α → Prop) (sol : I.solution_space n e D G point) (m : ℕ) (sites : ℕ → α) (small : m<n)
+    (cover : ∀ x, D x → ∃ j<m, x=sites j) :
+    let F := I.nullspace n e G in (∃ k<n, F.basis k 0≠complex.zero) ∧ ∀ x, D x → point (fun k => F.basis k 0) x
+  apply FunctionSamples.solution_space.first_of_cover (n := n) (m := m) I e D G point sol (fun j k => e k (sites j)) small
+  intro x dx; obtain ⟨j,jj,hit⟩ := cover x dx; use j; exact ⟨jj,(by intro k kk; rw [hit])⟩
+
+#axioms FunctionSamples.solution_space.first_on_list
+
++ MetricFrame.row_kernel_reading (n : ℕ) (G : Mat n n) (pd : cmat.is_pd n G) (row : Vec n) (e : ℕ → α → ℂ) (x : α)
+    (entry : ∀ k<n, e k x=row k) (v : Vec n) :
+    (MetricFrame.row_kernel n G row).contains v ↔ period.synthesis n e v x=complex.zero
+  have sum : period.synthesis n e v x=csum n (fun k => complex.mul (row k) (v k)) := by
+    unfold period.synthesis; apply csum.congr; intro k kk; rw [entry k kk]
+  rw [sum]; exact (MetricFrame.row_kernel_spec n G row pd).2.2.2.2 v
+
+#axioms MetricFrame.row_kernel_reading
+
+-- A determining set shorter than the vector dimension leaves a nonzero simultaneous solution.
++ FunctionSamples.nonzero_on_tests (I : FunctionSamples α) (n : ℕ) (G : Mat n n) (pd : cmat.is_pd n G) (e : ℕ → α → ℂ)
+    (point : Vec n → α → Prop) (small : I.size<n)
+    (reading : ∀ j<I.size, ∀ v : Vec n, point v (I.point j) ↔ period.synthesis n e v (I.point j)=complex.zero)
+    (test : ∀ v : Vec n, (∀ j<I.size, point v (I.point j)) → ∀ x, point v x) :
+    ∃ v : Vec n, (∃ k<n, v k≠complex.zero) ∧ ∀ x, point v x
+  set D := fun x => ∃ j<I.size, x=I.point j with hD
+  have law : ∀ x, D x → ∀ v : Vec n, point v x ↔ period.synthesis n e v x=complex.zero
+    intro x dx v; rw [hD] at dx; obtain ⟨j,jj,hit⟩ := dx; rw [hit]; exact reading j jj v
+  obtain ⟨J,sol⟩ := FunctionSamples.common_kernel (n := n) e D G pd point law
+  have result := FunctionSamples.solution_space.first_on_list (n := n) J e D G point sol I.size I.point small (by intro x dx; rw [hD] at dx; exact dx)
+  set F := J.nullspace n e G with hF
+  use fun k => F.basis k 0; refine ⟨result.1,?_⟩; apply test
+  intro j jj; apply result.2; rw [hD]; exact ⟨j,jj,rfl⟩
+
+#axioms FunctionSamples.nonzero_on_tests

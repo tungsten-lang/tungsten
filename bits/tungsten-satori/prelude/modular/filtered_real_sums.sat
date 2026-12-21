@@ -1,0 +1,27 @@
+-- Restrict a real sum to an enumerated subsequence without
+-- losing the original indices or introducing repetitions.
+import algebra.finite_field_lin_alg
+import complex_analysis
+
++ fin_filter.sum_real (P : ℕ → Prop) (n : ℕ) (f : ℕ → ℝ) :
+    (∑ j<fin_filter.count P n, f (fin_filter.nth P n j))=∑ i<n, if P i then f i else 0
+  have s : complex.re (csum (fin_filter.count P n) (fun j => complex.of_real (f (fin_filter.nth P n j))))=
+      complex.re (csum n (fun i => if P i then complex.of_real (f i) else complex.zero))
+    rw [fin_filter.csum_eq P n (fun i => complex.of_real (f i))]
+  rw [csum.re_eq,csum.re_eq] at s
+  have e : (fun i => complex.re (if P i then complex.of_real (f i) else complex.zero))=(fun i => if P i then f i else 0)
+    funext i; by_cases h : P i
+    · rw [if_pos h,if_pos h]; rfl
+    rw [if_neg h,if_neg h]; rfl
+  rw [e] at s; exact s
+
++ fin_filter.sum_part (P : ℕ → Prop) (n : ℕ) (f : ℕ → ℝ) (B : ℝ)
+    (part : ∀ m : ℕ, ∀ j : ℕ → ℕ, (∀ l<m, j l<n ∧ P (j l)) →
+      (∀ l<m, ∀ r<m, j l=j r → l=r) → (∑ l<m, f (j l))≤B) :
+    (∑ i<n, if P i then f i else 0)≤B
+  rw [←fin_filter.sum_real]
+  apply part (fin_filter.count P n) (fin_filter.nth P n)
+  · intro l hl; have a := fin_filter.nth_spec P n l hl; exact ⟨a.1,a.2.1⟩
+  intro l hl r hr eq
+  have a := (fin_filter.nth_spec P n l hl).2.2
+  rw [eq,(fin_filter.nth_spec P n r hr).2.2] at a; omega

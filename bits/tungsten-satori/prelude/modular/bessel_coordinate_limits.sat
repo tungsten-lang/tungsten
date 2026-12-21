@@ -1,0 +1,29 @@
+-- Recover raw samples from the first action by undoing the
+-- change of basis. Only entries in the finite square matter.
+import modular.laplace_uniform_criterion
+import modular.ambient_bessel_matrices
+
+-> cmat.from_basis (n : ℕ) (W A : Mat n n) : Mat n n :=
+  cmat.mul n (cmat.inv n W) (cmat.mul n A W)
+
++ cmat.from_basis.cancel (n : ℕ) (W A : Mat n n) (reg : cmat.det n W≠complex.zero) :
+    cmat.eq_on n (cmat.from_basis n W (cmat.in_basis n W A)) A
+  have mid : cmat.eq_on n (cmat.mul n (cmat.in_basis n W A) W) (cmat.mul n W A)
+    intro i hi j hj; unfold cmat.in_basis
+    rw [cmat.mul_assoc,cmat.mul_congr_right n (cmat.mul n W A) (cmat.mul n (cmat.inv n W) W) cmat.id i j (fun k hk => cmat.inv_mul_eq_id n W reg k hk j hj),cmat.mul_id_right n _ i j hj]
+  intro i hi j hj; unfold cmat.from_basis
+  rw [cmat.mul_congr_right n (cmat.inv n W) (cmat.mul n (cmat.in_basis n W A) W) (cmat.mul n W A) i j (fun k hk => mid k hk j hj),←cmat.mul_assoc]
+  rw [cmat.mul_congr_left n (cmat.mul n (cmat.inv n W) W) cmat.id A i j (cmat.inv_mul_eq_id n W reg i hi),cmat.mul_id_left n A i j hi]
+
++ bframe.ambient.recover (n d k : ℕ) (N : ℝ) (W : Mat n n) (K : (ℕ → ℕ → ℂ) → ℂ)
+    (Q : LaplacePair (ℕ → ℕ → ℂ)) (g : bframe.ambient n d k N W K Q)
+    (X : ℕ → Mat n n) (A : Mat n n) (u : ∀ t, bframe.member d k N (X t))
+    (a : cmat.tends (Q.d+Q.r) (fun t => Q.first (chsp.trunc n) (X t)) A) :
+    cmat.tends n X (cmat.from_basis n W A)
+  rw [g.rank] at a
+  have v := cmat.tends.mul n _ _ _ _ a (cmat.tends.const n W)
+  have c := cmat.tends.mul n _ _ _ _ (cmat.tends.const n (cmat.inv n W)) v
+  have e : ∀ t, cmat.eq_on n (cmat.from_basis n W (Q.first (chsp.trunc n) (X t))) (X t)
+    intro t; unfold LaplacePair.first; rw [g.action (X t) (u t)]
+    exact cmat.eq_on_trans n _ _ _ (cmat.from_basis.cancel n W (chsp.trunc n (X t)) g.regular) (chsp.trunc.eq n (X t))
+  exact cmat.tends.congr n (fun t => cmat.from_basis n W (Q.first (chsp.trunc n) (X t))) X (cmat.from_basis n W A) (cmat.from_basis n W A) c e (cmat.eq_on_refl n (cmat.from_basis n W A))

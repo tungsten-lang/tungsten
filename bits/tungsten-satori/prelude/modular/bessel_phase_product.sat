@@ -1,0 +1,37 @@
+-- Express the diagonal finite character as a product at the
+-- complex embeddings. This is the sign for the inverse translate.
+import modular.graded_block_character
+import modular.cm_arch_weil_parabolic
+import modular.weyl_unitary
+
+-> fprec.trace_wave (x : ℂ) : ℂ := pfr.e (complex.add x (complex.conj x))
+
++ fprec.trace_wave.sum (n : ℕ) (x : ℕ → ℂ) :
+    fprec.trace_wave (csum n x)=cprod_c n (fun i => fprec.trace_wave (x i))
+  induction n with k ih
+  · rw [csum.zero,cprod_c.zero_eq]
+    have z : complex.add complex.zero (complex.conj complex.zero)=complex.zero := by apply complex.ext <;> simp
+    unfold fprec.trace_wave; rw [z,pfr.e_zero]
+  rw [succ_eq_add_one.nat,csum.succ,cprod_c.succ_eq,←ih]
+  unfold fprec.trace_wave; rw [←pfr.e_add,complex.conj_add]
+  have eq : ∀ a b c d : ℂ, complex.add (complex.add a b) (complex.add c d)=complex.add (complex.add a c) (complex.add b d)
+    intro a b c d; ring
+  rw [eq (csum k x) (x k) (complex.conj (csum k x)) (complex.conj (x k))]
+
++ fprec.trace_wave.diagonal (d N : ℕ) (ok : ctp.field_ok d N) (a : ℂ) (mem : cm_field d N a) :
+    cm_finite_phase.char d N (fun _ => a)=cprod_c (euler_totient N) (fun i => fprec.trace_wave (ctp.emb d N i a))
+  rw [cawp.char_const d N ok a mem,←fprec.trace_wave.sum (euler_totient N) (fun i => ctp.emb d N i a),←cawp.relative_trace_eq]
+  unfold fprec.trace_wave cm_trace.absolute; trivial
+
+-> fprec.arch_phase (b k : ℕ) (z : ℂ) (U : ℕ → ℕ → ℂ) : ℂ :=
+  fprec.trace_wave (complex.mul z (fprec.adjacent b k U))
+
++ fprec.character.product (d N n b k : ℕ) (ok : ctp.field_ok d N) (len : b+k<n)
+    (z : ℂ) (hz : cm_field d N z) (A : ℕ → ℕ → ℂ) (a : ∀ i<n, ∀ j<n, cm_field d N (A i j)) :
+    fprec.character d N b k (fun _ => z) (fun _ => A)=
+      cprod_c (euler_totient N) (fun i => fprec.arch_phase b k (ctp.emb d N i z) (ckgp.emb_fam d N A i))
+  have rep := fprec.adjacent.rep d N n b k ok len z hz A a
+  unfold fprec.character; rw [fprec.trace_wave.diagonal d N ok _ rep.1]
+  apply cprod_c.congr; intro i hi; unfold fprec.arch_phase ckgp.emb_fam fprec.adjacent
+  have eq := clus.emb_csum_mul d N k i ok hi (fun _ => z) (fun j => A (b+j) (b+j+1)) (fun j hj => hz) (fun j hj => a (b+j) (by omega) (b+j+1) (by omega))
+  rw [csum.scale_left,csum.scale_left] at eq; rw [eq]

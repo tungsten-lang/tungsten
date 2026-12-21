@@ -1,0 +1,44 @@
+-- Change the finite centre without changing the constant coefficient.
+import modular.finite_orthogonal_translations
+import modular.finite_theta_mean
+
++ finlim.orbit_agree (d N m k : ℕ) (field : ctp.field_ok d N) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (h : finlim.null_gram d N m k K)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d N m f)
+    (g : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fg : cwfc.fin d N m g) (e : ∀ z, csdr.rep_pt d N m z → f z=g z)
+    (u : ((ℂ → ℝ) → ℕ → ℂ)) (ru : csdr.rep_pt d N k u) :
+    ∀ z, csdr.rep_pt d N m z → finlim.orbit d N m k K u f z=finlim.orbit d N m k K u g z
+  unfold finlim.orbit
+  exact finlim.action_congr d N m field _ (finlim.mv d N k field m K h.1 _ (finlim.vec_const d N k u ru)) f g fin fg e
+
++ finlim.zero_theta_congr (d N m k : ℕ) (field : ctp.field_ok d N) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (h : finlim.null_gram d N m k K)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d N m f)
+    (g : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fg : cwfc.fin d N m g) (e : ∀ z, csdr.rep_pt d N m z → f z=g z) (w : ℕ → ℂ) :
+    finlim.zero_theta d N m k K w f=finlim.zero_theta d N m k K w g
+  set O := fun (_ : ℂ → ℝ) (_ : ℕ) => complex.zero with hO
+  have r : csdr.rep_pt d N k O := by rw [hO]; exact cwop.rep_zero d N k field
+  have id : ∀ x, cm_adelic.shift x O=x
+    intro x; rw [hO]; funext v; funext i; unfold cm_adelic.shift; ring
+  unfold finlim.zero_theta
+  apply tmean.invariant (csdr.rep_pt d N k) cm_adelic.shift (finlim.domain d N k field) (finlim.theta_orbit d N m k K w g) (finlim.theta_orbit d N m k K w f) O O r r
+  · intro u ru; rw [id]; unfold finlim.theta_orbit
+    apply clus.theta_congr; intro x rx
+    exact finlim.orbit_agree d N m k field K h f fin g fg e u ru _ (csdr.rep_pt_diag d N m field x rx)
+  · intro u ru; rw [id,id]
+
++ finlim.zero_theta_offset (d N m k : ℕ) (field : ctp.field_ok d N) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (h : finlim.null_gram d N m k K)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d N m f)
+    (Y : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (y : finlim.vector d N m Y)
+    (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d N k z)
+    (orth : ∀ n, finlim.orthogonal m (clus.mv k (K n) z) (Y n)) (w : ℕ → ℂ) :
+    finlim.zero_theta d N m k K w (finlim.action d N m (fun n => cm_adelic.shift (clus.mv k (K n) z) (Y n)) f)=
+      finlim.zero_theta d N m k K w (finlim.action d N m Y f)
+  have x := finlim.mv d N k field m K h.1 _ (finlim.vec_const d N k z rz)
+  have a := finlim.action_fin d N m field _ (finlim.shift_vector d N m field _ _ x y) f fin
+  have b := finlim.action_fin d N m field Y y f fin
+  have c := finlim.orbit_fin d N m k field K h _ b z rz
+  have e := finlim.action_orthogonal d N m field _ _ x y orth f fin
+  unfold finlim.orbit at c
+  have t := finlim.zero_theta_congr d N m k field K h _ a _ c e w
+  rw [t]
+  have v := finlim.zero_theta_invariant d N m k field K h _ b w z rz
+  unfold finlim.orbit at v; exact v

@@ -1,0 +1,138 @@
+-- Rank-nullity for the preimage of a subspace. Only the dimension of
+-- a common containing space enters the bound, even in a larger ambient.
+import algebra.column_variation_rank
+import algebra.column_span_frame
+import algebra.hilbert_comparison
+
+-> cmat.inj_cols (d n : ℕ) (X : ℕ → ℕ → ℂ) : Prop :=
+  ∀ v : ℕ → ℂ, (∀ i<d, cmat.apply n X v i=complex.zero) → ∀ j<n, v j=complex.zero
+
++ cmat.inj_cols.of_frame (F : MetricFrame) (reg : F.regular) :
+    cmat.inj_cols F.ambient F.dim F.basis
+  have h := MetricFrame.independent_of_regular F reg
+  unfold MetricFrame.independent MetricFrame.synthesize at h
+  exact h
+
++ cmat.inj_cols.mul (d n m : ℕ) (A B : ℕ → ℕ → ℂ)
+    (a : cmat.inj_cols d n A) (b : cmat.inj_cols n m B) :
+    cmat.inj_cols d m (cmat.mul n A B)
+  intro v ker
+  apply b v
+  apply a (cmat.apply m B v)
+  intro i hi
+  rw [←cmat.apply_mul_fun n m]
+  exact ker i hi
+
++ cmat.apply_zero_on (m : ℕ) (A : ℕ → ℕ → ℂ) (v : ℕ → ℂ)
+    (zero : ∀ j<m, v j=complex.zero) (i : ℕ) : cmat.apply m A v i=complex.zero
+  unfold cmat.apply
+  apply csum.zero_of_all_zero; intro j hj
+  rw [zero j hj,complex.mul_zero]
+
+-- If all columns of A belong to K, its kernel is cut out by K.dim equations.
++ MetricFrame.kernel_in (K : MetricFrame) (m : ℕ) (A : ℕ → ℕ → ℂ)
+    (mem : ∀ j<m, K.contains (fun i => A i j)) :
+    ∃ E : MetricFrame, E.ambient=m ∧ E.regular ∧ m≤E.dim+K.dim ∧
+      ∀ v : ℕ → ℂ, ∀ i<K.ambient, cmat.apply m A (E.synthesize v) i=complex.zero
+  set e := fun j => choice (fun u => ∀ i<K.ambient, A i j=K.synthesize u i) with he
+  have rep : ∀ j<m, ∀ i<K.ambient, A i j=K.synthesize (e j) i := by
+    intro j hj; rw [he]; exact choice.spec _ (mem j hj)
+  set D := fun k => k<K.dim with hd
+  set zero := fun v k => period.synthesis m e v k=complex.zero with hz
+  obtain ⟨I,sol⟩ := FunctionSamples.common_kernel m e D cmat.id (cmat.pd_identity m) zero (by intro k hk v; rw [hz])
+  have small := FunctionSamples.basis.size_le_readings (I := I) (n := m) (e := e) (D := D) (base := sol.basis) (m := K.dim) (rows := fun k j => e j k) (by intro k hk; rw [hd] at hk; exact ⟨k,hk,fun j hj => by rfl⟩)
+  set E := I.nullspace m e cmat.id with hE
+  have total := sol.dimension
+  have inside := sol.contains
+  rw [←hE] at total inside
+  refine ⟨E,?_,?_,?_,?_⟩
+  · rw [hE]; exact sol.ambient
+  · rw [hE]; exact sol.regular
+  · omega
+  intro v i hi
+  have z := (inside (E.synthesize v)).mp ⟨v,fun k hk => by rfl⟩
+  set B := fun k j => e j k with hb
+  have vanish : ∀ k<K.dim, cmat.apply m B (E.synthesize v) k=complex.zero := by
+    intro k hk
+    have t := z k (by rw [hd]; exact hk)
+    rw [hz] at t
+    rw [hb]; unfold period.synthesis at t; unfold cmat.apply; exact t
+  have eq : cmat.apply m A (E.synthesize v) i=cmat.apply K.dim K.basis (cmat.apply m B (E.synthesize v)) i := by
+    rw [←cmat.apply_mul_fun K.dim m]
+    unfold cmat.apply
+    apply csum.congr; intro j hj
+    rw [rep j hj i hi,hb]
+    unfold MetricFrame.synthesize cmat.mul cmat.apply; trivial
+  rw [eq]
+  exact cmat.apply_zero_on K.dim K.basis _ vanish i
+
++ cmat.apply_from_cols (n f : ℕ) (A B : ℕ → ℕ → ℂ) (v : ℕ → ℂ) (i : ℕ) :
+    cmat.apply (n+f) (cmat.from_cols n A B) v i=
+      complex.add (cmat.apply n A v i) (cmat.apply f B (fun j => v (n+j)) i)
+  unfold cmat.apply
+  rw [csum.split_add]
+  have left : csum n (fun j => complex.mul (cmat.from_cols n A B i j) (v j))=
+      csum n (fun j => complex.mul (A i j) (v j)) := by
+    apply csum.congr; intro j hj; unfold cmat.from_cols; rw [if_pos hj]
+  rw [left]
+  have right : csum f (fun j => complex.mul (cmat.from_cols n A B i (n+j)) (v (n+j)))=
+      csum f (fun j => complex.mul (B i j) (v (n+j))) := by
+    apply csum.congr; intro j hj
+    have e : ¬ n+j<n := by omega
+    have sub : n+j-n=j := by omega
+    unfold cmat.from_cols; rw [if_neg e,sub]
+  rw [right]
+
+-- On ker [A | F] the projection to the first n coordinates is injective
+-- because the columns of F are independent. This also works for n or f zero.
++ MetricFrame.preimage_basis (F K : MetricFrame) (n : ℕ) (A : ℕ → ℕ → ℂ)
+    (ambient : F.ambient=K.ambient) (reg : F.regular)
+    (inc : ∀ j<F.dim, K.contains (fun i => F.basis i j))
+    (mem : ∀ j<n, K.contains (fun i => A i j)) :
+    ∃ (h : ℕ) (U : ℕ → ℕ → ℂ), cmat.inj_cols n h U ∧ n+F.dim≤h+K.dim ∧
+      ∀ v : ℕ → ℂ, F.contains (cmat.apply n A (cmat.apply h U v))
+  have cols : ∀ j<n+F.dim, K.contains (fun i => cmat.from_cols n A F.basis i j) := by
+    intro j hj
+    unfold cmat.from_cols
+    by_cases e : j<n
+    · rw [if_pos e]; exact mem j e
+    · rw [if_neg e]; exact inc (j-n) (by omega)
+  obtain ⟨E,dim,ok,le,ker⟩ := MetricFrame.kernel_in K (n+F.dim) (cmat.from_cols n A F.basis) cols
+  have relation : ∀ v : ℕ → ℂ, ∀ i<F.ambient,
+      complex.add (cmat.apply n A (E.synthesize v) i)
+        (F.synthesize (fun j => E.synthesize v (n+j)) i) = complex.zero := by
+    intro v i hi
+    have h := ker v i (by rw [←ambient]; exact hi)
+    rw [cmat.apply_from_cols] at h
+    exact h
+  refine ⟨E.dim,E.basis,?_,le,?_⟩
+  · intro v hv
+    have gone : ∀ j<n, E.synthesize v j=complex.zero := hv
+    have tail : ∀ j<F.dim, E.synthesize v (n+j)=complex.zero := by
+      apply MetricFrame.independent_of_regular F reg (fun j => E.synthesize v (n+j))
+      intro i hi
+      have r := relation v i hi
+      rw [cmat.apply_zero_on n A (E.synthesize v) gone i,complex.zero_add] at r
+      exact r
+    apply MetricFrame.independent_of_regular E ok v
+    intro j hj
+    rw [dim] at hj
+    by_cases e : j<n
+    · exact gone j e
+    · have t := tail (j-n) (by omega)
+      have eq : n+(j-n)=j := by omega
+      rw [eq] at t; exact t
+  · intro v
+    use fun j => complex.neg (E.synthesize v (n+j))
+    intro i hi
+    have neg : F.synthesize (fun j => complex.neg (E.synthesize v (n+j))) i=
+        complex.neg (F.synthesize (fun j => E.synthesize v (n+j)) i) := by
+      unfold MetricFrame.synthesize cmat.apply
+      rw [←csum.neg]; apply csum.congr; intro j hj; ring
+    rw [neg]
+    have r := relation v i hi
+    have cancel : ∀ a b : ℂ, complex.add a b=complex.zero → a=complex.neg b := by
+      intro a b e
+      have g : a=complex.add (complex.add a b) (complex.neg b) := by ring
+      rw [e,complex.zero_add] at g; exact g
+    exact cancel _ _ r

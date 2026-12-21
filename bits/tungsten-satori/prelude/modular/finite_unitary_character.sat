@@ -1,0 +1,39 @@
+-- Characters on represented unitary matrices. Congruence is only
+-- required at finite places and on the bounded matrix indices.
+import modular.finite_target_products
+
+prop_structure cwct.character (d N n : ℕ) (χ : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) :=
+  nz : ∀ g, cwct.ok d N n g → χ g≠complex.zero
+  same : ∀ g h, cwct.ok d N n g → cwct.ok d N n h →
+    (∀ w, cfin_place w → cmat.eq_on n (g w) (h w)) → χ g=χ h
+  mul : ∀ g h, cwct.ok d N n g → cwct.ok d N n h → χ (frame_ring.prod n g h)=complex.mul (χ g) (χ h)
+
++ cwct.character.id (N0 d s n : ℕ) (par : cm_params N0 d)
+    (χ : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (h : cwct.character d (cm_N1 N0 s) n χ) :
+    χ (fun _ => cmat.id)=complex.one
+  have i := chwp.one_ok N0 d s n par
+  have p : cwct.ok d (cm_N1 N0 s) n (frame_ring.prod n (fun _ => cmat.id) (fun _ => cmat.id))
+    exact cwct.ok_mul N0 d s n par _ _ i i
+  have t := h.same _ _ p i (by intro w fw; exact cwct.ident.product n w)
+  rw [h.mul _ _ i i] at t
+  have e : ∀ a : ℂ, a≠complex.zero → complex.mul a a=a → a=complex.one
+    intro a nz eq
+    have l : complex.mul (complex.inv a) (complex.mul a a)=a
+      rw [←complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.one_mul]
+    rw [eq,complex.inv_mul_cancel _ nz] at l; exact l.symm
+  exact e _ (h.nz _ i) t
+
++ cwct.character.inverse (N0 d s n : ℕ) (par : cm_params N0 d)
+    (χ : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (h : cwct.character d (cm_N1 N0 s) n χ)
+    (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d (cm_N1 N0 s) n g) :
+    χ (ccpa.ginv g)=complex.inv (χ g)
+  have f := ctf.field_ok_of_params N0 d s par
+  have b : cwct.ok d (cm_N1 N0 s) n (ccpa.ginv g) :=
+    ⟨cwfc.ginv_unitary n g a.1,ccpa.ginv_rep d _ n f g a.2⟩
+  have p : cwct.ok d (cm_N1 N0 s) n (frame_ring.prod n g (ccpa.ginv g))
+    exact cwct.ok_mul N0 d s n par _ _ a b
+  have e := h.same _ _ p (chwp.one_ok N0 d s n par) (by intro w fw; exact cwfc.ginv_right n g a.1 w)
+  rw [h.mul _ _ a b,cwct.character.id N0 d s n par χ h] at e
+  have t : complex.mul (complex.inv (χ g)) (complex.mul (χ g) (χ (ccpa.ginv g)))=χ (ccpa.ginv g)
+    rw [←complex.mul_assoc,complex.inv_mul_cancel _ (h.nz _ a),complex.one_mul]
+  rw [e,complex.mul_one] at t; exact t.symm

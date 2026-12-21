@@ -1,0 +1,162 @@
+-- Cauchy-Schwarz on the two sets of rows. Only two embeddings
+-- enter the estimate, so the common bound can depend on them.
+import algebra.gram_automorphisms
+import algebra.compressed_arch
+
+-> cmat.row_volume (N d : ℕ) (A : (ℕ → ℕ → ℂ)) : ℂ :=
+  cmat.det d (cmat.mul N A (cmat.adj A))
+
++ cmat.row_volume.map_bound (N d : ℕ) (X : (ℕ → ℕ → ℂ)) (σ : ℂ → ℂ) (aut : cfield_aut σ) (E : ℝ) (nn : 0≤E)
+    (lo : complex.abs (cmat.row_volume N d (cmat.map σ X))≤E)
+    (hi : complex.abs (cmat.row_volume N d (cmat.map (def_forms.conj_aut σ) X))≤E) :
+    complex.abs (σ (cmat.row_volume N d X))≤E
+  set A := cmat.map σ X with ha
+  set B := cmat.map (def_forms.conj_aut σ) X with hb
+  set M := cmat.gram_cols N (cmat.from_cols d (cmat.adj A) (cmat.adj B)) with hm
+  have left : cmat.det d M=cmat.row_volume N d A
+    unfold cmat.row_volume; apply cmat.det_congr; intro i hi j hj
+    rw [hm]; unfold cmat.gram_cols cmat.mul cmat.adj
+    apply csum.congr; intro r hr; unfold cmat.from_cols; rw [if_pos hi,if_pos hj]; unfold cmat.adj; rw [complex.conj_conj]
+  have right : cmat.det d (fun i j => M (d+i) (d+j))=cmat.row_volume N d B
+    unfold cmat.row_volume; apply cmat.det_congr; intro i hi j hj
+    rw [hm]; unfold cmat.gram_cols cmat.mul cmat.adj
+    apply csum.congr; intro r hr; unfold cmat.from_cols
+    have a : d+i-d=i := by omega
+    have b : d+j-d=j := by omega
+    rw [if_neg (by omega),if_neg (by omega),a,b]; unfold cmat.adj; rw [complex.conj_conj]
+  have cross : cmat.det d (fun i j => M i (d+j))=σ (cmat.row_volume N d X)
+    unfold cmat.row_volume; rw [cfield_aut.det σ aut]
+    apply cmat.det_congr; intro i hi j hj
+    rw [hm,ha,hb]; unfold cmat.gram_cols cmat.map
+    rw [cfield_aut.mul_entry σ aut]; unfold cmat.mul cmat.adj
+    apply csum.congr; intro r hr; unfold cmat.from_cols cmat.map def_forms.conj_aut
+    have b : d+j-d=j := by omega
+    rw [if_pos hi,if_neg (by omega),b]; unfold cmat.adj; rw [complex.conj_conj]; unfold cmat.map def_forms.conj_aut; rw [complex.conj_conj]
+  rw [←cross]
+  apply cmat.block_psd_det_offdiag_abs_le d M (by rw [hm]; exact cmat.gram_cols_is_psd N (d+d) _) E nn
+  · rw [left]; exact lo
+  rw [right]; exact hi
+
++ cmat.compression.product (N M d h : ℕ) (H U G : (ℕ → ℕ → ℂ)) (pos : cmat.is_psd N H)
+    (reg : cmat.det d (cmat.cross_gram N H U U)≠complex.zero) :
+    complex.mul (cmat.det d (cmat.cross_gram N H U U)) (cmat.det d (cmat.frame_compression N d H U (cmat.compressed_image N M (h : ℝ) H U G)))=
+    complex.mul (complex.of_real ((h : ℝ)^d)) (cmat.row_volume M d (cmat.cross_gram N H U G))
+  have e := cmat.frame_compression_det_identity N M d (h : ℝ) complex.one H U G (cmat.cross_gram N H U G) pos reg (by intro i hi a ha; rw [complex.one_mul])
+  have one : complex.norm_sq complex.one=1 := by unfold complex.norm_sq; simp
+  rw [one,mul_one.real] at e; exact e
+
++ cmat.compression.volume_bound (N M d h : ℕ) (H U G : (ℕ → ℕ → ℂ)) (pos : cmat.is_psd N H)
+    (reg : cmat.det d (cmat.cross_gram N H U U)≠complex.zero) (B : ℝ) (nn : 0≤B)
+    (op : ∀ z : ℕ → ℂ, (h : ℝ)*complex.re (cmat.pairing N H (cmat.apply M G z) (cmat.apply M G z))≤B*complex.re (cdot M z z)) :
+    complex.abs (complex.of_real ((h : ℝ)^d))*complex.abs (cmat.row_volume M d (cmat.cross_gram N H U G))≤
+    complex.abs (cmat.det d (cmat.cross_gram N H U U))*B^d
+  obtain ⟨im,p,b⟩ := cmat.frame_compression_arch_det_le N M d (h : ℝ) B H U G (cast_nonneg.real h) nn pos reg op
+  rw [←complex.abs_mul,←cmat.compression.product N M d h H U G pos reg,complex.abs_mul]
+  exact mul_le_mul_of_nonneg_left.real _ _ (complex.abs (cmat.det d (cmat.cross_gram N H U U))) (complex.abs_le_of_real_nonneg _ _ im p b) (complex.abs_nonneg _)
+
++ cmat.row_volume.map_weighted (N d : ℕ) (X : (ℕ → ℕ → ℂ)) (σ : ℂ → ℂ) (aut : cfield_aut σ)
+    (c E : ℝ) (pos : 0<c) (nn : 0≤E)
+    (lo : c*complex.abs (cmat.row_volume N d (cmat.map σ X))≤E)
+    (hi : c*complex.abs (cmat.row_volume N d (cmat.map (def_forms.conj_aut σ) X))≤E) :
+    c*complex.abs (σ (cmat.row_volume N d X))≤E
+  rw [mul_comm.real c] at lo hi ⊢
+  apply (le_div_iff.real _ E c pos).mp
+  exact cmat.row_volume.map_bound N d X σ aut (E/c) (div_nonneg.real _ _ nn (by linarith)) ((le_div_iff.real _ E c pos).mpr lo) ((le_div_iff.real _ E c pos).mpr hi)
+
++ cmat.compression.real_gram (N d : ℕ) (H U : (ℕ → ℕ → ℂ)) (pos : cmat.is_psd N H) :
+    complex.conj (cmat.det d (cmat.cross_gram N H U U))=cmat.det d (cmat.cross_gram N H U U)
+  obtain ⟨L,fact⟩ := cmat.psd_exists_factor N H pos
+  have eq : cmat.gram_cols N (cmat.mul N L U)=cmat.cross_gram N H U U
+    funext i; funext j; unfold cmat.gram_cols; exact cmat.cross_factor N H L U U fact i j
+  rw [←eq]
+  have im := (cmat.psd_det_real_nonneg d _ (cmat.gram_cols_is_psd N d (cmat.mul N L U))).1
+  apply complex.ext <;> simp <;> linarith
+
++ cmat.compression.abs_pos (z : ℂ) (nz : z≠complex.zero) : 0<complex.abs z
+  have nn := complex.abs_nonneg z
+  by_contra h; apply nz; exact (complex.abs_eq_zero z).mp (by linarith)
+
++ cmat.compression.map_volume (N M d h : ℕ) (H U G : (ℕ → ℕ → ℂ)) (σ : ℂ → ℂ) (aut : cfield_aut σ)
+    (comm : ∀ i j : ℕ, σ (complex.conj (U i j))=complex.conj (σ (U i j)))
+    (pos : cmat.is_psd N (cmat.map σ H)) (reg : cmat.det d (cmat.cross_gram N H U U)≠complex.zero)
+    (B : ℝ) (nn : 0≤B)
+    (op : ∀ z : ℕ → ℂ, (h : ℝ)*complex.re (cmat.pairing N (cmat.map σ H) (cmat.apply M (cmat.map σ G) z) (cmat.apply M (cmat.map σ G) z))≤B*complex.re (cdot M z z)) :
+    complex.abs (complex.of_real ((h : ℝ)^d))*complex.abs (cmat.row_volume M d (cmat.map σ (cmat.cross_gram N H U G)))≤
+    complex.abs (σ (cmat.det d (cmat.cross_gram N H U U)))*B^d
+  have mp : ∀ Z, cmat.map σ (cmat.cross_gram N H U Z)=cmat.cross_gram N (cmat.map σ H) (cmat.map σ U) (cmat.map σ Z)
+    intro Z
+    exact cmat.map_cross_gram σ aut (fun x => σ (complex.conj x)=complex.conj (σ x)) (by intro x e; exact e) N H U Z comm
+  have nz := cfield_aut.ne_zero σ aut _ reg
+  rw [cfield_aut.det σ aut,mp U] at nz
+  rw [cfield_aut.det σ aut,mp U,mp G]
+  exact cmat.compression.volume_bound N M d h (cmat.map σ H) (cmat.map σ U) (cmat.map σ G) pos nz B nn op
+
+-- Compatibility on the lift columns suffices. The comparison
+-- matrix need only satisfy the size estimate at every embedding.
++ cmat.compression.arch_bound (N M d h : ℕ) (H U G : (ℕ → ℕ → ℂ)) (hh : 0<h)
+    (pos : cmat.is_psd N H) (reg : cmat.det d (cmat.cross_gram N H U U)≠complex.zero)
+    (B : ℝ) (nn : 0≤B)
+    (comm : ∀ σ : ℂ → ℂ, cfield_aut σ → ∀ i j : ℕ, σ (complex.conj (U i j))=complex.conj (σ (U i j)))
+    (size : ∀ σ : ℂ → ℂ, cfield_aut σ → cmat.is_psd N (cmat.map σ H) ∧
+      ∀ z : ℕ → ℂ, (h : ℝ)*complex.re (cmat.pairing N (cmat.map σ H) (cmat.apply M (cmat.map σ G) z) (cmat.apply M (cmat.map σ G) z))≤B*complex.re (cdot M z z))
+    (σ : ℂ → ℂ) (aut : cfield_aut σ) :
+    complex.abs (σ (cmat.det d (cmat.frame_compression N d H U (cmat.compressed_image N M (h : ℝ) H U G))))≤B^d
+  have x := cmat.compression.map_volume N M d h H U G σ aut (comm σ aut) (size σ aut).1 reg B nn (size σ aut).2
+  have tau := def_forms.conj_aut_is_aut σ aut
+  have y := cmat.compression.map_volume N M d h H U G (def_forms.conj_aut σ) tau (comm _ tau) (size _ tau).1 reg B nn (size _ tau).2
+  have eq : complex.abs (def_forms.conj_aut σ (cmat.det d (cmat.cross_gram N H U U)))=complex.abs (σ (cmat.det d (cmat.cross_gram N H U U)))
+    unfold def_forms.conj_aut; rw [cmat.compression.real_gram N d H U pos,complex.abs_conj]
+  rw [eq] at y
+  have k : 0<complex.abs (complex.of_real ((h : ℝ)^d))
+    apply cmat.compression.abs_pos
+    intro e
+    have z := complex.of_real_inj ((h : ℝ)^d) 0 (by rw [complex.of_real_zero]; exact e)
+    have hp : 0<(h : ℝ)^d := pow_pos.real (h : ℝ) d ((cast_pos.real h).mpr hh)
+    linarith
+  have p := cmat.compression.abs_pos _ (cfield_aut.ne_zero σ aut _ reg)
+  have bd := cmat.row_volume.map_weighted M d (cmat.cross_gram N H U G) σ aut (complex.abs (complex.of_real ((h : ℝ)^d))) (complex.abs (σ (cmat.det d (cmat.cross_gram N H U U)))*B^d) k (mul_nonneg.real _ _ (complex.abs_nonneg (σ (cmat.det d (cmat.cross_gram N H U U)))) (pow_nonneg.real B nn d)) x y
+  have fixed : σ (complex.of_real ((h : ℝ)^d))=complex.of_real ((h : ℝ)^d)
+    rw [←cast_pow.real]; exact cfield_aut.of_nat σ aut _
+  rw [←complex.abs_mul,←fixed,←aut.2.2.1,←cmat.compression.product N M d h H U G pos reg,aut.2.2.1,complex.abs_mul] at bd
+  by_contra no; nlinarith
+
++ cmat.compression.gram_change (N d : ℕ) (H U T : (ℕ → ℕ → ℂ)) :
+    cmat.det d (cmat.cross_gram N H (cmat.mul d U T) (cmat.mul d U T))=
+    complex.mul (complex.of_real (complex.norm_sq (cmat.det d T))) (cmat.det d (cmat.cross_gram N H U U))
+  rw [cmat.cross_gram_det_left_mul,cmat.cross_gram_det_right_mul,cmat.det_adj]
+  apply complex.ext <;> simp [complex.norm_sq] <;> ring
+
++ cmat.compression.row_change (N M d : ℕ) (H U G T : (ℕ → ℕ → ℂ)) (pos : cmat.is_psd N H) :
+    cmat.row_volume M d (cmat.cross_gram N H (cmat.mul d U T) G)=
+    complex.mul (complex.of_real (complex.norm_sq (cmat.det d T))) (cmat.row_volume M d (cmat.cross_gram N H U G))
+  have eq : ∀ V, cmat.row_volume M d (cmat.cross_gram N H V G)=cmat.det d (cmat.gram_cols M (cmat.adj (cmat.cross_gram N H V G)))
+    intro V
+    have a : cmat.adj (cmat.adj (cmat.cross_gram N H V G))=cmat.cross_gram N H V G
+      funext i; funext j; exact cmat.adj_adj _ i j
+    unfold cmat.row_volume; apply cmat.det_congr; intro i hi j hj; unfold cmat.gram_cols; rw [a]
+  have act : cmat.adj (cmat.cross_gram N H (cmat.mul d U T) G)=cmat.mul d (cmat.adj (cmat.cross_gram N H U G)) T
+    have e : ∀ V, cmat.adj (cmat.cross_gram N H V G)=cmat.mul N (cmat.adj G) (cmat.mul N H V)
+      intro V; funext i; funext j; exact cmat.adj_cross_gram N H V G pos.1 i j
+    rw [e,e]; funext i; funext j; rw [cmat.mul_rect_assoc N d]
+    apply cmat.mul_congr_right; intro k hk; exact (cmat.mul_rect_assoc N d H U T k j).symm
+  rw [eq,eq,act,cmat.det_gram_change_of_frame]
+
++ cmat.compression.change (N M d h : ℕ) (H U G T : (ℕ → ℕ → ℂ)) (pos : cmat.is_psd N H)
+    (reg : cmat.det d (cmat.cross_gram N H U U)≠complex.zero) (nz : cmat.det d T≠complex.zero) :
+    let V := cmat.mul d U T in
+    cmat.det d (cmat.cross_gram N H V V)≠complex.zero ∧
+    cmat.det d (cmat.frame_compression N d H V (cmat.compressed_image N M (h : ℝ) H V G))=
+    cmat.det d (cmat.frame_compression N d H U (cmat.compressed_image N M (h : ℝ) H U G))
+  have n : cmat.det d (cmat.cross_gram N H (cmat.mul d U T) (cmat.mul d U T))≠complex.zero
+    rw [cmat.compression.gram_change]; exact complex.mul_ne_zero _ _ (complex.of_real_norm_sq_ne_zero _ nz) reg
+  refine ⟨n,?_⟩
+  have a := cmat.compression.product N M d h H U G pos reg
+  have b := cmat.compression.product N M d h H (cmat.mul d U T) G pos n
+  rw [cmat.compression.row_change N M d H U G T pos,←complex.mul_assoc,complex.mul_comm (complex.of_real ((h : ℝ)^d)),complex.mul_assoc,←a,←complex.mul_assoc,←cmat.compression.gram_change] at b
+  have cancel : ∀ x y z : ℂ, x≠complex.zero → complex.mul x y=complex.mul x z → y=z
+    intro x y z nx e
+    have q : complex.mul (complex.inv x) (complex.mul x y)=complex.mul (complex.inv x) (complex.mul x z)
+      rw [e]
+    rw [←complex.mul_assoc,complex.inv_mul_cancel x nx,complex.one_mul,←complex.mul_assoc,complex.inv_mul_cancel x nx,complex.one_mul] at q
+    exact q
+  exact cancel _ _ _ n b

@@ -1,0 +1,52 @@
+-- Complex integration on the same compact rules as the real moments.
+import modular.fixed_compact_averages
+
++ AmpRule.components (R : AmpRule α) (C : α → Prop) (pos : R.positive C) (F : α → ℂ) :
+    complex.re (R.sum F)=R.mean (fun x => complex.re (F x)) ∧
+    complex.im (R.sum F)=R.mean (fun x => complex.im (F x))
+  unfold AmpRule.sum AmpRule.mean; rw [csum.re_eq,csum.im_eq]
+  constructor
+  · apply sum_congr.real; intro i hi; obtain ⟨_,a,_,e⟩ := pos.2 i hi; rw [e]; simp; ring
+  apply sum_congr.real; intro i hi; obtain ⟨_,a,_,e⟩ := pos.2 i hi; rw [e]; simp; ring
+
++ packing.system.complex (C : α → Prop) (mul : α → α → α) (E : ℕ → α → α → Prop) (R : ℕ → AmpRule α)
+    (h : packing.system C mul E R) (F : α → ℂ) (u : packing.continuous C E (fun x => complex.re (F x)))
+    (v : packing.continuous C E (fun x => complex.im (F x))) :
+    ∃ z : ℂ, ctends_to (fun t => (R t).sum F) z ∧
+      ∀ M : α → α, (∀ t, packing.invariant C (E t) M) → ctends_to (fun t => (R t).sum (fun x => F (M x))) z
+  obtain ⟨a,A,L⟩ := packing.system.translates C mul E R h _ u
+  obtain ⟨b,B,K⟩ := packing.system.translates C mul E R h _ v
+  have both : ∀ G : α → ℂ, tends_to (fun t => (R t).mean (fun x => complex.re (G x))) a →
+      tends_to (fun t => (R t).mean (fun x => complex.im (G x))) b → ctends_to (fun t => (R t).sum G) (complex.mk a b)
+    intro G g k; apply (ctends_to.iff_re_im _ _).mpr
+    have re : (fun t => complex.re ((R t).sum G))=(fun t => (R t).mean (fun x => complex.re (G x))) := by funext t; exact (AmpRule.components (R t) C (h.pos t) G).1
+    have im : (fun t => complex.im ((R t).sum G))=(fun t => (R t).mean (fun x => complex.im (G x))) := by funext t; exact (AmpRule.components (R t) C (h.pos t) G).2
+    rw [re,im]; exact ⟨g,k⟩
+  exact ⟨complex.mk a b,both F A B,fun M m => both (fun x => F (M x)) (L M m) (K M m)⟩
+
++ cmat.compact.lip (n : ℕ) (s : ℕ → ℝ) (F : (ℕ → ℕ → ℂ) → ℂ)
+    (h : ctest (cmat.in_max_compact n s) (cmat.dist n) F) (p : ℂ → ℝ)
+    (proj : ∀ z w, p z-p w≤complex.abs (complex.sub z w)) :
+    packing.continuous (cmat.in_max_compact n s) (cmat.close n) (fun x => p (F x))
+  obtain ⟨B,pos,_,lip⟩ := h
+  intro ε he; obtain ⟨N,r⟩ := cmat.close.radius (ε/B) (div_pos.real _ _ he pos)
+  refine ⟨N,?_⟩; intro t ht X Y x y e
+  have u : cmat.dist n X Y<ε/B := lt_trans.real _ _ _ e (r t ht)
+  linarith [proj (F X) (F Y),lip X Y x y,(lt_div_iff.real _ _ _ pos).mp u]
+
+-> cmat.compact.integral (n : ℕ) (s : ℕ → ℝ) (F : (ℕ → ℕ → ℂ) → ℂ) : ℂ :=
+  choice (fun z => ctends_to (fun t => (cmat.compact.rule n s t).sum F) z ∧
+    ∀ M, (∀ t, packing.invariant (cmat.in_max_compact n s) (cmat.close n t) M) →
+    ctends_to (fun t => (cmat.compact.rule n s t).sum (fun x => F (M x))) z)
+
++ cmat.compact.integral.spec (n : ℕ) (s : ℕ → ℝ) (F : (ℕ → ℕ → ℂ) → ℂ)
+    (h : ctest (cmat.in_max_compact n s) (cmat.dist n) F) :
+    ctends_to (fun t => (cmat.compact.rule n s t).sum F) (cmat.compact.integral n s F) ∧
+    ∀ M, (∀ t, packing.invariant (cmat.in_max_compact n s) (cmat.close n t) M) →
+    ctends_to (fun t => (cmat.compact.rule n s t).sum (fun x => F (M x))) (cmat.compact.integral n s F)
+  have a : ∀ x y, complex.re x-complex.re y≤complex.abs (complex.sub x y)
+    intro x y; exact le_trans.real _ _ _ (le_abs_self.real (complex.re (complex.sub x y))) (complex.re_abs_le (complex.sub x y))
+  have b : ∀ x y, complex.im x-complex.im y≤complex.abs (complex.sub x y)
+    intro x y; exact le_trans.real _ _ _ (le_abs_self.real (complex.im (complex.sub x y))) (complex.im_abs_le (complex.sub x y))
+  have v := packing.system.complex _ _ _ _ (cmat.compact.rule.spec n s) F (cmat.compact.lip n s F h complex.re a) (cmat.compact.lip n s F h complex.im b)
+  unfold cmat.compact.integral; exact choice.spec _ v

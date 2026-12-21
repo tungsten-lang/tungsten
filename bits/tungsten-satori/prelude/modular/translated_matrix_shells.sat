@@ -1,0 +1,51 @@
+-- Pack by the size of the translated matrix. Right translation
+-- leaves the relative displacement of two sample points unchanged.
+import modular.separated_graph_mass
+
+-> fcoord.envelope (n : ℕ) (X : Mat n n) : ℝ := 2*sqrt (n : ℝ)/cmat.radius n X
+
++ fcoord.envelope.norm (n : ℕ) (s : ℕ → ℝ) (X : Mat n n) (dim : 1≤n)
+    (hs : cmat.is_sign_vec n s) (u : cmat.is_indef_unitary n s X) :
+    0≤fcoord.envelope n X ∧ fcoord.envelope n X*cmat.radius n X=2*sqrt (n : ℝ)
+  have low : 1≤cmat.radius n X := by linarith [(fcoord.root n dim).1,cmat.radius.low n s hs X u]
+  unfold fcoord.envelope
+  exact ⟨div_nonneg.real _ _ (by linarith [sqrt_nonneg (n : ℝ)]) (by linarith),mul_div_cancel.real _ _ (by linarith)⟩
+
++ fcoord.orbit.shells (n N : ℕ) (s : ℕ → ℝ) (C : α → Prop) (F H : α → Mat n n) (move : α → α → α)
+    (hn : 1≤n) (hs : cmat.is_sign_vec n s) (dim : (fcoord.layers n F).d≤2*N)
+    (unit : ∀ x, C x → cmat.is_indef_unitary n s (F x))
+    (act : ∀ x y, C x → C y → cmat.eq_on n (F y) (cmat.mul n (H (move x y)) (F x))) :
+    (∀ x, C x → 0≤fcoord.envelope n (F x) ∧ fcoord.envelope n (F x)≤2/2^((fcoord.layers n F).level x)) ∧
+    ∀ k, rule_packing C (fun x => (fcoord.layers n F).level x=k) (fun x y => fcoord.ball n H (move x y)) (2^(8*N+4*N*k))
+  have low : ∀ x, C x → 1≤(fcoord.layers n F).size x
+    intro x c; exact fcoord.layers.low n F hn s hs x (unit x c)
+  constructor
+  · intro x c
+    obtain ⟨p,r⟩ := fcoord.envelope.norm n s (F x) hn hs (unit x c)
+    refine ⟨p,?_⟩
+    apply RuleChart.layer.decay (fcoord.layers n F) x (low x c) _ p
+    unfold fcoord.layers; rw [RuleChart.scale.size,fcoord.chart.size]
+    exact fcoord.scale_decay n hn (fcoord.envelope n (F x)) (cmat.radius n (F x)) (by linarith)
+  have test : ∀ x y, C x → C y → (fcoord.layers n F).dist x y*(fcoord.layers n F).size x<1 → fcoord.ball n H (move x y)
+    intro x y c d near
+    have det := (cmat.indef_unitary_inv_eq n s hs (F x) (unit x c)).1
+    have shift := fcoord.quotient n (H (move x y)) (F x) (F y) det (act x y c d)
+    unfold fcoord.layers at near
+    rw [RuleChart.scale.dist,RuleChart.scale.size,fcoord.chart.size,fcoord.chart.dist] at near
+    have hi := fcoord.normalized n hn _ _ near
+    have lo := cmat.radius.shift n s hs (F x) (F y) _ (unit x c) shift
+    unfold fcoord.ball; linarith
+  exact RuleChart.shell (fcoord.layers n F) N C (fun x y => fcoord.ball n H (move x y)) (fcoord.layers.norm n F) dim low test
++ LaplacePair.separated.translated (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move) (pos : 1≤P.N) (cl : ∀ x y, C x → C y → C (move x y))
+    (t : ℕ) (S : AmpRule β) (u : P.separated C j move t S)
+    (F : β → ℕ → ℕ → ℂ)
+    (unit : ∀ x, C x → cmat.is_indef_unitary (P.d+P.r) P.sign (F x))
+    (act : ∀ x y, C x → C y → cmat.eq_on (P.d+P.r) (F y) (cmat.mul (P.d+P.r) (P.first j (move x y)) (F x))) :
+    S.mean (fun x => (fcoord.envelope (P.d+P.r) (F x))^(8*P.N))≤2*16^(8*P.N)*1
+  obtain ⟨m,n,A,B,v,e⟩ := u; rw [e]
+  have tr := LaplacePair.geometry.translations P l l2 C j move h g cl (200*(P.extent t)^5)
+  obtain ⟨R,U,avg,w⟩ := h.average
+  have dim : (fcoord.layers (P.d+P.r) F).d≤2*P.N := (LaplacePair.geometry.dim P l l2 C j move h g).2
+  have a := fcoord.orbit.shells (P.d+P.r) P.N P.sign C F (P.first j) move avg.dim avg.sign dim unit act
+  exact packing.windows.upper C (P.ball j) (P.window j (P.extent t)) (P.close j move (200*(P.extent t)^5)) m n A B v move tr (fcoord.layers (P.d+P.r) F).level (fun x => fcoord.envelope (P.d+P.r) (F x)) P.N pos a.1 a.2

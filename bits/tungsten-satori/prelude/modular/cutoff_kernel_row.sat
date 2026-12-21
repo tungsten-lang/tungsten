@@ -1,0 +1,71 @@
+-- Separate the right selector from the common kernel entry.
+import modular.translated_class_section
+import modular.sampled_amplitude
+
+-> amp.entry (m x a j : ℕ) (W : β → ℕ → ℂ) (cut : ℕ → β → ℂ)
+    (b d : β → β) (u : β) (q : ℂ) (y : ℕ) : ℂ :=
+  cmat.row_block m a (cmat.kernel_row (complex.mul q (complex.mul (cut (x/m) u)
+    (complex.mul (cut j (d u)) (W u (x%m))))) (W (b u))) y
+
+-> amp.uncut (m x : ℕ) (W : β → ℕ → ℂ) (cut : ℕ → β → ℂ)
+    (pull : α → β → β) (u : β) (q : ℂ) (y : ℕ) (p : ℕ × α) : ℂ :=
+  cmat.row_block m (fst p) (cmat.kernel_row (complex.mul q (complex.mul (cut (x/m) u)
+    (W u (x%m)))) (W (pull (snd p) u))) y
+
++ amp.entry.split (m x j : ℕ) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (pull : α → β → β) (d : β → β) (u : β) (q : ℂ) (y : ℕ) (p : ℕ × α) :
+    let cut := fun i => amp.indicator (C i) in
+    amp.entry m x (fst p) j W cut (pull (snd p)) d u q y=
+      (if C j (d u) then amp.uncut m x W cut pull u q y p else complex.zero)
+  unfold amp.entry amp.uncut amp.indicator
+  by_cases yes : C j (d u)
+  · rw [if_pos yes,if_pos yes,complex.one_mul]
+  rw [if_neg yes,if_neg yes,complex.zero_mul,complex.mul_zero,complex.mul_zero]
+  unfold cmat.row_block cmat.kernel_row
+  by_cases hit : y/m=fst p
+  · rw [if_pos hit,complex.zero_mul]
+  rw [if_neg hit]
+
++ amp.uncut.same (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (B : Prop) (m x : ℕ) (hx : x<n*m)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (W : β → ℕ → ℂ) (fixed : ∀ j<n, ∀ a, amp.stabilizer O H e j a → ∀ z, ∀ l<m, W (pull a z) l=W z l)
+    (cut : ℕ → β → ℂ) (u : β) (q : ℂ) (y : ℕ) (hy : y<n*m)
+    (a b : ℕ × α) (rel : amp.link (amp.terms n O H B (x/m) e) D H mul a b) :
+    amp.uncut m x W cut pull u q y a=amp.uncut m x W cut pull u q y b
+  obtain ⟨ha,hb,eq,r0⟩ := rel
+  have i := (cmat.block_range n m x hx).1
+  have z := hb.2.1; rw [←eq] at z
+  obtain ⟨t,ht,mv⟩ := amp.coset.factor N e r v G n D H one mul inv g h O pos (x/m) (fst a) e i ha.1 G.one_lt (snd a) (snd b) ha.2.1 z r0
+  unfold amp.uncut cmat.row_block cmat.kernel_row
+  rw [←eq,←mv,act _ _ r0.1 (h.le _ ht.2),fixed _ ha.1 t ht _ _ (cmat.block_range n m y hy).2]
+
+-- A finite matrix carries convergence of the shifted source row to
+-- convergence of the translated row using exactly the same samples.
++ amp.kernel_samples.target (n m x j : ℕ) (σ : ℕ → ℕ) (U : ℕ → ℕ → ℕ → ℂ)
+    (lt : ∀ i<n, σ i<n) (inj : ∀ i<n, ∀ k<n, σ i=σ k → i=k) (hj : j<n)
+    (W : β → ℕ → ℂ) (cut : ℕ → β → ℂ) (b d : β → β) (χ : ℂ)
+    (law : ∀ y : β, ∀ i<m, W (d y) i=complex.mul χ (cmat.apply m (cmat.adj (U j)) (W (b y)) i))
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (v : ℕ → ℂ)
+    (source : amp.kernel_samples n m x (σ j) j W cut b d k Y q v) :
+    amp.kernel_samples n m x j j W cut d d k Y q (amp.integral m x j j W cut d d k Y q)
+  apply amp.integral.samples n m x j j W cut d d k Y q
+  set z := fun t l => complex.mul (q t l) (complex.mul (cut (x/m) (Y t l)) (complex.mul (cut j (d (Y t l))) (W (Y t l) (x%m)))) with hz
+  set L := amp.block_matrix m σ χ U with hL
+  unfold amp.kernel_samples at source ⊢
+  have a := cmat.row_limit.apply (n*m) k _ v source L
+  refine ⟨cmat.apply (n*m) L v,?_⟩
+  intro y hy
+  have h := a y hy
+  have t : ∀ t l, cmat.row_block m j (cmat.kernel_row (z t l) (W (d (Y t l)))) y=
+      cmat.apply (n*m) L (cmat.row_block m (σ j) (cmat.kernel_row (z t l) (W (b (Y t l))))) y
+    intro t l; rw [hL]; unfold amp.block_matrix
+    rw [←cmat.kernel_row.block n m σ U lt inj j hj (z t l) χ (W (b (Y t l))) y hy]
+    unfold cmat.row_block cmat.kernel_row; rw [law _ _ (cmat.block_range n m y hy).2]
+  have eq : (fun t => csum (k t) (fun l => cmat.row_block m j (cmat.kernel_row (z t l) (W (d (Y t l)))) y))=
+      (fun t => csum (k t) (fun l => cmat.apply (n*m) L (cmat.row_block m (σ j) (cmat.kernel_row (z t l) (W (b (Y t l))))) y))
+    funext t0; apply csum.congr; intro l hl; exact t t0 l
+  rw [hz] at eq; rw [eq]; exact h

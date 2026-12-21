@@ -1,0 +1,54 @@
+-- No limiting assertion on indicator functions is needed.
+-- Both estimates hold at every index of the same sampling rule.
+import modular.largest_window_rules
+
++ LaplacePair.geometry.shells (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move) :
+    (∀ x, C x → 0≤P.decay (j x) ∧ P.decay (j x)≤2/2^((P.layers j).level x)) ∧
+    ∀ k, rule_packing C (fun x => (P.layers j).level x=k) (fun x y => P.ball j (move x y)) (2^(8*P.N+4*P.N*k))
+  obtain ⟨R,A,avg,w⟩ := h.average
+  have low : ∀ x, C x → 1≤(P.layers j).size x
+    intro x c
+    exact fcoord.layers.low (P.d+P.r) (P.first j) avg.dim P.sign avg.sign x (h.H.2.1 (j x))
+  constructor
+  · intro x c
+    refine ⟨h.hg (j x),?_⟩
+    apply RuleChart.layer.decay (P.layers j) x (low x c) _ (h.hg (j x))
+    unfold LaplacePair.layers fcoord.layers
+    rw [RuleChart.scale.size,fcoord.chart.size]
+    exact fcoord.scale_decay _ avg.dim _ _ (g.decay x c)
+  have d := (LaplacePair.geometry.dim P l l2 C j move h g).2
+  have norm := fcoord.layers.norm (P.d+P.r) (P.first j)
+  have test : ∀ x y, C x → C y → (P.layers j).dist x y*(P.layers j).size x<1 → P.ball j (move x y)
+    intro x y c e near
+    have shift := LaplacePair.geometry.shift P l l2 C j move h g x y c e
+    exact fcoord.layers.translate (P.d+P.r) (P.first j) avg.dim P.sign avg.sign x y (move x y) (h.H.2.1 (j x)) shift.1 near
+  exact RuleChart.shell (P.layers j) P.N C (fun x y => P.ball j (move x y)) norm d low test
+
++ LaplacePair.separated.mass (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move)
+    (b : 2400≤P.beta) (pos : 1≤P.N) (cl : ∀ x y, C x → C y → C (move x y))
+    (t : ℕ) (S : AmpRule β) (u : P.separated C j move t S) :
+    1/P.beta^(20*P.N)≤S.mass (fun x => P.small l l2 (j x)) ∧
+    S.mean (fun x => P.majorant (j x))≤2*16^(8*P.N)*1
+  obtain ⟨m,n,F,G,v,e⟩ := u; rw [e]
+  have w := LaplacePair.extent.bounds P b t
+  have r : 0<200*(P.extent t)^5 := by linarith [one_le_pow.real (P.extent t) 5 (by linarith [w.1])]
+  have tr := LaplacePair.geometry.translations P l l2 C j move h g cl (200*(P.extent t)^5)
+  constructor
+  · have sub : ∀ y, C y → P.patch j P.inner_scale y → P.window j (P.extent t) y
+      intro y c p
+      obtain ⟨M,A,avg,wt⟩ := h.average
+      exact LaplacePair.geometry.in_window P l l2 C j move h g (P.extent t) w.1 y c (LaplacePair.patch.base P j avg.dim b y p)
+    have near := LaplacePair.geometry.inner P l l2 C j move h g b _ r w.2.2
+    have pack := LaplacePair.geometry.inner_pack P l l2 C j move h g b
+    exact packing.windows.lower C (P.ball j) (P.window j (P.extent t)) (P.close j move (200*(P.extent t)^5)) m n F G v move tr (P.patch j P.inner_scale) (fun x => P.small l l2 (j x)) sub near P.beta P.N (by linarith) pack
+  have a := LaplacePair.geometry.shells P l l2 C j move h g
+  exact packing.windows.upper C (P.ball j) (P.window j (P.extent t)) (P.close j move (200*(P.extent t)^5)) m n F G v move tr (P.layers j).level (fun x => P.decay (j x)) P.N pos a.1 a.2
++ BesselGraphSum.small_mass.of_separated (G : BesselGraphSum) (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : (ℕ → ℕ → ℂ) → Prop) (j : (ℕ → ℕ → ℂ) → α) (move : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ))
+    (h : P.factors l l2) (g : P.geometry l l2 C j move)
+    (b : 2400≤P.beta) (pos : 1≤P.N) (cl : ∀ x y, C x → C y → C (move x y))
+    (rules : ∀ t, P.separated C j move t (G.sample t)) :
+    G.small_mass P l l2 j
+  refine ⟨1,by linarith,?_⟩; intro K
+  exact ⟨K,by omega,LaplacePair.separated.mass P l l2 C j move h g b pos cl K (G.sample K) (rules K)⟩

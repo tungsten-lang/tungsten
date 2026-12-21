@@ -1,0 +1,14 @@
+import algebra.character_intersections
+
+#axioms galg.sum_mul_left
+#axioms galg.subgroup_phase.inv
+#axioms galg.subgroup_phase.mul
+#axioms galg.double_fiber.total
+#axioms galg.double_fiber.nn
+#axioms galg.double_fiber.nonneg
+#axioms galg.double_fiber.move
+#axioms galg.double_fiber.covers
+#axioms galg.intertwiner_cover.bound
+#axioms galg.intertwiner_cover.floor
+#axioms galg.phase_agrees.iff
+#axioms galg.equivariant.zero

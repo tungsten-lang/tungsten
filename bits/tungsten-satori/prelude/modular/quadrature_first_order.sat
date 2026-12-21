@@ -1,0 +1,37 @@
+-- A uniform first order approximation passes to positive
+-- probability quadratures, including their complex limits.
+import modular.positive_rule_bound
+import analysis.cm_fock_jet_bound
+
++ AmpRule.sum.bound (R : AmpRule α) (C : α → Prop) (p : R.positive C) (unit : R.mean (fun _ => 1)=1)
+    (F : α → ℂ) (B : ℝ) (bound : ∀ x, C x → complex.abs (F x)≤B) :
+    complex.abs (R.sum F)≤B
+  have u : B=∑ i<R.size, complex.re (R.weight i)*B
+    have e : B=B*R.mean (fun _ => 1) := by rw [unit]; ring
+    unfold AmpRule.mean at e; rw [←sum_const_mul.real] at e
+    have r : (∑ i<R.size, complex.re (R.weight i)*B)=(∑ i<R.size, B*(complex.re (R.weight i)*1))
+      apply sum_congr.real; intro i hi; ring
+    rw [r]; exact e
+  unfold AmpRule.sum
+  apply le_trans.real _ _ _ (csum.abs_le R.size (fun i => complex.mul (R.weight i) (F (R.point i))))
+  rw [u]; apply sum_le_sum_real_m50; intro i hi
+  obtain ⟨c,r,rp,w⟩ := p.2 i hi
+  have re : complex.re (complex.of_real r)=r := by simp
+  rw [w,complex.abs_mul,complex.abs_of_real,abs_of_nonneg.real r (by linarith),re]
+  exact mul_le_mul_of_nonneg_left.real _ _ _ (bound _ c) (by linarith)
+
++ AmpRule.sum.residual (R : AmpRule α) (F G D : α → ℂ) (t : ℝ) :
+    complex.sub (complex.sub (R.sum F) (R.sum G)) (complex.mul (complex.of_real t) (R.sum D))=
+      R.sum (fun x => complex.sub (complex.sub (F x) (G x)) (complex.mul (complex.of_real t) (D x)))
+  unfold AmpRule.sum
+  rw [←csum.scale_left,←csum.sub,←csum.sub]; apply csum.congr; intro i hi; ring
+
++ AmpRule.limit.residual (R : ℕ → AmpRule α) (C : α → Prop) (p : ∀ j, (R j).positive C)
+    (unit : ∀ j, (R j).mean (fun _ => 1)=1) (F G D : α → ℂ) (a b c : ℂ) (t B : ℝ)
+    (f : ctends_to (fun j => (R j).sum F) a) (g : ctends_to (fun j => (R j).sum G) b)
+    (d : ctends_to (fun j => (R j).sum D) c)
+    (small : ∀ x, C x → complex.abs (complex.sub (complex.sub (F x) (G x)) (complex.mul (complex.of_real t) (D x)))≤B) :
+    complex.abs (complex.sub (complex.sub a b) (complex.mul (complex.of_real t) c))≤B
+  have h := ctends_to.sub _ _ _ _ (ctends_to.sub _ _ _ _ f g) (ctends_to.const_mul (complex.of_real t) _ _ d)
+  apply cfk.abs_le_of_tends _ _ B h
+  intro j; rw [AmpRule.sum.residual]; exact AmpRule.sum.bound (R j) C (p j) (unit j) _ B small

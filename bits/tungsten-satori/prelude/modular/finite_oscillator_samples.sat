@@ -1,0 +1,25 @@
+-- A finite weighted sum of linear functionals is linear on the same
+-- oscillator space. The points and weights can be chosen independently.
+import modular.finite_oscillator_functional
+
++ finlim.linear.weighted (d N m p : ℕ) (w : ℕ → ℂ) (J : ℕ → (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ)
+    (lin : ∀ i<p, finlim.linear d N m (J i)) :
+    finlim.linear d N m (fun f => csum p (fun i => complex.mul (w i) (J i f)))
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · intro f g hf hg eq; apply csum.congr; intro i hi
+    have l := lin i hi; rw [l.add.congr f g hf hg eq]
+  · intro n F fin
+    have e : csum p (fun i => complex.mul (w i) (J i (fun x => csum n (fun j => F j x))))=
+        csum p (fun i => csum n (fun j => complex.mul (w i) (J i (F j))))
+      apply csum.congr; intro i hi
+      have l := lin i hi; rw [l.add.sum n F fin,csum.scale_left]
+    rw [e,csum.swap p]
+  intro c f hf
+  rw [←csum.scale_left]; apply csum.congr; intro i hi
+  have l := lin i hi; rw [l.mul c f hf]; ring
+
++ finlim.weighted_eval (p n : ℕ) (w c : ℕ → ℂ) (J : ℕ → (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (F : ℕ → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) :
+    csum p (fun i => complex.mul (w i) (csum n (fun j => complex.mul (c j) (J i (F j)))))=
+      csum n (fun j => complex.mul (c j) (csum p (fun i => complex.mul (w i) (J i (F j)))))
+  simp only [←csum.scale_left]; rw [csum.swap p]
+  apply csum.congr; intro j hj; apply csum.congr; intro i hi; ring

@@ -1,0 +1,1269 @@
+-- Separation of variables for theta functions of a product lattice.
+--
+-- Setting.  X variables z : ℕ → ℂ (coordinates p < X).  For p < X: periods w1 p, w2 p with
+-- 0 < cth_area (w1 p) (w2 p), degree m p ≥ 1 and an (m p)-semicharacter chi p (`tsep.data`).
+-- A product-theta function (`tsep.space X w1 w2 m chi S`) is S : (ℕ → ℂ) → ℂ that
+--   * depends only on the coordinates p < X,
+--   * is analytic in each coordinate p < X at every base point (s ↦ S (z with z p := s)),
+--   * satisfies S (z + l δ_p) = chi p l · cth_factor (w1 p) (w2 p) (m p) l (z p) · S z for l in the
+--     lattice of p (z + l δ_p is written `tsep.upd z p (z p + l)`, see `tsep.upd_shift`).
+-- With θ^{(p)}_k = cth_theta (w1 p) (w2 p) (m p) (chi p) k (analysis.theta_space), the products
+-- `tsep.prod X w1 w2 m chi k z` = ∏_{p<X} θ^{(p)}_{k p}(z p) are indexed by the admissible
+-- multi-indices k (`tsep.adm`: k p < m p for p < X, k p = 0 for p ≥ X), and `tsep.psum X m F`
+-- sums F over them (nested finite sums, last variable outermost).
+--
+-- Main results (given `tsep.data X w1 w2 m chi`):
+--   1. `tsep.span`: every product-theta function is S z = ∑_k c_k(S) ∏_p θ^{(p)}_{k p}(z p), with
+--      the coefficient map c = `tsep.coeff` (`tsep.span_ex`: existence of coefficients);
+--   2. `tsep.prod_indep`: the products are linearly independent; `tsep.prod_space`: each lies in the
+--      space; `tsep.span_mem`: so does every combination of them; `tsep.card`: there are
+--      ∏_{p<X} m p admissible multi-indices; `tsep.coeff_prod`: c_k(∏ θ_{k0}) = δ_{k k0};
+--   3. `tsep.space_closed`: the space is closed under 0, sums and scalar multiples;
+--      `tsep.coeff_add`, `tsep.coeff_smul`: c is linear; `tsep.coeff_unique`: any coefficients that
+--      represent S agree with c(S) on admissible k;
+--   `tsep.dim_exact` packages 1–3 (dimension exactly ∏ m p).
+-- Also `tsep.space_iff_lspace`: analyticity in each coordinate may be replaced by analyticity along
+-- every affine complex line s ↦ S (a + s v) (`tsep.lspace`); the two spaces coincide.
+--
+-- Method.  Induction on X.  For S in the space with X + 1 variables and fixed z, the slice
+-- s ↦ S (z with z X := s) lies in the one-variable theta space, so it is ∑_{j<m} c_j(z) θ_j(s)
+-- (`cth.dim_eq`).  The c_j(z) are again product-theta functions of the first X variables: the
+-- translation law follows from linearity of the one-variable coordinates (`cth_coeff.smul`), and
+-- analyticity from `tsep.dual`: for linearly independent f_0, …, f_{n−1} : ℂ → ℂ there are
+-- functionals L_j, finite combinations of point evaluations (built by Gaussian elimination one point
+-- at a time), with L_j(f_k) = δ_jk; such L_j are linear and carry analytic dependence on a parameter
+-- to analytic dependence (`tsep.good`).  So c_j(z) = L_j(slice) needs no differentiation under an
+-- integral.  Independence goes the same way with `cth.dim_eq` (independence of the θ_j).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.theta_space
+
+-- ====================================================================================
+-- SECTION 1: DEFINITIONS
+-- ====================================================================================
+
+-- Replace coordinate p of z by c.
+-> tsep.upd (z : ℕ → ℂ) (p : ℕ) (c : ℂ) (q : ℕ) : ℂ := if q = p then c else z q
+
+-- Replace entry p of a multi-index k by j.
+-> tsep.updn (k : ℕ → ℕ) (p j : ℕ) (q : ℕ) : ℕ := if q = p then j else k q
+
+-- The data: for p < X, positive area, degree m p ≥ 1, and a semicharacter chi p.
+-> tsep.data (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) : Prop :=
+  ∀ p : ℕ, p < X → 0 < cth_area (w1 p) (w2 p) ∧ 1 ≤ m p ∧ cth_semichar (w1 p) (w2 p) (m p) (chi p)
+
+-- Product-theta functions.
+-> tsep.space (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (S : (ℕ → ℂ) → ℂ) : Prop :=
+  (∀ z z' : ℕ → ℂ, (∀ p : ℕ, p < X → z p = z' p) → S z = S z') ∧
+  (∀ p : ℕ, p < X → ∀ (z : ℕ → ℂ) (t : ℂ), is_canalytic_at (fun s => S (tsep.upd z p s)) t) ∧
+  (∀ p : ℕ, p < X → ∀ l : ℂ, clattice (w1 p) (w2 p) l → ∀ z : ℕ → ℂ, S (tsep.upd z p (complex.add (z p) l)) = complex.mul (complex.mul (chi p l) (cth_factor (w1 p) (w2 p) (m p) l (z p))) (S z))
+
+-- ∏_{p<X} θ^{(p)}_{k p}(z p).
+-> tsep.prod (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (k : ℕ → ℕ) (z : ℕ → ℂ) : ℂ :=
+  cprod_c X (fun p => cth_theta (w1 p) (w2 p) (m p) (chi p) (k p) (z p))
+
+-- The sum over multi-indices k with k p < m p (p < X) and k p = 0 (p ≥ X).
+-> tsep.psum : ℕ → (ℕ → ℕ) → ((ℕ → ℕ) → ℂ) → ℂ
+  | 0, m, F => F (fun q => 0)
+  | X + 1, m, F => csum (m X) (fun j => tsep.psum X m (fun k => F (tsep.updn k X j)))
+
+-- Admissible multi-indices.
+-> tsep.adm (X : ℕ) (m : ℕ → ℕ) (k : ℕ → ℕ) : Prop := (∀ p : ℕ, p < X → k p < m p) ∧ (∀ p : ℕ, X ≤ p → k p = 0)
+
+-- ====================================================================================
+-- SECTION 2: COORDINATE UPDATES AND THE MULTI-INDEX SUM
+-- ====================================================================================
+
++ tsep.upd_same (z : ℕ → ℂ) (p : ℕ) (c : ℂ) : tsep.upd z p c p = c
+  unfold tsep.upd
+  trivial
+
++ tsep.upd_ne (z : ℕ → ℂ) (p q : ℕ) (c : ℂ) (h : q ≠ p) : tsep.upd z p c q = z q
+  unfold tsep.upd
+  rw [if_neg h]
+
++ tsep.upd_upd (z : ℕ → ℂ) (p : ℕ) (c d : ℂ) : tsep.upd (tsep.upd z p c) p d = tsep.upd z p d
+  funext q
+  by_cases h : q = p
+  · rw [h, tsep.upd_same, tsep.upd_same]
+  · rw [tsep.upd_ne (tsep.upd z p c) p q d h, tsep.upd_ne z p q c h, tsep.upd_ne z p q d h]
+
++ tsep.upd_comm (z : ℕ → ℂ) (p q : ℕ) (c d : ℂ) (h : p ≠ q) :
+    tsep.upd (tsep.upd z p c) q d = tsep.upd (tsep.upd z q d) p c
+  funext r
+  by_cases hp : r = p
+  · have hq : r ≠ q := by omega
+    rw [tsep.upd_ne (tsep.upd z p c) q r d hq, hp, tsep.upd_same, tsep.upd_same]
+  · by_cases hq : r = q
+    · rw [tsep.upd_ne (tsep.upd z q d) p r c hp, hq, tsep.upd_same, tsep.upd_same]
+    · rw [tsep.upd_ne (tsep.upd z p c) q r d hq, tsep.upd_ne z p r c hp, tsep.upd_ne (tsep.upd z q d) p r c hp, tsep.upd_ne z q r d hq]
+
++ tsep.upd_self (z : ℕ → ℂ) (p : ℕ) : tsep.upd z p (z p) = z
+  funext q
+  by_cases h : q = p
+  · rw [h, tsep.upd_same]
+  · rw [tsep.upd_ne z p q (z p) h]
+
++ tsep.updn_same (k : ℕ → ℕ) (p j : ℕ) : tsep.updn k p j p = j
+  unfold tsep.updn
+  trivial
+
++ tsep.updn_ne (k : ℕ → ℕ) (p q j : ℕ) (h : q ≠ p) : tsep.updn k p j q = k q
+  unfold tsep.updn
+  rw [if_neg h]
+
++ tsep.updn_updn (k : ℕ → ℕ) (p i j : ℕ) : tsep.updn (tsep.updn k p i) p j = tsep.updn k p j
+  funext q
+  by_cases h : q = p
+  · rw [h, tsep.updn_same, tsep.updn_same]
+  · rw [tsep.updn_ne (tsep.updn k p i) p q j h, tsep.updn_ne k p q i h, tsep.updn_ne k p q j h]
+
++ tsep.updn_self (k : ℕ → ℕ) (p : ℕ) : tsep.updn k p (k p) = k
+  funext q
+  by_cases h : q = p
+  · rw [h, tsep.updn_same]
+  · rw [tsep.updn_ne k p q (k p) h]
+
++ tsep.psum_zero (m : ℕ → ℕ) (F : (ℕ → ℕ) → ℂ) : tsep.psum 0 m F = F (fun q => 0) := by rfl
+
++ tsep.psum_succ (X : ℕ) (m : ℕ → ℕ) (F : (ℕ → ℕ) → ℂ) :
+    tsep.psum (X + 1) m F = csum (m X) (fun j => tsep.psum X m (fun k => F (tsep.updn k X j)))
+  simp only [tsep.psum]
+
++ tsep.adm_zero (m : ℕ → ℕ) : tsep.adm 0 m (fun q => 0)
+  refine ⟨?_, ?_⟩
+  · intro p hp
+    exfalso
+    omega
+  · intro p hp
+    rfl
+
++ tsep.adm_updn (X : ℕ) (m : ℕ → ℕ) (k : ℕ → ℕ) (j : ℕ) (hk : tsep.adm X m k) (hj : j < m X) :
+    tsep.adm (X + 1) m (tsep.updn k X j)
+  refine ⟨?_, ?_⟩
+  · intro p hp
+    by_cases h : p = X
+    · rw [h, tsep.updn_same]
+      exact hj
+    · rw [tsep.updn_ne k X p j h]
+      exact hk.1 p (by omega)
+  · intro p hp
+    have h : p ≠ X := by omega
+    rw [tsep.updn_ne k X p j h]
+    exact hk.2 p (by omega)
+
++ tsep.psum_congr (m : ℕ → ℕ) :
+    ∀ (X : ℕ) (F G : (ℕ → ℕ) → ℂ), (∀ k : ℕ → ℕ, tsep.adm X m k → F k = G k) → tsep.psum X m F = tsep.psum X m G
+  intro X
+  induction X with F G hFG X ih F G hFG
+  · rw [tsep.psum_zero, tsep.psum_zero]
+    exact hFG (fun q => 0) (tsep.adm_zero m)
+  · rw [succ_eq_add_one.nat] at hFG ⊢
+    rw [tsep.psum_succ, tsep.psum_succ]
+    apply csum.congr
+    intro j hj
+    have h2 : ∀ k : ℕ → ℕ, tsep.adm X m k → F (tsep.updn k X j) = G (tsep.updn k X j)
+      intro k hk
+      exact hFG (tsep.updn k X j) (tsep.adm_updn X m k j hk hj)
+    exact ih (fun k => F (tsep.updn k X j)) (fun k => G (tsep.updn k X j)) h2
+
++ tsep.psum_add (m : ℕ → ℕ) :
+    ∀ (X : ℕ) (F G : (ℕ → ℕ) → ℂ), tsep.psum X m (fun k => complex.add (F k) (G k)) = complex.add (tsep.psum X m F) (tsep.psum X m G)
+  intro X
+  induction X with F G X ih F G
+  · rw [tsep.psum_zero, tsep.psum_zero, tsep.psum_zero]
+  · rw [succ_eq_add_one.nat, tsep.psum_succ, tsep.psum_succ, tsep.psum_succ]
+    have e : csum (m X) (fun j => tsep.psum X m (fun k => complex.add (F (tsep.updn k X j)) (G (tsep.updn k X j)))) = csum (m X) (fun j => complex.add (tsep.psum X m (fun k => F (tsep.updn k X j))) (tsep.psum X m (fun k => G (tsep.updn k X j))))
+      apply csum.congr
+      intro j hj
+      exact ih (fun k => F (tsep.updn k X j)) (fun k => G (tsep.updn k X j))
+    rw [e, csum.add]
+
++ tsep.psum_smul (m : ℕ → ℕ) (c : ℂ) :
+    ∀ (X : ℕ) (F : (ℕ → ℕ) → ℂ), tsep.psum X m (fun k => complex.mul c (F k)) = complex.mul c (tsep.psum X m F)
+  intro X
+  induction X with F X ih F
+  · rw [tsep.psum_zero, tsep.psum_zero]
+  · rw [succ_eq_add_one.nat, tsep.psum_succ, tsep.psum_succ]
+    have e : csum (m X) (fun j => tsep.psum X m (fun k => complex.mul c (F (tsep.updn k X j)))) = csum (m X) (fun j => complex.mul c (tsep.psum X m (fun k => F (tsep.updn k X j))))
+      apply csum.congr
+      intro j hj
+      exact ih (fun k => F (tsep.updn k X j))
+    rw [e, csum.scale_left]
+
++ tsep.psum_mulr (m : ℕ → ℕ) (c : ℂ) (X : ℕ) (F : (ℕ → ℕ) → ℂ) :
+    tsep.psum X m (fun k => complex.mul (F k) c) = complex.mul (tsep.psum X m F) c
+  have e : tsep.psum X m (fun k => complex.mul (F k) c) = tsep.psum X m (fun k => complex.mul c (F k))
+    apply tsep.psum_congr m X
+    intro k hk
+    exact complex.mul_comm (F k) c
+  rw [e, tsep.psum_smul m c X F, complex.mul_comm]
+
+-- ====================================================================================
+-- SECTION 3: DUAL FUNCTIONALS BUILT FROM POINT EVALUATIONS
+-- ====================================================================================
+
+-- L is linear on all functions ℂ → ℂ.
+-> tsep.lin (L : (ℂ → ℂ) → ℂ) : Prop :=
+  (∀ g1 g2 : ℂ → ℂ, L (fun s => complex.add (g1 s) (g2 s)) = complex.add (L g1) (L g2)) ∧ (∀ (a : ℂ) (g : ℂ → ℂ), L (fun s => complex.mul a (g s)) = complex.mul a (L g))
+
+-- L carries families analytic in a parameter to analytic functions of the parameter.
+-> tsep.anal (L : (ℂ → ℂ) → ℂ) : Prop :=
+  ∀ (F : ℂ → ℂ → ℂ) (t0 : ℂ), (∀ s : ℂ, is_canalytic_at (fun t => F t s) t0) → is_canalytic_at (fun t => L (F t)) t0
+
+-> tsep.good (L : (ℂ → ℂ) → ℂ) : Prop := tsep.lin L ∧ tsep.anal L
+
+-- f 0, …, f (n − 1) are linearly independent.
+-> tsep.indep (n : ℕ) (f : ℕ → ℂ → ℂ) : Prop :=
+  ∀ lam : ℕ → ℂ, (∀ s : ℂ, csum n (fun k => complex.mul (lam k) (f k s)) = complex.zero) → ∀ j : ℕ, j < n → lam j = complex.zero
+
+-- L j (f k) = δ_jk for j, k < n.
+-> tsep.biorth (n : ℕ) (L : ℕ → (ℂ → ℂ) → ℂ) (f : ℕ → ℂ → ℂ) : Prop :=
+  ∀ j k : ℕ, j < n → k < n → L j (f k) = (if j = k then complex.one else complex.zero)
+
++ tsep.good_ev (s0 : ℂ) : tsep.good (fun g => g s0)
+  refine ⟨⟨?_, ?_⟩, ?_⟩
+  · intro g1 g2
+    rfl
+  · intro a g
+    rfl
+  · intro F t0 hF
+    exact hF s0
+
++ tsep.good_add (L1 L2 : (ℂ → ℂ) → ℂ) (h1 : tsep.good L1) (h2 : tsep.good L2) :
+    tsep.good (fun g => complex.add (L1 g) (L2 g))
+  refine ⟨⟨?_, ?_⟩, ?_⟩
+  · intro g1 g2
+    show complex.add (L1 (fun s => complex.add (g1 s) (g2 s))) (L2 (fun s => complex.add (g1 s) (g2 s))) = complex.add (complex.add (L1 g1) (L2 g1)) (complex.add (L1 g2) (L2 g2))
+    rw [h1.1.1 g1 g2, h2.1.1 g1 g2]
+    ring
+  · intro a g
+    show complex.add (L1 (fun s => complex.mul a (g s))) (L2 (fun s => complex.mul a (g s))) = complex.mul a (complex.add (L1 g) (L2 g))
+    rw [h1.1.2 a g, h2.1.2 a g]
+    ring
+  · intro F t0 hF
+    exact is_canalytic_at.add (fun t => L1 (F t)) (fun t => L2 (F t)) t0 (h1.2 F t0 hF) (h2.2 F t0 hF)
+
++ tsep.good_sub (L1 L2 : (ℂ → ℂ) → ℂ) (h1 : tsep.good L1) (h2 : tsep.good L2) :
+    tsep.good (fun g => complex.sub (L1 g) (L2 g))
+  refine ⟨⟨?_, ?_⟩, ?_⟩
+  · intro g1 g2
+    show complex.sub (L1 (fun s => complex.add (g1 s) (g2 s))) (L2 (fun s => complex.add (g1 s) (g2 s))) = complex.add (complex.sub (L1 g1) (L2 g1)) (complex.sub (L1 g2) (L2 g2))
+    rw [h1.1.1 g1 g2, h2.1.1 g1 g2]
+    ring
+  · intro a g
+    show complex.sub (L1 (fun s => complex.mul a (g s))) (L2 (fun s => complex.mul a (g s))) = complex.mul a (complex.sub (L1 g) (L2 g))
+    rw [h1.1.2 a g, h2.1.2 a g]
+    ring
+  · intro F t0 hF
+    exact is_canalytic_at.sub (fun t => L1 (F t)) (fun t => L2 (F t)) t0 (h1.2 F t0 hF) (h2.2 F t0 hF)
+
++ tsep.good_smul (L : (ℂ → ℂ) → ℂ) (c : ℂ) (h1 : tsep.good L) : tsep.good (fun g => complex.mul c (L g))
+  refine ⟨⟨?_, ?_⟩, ?_⟩
+  · intro g1 g2
+    show complex.mul c (L (fun s => complex.add (g1 s) (g2 s))) = complex.add (complex.mul c (L g1)) (complex.mul c (L g2))
+    rw [h1.1.1 g1 g2]
+    ring
+  · intro a g
+    show complex.mul c (L (fun s => complex.mul a (g s))) = complex.mul a (complex.mul c (L g))
+    rw [h1.1.2 a g]
+    ring
+  · intro F t0 hF
+    exact is_canalytic_at.const_mul c (fun t => L (F t)) t0 (h1.2 F t0 hF)
+
++ tsep.good_zero : tsep.good (fun g => complex.zero)
+  refine ⟨⟨?_, ?_⟩, ?_⟩
+  · intro g1 g2
+    show complex.zero = complex.add complex.zero complex.zero
+    rw [complex.add_zero]
+  · intro a g
+    show complex.zero = complex.mul a complex.zero
+    rw [complex.mul_zero]
+  · intro F t0 hF
+    exact is_canalytic_at.const complex.zero t0
+
+
++ tsep.good_mulr (L : (ℂ → ℂ) → ℂ) (c : ℂ) (h1 : tsep.good L) : tsep.good (fun g => complex.mul (L g) c)
+  have h := tsep.good_smul L c h1
+  have e : (fun g => complex.mul (L g) c) = (fun g => complex.mul c (L g))
+    funext g
+    exact complex.mul_comm (L g) c
+  rw [e]
+  exact h
+
++ tsep.good_csum (L : ℕ → (ℂ → ℂ) → ℂ) (d : ℕ → ℂ) :
+    ∀ n : ℕ, (∀ k : ℕ, k < n → tsep.good (L k)) → tsep.good (fun g => csum n (fun k => complex.mul (L k g) (d k)))
+  intro n
+  induction n with hL n ih hL
+  · have e : (fun g => csum 0 (fun k => complex.mul (L k g) (d k))) = (fun g => complex.zero)
+      funext g
+      rw [csum.zero]
+    rw [e]
+    exact tsep.good_zero
+  · rw [succ_eq_add_one.nat] at hL ⊢
+    have e : (fun g => csum (n + 1) (fun k => complex.mul (L k g) (d k))) = (fun g => complex.add (csum n (fun k => complex.mul (L k g) (d k))) (complex.mul (L n g) (d n)))
+      funext g
+      rw [csum.succ]
+    rw [e]
+    have hA := ih (by intro k hk; exact hL k (by omega))
+    have hB := tsep.good_mulr (L n) (d n) (hL n (by omega))
+    exact tsep.good_add (fun g => csum n (fun k => complex.mul (L k g) (d k))) (fun g => complex.mul (L n g) (d n)) hA hB
+
++ tsep.lin_csum (L : (ℂ → ℂ) → ℂ) (hL : tsep.lin L) (f : ℕ → ℂ → ℂ) (lam : ℕ → ℂ) :
+    ∀ n : ℕ, L (fun s => csum n (fun k => complex.mul (lam k) (f k s))) = csum n (fun k => complex.mul (lam k) (L (f k)))
+  intro n
+  induction n with n ih
+  · have e : (fun s => csum 0 (fun k => complex.mul (lam k) (f k s))) = (fun s => complex.mul complex.zero (f 0 s))
+      funext s
+      rw [csum.zero, complex.zero_mul]
+    rw [e, hL.2 complex.zero (f 0), complex.zero_mul, csum.zero]
+  · rw [succ_eq_add_one.nat]
+    have e : (fun s => csum (n + 1) (fun k => complex.mul (lam k) (f k s))) = (fun s => complex.add (csum n (fun k => complex.mul (lam k) (f k s))) (complex.mul (lam n) (f n s)))
+      funext s
+      rw [csum.succ]
+    rw [e, hL.1 (fun s => csum n (fun k => complex.mul (lam k) (f k s))) (fun s => complex.mul (lam n) (f n s)), ih, hL.2 (lam n) (f n), csum.succ]
+
+-- ∑_k x_k δ_jk = x_j.
++ tsep.kron (n j : ℕ) (x : ℕ → ℂ) (hj : j < n) :
+    csum n (fun k => complex.mul (x k) (if j = k then complex.one else complex.zero)) = x j
+  have e : csum n (fun k => complex.mul (x k) (if j = k then complex.one else complex.zero)) = csum n (fun i => if i = j then x i else complex.zero)
+    apply csum.congr
+    intro i hi
+    by_cases h : i = j
+    · have h2 : j = i := by omega
+      rw [if_pos h2, if_pos h, complex.mul_one]
+    · have h2 : ¬ (j = i) := by omega
+      rw [if_neg h2, if_neg h, complex.mul_zero]
+  rw [e]
+  exact csum.single n j x hj
+
+-- ∑_k δ_kj x_k = x_j.
++ tsep.kron2 (n j : ℕ) (x : ℕ → ℂ) (hj : j < n) :
+    csum n (fun k => complex.mul (if k = j then complex.one else complex.zero) (x k)) = x j
+  have e : csum n (fun k => complex.mul (if k = j then complex.one else complex.zero) (x k)) = csum n (fun i => if i = j then x i else complex.zero)
+    apply csum.congr
+    intro i hi
+    by_cases h : i = j
+    · rw [if_pos h, if_pos h, complex.one_mul]
+    · rw [if_neg h, if_neg h, complex.zero_mul]
+  rw [e]
+  exact csum.single n j x hj
+
++ tsep.indep_restrict (n : ℕ) (f : ℕ → ℂ → ℂ) (hind : tsep.indep (n + 1) f) : tsep.indep n f
+  intro lam hlam j hj
+  have hz : ∀ s : ℂ, csum (n + 1) (fun k => complex.mul (if k = n then complex.zero else lam k) (f k s)) = complex.zero
+    intro s
+    rw [csum.succ]
+    have e1 : csum n (fun k => complex.mul (if k = n then complex.zero else lam k) (f k s)) = csum n (fun k => complex.mul (lam k) (f k s))
+      apply csum.congr
+      intro i hi
+      have hne : ¬ (i = n) := by omega
+      rw [if_neg hne]
+    have e2 : (if n = n then complex.zero else lam n) = complex.zero := if_pos (by rfl)
+    rw [e1, e2, complex.zero_mul, complex.add_zero]
+    exact hlam s
+  have hk := hind (fun k => if k = n then complex.zero else lam k) hz j (by omega)
+  have hne : ¬ (j = n) := by omega
+  rw [if_neg hne] at hk
+  exact hk
+
+-- The residual g − ∑_{k<n} L_k(g) f_k at s.
+-> tsep.proj (n : ℕ) (L : ℕ → (ℂ → ℂ) → ℂ) (f : ℕ → ℂ → ℂ) (g : ℂ → ℂ) (s : ℂ) : ℂ :=
+  complex.sub (g s) (csum n (fun k => complex.mul (L k g) (f k s)))
+
+-- The new functional (residual at s0) / (residual of f n at s0).
+-> tsep.newL (n : ℕ) (L : ℕ → (ℂ → ℂ) → ℂ) (f : ℕ → ℂ → ℂ) (s0 : ℂ) (g : ℂ → ℂ) : ℂ :=
+  complex.mul (complex.inv (tsep.proj n L f (f n) s0)) (tsep.proj n L f g s0)
+
+-- The extended family of functionals.
+-> tsep.extL (n : ℕ) (L : ℕ → (ℂ → ℂ) → ℂ) (f : ℕ → ℂ → ℂ) (s0 : ℂ) (j : ℕ) (g : ℂ → ℂ) : ℂ :=
+  if j = n then tsep.newL n L f s0 g else complex.sub (L j g) (complex.mul (L j (f n)) (tsep.newL n L f s0 g))
+
++ tsep.good_newL (n : ℕ) (L : ℕ → (ℂ → ℂ) → ℂ) (f : ℕ → ℂ → ℂ) (s0 : ℂ) (hg : ∀ j : ℕ, j < n → tsep.good (L j)) :
+    tsep.good (tsep.newL n L f s0)
+  have hc := tsep.good_csum L (fun k => f k s0) n hg
+  have hd := tsep.good_sub (fun g => g s0) (fun g => csum n (fun k => complex.mul (L k g) (f k s0))) (tsep.good_ev s0) hc
+  have he := tsep.good_smul (fun g => complex.sub (g s0) (csum n (fun k => complex.mul (L k g) (f k s0)))) (complex.inv (tsep.proj n L f (f n) s0)) hd
+  have e : tsep.newL n L f s0 = (fun g => complex.mul (complex.inv (tsep.proj n L f (f n) s0)) (complex.sub (g s0) (csum n (fun k => complex.mul (L k g) (f k s0)))))
+    funext g
+    rfl
+  rw [e]
+  exact he
+
+
+-- Some residual of f n is nonzero.
++ tsep.resid_ne (n : ℕ) (f : ℕ → ℂ → ℂ) (hind : tsep.indep (n + 1) f) (L : ℕ → (ℂ → ℂ) → ℂ) :
+    ∃ s0 : ℂ, tsep.proj n L f (f n) s0 ≠ complex.zero
+  by_contra hno
+  have hall : ∀ s : ℂ, tsep.proj n L f (f n) s = complex.zero
+    intro s
+    by_contra hs
+    exact hno ⟨s, hs⟩
+  have hz : ∀ s : ℂ, csum (n + 1) (fun k => complex.mul (if k = n then complex.one else complex.neg (L k (f n))) (f k s)) = complex.zero
+    intro s
+    rw [csum.succ]
+    have e1 : csum n (fun k => complex.mul (if k = n then complex.one else complex.neg (L k (f n))) (f k s)) = csum n (fun k => complex.neg (complex.mul (L k (f n)) (f k s)))
+      apply csum.congr
+      intro i hi
+      have hne : ¬ (i = n) := by omega
+      rw [if_neg hne]
+      ring
+    have e2 : (if n = n then complex.one else complex.neg (L n (f n))) = complex.one := if_pos (by rfl)
+    rw [e1, e2, csum.neg, complex.one_mul]
+    have hp := hall s
+    have e3 : tsep.proj n L f (f n) s = complex.sub (f n s) (csum n (fun k => complex.mul (L k (f n)) (f k s))) := by rfl
+    rw [e3] at hp
+    have e4 : complex.add (complex.neg (csum n (fun k => complex.mul (L k (f n)) (f k s)))) (f n s) = complex.sub (f n s) (csum n (fun k => complex.mul (L k (f n)) (f k s))) := by ring
+    rw [e4]
+    exact hp
+  have h1 := hind (fun k => if k = n then complex.one else complex.neg (L k (f n))) hz n (by omega)
+  have e5 : (if n = n then complex.one else complex.neg (L n (f n))) = complex.one := if_pos (by rfl)
+  rw [e5] at h1
+  exact complex.one_ne_zero h1
+
++ tsep.newL_low (n : ℕ) (L : ℕ → (ℂ → ℂ) → ℂ) (f : ℕ → ℂ → ℂ) (s0 : ℂ) (hb : tsep.biorth n L f) (k : ℕ) (hk : k < n) :
+    tsep.newL n L f s0 (f k) = complex.zero
+  have e1 : csum n (fun i => complex.mul (L i (f k)) (f i s0)) = csum n (fun i => complex.mul (if i = k then complex.one else complex.zero) (f i s0))
+    apply csum.congr
+    intro i hi
+    rw [hb i k hi hk]
+  have e2 := tsep.kron2 n k (fun i => f i s0) hk
+  have e3 : tsep.newL n L f s0 (f k) = complex.mul (complex.inv (tsep.proj n L f (f n) s0)) (complex.sub (f k s0) (csum n (fun i => complex.mul (L i (f k)) (f i s0)))) := by rfl
+  rw [e3, e1, e2, complex.sub_self, complex.mul_zero]
+
++ tsep.newL_top (n : ℕ) (L : ℕ → (ℂ → ℂ) → ℂ) (f : ℕ → ℂ → ℂ) (s0 : ℂ) (hs0 : tsep.proj n L f (f n) s0 ≠ complex.zero) :
+    tsep.newL n L f s0 (f n) = complex.one
+  have e : tsep.newL n L f s0 (f n) = complex.mul (complex.inv (tsep.proj n L f (f n) s0)) (tsep.proj n L f (f n) s0) := by rfl
+  rw [e]
+  exact complex.inv_mul_cancel (tsep.proj n L f (f n) s0) hs0
+
++ tsep.dual_step (n : ℕ) (f : ℕ → ℂ → ℂ) (hind : tsep.indep (n + 1) f) (L : ℕ → (ℂ → ℂ) → ℂ)
+    (hg : ∀ j : ℕ, j < n → tsep.good (L j)) (hb : tsep.biorth n L f) :
+    ∃ L' : ℕ → (ℂ → ℂ) → ℂ, (∀ j : ℕ, j < n + 1 → tsep.good (L' j)) ∧ tsep.biorth (n + 1) L' f
+  have hex := tsep.resid_ne n f hind L
+  obtain ⟨s0, hs0⟩ := hex
+  have hN := tsep.good_newL n L f s0 hg
+  refine ⟨tsep.extL n L f s0, ?_, ?_⟩
+  · intro j hj
+    by_cases hjn : j = n
+    · have e : tsep.extL n L f s0 j = tsep.newL n L f s0
+        funext g
+        unfold tsep.extL
+        rw [if_pos hjn]
+      rw [e]
+      exact hN
+    · have e : tsep.extL n L f s0 j = (fun g => complex.sub (L j g) (complex.mul (L j (f n)) (tsep.newL n L f s0 g)))
+        funext g
+        unfold tsep.extL
+        rw [if_neg hjn]
+      rw [e]
+      exact tsep.good_sub (L j) (fun g => complex.mul (L j (f n)) (tsep.newL n L f s0 g)) (hg j (by omega)) (tsep.good_smul (tsep.newL n L f s0) (L j (f n)) hN)
+  · intro j k hj hk
+    by_cases hjn : j = n
+    · have e : tsep.extL n L f s0 j (f k) = tsep.newL n L f s0 (f k)
+        unfold tsep.extL
+        rw [if_pos hjn]
+      rw [e]
+      by_cases hkn : k = n
+      · have hjk : j = k := by omega
+        rw [if_pos hjk, hkn]
+        exact tsep.newL_top n L f s0 hs0
+      · have hjk : ¬ (j = k) := by omega
+        rw [if_neg hjk]
+        exact tsep.newL_low n L f s0 hb k (by omega)
+    · have e : tsep.extL n L f s0 j (f k) = complex.sub (L j (f k)) (complex.mul (L j (f n)) (tsep.newL n L f s0 (f k)))
+        unfold tsep.extL
+        rw [if_neg hjn]
+      rw [e]
+      by_cases hkn : k = n
+      · have hjk : ¬ (j = k) := by omega
+        rw [if_neg hjk, hkn, tsep.newL_top n L f s0 hs0, complex.mul_one, complex.sub_self]
+      · rw [tsep.newL_low n L f s0 hb k (by omega), complex.mul_zero, hb j k (by omega) (by omega)]
+        by_cases hjk : j = k
+        · rw [if_pos hjk]
+          ring
+        · rw [if_neg hjk]
+          ring
+
+-- Dual functionals: for linearly independent f 0, …, f (n − 1) there are linear functionals L j
+-- (finite combinations of point evaluations) with L j (f k) = δ_jk, each preserving analytic
+-- dependence on a parameter.
++ tsep.dual (f : ℕ → ℂ → ℂ) :
+    ∀ n : ℕ, tsep.indep n f → ∃ L : ℕ → (ℂ → ℂ) → ℂ, (∀ j : ℕ, j < n → tsep.good (L j)) ∧ tsep.biorth n L f
+  intro n
+  induction n with hi n ih hi
+  · refine ⟨fun j g => complex.zero, ?_, ?_⟩
+    · intro j hj
+      exfalso
+      omega
+    · intro j k hj hk
+      exfalso
+      omega
+  · rw [succ_eq_add_one.nat] at hi ⊢
+    have hi2 := tsep.indep_restrict n f hi
+    have hL := ih hi2
+    obtain ⟨L, hL1, hL2⟩ := hL
+    exact tsep.dual_step n f hi L hL1 hL2
+
+
+-- The coordinates c_j of a one-variable theta space agree on it with good functionals L j.
++ tsep.coord_dual (w1 w2 : ℂ) (m : ℕ) (chi : ℂ → ℂ) (hpos : 0 < cth_area w1 w2) (hm : 1 ≤ m) (hchi : cth_semichar w1 w2 m chi) :
+    ∃ L : ℕ → (ℂ → ℂ) → ℂ, (∀ j : ℕ, j < m → tsep.good (L j)) ∧ (∀ g : ℂ → ℂ, cth_space w1 w2 m chi g → ∀ j : ℕ, j < m → cth_coord w1 w2 m chi j g = L j g)
+  have hp2 : 0 < complex.im (complex.mul w2 (complex.conj w1)) := hpos
+  have hD := cth.dim_eq w1 w2 hp2 m hm chi hchi
+  have hind : tsep.indep m (fun k => cth_theta w1 w2 m chi k)
+    intro lam hlam j hj
+    exact hD.2 lam hlam j hj
+  have hdu := tsep.dual (fun k => cth_theta w1 w2 m chi k) m hind
+  obtain ⟨L, hL1, hL2⟩ := hdu
+  refine ⟨L, hL1, ?_⟩
+  intro g hg j hj
+  have e : g = (fun s => csum m (fun k => complex.mul (cth_coord w1 w2 m chi k g) (cth_theta w1 w2 m chi k s)))
+    funext s
+    exact hD.1 g hg s
+  have h1 := tsep.lin_csum (L j) (hL1 j hj).1 (fun k => cth_theta w1 w2 m chi k) (fun k => cth_coord w1 w2 m chi k g) m
+  have h2 : csum m (fun k => complex.mul (cth_coord w1 w2 m chi k g) (L j (cth_theta w1 w2 m chi k))) = cth_coord w1 w2 m chi j g
+    have e2 : csum m (fun k => complex.mul (cth_coord w1 w2 m chi k g) (L j (cth_theta w1 w2 m chi k))) = csum m (fun k => complex.mul (cth_coord w1 w2 m chi k g) (if j = k then complex.one else complex.zero))
+      apply csum.congr
+      intro i hi
+      rw [hL2 j i hj hi]
+    rw [e2]
+    exact tsep.kron m j (fun k => cth_coord w1 w2 m chi k g) hj
+  have h3 : L j g = L j (fun s => csum m (fun k => complex.mul (cth_coord w1 w2 m chi k g) (cth_theta w1 w2 m chi k s))) := by rw [← e]
+  rw [h3, h1, h2]
+
+-- ====================================================================================
+-- SECTION 4: SLICES IN THE LAST VARIABLE AND THEIR COORDINATES
+-- ====================================================================================
+
+-- For fixed z, s ↦ S (z with coordinate X replaced by s) is a one-variable theta function.
++ tsep.slice_space (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (S : (ℕ → ℂ) → ℂ)
+    (hS : tsep.space (X + 1) w1 w2 m chi S) (z : ℕ → ℂ) :
+    cth_space (w1 X) (w2 X) (m X) (chi X) (fun s => S (tsep.upd z X s))
+  refine ⟨?_, ?_⟩
+  · intro t
+    exact hS.2.1 X (by omega) z t
+  · intro l hl s
+    have h := hS.2.2 X (by omega) l hl (tsep.upd z X s)
+    rw [tsep.upd_same, tsep.upd_upd] at h
+    exact h
+
+-- c_j(z) = j-th coordinate of the slice through z.
+-> tsep.cfun (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (S : (ℕ → ℂ) → ℂ) (j : ℕ) (z : ℕ → ℂ) : ℂ :=
+  cth_coord (w1 X) (w2 X) (m X) (chi X) j (fun s => S (tsep.upd z X s))
+
+-- Each c_j is a product-theta function of the first X variables.
++ tsep.cfun_space (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (S : (ℕ → ℂ) → ℂ)
+    (hd : tsep.data (X + 1) w1 w2 m chi) (hS : tsep.space (X + 1) w1 w2 m chi S) (L : ℕ → (ℂ → ℂ) → ℂ)
+    (hLg : ∀ j : ℕ, j < m X → tsep.good (L j))
+    (hLc : ∀ g : ℂ → ℂ, cth_space (w1 X) (w2 X) (m X) (chi X) g → ∀ j : ℕ, j < m X → cth_coord (w1 X) (w2 X) (m X) (chi X) j g = L j g)
+    (j : ℕ) (hj : j < m X) : tsep.space X w1 w2 m chi (tsep.cfun X w1 w2 m chi S j)
+  refine ⟨?_, ?_, ?_⟩
+  · intro z z' hzz
+    have hpt : ∀ s : ℂ, S (tsep.upd z X s) = S (tsep.upd z' X s)
+      intro s
+      apply hS.1
+      intro p hp
+      by_cases hpX : p = X
+      · rw [hpX, tsep.upd_same, tsep.upd_same]
+      · rw [tsep.upd_ne z X p s hpX, tsep.upd_ne z' X p s hpX]
+        exact hzz p (by omega)
+    exact ths.coord_congr (w1 X) (w2 X) (m X) (chi X) j (fun s => S (tsep.upd z X s)) (fun s => S (tsep.upd z' X s)) hpt
+  · intro p hp z t0
+    have hpX : p ≠ X := by omega
+    have hF : ∀ s : ℂ, is_canalytic_at (fun t => S (tsep.upd (tsep.upd z p t) X s)) t0
+      intro s
+      have e : (fun t => S (tsep.upd (tsep.upd z p t) X s)) = (fun t => S (tsep.upd (tsep.upd z X s) p t))
+        funext t
+        rw [tsep.upd_comm z p X t s hpX]
+      rw [e]
+      exact hS.2.1 p (by omega) (tsep.upd z X s) t0
+    have hA := (hLg j hj).2 (fun t s => S (tsep.upd (tsep.upd z p t) X s)) t0 hF
+    have e2 : (fun t => tsep.cfun X w1 w2 m chi S j (tsep.upd z p t)) = (fun t => L j (fun s => S (tsep.upd (tsep.upd z p t) X s)))
+      funext t
+      exact hLc (fun s => S (tsep.upd (tsep.upd z p t) X s)) (tsep.slice_space X w1 w2 m chi S hS (tsep.upd z p t)) j hj
+    rw [e2]
+    exact hA
+  · intro p hp l hl z
+    have hpX : p ≠ X := by omega
+    have hXp : X ≠ p := by omega
+    have hD := hd X (by omega)
+    have hc1 : complex.abs (chi X (w1 X)) = 1 := hD.2.2.1 (w1 X) (clattice.w1_mem (w1 X) (w2 X))
+    have hpt : ∀ s : ℂ, S (tsep.upd (tsep.upd z p (complex.add (z p) l)) X s) = complex.mul (complex.mul (chi p l) (cth_factor (w1 p) (w2 p) (m p) l (z p))) (S (tsep.upd z X s))
+      intro s
+      have h := hS.2.2 p (by omega) l hl (tsep.upd z X s)
+      rw [tsep.upd_ne z X p s hpX, tsep.upd_comm z X p s (complex.add (z p) l) hXp] at h
+      exact h
+    have e1 : tsep.cfun X w1 w2 m chi S j (tsep.upd z p (complex.add (z p) l)) = cth_coord (w1 X) (w2 X) (m X) (chi X) j (fun s => complex.mul (complex.mul (chi p l) (cth_factor (w1 p) (w2 p) (m p) l (z p))) (S (tsep.upd z X s)))
+      exact ths.coord_congr (w1 X) (w2 X) (m X) (chi X) j (fun s => S (tsep.upd (tsep.upd z p (complex.add (z p) l)) X s)) (fun s => complex.mul (complex.mul (chi p l) (cth_factor (w1 p) (w2 p) (m p) l (z p))) (S (tsep.upd z X s))) hpt
+    have e2 : cth_coord (w1 X) (w2 X) (m X) (chi X) j (fun s => complex.mul (complex.mul (chi p l) (cth_factor (w1 p) (w2 p) (m p) l (z p))) (S (tsep.upd z X s))) = complex.mul (complex.mul (chi p l) (cth_factor (w1 p) (w2 p) (m p) l (z p))) (cth_coord (w1 X) (w2 X) (m X) (chi X) j (fun s => S (tsep.upd z X s)))
+      exact cth_coeff.smul (w1 X) (w2 X) (m X) (chi X) (fun s => S (tsep.upd z X s)) (complex.mul (chi p l) (cth_factor (w1 p) (w2 p) (m p) l (z p))) hD.1 hc1 (tsep.slice_space X w1 w2 m chi S hS z) (j : ℤ)
+    rw [e1, e2]
+    rfl
+
+
+-- ====================================================================================
+-- SECTION 5: THE PRODUCTS AND THE COEFFICIENT MAP
+-- ====================================================================================
+
++ tsep.prod_succ (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (k : ℕ → ℕ) (z : ℕ → ℂ) :
+    tsep.prod (X + 1) w1 w2 m chi k z = complex.mul (tsep.prod X w1 w2 m chi k z) (cth_theta (w1 X) (w2 X) (m X) (chi X) (k X) (z X))
+  have e : tsep.prod (X + 1) w1 w2 m chi k z = cprod_c (X + 1) (fun p => cth_theta (w1 p) (w2 p) (m p) (chi p) (k p) (z p)) := by rfl
+  rw [e, cprod_c.succ_eq]
+  rfl
+
++ tsep.prod_zero (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (k : ℕ → ℕ) (z : ℕ → ℂ) :
+    tsep.prod 0 w1 w2 m chi k z = complex.one := by rfl
+
+-- The products only see the coordinates p < X of z and of k.
++ tsep.prod_local (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (k k' : ℕ → ℕ) (z z' : ℕ → ℂ)
+    (hk : ∀ p : ℕ, p < X → k p = k' p) (hz : ∀ p : ℕ, p < X → z p = z' p) :
+    tsep.prod X w1 w2 m chi k z = tsep.prod X w1 w2 m chi k' z'
+  unfold tsep.prod
+  apply cprod_c.congr
+  intro i hi
+  rw [hk i hi, hz i hi]
+
++ tsep.prod_updz (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (k : ℕ → ℕ) (p : ℕ) (s : ℂ) (z : ℕ → ℂ) (hp : X ≤ p) :
+    tsep.prod X w1 w2 m chi k (tsep.upd z p s) = tsep.prod X w1 w2 m chi k z
+  have hk : ∀ q : ℕ, q < X → k q = k q
+    intro q hq
+    rfl
+  have hz : ∀ q : ℕ, q < X → tsep.upd z p s q = z q
+    intro q hq
+    exact tsep.upd_ne z p q s (by omega)
+  exact tsep.prod_local X w1 w2 m chi k k (tsep.upd z p s) z hk hz
+
++ tsep.prod_updn (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (k : ℕ → ℕ) (p j : ℕ) (z : ℕ → ℂ) (hp : X ≤ p) :
+    tsep.prod X w1 w2 m chi (tsep.updn k p j) z = tsep.prod X w1 w2 m chi k z
+  have hk : ∀ q : ℕ, q < X → tsep.updn k p j q = k q
+    intro q hq
+    exact tsep.updn_ne k p q j (by omega)
+  have hz : ∀ q : ℕ, q < X → z q = z q
+    intro q hq
+    rfl
+  exact tsep.prod_local X w1 w2 m chi (tsep.updn k p j) k z z hk hz
+
+-- Splitting off the last variable.
++ tsep.decomp (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (a : (ℕ → ℕ) → ℂ) (z : ℕ → ℂ) :
+    tsep.psum (X + 1) m (fun k => complex.mul (a k) (tsep.prod (X + 1) w1 w2 m chi k z)) = csum (m X) (fun j => complex.mul (tsep.psum X m (fun k => complex.mul (a (tsep.updn k X j)) (tsep.prod X w1 w2 m chi k z))) (cth_theta (w1 X) (w2 X) (m X) (chi X) j (z X)))
+  rw [tsep.psum_succ]
+  apply csum.congr
+  intro j hj
+  have e : tsep.psum X m (fun k => complex.mul (a (tsep.updn k X j)) (tsep.prod (X + 1) w1 w2 m chi (tsep.updn k X j) z)) = tsep.psum X m (fun k => complex.mul (complex.mul (a (tsep.updn k X j)) (tsep.prod X w1 w2 m chi k z)) (cth_theta (w1 X) (w2 X) (m X) (chi X) j (z X)))
+    apply tsep.psum_congr m X
+    intro k hk
+    rw [tsep.prod_succ, tsep.updn_same, tsep.prod_updn X w1 w2 m chi k X j z (by omega)]
+    ring
+  rw [e, tsep.psum_mulr]
+
+-- S is represented with coefficients a.
+-> tsep.rep (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (S : (ℕ → ℂ) → ℂ) (a : (ℕ → ℕ) → ℂ) : Prop :=
+  ∀ z : ℕ → ℂ, S z = tsep.psum X m (fun k => complex.mul (a k) (tsep.prod X w1 w2 m chi k z))
+
+-- The coefficient map S ↦ (a_k)_k.
+-> tsep.coeff (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (S : (ℕ → ℂ) → ℂ) : (ℕ → ℕ) → ℂ :=
+  choice (tsep.rep X w1 w2 m chi S)
+
++ tsep.coeff_spec_of (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (S : (ℕ → ℂ) → ℂ)
+    (h : ∃ a : (ℕ → ℕ) → ℂ, tsep.rep X w1 w2 m chi S a) : tsep.rep X w1 w2 m chi S (tsep.coeff X w1 w2 m chi S)
+  obtain ⟨a, ha⟩ := h
+  have hs := choice.spec (tsep.rep X w1 w2 m chi S) ⟨a, ha⟩
+  unfold tsep.coeff
+  exact hs
+
+-- The coefficient of the extended function.
+-> tsep.lift (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (S : (ℕ → ℂ) → ℂ) (k : ℕ → ℕ) : ℂ :=
+  tsep.coeff X w1 w2 m chi (tsep.cfun X w1 w2 m chi S (k X)) (tsep.updn k X 0)
+
++ tsep.updn_eq (k : ℕ → ℕ) (p j : ℕ) (h : k p = j) : tsep.updn k p j = k
+  rw [← h]
+  exact tsep.updn_self k p
+
++ tsep.span_ex (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) :
+    ∀ X : ℕ, tsep.data X w1 w2 m chi → ∀ S : (ℕ → ℂ) → ℂ, tsep.space X w1 w2 m chi S → ∃ a : (ℕ → ℕ) → ℂ, tsep.rep X w1 w2 m chi S a
+  intro X
+  induction X with hd S hS X ih hd S hS
+  · refine ⟨fun k => S (fun q => complex.zero), ?_⟩
+    intro z
+    rw [tsep.psum_zero, tsep.prod_zero, complex.mul_one]
+    apply hS.1
+    intro p hp
+    exfalso
+    omega
+  · rw [succ_eq_add_one.nat] at hd hS ⊢
+    have hdX : tsep.data X w1 w2 m chi
+      intro p hp
+      exact hd p (by omega)
+    have hD := hd X (by omega)
+    have hcd := tsep.coord_dual (w1 X) (w2 X) (m X) (chi X) hD.1 hD.2.1 hD.2.2
+    obtain ⟨L, hLg, hLc⟩ := hcd
+    have hrep : ∀ j : ℕ, j < m X → tsep.rep X w1 w2 m chi (tsep.cfun X w1 w2 m chi S j) (tsep.coeff X w1 w2 m chi (tsep.cfun X w1 w2 m chi S j))
+      intro j hj
+      have hcs := tsep.cfun_space X w1 w2 m chi S hd hS L hLg hLc j hj
+      have hx := ih hdX (tsep.cfun X w1 w2 m chi S j) hcs
+      exact tsep.coeff_spec_of X w1 w2 m chi (tsep.cfun X w1 w2 m chi S j) hx
+    refine ⟨tsep.lift X w1 w2 m chi S, ?_⟩
+    intro z
+    rw [tsep.decomp X w1 w2 m chi (tsep.lift X w1 w2 m chi S) z]
+    have hp2 : 0 < complex.im (complex.mul (w2 X) (complex.conj (w1 X))) := hD.1
+    have hdim := cth.dim_eq (w1 X) (w2 X) hp2 (m X) hD.2.1 (chi X) hD.2.2
+    have hsl := tsep.slice_space X w1 w2 m chi S hS z
+    have h1 : S (tsep.upd z X (z X)) = csum (m X) (fun j => complex.mul (cth_coord (w1 X) (w2 X) (m X) (chi X) j (fun s => S (tsep.upd z X s))) (cth_theta (w1 X) (w2 X) (m X) (chi X) j (z X))) := hdim.1 (fun s => S (tsep.upd z X s)) hsl (z X)
+    rw [tsep.upd_self] at h1
+    rw [h1]
+    apply csum.congr
+    intro j hj
+    have e2 : tsep.psum X m (fun k => complex.mul (tsep.lift X w1 w2 m chi S (tsep.updn k X j)) (tsep.prod X w1 w2 m chi k z)) = tsep.psum X m (fun k => complex.mul (tsep.coeff X w1 w2 m chi (tsep.cfun X w1 w2 m chi S j) k) (tsep.prod X w1 w2 m chi k z))
+      apply tsep.psum_congr m X
+      intro k hk
+      have hk0 : k X = 0 := hk.2 X (by omega)
+      have e4 : tsep.updn (tsep.updn k X j) X 0 = k
+        rw [tsep.updn_updn]
+        exact tsep.updn_eq k X 0 hk0
+      have e5 : tsep.lift X w1 w2 m chi S (tsep.updn k X j) = tsep.coeff X w1 w2 m chi (tsep.cfun X w1 w2 m chi S (tsep.updn k X j X)) (tsep.updn (tsep.updn k X j) X 0) := by rfl
+      rw [e5, tsep.updn_same, e4]
+    rw [e2, ← hrep j hj z]
+    rfl
+
+
+-- ITEM 1.  Every product-theta function is ∑_k a_k ∏_p θ^{(p)}_{k p}(z p) with a = tsep.coeff S.
++ tsep.span (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (hd : tsep.data X w1 w2 m chi)
+    (S : (ℕ → ℂ) → ℂ) (hS : tsep.space X w1 w2 m chi S) (z : ℕ → ℂ) :
+    S z = tsep.psum X m (fun k => complex.mul (tsep.coeff X w1 w2 m chi S k) (tsep.prod X w1 w2 m chi k z))
+  have h := tsep.coeff_spec_of X w1 w2 m chi S (tsep.span_ex w1 w2 m chi X hd S hS)
+  exact h z
+
+-- ITEM 2.  The products are linearly independent.
++ tsep.prod_indep (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) :
+    ∀ X : ℕ, tsep.data X w1 w2 m chi → ∀ a : (ℕ → ℕ) → ℂ, (∀ z : ℕ → ℂ, tsep.psum X m (fun k => complex.mul (a k) (tsep.prod X w1 w2 m chi k z)) = complex.zero) → ∀ k : ℕ → ℕ, tsep.adm X m k → a k = complex.zero
+  intro X
+  induction X with hd a ha k hk X ih hd a ha k hk
+  · have ek : k = (fun q => 0)
+      funext q
+      exact hk.2 q (by omega)
+    have h0 := ha (fun q => complex.zero)
+    rw [tsep.psum_zero, tsep.prod_zero, complex.mul_one] at h0
+    rw [ek]
+    exact h0
+  · rw [succ_eq_add_one.nat] at hd ha hk
+    have hdX : tsep.data X w1 w2 m chi
+      intro p hp
+      exact hd p (by omega)
+    have hD := hd X (by omega)
+    have hp2 : 0 < complex.im (complex.mul (w2 X) (complex.conj (w1 X))) := hD.1
+    have hdim := cth.dim_eq (w1 X) (w2 X) hp2 (m X) hD.2.1 (chi X) hD.2.2
+    have hj0 : ∀ j : ℕ, j < m X → ∀ z : ℕ → ℂ, tsep.psum X m (fun k2 => complex.mul (a (tsep.updn k2 X j)) (tsep.prod X w1 w2 m chi k2 z)) = complex.zero
+      intro j hj z
+      have hz : ∀ s : ℂ, csum (m X) (fun i => complex.mul (tsep.psum X m (fun k2 => complex.mul (a (tsep.updn k2 X i)) (tsep.prod X w1 w2 m chi k2 z))) (cth_theta (w1 X) (w2 X) (m X) (chi X) i s)) = complex.zero
+        intro s
+        have h1 := ha (tsep.upd z X s)
+        rw [tsep.decomp X w1 w2 m chi a (tsep.upd z X s), tsep.upd_same] at h1
+        have e : csum (m X) (fun i => complex.mul (tsep.psum X m (fun k2 => complex.mul (a (tsep.updn k2 X i)) (tsep.prod X w1 w2 m chi k2 (tsep.upd z X s)))) (cth_theta (w1 X) (w2 X) (m X) (chi X) i s)) = csum (m X) (fun i => complex.mul (tsep.psum X m (fun k2 => complex.mul (a (tsep.updn k2 X i)) (tsep.prod X w1 w2 m chi k2 z))) (cth_theta (w1 X) (w2 X) (m X) (chi X) i s))
+          apply csum.congr
+          intro i hi
+          have e2 : tsep.psum X m (fun k2 => complex.mul (a (tsep.updn k2 X i)) (tsep.prod X w1 w2 m chi k2 (tsep.upd z X s))) = tsep.psum X m (fun k2 => complex.mul (a (tsep.updn k2 X i)) (tsep.prod X w1 w2 m chi k2 z))
+            apply tsep.psum_congr m X
+            intro k2 hk2
+            rw [tsep.prod_updz X w1 w2 m chi k2 X s z (by omega)]
+          rw [e2]
+        rw [← e]
+        exact h1
+      exact hdim.2 (fun i => tsep.psum X m (fun k2 => complex.mul (a (tsep.updn k2 X i)) (tsep.prod X w1 w2 m chi k2 z))) hz j hj
+    have hk' : tsep.adm X m (tsep.updn k X 0)
+      refine ⟨?_, ?_⟩
+      · intro p hp
+        rw [tsep.updn_ne k X p 0 (by omega)]
+        exact hk.1 p (by omega)
+      · intro p hp
+        by_cases hpX : p = X
+        · rw [hpX, tsep.updn_same]
+        · rw [tsep.updn_ne k X p 0 hpX]
+          exact hk.2 p (by omega)
+    have hkX : k X < m X := hk.1 X (by omega)
+    have h3 : a (tsep.updn (tsep.updn k X 0) X (k X)) = complex.zero := ih hdX (fun k2 => a (tsep.updn k2 X (k X))) (hj0 (k X) hkX) (tsep.updn k X 0) hk'
+    rw [tsep.updn_updn, tsep.updn_self] at h3
+    exact h3
+
+-- The coefficients are determined by S.
++ tsep.coeff_unique (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (hd : tsep.data X w1 w2 m chi)
+    (S : (ℕ → ℂ) → ℂ) (a : (ℕ → ℕ) → ℂ) (ha : tsep.rep X w1 w2 m chi S a) (k : ℕ → ℕ) (hk : tsep.adm X m k) :
+    a k = tsep.coeff X w1 w2 m chi S k
+  have hc := tsep.coeff_spec_of X w1 w2 m chi S ⟨a, ha⟩
+  have hz : ∀ z : ℕ → ℂ, tsep.psum X m (fun k2 => complex.mul (complex.sub (a k2) (tsep.coeff X w1 w2 m chi S k2)) (tsep.prod X w1 w2 m chi k2 z)) = complex.zero
+    intro z
+    have e : tsep.psum X m (fun k2 => complex.mul (complex.sub (a k2) (tsep.coeff X w1 w2 m chi S k2)) (tsep.prod X w1 w2 m chi k2 z)) = tsep.psum X m (fun k2 => complex.add (complex.mul (a k2) (tsep.prod X w1 w2 m chi k2 z)) (complex.mul (complex.neg complex.one) (complex.mul (tsep.coeff X w1 w2 m chi S k2) (tsep.prod X w1 w2 m chi k2 z))))
+      apply tsep.psum_congr m X
+      intro k2 hk2
+      ring
+    rw [e, tsep.psum_add, tsep.psum_smul, ← ha z, ← hc z]
+    ring
+  have h := tsep.prod_indep w1 w2 m chi X hd (fun k2 => complex.sub (a k2) (tsep.coeff X w1 w2 m chi S k2)) hz k hk
+  exact cfs.eq_of_sub_eq_zero (a k) (tsep.coeff X w1 w2 m chi S k) h
+
+
+-- ====================================================================================
+-- SECTION 6: LINEAR STRUCTURE; THE PRODUCTS ARE PRODUCT-THETA FUNCTIONS
+-- ====================================================================================
+
+-- A class of functions closed under 0, sums and scalar multiples.
+-> tsep.closed (Q : ((ℕ → ℂ) → ℂ) → Prop) : Prop :=
+  Q (fun z => complex.zero) ∧ (∀ S T : (ℕ → ℂ) → ℂ, Q S → Q T → Q (fun z => complex.add (S z) (T z))) ∧ (∀ (c : ℂ) (S : (ℕ → ℂ) → ℂ), Q S → Q (fun z => complex.mul c (S z)))
+
++ tsep.closed_csum (Q : ((ℕ → ℂ) → ℂ) → Prop) (hQ : tsep.closed Q) (G : ℕ → (ℕ → ℂ) → ℂ) :
+    ∀ n : ℕ, (∀ j : ℕ, j < n → Q (G j)) → Q (fun z => csum n (fun j => G j z))
+  intro n
+  induction n with hG n ih hG
+  · have e : (fun z => csum 0 (fun j => G j z)) = (fun z => complex.zero)
+      funext z
+      rw [csum.zero]
+    rw [e]
+    exact hQ.1
+  · rw [succ_eq_add_one.nat] at hG ⊢
+    have e : (fun z => csum (n + 1) (fun j => G j z)) = (fun z => complex.add (csum n (fun j => G j z)) (G n z))
+      funext z
+      rw [csum.succ]
+    rw [e]
+    have hA := ih (by intro j hj; exact hG j (by omega))
+    exact hQ.2.1 (fun z => csum n (fun j => G j z)) (G n) hA (hG n (by omega))
+
++ tsep.closed_psum (Q : ((ℕ → ℂ) → ℂ) → Prop) (hQ : tsep.closed Q) (m : ℕ → ℕ) :
+    ∀ (Y : ℕ) (G : (ℕ → ℕ) → (ℕ → ℂ) → ℂ), (∀ k : ℕ → ℕ, tsep.adm Y m k → Q (G k)) → Q (fun z => tsep.psum Y m (fun k => G k z))
+  intro Y
+  induction Y with G hG Y ih G hG
+  · have e : (fun z => tsep.psum 0 m (fun k => G k z)) = G (fun q => 0)
+      funext z
+      rw [tsep.psum_zero]
+    rw [e]
+    exact hG (fun q => 0) (tsep.adm_zero m)
+  · rw [succ_eq_add_one.nat] at hG ⊢
+    have e : (fun z => tsep.psum (Y + 1) m (fun k => G k z)) = (fun z => csum (m Y) (fun j => tsep.psum Y m (fun k => G (tsep.updn k Y j) z)))
+      funext z
+      rw [tsep.psum_succ]
+    rw [e]
+    have hj : ∀ j : ℕ, j < m Y → Q (fun z => tsep.psum Y m (fun k => G (tsep.updn k Y j) z))
+      intro j hj
+      have hG2 : ∀ k : ℕ → ℕ, tsep.adm Y m k → Q (G (tsep.updn k Y j))
+        intro k hk
+        exact hG (tsep.updn k Y j) (tsep.adm_updn Y m k j hk hj)
+      exact ih (fun k => G (tsep.updn k Y j)) hG2
+    exact tsep.closed_csum Q hQ (fun j z => tsep.psum Y m (fun k => G (tsep.updn k Y j) z)) (m Y) hj
+
+-- ITEM 3.  Sums and scalar multiples of product-theta functions are product-theta functions.
++ tsep.space_closed (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) : tsep.closed (tsep.space X w1 w2 m chi)
+  refine ⟨?_, ?_, ?_⟩
+  · refine ⟨?_, ?_, ?_⟩
+    · intro z z' hzz
+      rfl
+    · intro p hp z t
+      exact is_canalytic_at.const complex.zero t
+    · intro p hp l hl z
+      rw [complex.mul_zero]
+  · intro S T hS hT
+    refine ⟨?_, ?_, ?_⟩
+    · intro z z' hzz
+      show complex.add (S z) (T z) = complex.add (S z') (T z')
+      rw [hS.1 z z' hzz, hT.1 z z' hzz]
+    · intro p hp z t
+      exact is_canalytic_at.add (fun s => S (tsep.upd z p s)) (fun s => T (tsep.upd z p s)) t (hS.2.1 p hp z t) (hT.2.1 p hp z t)
+    · intro p hp l hl z
+      show complex.add (S (tsep.upd z p (complex.add (z p) l))) (T (tsep.upd z p (complex.add (z p) l))) = complex.mul (complex.mul (chi p l) (cth_factor (w1 p) (w2 p) (m p) l (z p))) (complex.add (S z) (T z))
+      rw [hS.2.2 p hp l hl z, hT.2.2 p hp l hl z]
+      ring
+  · intro c S hS
+    refine ⟨?_, ?_, ?_⟩
+    · intro z z' hzz
+      show complex.mul c (S z) = complex.mul c (S z')
+      rw [hS.1 z z' hzz]
+    · intro p hp z t
+      exact is_canalytic_at.const_mul c (fun s => S (tsep.upd z p s)) t (hS.2.1 p hp z t)
+    · intro p hp l hl z
+      show complex.mul c (S (tsep.upd z p (complex.add (z p) l))) = complex.mul (complex.mul (chi p l) (cth_factor (w1 p) (w2 p) (m p) l (z p))) (complex.mul c (S z))
+      rw [hS.2.2 p hp l hl z]
+      ring
+
+-- Products of entire functions of the coordinates are analytic in each coordinate.
++ tsep.cprod_an (h : ℕ → ℂ → ℂ) (p : ℕ) (z : ℕ → ℂ) (t : ℂ) (hh : ∀ s : ℂ, is_canalytic_at (h p) s) :
+    ∀ X : ℕ, is_canalytic_at (fun s => cprod_c X (fun q => h q (tsep.upd z p s q))) t
+  intro X
+  induction X with X ih
+  · have e : (fun s => cprod_c 0 (fun q => h q (tsep.upd z p s q))) = (fun s => complex.one)
+      funext s
+      rfl
+    rw [e]
+    exact is_canalytic_at.const complex.one t
+  · rw [succ_eq_add_one.nat]
+    have e : (fun s => cprod_c (X + 1) (fun q => h q (tsep.upd z p s q))) = (fun s => complex.mul (cprod_c X (fun q => h q (tsep.upd z p s q))) (h X (tsep.upd z p s X)))
+      funext s
+      rw [cprod_c.succ_eq]
+    rw [e]
+    have hl : is_canalytic_at (fun s => h X (tsep.upd z p s X)) t
+      by_cases hX : X = p
+      · have e2 : (fun s => h X (tsep.upd z p s X)) = h p
+          funext s
+          rw [hX, tsep.upd_same]
+        rw [e2]
+        exact hh t
+      · have e2 : (fun s => h X (tsep.upd z p s X)) = (fun s => h X (z X))
+          funext s
+          rw [tsep.upd_ne z p X s hX]
+        rw [e2]
+        exact is_canalytic_at.const (h X (z X)) t
+    exact is_canalytic_at.mul (fun s => cprod_c X (fun q => h q (tsep.upd z p s q))) (fun s => h X (tsep.upd z p s X)) t ih hl
+
+-- The transformation law of a product in one coordinate.
++ tsep.cprod_law (h : ℕ → ℂ → ℂ) (p : ℕ) (z : ℕ → ℂ) (d c0 : ℂ) (hl : h p d = complex.mul c0 (h p (z p))) :
+    ∀ X : ℕ, p < X → cprod_c X (fun q => h q (tsep.upd z p d q)) = complex.mul c0 (cprod_c X (fun q => h q (z q)))
+  intro X
+  induction X with hp X ih hp
+  · exfalso
+    omega
+  · rw [succ_eq_add_one.nat] at hp ⊢
+    rw [cprod_c.succ_eq, cprod_c.succ_eq]
+    by_cases hX : p = X
+    · have e1 : cprod_c X (fun q => h q (tsep.upd z p d q)) = cprod_c X (fun q => h q (z q))
+        apply cprod_c.congr
+        intro i hi
+        rw [tsep.upd_ne z p i d (by omega)]
+      have e2 : h X (tsep.upd z p d X) = complex.mul c0 (h X (z X))
+        rw [← hX, tsep.upd_same]
+        exact hl
+      rw [e1, e2]
+      ring
+    · have hpX : p < X := by omega
+      have e2 : h X (tsep.upd z p d X) = h X (z X)
+        rw [tsep.upd_ne z p X d (by omega)]
+      rw [ih hpX, e2]
+      ring
+
+-- ITEM 2 (converse).  Each product ∏_p θ^{(p)}_{k p}(z p), k p < m p, is a product-theta function.
++ tsep.prod_space (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (hd : tsep.data X w1 w2 m chi)
+    (k : ℕ → ℕ) (hk : ∀ p : ℕ, p < X → k p < m p) : tsep.space X w1 w2 m chi (tsep.prod X w1 w2 m chi k)
+  refine ⟨?_, ?_, ?_⟩
+  · intro z z' hzz
+    have hkk : ∀ p : ℕ, p < X → k p = k p
+      intro p hp
+      rfl
+    exact tsep.prod_local X w1 w2 m chi k k z z' hkk hzz
+  · intro p hp z t
+    have hD := hd p hp
+    have hth := cth_theta.space (w1 p) (w2 p) (m p) hD.2.1 (chi p) hD.1 hD.2.2 (k p) (hk p hp)
+    have h1 : is_canalytic_at (fun s => cprod_c X (fun q => cth_theta (w1 q) (w2 q) (m q) (chi q) (k q) (tsep.upd z p s q))) t := tsep.cprod_an (fun q => cth_theta (w1 q) (w2 q) (m q) (chi q) (k q)) p z t hth.1 X
+    exact h1
+  · intro p hp l hl z
+    have hD := hd p hp
+    have hth := cth_theta.space (w1 p) (w2 p) (m p) hD.2.1 (chi p) hD.1 hD.2.2 (k p) (hk p hp)
+    have h1 : cprod_c X (fun q => cth_theta (w1 q) (w2 q) (m q) (chi q) (k q) (tsep.upd z p (complex.add (z p) l) q)) = complex.mul (complex.mul (chi p l) (cth_factor (w1 p) (w2 p) (m p) l (z p))) (cprod_c X (fun q => cth_theta (w1 q) (w2 q) (m q) (chi q) (k q) (z q))) := tsep.cprod_law (fun q => cth_theta (w1 q) (w2 q) (m q) (chi q) (k q)) p z (complex.add (z p) l) (complex.mul (chi p l) (cth_factor (w1 p) (w2 p) (m p) l (z p))) (hth.2 l hl (z p)) X hp
+    exact h1
+
+-- Every finite combination ∑_k a_k ∏_p θ^{(p)}_{k p}(z p) is a product-theta function.
++ tsep.span_mem (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (hd : tsep.data X w1 w2 m chi) (a : (ℕ → ℕ) → ℂ) :
+    tsep.space X w1 w2 m chi (fun z => tsep.psum X m (fun k => complex.mul (a k) (tsep.prod X w1 w2 m chi k z)))
+  have hQ := tsep.space_closed X w1 w2 m chi
+  have hG : ∀ k : ℕ → ℕ, tsep.adm X m k → tsep.space X w1 w2 m chi (fun z => complex.mul (a k) (tsep.prod X w1 w2 m chi k z))
+    intro k hk
+    exact hQ.2.2 (a k) (tsep.prod X w1 w2 m chi k) (tsep.prod_space X w1 w2 m chi hd k hk.1)
+  have h := tsep.closed_psum (tsep.space X w1 w2 m chi) hQ m X (fun k z => complex.mul (a k) (tsep.prod X w1 w2 m chi k z)) hG
+  exact h
+
+-- The coefficient map is linear.
++ tsep.coeff_add (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (hd : tsep.data X w1 w2 m chi)
+    (S T : (ℕ → ℂ) → ℂ) (hS : tsep.space X w1 w2 m chi S) (hT : tsep.space X w1 w2 m chi T) (k : ℕ → ℕ) (hk : tsep.adm X m k) :
+    tsep.coeff X w1 w2 m chi (fun z => complex.add (S z) (T z)) k = complex.add (tsep.coeff X w1 w2 m chi S k) (tsep.coeff X w1 w2 m chi T k)
+  have hr : tsep.rep X w1 w2 m chi (fun z => complex.add (S z) (T z)) (fun k2 => complex.add (tsep.coeff X w1 w2 m chi S k2) (tsep.coeff X w1 w2 m chi T k2))
+    intro z
+    have e : tsep.psum X m (fun k2 => complex.mul (complex.add (tsep.coeff X w1 w2 m chi S k2) (tsep.coeff X w1 w2 m chi T k2)) (tsep.prod X w1 w2 m chi k2 z)) = tsep.psum X m (fun k2 => complex.add (complex.mul (tsep.coeff X w1 w2 m chi S k2) (tsep.prod X w1 w2 m chi k2 z)) (complex.mul (tsep.coeff X w1 w2 m chi T k2) (tsep.prod X w1 w2 m chi k2 z)))
+      apply tsep.psum_congr m X
+      intro k2 hk2
+      ring
+    show complex.add (S z) (T z) = tsep.psum X m (fun k2 => complex.mul (complex.add (tsep.coeff X w1 w2 m chi S k2) (tsep.coeff X w1 w2 m chi T k2)) (tsep.prod X w1 w2 m chi k2 z))
+    rw [e, tsep.psum_add, ← tsep.span X w1 w2 m chi hd S hS z, ← tsep.span X w1 w2 m chi hd T hT z]
+  have h : complex.add (tsep.coeff X w1 w2 m chi S k) (tsep.coeff X w1 w2 m chi T k) = tsep.coeff X w1 w2 m chi (fun z => complex.add (S z) (T z)) k := tsep.coeff_unique X w1 w2 m chi hd (fun z => complex.add (S z) (T z)) (fun k2 => complex.add (tsep.coeff X w1 w2 m chi S k2) (tsep.coeff X w1 w2 m chi T k2)) hr k hk
+  exact h.symm
+
++ tsep.coeff_smul (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (hd : tsep.data X w1 w2 m chi)
+    (c : ℂ) (S : (ℕ → ℂ) → ℂ) (hS : tsep.space X w1 w2 m chi S) (k : ℕ → ℕ) (hk : tsep.adm X m k) :
+    tsep.coeff X w1 w2 m chi (fun z => complex.mul c (S z)) k = complex.mul c (tsep.coeff X w1 w2 m chi S k)
+  have hr : tsep.rep X w1 w2 m chi (fun z => complex.mul c (S z)) (fun k2 => complex.mul c (tsep.coeff X w1 w2 m chi S k2))
+    intro z
+    have e : tsep.psum X m (fun k2 => complex.mul (complex.mul c (tsep.coeff X w1 w2 m chi S k2)) (tsep.prod X w1 w2 m chi k2 z)) = tsep.psum X m (fun k2 => complex.mul c (complex.mul (tsep.coeff X w1 w2 m chi S k2) (tsep.prod X w1 w2 m chi k2 z)))
+      apply tsep.psum_congr m X
+      intro k2 hk2
+      ring
+    show complex.mul c (S z) = tsep.psum X m (fun k2 => complex.mul (complex.mul c (tsep.coeff X w1 w2 m chi S k2)) (tsep.prod X w1 w2 m chi k2 z))
+    rw [e, tsep.psum_smul, ← tsep.span X w1 w2 m chi hd S hS z]
+  have h : complex.mul c (tsep.coeff X w1 w2 m chi S k) = tsep.coeff X w1 w2 m chi (fun z => complex.mul c (S z)) k := tsep.coeff_unique X w1 w2 m chi hd (fun z => complex.mul c (S z)) (fun k2 => complex.mul c (tsep.coeff X w1 w2 m chi S k2)) hr k hk
+  exact h.symm
+
+
+-- ====================================================================================
+-- SECTION 7: THE COUNT ∏ m p AND THE DUAL BASIS
+-- ====================================================================================
+
+-- The number of admissible multi-indices: ∑_k 1 = ∏_{p<X} m p.
++ tsep.card (m : ℕ → ℕ) : ∀ X : ℕ, tsep.psum X m (fun k => complex.one) = complex.of_real (∏ p < X, (m p : ℝ))
+  intro X
+  induction X with X ih
+  · rw [tsep.psum_zero, prod_below_zero, complex.of_real_one]
+  · rw [succ_eq_add_one.nat, tsep.psum_succ, prod_below_succ]
+    have e : csum (m X) (fun j => tsep.psum X m (fun k => complex.one)) = csum (m X) (fun j => complex.of_real (∏ p < X, (m p : ℝ)))
+      apply csum.congr
+      intro j hj
+      exact ih
+    rw [e, csum.const]
+    apply complex.ext <;> simp <;> ring
+
++ tsep.psum_const0 (m : ℕ → ℕ) : ∀ X : ℕ, tsep.psum X m (fun k => complex.zero) = complex.zero
+  intro X
+  induction X with X ih
+  · rw [tsep.psum_zero]
+  · rw [succ_eq_add_one.nat, tsep.psum_succ]
+    apply csum.zero_of_all_zero
+    intro j hj
+    exact ih
+
+-- ∑_k [k = k0] F k = F k0 for admissible k0.
++ tsep.psum_single (m : ℕ → ℕ) :
+    ∀ (X : ℕ) (F : (ℕ → ℕ) → ℂ) (k0 : ℕ → ℕ), tsep.adm X m k0 → tsep.psum X m (fun k => if k = k0 then F k else complex.zero) = F k0
+  intro X
+  induction X with F k0 hk0 X ih F k0 hk0
+  · have ek : (fun q => 0) = k0
+      funext q
+      have h0 := hk0.2 q (by omega)
+      rw [h0]
+    rw [tsep.psum_zero, if_pos ek, ek]
+  · rw [succ_eq_add_one.nat] at hk0 ⊢
+    rw [tsep.psum_succ]
+    have hb : tsep.adm X m (tsep.updn k0 X 0)
+      refine ⟨?_, ?_⟩
+      · intro p hp
+        rw [tsep.updn_ne k0 X p 0 (by omega)]
+        exact hk0.1 p (by omega)
+      · intro p hp
+        by_cases hpX : p = X
+        · rw [hpX, tsep.updn_same]
+        · rw [tsep.updn_ne k0 X p 0 hpX]
+          exact hk0.2 p (by omega)
+    have e : csum (m X) (fun j => tsep.psum X m (fun k => if tsep.updn k X j = k0 then F (tsep.updn k X j) else complex.zero)) = csum (m X) (fun j => if j = k0 X then F k0 else complex.zero)
+      apply csum.congr
+      intro j hj
+      by_cases hjk : j = k0 X
+      · rw [if_pos hjk]
+        have e2 : tsep.psum X m (fun k => if tsep.updn k X j = k0 then F (tsep.updn k X j) else complex.zero) = tsep.psum X m (fun k => if k = tsep.updn k0 X 0 then F (tsep.updn k X j) else complex.zero)
+          apply tsep.psum_congr m X
+          intro k hk
+          by_cases hA : tsep.updn k X j = k0
+          · have hB : k = tsep.updn k0 X 0
+              funext q
+              by_cases hq : q = X
+              · rw [hq, tsep.updn_same]
+                exact hk.2 X (by omega)
+              · rw [tsep.updn_ne k0 X q 0 hq, ← hA, tsep.updn_ne k X q j hq]
+            rw [if_pos hA, if_pos hB]
+          · have hB : ¬ (k = tsep.updn k0 X 0)
+              intro hB
+              apply hA
+              rw [hB, tsep.updn_updn, hjk, tsep.updn_self]
+            rw [if_neg hA, if_neg hB]
+        rw [e2, ih (fun k => F (tsep.updn k X j)) (tsep.updn k0 X 0) hb, tsep.updn_updn, hjk, tsep.updn_self]
+      · rw [if_neg hjk]
+        have e2 : tsep.psum X m (fun k => if tsep.updn k X j = k0 then F (tsep.updn k X j) else complex.zero) = tsep.psum X m (fun k => complex.zero)
+          apply tsep.psum_congr m X
+          intro k hk
+          have hA : ¬ (tsep.updn k X j = k0)
+            intro hA
+            apply hjk
+            rw [← hA, tsep.updn_same]
+          rw [if_neg hA]
+        rw [e2, tsep.psum_const0 m X]
+    rw [e]
+    exact csum.single (m X) (k0 X) (fun j => F k0) (hk0.1 X (by omega))
+
+-- The coefficients of a product are δ: the products form the dual basis of the coefficient map.
++ tsep.coeff_prod (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (hd : tsep.data X w1 w2 m chi)
+    (k k0 : ℕ → ℕ) (hk : tsep.adm X m k) (hk0 : tsep.adm X m k0) :
+    tsep.coeff X w1 w2 m chi (tsep.prod X w1 w2 m chi k0) k = (if k = k0 then complex.one else complex.zero)
+  have hr : tsep.rep X w1 w2 m chi (tsep.prod X w1 w2 m chi k0) (fun k2 => if k2 = k0 then complex.one else complex.zero)
+    intro z
+    have e : tsep.psum X m (fun k2 => complex.mul (if k2 = k0 then complex.one else complex.zero) (tsep.prod X w1 w2 m chi k2 z)) = tsep.psum X m (fun k2 => if k2 = k0 then tsep.prod X w1 w2 m chi k2 z else complex.zero)
+      apply tsep.psum_congr m X
+      intro k2 hk2
+      by_cases h : k2 = k0
+      · rw [if_pos h, if_pos h, complex.one_mul]
+      · rw [if_neg h, if_neg h, complex.zero_mul]
+    rw [e, tsep.psum_single m X (fun k2 => tsep.prod X w1 w2 m chi k2 z) k0 hk0]
+  have h : (if k = k0 then complex.one else complex.zero) = tsep.coeff X w1 w2 m chi (tsep.prod X w1 w2 m chi k0) k := tsep.coeff_unique X w1 w2 m chi hd (tsep.prod X w1 w2 m chi k0) (fun k2 => if k2 = k0 then complex.one else complex.zero) hr k hk
+  exact h.symm
+
+
+-- ====================================================================================
+-- SECTION 8: ANALYTICITY ALONG ALL COMPLEX LINES
+-- ====================================================================================
+
+-- The variant of the space with analyticity along every affine complex line a + s v.
+-> tsep.lspace (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (S : (ℕ → ℂ) → ℂ) : Prop :=
+  (∀ z z' : ℕ → ℂ, (∀ p : ℕ, p < X → z p = z' p) → S z = S z') ∧
+  (∀ (a v : ℕ → ℂ) (t : ℂ), is_canalytic_at (fun s => S (fun p => complex.add (a p) (complex.mul s (v p)))) t) ∧
+  (∀ p : ℕ, p < X → ∀ l : ℂ, clattice (w1 p) (w2 p) l → ∀ z : ℕ → ℂ, S (tsep.upd z p (complex.add (z p) l)) = complex.mul (complex.mul (chi p l) (cth_factor (w1 p) (w2 p) (m p) l (z p))) (S z))
+
+-- Analytic along lines implies analytic in each coordinate.
++ tsep.lspace_space (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (S : (ℕ → ℂ) → ℂ)
+    (hL : tsep.lspace X w1 w2 m chi S) : tsep.space X w1 w2 m chi S
+  refine ⟨hL.1, ?_, hL.2.2⟩
+  intro p hp z t
+  have e : (fun s => S (tsep.upd z p s)) = (fun s => S (fun q => complex.add (tsep.upd z p complex.zero q) (complex.mul s (if q = p then complex.one else complex.zero))))
+    funext s
+    have e2 : tsep.upd z p s = (fun q => complex.add (tsep.upd z p complex.zero q) (complex.mul s (if q = p then complex.one else complex.zero)))
+      funext q
+      by_cases hq : q = p
+      · rw [if_pos hq, hq, tsep.upd_same, tsep.upd_same]
+        ring
+      · rw [if_neg hq, tsep.upd_ne z p q s hq, tsep.upd_ne z p q complex.zero hq]
+        ring
+    rw [e2]
+  rw [e]
+  exact hL.2.1 (tsep.upd z p complex.zero) (fun q => if q = p then complex.one else complex.zero) t
+
+-- An entire function composed with an affine map s ↦ a + s v is analytic.
++ tsep.entire_line (h : ℂ → ℂ) (hh : ∀ s : ℂ, is_canalytic_at h s) (a v : ℂ) :
+    ∀ t : ℂ, is_canalytic_at (fun s => h (complex.add a (complex.mul s v))) t
+  have hd : ∀ z : ℂ, ∃ d : ℂ, has_cderiv_at (fun s => h (complex.add a (complex.mul s v))) z d
+    intro z
+    have hg1 := has_cderiv_at.scale v (fun s => s) z complex.one (has_cderiv_at.id z)
+    have hg2 := has_cderiv_at.add (fun s => a) (fun s => complex.mul v s) z complex.zero (complex.mul v complex.one) (has_cderiv_at.const a z) hg1
+    have hcomm : ∀ s : ℂ, complex.add a (complex.mul v s) = complex.add a (complex.mul s v)
+      intro s
+      ring
+    have hg3 := cfp.cderiv_congr (fun s => complex.add a (complex.mul v s)) (fun s => complex.add a (complex.mul s v)) z (complex.add complex.zero (complex.mul v complex.one)) hcomm hg2
+    have hf := (is_canalytic_at.cderiv_at h (complex.add a (complex.mul z v)) (hh (complex.add a (complex.mul z v)))).1
+    have hc := ths.chain h (fun s => complex.add a (complex.mul s v)) z (cderiv_at h (complex.add a (complex.mul z v))) (complex.add complex.zero (complex.mul v complex.one)) hf hg3
+    exact ths.ex_deriv (fun s => h (complex.add a (complex.mul s v))) z _ hc
+  exact hol.entire_analytic (fun s => h (complex.add a (complex.mul s v))) hd
+
+-- Products of entire functions of the coordinates are analytic along lines.
++ tsep.cprod_line (h : ℕ → ℂ → ℂ) (a v : ℕ → ℂ) (t : ℂ) :
+    ∀ X : ℕ, (∀ q : ℕ, q < X → ∀ s : ℂ, is_canalytic_at (h q) s) → is_canalytic_at (fun s => cprod_c X (fun q => h q (complex.add (a q) (complex.mul s (v q))))) t
+  intro X
+  induction X with hh X ih hh
+  · have e : (fun s => cprod_c 0 (fun q => h q (complex.add (a q) (complex.mul s (v q))))) = (fun s => complex.one)
+      funext s
+      rfl
+    rw [e]
+    exact is_canalytic_at.const complex.one t
+  · rw [succ_eq_add_one.nat] at hh ⊢
+    have e : (fun s => cprod_c (X + 1) (fun q => h q (complex.add (a q) (complex.mul s (v q))))) = (fun s => complex.mul (cprod_c X (fun q => h q (complex.add (a q) (complex.mul s (v q))))) (h X (complex.add (a X) (complex.mul s (v X)))))
+      funext s
+      rw [cprod_c.succ_eq]
+    rw [e]
+    have hA := ih (by intro q hq; exact hh q (by omega))
+    have hB := tsep.entire_line (h X) (hh X (by omega)) (a X) (v X) t
+    exact is_canalytic_at.mul (fun s => cprod_c X (fun q => h q (complex.add (a q) (complex.mul s (v q))))) (fun s => h X (complex.add (a X) (complex.mul s (v X)))) t hA hB
+
++ tsep.prod_lspace (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (hd : tsep.data X w1 w2 m chi)
+    (k : ℕ → ℕ) (hk : ∀ p : ℕ, p < X → k p < m p) : tsep.lspace X w1 w2 m chi (tsep.prod X w1 w2 m chi k)
+  have hS := tsep.prod_space X w1 w2 m chi hd k hk
+  refine ⟨hS.1, ?_, hS.2.2⟩
+  intro a v t
+  have hh : ∀ q : ℕ, q < X → ∀ s : ℂ, is_canalytic_at (cth_theta (w1 q) (w2 q) (m q) (chi q) (k q)) s
+    intro q hq s
+    have hD := hd q hq
+    exact (cth_theta.space (w1 q) (w2 q) (m q) hD.2.1 (chi q) hD.1 hD.2.2 (k q) (hk q hq)).1 s
+  have h1 : is_canalytic_at (fun s => cprod_c X (fun q => cth_theta (w1 q) (w2 q) (m q) (chi q) (k q) (complex.add (a q) (complex.mul s (v q))))) t := tsep.cprod_line (fun q => cth_theta (w1 q) (w2 q) (m q) (chi q) (k q)) a v t X hh
+  exact h1
+
++ tsep.lspace_closed (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) : tsep.closed (tsep.lspace X w1 w2 m chi)
+  have hQ := tsep.space_closed X w1 w2 m chi
+  refine ⟨?_, ?_, ?_⟩
+  · refine ⟨hQ.1.1, ?_, hQ.1.2.2⟩
+    intro a v t
+    exact is_canalytic_at.const complex.zero t
+  · intro S T hS hT
+    have hS2 := tsep.lspace_space X w1 w2 m chi S hS
+    have hT2 := tsep.lspace_space X w1 w2 m chi T hT
+    have hST := hQ.2.1 S T hS2 hT2
+    refine ⟨hST.1, ?_, hST.2.2⟩
+    intro a v t
+    exact is_canalytic_at.add (fun s => S (fun p => complex.add (a p) (complex.mul s (v p)))) (fun s => T (fun p => complex.add (a p) (complex.mul s (v p)))) t (hS.2.1 a v t) (hT.2.1 a v t)
+  · intro c S hS
+    have hS2 := tsep.lspace_space X w1 w2 m chi S hS
+    have hcS := hQ.2.2 c S hS2
+    refine ⟨hcS.1, ?_, hcS.2.2⟩
+    intro a v t
+    exact is_canalytic_at.const_mul c (fun s => S (fun p => complex.add (a p) (complex.mul s (v p)))) t (hS.2.1 a v t)
+
+-- The two definitions agree: a product-theta function is analytic along every complex line.
++ tsep.space_iff_lspace (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (hd : tsep.data X w1 w2 m chi)
+    (S : (ℕ → ℂ) → ℂ) : tsep.space X w1 w2 m chi S ↔ tsep.lspace X w1 w2 m chi S
+  constructor
+  · intro hS
+    have hQ := tsep.lspace_closed X w1 w2 m chi
+    have hG : ∀ k : ℕ → ℕ, tsep.adm X m k → tsep.lspace X w1 w2 m chi (fun z => complex.mul (tsep.coeff X w1 w2 m chi S k) (tsep.prod X w1 w2 m chi k z))
+      intro k hk
+      exact hQ.2.2 (tsep.coeff X w1 w2 m chi S k) (tsep.prod X w1 w2 m chi k) (tsep.prod_lspace X w1 w2 m chi hd k hk.1)
+    have h := tsep.closed_psum (tsep.lspace X w1 w2 m chi) hQ m X (fun k z => complex.mul (tsep.coeff X w1 w2 m chi S k) (tsep.prod X w1 w2 m chi k z)) hG
+    have e : (fun z => tsep.psum X m (fun k => complex.mul (tsep.coeff X w1 w2 m chi S k) (tsep.prod X w1 w2 m chi k z))) = S
+      funext z
+      exact (tsep.span X w1 w2 m chi hd S hS z).symm
+    rw [← e]
+    exact h
+  · intro hL
+    exact tsep.lspace_space X w1 w2 m chi S hL
+
+
+-- The update form of the translation law: z with z p replaced by z p + l is z + l δ_p.
++ tsep.upd_shift (z : ℕ → ℂ) (p : ℕ) (l : ℂ) :
+    tsep.upd z p (complex.add (z p) l) = (fun q => complex.add (z q) (complex.mul l (if q = p then complex.one else complex.zero)))
+  funext q
+  by_cases hq : q = p
+  · rw [if_pos hq, hq, tsep.upd_same]
+    ring
+  · rw [if_neg hq, tsep.upd_ne z p q (complex.add (z p) l) hq]
+    ring
+
+-- ====================================================================================
+-- SECTION 9: THE PRODUCT THETA SPACE HAS DIMENSION ∏ m p
+-- ====================================================================================
+
+-- Items 1–3 together.
++ tsep.dim_exact (X : ℕ) (w1 w2 : ℕ → ℂ) (m : ℕ → ℕ) (chi : ℕ → ℂ → ℂ) (hd : tsep.data X w1 w2 m chi) :
+    (∀ S : (ℕ → ℂ) → ℂ, tsep.space X w1 w2 m chi S → ∀ z : ℕ → ℂ, S z = tsep.psum X m (fun k => complex.mul (tsep.coeff X w1 w2 m chi S k) (tsep.prod X w1 w2 m chi k z))) ∧
+    (∀ a : (ℕ → ℕ) → ℂ, (∀ z : ℕ → ℂ, tsep.psum X m (fun k => complex.mul (a k) (tsep.prod X w1 w2 m chi k z)) = complex.zero) → ∀ k : ℕ → ℕ, tsep.adm X m k → a k = complex.zero) ∧
+    (∀ k : ℕ → ℕ, tsep.adm X m k → tsep.space X w1 w2 m chi (tsep.prod X w1 w2 m chi k)) ∧
+    (∀ k k0 : ℕ → ℕ, tsep.adm X m k → tsep.adm X m k0 → tsep.coeff X w1 w2 m chi (tsep.prod X w1 w2 m chi k0) k = (if k = k0 then complex.one else complex.zero)) ∧
+    (∀ (S : (ℕ → ℂ) → ℂ) (a : (ℕ → ℕ) → ℂ), tsep.rep X w1 w2 m chi S a → ∀ k : ℕ → ℕ, tsep.adm X m k → a k = tsep.coeff X w1 w2 m chi S k) ∧
+    tsep.closed (tsep.space X w1 w2 m chi) ∧
+    (∀ S T : (ℕ → ℂ) → ℂ, tsep.space X w1 w2 m chi S → tsep.space X w1 w2 m chi T → ∀ k : ℕ → ℕ, tsep.adm X m k → tsep.coeff X w1 w2 m chi (fun z => complex.add (S z) (T z)) k = complex.add (tsep.coeff X w1 w2 m chi S k) (tsep.coeff X w1 w2 m chi T k)) ∧
+    (∀ (c : ℂ) (S : (ℕ → ℂ) → ℂ), tsep.space X w1 w2 m chi S → ∀ k : ℕ → ℕ, tsep.adm X m k → tsep.coeff X w1 w2 m chi (fun z => complex.mul c (S z)) k = complex.mul c (tsep.coeff X w1 w2 m chi S k)) ∧
+    tsep.psum X m (fun k => complex.one) = complex.of_real (∏ p < X, (m p : ℝ))
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro S hS z
+    exact tsep.span X w1 w2 m chi hd S hS z
+  · exact tsep.prod_indep w1 w2 m chi X hd
+  · intro k hk
+    exact tsep.prod_space X w1 w2 m chi hd k hk.1
+  · intro k k0 hk hk0
+    exact tsep.coeff_prod X w1 w2 m chi hd k k0 hk hk0
+  · intro S a ha k hk
+    exact tsep.coeff_unique X w1 w2 m chi hd S a ha k hk
+  · exact tsep.space_closed X w1 w2 m chi
+  · intro S T hS hT k hk
+    exact tsep.coeff_add X w1 w2 m chi hd S T hS hT k hk
+  · intro c S hS k hk
+    exact tsep.coeff_smul X w1 w2 m chi hd c S hS k hk
+  · exact tsep.card m X
+
+#axioms tsep.dual
+#axioms tsep.span
+#axioms tsep.span_ex
+#axioms tsep.prod_indep
+#axioms tsep.prod_space
+#axioms tsep.span_mem
+#axioms tsep.coeff_unique
+#axioms tsep.coeff_add
+#axioms tsep.coeff_smul
+#axioms tsep.coeff_prod
+#axioms tsep.card
+#axioms tsep.space_closed
+#axioms tsep.space_iff_lspace
+#axioms tsep.dim_exact

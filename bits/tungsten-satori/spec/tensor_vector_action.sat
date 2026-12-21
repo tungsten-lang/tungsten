@@ -1,0 +1,6 @@
+import modular.tensor_vector_action
+
+#axioms cmat.kronecker.apply
+#axioms cmat.tensor_family.scaled
+#axioms cmat.intertwiner.scaled
+#axioms cmat.tensor_family.response

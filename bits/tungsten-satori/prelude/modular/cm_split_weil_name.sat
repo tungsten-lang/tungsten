@@ -1,0 +1,744 @@
+-- The split-place inputs hdim / hcrit of modular/cm_concrete_jet_datum.sat (ccjd.) for the two-sided Weil operator, and the
+-- lattice-model form of Lean `pairWeil_name_on` (compact edition grh-compact/src/Lib: Weil/DualPair/PairSumNegation.lean
+-- `pairWeil_name_on`, Weil/Unramified/HeckeTransfer.lean `sum_heckePolyCoeff_smul_pairWeil`, Weil/Unramified/HeckeGL.lean
+-- `card_sub_rank`, `basicCosetRep`, `atSplit`).
+--
+-- This module proves (0 custom axioms):
+--   1. hdim / hdims (`cswn.hdim`, from `fsub.rank_nullity` via `cswn.dim_ker`: dim ker A = m − rank A): for target-side
+--      reduced points At p (m × m over F_q) and source-side As p (n × n) of equal rank, n ≤ m, the residue kernels
+--      Vp p = ker(At p), Vs p = ker(As p) are canonical (hVp, hVs) with dim Vp p = (m − n) + rs p and dim Vs p = rs p,
+--      rs p = n − rank (`cswn.rs`) — exactly hdim (kk = m − n) and hdims of `ccjd.stage_full` (Lean `card_sub_rank`).
+--   2. THE ADELIC COSET POINT (`cswn.beta_pt`, Lean `atSplit (basicCosetRep U)`): β_U = 1 + (p − 1)P (`cspr.beta`) at the finite
+--      places with the restriction of w to E (`cswn.Q`), (β_U⁻¹)† at their conjugates, 1 elsewhere (`ccdc.glue`).  HEADLINE
+--      `cswn.beta_ok`: it is admissible (`cwct.ok`: left unitary, represented entries) at every split prime p ≡ 1 mod N d,
+--      the side condition hβ of ccjd.stage_full.  Inputs: `cswn.Q_above` (the class lies above p), `cswn.conj_not_same`
+--      (w̄ ≠ w on E at a split prime, from `cm_split.gal_place_ne_conj`), `cswn.betainv_beta`.
+--   3. ω(1, β) ON THE LATTICE VACUUM (`cswn.wt_vac`, from `cswn.omega_vac_eval` / `cswn.omega_vac_off` for any admissible
+--      Hom point G and any source system): with G = pt(1, β) (X ↦ β⁻¹X) and c = act_scalar G,
+--         ω(1, β) vac (z) = c · vac(G y) K(z, y)   if some represented y ≡ z mod Λ has G y ∈ Λ,     and 0 otherwise,
+--      i.e. ω(1, β) vac is supported on Λ + G⁻¹Λ.  The normalisation at the origin: ω(1, β) vac (0) = act_scalar(pt(1, β))
+--      (`cswn.wt_vac_zero`); this is the ν of a coset (act_scalar = the saturation scalar of the inverse-adjoint, Lean's
+--      Δ_f/|Δ_f|²; its closed form q^(−k/2)υ^k with k the saturation order is not evaluated here).
+--   4. CORRECTED STATEMENT: hcrit IS FALSE FOR THE LATTICE VACUUM.  `cswn.wt_vac_off_lattice` / `cswn.ws_vac_off_lattice`: at
+--      a represented z ∉ Λ with G z ∈ Λ, ω vac (z) ≠ 0 while vac(z) = 0, so no identity ω Φ (z) = [C z] a Φ(z) holds there
+--      (`cswn.not_hcrit_shape`).  For β_U at a split prime such a z exists: the witness `cswn.xpt` (p e_0 at w's class, p⁻¹ e_0
+--      at w̄'s class, e_0 elsewhere) is represented (`cswn.xpt_rep`), not in Λ (`cswn.xpt_not_int`), and pt(1, β_U) x = e_0 ∈ Λ
+--      whenever e_0 is a pivot of U (`cswn.xpt_image`; e.g. the line U = F_p e_0, `cswn.R0_canon`).  HEADLINES
+--      `cswn.hcrit_false` and `cswn.hcrit_shape_false`: hcrit of `ccjd.stage_full` in its exact shape has NO solution
+--      (Vp, enc, ν) for Φ = vac once one target coset is such a β_U.
+--
+-- Why.  Lean's `pairWeil_name_on` lives in the MIXED model: at w the test is a Schrödinger function Ψ(x_w) of the w-component
+-- only (`Space.name {w} Ψ f`), and ω(atSplit β) multiplies it by [β⁻¹x_w integral].  Satori's ccjd/chwp operator acts in the
+-- LATTICE model (functions of the full adelic point, both z_w and z_w̄, reproduced modulo Λ).  There ω(1, β_U) does not act by
+-- a multiplier on the vacuum: G⁻¹Λ is βΛ_w at w but (β†)⁻¹Λ_w̄ ⊋ Λ_w̄ at w̄, and ω(G) vac = c·1_(Λ + G⁻¹Λ)·phase grows the support
+-- at w̄ (its partial Fourier transform at w̄ is Lean's indicator [x_w ∈ βO_w]).  So the pointwise residue data (R) of cshv/ccjd —
+-- hcrit, hcrits, and with them the summed hvac/hvacs — cannot be discharged for α = lattice-model points; they need the
+-- Schrödinger (mixed) model at w, or a Hecke statement for ω read through the partial Fourier transform at w̄.
+--
+-- Not done.  `cswn.hcrit` / `cswn.hcrits` / `cswn.stage_full` for spherical Φ (goal 4 of the brief): false as stated for
+-- Φ = vac (items 4 above).  No impossibility proof for an arbitrary nonzero Φ ∈ cwfc.fin is given (only for vac); the summed
+-- forms hvac / hvacs are not refuted formally (each term of the coset sum is c_U·1_(Λ+G_U⁻¹Λ), but the scalars c_U are
+-- phases and cancellation across U was not excluded in Satori).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_split_residue
+
+-- ====================================================================================
+-- SECTION 1: hdim / hdims (rank–nullity over F_q, Lean `card_sub_rank`)
+-- ====================================================================================
+
+-- dim ker A = m − rank A for an m × m matrix over F_q (rank = dim of the image).
++ cswn.dim_ker (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (m : ℕ) (A : ℕ → ℕ → ℕ) (hA : fmat.valid q m A) :
+    fsub.dim m (fsub.ker q fadd fmul m A) = m - fsub.dim m (fsub.img q fadd fmul m A)
+  have r := fsub.rank_nullity q fadd fneg fmul finv hf m A hA
+  omega
+
+-- The rank of the reduced point, read on the source side (n × n matrix As p).
+-> cswn.rs (q : ℕ) (fadd fmul : ℕ → ℕ → ℕ) (n : ℕ) (As : α → ℕ → ℕ → ℕ) (p : α) : ℕ :=
+  n - fsub.dim n (fsub.img q fadd fmul n (As p))
+
+-- hdim and hdims in ccjd's shapes: Vp p = residueKer on the target side (m × m matrix At p, the reduced point padded),
+-- Vs p = residueKer on the source side (n × n matrix As p), both of the same rank; kk = m − n, rs p = n − rank.
++ cswn.hdim (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (m n : ℕ) (hnm : n ≤ m) (At As : α → ℕ → ℕ → ℕ) (hAt : ∀ p : α, fmat.valid q m (At p)) (hAs : ∀ p : α, fmat.valid q n (As p))
+    (hrk : ∀ p : α, fsub.dim m (fsub.img q fadd fmul m (At p)) = fsub.dim n (fsub.img q fadd fmul n (As p))) :
+    (∀ p : α, fsub.is_canon q m (fsub.ker q fadd fmul m (At p))) ∧
+      (∀ p : α, fsub.dim m (fsub.ker q fadd fmul m (At p)) = (m - n) + cswn.rs q fadd fmul n As p) ∧
+      (∀ p : α, fsub.is_canon q n (fsub.ker q fadd fmul n (As p))) ∧
+      (∀ p : α, fsub.dim n (fsub.ker q fadd fmul n (As p)) = cswn.rs q fadd fmul n As p)
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro p
+    exact (fsub.ker_spec q fadd fneg fmul finv hf m (At p) (hAt p)).1
+  · intro p
+    have k := cswn.dim_ker q fadd fneg fmul finv hf m (At p) (hAt p)
+    have r := hrk p
+    have le := fsub.dim_le n (fsub.img q fadd fmul n (As p))
+    unfold cswn.rs
+    omega
+  · intro p
+    exact (fsub.ker_spec q fadd fneg fmul finv hf n (As p) (hAs p)).1
+  · intro p
+    have k := cswn.dim_ker q fadd fneg fmul finv hf n (As p) (hAs p)
+    unfold cswn.rs
+    omega
+
+-- ====================================================================================
+-- SECTION 2: THE ADELIC POINT OF β_U AT A SPLIT PRIME AND ITS ADMISSIBILITY
+-- ====================================================================================
+
+-- The finite places of E with the same restriction to E as w.
+-> cswn.Q (d N : ℕ) (w : ℂ → ℝ) (v : ℂ → ℝ) : Prop := cfin_place v ∧ cnf_same (cm_field d N) v w
+
+-- β_U = 1 + (p − 1)P at the places of w's class, (β_U⁻¹)† at the conjugate class, 1 elsewhere (Lean `atSplit`).
+-> cswn.beta_pt (d N p : ℕ) (w : ℂ → ℝ) (R : ℕ → ℕ → ℕ) : (ℂ → ℝ) → ℕ → ℕ → ℂ :=
+  ccdc.glue (cswn.Q d N w) (fun _ => cspr.beta (complex.of_real (p : ℝ)) R) (fun _ => cspr.betainv (complex.of_real (p : ℝ)) R) ccdc.one
+
+-- A finite place with the restriction of a p-adic place lies above p.
++ cswn.Q_above (d N p : ℕ) (dp : is_prime_nat d) (d4 : d % 4 = 3) (hn : 1 ≤ N) (hnd : ¬ (d ∣ N)) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (v : ℂ → ℝ) (hq : cswn.Q d N w v) : cpadic_place p v
+  have hE := cm_field.subfield d N dp d4 hn hnd
+  have fv := hq.1
+  obtain ⟨l, hl⟩ := fv
+  have mem := csubfield.of_nat_mem (cm_field d N) hE p
+  have e : v (complex.of_real (p : ℝ)) = w (complex.of_real (p : ℝ)) := hq.2 (complex.of_real (p : ℝ)) mem
+  have lt := nfres.val_l_lt_one p w pw
+  have hlp : l = p
+    by_contra ne
+    have nd := distinct_primes_not_dvd l p hl.1 pw.1 ne
+    have p2 : 2 ≤ p := pw.1.1
+    have u := cpadic_place.nat_unit l v hl p (by omega) nd
+    linarith
+  rw [hlp] at hl
+  exact hl
+
+-- At a split prime (p ≡ 1 mod N d) the conjugate place has a different restriction to E.
++ cswn.conj_not_same (d N p : ℕ) (dp : is_prime_nat d) (d4 : d % 4 = 3) (hn : 1 ≤ N) (hnd : ¬ (d ∣ N))
+    (split : p % (N * d) = 1) (w : ℂ → ℝ) (pw : cpadic_place p w) : ¬ cnf_same (cm_field d N) (cm_conj_place w) w
+  intro s
+  have hu : zmod.is_unit N 1 := zmod.unit_one_all N hn
+  have ne := cm_split.gal_place_ne_conj d N p 1 w dp d4 hn hnd pw.1 split hu pw
+  have g1 := cm_gal_place.one d N w dp d4 hn hnd
+  have sw := cnf_same.cm_same_place d N (cm_conj_place w) w s
+  exact ne (cm_same_place.trans d N (cm_gal_place d N 1 w) w (cm_conj_place w) g1 (cm_same_place.symm d N (cm_conj_place w) w sw))
+
++ cswn.Q_split (d N p : ℕ) (dp : is_prime_nat d) (d4 : d % 4 = 3) (hn : 1 ≤ N) (hnd : ¬ (d ∣ N))
+    (split : p % (N * d) = 1) (w : ℂ → ℝ) (pw : cpadic_place p w) (v : ℂ → ℝ) (hq : cswn.Q d N w v) : ¬ cswn.Q d N w (cm_conj_place v)
+  intro hc
+  have closed : ∀ x : ℂ, cm_field d N x → cm_field d N (complex.conj x)
+    intro x hx
+    exact cm_field.conj_closed d N dp d4 hn hnd x hx
+  have a := cnf_same.conjugate (cm_field d N) closed v w hq.2
+  have b := cnf_same.trans (cm_field d N) (cm_conj_place w) (cm_conj_place v) w (cnf_same.symm (cm_field d N) (cm_conj_place v) (cm_conj_place w) a) hc.2
+  exact cswn.conj_not_same d N p dp d4 hn hnd split w pw b
+
++ cswn.Q_same (d N : ℕ) (w : ℂ → ℝ) (v v2 : ℂ → ℝ) (fv : cfin_place v) (fv2 : cfin_place v2) (s : cnf_same (cm_field d N) v v2) :
+    cswn.Q d N w v ↔ cswn.Q d N w v2
+  constructor
+  · intro h
+    exact ⟨fv2, cnf_same.trans (cm_field d N) v2 v w (cnf_same.symm (cm_field d N) v v2 s) h.2⟩
+  · intro h
+    exact ⟨fv, cnf_same.trans (cm_field d N) v v2 w s h.2⟩
+
+-- β_U⁻¹ β_U = 1 (both one-sided inverses, n × n).
++ cswn.betainv_beta (q n p : ℕ) (hp : 0 < p) (R : ℕ → ℕ → ℕ) (hR : fsub.is_canon q n R) :
+    cmat.eq_on n (cmat.mul n (cspr.betainv (complex.of_real (p : ℝ)) R) (cspr.beta (complex.of_real (p : ℝ)) R)) cmat.id
+  have ne := complex.of_real_nat_ne_zero p hp
+  have left : cmat.eq_on n (cmat.mul n (cspr.beta (complex.of_real (p : ℝ)) R) (cspr.betainv (complex.of_real (p : ℝ)) R)) cmat.id
+    intro j hj k hk
+    exact cspr.beta_inv q n R hR (complex.of_real (p : ℝ)) ne j k hj hk
+  exact cmat.right_inverse_of_left n (cspr.betainv (complex.of_real (p : ℝ)) R) (cspr.beta (complex.of_real (p : ℝ)) R) left
+
+-- HEADLINE (goal 2): β_U at a split place is admissible (`cwct.ok`: left unitary with represented entries), the side
+-- condition hβ of `ccjd.stage_full` for the target cosets.
++ cswn.beta_ok (N0 d s p n : ℕ) (hP : cm_params N0 d) (split : p % (cm_N1 N0 s * d) = 1) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (R : ℕ → ℕ → ℕ) (hR : fsub.is_canon p n R) : cwct.ok d (cm_N1 N0 s) n (cswn.beta_pt d (cm_N1 N0 s) p w R)
+  have F := ctf.field_ok_of_params N0 d s hP
+  have hE := cm_field.subfield d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  have p2 : 2 ≤ p := pw.1.1
+  have closed : ∀ x : ℂ, cm_field d (cm_N1 N0 s) x → cm_field d (cm_N1 N0 s) (complex.conj x)
+    intro x hx
+    exact cm_field.conj_closed d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd x hx
+  have sp : ∀ v : ℂ → ℝ, cswn.Q d (cm_N1 N0 s) w v → ¬ cswn.Q d (cm_N1 N0 s) w (cm_conj_place v)
+    intro v hv
+    exact cswn.Q_split d (cm_N1 N0 s) p F.prime F.d4 F.N1_pos F.not_dvd split w pw v hv
+  have inv : ∀ v : ℂ → ℝ, cswn.Q d (cm_N1 N0 s) w v → cmat.eq_on n (cmat.mul n ((fun _ => cspr.betainv (complex.of_real (p : ℝ)) R) v) ((fun _ => cspr.beta (complex.of_real (p : ℝ)) R) v)) cmat.id
+    intro v hv
+    exact cswn.betainv_beta p n p (by omega) R hR
+  have un := ccdc.glue_unitary n (cswn.Q d (cm_N1 N0 s) w) (fun _ => cspr.beta (complex.of_real (p : ℝ)) R) (fun _ => cspr.betainv (complex.of_real (p : ℝ)) R) ccdc.one sp inv (ccdc.one_unitary n)
+  have above : ∀ v : ℂ → ℝ, cswn.Q d (cm_N1 N0 s) w v → cpadic_place p v
+    intro v hv
+    exact cswn.Q_above d (cm_N1 N0 s) p F.prime F.d4 F.N1_pos F.not_dvd w pw v hv
+  have same : ∀ v v2 : ℂ → ℝ, cfin_place v → cfin_place v2 → cnf_same (cm_field d (cm_N1 N0 s)) v v2 → (cswn.Q d (cm_N1 N0 s) w v ↔ cswn.Q d (cm_N1 N0 s) w v2)
+    intro v v2 fv fv2 sv
+    exact cswn.Q_same d (cm_N1 N0 s) w v v2 fv fv2 sv
+  have pm := csubfield.of_nat_mem (cm_field d (cm_N1 N0 s)) hE p
+  have pne := complex.of_real_nat_ne_zero p (by omega)
+  have ent : ∀ j k : ℕ, cm_field d (cm_N1 N0 s) (cspr.beta (complex.of_real (p : ℝ)) R j k) ∧ cm_field d (cm_N1 N0 s) (cspr.betainv (complex.of_real (p : ℝ)) R j k)
+    intro j k
+    have bi := cspr.betai_mem (cm_field d (cm_N1 N0 s)) hE (complex.of_real (p : ℝ)) pm R j k
+    have idm : cm_field d (cm_N1 N0 s) (cmat.id j k)
+      unfold cmat.id
+      by_cases h : j = k
+      · rw [if_pos h]
+        exact hE.1.2.1
+      · rw [if_neg h]
+        exact hE.1.1
+    have Pm : cm_field d (cm_N1 N0 s) (cspr.P R j k)
+      unfold cspr.P
+      exact csubfield.of_nat_mem (cm_field d (cm_N1 N0 s)) hE (R k j)
+    have r := hE.1
+    have sub := csubring.sub_mem (cm_field d (cm_N1 N0 s)) r (complex.of_real (p : ℝ)) complex.one pm r.2.1
+    constructor
+    · unfold cspr.beta
+      exact r.2.2.1 (cmat.id j k) (complex.mul (complex.sub (complex.of_real (p : ℝ)) complex.one) (cspr.P R j k)) idm (r.2.2.2.2 (complex.sub (complex.of_real (p : ℝ)) complex.one) (cspr.P R j k) sub Pm)
+    · unfold cspr.betainv
+      exact r.2.2.2.2 (complex.inv (complex.of_real (p : ℝ))) (cspr.betai (complex.of_real (p : ℝ)) R j k) (hE.2 (complex.of_real (p : ℝ)) pm pne) bi
+  have hPE : ∀ v : ℂ → ℝ, cswn.Q d (cm_N1 N0 s) w v → ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) ((fun _ => cspr.beta (complex.of_real (p : ℝ)) R) v i j) ∧ cm_field d (cm_N1 N0 s) ((fun _ => cspr.betainv (complex.of_real (p : ℝ)) R) v i j)
+    intro v hv i hi j hj
+    exact ent i j
+  have hPc : ∀ v v2 : ℂ → ℝ, cfin_place v → cfin_place v2 → cnf_same (cm_field d (cm_N1 N0 s)) v v2 → cswn.Q d (cm_N1 N0 s) w v → (fun _ => cspr.beta (complex.of_real (p : ℝ)) R) v = (fun _ => cspr.beta (complex.of_real (p : ℝ)) R) v2 ∧ (fun _ => cspr.betainv (complex.of_real (p : ℝ)) R) v = (fun _ => cspr.betainv (complex.of_real (p : ℝ)) R) v2
+    intro v v2 fv fv2 sv hv
+    exact ⟨by rfl, by rfl⟩
+  have rp := ccdc.glue_rep (cm_field d (cm_N1 N0 s)) closed p n (cswn.Q d (cm_N1 N0 s) w) (fun _ => cspr.beta (complex.of_real (p : ℝ)) R) (fun _ => cspr.betainv (complex.of_real (p : ℝ)) R) ccdc.one above same hPE hPc (ccdc.one_rep (cm_field d (cm_N1 N0 s)) hE n)
+  unfold cwct.ok cswn.beta_pt
+  exact ⟨un, rp⟩
+
+-- ====================================================================================
+-- SECTION 3: ω(1, β) ON THE LATTICE VACUUM (the lattice-model form of Lean `pairWeil_name_on`)
+-- ====================================================================================
+
++ cswn.mul_ne (a b : ℂ) (ha : a ≠ complex.zero) (hb : b ≠ complex.zero) : complex.mul a b ≠ complex.zero
+  intro h
+  apply hb
+  have e : complex.mul (complex.inv a) (complex.mul a b) = complex.mul (complex.mul (complex.inv a) a) b := by ring
+  rw [h, complex.mul_zero, complex.inv_mul_cancel a ha, complex.one_mul] at e
+  exact e.symm
+
+-- The vacuum does not vanish on Λ.
++ cswn.vac_ne (d N m : ℕ) (y : (ℂ → ℝ) → ℕ → ℂ) (iy : cm_adelic.integral_at cfin_place m y) : cm_adelic.vacuum d N m y ≠ complex.zero
+  rw [cm_adelic.vacuum_eq, if_pos iy]
+  intro h
+  have u := cm_finite_phase.unit d N (cm_adelic.phase_argument d N m (quad_c0 d) y y)
+  rw [h, complex.abs_zero] at u
+  linarith
+
++ cswn.int_of_vac (d N m : ℕ) (y : (ℂ → ℝ) → ℕ → ℂ) (h : cm_adelic.vacuum d N m y ≠ complex.zero) : cm_adelic.integral_at cfin_place m y
+  by_contra no
+  rw [cm_adelic.vacuum_eq, if_neg no] at h
+  exact h (by rfl)
+
+-- The reproducing kernel on the diagonal: K(z, z) = B(−z, z) vac(0) ≠ 0.
++ cswn.ker_self_ne (d N m : ℕ) (hF : ctp.field_ok d N) (z : (ℂ → ℝ) → ℕ → ℂ) : cwop.ker d N m z z ≠ complex.zero
+  have e0 : cm_adelic.shift z (fun w i => complex.neg (z w i)) = (fun _ _ => complex.zero)
+    funext w
+    funext i
+    unfold cm_adelic.shift
+    ring
+  rw [cwop.ker_def]
+  unfold cm_adelic.vacuum_translate cm_adelic.heisenberg cm_adelic.bicharacter
+  rw [e0, cwop.vac_zero d N m hF, complex.mul_one]
+  intro h
+  have u := cm_finite_phase.unit d N (cm_adelic.phase_argument d N m complex.one (fun w i => complex.neg (z w i)) z)
+  rw [h, complex.abs_zero] at u
+  linarith
+
+-- A nonzero vacuum term at z forces the source into the Λ-class of z with integral image.
++ cswn.term_facts (d N m : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (z u : (ℂ → ℝ) → ℕ → ℂ)
+    (t0 : cwop.term d N m G (cm_adelic.vacuum d N m) z u ≠ complex.zero) :
+    cm_adelic.integral_at cfin_place m (clus.mv m G u) ∧ cwop.near m z u
+  have fn := cwop.term_ne d N m G (cm_adelic.vacuum d N m) z u t0
+  refine ⟨cswn.int_of_vac d N m (clus.mv m G u) fn, ?_⟩
+  by_contra nn
+  rw [cwop.term_def, cwop.ker_zero d N m z u nn, complex.mul_zero] at t0
+  exact t0 (by rfl)
+
+-- EVALUATION ON Λ + G⁻¹Λ: if y ≡ z mod Λ and G y ∈ Λ, then ω(G) vac (z) = c · vac(G y) K(z, y), for every source system.
++ cswn.omega_vac_eval (N0 d s m : ℕ) (hP : cm_params N0 d) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary m G)
+    (hgr : ∀ i < m, ∀ k < m, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => G w i k)) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hu : cwop.sources d (cm_N1 N0 s) m G (cm_adelic.vacuum d (cm_N1 N0 s) m) K u) (z y : (ℂ → ℝ) → ℕ → ℂ)
+    (hz : csdr.rep_pt d (cm_N1 N0 s) m z) (hy : csdr.rep_pt d (cm_N1 N0 s) m y) (nzy : cwop.near m z y)
+    (iy : cm_adelic.integral_at cfin_place m (clus.mv m G y)) :
+    cwop.omega d (cm_N1 N0 s) m G c K u (cm_adelic.vacuum d (cm_N1 N0 s) m) z = complex.mul c (cwop.term d (cm_N1 N0 s) m G (cm_adelic.vacuum d (cm_N1 N0 s) m) z y)
+  have v0 := cswn.vac_ne d (cm_N1 N0 s) m (clus.mv m G y) iy
+  have cv := hu.cover y hy v0
+  obtain ⟨k0, hk0, e0⟩ := cv
+  have rv := cwop.repro_vac N0 d s m hP
+  have tp := cwop.term_period N0 d s m hP G unit hgr (cm_adelic.vacuum d (cm_N1 N0 s) m) rv z y (u k0) hz hy (hu.rep k0 hk0) e0
+  have only : ∀ k < K, cwop.term d (cm_N1 N0 s) m G (cm_adelic.vacuum d (cm_N1 N0 s) m) z (u k) = (if k = k0 then cwop.term d (cm_N1 N0 s) m G (cm_adelic.vacuum d (cm_N1 N0 s) m) z (u k) else complex.zero)
+    intro k hk
+    by_cases ek : k = k0
+    · rw [if_pos ek]
+    · rw [if_neg ek]
+      by_contra t0
+      have tf := cswn.term_facts d (cm_N1 N0 s) m G z (u k) t0
+      have n1 := cwop.near_trans m y z (u k) (cwop.near_symm m z y nzy) tf.2
+      have n2 := cwop.near_of_int m (clus.mv m G y) (clus.mv m G (u k)) iy tf.1
+      have e1 : cwop.equiv m G y (u k) := ⟨n1, n2⟩
+      exact ek (hu.distinct k hk k0 hk0 (cwop.equiv_trans m G (u k) y (u k0) (cwop.equiv_symm m G y (u k) e1) e0))
+  rw [cwop.omega_def, csum.congr K _ _ only, csum.single K k0 (fun k => cwop.term d (cm_N1 N0 s) m G (cm_adelic.vacuum d (cm_N1 N0 s) m) z (u k)) hk0, ← tp]
+
+-- OFF Λ + G⁻¹Λ: if no represented y ≡ z mod Λ has G y ∈ Λ, then ω(G) vac (z) = 0.
++ cswn.omega_vac_off (d N m : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hu : cwop.sources d N m G (cm_adelic.vacuum d N m) K u) (z : (ℂ → ℝ) → ℕ → ℂ)
+    (none : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N m y → cwop.near m z y → ¬ cm_adelic.integral_at cfin_place m (clus.mv m G y)) :
+    cwop.omega d N m G c K u (cm_adelic.vacuum d N m) z = complex.zero
+  have all : ∀ k < K, cwop.term d N m G (cm_adelic.vacuum d N m) z (u k) = complex.zero
+    intro k hk
+    by_contra t0
+    have tf := cswn.term_facts d N m G z (u k) t0
+    exact none (u k) (hu.rep k hk) tf.2 tf.1
+  rw [cwop.omega_def, csum.zero_of_all_zero K _ all, complex.mul_zero]
+
+-- The target action ω(1, β) = ccjd.wt on the vacuum, evaluated (lattice-model `pairWeil_name_on`): with G = pt(1, β) (the Hom
+-- point X ↦ β⁻¹ X) and c = act_scalar G, ω(1, β) vac (z) = c · vac(G y) K(z, y) for y ≡ z mod Λ with G y ∈ Λ, and 0 if there
+-- is no such represented y.  So ω(1, β) vac is supported on Λ + G⁻¹Λ, NOT on Λ when β is not compact.
++ cswn.wt_vac (N0 d s N n : ℕ) (hP : cm_params N0 d) (β : (ℂ → ℝ) → ℕ → ℕ → ℂ) (oβ : cwct.ok d (cm_N1 N0 s) N β) (z : (ℂ → ℝ) → ℕ → ℂ)
+    (hz : csdr.rep_pt d (cm_N1 N0 s) (N * n) z) :
+    (∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) y → cwop.near (N * n) z y →
+      cm_adelic.integral_at cfin_place (N * n) (clus.mv (N * n) (chwp.pt n (fun _ => cmat.id) β) y) →
+      ccjd.wt N0 d s N n β (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) z =
+        complex.mul (cwop.act_scalar N0 d s (N * n) (chwp.pt n (fun _ => cmat.id) β))
+          (cwop.term d (cm_N1 N0 s) (N * n) (chwp.pt n (fun _ => cmat.id) β) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) z y)) ∧
+    ((∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) y → cwop.near (N * n) z y →
+      ¬ cm_adelic.integral_at cfin_place (N * n) (clus.mv (N * n) (chwp.pt n (fun _ => cmat.id) β) y)) →
+      ccjd.wt N0 d s N n β (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) z = complex.zero)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have ok := chwp.pt_ok N0 d s N n hP (fun _ => cmat.id) β (chwp.one_ok N0 d s n hP) oβ
+  have hf := cwfc.fin_vac d (cm_N1 N0 s) (N * n) hF
+  have sp := cwfc.src_spec N0 d s (N * n) hP (chwp.pt n (fun _ => cmat.id) β) ok.1 ok.2 (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) hf
+  rw [ccjd.wt_eq, chwp.om_fun, cwfc.Om_def]
+  constructor
+  · intro y hy nzy iy
+    exact cswn.omega_vac_eval N0 d s (N * n) hP (chwp.pt n (fun _ => cmat.id) β) ok.1 ok.2 (cwop.act_scalar N0 d s (N * n) (chwp.pt n (fun _ => cmat.id) β)) _ _ sp z y hz hy nzy iy
+  · intro none
+    exact cswn.omega_vac_off d (cm_N1 N0 s) (N * n) (chwp.pt n (fun _ => cmat.id) β) (cwop.act_scalar N0 d s (N * n) (chwp.pt n (fun _ => cmat.id) β)) _ _ sp z none
+
+-- At a represented point z OUTSIDE Λ whose image G z lies in Λ, ω(1, β) vac (z) ≠ 0 although vac(z) = 0.
++ cswn.wt_vac_off_lattice (N0 d s N n : ℕ) (hP : cm_params N0 d) (β : (ℂ → ℝ) → ℕ → ℕ → ℂ) (oβ : cwct.ok d (cm_N1 N0 s) N β) (z : (ℂ → ℝ) → ℕ → ℂ)
+    (hz : csdr.rep_pt d (cm_N1 N0 s) (N * n) z) (iG : cm_adelic.integral_at cfin_place (N * n) (clus.mv (N * n) (chwp.pt n (fun _ => cmat.id) β) z))
+    (nz : ¬ cm_adelic.integral_at cfin_place (N * n) z) :
+    ccjd.wt N0 d s N n β (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) z ≠ complex.zero ∧ cm_adelic.vacuum d (cm_N1 N0 s) (N * n) z = complex.zero
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have ok := chwp.pt_ok N0 d s N n hP (fun _ => cmat.id) β (chwp.one_ok N0 d s n hP) oβ
+  have ev := (cswn.wt_vac N0 d s N n hP β oβ z hz).1 z hz (cwop.near_refl (N * n) z) iG
+  have c0 := cwfc.act_ne_zero N0 d s (N * n) hP (chwp.pt n (fun _ => cmat.id) β) ok.1 ok.2
+  have v0 := cswn.vac_ne d (cm_N1 N0 s) (N * n) (clus.mv (N * n) (chwp.pt n (fun _ => cmat.id) β) z) iG
+  have k0 := cswn.ker_self_ne d (cm_N1 N0 s) (N * n) hF z
+  constructor
+  · rw [ev, cwop.term_def]
+    exact cswn.mul_ne _ _ c0 (cswn.mul_ne _ _ v0 k0)
+  · rw [cm_adelic.vacuum_eq, if_neg nz]
+
+-- Hence NO identity of hcrit's shape ω(1, β) Φ (z) = [C] a Φ(z) holds for Φ = vac at such a point, whatever C and a.
++ cswn.not_hcrit_shape (N0 d s N n : ℕ) (hP : cm_params N0 d) (β : (ℂ → ℝ) → ℕ → ℕ → ℂ) (oβ : cwct.ok d (cm_N1 N0 s) N β) (z : (ℂ → ℝ) → ℕ → ℂ)
+    (hz : csdr.rep_pt d (cm_N1 N0 s) (N * n) z) (iG : cm_adelic.integral_at cfin_place (N * n) (clus.mv (N * n) (chwp.pt n (fun _ => cmat.id) β) z))
+    (nz : ¬ cm_adelic.integral_at cfin_place (N * n) z) (C : Prop) (a : ℂ) :
+    ccjd.wt N0 d s N n β (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) z ≠ (if C then complex.mul a (cm_adelic.vacuum d (cm_N1 N0 s) (N * n) z) else complex.zero)
+  have k := cswn.wt_vac_off_lattice N0 d s N n hP β oβ z hz iG nz
+  by_cases hc : C
+  · rw [if_pos hc, k.2, complex.mul_zero]
+    exact k.1
+  · rw [if_neg hc]
+    exact k.1
+
+-- The vacuum coefficient: ω(1, β) vac (0) = act_scalar(pt(1, β)) (the scalar ν of a split-place coset; cwop.omega_vac_zero).
++ cswn.wt_vac_zero (N0 d s N n : ℕ) (hP : cm_params N0 d) (β : (ℂ → ℝ) → ℕ → ℕ → ℂ) (oβ : cwct.ok d (cm_N1 N0 s) N β) :
+    ccjd.wt N0 d s N n β (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) (fun _ _ => complex.zero) = cwop.act_scalar N0 d s (N * n) (chwp.pt n (fun _ => cmat.id) β)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have ok := chwp.pt_ok N0 d s N n hP (fun _ => cmat.id) β (chwp.one_ok N0 d s n hP) oβ
+  have hf := cwfc.fin_vac d (cm_N1 N0 s) (N * n) hF
+  have sp := cwfc.src_spec N0 d s (N * n) hP (chwp.pt n (fun _ => cmat.id) β) ok.1 ok.2 (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) hf
+  rw [ccjd.wt_eq, chwp.om_fun, cwfc.Om_def]
+  exact cwop.omega_vac_zero N0 d s (N * n) hP (chwp.pt n (fun _ => cmat.id) β) ok.1 (cwop.act_scalar N0 d s (N * n) (chwp.pt n (fun _ => cmat.id) β)) _ _ sp
+
+-- ====================================================================================
+-- SECTION 4: THE COUNTEREXAMPLE TO hcrit FOR Φ = vac AT A SPLIT PLACE
+-- ====================================================================================
+
+-- The witness point: p e_0 at the places of w's class, p⁻¹ e_0 at the conjugate class, e_0 elsewhere.
+-> cswn.xpt (d N p : ℕ) (w : ℂ → ℝ) (v : ℂ → ℝ) (i : ℕ) : ℂ :=
+  if i = 0 then (if cswn.Q d N w v then complex.of_real (p : ℝ) else (if cswn.Q d N w (cm_conj_place v) then complex.inv (complex.of_real (p : ℝ)) else complex.one)) else complex.zero
+
++ cswn.xpt_rep (N0 d s p m : ℕ) (hP : cm_params N0 d) (split : p % (cm_N1 N0 s * d) = 1) (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    csdr.rep_pt d (cm_N1 N0 s) m (cswn.xpt d (cm_N1 N0 s) p w)
+  have F := ctf.field_ok_of_params N0 d s hP
+  have hE := cm_field.subfield d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  have closed : ∀ x : ℂ, cm_field d (cm_N1 N0 s) x → cm_field d (cm_N1 N0 s) (complex.conj x)
+    intro x hx
+    exact cm_field.conj_closed d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd x hx
+  have p2 : 2 ≤ p := pw.1.1
+  have pm := csubfield.of_nat_mem (cm_field d (cm_N1 N0 s)) hE p
+  have pne := complex.of_real_nat_ne_zero p (by omega)
+  have pim := hE.2 (complex.of_real (p : ℝ)) pm pne
+  intro i hi
+  apply cm_finite_phase.represented_of_finite
+  · intro v fv
+    unfold cswn.xpt
+    by_cases i0 : i = 0
+    · rw [if_pos i0]
+      by_cases q1 : cswn.Q d (cm_N1 N0 s) w v
+      · rw [if_pos q1]
+        exact pm
+      · rw [if_neg q1]
+        by_cases q2 : cswn.Q d (cm_N1 N0 s) w (cm_conj_place v)
+        · rw [if_pos q2]
+          exact pim
+        · rw [if_neg q2]
+          exact hE.1.2.1
+    · rw [if_neg i0]
+      exact hE.1.1
+  · intro v v2 fv fv2 sv
+    have e1 := cswn.Q_same d (cm_N1 N0 s) w v v2 fv fv2 sv
+    have e2 := cswn.Q_same d (cm_N1 N0 s) w (cm_conj_place v) (cm_conj_place v2) (ccdc.fin_conj v fv) (ccdc.fin_conj v2 fv2) (cnf_same.conjugate (cm_field d (cm_N1 N0 s)) closed v v2 sv)
+    unfold cswn.xpt
+    by_cases q1 : cswn.Q d (cm_N1 N0 s) w v
+    · rw [if_pos q1, if_pos (e1.mp q1)]
+    · have q1b : ¬ cswn.Q d (cm_N1 N0 s) w v2
+        intro h
+        exact q1 (e1.mpr h)
+      rw [if_neg q1, if_neg q1b]
+      by_cases q2 : cswn.Q d (cm_N1 N0 s) w (cm_conj_place v)
+      · rw [if_pos q2, if_pos (e2.mp q2)]
+      · have q2b : ¬ cswn.Q d (cm_N1 N0 s) w (cm_conj_place v2)
+          intro h
+          exact q2 (e2.mpr h)
+        rw [if_neg q2, if_neg q2b]
+  · refine ⟨p, ?_⟩
+    intro l v lv gt
+    have q1 : ¬ cswn.Q d (cm_N1 N0 s) w v
+      intro h
+      have a := cswn.Q_above d (cm_N1 N0 s) p F.prime F.d4 F.N1_pos F.not_dvd w pw v h
+      have e := cpadic_place.prime_unique p l v a lv
+      omega
+    have q2 : ¬ cswn.Q d (cm_N1 N0 s) w (cm_conj_place v)
+      intro h
+      have a := cswn.Q_above d (cm_N1 N0 s) p F.prime F.d4 F.N1_pos F.not_dvd w pw (cm_conj_place v) h
+      have e := cpadic_place.prime_unique p l (cm_conj_place v) a (cm_conj_place.is_place l v lv)
+      omega
+    unfold cswn.xpt
+    rw [if_neg q1, if_neg q2]
+    by_cases i0 : i = 0
+    · rw [if_pos i0, cpadic_place.one l v lv]
+      linarith
+    · rw [if_neg i0, cpadic_place.zero l v lv]
+      linarith
+
+-- The values of the witness.
++ cswn.xpt_eq (d N p : ℕ) (w v : ℂ → ℝ) (i : ℕ) (hi : i = 0) :
+    cswn.xpt d N p w v i = (if cswn.Q d N w v then complex.of_real (p : ℝ) else (if cswn.Q d N w (cm_conj_place v) then complex.inv (complex.of_real (p : ℝ)) else complex.one))
+  unfold cswn.xpt
+  rw [if_pos hi]
+
++ cswn.xpt_pos (d N p : ℕ) (w v : ℂ → ℝ) (q1 : cswn.Q d N w v) : cswn.xpt d N p w v 0 = complex.of_real (p : ℝ)
+  rw [cswn.xpt_eq d N p w v 0 (by rfl), if_pos q1]
+
++ cswn.xpt_conj (d N p : ℕ) (w v : ℂ → ℝ) (q1 : ¬ cswn.Q d N w v) (q2 : cswn.Q d N w (cm_conj_place v)) :
+    cswn.xpt d N p w v 0 = complex.inv (complex.of_real (p : ℝ))
+  rw [cswn.xpt_eq d N p w v 0 (by rfl), if_neg q1, if_pos q2]
+
++ cswn.xpt_none (d N p : ℕ) (w v : ℂ → ℝ) (q1 : ¬ cswn.Q d N w v) (q2 : ¬ cswn.Q d N w (cm_conj_place v)) : cswn.xpt d N p w v 0 = complex.one
+  rw [cswn.xpt_eq d N p w v 0 (by rfl), if_neg q1, if_neg q2]
+
++ cswn.xpt_off (d N p : ℕ) (w v : ℂ → ℝ) (k : ℕ) (hk : k ≠ 0) : cswn.xpt d N p w v k = complex.zero
+  unfold cswn.xpt
+  rw [if_neg hk]
+
+-- The witness is not in Λ: its 0-th coordinate at w̄ is p⁻¹.
++ cswn.xpt_not_int (N0 d s p m : ℕ) (hP : cm_params N0 d) (split : p % (cm_N1 N0 s * d) = 1) (w : ℂ → ℝ) (pw : cpadic_place p w) (hm : 0 < m) :
+    ¬ cm_adelic.integral_at cfin_place m (cswn.xpt d (cm_N1 N0 s) p w)
+  have F := ctf.field_ok_of_params N0 d s hP
+  have p2 : 2 ≤ p := pw.1.1
+  have pne := complex.of_real_nat_ne_zero p (by omega)
+  have pc := cm_conj_place.is_place p w pw
+  have qw : cswn.Q d (cm_N1 N0 s) w w := ⟨⟨p, pw⟩, cnf_same.refl (cm_field d (cm_N1 N0 s)) w⟩
+  have q1 := cswn.Q_split d (cm_N1 N0 s) p F.prime F.d4 F.N1_pos F.not_dvd split w pw w qw
+  have q2 : cswn.Q d (cm_N1 N0 s) w (cm_conj_place (cm_conj_place w))
+    rw [cuwa.conj_place_twice w]
+    exact qw
+  intro h
+  have b := h (cm_conj_place w) ⟨p, pc⟩ 0 hm
+  rw [cswn.xpt_conj d (cm_N1 N0 s) p w (cm_conj_place w) q1 q2, cpadic_place.inv p (cm_conj_place w) pc (complex.of_real (p : ℝ)) pne] at b
+  have lt := nfres.val_l_lt_one p (cm_conj_place w) pc
+  have pos := pc.2.2 (complex.of_real (p : ℝ)) pne
+  have e : (1 / cm_conj_place w (complex.of_real (p : ℝ))) * cm_conj_place w (complex.of_real (p : ℝ)) = 1 := by field_simp
+  nlinarith
+
+-- Row 0 of β_U when e_0 is a pivot of U: β_U(0, j) = p [j = 0].
++ cswn.beta_row0 (q N p : ℕ) (R : ℕ → ℕ → ℕ) (hR : fsub.is_canon q N R) (h00 : R 0 0 = 1) (j : ℕ) :
+    cspr.beta (complex.of_real (p : ℝ)) R 0 j = (if j = 0 then complex.of_real (p : ℝ) else complex.zero)
+  unfold cspr.beta cspr.P cmat.id
+  by_cases j0 : j = 0
+  · rw [j0, if_pos (by rfl), if_pos (by rfl), h00]
+    have c1 : ((1 : ℕ) : ℝ) = 1 := by norm_num
+    rw [c1, complex.of_real_one]
+    ring
+  · rw [if_neg (by omega), if_neg j0]
+    have z : R j 0 = 0
+      by_cases jN : j < N
+      · exact hR.2.2.2.1 j jN 0 (by omega)
+      · exact hR.2.1 j 0 (by omega)
+    rw [z]
+    have c0 : ((0 : ℕ) : ℝ) = 0 := by norm_num
+    rw [c0, complex.of_real_zero]
+    ring
+
+-- A vector supported on coordinate 0.
++ cswn.mv_e0 (m : ℕ) (hm : 0 < m) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) (v : ℂ → ℝ) (hx : ∀ k : ℕ, k ≠ 0 → x v k = complex.zero) (i : ℕ) :
+    clus.mv m A x v i = complex.mul (A v i 0) (x v 0)
+  unfold clus.mv
+  have e : ∀ k < m, complex.mul (A v i k) (x v k) = (if k = 0 then complex.mul (A v i k) (x v k) else complex.zero)
+    intro k hk
+    by_cases k0 : k = 0
+    · rw [if_pos k0]
+    · rw [if_neg k0, hx k k0, complex.mul_zero]
+  rw [csum.congr m _ _ e, csum.single m 0 (fun k => complex.mul (A v i k) (x v k)) hm]
+
+-- Column 0 of the Hom point pt(1, β) = kron(β⁻¹, 1).
++ cswn.pt_col0 (n : ℕ) (hn : 0 < n) (β : (ℂ → ℝ) → ℕ → ℕ → ℂ) (v : ℂ → ℝ) (i : ℕ) :
+    chwp.pt n (fun _ => cmat.id) β v i 0 = complex.mul (complex.conj (β (cm_conj_place v) 0 (i / n))) (cmat.id 0 (i % n))
+  have z := div_mod_unique.nat 0 n 0 0 (by omega) hn
+  rw [chwp.pt_w]
+  unfold cmat.kronecker cmat.transpose
+  rw [ccpa.ginv_eq, ← z.1, ← z.2]
+  unfold cmat.adj
+  trivial
+
+-- The three local shapes of the adelic β_U.
++ cswn.beta_pt_pos (d N p : ℕ) (w : ℂ → ℝ) (R : ℕ → ℕ → ℕ) (v : ℂ → ℝ) (q1 : cswn.Q d N w v) :
+    cswn.beta_pt d N p w R v = cspr.beta (complex.of_real (p : ℝ)) R
+  unfold cswn.beta_pt
+  exact ccdc.glue_pos (cswn.Q d N w) (fun _ => cspr.beta (complex.of_real (p : ℝ)) R) (fun _ => cspr.betainv (complex.of_real (p : ℝ)) R) ccdc.one v q1
+
++ cswn.beta_pt_conj (d N p : ℕ) (w : ℂ → ℝ) (R : ℕ → ℕ → ℕ) (v : ℂ → ℝ) (q1 : ¬ cswn.Q d N w v) (q2 : cswn.Q d N w (cm_conj_place v)) :
+    cswn.beta_pt d N p w R v = cmat.adj (cspr.betainv (complex.of_real (p : ℝ)) R)
+  unfold cswn.beta_pt
+  exact ccdc.glue_conj (cswn.Q d N w) (fun _ => cspr.beta (complex.of_real (p : ℝ)) R) (fun _ => cspr.betainv (complex.of_real (p : ℝ)) R) ccdc.one v q1 q2
+
++ cswn.beta_pt_none (d N p : ℕ) (w : ℂ → ℝ) (R : ℕ → ℕ → ℕ) (v : ℂ → ℝ) (q1 : ¬ cswn.Q d N w v) (q2 : ¬ cswn.Q d N w (cm_conj_place v)) :
+    cswn.beta_pt d N p w R v = cmat.id
+  have e := ccdc.glue_none (cswn.Q d N w) (fun _ => cspr.beta (complex.of_real (p : ℝ)) R) (fun _ => cspr.betainv (complex.of_real (p : ℝ)) R) ccdc.one v q1 q2
+  have e2 : ccdc.one v = cmat.id
+    funext a
+    funext b
+    rfl
+  unfold cswn.beta_pt
+  rw [e, e2]
+
++ cswn.v_mul_le (l : ℕ) (v : ℂ → ℝ) (lv : cpadic_place l v) (a b : ℂ) (ha : v a ≤ 1) (hb : v b ≤ 1) : v (complex.mul a b) ≤ 1
+  rw [cpadic_place.mul l v lv a b]
+  have na := cpadic_place.nonneg l v lv a
+  have nb := cpadic_place.nonneg l v lv b
+  nlinarith
+
++ cswn.v_id (l : ℕ) (v : ℂ → ℝ) (lv : cpadic_place l v) (a b : ℕ) : v (cmat.id a b) ≤ 1
+  unfold cmat.id
+  by_cases e : a = b
+  · rw [if_pos e, cpadic_place.one l v lv]
+    linarith
+  · rw [if_neg e, cpadic_place.zero l v lv]
+    linarith
+
+-- G x ∈ Λ for G = pt(1, β_U) and the witness x (U ∋ e_0 as a pivot, i.e. R 0 0 = 1): G x = e_0 at every place.
++ cswn.xpt_image (N0 d s p N n : ℕ) (hP : cm_params N0 d) (split : p % (cm_N1 N0 s * d) = 1) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (hn : 0 < n) (hN : 0 < N) (R : ℕ → ℕ → ℕ) (hR : fsub.is_canon p N R) (h00 : R 0 0 = 1) :
+    cm_adelic.integral_at cfin_place (N * n) (clus.mv (N * n) (chwp.pt n (fun _ => cmat.id) (cswn.beta_pt d (cm_N1 N0 s) p w R)) (cswn.xpt d (cm_N1 N0 s) p w))
+  have F := ctf.field_ok_of_params N0 d s hP
+  have p2 : 2 ≤ p := pw.1.1
+  have pne := complex.of_real_nat_ne_zero p (by omega)
+  have hm : 0 < N * n := by nlinarith
+  intro v fv i hi
+  have lv0 := fv
+  obtain ⟨l, lv⟩ := lv0
+  have lc := cm_conj_place.is_place l v lv
+  rw [cswn.mv_e0 (N * n) hm (chwp.pt n (fun _ => cmat.id) (cswn.beta_pt d (cm_N1 N0 s) p w R)) (cswn.xpt d (cm_N1 N0 s) p w) v (fun k hk => cswn.xpt_off d (cm_N1 N0 s) p w v k hk) i]
+  rw [cswn.pt_col0 n hn (cswn.beta_pt d (cm_N1 N0 s) p w R) v i]
+  have vid := cswn.v_id l v lv 0 (i % n)
+  by_cases q1 : cswn.Q d (cm_N1 N0 s) w v
+  · have pv := cswn.Q_above d (cm_N1 N0 s) p F.prime F.d4 F.N1_pos F.not_dvd w pw v q1
+    have c1 := cswn.Q_split d (cm_N1 N0 s) p F.prime F.d4 F.N1_pos F.not_dvd split w pw v q1
+    have c2 : cswn.Q d (cm_N1 N0 s) w (cm_conj_place (cm_conj_place v))
+      rw [cuwa.conj_place_twice v]
+      exact q1
+    rw [cswn.beta_pt_conj d (cm_N1 N0 s) p w R (cm_conj_place v) c1 c2, cswn.xpt_pos d (cm_N1 N0 s) p w v q1]
+    unfold cmat.adj
+    rw [complex.conj_conj]
+    have e : complex.mul (complex.mul (cspr.betainv (complex.of_real (p : ℝ)) R (i / n) 0) (cmat.id 0 (i % n))) (complex.of_real (p : ℝ)) =
+        complex.mul (cspr.betai (complex.of_real (p : ℝ)) R (i / n) 0) (cmat.id 0 (i % n))
+      unfold cspr.betainv
+      have c := complex.inv_mul_cancel (complex.of_real (p : ℝ)) pne
+      have r : complex.mul (complex.mul (complex.mul (complex.inv (complex.of_real (p : ℝ))) (cspr.betai (complex.of_real (p : ℝ)) R (i / n) 0)) (cmat.id 0 (i % n))) (complex.of_real (p : ℝ)) =
+          complex.mul (complex.mul (complex.inv (complex.of_real (p : ℝ))) (complex.of_real (p : ℝ))) (complex.mul (cspr.betai (complex.of_real (p : ℝ)) R (i / n) 0) (cmat.id 0 (i % n))) := by ring
+      rw [r, c, complex.one_mul]
+    rw [e]
+    have pl := nfres.val_l_lt_one p v pv
+    have bi := (cspr.beta_int p v pv (complex.of_real (p : ℝ)) (by linarith) R (i / n) 0).2
+    exact cswn.v_mul_le l v lv _ _ bi vid
+  · by_cases q2 : cswn.Q d (cm_N1 N0 s) w (cm_conj_place v)
+    · rw [cswn.beta_pt_pos d (cm_N1 N0 s) p w R (cm_conj_place v) q2, cswn.xpt_conj d (cm_N1 N0 s) p w v q1 q2, cswn.beta_row0 p N p R hR h00 (i / n)]
+      by_cases j0 : i / n = 0
+      · rw [if_pos j0, complex.conj_of_real]
+        have c := complex.mul_inv_cancel (complex.of_real (p : ℝ)) pne
+        have r : complex.mul (complex.mul (complex.of_real (p : ℝ)) (cmat.id 0 (i % n))) (complex.inv (complex.of_real (p : ℝ))) =
+            complex.mul (complex.mul (complex.of_real (p : ℝ)) (complex.inv (complex.of_real (p : ℝ)))) (cmat.id 0 (i % n)) := by ring
+        rw [r, c, complex.one_mul]
+        exact vid
+      · rw [if_neg j0]
+        have cz : complex.conj complex.zero = complex.zero
+          have z0 := complex.conj_of_real 0
+          rw [complex.of_real_zero] at z0
+          exact z0
+        rw [cz, complex.zero_mul, complex.zero_mul, cpadic_place.zero l v lv]
+        linarith
+    · have c2 : ¬ cswn.Q d (cm_N1 N0 s) w (cm_conj_place (cm_conj_place v))
+        rw [cuwa.conj_place_twice v]
+        exact q1
+      rw [cswn.beta_pt_none d (cm_N1 N0 s) p w R (cm_conj_place v) q2 c2, cswn.xpt_none d (cm_N1 N0 s) p w v q1 q2, complex.mul_one]
+      have cv : v (complex.conj (cmat.id 0 (i / n))) = cm_conj_place v (cmat.id 0 (i / n)) := by rfl
+      have a1 : v (complex.conj (cmat.id 0 (i / n))) ≤ 1
+        rw [cv]
+        exact cswn.v_id l (cm_conj_place v) lc 0 (i / n)
+      exact cswn.v_mul_le l v lv _ _ a1 vid
+
+-- A canonical form with e_0 as a pivot: the line U = F e_0 (dimension 1).
+-> cswn.R0 (i j : ℕ) : ℕ := if i = 0 ∧ j = 0 then 1 else 0
+
++ cswn.R0_canon (q N : ℕ) (hq : 2 ≤ q) (hN : 0 < N) : fsub.is_canon q N cswn.R0 ∧ cswn.R0 0 0 = 1
+  have e00 : cswn.R0 0 0 = 1
+    unfold cswn.R0
+    trivial
+  have off : ∀ i j : ℕ, ¬ (i = 0 ∧ j = 0) → cswn.R0 i j = 0
+    intro i j h
+    unfold cswn.R0
+    rw [if_neg h]
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_⟩, e00⟩
+  · intro i hi j hj
+    by_cases h : i = 0 ∧ j = 0
+    · have e1 : i = 0 := h.1
+      have e2 : j = 0 := h.2
+      rw [e1, e2, e00]
+      omega
+    · rw [off i j h]
+      omega
+  · intro i j h
+    have h2 : ¬ (i = 0 ∧ j = 0)
+      intro c
+      exact h ⟨by omega, by omega⟩
+    exact off i j h2
+  · intro i hi
+    by_cases i0 : i = 0
+    · left
+      rw [i0]
+      exact e00
+    · right
+      intro j hj
+      have h2 : ¬ (i = 0 ∧ j = 0)
+        intro c
+        exact i0 c.1
+      exact off i j h2
+  · intro i hi j hj
+    have h2 : ¬ (i = 0 ∧ j = 0)
+      intro c
+      omega
+    exact off i j h2
+  · intro i hi j hj piv ne
+    by_cases j0 : j = 0
+    · have h2 : ¬ (i = 0 ∧ j = 0)
+        intro c
+        exact ne (by omega)
+      exact off i j h2
+    · have h3 : ¬ (j = 0 ∧ j = 0)
+        intro c
+        exact j0 c.1
+      rw [off j j h3] at piv
+      omega
+
+-- HEADLINE (goals 3/4, the corrected statement): hcrit is FALSE for the lattice vacuum.  At a split prime p, for every
+-- canonical U ∋ e_0 (e.g. the line U = F_p e_0, `cswn.R0`), the admissible coset point β_U and the represented witness x
+-- (p e_0 at w's class, p⁻¹ e_0 at w̄'s class, e_0 elsewhere): ω(1, β_U) vac (x) ≠ 0 while vac(x) = 0, so for EVERY predicate
+-- C on points and EVERY scalar a, the identity ω(1, β_U) vac (z) = [C z] a vac(z) fails at z = x.  In particular hcrit of
+-- `ccjd.stage_full` (with Φ = vac, βt i t = β_U, C = cshv.inside … (Vp ·) …, a = ν^i) has no solution Vp, ν.
++ cswn.hcrit_false (N0 d s p N n : ℕ) (hP : cm_params N0 d) (split : p % (cm_N1 N0 s * d) = 1) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (hNn : 1 ≤ N * n) (R : ℕ → ℕ → ℕ) (hR : fsub.is_canon p N R) (h00 : R 0 0 = 1) :
+    cwct.ok d (cm_N1 N0 s) N (cswn.beta_pt d (cm_N1 N0 s) p w R) ∧ csdr.rep_pt d (cm_N1 N0 s) (N * n) (cswn.xpt d (cm_N1 N0 s) p w) ∧
+      ccjd.wt N0 d s N n (cswn.beta_pt d (cm_N1 N0 s) p w R) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) (cswn.xpt d (cm_N1 N0 s) p w) ≠ complex.zero ∧
+      cm_adelic.vacuum d (cm_N1 N0 s) (N * n) (cswn.xpt d (cm_N1 N0 s) p w) = complex.zero ∧
+      ∀ C : ((ℂ → ℝ) → ℕ → ℂ) → Prop, ∀ a : ℂ, ¬ (∀ z : (ℂ → ℝ) → ℕ → ℂ,
+        ccjd.wt N0 d s N n (cswn.beta_pt d (cm_N1 N0 s) p w R) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) z =
+          (if C z then complex.mul a (cm_adelic.vacuum d (cm_N1 N0 s) (N * n) z) else complex.zero))
+  have hn : 0 < n
+    by_contra no
+    have z : n = 0 := by omega
+    rw [z, mul_zero.nat] at hNn
+    omega
+  have hN : 0 < N
+    by_contra no
+    have z : N = 0 := by omega
+    rw [z, zero_mul.nat] at hNn
+    omega
+  have ok := cswn.beta_ok N0 d s p N hP split w pw R hR
+  have rx := cswn.xpt_rep N0 d s p (N * n) hP split w pw
+  have ig := cswn.xpt_image N0 d s p N n hP split w pw hn hN R hR h00
+  have ni := cswn.xpt_not_int N0 d s p (N * n) hP split w pw (by omega)
+  have k := cswn.wt_vac_off_lattice N0 d s N n hP (cswn.beta_pt d (cm_N1 N0 s) p w R) ok (cswn.xpt d (cm_N1 N0 s) p w) rx ig ni
+  refine ⟨ok, rx, k.1, k.2, ?_⟩
+  intro C a all
+  have nh := cswn.not_hcrit_shape N0 d s N n hP (cswn.beta_pt d (cm_N1 N0 s) p w R) ok (cswn.xpt d (cm_N1 N0 s) p w) rx ig ni (C (cswn.xpt d (cm_N1 N0 s) p w)) a
+  exact nh (all (cswn.xpt d (cm_N1 N0 s) p w))
+
+-- hcrit IN ccjd's EXACT SHAPE fails for Φ = vac as soon as one target coset is β_U with U ∋ e_0 (e.g. i = 1, U = F_p e_0):
+-- no Vp, enc, ν (and no q, fadd, fmul, dt) make it true.
++ cswn.hcrit_shape_false (N0 d s p N n : ℕ) (hP : cm_params N0 d) (split : p % (cm_N1 N0 s * d) = 1) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (hNn : 1 ≤ N * n) (R : ℕ → ℕ → ℕ) (hR : fsub.is_canon p N R) (h00 : R 0 0 = 1)
+    (K : ℕ) (Mt : ℕ → ℕ) (βt : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (i0 t0 : ℕ) (hi0 : i0 < K) (ht0 : t0 < Mt i0) (hβ0 : βt i0 t0 = cswn.beta_pt d (cm_N1 N0 s) p w R)
+    (q : ℕ) (fadd fmul : ℕ → ℕ → ℕ) (dt : ℕ) (enc : ℕ → ℕ → ℕ) (Vp : ((ℂ → ℝ) → ℕ → ℂ) → ℕ → ℕ → ℕ) (ν : ℂ) :
+    ¬ (∀ i < K, ∀ t < Mt i, ∀ z : (ℂ → ℝ) → ℕ → ℂ, ccjd.wt N0 d s N n (βt i t) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) z =
+      (if cshv.inside q fadd fmul dt (Vp z) (fmat.decode q dt (enc i t)) then complex.mul (cpow_nat ν i) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n) z) else complex.zero))
+  intro H
+  have hf := cswn.hcrit_false N0 d s p N n hP split w pw hNn R hR h00
+  apply hf.2.2.2.2 (fun z => cshv.inside q fadd fmul dt (Vp z) (fmat.decode q dt (enc i0 t0))) (cpow_nat ν i0)
+  intro z
+  have e := H i0 hi0 t0 ht0 z
+  rw [hβ0] at e
+  exact e
+
+-- The source side: the same obstruction for ω(γ, 1) = ccjd.ws (hcrits) at any admissible γ and represented z ∉ Λ with
+-- pt(γ, 1) z ∈ Λ.
++ cswn.ws_vac_off_lattice (N0 d s N n : ℕ) (hP : cm_params N0 d) (γ : (ℂ → ℝ) → ℕ → ℕ → ℂ) (oγ : cwct.ok d (cm_N1 N0 s) n γ) (z : (ℂ → ℝ) → ℕ → ℂ)
+    (hz : csdr.rep_pt d (cm_N1 N0 s) (N * n) z) (iG : cm_adelic.integral_at cfin_place (N * n) (clus.mv (N * n) (chwp.pt n γ (fun _ => cmat.id)) z))
+    (nz : ¬ cm_adelic.integral_at cfin_place (N * n) z) :
+    ccjd.ws N0 d s N n γ (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) z ≠ complex.zero ∧ cm_adelic.vacuum d (cm_N1 N0 s) (N * n) z = complex.zero
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have ok := chwp.pt_ok N0 d s N n hP γ (fun _ => cmat.id) oγ (chwp.one_ok N0 d s N hP)
+  have hf := cwfc.fin_vac d (cm_N1 N0 s) (N * n) hF
+  have sp := cwfc.src_spec N0 d s (N * n) hP (chwp.pt n γ (fun _ => cmat.id)) ok.1 ok.2 (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) hf
+  have ev := cswn.omega_vac_eval N0 d s (N * n) hP (chwp.pt n γ (fun _ => cmat.id)) ok.1 ok.2 (cwop.act_scalar N0 d s (N * n) (chwp.pt n γ (fun _ => cmat.id))) _ _ sp z z hz hz (cwop.near_refl (N * n) z) iG
+  have c0 := cwfc.act_ne_zero N0 d s (N * n) hP (chwp.pt n γ (fun _ => cmat.id)) ok.1 ok.2
+  have v0 := cswn.vac_ne d (cm_N1 N0 s) (N * n) (clus.mv (N * n) (chwp.pt n γ (fun _ => cmat.id)) z) iG
+  have k0 := cswn.ker_self_ne d (cm_N1 N0 s) (N * n) hF z
+  constructor
+  · rw [ccjd.ws_eq, chwp.om_fun, cwfc.Om_def, ev, cwop.term_def]
+    exact cswn.mul_ne _ _ c0 (cswn.mul_ne _ _ v0 k0)
+  · rw [cm_adelic.vacuum_eq, if_neg nz]
+
+#axioms cswn.dim_ker
+#axioms cswn.hdim
+#axioms cswn.Q_above
+#axioms cswn.conj_not_same
+#axioms cswn.beta_ok
+#axioms cswn.omega_vac_eval
+#axioms cswn.omega_vac_off
+#axioms cswn.wt_vac
+#axioms cswn.wt_vac_off_lattice
+#axioms cswn.not_hcrit_shape
+#axioms cswn.wt_vac_zero
+#axioms cswn.xpt_rep
+#axioms cswn.xpt_not_int
+#axioms cswn.beta_row0
+#axioms cswn.pt_col0
+#axioms cswn.xpt_image
+#axioms cswn.R0_canon
+#axioms cswn.hcrit_false
+#axioms cswn.hcrit_shape_false
+#axioms cswn.ws_vac_off_lattice

@@ -1,0 +1,7 @@
+import modular.rational_arch_action
+
+#axioms fgl.arch.eq
+#axioms fgl.arch.mul
+#axioms fgl.pull.diagonal
+#axioms fgl.read.entries
+#axioms fgl.pull.action

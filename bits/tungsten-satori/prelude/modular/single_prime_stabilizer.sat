@@ -1,0 +1,151 @@
+-- A single prime suffices for a stabilizer when it exceeds (2n)^2.
+-- A congruence on either side of each conjugate pair suffices.
+import modular.chosen_row_stabilizer
+
++ ccm_type.trace_pair_rigid (E : ℂ → Prop) (degree r n : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (nf : cnf E degree) (cm : ccm_type E r J phi) (U : Mat n n) (entries : ∀ i<n, ∀ j<n, E (U i j))
+    (unit : cmat.is_unitary n cmat.id U) (p : ℕ) (deep : (2*n)*(2*n)<p)
+    (congr : ∀ (l : ℕ) (w : ℂ → ℝ), cpadic_place l w →
+      w (cmat.trace_gap U)*w (complex.conj (cmat.trace_gap U))≤w (ccm_box.den p)) :
+    cmat.eq_on n U cmat.id
+  set a := ccm_box.den p with ha
+  have nz : a≠complex.zero := by rw [ha]; exact ccm_box.den_ne_zero p (by omega)
+  set delta := cmat.trace_gap n U with hd
+  set u := complex.mul delta (complex.conj delta) with hu
+  set z := complex.mul (complex.inv a) u with hz
+  have ed := cmat.trace_gap_mem (field := nf.1) (entries := entries); rw [←hd] at ed
+  have eu : E u := by rw [hu]; exact nf.1.1.2.2.2.2 _ _ ed (cm.conj_mem _ ed)
+  have ea : E a := by rw [ha]; exact csubfield.of_nat_mem E nf.1 p
+  have int : cnf_int E z
+    constructor
+    · rw [hz]; exact nf.1.1.2.2.2.2 _ _ (nf.1.2 a ea nz) eu
+    intro l w pw; have hp := is_mult_seminorm.pos_of_ne_zero w (cpadic_place.ultrametric l w pw).1 a nz
+    have bound : w u≤w a := by rw [hu,cpadic_place.mul l w pw]; exact congr l w pw
+    rw [hz,cpadic_place.mul l w pw,cpadic_place.inv l w pw a nz]
+    have div := (div_le_iff.real (w u) 1 (w a) hp).mpr (by linarith)
+    have eq : 1/w a*w u=w u/w a := by rw [mul_comm.real,←mul_div_assoc.real]; ring
+    rw [eq]; exact div
+  have law : complex.mul a z=u := by rw [hz,←complex.mul_assoc,complex.mul_inv_cancel _ nz,complex.one_mul]
+  have zero : z=complex.zero
+    apply cnf_int.zero_of_small_conjugates E degree nf z int
+    intro s aut
+    have tr := ccm_type.trace_gap_bound (cm := cm) (entries := entries) (unit := unit) (aut := aut)
+    rw [←hd] at tr
+    have size := (cast_lt.real _ _).mpr deep
+    rw [cast_mul.real,cast_mul.real] at size; norm_num at size
+    have nn := complex.abs_nonneg (s delta)
+    have limit := mul_le_mul.real _ _ _ _ tr tr nn (by linarith [cast_nonneg.real n])
+    have upper : complex.abs (s u)<(p:ℝ)
+      rw [hu,aut.2.2.1,ccm_type.aut_conj_on E r J phi cm s aut delta ed,complex.abs_mul,complex.abs_conj]
+      linarith
+    rw [←law,aut.2.2.1,complex.abs_mul,ha] at upper
+    unfold ccm_box.den at upper
+    rw [cfield_aut.of_nat s aut,complex.abs_of_real,abs_of_nonneg.real _ (cast_nonneg.real p)] at upper
+    by_contra bad
+    have h := mul_le_mul_of_nonneg_left.real 1 (complex.abs (s z)) (p:ℝ) (by linarith) (cast_nonneg.real p)
+    linarith
+  rw [zero,complex.mul_zero,hu,complex.mul_conj,←complex.of_real_zero] at law
+  have eq := (complex.norm_sq_eq_zero delta).mp (complex.of_real_inj _ _ law.symm)
+  rw [hd] at eq; exact cmat.unitary_trace_rigid n U unit (cfs.eq_of_sub_eq_zero _ _ eq)
+
++ ccm_type.trace_prime_rigid (E : ℂ → Prop) (degree r n : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (nf : cnf E degree) (cm : ccm_type E r J phi) (U : Mat n n) (entries : ∀ i<n, ∀ j<n, E (U i j))
+    (unit : cmat.is_unitary n cmat.id U) (p : ℕ) (prime : is_prime_nat p) (deep : (2*n)*(2*n)<p)
+    (bounded : ∀ (l : ℕ) (w : ℂ → ℝ), cpadic_place l w → w (cmat.trace_gap U)≤1)
+    (side : ∀ w : ℂ → ℝ, cpadic_place p w → w (cmat.trace_gap U)≤w (ccm_box.den p) ∨
+      w (complex.conj (cmat.trace_gap U))≤w (ccm_box.den p)) :
+    cmat.eq_on n U cmat.id
+  apply ccm_type.trace_pair_rigid (nf := nf) (cm := cm) (entries := entries) (unit := unit) (p := p) (deep := deep)
+  intro l w pw
+  have a := bounded l w pw
+  have b := bounded l (fun z => w (complex.conj z)) (cpadic_place.conj l w pw)
+  have left := mul_le_mul_of_nonneg_right.real _ _ (w (complex.conj (cmat.trace_gap n U))) a (cpadic_place.nonneg l w pw _)
+  have right := mul_le_mul_of_nonneg_left.real _ _ (w (cmat.trace_gap n U)) b (cpadic_place.nonneg l w pw _)
+  by_cases eq : l=p
+  · rw [eq] at pw; obtain h | h := side w pw <;> linarith
+  unfold ccm_box.den
+  rw [cpadic_place.nat_unit l w pw p (by have j := prime.1; omega) (distinct_primes_not_dvd l p pw.1 prime eq)]
+  linarith
+
+-> cmat.diagonal_reduction (n p : ℕ) (K : (ℂ → ℝ) → Mat n n) (w : ℂ → ℝ) : Prop :=
+  ∀ i<n, w (complex.sub (K w i i) complex.one)≤w (ccm_box.den p)
+
++ cm_adelic.single_prime_rigid (E : ℂ → Prop) (degree r n : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (nf : cnf E degree) (cm : ccm_type E r J phi) (U : Mat n n) (entries : ∀ i<n, ∀ j<n, E (U i j))
+    (unit : cmat.is_unitary n cmat.id U) (p : ℕ) (prime : is_prime_nat p) (deep : (2*n)*(2*n)<p)
+    (G K : (ℂ → ℝ) → Mat n n) (regular : ∀ w : ℂ → ℝ, cfin_place w → cmat.det n (G w)≠complex.zero)
+    (sim : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n U (G w)) (cmat.mul n (G w) (K w)))
+    (int : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, w (complex.sub (K w i i) complex.one)≤1)
+    (red : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.diagonal_reduction n p K w ∨ cmat.diagonal_reduction n p K (cm_conj_place w)) :
+    cmat.eq_on n U cmat.id
+  apply ccm_type.trace_prime_rigid (nf := nf) (cm := cm) (entries := entries) (unit := unit) (p := p) (prime := prime) (deep := deep)
+  · intro l w pw
+    exact cmat.trace_gap_local_bound U (G w) (K w) (regular w ⟨l,pw⟩) (sim w ⟨l,pw⟩) l w pw 1 (by linarith) (int w ⟨l,pw⟩)
+  have gap : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.diagonal_reduction n p K w → w (cmat.trace_gap n U)≤w (ccm_box.den p)
+    intro w pw diag
+    exact cmat.trace_gap_local_bound U (G w) (K w) (regular w ⟨p,pw⟩) (sim w ⟨p,pw⟩) p w pw (w (ccm_box.den p)) (cpadic_place.nonneg p w pw (ccm_box.den p)) diag
+  intro w pw; obtain h | h := red w pw
+  · left; exact gap w pw h
+  right; have a := gap _ (cm_conj_place.is_place p w pw) h
+  unfold cm_conj_place ccm_box.den at a; rw [complex.conj_of_real] at a; exact a
+
+-- The norm selects at least one side above each prime. The chosen
+-- side is the one where the conjugate generator has positive valuation.
++ cmat.diagonal_reduction.pair (n p q : ℕ) (K : (ℂ → ℝ) → Mat n n) (π : ℂ)
+    (norm : complex.mul π (complex.conj π)=complex.of_real ((p*q:ℕ):ℝ))
+    (r : ℕ) (side : r=p ∨ r=q)
+    (chosen : ∀ w : ℂ → ℝ, cpadic_place r w → w (complex.conj π)<1 → cmat.diagonal_reduction n r K w) :
+    ∀ w : ℂ → ℝ, cpadic_place r w → cmat.diagonal_reduction n r K w ∨ cmat.diagonal_reduction n r K (cm_conj_place w)
+  intro w pw
+  have small : w π*w (complex.conj π)<1
+    rw [←cpadic_place.mul r w pw,norm,cast_mul.real,complex.of_real_mul,cpadic_place.mul r w pw]
+    have h := nfres.val_l_lt_one r w pw
+    obtain a | b := side
+    · rw [←a]
+      have u := mul_le_mul_of_nonneg_left.real _ _ (w (complex.of_real (r:ℝ))) (cpadic_place.nat_le_one r w pw q) (cpadic_place.nonneg r w pw _)
+      linarith
+    rw [←b]
+    have u := mul_le_mul_of_nonneg_right.real _ _ (w (complex.of_real (r:ℝ))) (cpadic_place.nat_le_one r w pw p) (cpadic_place.nonneg r w pw _)
+    linarith
+  by_cases a : w (complex.conj π)<1
+  · left; exact chosen w pw a
+  right; apply chosen _ (cm_conj_place.is_place r w pw)
+  unfold cm_conj_place; rw [complex.conj_conj]
+  have b := mul_le_mul_of_nonneg_left.real 1 (w (complex.conj π)) (w π) (by linarith) (cpadic_place.nonneg r w pw π)
+  linarith
+
+-> cm_adelic.chosen_reduction (n p : ℕ) (π : ℂ) (K : (ℂ → ℝ) → Mat n n) : Prop :=
+  ∀ w : ℂ → ℝ, cpadic_place p w → w (complex.conj π)<1 →
+    ∀ i<n, ∀ j<n, w (complex.sub (K w i j) (cmat.id i j))≤w (ccm_box.den p)
+
++ cm_adelic.chosen_reduction.rigid (E : ℂ → Prop) (degree r n : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (nf : cnf E degree) (cm : ccm_type E r J phi) (U : Mat n n) (entries : ∀ i<n, ∀ j<n, E (U i j))
+    (unit : cmat.is_unitary n cmat.id U)
+    (G K : (ℂ → ℝ) → Mat n n) (regular : ∀ w : ℂ → ℝ, cfin_place w → cmat.det n (G w)≠complex.zero)
+    (sim : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n U (G w)) (cmat.mul n (G w) (K w)))
+    (int : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, w (complex.sub (K w i i) complex.one)≤1)
+    (p q : ℕ) (π : ℂ) (norm : complex.mul π (complex.conj π)=complex.of_real ((p*q:ℕ):ℝ))
+    (l : ℕ) (side : l=p ∨ l=q) (prime : is_prime_nat l) (deep : (2*n)*(2*n)<l)
+    (red : cm_adelic.chosen_reduction n l π K) :
+    cmat.eq_on n U cmat.id ∧ ∀ a : ℕ, cm_adelic.chosen_reduction n a π K
+  have both : ∀ w : ℂ → ℝ, cpadic_place l w → cmat.diagonal_reduction n l K w ∨ cmat.diagonal_reduction n l K (cm_conj_place w)
+    apply cmat.diagonal_reduction.pair n p q K π norm l side
+    intro w pw small i hi
+    have h := red w pw small i hi i hi
+    have e : cmat.id i i=complex.one := by unfold cmat.id; ring
+    rw [e] at h; exact h
+  have id := cm_adelic.single_prime_rigid (nf := nf) (cm := cm) (entries := entries) (unit := unit) (prime := prime) (deep := deep)
+    (regular := regular) (sim := sim) (int := int) (red := both)
+  refine ⟨id,?_⟩
+  intro a w pw small i hi j hj
+  have f : cfin_place w := ⟨a,pw⟩
+  have eq : ∀ b<n, cmat.mul n (G w) (K w) b j=G w b j
+    intro b hb
+    rw [←sim w f b hb j hj,cmat.mul_congr_left n U cmat.id (G w) b j (id b hb),cmat.mul_id_left n _ b j hb]
+  have inv := cmat.inv_mul_eq_id n (G w) (regular w f)
+  have cancel : K w i j=cmat.id i j
+    have h := cmat.mul_congr_right n (cmat.inv n (G w)) (cmat.mul n (G w) (K w)) (G w) i j eq
+    rw [←cmat.mul_assoc,cmat.mul_congr_left n _ cmat.id (K w) i j (inv i hi),cmat.mul_id_left n _ i j hi,inv i hi j hj] at h
+    exact h
+  rw [cancel,complex.sub_self,cpadic_place.zero a w pw]
+  exact cpadic_place.nonneg a w pw _

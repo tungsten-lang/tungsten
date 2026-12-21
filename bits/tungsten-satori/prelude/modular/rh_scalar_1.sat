@@ -1,0 +1,224 @@
+-- The canonical scalar of the finite Weil operator and the θ-equivariance constant κ(γ) (K2 of the Theorem A gap map,
+-- satori-rh/THEOREM_A_CM_MAP.md, "Equivariance verdict").  Conventions of modular/cm_weil_operator.sat (cwop.: ω(g) =
+-- `cwop.omega` on a source system with a free normalising scalar c, act convention) and modular/cm_weil_theta_equivariance.sat
+-- (cwte.: Θ_(ω(γ) F) = κ Θ_(F ∘ γ) for rational unitary γ).  Λ = points integral at every finite place, 𝔞₀ⁿ its rational
+-- points, Θ_vac = `ctd.theta … vac`, S_x = `ctd.signed_shift`, γ_j (j < L) representatives of 𝔞₀ⁿ / D𝔞₀ⁿ.
+--
+-- This module proves (0 custom axioms):
+--   1. THE INDEX.  `cwsc.count`: the number of non-vanishing sources (g u_k ∈ Λ) of a source system of (g, vac), i.e. the
+--      number of classes of g⁻¹Λ modulo Λ ∩ g⁻¹Λ = [Λ : Λ ∩ gΛ]; it does not depend on the source system
+--      (`cwsc.count_indep`) and is ≥ 1 (`cwsc.count_pos`).  `cwsc.index g` (via a chosen source system; `cwsc.index_eq`: equal
+--      to the count of ANY source system).
+--   2. THE CANONICAL SCALAR c(g) = `cwsc.scalar` = [Λ : Λ ∩ gΛ]^(−1/2): a positive real with c² · index = 1
+--      (`cwsc.scalar_spec`), c ≠ 0, and ω(g) vac (0) = c(g) (`cwsc.omega_vac_zero`).  Lean's coefficient
+--      Δ_f/|Δ_f|² = (finMultiplier g⁻¹)⁻¹ has the same modulus; its unit phase υ(det u) (splitting character) is NOT available
+--      in Satori's prelude and is dropped (deviation, see below).
+--   3. COMPACT CASE: index 1, c(g) = 1 and ω(g) f = f ∘ g with the canonical scalar (`cwsc.index_compact`,
+--      `cwsc.scalar_compact`, `cwsc.omega_agree`).
+--   4. VACUUM PROJECTION (any left-unitary represented g, any c): ∑_j S_(γ_j) Θ_(ω(g) vac) = L c Θ_vac (`cwsc.avg_omega_vac`),
+--      from the character sums ∑_j e{γ_j, t} = L·[t ∈ 𝔞₀ⁿ] on D⁻¹𝔞₀ⁿ (`cwsc.char_sum`, self-duality of 𝔞₀ⁿ) and the class of 0
+--      (`cwsc.shifted_zero`).  Hence κ ∑_j S_(γ_j) Θ_(vac∘g) = L c Θ_vac (`cwsc.kappa_avg`) and κ ≠ 0 when c ≠ 0 and
+--      Θ_vac ≢ 0 (`cwsc.kappa_ne_zero`).
+--   5. κ(γ) κ(γ⁻¹) (γ rational unitary, γ⁻¹ = γ†): κ(γ) κ(γ†) · #{j : γ γ_j ∈ 𝔞₀ⁿ} = L c c' for any scalars
+--      (`cwsc.kappa_product`, via the double projection `cwsc.double_avg`), the fibre identity
+--      [Λ : Λ ∩ γΛ] · #{j : γ† γ_j ∈ 𝔞₀ⁿ} = L (`cwsc.index_fiber`), and with the CANONICAL scalars
+--      κ(γ) κ(γ⁻¹) = 1 whenever Θ_vac ≢ 0 (`cwsc.kappa_inverse`); so v(κ(γ)) v(κ(γ⁻¹)) = 1 for every absolute value v.
+--   6. p-UNIT PROPERTY (Lean `norm_finMultiplier_eq_one`, rational unitary γ): p ∤ [Λ : Λ ∩ γΛ] when D γ, D γ† are integral
+--      with p ∤ D (`cwsc.index_not_dvd`), v(c(γ)) = 1 at every p-adic place (`cwsc.scalar_padic_unit`), in particular when γ
+--      and γ† are integral at the places above p (`cwsc.scalar_unit_of_integral`).
+--   7. GROUP LAW WITH ONE COMPACT FACTOR and canonical scalars, no cocycle: c(h g) = c(g) = c(g h) for h compact at every
+--      finite place (`cwsc.index_compact_left/right`), ω(g) ω(h) f = ω(h g) f (`cwsc.cocycle_left`) and
+--      ω(h) ω(g) f = ω(g h) f (`cwsc.cocycle_right`).
+--
+-- Deviations and what is not done.  (a) The phase υ(det u) of Lean's finMultiplier needs the splitting character of E and
+-- is not in Satori's prelude: c(g) is the positive real [Λ : Λ ∩ gΛ]^(−1/2).  (b) |κ(γ)| = 1 at the archimedean place is NOT
+-- proved: only κ(γ) κ(γ⁻¹) = 1 (it would follow from κ(γ⁻¹) = conj κ(γ), which needs a conjugation symmetry of Θ and a
+-- transpose symmetry of κ); κ is not shown to be algebraic, so "|κ|_v = 1" is available only as v(κ(γ)) v(κ(γ⁻¹)) = 1.
+-- (c) The p-unit property and the fibre identity are proved for RATIONAL unitary γ (constant place families), not for
+-- arbitrary place families g.  (d) The group law for two non-compact factors (a genuine cocycle) is not proved.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_weil_theta_equivariance
+import number_theory.nf_minkowski
+
+-- ====================================================================================
+-- SECTION 1: THE INDEX [Λ : Λ ∩ gΛ] AS THE NUMBER OF NON-VANISHING SOURCES
+-- ====================================================================================
+
+-- x integral and x ≡ y modulo Λ ⇒ y integral.
++ cwsc.int_of_near (n : ℕ) (x y : (ℂ → ℝ) → ℕ → ℂ) (ix : cm_adelic.integral_at cfin_place n x) (h : cwop.near n x y) :
+    cm_adelic.integral_at cfin_place n y
+  rw [cwop.near_def] at h
+  intro w fw i hi
+  obtain ⟨p, pw⟩ := fw
+  have a := ix w ⟨p, pw⟩ i hi
+  have b := h w ⟨p, pw⟩ i hi
+  have e : y w i = complex.sub (x w i) (cm_adelic.shift x (fun w i => complex.neg (y w i)) w i)
+    unfold cm_adelic.shift
+    ring
+  rw [e]
+  exact nfres.sub_le p w pw _ _ 1 a b
+
+-- vac(x) ≠ 0 iff x ∈ Λ.
++ cwsc.vac_ne_iff (d N n : ℕ) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    cm_adelic.vacuum d N n x ≠ complex.zero ↔ cm_adelic.integral_at cfin_place n x
+  rw [cm_adelic.vacuum_eq]
+  constructor
+  · intro h
+    by_contra ni
+    rw [if_neg ni] at h
+    apply h
+    rfl
+  · intro h
+    rw [if_pos h]
+    exact ccpa.char_ne_zero d N _
+
+-- The source u_k is non-vanishing: vac(g u_k) ≠ 0, i.e. g u_k ∈ Λ.
+-> cwsc.nz (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (k : ℕ) : Prop :=
+  cm_adelic.vacuum d N n (clus.mv n g (u k)) ≠ complex.zero
+
++ cwsc.nz_def (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (k : ℕ) :
+    cwsc.nz d N n g u k = (cm_adelic.vacuum d N n (clus.mv n g (u k)) ≠ complex.zero) := by rfl
+
+-- The number of non-vanishing sources of a source system (K, u) of (g, vac).
+-> cwsc.count (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) : ℕ :=
+  ccm_count K (cwsc.nz d N n g u)
+
++ cwsc.count_def (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) :
+    cwsc.count d N n g K u = ccm_count K (cwsc.nz d N n g u) := by rfl
+
+-- Non-vanishing is a property of the class modulo Λ ∩ g⁻¹Λ.
++ cwsc.nz_equiv (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x y : (ℂ → ℝ) → ℕ → ℂ) (e : cwop.equiv n g x y)
+    (h : cm_adelic.vacuum d N n (clus.mv n g x) ≠ complex.zero) : cm_adelic.vacuum d N n (clus.mv n g y) ≠ complex.zero
+  rw [cwop.equiv_def] at e
+  have i1 := (cwsc.vac_ne_iff d N n (clus.mv n g x)).mp h
+  exact (cwsc.vac_ne_iff d N n (clus.mv n g y)).mpr (cwsc.int_of_near n _ _ i1 e.2)
+
+-- ccm_count as a complex sum of indicators.
++ cwsc.count_csum (K : ℕ) (J : ℕ → Prop) :
+    complex.of_real ((ccm_count K J : ℕ) : ℝ) = csum K (fun k => if J k then complex.one else complex.zero)
+  have hrec : ∀ m : ℕ, complex.of_real ((ccm_count m J : ℕ) : ℝ) = csum m (fun k => if J k then complex.one else complex.zero)
+    intro m
+    induction m with r ih
+    · rw [nfmk.count_zero, csum.zero]
+      apply complex.ext <;> simp
+    · rw [succ_eq_add_one.nat, csum.succ, ← ih]
+      by_cases hr : J r
+      · rw [nfmk.count_succ_pos r J hr, if_pos hr]
+        apply complex.ext <;> simp
+      · rw [nfmk.count_succ_neg r J hr, if_neg hr]
+        apply complex.ext <;> simp
+  exact hrec K
+
+-- The matching table between two source systems, restricted to non-vanishing sources.
+-> cwsc.mat (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u u' : ℕ → (ℂ → ℝ) → ℕ → ℂ) (k l : ℕ) : ℂ :=
+  if (cwop.equiv n g (u k) (u' l) ∧ cwsc.nz d N n g u k) then complex.one else complex.zero
+
++ cwsc.mat_def (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u u' : ℕ → (ℂ → ℝ) → ℕ → ℂ) (k l : ℕ) :
+    cwsc.mat d N n g u u' k l = (if (cwop.equiv n g (u k) (u' l) ∧ cwsc.nz d N n g u k) then complex.one else complex.zero) := by rfl
+
++ cwsc.row (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (K K' : ℕ) (u u' : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hu : cwop.sources d N n g (cm_adelic.vacuum d N n) K u) (hu' : cwop.sources d N n g (cm_adelic.vacuum d N n) K' u')
+    (k : ℕ) (hk : k < K) :
+    csum K' (fun l => cwsc.mat d N n g u u' k l) = (if cwsc.nz d N n g u k then complex.one else complex.zero)
+  by_cases h : cwsc.nz d N n g u k
+  · rw [if_pos h]
+    have h' := h
+    rw [cwsc.nz_def] at h'
+    have cv := hu'.cover (u k) (hu.rep k hk) h'
+    obtain ⟨l0, hl0, e0⟩ := cv
+    have only : ∀ l < K', (cwop.equiv n g (u k) (u' l) ∧ cwsc.nz d N n g u k) → l = l0
+      intro l hl el
+      exact hu'.distinct l hl l0 hl0 (cwop.equiv_trans n g (u' l) (u k) (u' l0) (cwop.equiv_symm n g (u k) (u' l) el.1) e0)
+    have hit : cwop.equiv n g (u k) (u' l0) ∧ cwsc.nz d N n g u k := ⟨e0, h⟩
+    have ui := cwop.unique_ind K' (fun l => cwop.equiv n g (u k) (u' l) ∧ cwsc.nz d N n g u k) l0 (fun l => complex.one) hl0 hit only
+    have ec : csum K' (fun l => cwsc.mat d N n g u u' k l) = csum K' (fun l => if (cwop.equiv n g (u k) (u' l) ∧ cwsc.nz d N n g u k) then complex.one else complex.zero)
+      apply csum.congr
+      intro l hl
+      rw [cwsc.mat_def]
+    rw [ec, ui]
+  · rw [if_neg h]
+    apply csum.zero_of_all_zero
+    intro l hl
+    rw [cwsc.mat_def]
+    have nn : ¬ (cwop.equiv n g (u k) (u' l) ∧ cwsc.nz d N n g u k)
+      intro a
+      exact h a.2
+    rw [if_neg nn]
+
++ cwsc.col (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (K K' : ℕ) (u u' : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hu : cwop.sources d N n g (cm_adelic.vacuum d N n) K u) (hu' : cwop.sources d N n g (cm_adelic.vacuum d N n) K' u')
+    (l : ℕ) (hl : l < K') :
+    csum K (fun k => cwsc.mat d N n g u u' k l) = (if cwsc.nz d N n g u' l then complex.one else complex.zero)
+  by_cases h : cwsc.nz d N n g u' l
+  · rw [if_pos h]
+    have h' := h
+    rw [cwsc.nz_def] at h'
+    have cv := hu.cover (u' l) (hu'.rep l hl) h'
+    obtain ⟨k0, hk0, e0⟩ := cv
+    have e0' := cwop.equiv_symm n g (u' l) (u k0) e0
+    have nk0 := cwsc.nz_equiv d N n g (u' l) (u k0) e0 h'
+    have only : ∀ k < K, (cwop.equiv n g (u k) (u' l) ∧ cwsc.nz d N n g u k) → k = k0
+      intro k hk ek
+      exact hu.distinct k hk k0 hk0 (cwop.equiv_trans n g (u k) (u' l) (u k0) ek.1 e0)
+    have nk0' : cwsc.nz d N n g u k0
+      rw [cwsc.nz_def]
+      exact nk0
+    have hit : cwop.equiv n g (u k0) (u' l) ∧ cwsc.nz d N n g u k0 := ⟨e0', nk0'⟩
+    have ui := cwop.unique_ind K (fun k => cwop.equiv n g (u k) (u' l) ∧ cwsc.nz d N n g u k) k0 (fun k => complex.one) hk0 hit only
+    have ec : csum K (fun k => cwsc.mat d N n g u u' k l) = csum K (fun k => if (cwop.equiv n g (u k) (u' l) ∧ cwsc.nz d N n g u k) then complex.one else complex.zero)
+      apply csum.congr
+      intro k hk
+      rw [cwsc.mat_def]
+    rw [ec, ui]
+  · rw [if_neg h]
+    apply csum.zero_of_all_zero
+    intro k hk
+    rw [cwsc.mat_def]
+    have nn : ¬ (cwop.equiv n g (u k) (u' l) ∧ cwsc.nz d N n g u k)
+      intro a
+      apply h
+      rw [cwsc.nz_def]
+      have a2 := a.2
+      rw [cwsc.nz_def] at a2
+      exact cwsc.nz_equiv d N n g (u k) (u' l) a.1 a2
+    rw [if_neg nn]
+
+-- INDEPENDENCE: the number of non-vanishing sources does not depend on the source system.
++ cwsc.count_indep (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (K K' : ℕ) (u u' : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hu : cwop.sources d N n g (cm_adelic.vacuum d N n) K u) (hu' : cwop.sources d N n g (cm_adelic.vacuum d N n) K' u') :
+    cwsc.count d N n g K u = cwsc.count d N n g K' u'
+  have c1 := cwsc.count_csum K (cwsc.nz d N n g u)
+  have c2 := cwsc.count_csum K' (cwsc.nz d N n g u')
+  have e1 : csum K (fun k => if cwsc.nz d N n g u k then complex.one else complex.zero) = csum K (fun k => csum K' (fun l => cwsc.mat d N n g u u' k l))
+    apply csum.congr
+    intro k hk
+    rw [cwsc.row d N n g K K' u u' hu hu' k hk]
+  have e2 : csum K' (fun l => if cwsc.nz d N n g u' l then complex.one else complex.zero) = csum K' (fun l => csum K (fun k => cwsc.mat d N n g u u' k l))
+    apply csum.congr
+    intro l hl
+    rw [cwsc.col d N n g K K' u u' hu hu' l hl]
+  have sw := csum.swap K K' (cwsc.mat d N n g u u')
+  have eq : complex.of_real ((ccm_count K (cwsc.nz d N n g u) : ℕ) : ℝ) = complex.of_real ((ccm_count K' (cwsc.nz d N n g u') : ℕ) : ℝ)
+    rw [c1, c2, e1, e2, sw]
+  have r := complex.of_real_inj _ _ eq
+  rw [cwsc.count_def, cwsc.count_def]
+  exact (cast_inj.real _ _).mp r
+
+-- At least one source (the class of 0) is non-vanishing.
++ cwsc.count_pos (d N n : ℕ) (hF : ctp.field_ok d N) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hu : cwop.sources d N n g (cm_adelic.vacuum d N n) K u) : 1 ≤ cwsc.count d N n g K u
+  have v0 : cm_adelic.vacuum d N n (clus.mv n g (fun _ _ => complex.zero)) ≠ complex.zero
+    rw [ccpa.mv_zero, cwop.vac_zero d N n hF]
+    exact complex.one_ne_zero
+  have cv := hu.cover (fun _ _ => complex.zero) (cwop.rep_zero d N n hF) v0
+  obtain ⟨k0, hk0, e0⟩ := cv
+  have nk := cwsc.nz_equiv d N n g _ (u k0) e0 v0
+  have nk' : cwsc.nz d N n g u k0
+    rw [cwsc.nz_def]
+    exact nk
+  rw [cwsc.count_def]
+  exact nfmk.count_pos K (cwsc.nz d N n g u) k0 hk0 nk'
+
+-- ====================================================================================

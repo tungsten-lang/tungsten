@@ -1,0 +1,34 @@
+-- A local symplectic average commutes with normalized transport
+-- by a unitary matrix trivial at that rational prime.
+import modular.finite_symplectic_commutation
+
++ cwfc.normalized.commute_at (N0 d s m p : ℕ) (par : cm_params N0 d)
+    (G : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) m G)
+    (atp : ∀ w, cpadic_place p w → cmat.eq_on m (G w) cmat.id)
+    (X Y : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (hx : cwfc.symplectic d (cm_N1 N0 s) m X) (hy : cwfc.symplectic d (cm_N1 N0 s) m Y)
+    (inv : ∀ z w, cfin_place w → ∀ i<m, Y (X z) w i=z w i)
+    (back : ∀ z w, cfin_place w → ∀ i<m, X (Y z) w i=z w i)
+    (off : ∀ z w, cfin_place w → ¬cpadic_place p w → ∀ i<m, Y z w i=z w i)
+    (local : ∀ x y, (∀ w, cpadic_place p w → ∀ i<m, x w i=y w i) →
+      ∀ w, cpadic_place p w → ∀ i<m, X x w i=X y w i)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) m f) (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d (cm_N1 N0 s) m z) :
+    let U := cwfc.average d (cm_N1 N0 s) m X in let T := cwfc.normalized N0 d s m G in
+    T (U f) z=U (T f) z
+  have fixed : ∀ z w, cfin_place w → ¬cpadic_place p w → ∀ i<m, X z w i=z w i
+    intro u w fw away i hi
+    have t := inv u w fw i hi; rw [off _ w fw away i hi] at t; exact t
+  have dj : cwfc.disjoint m X (clus.mv m G)
+    intro w fw i hi; by_cases h : cpadic_place p w
+    · right; intro u; exact fher.mv_id m G u w (atp w h) i hi
+    left; intro u; exact fixed u w fw h i hi
+  have sep := cwfc.disjoint.separate d (cm_N1 N0 s) m _ _ dj
+  have rev := cwfc.disjoint.separate d (cm_N1 N0 s) m _ _ (cwfc.disjoint.symm m _ _ dj)
+  have mat : ∀ u, csdr.rep_pt d (cm_N1 N0 s) m u → ∀ w, cfin_place w → ∀ i<m,
+      X (clus.mv m G (Y u)) w i=clus.mv m G u w i
+    intro u ru w fw i hi; by_cases h : cpadic_place p w
+    · have same : ∀ v, cpadic_place p v → ∀ j<m, clus.mv m G (Y u) v j=Y u v j
+        intro v pv j hj; exact fher.mv_id m G (Y u) v (atp v pv) j hj
+      rw [local _ _ same w h i hi,back u w fw i hi,fher.mv_id m G u w (atp w h) i hi]
+    rw [fixed _ w fw h i hi]
+    unfold clus.mv; apply csum.congr; intro j hj; rw [off u w fw h j hj]
+  exact cwfc.normalized.commute N0 d s m par G ok X Y hx hy (by intro u ru; exact inv u) mat sep rev f hf z rz

@@ -1,0 +1,39 @@
+-- On a single scaling, only one exponent survives.
+import modular.elementary_matrix_line
+
++ cprod_c.single_value (n i : ℕ) (f : ℕ → ℂ) (hi : i<n)
+    (h : ∀ j<n, j≠i → f j=complex.one) : cprod_c n f=f i
+  induction n with hi h m ih hi h
+  · omega
+  rw [succ_eq_add_one.nat] at hi h ⊢; rw [cprod_c.succ_eq]
+  by_cases e : i=m
+  · have a : cprod_c m f=complex.one
+      have u : ∀ k≤m, cprod_c k f=complex.one
+        intro k; induction k with x r rec p
+        · rw [cprod_c.zero_eq]
+        rw [succ_eq_add_one.nat] at p ⊢; rw [cprod_c.succ_eq,rec (by omega),h r (by omega) (by omega)]; ring
+      exact u m (by omega)
+    rw [a,e]; ring
+  rw [ih (by omega) (by intro j hj d; exact h j (by omega) d),h m (by omega) (by omega)]; ring
+
++ hds.diag_char.step (n : ℕ) (w : ℕ → ℤ) (i : ℕ) (hi : i<n) (t : ℝ) :
+    hds.diag_char n w (cmat.step_unit i i t)=hmat.czpow (cmat.step_factor t) (w i)
+  rw [cmat.step_unit.diagonal]; unfold hds.diag_char
+  have f : ∀ k<n, k≠i → hmat.czpow (cmat.diag (fun j => if j=i then cmat.step_factor t else complex.one) k k) (w k)=complex.one
+    intro k hk d
+    have e : cmat.diag (fun j => if j=i then cmat.step_factor t else complex.one) k k=complex.one
+      unfold cmat.diag; rw [if_neg d]; rfl
+    rw [e,hmat.czpow.identity]
+  rw [cprod_c.single_value n i _ hi f]; unfold cmat.diag; trivial
+
++ hmat.czpow.regular (z : ℂ) (a : ℤ) (p : z≠complex.zero) : hmat.czpow z a≠complex.zero
+  unfold hmat.czpow; by_cases u : 0≤a
+  · rw [if_pos u]; exact hmat.cpow_nat_ne_zero _ p _
+  rw [if_neg u]; exact complex.inv_ne_zero _ (hmat.cpow_nat_ne_zero z p (nat_of_int (-a)))
+
++ hmat.czpow.ratio (z : ℂ) (a b : ℤ) (p : z≠complex.zero) :
+    complex.mul (hmat.czpow z a) (complex.inv (hmat.czpow z b))=hmat.czpow z (a-b)
+  have e : hmat.czpow z a=complex.mul (hmat.czpow z (a-b)) (hmat.czpow z b)
+    rw [←hmat.czpow_add z p (a-b) b]; have f : a-b+b=a := by omega
+    rw [f]
+  rw [e,complex.mul_assoc,complex.mul_inv_cancel _ (hmat.czpow.regular z b p)]; ring

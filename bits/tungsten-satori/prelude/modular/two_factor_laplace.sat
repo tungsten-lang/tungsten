@@ -1,0 +1,139 @@
+-- The hypotheses on the two coefficients are precisely the local
+-- estimates used in the two-factor cone argument.
+import algebra.bessel_two_factor_setup
+import modular.laplace_quadrature
+
+structure LaplacePair α :=
+  (one : α)
+  (mul : α → α → α)
+  (d : ℕ)
+  (r : ℕ)
+  (m : ℕ)
+  (sign : ℕ → ℝ)
+  (sign2 : ℕ → ℝ)
+  (w : ℕ → ℤ)
+  (w2 : ℕ → ℤ)
+  (j : α → ℕ → ℕ → ℂ)
+  (j2 : α → ℕ → ℕ → ℂ)
+  (tau : ℕ → ℕ)
+  (B : ℝ)
+  (phase : α → ℂ)
+  (psi : (ℕ → ℕ → ℂ) → ℂ)
+  (psi2 : (ℕ → ℕ → ℂ) → ℂ)
+  (N : ℕ)
+  (gap : ℕ)
+  (beta : ℝ)
+  (T : ℝ)
+  (decay : α → ℝ)
+
+-> LaplacePair.value (P : LaplacePair α) (a : α) : ℂ :=
+  complex.mul (complex.mul (P.psi (P.j a)) (P.psi2 (P.j2 a))) (complex.exp (complex.neg (P.phase a)))
+
+-> LaplacePair.core (P : LaplacePair α) (a : α) : Prop :=
+  1/2≤complex.abs (P.psi (P.j a)) ∧ 1/2≤complex.abs (P.psi2 (P.j2 a))
+
+-> LaplacePair.error (P : LaplacePair α) : ℝ := (1/P.beta)^(50*P.N)
+
+-> LaplacePair.majorant (P : LaplacePair α) (a : α) : ℝ := (P.decay a)^(8*P.N)
+
+prop_structure LaplacePair.bounds (P : LaplacePair α) :=
+  hs : cmat.is_sign_vec (P.d+P.r) P.sign
+  hs2 : cmat.is_sign_vec P.m P.sign2
+  H : btwo.is_two_factor P.one P.mul P.d P.r P.m P.sign P.sign2 P.w P.w2 P.j P.j2 P.tau P.B P.phase
+  hB : 1≤P.B
+  hβ : 1≤P.beta
+  hT : 1≤P.T
+  hg : ∀ a, 0≤P.decay a
+  hE : exp (-(100*P.T))≤(1/P.beta)^(100*P.N)
+  hh : (10 : ℝ)^30*(P.T*P.T*P.T)≤(P.gap : ℝ)
+  hdecay : ∀ a, complex.abs (P.value a)≤P.decay a^(18*P.N)
+  hinv : ∀ a s0 : α,
+      cmat.in_max_compact (P.d + P.r) P.sign (P.j s0) → cmat.in_max_compact P.m P.sign2 (P.j2 s0) →
+      (∀ x, cmat.det (P.d + P.r) x ≠ complex.zero → hmat.weight_minors (P.d + P.r) P.w (cmat.mul (P.d + P.r) (P.j s0) x) = hmat.weight_minors (P.d + P.r) P.w x) →
+      (∀ x, cmat.det P.m x ≠ complex.zero → hmat.weight_minors P.m P.w2 (cmat.mul P.m (P.j2 s0) x) = hmat.weight_minors P.m P.w2 x) →
+      P.psi (P.j (P.mul s0 a)) = P.psi (P.j a) ∧ P.psi2 (P.j2 (P.mul s0 a)) = P.psi2 (P.j2 a)
+  hgauss1 : ∀ t : α,
+      sqrt (cmat.frob_norm_sq (P.d + P.r) (dsnear.mat_sub (P.j t) cmat.id)) ≤ 10 * ((1 / (10 : ℝ) ^ 13) / P.T) →
+      ∃ κ1 : ℝ, 0 ≤ κ1 ∧ κ1 ≤ 1 ∧
+        complex.abs (complex.sub
+          (complex.mul (P.psi (P.j t)) (complex.exp (complex.neg (cmat.trace (P.d + P.r) (cmat.mul (P.d + P.r) (dsnear.int_diag P.w) (dsnear.log_one_add (P.d + P.r) (dsnear.mat_sub (P.j t) cmat.id)))))))
+          (complex.of_real κ1)) ≤ κ1 / 10 + exp (-(100 * P.T))
+  hgauss2 : ∀ t : α,
+      sqrt (cmat.frob_norm_sq P.m (dsnear.mat_sub (P.j2 t) cmat.id)) ≤ 10 * ((1 / (10 : ℝ) ^ 13) / P.T) →
+      ∃ κ2 : ℝ, 0 ≤ κ2 ∧ κ2 ≤ 1 ∧
+        complex.abs (complex.sub
+          (complex.mul (P.psi2 (P.j2 t)) (complex.exp (cmat.trace P.m (cmat.mul P.m (dsnear.int_diag P.w2) (dsnear.log_one_add P.m (dsnear.mat_sub (P.j2 t) cmat.id))))))
+          (complex.of_real κ2)) ≤ κ2 / 10 + exp (-(100 * P.T))
+  hoff : ∀ a, complex.abs (P.value a)^4*((complex.norm_sq (cmat.det (P.d+P.r) (cmat.block_diag_part P.sign (P.j a)))*complex.norm_sq (cmat.det P.m (cmat.block_diag_part P.sign2 (P.j2 a))))^P.gap)≤1
+
++ LaplacePair.cone (P : LaplacePair α) (h : P.bounds) (a : α) :
+    4*complex.abs (P.value a)≤8*(complex.re (P.value a)+16*P.error*P.majorant a)
+  exact btwo.laplace_integrand_cone_bound P.one P.mul P.d P.r P.m P.sign P.sign2 h.hs h.hs2 P.w P.w2 P.j P.j2 P.tau P.B P.phase h.H h.hB P.N P.gap P.beta P.T (P.decay a) h.hβ h.hT (h.hg a) h.hE h.hh P.psi P.psi2 a (h.hdecay a) (h.hinv a) h.hgauss1 h.hgauss2 (h.hoff a)
+
++ LaplacePair.lower (P : LaplacePair α) (h : P.bounds) (a : α) (u : P.core a) :
+    1≤4*complex.abs (P.value a)
+  have z : complex.re (P.phase a)=0 := h.H.2.2.2.2.2.2.2.2.2.2.1 a
+  have m : complex.abs (complex.exp (complex.neg (P.phase a)))=1
+    rw [complex.abs_exp]; simp [z,exp_zero]
+  unfold LaplacePair.value
+  rw [complex.abs_mul,complex.abs_mul,m]; nlinarith [u.1,u.2]
+
++ LaplacePair.nonzero (P : LaplacePair α) (h : P.bounds) (R : ℕ → AmpRule β)
+    (C : β → Prop) (p : ∀ t, (R t).positive C) (j : β → α)
+    (F : β → ℂ) (ident : ∀ x, C x → F x=P.value (j x))
+    (a b : ℝ) (gap : 128*P.error*b<a)
+    (mass : ∀ N : ℕ, ∃ t, N≤t ∧ a≤(R t).mass (fun x => P.core (j x)) ∧ (R t).mean (fun x => P.majorant (j x))≤b) :
+    ¬ctends_to (fun t => (R t).sum F) complex.zero
+  have nn : 0≤P.error := pow_nonneg.real (1/P.beta) (50*P.N) (div_nonneg.real 1 P.beta (by linarith) (by linarith [h.hβ]))
+  have cone : ∀ x, C x → 4*complex.abs (F x)≤8*(complex.re (F x)+16*P.error*P.majorant (j x))
+    intro x hx; rw [ident x hx]; exact LaplacePair.cone P h (j x)
+  have near : ∀ x, C x → P.core (j x) → 1≤4*complex.abs (F x)
+    intro x hx hh; rw [ident x hx]; exact LaplacePair.lower P h (j x) hh
+  exact AmpRule.cone.nonzero R C (fun x => P.core (j x)) p F (fun x => P.majorant (j x)) P.error nn cone near a b gap mass
+
+-- Allow a factor of two in the upper bound for the sampled decay
+-- integral. The smaller ball has weight at least A / beta^(20*N).
++ LaplacePair.separation (N : ℕ) (β A : ℝ) (n : 1≤N) (h : 16≤β) (pos : 0<A) :
+    128*(1/β)^(50*N)*(2*16^(8*N)*A)<A/β^(20*N)
+  have l := pow_le_pow_left.real 16 β (8*N) (by linarith) h
+  have m := pow_le_pow_right.real β 3 (22*N) (by linarith) (by omega)
+  have high : 256<β^(22*N)
+    have lo := pow_le_pow_left.real 16 β 3 (by linarith) h
+    linarith
+  have small := mul_lt_mul_of_pos_left.real _ _ (β^(8*N)) high (pow_pos.real β _ (by linarith))
+  have k : 256*16^(8*N)<β^(30*N)
+    have e : 30*N=8*N+22*N := by omega
+    rw [e,pow_add.real]; linarith
+  have big := mul_lt_mul_of_pos_left.real _ _ (A*β^(20*N)) k (mul_pos.real _ _ pos (pow_pos.real β (20*N) (by linarith)))
+  have one : (1 : ℝ)^(50*N)=1
+    linarith [pow_le_one.real 1 (50*N) (by linarith) (by linarith),one_le_pow.real 1 (50*N) (by linarith)]
+  have r : 128*(1/β)^(50*N)*(2*16^(8*N)*A)=(256*16^(8*N)*A)/β^(50*N)
+    have e : (256 : ℝ)*16^(8*N)*A=(128*(2*16^(8*N)*A))*1 := by ring
+    rw [div_pow.real,one,e,mul_div_assoc.real]; ring
+  rw [r]
+  apply (div_lt_div_iff.real _ _ _ _ (pow_pos.real β (50*N) (by linarith)) (pow_pos.real β (20*N) (by linarith))).mpr
+  have e : 50*N=20*N+30*N := by omega
+  rw [e,pow_add.real]; linarith
+
+-- The second coefficient in the pair includes the conjugation.
+prop_structure BesselGraphSum.chart (G : BesselGraphSum) (Y : ℕ → ℕ → ℂ) (τ : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (χ : (ℕ → ℕ → ℂ) → ℂ) (P : LaplacePair α) (C : (ℕ → ℕ → ℂ) → Prop) (j : (ℕ → ℕ → ℂ) → α) :=
+  positive : ∀ t, (G.sample t).positive C
+  left : ∀ S, C S → G.kernel (cmat.mul G.n S Y)=P.psi (P.j (j S))
+  right : ∀ S, C S → complex.conj (cdot G.m G.v (cmat.apply G.m (τ S) G.v))=P.psi2 (P.j2 (j S))
+  phase : ∀ S, C S → χ S=complex.exp (complex.neg (P.phase (j S)))
+
+-> BesselGraphSum.mass (G : BesselGraphSum) (P : LaplacePair α) (j : (ℕ → ℕ → ℂ) → α) : Prop :=
+  ∃ A : ℝ, 0<A ∧ ∀ N : ℕ, ∃ t, N≤t ∧
+    A/P.beta^(20*P.N)≤(G.sample t).mass (fun S => P.core (j S)) ∧
+    (G.sample t).mean (fun S => P.majorant (j S))≤2*16^(8*P.N)*A
+
++ BesselGraphSum.laplace.of_pair (G : BesselGraphSum) (Y : ℕ → ℕ → ℂ) (τ : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (χ : (ℕ → ℕ → ℂ) → ℂ) (P : LaplacePair α) (C : (ℕ → ℕ → ℂ) → Prop) (j : (ℕ → ℕ → ℂ) → α)
+    (chart : G.chart Y τ χ P C j) (h : P.bounds) (n : 1≤P.N) (beta : 16≤P.beta) (mass : G.mass P j) :
+    ¬ctends_to (G.laplace Y τ χ) complex.zero
+  have ident : ∀ S, C S → G.scalar Y τ χ S=P.value (j S)
+    intro S hs; unfold BesselGraphSum.scalar LaplacePair.value
+    rw [chart.left S hs,chart.right S hs,chart.phase S hs]
+  obtain ⟨A,pos,samples⟩ := mass
+  have gap := LaplacePair.separation P.N P.beta A n beta pos
+  exact LaplacePair.nonzero P h G.sample C chart.positive j (G.scalar Y τ χ) ident (A/P.beta^(20*P.N)) (2*16^(8*P.N)*A) gap samples

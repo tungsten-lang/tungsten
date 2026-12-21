@@ -1,0 +1,34 @@
+-- Transfer the total of one fixed rule without passing separate
+-- limits through the countable family of rational representatives.
+import modular.fixed_rule_overlap
+
+-> amp.fixed (m x : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (cut : ℕ → β → ℂ)
+    (k : ℕ) (Y : ℕ → β) (q : ℕ → ℂ) : (ℕ × α) → ℕ → ℂ :=
+  amp.sampled m x pull W cut (fun _ => k) (fun _ => Y) (fun _ => q)
+
++ amp.source.covariance (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (B : Prop) (m x : ℕ) (hx : x<n*m) (s : ℕ) (hs : s<N)
+    (σ π : ℕ → ℕ) (bound : ∀ j<n, σ j<n) (back : ∀ j<n, π j<n)
+    (left : ∀ j<n, π (σ j)=j) (right : ∀ j<n, σ (π j)=j)
+    (A : ℕ → α) (lift : ∀ j<n, O (σ j) s j (A j) ∧ H (A j))
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ℕ → (β → Prop) → β) (choose : ∀ j<n, ∀ S, (∃ z, S z) → S (pick j S))
+    (W : β → ℕ → ℂ) (fixed : ∀ j<n, ∀ a, amp.stabilizer O H e j a → ∀ z, ∀ l<m, W (pull a z) l=W z l)
+    (k : ℕ) (Y : ℕ → β) (q : ℕ → ℂ)
+    (free : ∀ l<k, ∀ a b, D a → D b → pull a (Y l)=pull b (Y l) → a=b)
+    (lim : amp.source n m x O H B e one pull pick W k Y q)
+    (χ : ℂ) (U : ℕ → ℕ → ℕ → ℂ)
+    (cov : ∀ j<n, ∀ z, ∀ i<m, W (pull (A j) z) i=complex.mul χ (cmat.apply m (cmat.adj (U j)) (W z) i))
+    (ν : ℂ) (nz : ν≠complex.zero) (y : ℕ) (hy : y<n*m) :
+    let cut := fun i => amp.indicator (amp.cells O H e one pull pick i) in
+    let F := amp.fixed m x pull W cut k Y q in
+    cfam_sum.normalized (amp.terms n O H B (x/m) s) (fun a => F a y) ν=
+      cmat.apply (n*m) (amp.block_matrix m σ χ U)
+        (fun i => cfam_sum.normalized (amp.terms n O H B (x/m) e) (fun a => F a i) ν) y
+  have o := amp.source.overlaps N e r v G n D H one mul inv g h O pos B m x hx s hs σ π bound back right A lift pull act pick choose W k Y q free lim
+  have c := amp.changed_cutoff.of_overlaps N e r v G n D H one mul inv g h O pos B m x hx s hs σ π bound back left right A lift pull act pick choose W fixed (fun _ => k) (fun _ => Y) (fun _ => q) (fun _ => free) o χ U cov
+  have t := amp.changed_cutoff.translate N e r v G n D H one mul inv g h O pos B m x hx s hs σ π bound back left right A lift pull act W _ χ U cov _ _ c
+  exact cfam_sum.reweighted.normalized _ _ (n*m) (amp.block_matrix m σ χ U) _ _ t ν nz y hy

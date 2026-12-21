@@ -1,0 +1,46 @@
+-- Read a frame from its values on coordinate vectors. The coefficient
+-- expansion holds at every place, including outside the output range.
+import modular.finite_frame_duality
+
+-> fher.unit (j : ℕ) (w : ℂ → ℝ) (i : ℕ) : ℂ := cmat.id i j
+
+-> fher.expands (k : ℕ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℂ)) : Prop :=
+  ∀ x w, csum k (fun j => complex.mul (F (fher.unit j) w) (x w j))=F x w
+
++ fher.expands.get (k i : ℕ) (hi : i<k) : fher.expands k (fun x w => x w i)
+  intro x w; exact cmat.mul_id_left k (fher.column x w) i 0 hi
+
++ fher.expands.zero (k : ℕ) : fher.expands k (fun _ _ => complex.zero)
+  intro x w; apply csum.zero_of_all_zero; intro i hi; rw [complex.zero_mul]
+
++ fher.expands.add (k : ℕ) (F G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℂ)) (f : fher.expands k F) (g : fher.expands k G) :
+    fher.expands k (fun x w => complex.add (F x w) (G x w))
+  intro x w
+  rw [←f x w,←g x w,←csum.add]
+  apply csum.congr; intro i hi; ring
+
++ fher.expands.neg (k : ℕ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℂ)) (f : fher.expands k F) :
+    fher.expands k (fun x w => complex.neg (F x w))
+  intro x w
+  rw [←f x w,←csum.neg]
+  apply csum.congr; intro i hi; ring
+
++ fher.frame.of_rows (d N n k : ℕ) (base : frame_ring.base (cm_field d N)) (F : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ))
+    (linear : ∀ i, fher.expands k (fun x w => F x w i))
+    (rep : ∀ x, csdr.rep_pt d N k x → csdr.rep_pt d N n (F x))
+    (read : ∀ j<k, ∃ i<n, ∀ x w, F x w i=x w j) :
+    ∃ K, fher.frame (cm_field d N) n k K ∧ ∀ x, clus.mv k K x=F x
+  set r := fun j => choice (fun i => i<n ∧ ∀ x w, F x w i=x w j) with hr
+  have rr : ∀ j<k, r j<n ∧ ∀ x w, F x w (r j)=x w j
+    intro j hj; rw [hr]; exact choice.spec (fun i => i<n ∧ ∀ x w, F x w i=x w j) (read j hj)
+  refine ⟨fun w i j => F (fher.unit j) w i,⟨?_,?_⟩,?_⟩
+  · intro i hi j hj
+    have u : csdr.rep_pt d N k (fher.unit j)
+      intro t ht; exact frame_ring.entry.rep _ _ (frame_ring.id_entry _ base t j)
+    exact rep _ u i hi
+  · refine ⟨fun w i j => cmat.id (r i) j,?_,?_⟩
+    · intro i hi j hj; exact frame_ring.entry.rep _ _ (frame_ring.id_entry _ base (r i) j)
+    · intro w i hi j hj; obtain ⟨a,b⟩ := rr i hi
+      have eq := cmat.mul_id_left n (fun u t => F (fher.unit t) w u) (r i) j a
+      rw [b] at eq; exact eq
+  · intro x; funext w; funext i; exact linear i x w

@@ -1,0 +1,13 @@
+import modular.primitive_flag_rotation
+
+#axioms flagrot.pivot_unit
+#axioms flagrot.dual_integral
+#axioms flagrot.left
+#axioms flagrot.clean
+#axioms flagrot.pair
+#axioms flagrot.drop_integral
+#axioms flagrot.proj_integral
+#axioms flagrot.self
+#axioms flagrot.action_integral
+#axioms flagrot.unitary
+#axioms flagrot.exists

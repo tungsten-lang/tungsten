@@ -1,0 +1,160 @@
+-- A frame need not be injective. Test the difference against its
+-- two summands, using only Gram entries at the identity and inverse.
+import algebra.orbit_intertwiner
+import sum_support
+
++ cdot.determine_pair (d : ℕ) (a b : ℕ → ℂ)
+    (left : cdot d a a=cdot d b a) (right : cdot d a b=cdot d b b) :
+    ∀ i<d, a i=b i
+  have zero : cdot d (fun i => complex.sub (a i) (b i)) (fun i => complex.sub (a i) (b i))=complex.zero
+    rw [cdot.sub_right,cdot.sub_left,cdot.sub_left,left,right]; ring
+  have total : (∑ i<d, complex.norm_sq (complex.sub (a i) (b i)))=0
+    rw [←cdot.self_re d (fun i => complex.sub (a i) (b i)),zero]; simp
+  intro i hi
+  have z := (sum_below.eq_zero_iff.real (fun k => complex.norm_sq (complex.sub (a k) (b k))) d
+    (by intro k hk; exact complex.norm_sq_nonneg _)).mp total i hi
+  have eq := (complex.norm_sq_eq_zero _).mp z
+  have add : a i=complex.add (complex.sub (a i) (b i)) (b i) := by ring
+  rw [add,eq]; ring
+
++ cmat.gram_determines (d n : ℕ) (A Q W : ℕ → ℕ → ℂ)
+    (hQ : ∀ y<n, ∀ x<n, cmat.mul d (cmat.adj A) Q y x=cmat.mul d (cmat.adj (cmat.mul n Q W)) Q y x)
+    (hA : ∀ y<n, cmat.mul d (cmat.adj A) A y y=cmat.mul d (cmat.adj (cmat.mul n Q W)) A y y) :
+    ∀ i<d, ∀ y<n, A i y=cmat.mul n Q W i y
+  intro i hi y hy
+  have a := hA y hy
+  have b : cmat.mul d (cmat.adj A) (cmat.mul n Q W) y y=
+      cmat.mul d (cmat.adj (cmat.mul n Q W)) (cmat.mul n Q W) y y
+    rw [←cmat.mul_rect_assoc d n,←cmat.mul_rect_assoc d n]
+    exact cmat.mul_congr_left n _ _ W y y (hQ y hy)
+  unfold cmat.mul cmat.adj at a b
+  exact cdot.determine_pair d (fun j => A j y) (fun j => cmat.mul n Q W j y) a b i hi
+
++ galg.orbit_coeff.cross (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e m d ρ)
+    (Q : ℕ → ℕ → ℂ)
+    (s : ℕ) (hs : s<N) (x y : ℕ) :
+    cmat.mul d (cmat.adj Q) (cmat.mul d (ρ s) Q) y x=galg.orbit_coeff d ρ Q (v s) x y
+  rw [galg.orbit_coeff.inv N e m v G d ρ rep Q s x y hs]
+  unfold galg.orbit_coeff; rw [cdot.conj_symm]
+  unfold cdot cmat.apply cmat.adj cmat.mul; trivial
+
++ galg.orbit_coeff.base (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e m d ρ)
+    (Q : ℕ → ℕ → ℂ)
+    (x y : ℕ) : cmat.mul d (cmat.adj Q) Q y x=galg.orbit_coeff d ρ Q e x y
+  unfold galg.orbit_coeff; rw [galg.orbit_one N e m v d G ρ rep]
+  unfold cdot cmat.adj cmat.mul; trivial
+
++ galg.orbit_coeff.self (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e m d ρ)
+    (Q : ℕ → ℕ → ℂ)
+    (s : ℕ) (hs : s<N) (x y : ℕ) :
+    cmat.mul d (cmat.adj (cmat.mul d (ρ s) Q)) (cmat.mul d (ρ s) Q) y x=galg.orbit_coeff d ρ Q e x y
+  have eq := galg.orbit_pair N e m v d G ρ rep s s hs hs (fun i => Q i x) (fun i => Q i y)
+  rw [G.inv_mul s hs] at eq
+  unfold galg.orbit_coeff cdot cmat.apply cmat.mul cmat.adj at *
+  exact eq
+
++ cmat.gram_post (d n : ℕ) (Q W A : ℕ → ℕ → ℂ) (F : ℕ → ℕ → ℂ)
+    (h : ∀ x<n, ∀ y<n, cmat.mul d (cmat.adj Q) A y x=F x y) (x y : ℕ) (hx : x<n) :
+    cmat.mul d (cmat.adj (cmat.mul n Q W)) A y x=cmat.apply n (cmat.adj W) (F x) y
+  have eq : cmat.mul d (cmat.adj (cmat.mul n Q W)) A y x=
+      cmat.mul d (cmat.mul n (cmat.adj W) (cmat.adj Q)) A y x
+    apply cmat.mul_congr_left; intro i hi; rw [cmat.adj_mul]
+  rw [eq,cmat.mul_rect_assoc n d]
+  unfold cmat.apply cmat.mul
+  apply csum.congr; intro i hi
+  have e := h x hx i hi; unfold cmat.mul at e; rw [e]
+
++ galg.orbit_coeff.intertwine (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e m d ρ)
+    (Q : ℕ → ℕ → ℂ)
+    (n : ℕ) (W : ℕ → ℕ → ℂ) (s : ℕ) (hs : s<N)
+    (at_one : ∀ x<n, ∀ y<n, galg.orbit_coeff d ρ Q s x y=cmat.apply n (cmat.adj W) (galg.orbit_coeff d ρ Q e x) y)
+    (at_inv : ∀ y<n, galg.orbit_coeff d ρ Q e y y=cmat.apply n (cmat.adj W) (galg.orbit_coeff d ρ Q (v s) y) y) :
+    ∀ i<d, ∀ y<n, cmat.mul d (ρ s) Q i y=cmat.mul n Q W i y
+  apply cmat.gram_determines d n (cmat.mul d (ρ s) Q) Q W
+  · intro y hy x hx
+    have eq := cmat.gram_post d n Q W Q (galg.orbit_coeff d ρ Q e)
+      (by intro a ha b hb; exact galg.orbit_coeff.base N e m v G d ρ rep Q a b) x y hx
+    rw [eq,←at_one x hx y hy,galg.orbit_coeff.mul]
+  intro y hy
+  have eq := cmat.gram_post d n Q W (cmat.mul d (ρ s) Q) (galg.orbit_coeff d ρ Q (v s))
+    (by intro a ha b hb; exact galg.orbit_coeff.cross N e m v G d ρ rep Q s hs a b) y y hy
+  rw [eq,←at_inv y hy,galg.orbit_coeff.self N e m v G d ρ rep Q s hs]
+
+-- The translates at inverses follow from the same data on S.
++ galg.orbit_coeff.intertwine_on (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e m d ρ)
+    (Q : ℕ → ℕ → ℂ)
+    (n : ℕ) (S : ℕ → Prop) (W : ℕ → ℕ → ℕ → ℂ) (h : galg.supported_action N e m v n S W)
+    (at_one : ∀ s<N, S s → ∀ x<n, ∀ y<n, galg.orbit_coeff d ρ Q s x y=
+      cmat.apply n (cmat.adj (W s)) (galg.orbit_coeff d ρ Q e x) y) :
+    ∀ s<N, S s → ∀ i<d, ∀ y<n, cmat.mul d (ρ s) Q i y=cmat.mul n Q (W s) i y
+  intro s hs mem
+  apply galg.orbit_coeff.intertwine N e m v G d ρ rep Q n (W s) s hs (at_one s hs mem)
+  intro a0 ha0
+  have a : cmat.apply n (cmat.adj (W s)) (galg.orbit_coeff d ρ Q (v s) a0) a0=
+      cmat.apply n (cmat.adj (W s)) (cmat.apply n (cmat.adj (W (v s))) (galg.orbit_coeff d ρ Q e a0)) a0
+    unfold cmat.apply at *; apply csum.congr; intro z hz; have zz := at_one (v s) (G.inv_lt s hs) (h.inv_mem s hs mem) a0 ha0 z hz; rw [zz]
+  rw [a,←cmat.apply_mul_rect n n,←cmat.apply_id_m50 n (galg.orbit_coeff d ρ Q e a0) a0 ha0]
+  unfold cmat.apply; apply csum.congr; intro z hz
+  have b := cmat.adj_mul n (W (v s)) (W s) a0 z
+  rw [←b]; unfold cmat.adj
+  rw [←h.translate s hs mem (v s) (G.inv_lt s hs) z hz a0 ha0,G.inv_mul s hs,h.one z hz a0 ha0]
+  have k := cmat.adj_id a0 z; unfold cmat.adj at k; rw [k]
+
++ galg.orbit_coeff.scale (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ)
+    (a : ℝ) (s x y : ℕ) :
+    galg.orbit_coeff d ρ (fun i j => complex.mul (complex.of_real a) (Q i j)) s x y=
+      complex.mul (complex.of_real (a*a)) (galg.orbit_coeff d ρ Q s x y)
+  have eq : cmat.apply d (ρ s) (fun i => complex.mul (complex.of_real a) (Q i y))=
+      (fun k => complex.mul (complex.of_real a) (cmat.apply d (ρ s) (fun i => Q i y) k))
+    funext k; unfold cmat.apply
+    rw [←csum.scale_left]; apply csum.congr; intro i hi; ring
+  unfold galg.orbit_coeff
+  rw [eq,cdot.scale_left,cdot.scale_right,complex.conj_of_real,complex.of_real_mul]; ring
+
++ galg.orbit_coeff.normalize (N n d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ)
+    (K : ℕ → ℕ → ℕ → ℂ) (a : ℝ) (ha : 0<a)
+    (eq : ∀ s<N, ∀ x<n, ∀ y<n, galg.orbit_coeff d ρ Q s x y=complex.mul (complex.of_real a) (K s x y)) :
+    ∃ (T : ℕ → ℕ → ℂ) (z : ℂ), z≠complex.zero ∧ Q=(fun i j => complex.mul z (T i j)) ∧
+      ∀ s<N, ∀ x<n, ∀ y<n, galg.orbit_coeff d ρ T s x y=K s x y
+  have pos : 0<1/a := one_div_pos.real a ha
+  have p := sqrt_pos _ pos
+  have nz : complex.of_real (sqrt (1/a))≠complex.zero
+    intro h; rw [←complex.of_real_zero] at h; linarith [complex.of_real_inj _ _ h]
+  have one := complex.inv_mul_cancel _ nz
+  refine ⟨(fun i j => complex.mul (complex.of_real (sqrt (1/a))) (Q i j)),complex.inv (complex.of_real (sqrt (1/a))),?_,?_,?_⟩
+  · intro h; rw [h,complex.zero_mul] at one; exact complex.one_ne_zero one.symm
+  · funext i; funext j; rw [←complex.mul_assoc,one,complex.one_mul]
+  intro s hs x hx y hy
+  have sq : sqrt (1/a)*sqrt (1/a)*a=1
+    have u := sq_sqrt (1/a) (by linarith)
+    have t : sqrt (1/a)*sqrt (1/a)=1/a := by linarith
+    rw [t]; field_simp
+  rw [galg.orbit_coeff.scale,eq s hs x hx y hy,←complex.mul_assoc,←complex.of_real_mul,sq,complex.of_real_one,complex.one_mul]
+
+-- Transfer the complement's translation law at the identity through
+-- the splitting of the normalized coefficients.
++ galg.orbit_residual.intertwine_on (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e m d ρ)
+    (Q : ℕ → ℕ → ℂ)
+    (n : ℕ) (S : ℕ → Prop) (W : ℕ → ℕ → ℕ → ℂ) (h : galg.supported_action N e m v n S W)
+    (E : ℕ → ℕ → ℕ → ℂ)
+    (split : ∀ s<N, ∀ x<n, ∀ y<n, galg.orbit_coeff d ρ Q s x y=complex.add (cmat.adj (W s) y x) (E s x y))
+    (move : ∀ s<N, S s → ∀ x<n, ∀ y<n, E s x y=cmat.apply n (cmat.adj (W s)) (E e x) y) :
+    ∀ s<N, S s → ∀ i<d, ∀ y<n, cmat.mul d (ρ s) Q i y=cmat.mul n Q (W s) i y
+  apply galg.orbit_coeff.intertwine_on N e m v G d ρ rep Q n S W h
+  intro s hs mem x hx y hy
+  have a : cmat.adj (W s) y x=cmat.apply n (cmat.adj (W s)) (fun z => cmat.adj (W e) z x) y
+    have b := cmat.adj_mul n (W e) (W s) y x
+    unfold cmat.adj at *
+    rw [←G.one_mul s hs,h.translate s hs mem e G.one_lt x hx y hy,b,G.one_mul s hs]
+    unfold cmat.apply cmat.mul cmat.adj; trivial
+  have t : cmat.apply n (cmat.adj (W s)) (galg.orbit_coeff d ρ Q e x) y=
+      cmat.apply n (cmat.adj (W s)) (fun z => complex.add (cmat.adj (W e) z x) (E e x z)) y
+    unfold cmat.apply; apply csum.congr; intro z hz; rw [split e G.one_lt x hx z hz]
+  rw [t,split s hs x hx y hy,move s hs mem x hx y hy,a]
+  unfold cmat.apply; rw [←csum.add]; apply csum.congr; intro z hz; ring

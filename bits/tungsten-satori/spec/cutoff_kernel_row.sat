@@ -1,0 +1,5 @@
+import modular.cutoff_kernel_row
+
+#axioms amp.entry.split
+#axioms amp.uncut.same
+#axioms amp.kernel_samples.target

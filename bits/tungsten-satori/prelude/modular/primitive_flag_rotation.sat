@@ -1,0 +1,201 @@
+-- A scalar action on the orthogonal quotient of a primitive
+-- flag. Only the places where the scalar acts need a unit pivot.
+import algebra.flag_projector
+import modular.primitive_frame_ring
+import modular.finite_unitary_determinant
+
+-> flagrot.gram (n : ℕ) (X : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : ((ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  frame_ring.prod n (frame_ring.star_mat X) X
+
+-> flagrot.pivot (n r : ℕ) (X : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) : ℂ :=
+  if w (flagrot.gram n X w r r)=1 then flagrot.gram n X w r r else complex.one
+
+-> flagrot.good (n k r : ℕ) (X : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) : Prop :=
+  w (flagrot.gram n X w r r)=1 ∧ ∀ i<k, ∀ j<k, flagrot.gram n X w i j≠complex.zero → i=r ∧ j=r
+
+-> flagrot.dual (n r : ℕ) (X L : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) (i j : ℕ) : ℂ :=
+  if i=r then complex.mul (complex.inv (flagrot.pivot n r X w)) (frame_ring.star_mat X w i j) else L w i j
+
++ flagrot.pivot_unit (n r : ℕ) (X : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : frame_ring.unit (flagrot.pivot n r X)
+  intro w fw
+  unfold flagrot.pivot
+  by_cases h : w (flagrot.gram n X w r r)=1
+  · rw [if_pos h]; exact h
+  · obtain ⟨p,pw⟩ := fw; rw [if_neg h,cpadic_place.one p w pw]
+
++ flagrot.dual_integral (E : ℂ → Prop) (F : frame_ring.base E) (n k r : ℕ) (hr : r<k)
+    (X L : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : frame_ring.matrix E n k X) (l : frame_ring.matrix E k n L) :
+    frame_ring.matrix E k n (flagrot.dual n r X L)
+  have a := frame_ring.matrix.star E F n k X x
+  have e : frame_ring.entry E (fun w => flagrot.gram n X w r r) := frame_ring.matrix.mul E F k n k _ X a x r hr r hr
+  have u := flagrot.pivot_unit n r X
+  have p : frame_ring.entry E (flagrot.pivot n r X)
+    refine ⟨?_,?_,?_⟩
+    · intro w fw; unfold flagrot.pivot
+      by_cases h : w (flagrot.gram n X w r r)=1
+      · rw [if_pos h]; exact e.mem w fw
+      · rw [if_neg h]; exact F.field.1.2.1
+    · intro v w fv fw same
+      unfold flagrot.pivot
+      rw [frame_ring.entry.valuation _ _ e v w fv fw same,e.coherent v w fv fw same]
+    · intro w fw; rw [u w fw]; exact le_refl.real _
+  have b := frame_ring.entry.inv E F _ p u
+  intro i hi j hj
+  by_cases eq : i=r
+  · have f : (fun w => flagrot.dual n r X L w i j)=(fun w => complex.mul (complex.inv (flagrot.pivot n r X w)) (frame_ring.star_mat X w i j))
+      funext w; unfold flagrot.dual; rw [if_pos eq]
+    rw [f]; exact frame_ring.entry.mul E F _ _ b (a i hi j hj)
+  · have f : (fun w => flagrot.dual n r X L w i j)=(fun w => L w i j)
+      funext w; unfold flagrot.dual; rw [if_neg eq]
+    rw [f]; exact l i hi j hj
+
++ flagrot.left (n k r : ℕ) (X L : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) (fw : cfin_place w)
+    (inv : cmat.eq_on k (cmat.mul n (L w) (X w)) cmat.id)
+    (ok : flagrot.good n k r X w) :
+    cmat.eq_on k (cmat.mul n (flagrot.dual n r X L w) (X w)) cmat.id
+  intro i hi j hj
+  by_cases eq : i=r
+  · rw [eq]
+    have z : cmat.mul n (flagrot.dual n r X L w) (X w) r j =
+        complex.mul (complex.inv (flagrot.pivot n r X w)) (flagrot.gram n X w r j)
+      unfold flagrot.gram frame_ring.prod cmat.mul
+      rw [←csum.scale_left]; apply csum.congr; intro a ha
+      have d : flagrot.dual n r X L w r a=complex.mul (complex.inv (flagrot.pivot n r X w)) (frame_ring.star_mat X w r a) := by rfl
+      rw [d,complex.mul_assoc]
+    rw [z]
+    by_cases h : r=j
+    · rw [←h]
+      have nz := frame_ring.unit.nz _ (flagrot.pivot_unit n r X) w fw
+      have g : flagrot.gram n X w r r=flagrot.pivot n r X w := by unfold flagrot.pivot; rw [if_pos ok.1]
+      rw [g,complex.inv_mul_cancel _ nz]; unfold cmat.id; rfl
+    · have g : flagrot.gram n X w r j=complex.zero
+        by_contra ne; exact h (ok.2 r (by omega) j hj ne).2.symm
+      unfold cmat.id; rw [g,complex.mul_zero,if_neg h]
+  · have e : ∀ a<n, flagrot.dual n r X L w i a=L w i a
+      intro a ha; unfold flagrot.dual; rw [if_neg eq]
+    rw [cmat.mul_congr_left n _ _ _ i j e]; exact inv i hi j hj
+
++ flagrot.clean (n k r : ℕ) (X L : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ)
+    (ok : flagrot.good n k r X w) (inv : cmat.eq_on k (cmat.mul n (flagrot.dual n r X L w) (X w)) cmat.id)
+    (l : ℕ) (hl : l<k) (j : ℕ) (hj : j<k) (ne : flagrot.gram n X w l j≠complex.zero)
+    (i : ℕ) (hi : i<n) :
+    cmat.mul n (flagproj.drop k (X w) (flagrot.dual n r X L w)) (frame_ring.star_mat (flagrot.dual n r X L) w) i l=complex.zero
+  have eq := (ok.2 l hl j hj ne).1
+  set a := complex.conj (complex.inv (flagrot.pivot n r X (cm_conj_place w))) with ha
+  have col : ∀ b<n, frame_ring.star_mat (flagrot.dual n r X L) w b l=complex.mul a (X w b l)
+    intro b hb
+    unfold frame_ring.star_mat cmat.adj flagrot.dual
+    rw [if_pos eq,complex.conj_mul,ha]; unfold frame_ring.star_mat cmat.adj
+    rw [cwfc.conj_twice,complex.conj_conj]
+  set A := flagproj.drop k (X w) (flagrot.dual n r X L w) with hA
+  have e : cmat.mul n A (frame_ring.star_mat (flagrot.dual n r X L) w) i l=complex.mul a (cmat.mul n A (X w) i l)
+    unfold cmat.mul; rw [←csum.scale_left]; apply csum.congr; intro b hb; rw [col b hb]; ring
+  rw [e,hA,flagproj.zero n k _ _ inv i l hi hl,complex.mul_zero]
+
+-> flagrot.proj (n k : ℕ) (X B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) : ℕ → ℕ → ℂ :=
+  flagproj.proj n k (X w) (B w) (frame_ring.star_mat X w) (frame_ring.star_mat B w)
+
++ flagrot.pair (n k r : ℕ) (X L : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (inv : ∀ v, cfin_place v → cmat.eq_on k (cmat.mul n (L v) (X v)) cmat.id)
+    (w : ℂ → ℝ) (fw : cfin_place w) (ok : flagrot.good n k r X w) (bar : flagrot.good n k r X (cm_conj_place w)) :
+    let P := flagrot.proj n k X (flagrot.dual n r X L) w in
+    (∀ i<n, ∀ j<k, cmat.mul n P (X w) i j=complex.zero) ∧ cmat.eq_on n (cmat.mul n P P) P
+  have fc := frame_ring.at_conj w fw
+  have a := flagrot.left n k r X L w fw (inv w fw) ok
+  have b := flagrot.left n k r X L _ fc (inv _ fc) bar
+  have kill : ∀ i<n, ∀ j<k, cmat.mul n (flagrot.proj n k X (flagrot.dual n r X L) w) (X w) i j=complex.zero
+    intro i hi j hj
+    exact flagproj.kill n k _ _ (frame_ring.star_mat X w) (frame_ring.star_mat (flagrot.dual n r X L) w) a (fun u hu v hv ne z hz => flagrot.clean n k r X L w ok a u hu v hv ne z hz) i j hi hj
+  refine ⟨kill,?_⟩
+  have right : cmat.eq_on k (cmat.mul n (frame_ring.star_mat X w) (frame_ring.star_mat (flagrot.dual n r X L) w)) cmat.id
+    intro i hi j hj
+    unfold frame_ring.star_mat
+    rw [←cmat.adj_mul,←cmat.adj_id i j]
+    unfold cmat.adj; rw [b j hj i hi]
+  unfold flagrot.proj at kill ⊢
+  exact flagproj.idem n k (X w) (flagrot.dual n r X L w) (frame_ring.star_mat X w) (frame_ring.star_mat (flagrot.dual n r X L) w) right kill
+
++ flagrot.drop_integral (E : ℂ → Prop) (F : frame_ring.base E) (n k : ℕ) (X B : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (x : frame_ring.matrix E n k X) (b : frame_ring.matrix E k n B) :
+    frame_ring.matrix E n n (fun w => flagproj.drop k (X w) (B w))
+  intro i hi j hj
+  exact frame_ring.entry.sub E F _ _ (frame_ring.id_entry E F i j) (frame_ring.matrix.mul E F n k n X B x b i hi j hj)
+
++ flagrot.proj_integral (E : ℂ → Prop) (F : frame_ring.base E) (n k : ℕ) (X B : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (x : frame_ring.matrix E n k X) (b : frame_ring.matrix E k n B) :
+    frame_ring.matrix E n n (flagrot.proj n k X B)
+  have u := flagrot.drop_integral E F n k X B x b
+  have v := flagrot.drop_integral E F n k _ _ (frame_ring.matrix.star E F k n B b) (frame_ring.matrix.star E F n k X x)
+  exact frame_ring.matrix.mul E F n n n _ _ u v
+
++ flagrot.self (n k : ℕ) (X B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) :
+    cmat.adj (flagrot.proj n k X B (cm_conj_place w))=flagrot.proj n k X B w
+  unfold flagrot.proj frame_ring.star_mat
+  rw [cwfc.conj_twice,flagproj.proj_adj]
+
+-> flagrot.action (P : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : ((ℂ → ℝ) → ℂ)) (w : ℂ → ℝ) : ℕ → ℕ → ℂ :=
+  if cfin_place w then flagproj.turn (P w) (a w) else cmat.id
+
++ flagrot.action_integral (E : ℂ → Prop) (F : frame_ring.base E) (n : ℕ) (P : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (p : frame_ring.matrix E n n P)
+    (a : ((ℂ → ℝ) → ℂ)) (u : frame_ring.entry E a) : frame_ring.matrix E n n (flagrot.action P a)
+  have one : frame_ring.entry E (fun _ => complex.one) := frame_ring.id_entry E F 0 0
+  intro i hi j hj
+  have h : frame_ring.entry E (fun w => flagproj.turn (P w) (a w) i j)
+    exact frame_ring.entry.add E F _ _ (frame_ring.id_entry E F i j) (frame_ring.entry.mul E F _ _ (frame_ring.entry.sub E F _ _ u one) (p i hi j hj))
+  refine ⟨?_,?_,?_⟩
+  · intro w fw; unfold flagrot.action; rw [if_pos fw]; exact h.mem w fw
+  · intro v w fv fw same; unfold flagrot.action; rw [if_pos fv,if_pos fw]; exact h.coherent v w fv fw same
+  · intro w fw; unfold flagrot.action; rw [if_pos fw]; exact h.integral w fw
+
++ flagrot.unitary (E : ℂ → Prop) (n k r : ℕ) (X L : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (inv : ∀ v, cfin_place v → cmat.eq_on k (cmat.mul n (L v) (X v)) cmat.id)
+    (a : ((ℂ → ℝ) → ℂ)) (u : cm_finite_norm_one E a)
+    (ok : ∀ w, cfin_place w → a w≠complex.one → flagrot.good n k r X w ∧ flagrot.good n k r X (cm_conj_place w)) :
+    cm_adelic.left_unitary n (flagrot.action (flagrot.proj n k X (flagrot.dual n r X L)) a)
+  intro w
+  by_cases fw : cfin_place w
+  · have fc := frame_ring.at_conj w fw
+    have e : complex.mul (complex.conj (a (cm_conj_place w))) (a w)=complex.one
+      rw [complex.mul_comm]; exact u.norm w fw
+    unfold flagrot.action; rw [if_pos fw,if_pos fc,flagproj.turn_adj,flagrot.self]
+    by_cases eq : a w=complex.one
+    · rw [eq,complex.mul_one] at e
+      rw [eq,e,flagproj.turn_one]; intro i hi j hj; exact cmat.mul_id_left n cmat.id i j hi
+    · have h := ok w fw eq
+      exact flagproj.turn_inv n _ _ _ e (flagrot.pair n k r X L inv w fw h.1 h.2).2
+  · have off : ¬cfin_place (cm_conj_place w) := by intro c; exact fw (cwct.fin_unconj w c)
+    unfold flagrot.action; rw [if_neg fw,if_neg off]; exact cwct.id_unitary n
+
+-- The scalar is characterized on the quotient by testing all rows
+-- and columns annihilating the frame and its adjoint.
+-> flagrot.scalar (n k : ℕ) (X U : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : ((ℂ → ℝ) → ℂ)) : Prop :=
+  ∀ w, cfin_place w → ∀ R S : ℕ → ℕ → ℂ, ∀ i j,
+    (∀ l<k, cmat.mul n R (X w) i l=complex.zero) →
+    (∀ l<k, cmat.mul n (frame_ring.star_mat X w) S l j=complex.zero) →
+    cmat.mul n R (cmat.mul n (U w) S) i j=complex.mul (a w) (cmat.mul n R S i j)
+
++ flagrot.exists (E : ℂ → Prop) (F : frame_ring.base E) (n k r : ℕ) (hr : r<k)
+    (X : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : frame_ring.primitive E n k X)
+    (a : ((ℂ → ℝ) → ℂ)) (u : cm_finite_norm_one E a) (val : frame_ring.unit a)
+    (ok : ∀ w, cfin_place w → a w≠complex.one → flagrot.good n k r X w ∧ flagrot.good n k r X (cm_conj_place w)) :
+    ∃ U : ((ℂ → ℝ) → ℕ → ℕ → ℂ), frame_ring.isometry E n U ∧ frame_ring.maps n k U X X ∧
+      flagrot.scalar n k X U a ∧ ∀ w, cfin_place w → a w=complex.one → U w=cmat.id
+  obtain ⟨L,l,inv⟩ := x.section
+  have b := flagrot.dual_integral E F n k r hr X L x.mat l
+  have p := flagrot.proj_integral E F n k X _ x.mat b
+  have e : frame_ring.entry E a
+    apply frame_ring.entry.of_rep E a u.represented
+    intro w fw; rw [val w fw]; exact le_refl.real _
+  refine ⟨flagrot.action (flagrot.proj n k X (flagrot.dual n r X L)) a,
+    ⟨flagrot.action_integral E F n _ p a e,flagrot.unitary E n k r X L inv a u ok⟩,?_,?_,?_⟩
+  · intro w fw i hi j hj
+    unfold flagrot.action; rw [if_pos fw]
+    by_cases eq : a w=complex.one
+    · rw [eq,flagproj.turn_one,cmat.mul_id_left n _ i j hi]
+    have h := ok w fw eq
+    have z := (flagrot.pair n k r X L inv w fw h.1 h.2).1 i hi j hj
+    rw [flagproj.turn_left n _ _ _ i j hi,z,complex.mul_zero,complex.add_zero]
+  · intro w fw R S i j left right
+    unfold flagrot.action; rw [if_pos fw]
+    exact flagproj.turn_quotient n k (X w) (flagrot.dual n r X L w) (frame_ring.star_mat X w) (frame_ring.star_mat (flagrot.dual n r X L) w) R S (a w) i j left right
+  · intro w fw eq; unfold flagrot.action; rw [if_pos fw,eq,flagproj.turn_one]

@@ -1,0 +1,6 @@
+import modular.paired_minor_sides
+
+#axioms dsnear.paired.right
+#axioms dsnear.paired.left
+#axioms dsnear.paired.base
+#axioms cmat.orbit_value.accretive

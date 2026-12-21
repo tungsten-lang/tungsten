@@ -1,0 +1,75 @@
+-- Right dual of the integral lattice and its use for packet centres.
+import modular.finite_frame_vectors
+import modular.cm_weil_std_data
+import modular.cm_packet_conductor
+import modular.finite_oscillator_translations
+
++ cm_adelic.pairing_reverse (d N m : ℕ) (field : ctp.field_ok d N)
+    (x y : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) (ry : csdr.rep_pt d N m y) :
+    cm_adelic.pairing d N m x (fun w i => complex.neg (y w i))=cm_adelic.pairing d N m y x
+  have e := cm_adelic.bicharacter_displacement_represented d N m field.prime field.d4 field.N1_pos field.not_dvd x y rx ry
+  have diff : (fun w i => complex.sub (y w i) (x w i))=cm_adelic.shift y (fun w i => complex.neg (x w i))
+    funext w; funext i; unfold cm_adelic.shift; ring
+  rw [diff,(cm_adelic.bicharacter_add_represented d N m field y (fun w i => complex.neg (x w i)) x ry (cwop.rep_neg d N m field x rx) rx).2,cwsd.bichar_self_neg d N m field x rx,complex.mul_one] at e
+  unfold cm_adelic.pairing; rw [e]
+
++ cm_adelic.integral_of_right_pairing (N0 d s m : ℕ) (par : cm_params N0 d) (y : ((ℂ → ℝ) → ℕ → ℂ))
+    (ry : csdr.rep_pt d (cm_N1 N0 s) m y) :
+    let N := cm_N1 N0 s in
+    (∀ x, csdr.rep_pt d N m x → cm_adelic.integral_at cfin_place m x → cm_adelic.pairing d N m x y=complex.one) →
+    cm_adelic.integral_at cfin_place m y
+  intro law
+  have field := ctf.field_ok_of_params N0 d s par
+  apply (cm_adelic.self_dual N0 d s m par y ry).mpr; intro x rx ix
+  have r := cwop.rep_neg d _ m field x rx
+  have inv : (fun w i => complex.neg (complex.neg (x w i)))=x
+    funext w; funext i; ring
+  have e := cm_adelic.pairing_reverse d _ m field y (fun w i => complex.neg (x w i)) ry r
+  rw [inv] at e; rw [e]
+  apply law _ r; intro w fw i hi
+  obtain ⟨p,pw⟩ := fw; rw [cpadic_place.neg p w pw]; exact ix w ⟨p,pw⟩ i hi
+
++ cm_adelic.rep_difference (d N m : ℕ) (field : ctp.field_ok d N)
+    (x y : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) (ry : csdr.rep_pt d N m y) :
+    csdr.rep_pt d N m (cm_adelic.difference x y)
+  intro i hi
+  exact cm_finite_phase.represented.sub _ (cm_field.subfield d N field.prime field.d4 field.N1_pos field.not_dvd) _ _ (ry i hi) (rx i hi)
+
++ cm_adelic.cancel_phase (a b : ℂ) (h : a≠complex.zero)
+    (e : complex.mul (complex.mul a b) (complex.mul a b)=complex.mul a a) : complex.mul b b=complex.one
+  apply finlim.cancel a _ _ h; apply finlim.cancel a _ _ h
+  have t : complex.mul a (complex.mul a (complex.mul b b))=complex.mul (complex.mul a b) (complex.mul a b) := by ring
+  rw [t,e,complex.mul_one]
+
++ cm_adelic.pair_diff (d N m : ℕ) (field : ctp.field_ok d N)
+    (x y z t : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) (ry : csdr.rep_pt d N m y) (rz : csdr.rep_pt d N m z) (rt : csdr.rep_pt d N m t)
+    (adj : cm_adelic.pairing d N m x t=cm_adelic.pairing d N m z y)
+    (period : cm_adelic.pairing d N m (cm_adelic.difference x z) y=complex.one) :
+    cm_adelic.pairing d N m x (cm_adelic.difference y t)=complex.one
+  have e := cm_adelic.pairing_add d N m field x (cm_adelic.difference x z) y rx (cm_adelic.rep_difference d N m field x z rx rz) ry
+  have add : ∀ u v : ((ℂ → ℝ) → ℕ → ℂ), cm_adelic.shift u (cm_adelic.difference u v)=v
+    intro u v; funext w; funext i; unfold cm_adelic.shift cm_adelic.difference; ring
+  rw [add x z,period,complex.mul_one] at e
+  rw [e] at adj
+  have b := (cm_adelic.bicharacter_add_represented d N m field y (cm_adelic.difference y t) x ry (cm_adelic.rep_difference d N m field y t ry rt) rx).1
+  rw [add y t] at b
+  unfold cm_adelic.pairing at adj ⊢
+  rw [b] at adj
+  exact cm_adelic.cancel_phase _ _ (ccpa.bichar_ne_zero d N m y x) adj
+
++ cm_adelic.center_integral (N0 d s m : ℕ) (par : cm_params N0 d)
+    (G : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) m G)
+    (y : ((ℂ → ℝ) → ℕ → ℂ)) (ry : csdr.rep_pt d (cm_N1 N0 s) m y) :
+    let N := cm_N1 N0 s in
+    (∀ x, csdr.rep_pt d N m x → cm_adelic.integral_at cfin_place m x →
+      cm_adelic.pairing d N m (cm_adelic.difference x (clus.mv m (ccpa.ginv G) x)) y=complex.one) →
+    cm_adelic.integral_at cfin_place m (cm_adelic.difference y (clus.mv m G y))
+  intro period
+  have field := ctf.field_ok_of_params N0 d s par
+  have inv := ccpa.ginv_rep d _ m field G ok.2
+  have gy := ccpa.rep_mv d _ m field G ok.2 y ry
+  have rd := cm_adelic.rep_difference d _ m field y _ ry gy
+  apply cm_adelic.integral_of_right_pairing N0 d s m par (cm_adelic.difference y (clus.mv m G y)) rd
+  intro x rx ix
+  have gx := ccpa.rep_mv d _ m field (ccpa.ginv G) inv x rx
+  exact cm_adelic.pair_diff d (cm_N1 N0 s) m field x y (clus.mv m (ccpa.ginv G) x) (clus.mv m G y) rx ry gx gy (fher.pairing d (cm_N1 N0 s) m m G x y) (period x rx ix)

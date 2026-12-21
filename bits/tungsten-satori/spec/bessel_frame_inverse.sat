@@ -1,0 +1,8 @@
+import modular.bessel_frame_inverse
+
+#axioms bframe.reverse.spec
+#axioms bframe.form.row
+#axioms bframe.form.mul
+#axioms bframe.form.inverse
+#axioms bframe.form.regular
+#axioms bframe.regular

@@ -1,0 +1,79 @@
+-- A group acts on the class index. Each arrow carries a unitary
+-- matrix between the corresponding spaces of coefficients.
+import algebra.block_permutation
+
+prop_structure galg.class_action (N e : ℕ) (R : ℕ → ℕ → ℕ) (S : ℕ → Prop) (n m : ℕ) (σ : ℕ → ℕ → ℕ) (U : ℕ → ℕ → ℕ → ℕ → ℂ) :=
+  bound : ∀ s<N, S s → ∀ j<n, σ s j<n
+  one : ∀ j<n, σ e j=j
+  product : ∀ t<N, S t → ∀ s<N, S s → ∀ j<n, σ (R t s) j=σ t (σ s j)
+  id : ∀ j<n, ∀ a<m, ∀ b<m, U e j a b=cmat.id a b
+  unit : ∀ s<N, S s → ∀ j<n, cmat.is_unitary m cmat.id (U s j)
+  cocycle : ∀ t<N, S t → ∀ s<N, S s → ∀ j<n, ∀ a<m, ∀ b<m,
+    U (R t s) j a b=cmat.mul m (U t (σ s j)) (U s j) a b
+
+-> galg.class_matrix (m : ℕ) (S : ℕ → Prop) (σ : ℕ → ℕ → ℕ) (U : ℕ → ℕ → ℕ → ℕ → ℂ) : ℕ → ℕ → ℕ → ℂ :=
+  galg.extend_action S (fun s => cmat.block_perm m (σ s) (U s))
+
++ galg.class_action.inj (N e : ℕ) (R : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e R v)
+    (n m : ℕ) (S : ℕ → Prop) (H : FinSubgroup N e R v S) (σ : ℕ → ℕ → ℕ) (U : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (act : galg.class_action N e R S n m σ U)
+    (s : ℕ) (hs : s<N) (mem : S s) : ∀ i<n, ∀ j<n, σ s i=σ s j → i=j
+  intro i hi j hj eq
+  have l := act.product _ (G.inv_lt s hs) (H.inv_mem s hs mem) s hs mem i hi
+  have r := act.product _ (G.inv_lt s hs) (H.inv_mem s hs mem) s hs mem j hj
+  rw [G.inv_mul s hs,act.one i hi,eq] at l
+  rw [G.inv_mul s hs,act.one j hj] at r
+  rw [l,←r]
+
++ galg.class_action.supported (N e : ℕ) (R : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e R v)
+    (n m : ℕ) (S : ℕ → Prop) (H : FinSubgroup N e R v S) (σ : ℕ → ℕ → ℕ) (U : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (act : galg.class_action N e R S n m σ U) :
+    galg.supported_action N e R v (n*m) S (galg.class_matrix m S σ U)
+  unfold galg.class_matrix
+  apply galg.supported_action.of_subgroup N e R v G (n*m) S H (fun s => cmat.block_perm m (σ s) (U s))
+  · intro x hx y hy
+    have a := cmat.block_range n m x hx
+    have b := cmat.block_range n m y hy
+    unfold cmat.block_perm; rw [act.one _ b.1,act.id _ b.1 _ a.2 _ b.2,cmat.block_id m x y]
+  · intro s hs mem
+    have inj := galg.class_action.inj N e R v G n m S H σ U act s hs mem
+    exact cmat.block_perm.unitary n m (σ s) (U s) (act.bound s hs mem) inj (act.unit s hs mem)
+  · intro t ht ht' s hs hs' x hx y hy
+    have a := cmat.block_range n m x hx
+    have b := cmat.block_range n m y hy
+    rw [cmat.block_perm.mul n m (σ t) (σ s) (U t) (U s) (act.bound s hs hs') x y hy]
+    unfold cmat.block_perm
+    rw [act.product t ht ht' s hs hs' _ b.1,act.cocycle t ht ht' s hs hs' _ b.1 _ a.2 _ b.2]
+
++ galg.class_action.intertwine (N e : ℕ) (R : ℕ → ℕ → ℕ)
+    (n m : ℕ) (S : ℕ → Prop) (σ : ℕ → ℕ → ℕ) (U : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (act : galg.class_action N e R S n m σ U)
+    (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ)
+    (arrow : ∀ s<N, S s → ∀ j<n, ∀ b<m, ∀ i<d, cmat.mul d (ρ s) Q i (j*m+b)=
+      csum m (fun a => complex.mul (Q i (σ s j*m+a)) (U s j a b))) :
+    ∀ s<N, S s → ∀ i<d, ∀ y<n*m, cmat.mul d (ρ s) Q i y=cmat.mul (n*m) Q (galg.class_matrix m S σ U s) i y
+  intro s hs mem i hi y hy
+  unfold galg.class_matrix galg.extend_action
+  rw [if_pos mem,cmat.block_perm.right n m (σ s) (U s) (act.bound s hs mem) Q i y hy]
+  have a := cmat.block_range n m y hy
+  have h := arrow s hs mem (y/m) a.1 (y%m) a.2 i hi
+  have eq : y/m*m+y%m=y := by nlinarith [div_add_mod.nat y m]
+  rw [eq] at h; exact h
+
+-- Only fixed classes contribute to the diagonal.
+-> galg.class_phase (n m : ℕ) (S : ℕ → Prop) (σ : ℕ → ℕ → ℕ) (U : ℕ → ℕ → ℕ → ℕ → ℂ) (s : ℕ) (p : ℂ) : Prop :=
+  (p≠complex.zero → S s ∧ ∀ j<n, σ s j=j) ∧
+  (S s → ∀ j<n, σ s j=j → ∀ b<m, U s j b b=p)
+
++ galg.class_phase.diagonal (n m : ℕ) (S : ℕ → Prop) (σ : ℕ → ℕ → ℕ) (U : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (s : ℕ) (p : ℂ) (phase : galg.class_phase n m S σ U s p) :
+    ∀ x<n*m, galg.class_matrix m S σ U s x x=p
+  intro x hx
+  have a := cmat.block_range n m x hx
+  unfold galg.class_matrix galg.extend_action
+  by_cases mem : S s
+  · rw [if_pos mem]; unfold cmat.block_perm
+    by_cases fix : x/m=σ s (x/m)
+    · rw [if_pos fix]; exact phase.2 mem _ a.1 fix.symm _ a.2
+    rw [if_neg fix]; symm; by_contra ne; exact fix ((phase.1 ne).2 _ a.1).symm
+  rw [if_neg mem]; symm; by_contra ne; exact mem (phase.1 ne).1

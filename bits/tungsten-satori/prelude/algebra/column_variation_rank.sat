@@ -1,0 +1,81 @@
+-- Dimension bounds for the variation of columns and for regular subframes.
+import algebra.identity_metric
+import algebra.constant_source_frame
+
++ cmat.dimension_of_injective_apply (n m : ℕ) (A : Mat n m)
+    (inj : ∀ v : Vec m, (∀ i<n, cmat.apply m A v i=complex.zero) → ∀ j<m, v j=complex.zero) : m≤n
+  set rows := fun i k => A k i with hr; set dom := fun k => k<n with hd
+  set vanish := fun v k => period.synthesis m rows v k=complex.zero with hz
+  obtain ⟨I,sol⟩ := FunctionSamples.common_kernel m rows dom cmat.id (cmat.pd_identity m) vanish (by intro k kk v; rw [hz])
+  have bound := FunctionSamples.basis.size_le_readings (I := I) (n := m) (e := rows) (D := dom) (base := sol.basis) (m := n) (rows := A) (by intro k kk; rw [hd] at kk; exact ⟨k,kk,fun i ii => by rw [hr]⟩)
+  by_contra wide; obtain ⟨nonzero,zero⟩ := sol.first (by omega)
+  obtain ⟨j,jj,live⟩ := nonzero
+  have ker : ∀ k<n, cmat.apply m A (fun i => (I.nullspace m rows cmat.id).basis i 0) k=complex.zero := by
+    intro k kk; have h := zero k (by rw [hd]; exact kk); rw [hz,hr] at h; rw [hr]; exact h
+  exact live (inj _ ker j jj)
+
++ MetricFrame.dim_le_of_contains (F K : MetricFrame) (ambient : F.ambient=K.ambient) (reg : F.regular)
+    (inc : ∀ j<F.dim, K.contains (fun i => F.basis i j)) : F.dim≤K.dim
+  set cols := fun j => choice (fun z => ∀ i<K.ambient, F.basis i j=K.synthesize z i) with hc
+  have rep : ∀ j<F.dim, ∀ i<K.ambient, F.basis i j=K.synthesize (cols j) i := by intro j jj; rw [hc]; exact choice.spec _ (inc j jj)
+  set A := fun k j => cols j k with hA
+  apply cmat.dimension_of_injective_apply K.dim F.dim A; intro v ker
+  apply MetricFrame.independent_of_regular F reg; intro i ii
+  have eq : F.synthesize v i=cmat.apply K.dim K.basis (cmat.apply F.dim A v) i := by
+    unfold MetricFrame.synthesize; rw [←cmat.apply_mul_fun K.dim F.dim]; unfold cmat.apply; apply csum.congr; intro j jj; rw [rep j jj i (by omega),hA]; unfold MetricFrame.synthesize cmat.apply cmat.mul; trivial
+  rw [eq]; unfold cmat.apply; apply csum.zero_of_all_zero; intro k kk; have zero := ker k kk; unfold cmat.apply at zero; rw [zero,complex.mul_zero]
+
++ period.constant_space.rank_le_readings (n : ℕ) (src : ℕ → α → ℂ) (g : β → α) (base : β) (G : Mat n n) (I : FunctionSamples β) (F : MetricFrame)
+    (sp : period.constant_space n src g base G I F) (m : ℕ) (R : Mat m n)
+    (detect : ∀ v : Vec n, (∀ k<m, cmat.apply n R v k=complex.zero) → F.contains v) : I.size≤m
+  set rows := fun i k => R k i with hr; set dom := fun k => k<m with hd
+  set vanish := fun v k => period.synthesis n rows v k=complex.zero with hz
+  obtain ⟨J,sol⟩ := FunctionSamples.common_kernel n rows dom cmat.id (cmat.pd_identity n) vanish (by intro k kk v; rw [hz])
+  have bound := FunctionSamples.basis.size_le_readings (I := J) (n := n) (e := rows) (D := dom) (base := sol.basis) (m := m) (rows := R) (by intro k kk; rw [hd] at kk; exact ⟨k,kk,fun i ii => by rw [hr]⟩)
+  set K := J.nullspace n rows cmat.id with hK
+  have ker := sol.contains; have dimension := sol.dimension; have reg := sol.regular; have amb := sol.ambient
+  simp only [←hK] at ker dimension reg amb
+  have sub : K.dim≤F.dim
+    apply MetricFrame.dim_le_of_contains K F (by rw [amb,sp.ambient]) reg
+    intro j jj; apply detect; intro k kk; have h := (ker _).mp (MetricFrame.basis_mem K j jj) k (by rw [hd]; exact kk); rw [hz,hr] at h; exact h
+  have total := sp.dimension; omega
+
++ period.constant_space.column_rank_le (n m : ℕ) (src : ℕ → α → ℂ) (g : β → α) (base : β) (G : Mat n n) (I : FunctionSamples β) (F : MetricFrame)
+    (sp : period.constant_space n src g base G I F) (M : Mat n m) (H : Mat m m) (J : FunctionSamples β) (K : MetricFrame)
+    (out : period.constant_space m (period.columns n src M) g base H J K) : J.size≤I.size
+  set col := period.columns n src M with hc
+  set R := fun k j => complex.sub (col j (g (I.point k))) (col j (g base)) with hr
+  have sub : ∀ v k, cmat.apply m R v k=complex.sub (period.synthesis m col v (g (I.point k))) (period.synthesis m col v (g base)) := by
+    intro v k; unfold cmat.apply period.synthesis; rw [←csum.sub]; apply csum.congr; intro j jj; rw [hr]; ring
+  apply period.constant_space.rank_le_readings (sp := out) (m := I.size) (R := R)
+  intro v vanish
+  have inside : F.contains (cmat.apply m M v) := by
+    apply (sp.sample _).mpr; intro k kk; have zero := vanish k kk; rw [sub] at zero
+    have eq := cfs.eq_of_sub_eq_zero _ _ zero; rw [hc,period.synthesis_columns,period.synthesis_columns] at eq; exact eq
+  apply (out.contains v).mpr; intro u; rw [hc,period.synthesis_columns,period.synthesis_columns]; exact (sp.contains _).mp inside u
+
++ period.constant_space.fixed_subframe (S : MetricFrame) (src : ℕ → α → ℂ) (g : β → α) (base : β) (G : Mat S.ambient S.ambient) (I : FunctionSamples β) (F : MetricFrame)
+    (sp : period.constant_space S.ambient src g base G I F) (fixed : ∀ i<S.dim, ∀ u, period.columns S.ambient src S.basis i (g u)=period.columns S.ambient src S.basis i (g base)) :
+    (∀ v : Vec S.ambient, S.contains v → F.contains v) ∧ (S.regular → I.size+S.dim≤S.ambient)
+  have cols : ∀ j<S.dim, F.contains (fun i => S.basis i j) := by intro j jj; apply (sp.contains _).mpr; exact fixed j jj
+  have inc := MetricFrame.contains_of_columns F S sp.ambient cols
+  refine ⟨inc,?_⟩; intro reg; have bound := MetricFrame.dim_le_of_contains S F sp.ambient.symm reg cols; have total := sp.dimension; omega
+
+#axioms cmat.dimension_of_injective_apply
+#axioms MetricFrame.dim_le_of_contains
+#axioms period.constant_space.rank_le_readings
+#axioms period.constant_space.column_rank_le
+#axioms period.constant_space.fixed_subframe
+
++ period.constant_space.rank_le_arguments (n : ℕ) (src : ℕ → α → ℂ) (g : ℕ → α) (G : Mat n n) (I : FunctionSamples ℕ) (F : MetricFrame)
+    (sp : period.constant_space n src g 0 G I F) (count : ℕ) (covers : ∀ y, ∃ u<count, g y=g u) : I.size≤count-1
+  set R := fun k i => complex.sub (src i (g (k+1))) (src i (g 0)) with hR
+  apply period.constant_space.rank_le_readings (sp := sp) (m := count-1) (R := R)
+  intro v tests; apply (sp.contains v).mpr; intro y
+  obtain ⟨u,uu,eq⟩ := covers y; rw [eq]; by_cases anchor : u=0; (rw [anchor])
+  have index : u-1+1=u := by omega; have zero := tests (u-1) (by omega)
+  have difference : cmat.apply n R v (u-1)=complex.sub (period.synthesis n src v (g u)) (period.synthesis n src v (g 0)) := by
+    unfold cmat.apply period.synthesis; rw [←csum.sub]; apply csum.congr; intro i ii; rw [hR,index]; ring
+  rw [difference] at zero; exact cfs.eq_of_sub_eq_zero _ _ zero
+
+#axioms period.constant_space.rank_le_arguments

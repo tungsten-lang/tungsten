@@ -1,0 +1,6 @@
+import modular.framed_affine_path
+
+#axioms cmat.orbit_pair.shift
+#axioms dsnear.paired.line
+#axioms expansion.matrix.identity
+#axioms expansion.matrix.line

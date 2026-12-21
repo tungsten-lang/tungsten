@@ -1,0 +1,58 @@
+-- Coordinatewise conjugation, with its action on finite places.
+import modular.finite_frame_blocks
+import modular.finite_frame_rows
+import modular.cm_weil_finite_cocycle
+import modular.cm_weil_exact_equivariance
+
+-> fher.conj (x : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ) (j : ℕ) : ℂ :=
+  complex.conj (x (cm_conj_place w) j)
+
+-> fher.bar (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) (i j : ℕ) : ℂ :=
+  complex.conj (A (cm_conj_place w) i j)
+
++ fher.conj.twice (x : ((ℂ → ℝ) → ℕ → ℂ)) : fher.conj (fher.conj x)=x
+  funext w; funext i; unfold fher.conj; rw [cwfc.conj_twice,complex.conj_conj]
+
++ fher.conj.rep (d N n : ℕ) (F : frame_ring.base (cm_field d N)) (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N n x) :
+    csdr.rep_pt d N n (fher.conj x)
+  intro j hj; exact cm_finite_phase.represented.star _ F.closed _ (rx j hj)
+
++ fher.bar.rep (E : ℂ → Prop) (n k : ℕ) (F : frame_ring.base E) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : fher.rep E n k A) :
+    fher.rep E n k (fher.bar A)
+  intro i hi j hj; exact cm_finite_phase.represented.star _ F.closed _ (a i hi j hj)
+
++ fher.frame.conjugate (E : ℂ → Prop) (n k : ℕ) (F : frame_ring.base E) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : fher.frame E n k A) :
+    fher.frame E n k (fher.bar A)
+  obtain ⟨L,l,left⟩ := a.section
+  refine ⟨fher.bar.rep E n k F A a.rep,fher.bar L,fher.bar.rep E k n F L l,?_⟩
+  intro w i hi j hj
+  rw [←cwee.conj_id i j,←left (cm_conj_place w) i hi j hj]
+  unfold cmat.mul; rw [csum.conj]; apply csum.congr; intro t ht
+  rw [complex.conj_mul]; rfl
+
++ fher.bar.act (n : ℕ) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) :
+    clus.mv n (fher.bar A) x=fher.conj (clus.mv n A (fher.conj x))
+  funext w; funext i; unfold fher.conj clus.mv
+  rw [csum.conj]; apply csum.congr; intro t ht
+  rw [complex.conj_mul,cwfc.conj_twice,complex.conj_conj]; rfl
+
++ fher.frame.permute (d N n k : ℕ) (field : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (p : ℕ → ℕ) (lt : ∀ i<n, p i<n) (onto : ∀ j<n, ∃ i<n, p i=j)
+    (K : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (frame : fher.frame (cm_field d N) n k K) :
+    ∃ V, fher.frame (cm_field d N) n k V ∧ ∀ x, clus.mv k V x=
+      (fun w i => if i<n then clus.mv k K x w (p i) else complex.zero)
+  set T := fun (x : ((ℂ → ℝ) → ℕ → ℂ)) w i => if i<n then x w (p i) else complex.zero with ht
+  have lin : ∀ i, fher.expands n (fun x w => T x w i)
+    intro i; rw [ht]; by_cases hi : i<n
+    · simp only [if_pos hi]; exact fher.expands.get n _ (lt i hi)
+    · simp only [if_neg hi]; exact fher.expands.zero n
+  have rep : ∀ x, csdr.rep_pt d N n x → csdr.rep_pt d N n (T x)
+    intro x rx i hi; rw [ht]; simp only [if_pos hi]; exact rx (p i) (lt i hi)
+  have read : ∀ j<n, ∃ i<n, ∀ x w, T x w i=x w j
+    intro j hj; obtain ⟨i,hi,e⟩ := onto j hj
+    refine ⟨i,hi,?_⟩; intro x w; rw [ht,if_pos hi,e]
+  obtain ⟨U,u,eq⟩ := fher.frame.of_rows d N n n F T lin rep read
+  obtain ⟨L,l,inv⟩ := u.section
+  have f := fher.frame.change d N n k field K L U frame l u.rep inv
+  refine ⟨frame_ring.prod n U K,f,?_⟩; intro x
+  rw [←fher.mv_mul,eq,ht]

@@ -1,0 +1,333 @@
+-- Image frames for finite group algebra projectors. A choice of basis
+-- need not be orthogonal, nor does the original action have to be unitary.
+import algebra.unitary_orbit_moments
+import algebra.orthogonal_preimage
+
+-> MetricFrame.is_image (F : MetricFrame) (d : ℕ) (A : ℕ → ℕ → ℂ) : Prop :=
+  ∀ x : ℕ → ℂ, F.contains x ↔ ∃ v : ℕ → ℂ, ∀ i<d, x i=cmat.apply d A v i
+
++ galg.one_sub_sub (e : ℕ) (f : ℕ → ℂ) :
+    galg.sub (galg.one e) (galg.sub (galg.one e) f)=f
+  funext s; unfold galg.sub; ring
+
++ galg.as_alg_hom_sub (N d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (f g : ℕ → ℂ) (i j : ℕ) :
+    galg.as_alg_hom N d ρ (galg.sub f g) i j=
+      complex.sub (galg.as_alg_hom N d ρ f i j) (galg.as_alg_hom N d ρ g i j)
+  unfold galg.as_alg_hom galg.sub; rw [←csum.sub]
+  apply csum.congr; intro t ht; ring
+
++ galg.image_apply (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d : ℕ)
+    (hg : FinGroup N e mul inv) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_rep N e mul d ρ)
+    (f : ℕ → ℂ) (F : MetricFrame) (span : F.is_image d (galg.as_alg_hom N d ρ f))
+    (x : ℕ → ℂ) (mem : F.contains x) (g : ℕ → ℂ) :
+    ∃ v : ℕ → ℂ, (∀ i<d, x i=cmat.apply d (galg.as_alg_hom N d ρ f) v i) ∧
+      ∀ i<d, cmat.apply d (galg.as_alg_hom N d ρ g) x i=
+        cmat.apply d (galg.as_alg_hom N d ρ (galg.mul N mul inv g f)) v i
+  obtain ⟨v,hv⟩ := (span x).mp mem
+  refine ⟨v,hv,?_⟩
+  intro i hi
+  have h := cmat.apply_of_agree d (galg.as_alg_hom N d ρ g) (galg.as_alg_hom N d ρ g) x (cmat.apply d (galg.as_alg_hom N d ρ f) v) i (by intro j hj; rfl) hv
+  rw [h,←cmat.apply_mul_rect d d]
+  unfold cmat.apply; apply csum.congr; intro j hj
+  rw [galg.as_alg_hom_mul N e mul inv d hg ρ rep g f i j hi hj]
+
++ galg.image_annihilate (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d : ℕ)
+    (hg : FinGroup N e mul inv) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_rep N e mul d ρ)
+    (f : ℕ → ℂ) (F : MetricFrame) (span : F.is_image d (galg.as_alg_hom N d ρ f))
+    (g : ℕ → ℂ) (kill : ∀ s<N, galg.mul N mul inv g f s=complex.zero)
+    (x : ℕ → ℂ) (mem : F.contains x) (i : ℕ) (hi : i<d) :
+    cmat.apply d (galg.as_alg_hom N d ρ g) x i=complex.zero
+  obtain ⟨v,_,h⟩ := galg.image_apply N e mul inv d hg ρ rep f F span x mem g
+  rw [h i hi]; unfold cmat.apply galg.as_alg_hom
+  apply csum.zero_of_all_zero; intro j hj
+  have hz : csum N (fun s => complex.mul (galg.mul N mul inv g f s) (ρ s i j))=complex.zero
+    apply csum.zero_of_all_zero; intro s hs; rw [kill s hs]; ring
+  rw [hz]; ring
+
++ galg.image_fixed (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d : ℕ)
+    (hg : FinGroup N e mul inv) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_rep N e mul d ρ)
+    (f : ℕ → ℂ) (F : MetricFrame) (span : F.is_image d (galg.as_alg_hom N d ρ f))
+    (proj : galg.is_central_proj N mul inv f)
+    (x : ℕ → ℂ) (mem : F.contains x) (i : ℕ) (hi : i<d) :
+    cmat.apply d (galg.as_alg_hom N d ρ f) x i=x i
+  obtain ⟨v,hv,h⟩ := galg.image_apply N e mul inv d hg ρ rep f F span x mem f
+  rw [h i hi,hv i hi]
+  unfold cmat.apply; apply csum.congr; intro j hj
+  have he : galg.as_alg_hom N d ρ (galg.mul N mul inv f f) i j=galg.as_alg_hom N d ρ f i j
+    unfold galg.as_alg_hom; apply csum.congr; intro s hs; rw [proj.1 s hs]
+  rw [he]
+
++ galg.image_translate (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d : ℕ)
+    (hg : FinGroup N e mul inv) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_rep N e mul d ρ)
+    (f : ℕ → ℂ) (F : MetricFrame) (span : F.is_image d (galg.as_alg_hom N d ρ f))
+    (cls : galg.is_class_fn N mul inv f) (s : ℕ) (hs : s<N)
+    (x : ℕ → ℂ) (mem : F.contains x) : F.contains (cmat.apply d (ρ s) x)
+  obtain ⟨v,hv⟩ := (span x).mp mem
+  have eq := span (cmat.apply d (ρ s) x)
+  rw [eq]; use cmat.apply d (ρ s) v; intro i hi
+  have h := cmat.apply_of_agree d (ρ s) (ρ s) x (cmat.apply d (galg.as_alg_hom N d ρ f) v) i (by intro j hj; rfl) hv
+  rw [h,←cmat.apply_mul_rect d d,←cmat.apply_mul_rect d d]
+  unfold cmat.apply; apply csum.congr; intro j hj
+  rw [galg.class_matrix_comm N e mul inv d hg ρ rep f cls s hs i hi j hj]
+
++ cmat.trace_cycle (d n : ℕ) (B C : ℕ → ℕ → ℂ) :
+    cmat.trace d (cmat.mul n B C)=cmat.trace n (cmat.mul d C B)
+  unfold cmat.trace cmat.mul; rw [csum.swap]
+  apply csum.congr; intro j hj; apply csum.congr; intro i hi; ring
+
+-- Split the matrix as B C where B is the frame. C first projects
+-- onto its image and then reads off the coordinates.
++ MetricFrame.image_factor (F : MetricFrame) (d : ℕ) (A : ℕ → ℕ → ℂ)
+    (amb : F.ambient=d) (reg : F.regular) (span : F.is_image d A)
+    (i j : ℕ) (hi : i<d) (hj : j<d) :
+    cmat.mul F.dim F.basis (cmat.mul d F.coordinate_matrix A) i j=A i j
+  have mem : F.contains (fun k => A k j)
+    have eq := span (fun k => A k j)
+    rw [eq]; use fun r => cmat.id r j; intro k hk
+    exact (cmat.mul_id_right d A k j hj).symm
+  have hp := (MetricFrame.mem_iff_project_eq F reg _).mp mem
+  rw [amb] at hp
+  rw [←hp i hi]
+  unfold MetricFrame.project MetricFrame.synthesize cmat.apply cmat.mul
+  apply csum.congr; intro k hk
+  have eq := MetricFrame.coordinate_matrix_apply F (fun t => A t j) k
+  rw [amb] at eq
+  unfold cmat.apply at eq; rw [eq]
+
++ MetricFrame.trace_of_image (F : MetricFrame) (d : ℕ) (A : ℕ → ℕ → ℂ)
+    (amb : F.ambient=d) (reg : F.regular) (span : F.is_image d A)
+    (fix : ∀ x : ℕ → ℂ, F.contains x → ∀ i<d, cmat.apply d A x i=x i) :
+    cmat.trace d A=complex.of_real (F.dim : ℝ)
+  set C := cmat.mul d F.coordinate_matrix A with hC
+  have left : cmat.trace d A=cmat.trace d (cmat.mul F.dim F.basis C)
+    unfold cmat.trace; apply csum.congr; intro i hi
+    rw [hC,MetricFrame.image_factor F d A amb reg span i i hi hi]
+  have right : ∀ i<F.dim, cmat.mul d C F.basis i i=complex.one
+    intro i hi
+    have hb := MetricFrame.coordinate_matrix_basis F reg i i hi hi
+    rw [amb] at hb
+    rw [hC,cmat.mul_rect_assoc d d]
+    have he : ∀ j<d, cmat.mul d A F.basis j i=F.basis j i
+      intro j hj; exact fix _ (MetricFrame.basis_mem F i hi) j hj
+    rw [cmat.mul_congr_right d F.coordinate_matrix _ _ i i he,hb]
+    unfold cmat.id; rfl
+  rw [left,cmat.trace_cycle]
+  unfold cmat.trace; rw [csum.congr F.dim _ _ right,csum.const]
+  unfold complex.smul complex.one complex.of_real; simp
+
++ galg.image_dimension (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d : ℕ)
+    (hg : FinGroup N e mul inv) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_rep N e mul d ρ)
+    (f : ℕ → ℂ) (F : MetricFrame) (span : F.is_image d (galg.as_alg_hom N d ρ f))
+    (amb : F.ambient=d) (reg : F.regular) (proj : galg.is_central_proj N mul inv f) :
+    csum N (fun s => complex.mul (f s) (galg.char d ρ s))=complex.of_real (F.dim : ℝ)
+  have h := MetricFrame.trace_of_image F d (galg.as_alg_hom N d ρ f) amb reg span (fun x hx i hi => galg.image_fixed N e mul inv d hg ρ rep f F span proj x hx i hi)
+  rw [←h]; unfold galg.char cmat.trace galg.as_alg_hom
+  rw [csum.swap d N]; apply csum.congr; intro s hs; rw [csum.scale_left]
+
+-- Finite test functions. To compare traces on a large support, it
+-- suffices to subtract a test vanishing on both representations.
+-> galg.test (N : ℕ) (f t : ℕ → ℂ) : ℂ :=
+  csum N (fun s => complex.mul (f s) (t s))
+
++ galg.test.adjust (N : ℕ) (f g t u : ℕ → ℂ) (E : ℕ → Prop)
+    (off : ∀ s<N, ¬E s → f s=g s)
+    (on : ∀ s<N, E s → t s=u s)
+    (left : galg.test N g t=complex.zero) (right : galg.test N g u=complex.zero) :
+    galg.test N f t=galg.test N f u
+  have e : complex.sub (galg.test N f t) (galg.test N g t)=complex.sub (galg.test N f u) (galg.test N g u)
+    unfold galg.test; rw [←csum.sub,←csum.sub]
+    apply csum.congr; intro s hs
+    by_cases h : E s
+    · rw [on s hs h]
+    · rw [off s hs h]; ring
+  rw [left,right] at e
+  have sub : ∀ z : ℂ, complex.sub z complex.zero=z := by intro z; ring
+  rw [sub,sub] at e; exact e
+
++ galg.test.sum (N k : ℕ) (f : ℕ → ℕ → ℂ) (t : ℕ → ℂ) :
+    galg.test N (fun s => csum k (fun j => f j s)) t=csum k (fun j => galg.test N (f j) t)
+  unfold galg.test; rw [csum.swap k N]
+  apply csum.congr; intro s hs; rw [csum.scale_right]
+
++ galg.test.sum_right (N k : ℕ) (f t : ℕ → ℂ) (u : ℕ → ℕ → ℂ)
+    (eq : ∀ s<N, t s=csum k (fun j => u j s)) :
+    galg.test N f t=csum k (fun j => galg.test N f (u j))
+  unfold galg.test; rw [csum.swap k N]
+  apply csum.congr; intro s hs; rw [eq s hs,csum.scale_left]
+
+-- The disjunction tests the same mixed-radix coordinates as pi_tensor.
+-> galg.pi_support (n : ℕ) (E : ℕ → Prop) : ℕ → ℕ → Prop
+  | 0 => fun _ => False
+  | k + 1 => fun x => galg.pi_support n E k (x/n) ∨ E (x%n)
+
++ galg.pi_tensor.off (n : ℕ) (pos : 0<n) (X Y : ℕ → ℕ → ℂ) (E : ℕ → Prop) :
+    ∀ k : ℕ, (∀ i<k, ∀ s<n, ¬E s → X i s=Y i s) →
+    ∀ x<fg.pi_card (fun _ => n) k, ¬galg.pi_support n E k x →
+      galg.pi_tensor (fun _ => n) X k x=galg.pi_tensor (fun _ => n) Y k x
+  intro k; induction k with eq x hx off r ih eq x hx off
+  · rfl
+  · rw [succ_eq_add_one.nat] at eq hx off ⊢
+    have size : fg.pi_card (fun _ => n) (r+1)=fg.pi_card (fun _ => n) r*n := by rfl
+    rw [size] at hx
+    have div : x/n<fg.pi_card (fun _ => n) r
+      have dm := div_add_mod.nat x n
+      by_contra ge; have le : fg.pi_card (fun _ => n) r≤x/n := by omega
+      nlinarith
+    unfold galg.pi_support at off
+    have h0 : ¬galg.pi_support n E r (x/n)
+      intro h; apply off; left; exact h
+    have h1 : ¬E (x%n)
+      intro h; apply off; right; exact h
+    unfold galg.pi_tensor galg.tensor
+    rw [ih (fun i hi => eq i (by omega)) (x/n) div h0,eq r (by omega) (x%n) (mod_lt.nat x n pos) h1]
+
++ galg.test.tensor_sum (N q k : ℕ) (X : ℕ → ℕ → ℂ) (y t : ℕ → ℂ) :
+    galg.test N (galg.tensor q (fun s => csum k (fun j => X j s)) y) t=
+      csum k (fun j => galg.test N (galg.tensor q (X j) y) t)
+  have e : galg.tensor q (fun s => csum k (fun j => X j s)) y=(fun s => csum k (fun j => galg.tensor q (X j) y s))
+    funext s; unfold galg.tensor; rw [csum.scale_right]
+  rw [e]; exact galg.test.sum N k (fun j => galg.tensor q (X j) y) t
+
++ galg.test.tensor_off (p q n k : ℕ) (pos : 0<n) (size : p=fg.pi_card (fun _ => n) k)
+    (X Y : ℕ → ℕ → ℂ) (y : ℕ → ℂ) (E : ℕ → Prop)
+    (eq : ∀ i<k, ∀ s<n, ¬E s → X i s=Y i s)
+    (s : ℕ) (hs : s<p*q) (off : ¬galg.pi_support n E k (s/q)) :
+    galg.tensor q (galg.pi_tensor (fun _ => n) X k) y s=galg.tensor q (galg.pi_tensor (fun _ => n) Y k) y s
+  have div : s/q<p
+    have dm := div_add_mod.nat s q
+    by_contra ge; have le : p≤s/q := by omega
+    nlinarith
+  rw [size] at div
+  unfold galg.tensor
+  rw [galg.pi_tensor.off n pos X Y E k eq (s/q) div off]
+
+-> galg.twisted_char (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (T : ℕ → ℕ → ℂ) (s : ℕ) : ℂ :=
+  cmat.trace d (cmat.mul d T (ρ s))
+
++ galg.test.trace (N d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (f : ℕ → ℂ) (T : ℕ → ℕ → ℂ) :
+    cmat.trace d (cmat.mul d T (galg.as_alg_hom N d ρ f))=galg.test N f (galg.twisted_char d ρ T)
+  unfold galg.test galg.twisted_char cmat.trace cmat.mul galg.as_alg_hom
+  have e : ∀ s<N, complex.mul (f s) (csum d (fun i => csum d (fun j => complex.mul (T i j) (ρ s j i))))=
+      csum d (fun i => csum d (fun j => complex.mul (T i j) (complex.mul (f s) (ρ s j i))))
+    intro s hs; rw [←csum.scale_left]; apply csum.congr; intro i hi; rw [←csum.scale_left]
+    apply csum.congr; intro j hj; ring
+  rw [csum.congr N _ _ e,csum.swap N d]
+  apply csum.congr; intro i hi; rw [csum.swap N d]
+  apply csum.congr; intro j hj; rw [csum.scale_left]
+
+-- The given matrices R may be expressed in any regular basis for
+-- the image. Intertwining alone identifies their traces.
++ MetricFrame.trace_intertwine (F : MetricFrame) (d : ℕ) (A T R : ℕ → ℕ → ℂ)
+    (amb : F.ambient=d) (reg : F.regular) (span : F.is_image d A)
+    (fix : ∀ x : ℕ → ℂ, F.contains x → ∀ i<d, cmat.apply d A x i=x i)
+    (map : ∀ i<d, ∀ j<F.dim, cmat.mul d T F.basis i j=cmat.mul F.dim F.basis R i j) :
+    cmat.trace F.dim R=cmat.trace d (cmat.mul d T A)
+  set C := cmat.mul d F.coordinate_matrix A with hC
+  have one : ∀ i<F.dim, ∀ j<F.dim, cmat.mul d C F.basis i j=cmat.id i j
+    intro i hi j hj
+    have hb := MetricFrame.coordinate_matrix_basis F reg i j hi hj
+    rw [amb] at hb
+    rw [hC,cmat.mul_rect_assoc d d]
+    have he : ∀ k<d, cmat.mul d A F.basis k j=F.basis k j
+      intro k hk; exact fix _ (MetricFrame.basis_mem F j hj) k hk
+    rw [cmat.mul_congr_right d F.coordinate_matrix _ _ i j he,hb]
+  have left : cmat.trace F.dim (cmat.mul d C (cmat.mul d T F.basis))=cmat.trace F.dim R
+    unfold cmat.trace; apply csum.congr; intro i hi
+    have h : ∀ j<d, cmat.mul d T F.basis j i=cmat.mul F.dim F.basis R j i
+      intro j hj; exact map j hj i hi
+    rw [cmat.mul_congr_right d C _ _ i i h,←cmat.mul_rect_assoc d F.dim]
+    rw [cmat.mul_congr_left F.dim _ _ R i i (one i hi),cmat.mul_id_left F.dim R i i hi]
+  rw [←left,cmat.trace_cycle]
+  unfold cmat.trace; apply csum.congr; intro i hi
+  rw [cmat.mul_rect_assoc d F.dim,hC]
+  apply cmat.mul_congr_right; intro j hj
+  exact MetricFrame.image_factor F d A amb reg span j i hj hi
+
++ galg.image_trace (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d : ℕ)
+    (hg : FinGroup N e mul inv) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_rep N e mul d ρ)
+    (f : ℕ → ℂ) (F : MetricFrame) (span : F.is_image d (galg.as_alg_hom N d ρ f))
+    (amb : F.ambient=d) (reg : F.regular) (proj : galg.is_central_proj N mul inv f)
+    (T R : ℕ → ℕ → ℂ)
+    (map : ∀ i<d, ∀ j<F.dim, cmat.mul d T F.basis i j=cmat.mul F.dim F.basis R i j) :
+    cmat.trace F.dim R=galg.test N f (galg.twisted_char d ρ T)
+  rw [←galg.test.trace]
+  exact MetricFrame.trace_intertwine F d _ T R amb reg span (fun x hx i hi => galg.image_fixed N e mul inv d hg ρ rep f F span proj x hx i hi) map
+
++ galg.twisted_char.id (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) :
+    galg.twisted_char d ρ cmat.id=galg.char d ρ
+  funext s; unfold galg.twisted_char galg.char cmat.trace
+  apply csum.congr; intro i hi; rw [cmat.mul_id_left d (ρ s) i i hi]
+
++ galg.twisted_char.decompose (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ)
+    (T : ℕ → ℕ → ℂ) (m : ℕ) (U : ℕ → ℕ → ℕ → ℂ)
+    (sum : ∀ i<d, ∀ j<d, T i j=csum m (fun k => U k i j)) (s : ℕ) :
+    galg.twisted_char d ρ T s=csum m (fun k => galg.twisted_char d ρ (U k) s)
+  unfold galg.twisted_char cmat.trace cmat.mul
+  rw [csum.swap m d]; apply csum.congr; intro i hi
+  rw [csum.swap m d]; apply csum.congr; intro j hj
+  rw [sum i hi j hj,csum.scale_right]
+
++ cmat.pow_intertwine_rect (d n : ℕ) (T B R : ℕ → ℕ → ℂ)
+    (map : ∀ i<d, ∀ j<n, cmat.mul d T B i j=cmat.mul n B R i j) :
+    ∀ m : ℕ, ∀ i<d, ∀ j<n, cmat.mul d (cmat.pow d T m) B i j=cmat.mul n B (cmat.pow n R m) i j
+  intro m; induction m with i hi j hj k ih i hi j hj
+  · rw [cmat.pow.zero,cmat.pow.zero,cmat.mul_id_left d B i j hi,cmat.mul_id_right n B i j hj]
+  · rw [succ_eq_add_one.nat,cmat.pow.succ,cmat.pow.succ,cmat.mul_rect_assoc d d]
+    have h : ∀ a<d, cmat.mul d T B a j=cmat.mul n B R a j
+      intro a ha; exact map a ha j hj
+    rw [cmat.mul_congr_right d (cmat.pow d T k) _ _ i j h,←cmat.mul_rect_assoc d n,←cmat.mul_rect_assoc n n]
+    exact cmat.mul_congr_left n _ _ R i j (ih i hi)
+
+-- A finite decomposition of the identity. Empty summands are allowed
+-- so that the same index set can serve several representations.
+-> cmat.resolves (d m : ℕ) (X : ℕ → ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<d, ∀ j<d, cmat.id i j=csum m (fun k => X k i j)
+
+-> cmat.scalar_action (d m : ℕ) (T : ℕ → ℕ → ℂ) (X : ℕ → ℕ → ℕ → ℂ) (a : ℕ → ℂ) : Prop :=
+  ∀ k<m, ∀ i<d, ∀ j<d, cmat.mul d T (X k) i j=complex.mul (a k) (X k i j)
+
++ cmat.scalar_action.power (d m : ℕ) (T : ℕ → ℕ → ℂ) (X : ℕ → ℕ → ℕ → ℂ) (a : ℕ → ℂ)
+    (act : cmat.scalar_action d m T X a) (k : ℕ) (hk : k<m) :
+    ∀ b : ℕ, ∀ i<d, ∀ j<d, cmat.mul d (cmat.pow d T b) (X k) i j=complex.mul (cpow_nat (a k) b) (X k i j)
+  intro b; induction b with i hi j hj r ih i hi j hj
+  · have h : cpow_nat (a k) 0=complex.one := by rfl
+    rw [cmat.pow.zero,cmat.mul_id_left d (X k) i j hi,h]; ring
+  · rw [succ_eq_add_one.nat,cmat.pow.succ,cmat.mul_assoc]
+    have h : cpow_nat (a k) (r+1)=complex.mul (cpow_nat (a k) r) (a k) := by rfl
+    have e : cmat.mul d (cmat.pow d T r) (cmat.mul d T (X k)) i j=
+        complex.mul (a k) (cmat.mul d (cmat.pow d T r) (X k) i j)
+      unfold cmat.mul; rw [←csum.scale_left]; apply csum.congr; intro l hl
+      have hit := act k hk l hl j hj
+      unfold cmat.mul at hit; rw [hit]; ring
+    rw [e,ih i hi j hj,h]; ring
+
++ cmat.resolves.power (d m : ℕ) (T : ℕ → ℕ → ℂ) (X : ℕ → ℕ → ℕ → ℂ) (a : ℕ → ℂ)
+    (sum : cmat.resolves d m X) (act : cmat.scalar_action d m T X a) (b : ℕ) :
+    ∀ i<d, ∀ j<d, cmat.pow d T b i j=csum m (fun k => complex.mul (cpow_nat (a k) b) (X k i j))
+  intro i hi j hj
+  have expand : cmat.pow d T b i j=csum m (fun k => cmat.mul d (cmat.pow d T b) (X k) i j)
+    rw [←cmat.mul_id_right d (cmat.pow d T b) i j hj]
+    unfold cmat.mul; rw [csum.swap m d]; apply csum.congr; intro l hl
+    rw [sum l hl j hj,csum.scale_left]
+  rw [expand]; apply csum.congr; intro k hk
+  exact cmat.scalar_action.power d m T X a act k hk b i hi j hj
+
++ galg.test.scale_twist (N d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (f : ℕ → ℂ) (T : ℕ → ℕ → ℂ) (c : ℂ) :
+    galg.test N f (galg.twisted_char d ρ (fun i j => complex.mul c (T i j)))=
+      complex.mul c (galg.test N f (galg.twisted_char d ρ T))
+  rw [←galg.test.trace,←galg.test.trace]
+  unfold cmat.trace cmat.mul; rw [←csum.scale_left]
+  apply csum.congr; intro i hi; rw [←csum.scale_left]
+  apply csum.congr; intro j hj; ring
+
++ galg.test.power (N d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (f : ℕ → ℂ) (m : ℕ)
+    (T : ℕ → ℕ → ℂ) (X : ℕ → ℕ → ℕ → ℂ) (a : ℕ → ℂ)
+    (sum : cmat.resolves d m X) (act : cmat.scalar_action d m T X a) (b : ℕ) :
+    galg.test N f (galg.twisted_char d ρ (cmat.pow d T b))=
+      csum m (fun k => complex.mul (cpow_nat (a k) b) (galg.test N f (galg.twisted_char d ρ (X k))))
+  set L := fun k i j => complex.mul (cpow_nat (a k) b) (X k i j) with hL
+  have split : ∀ s<N, galg.twisted_char d ρ (cmat.pow d T b) s=csum m (fun k => galg.twisted_char d ρ (L k) s)
+    intro s hs; rw [hL]
+    exact galg.twisted_char.decompose d ρ (cmat.pow d T b) m (fun k i j => complex.mul (cpow_nat (a k) b) (X k i j)) (cmat.resolves.power d m T X a sum act b) s
+  rw [galg.test.sum_right N m f _ (fun k => galg.twisted_char d ρ (L k)) split]
+  apply csum.congr; intro k hk; rw [hL,galg.test.scale_twist]

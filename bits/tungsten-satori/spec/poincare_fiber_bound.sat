@@ -1,0 +1,5 @@
+import modular.poincare_fiber_bound
+
+#axioms amp.positions.bound
+#axioms amp.period.bound
+#axioms amp.fiber.bound

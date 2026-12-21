@@ -1,0 +1,697 @@
+-- Standard data compared at represented points, with a finite family of base tests (K2 module A of the Theorem A gap
+-- map, satori-rh/THEOREM_A_CM_MAP.md).  Model and conventions as in modular/cm_standard_data.sat (csd.): N1 = q₁,
+-- E = cm_field d N1, rational vectors `cthj.rat_vec d N1 n`, finite image α⁻¹x = `cm_adelic.diagonal d N1 x`, the
+-- generator H(α⁻¹x)(κ F) = `csd.gen d N1 n F κ x`, a p-adic place v (`cpadic_place p v`).
+--
+-- A represented point is z : (ℂ → ℝ) → ℕ → ℂ whose coordinates i < n are place families with values in E
+-- (`cm_finite_phase.represented (cm_field d N1)`; `csdr.rep_pt`).  Rational points α⁻¹g are represented
+-- (`csdr.rep_pt_diag`) and represented points are closed under addition (`csdr.rep_pt_shift`).
+--
+-- This module proves:
+--   1. `csdr.std_data d N1 n p v J F κ δ f`: ∃ K a x j, (∀ k < K, v(a_k) ≤ 1, x_k rational, δ α⁻¹x_k integral above p,
+--      j_k < J) and f(g) = ∑_k a_k H(α⁻¹x_k)(κ_(j_k) F_(j_k))(g) at every represented g.
+--   2. Closure: `csdr.std_data.zero/.congr/.add/.smul/.csum/.mono`, the generators `csdr.gen_mem`, and the generator
+--      calculus at represented points: `csdr.fin_heis_gen` (H(α⁻¹x) H(α⁻¹y)(κF) = phase · H(α⁻¹(x+y))(κF) at every
+--      represented g, phase = `csd.phase` of valuation 1, via `cm_adelic.bicharacter_add_represented`), hence
+--      `csdr.fin_heis_mem` (stability under H(α⁻¹x), Lean `finHeisenbergOp_mem_standardData`).
+--   3. Comparison with csd.std_data: `csdr.of_csd_rep`, `csdr.of_csd` (every csd.std_data agrees at rational points with
+--      standard data of the family), `csdr.to_csd` (J = 1 gives csd.std_data on (F 0, κ 0)).
+--   4. Splitting by base test: `csdr.split`, `csdr.split_rat` (f = ∑_j f_j with f_j csd.std_data on (F j, κ j)), and
+--      `csdr.jet_series_split` (the csd.jet_series of f is ≡ ∑_j those of the f_j when every F j has common charts).
+--   5. Jets: `csdr.jet_bound` (a bound B ≥ 0 on the jets of standard data on each single base passes to the family,
+--      ultrametric sum), `csdr.norm_jet_jet_series_le_one`, `csdr.norm_jet_jet_series_le_one_mixed` (each base an integral
+--      datum or charted with Θ ≡ 0 on its rational translates, `csdr.jet_series_zero_of_theta_zero`),
+--      `csdr.norm_jet_jet_series_le_pow`, `csdr.norm_jet_minor_prod_jet_series_le`,
+--      `csdr.norm_schur_jet_jet_series_le_of_charges` (the csdd. bounds for standard data of a family).
+--
+-- Deviations.  (a) The translation points x_k are rational (`cthj.rat_vec`), as in csd (the valuation lemmas for
+-- `ctd.semichar` and `csd.phase`, `cfi.v_semichar`/`csd.v_phase`, are stated at rational points); only the comparison
+-- points g are represented.  Represented translation points x_k, and their reduction to rational ones with a unit phase,
+-- are not treated here.
+-- (b) `csdr.jet_series_split` does not go through `csd.jet_series_eq_of_theta_eq` (which needs a chart of f itself;
+-- charts on the different lattices of the F j cannot be merged, see cm_theta_inversion.sat §4) but through the
+-- additivity of θ for jet-summable tests (`csdr.has_theta_csum_test`, `csdr.jet_series_csum`); only charts of the f_j
+-- are used.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+import modular.cm_standard_data_divisibility
+import modular.ordinary_lattice_projection
+import modular.divided_weil_intertwining
+
+-- ====================================================================================
+-- SECTION 1: REPRESENTED POINTS AND THE DEFINITION
+-- ====================================================================================
+
+-- A represented point: every coordinate i < n is a place family with values in E = cm_field d N1 at the finite places
+-- (`cm_finite_phase.represented`), as in `cm_adelic.bicharacter_add_represented`.
+-> csdr.rep_pt (d N1 n : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ) : Prop :=
+  ∀ i < n, cm_finite_phase.represented (cm_field d N1) (fun w => z w i)
+
+-- Standard data with a finite family of base tests (F j, κ j), j < J, compared at represented points.
+-> csdr.std_data (d N1 n p : ℕ) (v : ℂ → ℝ) (J : ℕ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℕ → ℂ) (δ : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : Prop :=
+  ∃ (K : ℕ) (a : ℕ → ℂ) (x : ℕ → ℕ → ℂ) (jj : ℕ → ℕ), (∀ k < K, v (a k) ≤ 1 ∧ cthj.rat_vec d N1 n (x k) ∧ csd.int_after d N1 n p δ (x k) ∧ jj k < J) ∧
+    ∀ g : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N1 n g → f g = csum K (fun k => complex.mul (a k) (csd.gen d N1 n (F (jj k)) (kp (jj k)) (x k) g))
+
++ csdr.rep_pt_diag (d N1 n : ℕ) (hF : ctp.field_ok d N1) (g : ℕ → ℂ) (hg : cthj.rat_vec d N1 n g) :
+    csdr.rep_pt d N1 n (cm_adelic.diagonal d N1 g)
+  unfold csdr.rep_pt
+  exact cm_adelic.diagonal_represented d N1 n hF g hg
+
++ csdr.rep_pt_shift (d N1 n : ℕ) (hF : ctp.field_ok d N1) (g h : (ℂ → ℝ) → ℕ → ℂ) (hg : csdr.rep_pt d N1 n g) (hh : csdr.rep_pt d N1 n h) :
+    csdr.rep_pt d N1 n (cm_adelic.shift g h)
+  have field := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  intro i hi
+  unfold cm_adelic.shift
+  exact cm_finite_phase.represented.add (cm_field d N1) field _ _ (hg i hi) (hh i hi)
+
+-- The generator at an arbitrary point.
++ csdr.gen_apply (d N1 n : ℕ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℂ) (x : ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    csd.gen d N1 n fs kp x z = complex.mul (ctd.semichar d N1 n (cm_adelic.diagonal d N1 x)) (complex.mul (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 x) z) (complex.mul kp (fs (cm_adelic.shift z (cm_adelic.diagonal d N1 x)))))
+  unfold csd.gen ctd.fin_heis cm_adelic.heisenberg
+  trivial
+
++ csdr.fin_heis_apply (d N1 n : ℕ) (y : (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    ctd.fin_heis d N1 n y f z = complex.mul (ctd.semichar d N1 n y) (complex.mul (cm_adelic.bicharacter d N1 n y z) (f (cm_adelic.shift z y)))
+  unfold ctd.fin_heis cm_adelic.heisenberg
+  trivial
+
+-- ====================================================================================
+-- SECTION 2: CLOSURE (zero, congruence, sums, integral scalars, generators)
+-- ====================================================================================
+
++ csdr.std_data.zero (d N1 n p : ℕ) (v : ℂ → ℝ) (J : ℕ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℕ → ℂ) (δ : ℂ) :
+    csdr.std_data d N1 n p v J F kp δ (fun _ => complex.zero)
+  refine ⟨0, fun _ => complex.zero, fun _ => fun _ => complex.zero, fun _ => 0, ?_, ?_⟩
+  · intro k hk
+    exfalso
+    omega
+  · intro g hg
+    rw [csum.zero]
+
+-- Standard data only depend on the values at represented points.
++ csdr.std_data.congr (d N1 n p : ℕ) (v : ℂ → ℝ) (J : ℕ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℕ → ℂ) (δ : ℂ) (f f' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hf : csdr.std_data d N1 n p v J F kp δ f) (same : ∀ g : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N1 n g → f' g = f g) :
+    csdr.std_data d N1 n p v J F kp δ f'
+  obtain ⟨K, a, x, jj, hk, hval⟩ := hf
+  refine ⟨K, a, x, jj, hk, ?_⟩
+  intro g hg
+  rw [same g hg]
+  exact hval g hg
+
++ csdr.std_data.add (d N1 n p : ℕ) (v : ℂ → ℝ) (J : ℕ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℕ → ℂ) (δ : ℂ) (f f' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hf : csdr.std_data d N1 n p v J F kp δ f) (hf' : csdr.std_data d N1 n p v J F kp δ f') :
+    csdr.std_data d N1 n p v J F kp δ (fun z => complex.add (f z) (f' z))
+  obtain ⟨K, a, x, jj, hk, hval⟩ := hf
+  obtain ⟨K', a', x', jj', hk', hval'⟩ := hf'
+  refine ⟨K + K', csv.cat K a a', csv.cat K x x', csv.cat K jj jj', ?_, ?_⟩
+  · intro k hk2
+    by_cases c : k < K
+    · rw [csv.cat_lt K k a a' c, csv.cat_lt K k x x' c, csv.cat_lt K k jj jj' c]
+      exact hk k c
+    · rw [csv.cat_ge K k a a' c, csv.cat_ge K k x x' c, csv.cat_ge K k jj jj' c]
+      exact hk' (k - K) (by omega)
+  · intro g hg
+    rw [hval g hg, hval' g hg, csum.split_add]
+    have e1 : csum K (fun k => complex.mul (csv.cat K a a' k) (csd.gen d N1 n (F (csv.cat K jj jj' k)) (kp (csv.cat K jj jj' k)) (csv.cat K x x' k) g)) = csum K (fun k => complex.mul (a k) (csd.gen d N1 n (F (jj k)) (kp (jj k)) (x k) g))
+      apply csum.congr
+      intro k hk3
+      rw [csv.cat_lt K k a a' hk3, csv.cat_lt K k x x' hk3, csv.cat_lt K k jj jj' hk3]
+    have e2 : csum K' (fun j => complex.mul (csv.cat K a a' (K + j)) (csd.gen d N1 n (F (csv.cat K jj jj' (K + j))) (kp (csv.cat K jj jj' (K + j))) (csv.cat K x x' (K + j)) g)) = csum K' (fun k => complex.mul (a' k) (csd.gen d N1 n (F (jj' k)) (kp (jj' k)) (x' k) g))
+      apply csum.congr
+      intro j hj
+      rw [csv.cat_add K j a a', csv.cat_add K j x x', csv.cat_add K j jj jj']
+    rw [e1, e2]
+
++ csdr.std_data.smul (d N1 n p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (J : ℕ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℕ → ℂ) (δ : ℂ) (c : ℂ) (hc : v c ≤ 1)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d N1 n p v J F kp δ f) :
+    csdr.std_data d N1 n p v J F kp δ (fun z => complex.mul c (f z))
+  obtain ⟨K, a, x, jj, hk, hval⟩ := hf
+  refine ⟨K, fun k => complex.mul c (a k), x, jj, ?_, ?_⟩
+  · intro k hk2
+    have h := hk k hk2
+    exact ⟨csd.v_mul_le_one p v hv c (a k) hc h.1, h.2.1, h.2.2.1, h.2.2.2⟩
+  · intro g hg
+    rw [hval g hg, ← csum.scale_left]
+    apply csum.congr
+    intro k hk2
+    ring
+
++ csdr.std_data.csum (d N1 n p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (J : ℕ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℕ → ℂ) (δ : ℂ) (K : ℕ) (c : ℕ → ℂ)
+    (G : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hc : ∀ k < K, v (c k) ≤ 1) (hG : ∀ k < K, csdr.std_data d N1 n p v J F kp δ (G k)) :
+    csdr.std_data d N1 n p v J F kp δ (fun z => csum K (fun k => complex.mul (c k) (G k z)))
+  have hrec : ∀ m : ℕ, m ≤ K → csdr.std_data d N1 n p v J F kp δ (fun z => csum m (fun k => complex.mul (c k) (G k z)))
+    intro m
+    induction m with h0 r ih hr
+    · have e : (fun (z : (ℂ → ℝ) → ℕ → ℂ) => csum 0 (fun k => complex.mul (c k) (G k z))) = (fun (_ : (ℂ → ℝ) → ℕ → ℂ) => complex.zero)
+        funext z
+        rw [csum.zero]
+      rw [e]
+      exact csdr.std_data.zero d N1 n p v J F kp δ
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      have e : (fun (z : (ℂ → ℝ) → ℕ → ℂ) => csum (r + 1) (fun k => complex.mul (c k) (G k z))) = (fun (z : (ℂ → ℝ) → ℕ → ℂ) => complex.add (csum r (fun k => complex.mul (c k) (G k z))) (complex.mul (c r) (G r z)))
+        funext z
+        rw [csum.succ]
+      rw [e]
+      have a := ih (by omega)
+      have b := csdr.std_data.smul d N1 n p v hv J F kp δ (c r) (hc r (by omega)) (G r) (hG r (by omega))
+      exact csdr.std_data.add d N1 n p v J F kp δ (fun z => csum r (fun k => complex.mul (c k) (G k z))) (fun z => complex.mul (c r) (G r z)) a b
+  exact hrec K (by omega)
+
+-- Enlarging the family: standard data of (J, F, κ) are standard data of any (J', F', κ') extending it.
++ csdr.std_data.mono (d N1 n p : ℕ) (v : ℂ → ℝ) (J J' : ℕ) (F F' : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp kp' : ℕ → ℂ) (δ : ℂ) (hJ : J ≤ J')
+    (hFF : ∀ j < J, F' j = F j) (hkk : ∀ j < J, kp' j = kp j) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d N1 n p v J F kp δ f) :
+    csdr.std_data d N1 n p v J' F' kp' δ f
+  obtain ⟨K, a, x, jj, hk, hval⟩ := hf
+  refine ⟨K, a, x, jj, ?_, ?_⟩
+  · intro k hk2
+    have h := hk k hk2
+    exact ⟨h.1, h.2.1, h.2.2.1, by omega⟩
+  · intro g hg
+    rw [hval g hg]
+    apply csum.congr
+    intro k hk2
+    have h := hk k hk2
+    rw [hFF (jj k) h.2.2.2, hkk (jj k) h.2.2.2]
+
+-- The generators H(α⁻¹x)(κ_j F_j), j < J, x rational with δ α⁻¹x integral above p.
++ csdr.gen_mem (d N1 n p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (J : ℕ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℕ → ℂ) (δ : ℂ) (j0 : ℕ) (hj0 : j0 < J)
+    (x : ℕ → ℂ) (hx : cthj.rat_vec d N1 n x) (hxi : csd.int_after d N1 n p δ x) :
+    csdr.std_data d N1 n p v J F kp δ (csd.gen d N1 n (F j0) (kp j0) x)
+  refine ⟨0 + 1, fun _ => complex.one, fun _ => x, fun _ => j0, ?_, ?_⟩
+  · intro k hk
+    have o := cpadic_place.one p v hv
+    refine ⟨by linarith, hx, hxi, hj0⟩
+  · intro g hg
+    rw [csum.succ, csum.zero, complex.zero_add, complex.one_mul]
+
+-- ====================================================================================
+-- SECTION 3: THE GENERATOR CALCULUS AT REPRESENTED POINTS
+-- ====================================================================================
+
++ csdr.shift_assoc (g a b : (ℂ → ℝ) → ℕ → ℂ) : cm_adelic.shift (cm_adelic.shift g a) b = cm_adelic.shift g (cm_adelic.shift a b)
+  funext w
+  funext i
+  unfold cm_adelic.shift
+  ring
+
+-- H(α⁻¹x) H(α⁻¹y)(κ F) = phase · H(α⁻¹(x + y))(κ F) at every represented point g (`csd.fin_heis_gen` at rational points).
++ csdr.fin_heis_gen (d N1 n : ℕ) (hF : ctp.field_ok d N1) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℂ) (x y : ℕ → ℂ) (g : (ℂ → ℝ) → ℕ → ℂ)
+    (hx : cthj.rat_vec d N1 n x) (hy : cthj.rat_vec d N1 n y) (hg : csdr.rep_pt d N1 n g) :
+    complex.mul (ctd.semichar d N1 n (cm_adelic.diagonal d N1 x)) (complex.mul (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 x) g) (csd.gen d N1 n fs kp y (cm_adelic.shift g (cm_adelic.diagonal d N1 x)))) =
+      complex.mul (csd.phase d N1 n x y) (csd.gen d N1 n fs kp (fun i => complex.add (x i) (y i)) g)
+  have R := ctd.std_datum d N1 n hF
+  have hxy := R.add x y hx hy
+  have rx := csdr.rep_pt_diag d N1 n hF x hx
+  have ry := csdr.rep_pt_diag d N1 n hF y hy
+  have b1 := cm_adelic.bicharacter_add_represented d N1 n hF g (cm_adelic.diagonal d N1 x) (cm_adelic.diagonal d N1 y) hg rx ry
+  have b2 := cm_adelic.bicharacter_add_represented d N1 n hF (cm_adelic.diagonal d N1 x) (cm_adelic.diagonal d N1 y) g rx ry hg
+  have e1 : cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 y) (cm_adelic.shift g (cm_adelic.diagonal d N1 x)) = complex.mul (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 y) g) (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 y) (cm_adelic.diagonal d N1 x)) := b1.2
+  have e2 : cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 (fun i => complex.add (x i) (y i))) g = complex.mul (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 x) g) (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 y) g)
+    rw [← cfi.diag_add d N1 x y]
+    exact b2.1
+  have e3 : cm_adelic.shift (cm_adelic.shift g (cm_adelic.diagonal d N1 x)) (cm_adelic.diagonal d N1 y) = cm_adelic.shift g (cm_adelic.diagonal d N1 (fun i => complex.add (x i) (y i)))
+    rw [csdr.shift_assoc, cfi.diag_add d N1 x y]
+  rw [csdr.gen_apply, csdr.gen_apply, e1, e2, e3]
+  unfold csd.phase
+  have a := csd.alg (ctd.semichar d N1 n (cm_adelic.diagonal d N1 x)) (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 x) g) complex.one (ctd.semichar d N1 n (cm_adelic.diagonal d N1 y)) (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 y) g) (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 y) (cm_adelic.diagonal d N1 x)) (complex.mul kp (fs (cm_adelic.shift g (cm_adelic.diagonal d N1 (fun i => complex.add (x i) (y i)))))) (ctd.semichar d N1 n (cm_adelic.diagonal d N1 (fun i => complex.add (x i) (y i)))) (csd.semichar_ne_zero d N1 n hF (fun i => complex.add (x i) (y i)) hxy)
+  rw [complex.one_mul, complex.one_mul] at a
+  exact a
+
+-- Lean `finHeisenbergOp_mem_standardData` at represented points: standard data with a family of base tests are stable
+-- under H(α⁻¹x) for rational x with δ α⁻¹x integral above p.
++ csdr.fin_heis_mem (d N1 n p : ℕ) (hF : ctp.field_ok d N1) (v : ℂ → ℝ) (hv : cpadic_place p v) (J : ℕ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℕ → ℂ) (δ : ℂ)
+    (x : ℕ → ℂ) (hx : cthj.rat_vec d N1 n x) (hxi : csd.int_after d N1 n p δ x)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d N1 n p v J F kp δ f) :
+    csdr.std_data d N1 n p v J F kp δ (ctd.fin_heis d N1 n (cm_adelic.diagonal d N1 x) f)
+  have R := ctd.std_datum d N1 n hF
+  obtain ⟨K, a, xs, jj, hk, hval⟩ := hf
+  refine ⟨K, fun k => complex.mul (a k) (csd.phase d N1 n x (xs k)), fun k => fun i => complex.add (x i) (xs k i), jj, ?_, ?_⟩
+  · intro k hk2
+    have h := hk k hk2
+    have ph := csd.v_phase d N1 n p hF v hv x (xs k) hx h.2.1
+    refine ⟨?_, R.add x (xs k) hx h.2.1, csd.int_after_add d N1 n p δ x (xs k) hxi h.2.2.1, h.2.2.2⟩
+    rw [cpadic_place.mul p v hv, ph]
+    linarith [h.1]
+  · intro g hg
+    have hgx := csdr.rep_pt_shift d N1 n hF g (cm_adelic.diagonal d N1 x) hg (csdr.rep_pt_diag d N1 n hF x hx)
+    rw [csdr.fin_heis_apply, hval (cm_adelic.shift g (cm_adelic.diagonal d N1 x)) hgx, ← csum.scale_left, ← csum.scale_left]
+    apply csum.congr
+    intro k hk2
+    have h := hk k hk2
+    have e := csdr.fin_heis_gen d N1 n hF (F (jj k)) (kp (jj k)) x (xs k) g hx h.2.1 hg
+    have l : complex.mul (ctd.semichar d N1 n (cm_adelic.diagonal d N1 x)) (complex.mul (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 x) g) (complex.mul (a k) (csd.gen d N1 n (F (jj k)) (kp (jj k)) (xs k) (cm_adelic.shift g (cm_adelic.diagonal d N1 x))))) = complex.mul (a k) (complex.mul (ctd.semichar d N1 n (cm_adelic.diagonal d N1 x)) (complex.mul (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 x) g) (csd.gen d N1 n (F (jj k)) (kp (jj k)) (xs k) (cm_adelic.shift g (cm_adelic.diagonal d N1 x)))))
+      ring
+    rw [l, e]
+    ring
+
+-- ====================================================================================
+-- SECTION 4: COMPARISON WITH csd.std_data (one base test)
+-- ====================================================================================
+
+-- A csd-type presentation on the base (F j0, κ j0) whose identity holds at every represented point is standard data of
+-- the family (for J = 1: j0 = 0).
++ csdr.of_csd_rep (d N1 n p : ℕ) (v : ℂ → ℝ) (J : ℕ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℕ → ℂ) (δ : ℂ) (j0 : ℕ) (hj0 : j0 < J)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (K : ℕ) (a : ℕ → ℂ) (x : ℕ → ℕ → ℂ)
+    (hk : ∀ k < K, v (a k) ≤ 1 ∧ cthj.rat_vec d N1 n (x k) ∧ csd.int_after d N1 n p δ (x k))
+    (hval : ∀ g : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N1 n g → f g = csum K (fun k => complex.mul (a k) (csd.gen d N1 n (F j0) (kp j0) (x k) g))) :
+    csdr.std_data d N1 n p v J F kp δ f
+  refine ⟨K, a, x, fun _ => j0, ?_, hval⟩
+  intro k hk2
+  have h := hk k hk2
+  exact ⟨h.1, h.2.1, h.2.2, hj0⟩
+
+-- Every csd.std_data f on the base (F j0, κ j0) agrees at rational points with standard data of the family: its
+-- presentation ∑ a_k H(α⁻¹x_k)(κ F), read at every point.
++ csdr.of_csd (d N1 n p : ℕ) (v : ℂ → ℝ) (J : ℕ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℕ → ℂ) (δ : ℂ) (j0 : ℕ) (hj0 : j0 < J)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csd.std_data d N1 n p v (F j0) (kp j0) δ f) :
+    ∃ f' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, csdr.std_data d N1 n p v J F kp δ f' ∧ ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → f' (cm_adelic.diagonal d N1 g) = f (cm_adelic.diagonal d N1 g)
+  obtain ⟨K, a, x, hk, hval⟩ := hf
+  refine ⟨fun z => csum K (fun k => complex.mul (a k) (csd.gen d N1 n (F j0) (kp j0) (x k) z)), ?_, ?_⟩
+  · apply csdr.of_csd_rep d N1 n p v J F kp δ j0 hj0 _ K a x hk
+    intro g hg
+    rfl
+  · intro g hg
+    rw [hval g hg]
+
+-- Lean's standardData with one base test: standard data of a family with J = 1, restricted to rational points.
++ csdr.to_csd (d N1 n p : ℕ) (hF : ctp.field_ok d N1) (v : ℂ → ℝ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℕ → ℂ) (δ : ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d N1 n p v 1 F kp δ f) :
+    csd.std_data d N1 n p v (F 0) (kp 0) δ f
+  obtain ⟨K, a, x, jj, hk, hval⟩ := hf
+  refine ⟨K, a, x, ?_, ?_⟩
+  · intro k hk2
+    have h := hk k hk2
+    exact ⟨h.1, h.2.1, h.2.2.1⟩
+  · intro g hg
+    rw [hval (cm_adelic.diagonal d N1 g) (csdr.rep_pt_diag d N1 n hF g hg)]
+    apply csum.congr
+    intro k hk2
+    have h := hk k hk2
+    have j0 : jj k = 0 := by omega
+    rw [j0]
+
+-- ====================================================================================
+-- SECTION 5: SPLITTING BY BASE TEST
+-- ====================================================================================
+
+-- The part of a presentation ∑_k a_k H(α⁻¹x_k)(κ_(j_k) F_(j_k)) that uses the base test j.
+-> csdr.part (d N1 n K : ℕ) (a : ℕ → ℂ) (x : ℕ → ℕ → ℂ) (jj : ℕ → ℕ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℕ → ℂ) (j : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  csum K (fun k => complex.mul (if jj k = j then a k else complex.zero) (csd.gen d N1 n (F j) (kp j) (x k) z))
+
++ csdr.part_std (d N1 n p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (K : ℕ) (a : ℕ → ℂ) (x : ℕ → ℕ → ℂ) (jj : ℕ → ℕ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℕ → ℂ) (δ : ℂ)
+    (hk : ∀ k < K, v (a k) ≤ 1 ∧ cthj.rat_vec d N1 n (x k) ∧ csd.int_after d N1 n p δ (x k)) (j : ℕ) :
+    csd.std_data d N1 n p v (F j) (kp j) δ (csdr.part d N1 n K a x jj F kp j)
+  refine ⟨K, fun k => if jj k = j then a k else complex.zero, x, ?_, ?_⟩
+  · intro k hk2
+    have h := hk k hk2
+    refine ⟨?_, h.2.1, h.2.2⟩
+    by_cases c : jj k = j
+    · rw [if_pos c]
+      exact h.1
+    · rw [if_neg c, cpadic_place.zero p v hv]
+      linarith
+  · intro g hg
+    unfold csdr.part
+    trivial
+
++ csdr.part_sum (d N1 n K J : ℕ) (a : ℕ → ℂ) (x : ℕ → ℕ → ℂ) (jj : ℕ → ℕ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℕ → ℂ)
+    (hj : ∀ k < K, jj k < J) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    csum J (fun j => csdr.part d N1 n K a x jj F kp j z) = csum K (fun k => complex.mul (a k) (csd.gen d N1 n (F (jj k)) (kp (jj k)) (x k) z))
+  unfold csdr.part
+  rw [csum.swap]
+  apply csum.congr
+  intro k hk
+  have hs := csum.single J (jj k) (fun j => complex.mul (a k) (csd.gen d N1 n (F j) (kp j) (x k) z)) (hj k hk)
+  rw [← hs]
+  apply csum.congr
+  intro j hj2
+  by_cases c : jj k = j
+  · have c' : j = jj k := c.symm
+    rw [if_pos c, if_pos c']
+  · have c' : ¬ (j = jj k)
+      intro h
+      apply c
+      rw [h]
+    rw [if_neg c, if_neg c', complex.zero_mul]
+
+-- Splitting: standard data of the family (J, F, κ) are, at every represented point, a sum ∑_j f_j of standard data f_j
+-- on the single bases (F j, κ j).
++ csdr.split (d N1 n p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (J : ℕ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℕ → ℂ) (δ : ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d N1 n p v J F kp δ f) :
+    ∃ fj : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ, (∀ j < J, csd.std_data d N1 n p v (F j) (kp j) δ (fj j)) ∧
+      ∀ g : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N1 n g → f g = csum J (fun j => fj j g)
+  obtain ⟨K, a, x, jj, hk, hval⟩ := hf
+  have hk' : ∀ k < K, v (a k) ≤ 1 ∧ cthj.rat_vec d N1 n (x k) ∧ csd.int_after d N1 n p δ (x k)
+    intro k hk2
+    have h := hk k hk2
+    exact ⟨h.1, h.2.1, h.2.2.1⟩
+  have hj : ∀ k < K, jj k < J
+    intro k hk2
+    exact (hk k hk2).2.2.2
+  refine ⟨csdr.part d N1 n K a x jj F kp, ?_, ?_⟩
+  · intro j hj2
+    exact csdr.part_std d N1 n p v hv K a x jj F kp δ hk' j
+  · intro g hg
+    rw [hval g hg, csdr.part_sum d N1 n K J a x jj F kp hj g]
+
+-- The same at rational points.
++ csdr.split_rat (d N1 n p : ℕ) (hF : ctp.field_ok d N1) (v : ℂ → ℝ) (hv : cpadic_place p v) (J : ℕ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℕ → ℂ) (δ : ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d N1 n p v J F kp δ f) :
+    ∃ fj : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ, (∀ j < J, csd.std_data d N1 n p v (F j) (kp j) δ (fj j)) ∧
+      ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → f (cm_adelic.diagonal d N1 g) = csum J (fun j => fj j (cm_adelic.diagonal d N1 g))
+  obtain ⟨fj, h1, h2⟩ := csdr.split d N1 n p v hv J F kp δ f hf
+  refine ⟨fj, h1, ?_⟩
+  intro g hg
+  exact h2 (cm_adelic.diagonal d N1 g) (csdr.rep_pt_diag d N1 n hF g hg)
+
+-- ====================================================================================
+-- SECTION 6: JET SERIES OF STANDARD DATA OF A FAMILY
+-- ====================================================================================
+
+-- Standard data on one base test with common charts are charted (as `csdp.std_data_charted`, with the charts only).
++ csdr.charted_of_csd (d N1 n p : ℕ) (hF : ctp.field_ok d N1) (v : ℂ → ℝ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp δ : ℂ) (hcc : cti.common_charts d N1 n fs)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csd.std_data d N1 n p v fs kp δ f) : crp.charted d N1 n f
+  obtain ⟨K, a, x, hk, hvalf⟩ := hf
+  have hx : ∀ k < K, cthj.rat_vec d N1 n (x k)
+    intro k hk2
+    exact (hk k hk2).2.1
+  have ch := csdp.charted_csum_rho d N1 n K hF fs hcc (fun k => complex.mul (a k) (complex.mul (ctd.semichar d N1 n (cm_adelic.diagonal d N1 (x k))) kp)) x hx
+  apply csdp.charted_congr d N1 n _ _ ch
+  intro g hg
+  rw [hvalf g hg]
+  apply csum.congr
+  intro k hk2
+  rw [csdp.gen_eq_rho]
+  ring
+
++ csdr.jet_summable_of_charted (d N1 n : ℕ) (G : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hG : crp.charted d N1 n G) :
+    cthj.jet_summable (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) G
+  unfold crp.charted at hG
+  obtain ⟨Fr, u, gm, M, ch, bd⟩ := hG
+  exact cthj.jet_summable_of_chart Fr u (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) G gm ch M bd
+
+-- θ is additive over finite sums of summable tests.
++ csdr.has_theta_csum_test (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (phi : (ℕ → ℂ) → ℂ)
+    (J : ℕ) (G : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (S : ℕ → ℂ) (each : ∀ j < J, cthj.has_theta R A Fn phi (G j) (S j)) :
+    cthj.has_theta R A Fn phi (fun z => csum J (fun j => G j z)) (csum J S)
+  have hrec : ∀ m : ℕ, m ≤ J → cthj.has_theta R A Fn phi (fun z => csum m (fun j => G j z)) (csum m S)
+    intro m
+    induction m with h0 r ih hr
+    · rw [csum.zero]
+      unfold cthj.has_theta
+      apply cfam_sum.congr R R (fun x => complex.zero) _ complex.zero (by intro a; constructor <;> intro u <;> exact u) _ (cthj.cfam_zero R)
+      intro g hg
+      unfold cthj.term
+      rw [csum.zero, complex.mul_zero]
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      have ihr := ih (by omega)
+      have er := each r (by omega)
+      have step := cthj.has_theta_add_test R A Fn phi (fun z => csum r (fun j => G j z)) (G r) (csum r S) (S r) ihr er
+      rw [csum.succ r S]
+      apply cthj.has_theta_congr R A Fn phi phi (fun z => complex.add (csum r (fun j => G j z)) (G r z)) _ _ (by intro g hg; rfl) _ step
+      intro g hg
+      rw [csum.succ r (fun j => G j (Fn g))]
+  exact hrec J (by omega)
+
+-- The jet series is additive over finite sums of jet-summable tests.
++ csdr.jet_series_csum (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (c : ℂ)
+    (J : ℕ) (G : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hs : ∀ j < J, cthj.jet_summable X R A Fn (G j)) :
+    cms2.eqm X (cthj.jet_series X R A Fn c (fun z => csum J (fun j => G j z))) (fun e => csum J (fun j => cthj.jet_series X R A Fn c (G j) e))
+  intro e he
+  have each : ∀ j < J, cthj.has_theta R A Fn (cthj.mono_vec X e) (G j) (cthj.theta R A Fn (cthj.mono_vec X e) (G j))
+    intro j hj
+    have ex := hs j hj e he
+    obtain ⟨S, hS⟩ := ex
+    rw [cthj.theta_eq R A Fn (cthj.mono_vec X e) (G j) S hS]
+    exact hS
+  have sum := csdr.has_theta_csum_test R A Fn (cthj.mono_vec X e) J G (fun j => cthj.theta R A Fn (cthj.mono_vec X e) (G j)) each
+  unfold cthj.jet_series
+  rw [cthj.theta_eq R A Fn (cthj.mono_vec X e) _ _ sum, ← csum.scale_left]
+
+-- The jet series of standard data of a family is (on multi-indices) the sum of the jet series of the parts f_j, when
+-- every base test F j has common charts.
++ csdr.jet_series_split (d N1 n p : ℕ) (hF : ctp.field_ok d N1) (v : ℂ → ℝ) (hv : cpadic_place p v) (J : ℕ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℕ → ℂ) (δ : ℂ)
+    (hcc : ∀ j < J, cti.common_charts d N1 n (F j)) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d N1 n p v J F kp δ f) :
+    ∃ fj : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ, (∀ j < J, csd.std_data d N1 n p v (F j) (kp j) δ (fj j)) ∧
+      (∀ g : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N1 n g → f g = csum J (fun j => fj j g)) ∧
+      ∀ c : ℂ, cms2.eqm (euler_totient N1 * n) (csd.jet_series d N1 n c f) (fun e => csum J (fun j => csd.jet_series d N1 n c (fj j) e))
+  obtain ⟨fj, h1, h2⟩ := csdr.split d N1 n p v hv J F kp δ f hf
+  refine ⟨fj, h1, h2, ?_⟩
+  intro c
+  have hs : ∀ j < J, cthj.jet_summable (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) (fj j)
+    intro j hj
+    have ch := csdr.charted_of_csd d N1 n p hF v (F j) (kp j) δ (hcc j hj) (fj j) (h1 j hj)
+    exact csdr.jet_summable_of_charted d N1 n (fj j) ch
+  have congr0 : cthj.jet_series (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) c f = cthj.jet_series (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) c (fun z => csum J (fun j => fj j z))
+    apply cthj.jet_series_congr
+    intro g hg
+    exact h2 (cm_adelic.diagonal d N1 g) (csdr.rep_pt_diag d N1 n hF g hg)
+  have lin := csdr.jet_series_csum (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) c J fj hs
+  intro e he
+  rw [csdd.jet_series_eq d N1 n c f, congr0, lin e he]
+  apply csum.congr
+  intro j hj
+  rw [csdd.jet_series_eq d N1 n c (fj j)]
+
+-- ====================================================================================
+-- SECTION 7: INTEGRALITY AND DIVISIBILITY OF THE JETS (ultrametric sums over the base tests)
+-- ====================================================================================
+
++ csdr.fock_zero (X D : ℕ) (Q : (ℕ → ℕ) → ℂ) : mvpoly.fock_pairing X D Q (fun _ => complex.zero) = complex.zero
+  unfold mvpoly.fock_pairing
+  apply csum.zero_of_all_zero
+  intro i hi
+  rw [complex.mul_zero, complex.mul_zero]
+
+-- The jet is linear in the series.
++ csdr.mv_jet_csum (X D : ℕ) (Q : (ℕ → ℕ) → ℂ) (J : ℕ) (G : ℕ → (ℕ → ℕ) → ℂ) :
+    mv_jet X D Q (fun e => csum J (fun j => G j e)) = csum J (fun j => mv_jet X D Q (G j))
+  have hrec : ∀ m : ℕ, mv_jet X D Q (fun e => csum m (fun j => G j e)) = csum m (fun j => mv_jet X D Q (G j))
+    intro m
+    induction m with r ih
+    · have e0 : (fun (e : ℕ → ℕ) => csum 0 (fun j => G j e)) = (fun (_ : ℕ → ℕ) => complex.zero)
+        funext e
+        rw [csum.zero]
+      rw [e0, csum.zero]
+      unfold mv_jet
+      exact csdr.fock_zero X D Q
+    · rw [succ_eq_add_one.nat]
+      have e1 : (fun (e : ℕ → ℕ) => csum (r + 1) (fun j => G j e)) = sernau.mvps_add (fun (e : ℕ → ℕ) => csum r (fun j => G j e)) (G r)
+        funext e
+        unfold sernau.mvps_add
+        rw [csum.succ]
+      rw [e1, csum.succ, ← ih]
+      unfold mv_jet
+      exact mvpoly.fock_pairing_add_right X D Q (fun (e : ℕ → ℕ) => csum r (fun j => G j e)) (G r)
+  exact hrec J
+
+-- Ultrametric bound for finite sums.
++ csdr.v_csum_le (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (J : ℕ) (f : ℕ → ℂ) (B : ℝ) (hB : 0 ≤ B) (hf : ∀ j < J, v (f j) ≤ B) : v (csum J f) ≤ B
+  have hrec : ∀ k : ℕ, k ≤ J → v (csum k f) ≤ B
+    intro k
+    induction k with h0 r ih hr
+    · rw [csum.zero, cpadic_place.zero l v hv]
+      linarith
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [csum.succ]
+      have a := ih (by omega)
+      have b := hf r (by omega)
+      have m := cpadic_place.add_le_max l v hv (csum r f) (f r)
+      have mm := max_le.real _ _ B a b
+      linarith
+  exact hrec J (by omega)
+
+-- Glue: a bound B ≥ 0 on the jets of all standard data on each single base (F j, κ j) holds for standard data of the
+-- family (charts of every F j).
++ csdr.jet_bound (d N1 n p : ℕ) (hF : ctp.field_ok d N1) (v : ℂ → ℝ) (hv : cpadic_place p v) (J : ℕ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℕ → ℂ) (δ : ℂ)
+    (hcc : ∀ j < J, cti.common_charts d N1 n (F j)) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d N1 n p v J F kp δ f)
+    (c : ℂ) (D : ℕ) (Q : (ℕ → ℕ) → ℂ) (B : ℝ) (hB : 0 ≤ B)
+    (hbd : ∀ j < J, ∀ g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, csd.std_data d N1 n p v (F j) (kp j) δ g → v (mv_jet (euler_totient N1 * n) D Q (csd.jet_series d N1 n c g)) ≤ B) :
+    v (mv_jet (euler_totient N1 * n) D Q (csd.jet_series d N1 n c f)) ≤ B
+  obtain ⟨fj, h1, h2, h3⟩ := csdr.jet_series_split d N1 n p hF v hv J F kp δ hcc f hf
+  have hj := csdd.jet_congr (euler_totient N1 * n) D Q _ _ (h3 c)
+  rw [hj, csdr.mv_jet_csum (euler_totient N1 * n) D Q J (fun j => csd.jet_series d N1 n c (fj j))]
+  apply csdr.v_csum_le p v hv J _ B hB
+  intro j hj2
+  exact hbd j hj2 (fj j) (h1 j hj2)
+
++ csdr.common_charts_of_int_datum (N0 d s n : ℕ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℂ) (hD : csd.int_datum N0 d s n fs kp) :
+    cti.common_charts d (cm_N1 N0 s) n fs
+  unfold csd.int_datum at hD
+  exact hD.1.2.2
+
+-- Lean `norm_jet_jetSeries_le_one` for standard data of a family: if every (F j, κ j) is an integral datum, the jet along
+-- an integral Q of the jet series at conj δ · d · jetScale is integral.
++ csdr.norm_jet_jet_series_le_one (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (u : ℂ) (hu : v u = 1) (J : ℕ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℕ → ℂ) (hD : ∀ j < J, csd.int_datum N0 d s n (F j) (kp j))
+    (δ : ℂ) (hδ : quad_int d δ) (hδ0 : δ ≠ complex.zero) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) n p v J F kp δ f)
+    (Q : (ℕ → ℕ) → ℂ) (hQ : ∀ e : ℕ → ℕ, v (Q e) ≤ 1) (D : ℕ) :
+    v (mv_jet (euler_totient (cm_N1 N0 s) * n) D Q (csd.jet_series d (cm_N1 N0 s) n (complex.mul (complex.mul (complex.conj δ) (complex.of_real (d : ℝ))) (ctf.jet_scale N0 d s u)) f)) ≤ 1
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hcc : ∀ j < J, cti.common_charts d (cm_N1 N0 s) n (F j)
+    intro j hj
+    exact csdr.common_charts_of_int_datum N0 d s n (F j) (kp j) (hD j hj)
+  have h01 : (0 : ℝ) ≤ 1 := by norm_num
+  apply csdr.jet_bound d (cm_N1 N0 s) n p hF v hv J F kp δ hcc f hf _ D Q 1 h01
+  intro j hj g hg
+  exact csdd.norm_jet_jet_series_le_one N0 d s n hP hn p v hv u hu (F j) (kp j) (hD j hj) δ hδ hδ0 g hg Q hQ D
+
+-- Lean `norm_jet_jetSeries_le_pow` for standard data of a family.
++ csdr.norm_jet_jet_series_le_pow (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (u : ℂ) (hu : v u = 1) (J : ℕ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℕ → ℂ) (hD : ∀ j < J, csd.int_datum N0 d s n (F j) (kp j))
+    (δ : ℂ) (hδ : quad_int d δ) (hδ0 : δ ≠ complex.zero) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) n p v J F kp δ f)
+    (c : ℂ) (Q : (ℕ → ℕ) → ℂ) (l : ℕ) (hQh : mvpoly.is_homogeneous (euler_totient (cm_N1 N0 s) * n) l Q) (hQ : ∀ e : ℕ → ℕ, v (Q e) ≤ 1) (D : ℕ) :
+    v (mv_jet (euler_totient (cm_N1 N0 s) * n) D Q (csd.jet_series d (cm_N1 N0 s) n (complex.mul c (ctf.jet_scale N0 d s u)) f)) ≤
+      (v (complex.mul c (complex.inv (complex.mul (complex.conj δ) (complex.of_real (d : ℝ)))))) ^ l
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hcc : ∀ j < J, cti.common_charts d (cm_N1 N0 s) n (F j)
+    intro j hj
+    exact csdr.common_charts_of_int_datum N0 d s n (F j) (kp j) (hD j hj)
+  have h0 := pow_nonneg.real (v (complex.mul c (complex.inv (complex.mul (complex.conj δ) (complex.of_real (d : ℝ)))))) l (cpadic_place.nonneg p v hv (complex.mul c (complex.inv (complex.mul (complex.conj δ) (complex.of_real (d : ℝ))))))
+  apply csdr.jet_bound d (cm_N1 N0 s) n p hF v hv J F kp δ hcc f hf _ D Q _ h0
+  intro j hj g hg
+  exact csdd.norm_jet_jet_series_le_pow N0 d s n hP hn p v hv u hu (F j) (kp j) (hD j hj) δ hδ hδ0 g hg c Q l hQh hQ D
+
+-- Lean `norm_jet_minorProd_jetSeries_le` for standard data of level one of a family (p not split).
++ csdr.norm_jet_minor_prod_jet_series_le (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (p : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (hp : chi_k d p ≠ 1) (u : ℂ) (hu : v u = 1) (J : ℕ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℕ → ℂ)
+    (hD : ∀ j < J, csd.int_datum N0 d s (N * n) (F j) (kp j)) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) (N * n) p v J F kp complex.one f)
+    (c : ℂ) (hc : v c ≤ 1) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (hT : is_row_filling (euler_totient (cm_N1 N0 s)) N κ T)
+    (y : ℕ → ℕ → ℕ → ℂ) (hy : ∀ τ < euler_totient (cm_N1 N0 s), ∀ a < n, ∀ k : ℕ, v (y τ a k) ≤ 1) :
+    v (mv_jet (euler_totient (cm_N1 N0 s) * (N * n)) (boxes (euler_totient (cm_N1 N0 s)) N κ)
+        (minor_prod (euler_totient (cm_N1 N0 s)) N n κ T y) (csd.jet_series d (cm_N1 N0 s) (N * n) (complex.mul c (ctf.jet_scale N0 d s u)) f)) ≤
+      rpow (p : ℝ) (-(predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) κ N -
+        (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hcc : ∀ j < J, cti.common_charts d (cm_N1 N0 s) (N * n) (F j)
+    intro j hj
+    exact csdr.common_charts_of_int_datum N0 d s (N * n) (F j) (kp j) (hD j hj)
+  have h0 := rpow.pos (p : ℝ) (-(predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) κ N - (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+  have h0' := le_of_lt.real _ _ h0
+  apply csdr.jet_bound d (cm_N1 N0 s) (N * n) p hF v hv J F kp complex.one hcc f hf _ _ _ _ h0'
+  intro j hj g hg
+  exact csdd.norm_jet_minor_prod_jet_series_le N0 d s N n hP hNn p v hv hp u hu (F j) (kp j) (hD j hj) g hg c hc κ T hT y hy
+
+-- Lean `norm_schurJet_jetSeries_le_of_charges` for standard data of level one of a family.
++ csdr.norm_schur_jet_jet_series_le_of_charges (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (p : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (hp : chi_k d p ≠ 1) (u : ℂ) (hu : v u = 1) (J : ℕ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℕ → ℂ)
+    (hD : ∀ j < J, csd.int_datum N0 d s (N * n) (F j) (kp j)) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) (N * n) p v J F kp complex.one f)
+    (c : ℂ) (hc : v c ≤ 1) (κ : ℕ → ℕ → ℕ) (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ))
+    (marked : ℕ → Prop) (w : ℕ → ℕ → ℕ → ℕ)
+    (hw : ∀ e : ℕ, partner_exps d p e → is_charge_exponent (euler_totient (cm_N1 N0 s)) N (ctp.pr (cm_N1 N0 s) p e) marked w)
+    (i' i : ℕ → ℕ) (hi' : schur.is_weyl_index (euler_totient (cm_N1 N0 s)) N κ i') (hi : schur.is_weyl_index (euler_totient (cm_N1 N0 s)) n κ i) :
+    v (schur_jet (euler_totient (cm_N1 N0 s)) N n κ (csd.jet_series d (cm_N1 N0 s) (N * n) (complex.mul c (ctf.jet_scale N0 d s u)) f) i' i) ≤
+      rpow (p : ℝ) ((filling_charge (euler_totient (cm_N1 N0 s)) N κ w (schur.weyl_filling N κ i') : ℝ) -
+        (predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) (erase_height_one κ marked) N +
+          gamma_prime d p * ((boxes (euler_totient (cm_N1 N0 s)) N κ : ℝ) - (boxes (euler_totient (cm_N1 N0 s)) N (erase_height_one κ marked) : ℝ)) -
+          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hcc : ∀ j < J, cti.common_charts d (cm_N1 N0 s) (N * n) (F j)
+    intro j hj
+    exact csdr.common_charts_of_int_datum N0 d s (N * n) (F j) (kp j) (hD j hj)
+  have h0 := rpow.pos (p : ℝ) ((filling_charge (euler_totient (cm_N1 N0 s)) N κ w (schur.weyl_filling N κ i') : ℝ) - (predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) (erase_height_one κ marked) N + gamma_prime d p * ((boxes (euler_totient (cm_N1 N0 s)) N κ : ℝ) - (boxes (euler_totient (cm_N1 N0 s)) N (erase_height_one κ marked) : ℝ)) - (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+  have h0' := le_of_lt.real _ _ h0
+  unfold schur_jet
+  apply csdr.jet_bound d (cm_N1 N0 s) (N * n) p hF v hv J F kp complex.one hcc f hf _ _ _ _ h0'
+  intro j hj g hg
+  have b := csdd.norm_schur_jet_jet_series_le_of_charges N0 d s N n hP hNn p v hv hp u hu (F j) (kp j) (hD j hj) g hg c hc κ hκ marked w hw i' i hi' hi
+  unfold schur_jet at b
+  exact b
+
+-- A base test all of whose rational translates have Θ ≡ 0 (with common charts) contributes nothing: the jet series of
+-- standard data on it vanish on multi-indices.
++ csdr.jet_series_zero_of_theta_zero (d N1 n p : ℕ) (hF : ctp.field_ok d N1) (v : ℂ → ℝ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp δ : ℂ) (hcc : cti.common_charts d N1 n fs)
+    (hz : ∀ x : ℕ → ℂ, cthj.rat_vec d N1 n x → ∀ y : ℕ → ℂ, ctd.theta d N1 n (ctd.rho d N1 n x fs) y = complex.zero)
+    (g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hg : csd.std_data d N1 n p v fs kp δ g) (c : ℂ) :
+    cms2.eqm (euler_totient N1 * n) (csd.jet_series d N1 n c g) (fun _ => complex.zero)
+  obtain ⟨K, a, x, hk, hval⟩ := hg
+  have hx : ∀ k < K, cthj.rat_vec d N1 n (x k)
+    intro k hk2
+    exact (hk k hk2).2.1
+  have congr0 : cthj.jet_series (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) c g = cthj.jet_series (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) c (fun z => csum K (fun k => complex.mul (complex.mul (a k) (complex.mul (ctd.semichar d N1 n (cm_adelic.diagonal d N1 (x k))) kp)) (ctd.rho d N1 n (x k) fs z)))
+    apply cthj.jet_series_congr
+    intro h hh
+    rw [hval h hh]
+    apply csum.congr
+    intro k hk2
+    rw [csdp.gen_eq_rho]
+    ring
+  have hch : ∀ k < K, crp.charted d N1 n (ctd.rho d N1 n (x k) fs)
+    intro k hk2
+    exact cti.charted_of_common d N1 n fs hcc (x k) (hx k hk2)
+  have hs : ∀ k < K, cthj.jet_summable (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) ((fun (k : ℕ) => fun (z : (ℂ → ℝ) → ℕ → ℂ) => complex.mul (complex.mul (a k) (complex.mul (ctd.semichar d N1 n (cm_adelic.diagonal d N1 (x k))) kp)) (ctd.rho d N1 n (x k) fs z)) k)
+    intro k hk2
+    have ch := csdp.charted_smul d N1 n (complex.mul (a k) (complex.mul (ctd.semichar d N1 n (cm_adelic.diagonal d N1 (x k))) kp)) (ctd.rho d N1 n (x k) fs) (hch k hk2)
+    exact csdr.jet_summable_of_charted d N1 n _ ch
+  have lin := csdr.jet_series_csum (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) c K (fun (k : ℕ) => fun (z : (ℂ → ℝ) → ℕ → ℂ) => complex.mul (complex.mul (a k) (complex.mul (ctd.semichar d N1 n (cm_adelic.diagonal d N1 (x k))) kp)) (ctd.rho d N1 n (x k) fs z)) hs
+  intro e he
+  rw [csdd.jet_series_eq d N1 n c g, congr0, lin e he]
+  apply csum.zero_of_all_zero
+  intro k hk2
+  have sm := cthj.jet_series_smul_test (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) c (complex.mul (a k) (complex.mul (ctd.semichar d N1 n (cm_adelic.diagonal d N1 (x k))) kp)) (ctd.rho d N1 n (x k) fs)
+  have hz0 : ∀ y : ℕ → ℂ, ctd.theta d N1 n (ctd.rho d N1 n (x k) fs) y = csum 0 (fun i => complex.mul ((fun (_ : ℕ) => complex.zero) i) (ctd.theta d N1 n ((fun (_ : ℕ) => ctd.rho d N1 n (x k) fs) i) y))
+    intro y
+    rw [csum.zero]
+    exact hz (x k) (hx k hk2) y
+  have hG0 : ∀ i < 0, crp.charted d N1 n ((fun (_ : ℕ) => ctd.rho d N1 n (x k) fs) i)
+    intro i hi
+    exfalso
+    omega
+  have z0 := csd.jet_series_eq_of_theta_eq d N1 n 0 c (ctd.rho d N1 n (x k) fs) (hch k hk2) (fun _ => complex.zero) (fun _ => ctd.rho d N1 n (x k) fs) hG0 hz0 e he
+  rw [csum.zero] at z0
+  rw [csdd.jet_series_eq d N1 n c (ctd.rho d N1 n (x k) fs)] at z0
+  rw [sm]
+  unfold sernau.mvps_smul
+  rw [z0, complex.mul_zero]
+
+-- `csdr.norm_jet_jet_series_le_one` when each base test is an integral datum OR has common charts and Θ ≡ 0 at all its
+-- rational translates.
++ csdr.norm_jet_jet_series_le_one_mixed (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (u : ℂ) (hu : v u = 1) (J : ℕ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℕ → ℂ)
+    (hD : ∀ j < J, csd.int_datum N0 d s n (F j) (kp j) ∨ (cti.common_charts d (cm_N1 N0 s) n (F j) ∧ ∀ x : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n x → ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n x (F j)) y = complex.zero))
+    (δ : ℂ) (hδ : quad_int d δ) (hδ0 : δ ≠ complex.zero) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) n p v J F kp δ f)
+    (Q : (ℕ → ℕ) → ℂ) (hQ : ∀ e : ℕ → ℕ, v (Q e) ≤ 1) (D : ℕ) :
+    v (mv_jet (euler_totient (cm_N1 N0 s) * n) D Q (csd.jet_series d (cm_N1 N0 s) n (complex.mul (complex.mul (complex.conj δ) (complex.of_real (d : ℝ))) (ctf.jet_scale N0 d s u)) f)) ≤ 1
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hcc : ∀ j < J, cti.common_charts d (cm_N1 N0 s) n (F j)
+    intro j hj
+    obtain h1 | h2 := hD j hj
+    · exact csdr.common_charts_of_int_datum N0 d s n (F j) (kp j) h1
+    · exact h2.1
+  have h01 : (0 : ℝ) ≤ 1 := by norm_num
+  apply csdr.jet_bound d (cm_N1 N0 s) n p hF v hv J F kp δ hcc f hf _ D Q 1 h01
+  intro j hj g hg
+  obtain h1 | h2 := hD j hj
+  · exact csdd.norm_jet_jet_series_le_one N0 d s n hP hn p v hv u hu (F j) (kp j) h1 δ hδ hδ0 g hg Q hQ D
+  · have z := csdr.jet_series_zero_of_theta_zero d (cm_N1 N0 s) n p hF v (F j) (kp j) δ h2.1 h2.2 g hg (complex.mul (complex.mul (complex.conj δ) (complex.of_real (d : ℝ))) (ctf.jet_scale N0 d s u))
+    have m := csdd.jet_congr (euler_totient (cm_N1 N0 s) * n) D Q _ _ z
+    rw [m]
+    unfold mv_jet
+    rw [csdr.fock_zero, cpadic_place.zero p v hv]
+    linarith
+
+#axioms csdr.rep_pt_diag
+#axioms csdr.rep_pt_shift
+#axioms csdr.std_data.zero
+#axioms csdr.std_data.congr
+#axioms csdr.std_data.add
+#axioms csdr.std_data.smul
+#axioms csdr.std_data.csum
+#axioms csdr.std_data.mono
+#axioms csdr.gen_mem
+#axioms csdr.fin_heis_gen
+#axioms csdr.fin_heis_mem
+#axioms csdr.of_csd_rep
+#axioms csdr.of_csd
+#axioms csdr.to_csd
+#axioms csdr.split
+#axioms csdr.split_rat
+#axioms csdr.jet_series_csum
+#axioms csdr.jet_series_split
+#axioms csdr.jet_bound
+#axioms csdr.jet_series_zero_of_theta_zero
+#axioms csdr.norm_jet_jet_series_le_one
+#axioms csdr.norm_jet_jet_series_le_one_mixed
+#axioms csdr.norm_jet_jet_series_le_pow
+#axioms csdr.norm_jet_minor_prod_jet_series_le
+#axioms csdr.norm_schur_jet_jet_series_le_of_charges

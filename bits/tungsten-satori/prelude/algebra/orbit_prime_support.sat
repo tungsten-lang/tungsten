@@ -1,0 +1,253 @@
+-- A finite action can have a kernel. To control the prime divisors
+-- of an orbit, only require powers returning its base point.
+import algebra.brauer_induction
+import algebra.finite_field_lin_alg
+import finite_transversal
+
++ FinAction.fixed_multiple (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (G : FinGroup N one mul inv) (M : ℕ) (act : ℕ → ℕ → ℕ) (A : FinAction N one mul M act)
+    (y : ℕ) (hy : y<M) (g : ℕ) (hg : g<N) (r : ℕ) (fix : act (fg.pow one mul g r) y=y) :
+    ∀ t : ℕ, act (fg.pow one mul g (r*t)) y=y
+  have lt := fg.pow_lt N one mul inv G g hg
+  intro t; induction t with k ih
+  · rw [mul_zero.nat,fg.pow.zero,A.act_one y hy]
+  · have eq : r*(k+1)=r*k+r := by ring
+    rw [succ_eq_add_one.nat,eq,fg.pow_add N one mul inv G g hg (r*k) r,A.act_mul _ (lt (r*k)) _ (lt r) y hy,fix,ih]
+
++ FinAction.fixed_coprime (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (G : FinGroup N one mul inv) (M : ℕ) (act : ℕ → ℕ → ℕ) (A : FinAction N one mul M act)
+    (y : ℕ) (hy : y<M) (p r : ℕ) (hp : is_prime_nat p) (away : ¬(p∣r)) :
+    ∀ e : ℕ, ∀ g<N, act (fg.pow one mul g (p^e)) y=y → act (fg.pow one mul g r) y=y → act g y=y
+  have fixed := FinAction.fixed_multiple N one mul inv G M act A y hy
+  have single : ∀ g<N, fg.pow one mul g 1=g
+    intro g hg; have eq : 1=0+1 := rfl; rw [eq,fg.pow.succ,fg.pow.zero,G.one_mul g hg]
+  intro e; induction e with g hg full fix k ih g hg full fix
+  · rw [pow_zero.nat,single g hg] at full; exact full
+  · have lt := fg.pow_lt N one mul inv G g hg
+    have step : act (fg.pow one mul g p) y=y
+      apply ih _ (lt p)
+      · rw [succ_eq_add_one.nat,pow_succ.nat,mul_comm.nat (p^k) p,FinGroup.pow_mul N one mul inv G g hg p (p^k)] at full
+        exact full
+      · rw [←FinGroup.pow_mul N one mul inv G g hg p r,mul_comm.nat p r]; exact fixed g hg r fix p
+    set u := fp.inv p r with hu
+    set a := (r*u)/p with ha
+    have eq : r*u=1+p*a
+      have h := div_add_mod.nat (r*u) p
+      rw [hu,fp.mul_inv_mod p r hp away] at h
+      rw [ha,hu]; omega
+    have h := fixed g hg r fix u
+    rw [eq,fg.pow_add N one mul inv G g hg 1 (p*a),A.act_mul _ (lt 1) _ (lt (p*a)) y hy,fixed g hg p step a,single g hg] at h
+    exact h
+
++ fin_sub.nth_rank (P : ℕ → Prop) (x : ℕ) (px : P x) :
+    ∀ M : ℕ, x<M → fin_sub.card x P<fin_sub.card M P ∧ fin_sub.nth P M (fin_sub.card x P)=x
+  intro M; induction M with hx m ih hx
+  · omega
+  · rw [succ_eq_add_one.nat] at hx ⊢
+    have step : fin_sub.card (m+1) P=fin_sub.card m P+(if P m then 1 else 0)
+      unfold fin_sub.card; rw [sum_below_succ]
+    have read : fin_sub.nth P (m+1) (fin_sub.card x P)=(if P m ∧ fin_sub.card x P=fin_sub.card m P then m else fin_sub.nth P m (fin_sub.card x P)) := rfl
+    rw [step,read]
+    by_cases last : x=m
+    · rw [←last,if_pos px,if_pos (by exact ⟨px,rfl⟩)]; exact ⟨by omega,rfl⟩
+    · obtain ⟨lt,eq⟩ := ih (by omega)
+      rw [if_neg (by intro h; have e := h.2; omega),eq]
+      exact ⟨by omega,rfl⟩
+
++ FinSubgroup.pow_card (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (G : FinGroup N one mul inv) (H : ℕ → Prop) (sub : FinSubgroup N one mul inv H)
+    (g : ℕ) (hg : g<N) (mem : H g) : fg.pow one mul g (fin_sub.card N H)=one
+  obtain ⟨F,ι,_⟩ := FinSubgroup.to_fin_group N one mul inv G H sub
+  obtain ⟨bound,read⟩ := fin_sub.nth_rank H g mem N hg
+  set x := fin_sub.card g H with hx
+  set K := fin_sub.card N H with hK
+  set e := FinSubgroup.one_idx N one H with he
+  set m := FinSubgroup.mul_idx N mul H with hm
+  set i := FinSubgroup.inv_idx N inv H with hi
+  have pow : ∀ t : ℕ, fg.pow one mul g t=fin_sub.nth H N (fg.pow e m x t)
+    intro t; induction t with t ih
+    · rw [fg.pow.zero,fg.pow.zero,ι.map_one]
+    · rw [succ_eq_add_one.nat,fg.pow.succ,fg.pow.succ,ι.map_mul _ (fg.pow_lt K e m i F x bound t) x bound,read,ih]
+  have ord := FinGroup.ord_spec K e m i F x bound
+  rw [pow,(ord.2.2.1 K).mpr ord.2.2.2.1,ι.map_one]
+
+-- A Sylow subgroup for any other prime fixes the point. Its order
+-- divides the stabilizer, so that prime cannot divide the orbit size.
++ FinAction.orbit_prime_support (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (G : FinGroup N one mul inv) (M : ℕ) (act : ℕ → ℕ → ℕ) (A : FinAction N one mul M act)
+    (y : ℕ) (hy : y<M) (q : ℕ)
+    (returns : ∀ g<N, ∃ j : ℕ, act (fg.pow one mul g (q^j)) y=y)
+    (p : ℕ) (hp : is_prime_nat p) (div : p∣fin_sub.card M (fun z => ∃ g<N, act g y=z)) : p∣q
+  by_contra away
+  obtain ⟨H,sub,order⟩ := FinGroup.exists_sylow N one mul inv G p hp
+  have all : ∀ g<N, H g → act g y=y
+    intro g hg mem
+    obtain ⟨j,fix⟩ := returns g hg
+    have nd : ¬(p∣q^j)
+      intro h; exact away (prime_dvd_of_dvd_pow.nat p q j (is_prime_nat.to_prime_ci p hp) h)
+    apply FinAction.fixed_coprime N one mul inv G M act A y hy p (q^j) hp nd (vp p N) g hg
+    · rw [←order,FinSubgroup.pow_card N one mul inv G H sub g hg mem,A.act_one y hy]
+    · exact fix
+  have stab := FinAction.stab_is_subgroup N one mul inv G M act A y hy
+  have divides := FinSubgroup.card_dvd_of_sub N one mul inv G H _ sub stab all
+  rw [order] at divides
+  have hp2 := hp.1
+  have pos : 0<p := by omega
+  have hd := FinAction.orbit_mul_stab N one mul inv G M act A y hy
+  obtain ⟨s,hs⟩ := (dvd.iff_exists _ _ (pow_pos.nat p (vp p N) pos)).mp divides
+  obtain ⟨a,ha⟩ := (dvd.iff_exists p _ pos).mp div
+  rw [hs,ha] at hd
+  apply vp.not_pow_succ_dvd p N hp2 (FinGroup.pos N one mul inv G)
+  apply (dvd.iff_exists _ _ (pow_pos.nat p (vp p N+1) pos)).mpr
+  have eq : p^(vp p N)*p*(a*s)=p*a*(p^(vp p N)*s) := by ring
+  use a*s; rw [pow_succ.nat,eq,hd]
+
+-- Only the set acted upon is finite. Enumerate the maps on the
+-- interval, choosing one representative from each fibre.
+prop_structure interval_action (M : ℕ) (H : α → Prop) (act : α → ℕ → ℕ) :=
+  maps : ∀ g, H g → ∀ x<M, act g x<M
+  id : ∃ e, H e ∧ ∀ x<M, act e x=x
+  comp : ∀ g h, H g → H h → ∃ u, H u ∧ ∀ x<M, act u x=act g (act h x)
+  inverse : ∀ g, H g → ∃ h, H h ∧ ∀ x<M, act h (act g x)=x ∧ act g (act h x)=x
+
++ interval_action.list (M : ℕ) (pos : 0<M) (H : α → Prop) (act : α → ℕ → ℕ)
+    (A : interval_action M H act) :
+    ∃ N≤M^M, ∃ f : ℕ → α, transversal H (fun g h => ∀ x<M, act g x=act h x) N f
+  set code := fun g => ff.base_encode M M (act g) with hc
+  set s := fun t => choice (fun g => H g ∧ code g=t) with hs
+  have common : ∀ g h u, (∀ x<M, act g x=act h x) → (∀ x<M, act g x=act u x) → ∀ x<M, act h x=act u x
+    intro g h u a b x hx; rw [←a x hx,b x hx]
+  apply transversal.extract H (fun g h => ∀ x<M, act g x=act h x) common s (M^M)
+  · intro g hg
+    have hit : H (s (code g)) ∧ code (s (code g))=code g
+      rw [hs]; apply choice.spec (fun u => H u ∧ code u=code g); exact ⟨g,hg,rfl⟩
+    use code g; refine ⟨?_,hit.1,?_⟩
+    · rw [hc]; exact ff.base_encode_lt M M pos (act g) (A.maps g hg)
+    · intro x hx
+      have read : ∀ h, H h → ff.base_decode M (code h) x=act h x
+        intro h hh; rw [hc,ff.base_decode_encode M M pos (act h) (A.maps h hh) x,if_pos hx]
+      rw [←read _ hit.1,hit.2,read g hg]
+
++ interval_action.image (M : ℕ) (pos : 0<M) (H : α → Prop) (act : α → ℕ → ℕ)
+    (A : interval_action M H act) :
+    ∃ (N e : ℕ) (m : ℕ → ℕ → ℕ) (i : ℕ → ℕ) (f : ℕ → α), N≤M^M ∧
+      FinGroup N e m i ∧ FinAction N e m M (fun k => act (f k)) ∧
+      transversal H (fun g h => ∀ x<M, act g x=act h x) N f
+  obtain ⟨N,le,f,ok,inj,hit⟩ := interval_action.list M pos H act A
+  have bound : ∀ a<N, ∀ x<M, act (f a) x<M := fun a ha => A.maps _ (ok a ha)
+  obtain ⟨u,hu,id⟩ := A.id
+  obtain ⟨e,he,eq⟩ := hit u hu
+  have unit : ∀ x<M, act (f e) x=x := by intro x hx; rw [eq x hx,id x hx]
+  set m := fun a b => choice (fun c => c<N ∧ ∀ x<M, act (f c) x=act (f a) (act (f b) x)) with hm
+  have prod : ∀ a<N, ∀ b<N, m a b<N ∧ ∀ x<M, act (f (m a b)) x=act (f a) (act (f b) x)
+    intro a ha b hb
+    obtain ⟨g,hg,h⟩ := A.comp _ _ (ok a ha) (ok b hb)
+    obtain ⟨k,hk,hk'⟩ := hit g hg
+    rw [hm]; apply choice.spec (fun c => c<N ∧ ∀ x<M, act (f c) x=act (f a) (act (f b) x)); exact ⟨k,hk,by intro x hx; rw [hk' x hx,h x hx]⟩
+  set i := fun a => choice (fun b => b<N ∧ ∀ x<M, act (f b) (act (f a) x)=x ∧ act (f a) (act (f b) x)=x) with hi
+  have inverse : ∀ a<N, i a<N ∧ ∀ x<M, act (f (i a)) (act (f a) x)=x ∧ act (f a) (act (f (i a)) x)=x
+    intro a ha
+    obtain ⟨g,hg,h⟩ := A.inverse _ (ok a ha)
+    obtain ⟨k,hk,hk'⟩ := hit g hg
+    rw [hi]; apply choice.spec (fun b => b<N ∧ ∀ x<M, act (f b) (act (f a) x)=x ∧ act (f a) (act (f b) x)=x); refine ⟨k,hk,?_⟩
+    intro x hx; rw [hk' x hx,hk' _ (bound a ha x hx)]; exact h x hx
+  have mul : ∀ a<N, ∀ b<N, m a b<N := fun a ha b hb => (prod a ha b hb).1
+  have inv : ∀ a<N, i a<N := fun a ha => (inverse a ha).1
+  have map : ∀ a<N, ∀ b<N, ∀ x<M, act (f (m a b)) x=act (f a) (act (f b) x) := fun a ha b hb => (prod a ha b hb).2
+  refine ⟨N,e,m,i,f,le,⟨he,mul,inv,?_,?_,?_,?_,?_⟩,⟨bound,unit,map⟩,ok,inj,hit⟩
+  · intro a ha b hb c hc
+    apply inj _ (mul _ (mul a ha b hb) c hc) _ (mul a ha _ (mul b hb c hc))
+    intro x hx
+    rw [map _ (mul a ha b hb) c hc x hx,map a ha _ (mul b hb c hc) x hx,map a ha b hb _ (bound c hc x hx),map b hb c hc x hx]
+  · intro a ha; apply inj _ (mul e he a ha) a ha
+    intro x hx; rw [map e he a ha x hx,unit _ (bound a ha x hx)]
+  · intro a ha; apply inj _ (mul a ha e he) a ha
+    intro x hx; rw [map a ha e he x hx,unit x hx]
+  · intro a ha; apply inj _ (mul _ (inv a ha) a ha) e he
+    intro x hx; rw [map _ (inv a ha) a ha x hx,((inverse a ha).2 x hx).1,unit x hx]
+  · intro a ha; apply inj _ (mul a ha _ (inv a ha)) e he
+    intro x hx; rw [map a ha _ (inv a ha) x hx,((inverse a ha).2 x hx).2,unit x hx]
+
+-> interval_action.iter (f : β → β) (y : β) : ℕ → β
+  | 0 => y
+  | n+1 => f (interval_action.iter f y n)
+
++ interval_action.prime_support (M : ℕ) (H : α → Prop) (act : α → ℕ → ℕ)
+    (A : interval_action M H act) (y : ℕ) (hy : y<M)
+    (onto : ∀ z<M, ∃ g, H g ∧ act g y=z) (q : ℕ)
+    (returns : ∀ g, H g → ∃ j : ℕ, interval_action.iter (act g) y (q^j)=y) :
+    ∀ p : ℕ, is_prime_nat p → p∣M → p∣q
+  obtain ⟨N,e,m,i,f,le,G,B,ok,inj,hit⟩ := interval_action.image M (by omega) H act A
+  have powers : ∀ k<N, ∀ r : ℕ, act (f (fg.pow e m k r)) y=interval_action.iter (act (f k)) y r
+    intro k hk r; induction r with n ih
+    · rw [fg.pow.zero,B.act_one y hy]; rfl
+    · have one : fg.pow e m k 1=k := G.one_mul k hk
+      have eq : n+1=1+n := by omega
+      have step : interval_action.iter (act (f k)) y (n+1)=act (f k) (interval_action.iter (act (f k)) y n) := rfl
+      rw [succ_eq_add_one.nat,step,eq,fg.pow_add N e m i G k hk 1 n,one,B.act_mul k hk _ (fg.pow_lt N e m i G k hk n) y hy,ih]
+  have back : ∀ k<N, ∃ j : ℕ, act (f (fg.pow e m k (q^j))) y=y
+    intro k hk
+    obtain ⟨j,h⟩ := returns _ (ok k hk)
+    use j; rw [powers k hk,h]
+  have full : fin_sub.card M (fun z => ∃ k<N, act (f k) y=z)=M
+    unfold fin_sub.card; apply sum_below.eq_one.nat
+    intro z hz
+    obtain ⟨g,hg,eq⟩ := onto z hz
+    obtain ⟨k,hk,equal⟩ := hit g hg
+    have mem : ∃ k<N, act (f k) y=z := ⟨k,hk,by rw [equal y hy,eq]⟩
+    rw [if_pos mem]
+  intro p hp d
+  exact FinAction.orbit_prime_support N e m i G M (fun k => act (f k)) B y hy q back p hp (by rw [full]; exact d)
+
+-- Transport the action on a finite subset through any enumeration.
++ transversal.orbit_prime_support (M : ℕ) (H : α → Prop) (act : α → β → β)
+    (P : β → Prop) (f : ℕ → β) (L : transversal P (fun u v => u=v) M f)
+    (maps : ∀ g, H g → ∀ v, P v → P (act g v))
+    (id : ∃ e, H e ∧ ∀ v, act e v=v)
+    (comp : ∀ g h, H g → H h → ∃ u, H u ∧ ∀ v, act u v=act g (act h v))
+    (inv : ∀ g, H g → ∃ h, H h ∧ ∀ v, act h (act g v)=v ∧ act g (act h v)=v)
+    (o : β) (base : P o) (onto : ∀ v, P v → ∃ g, H g ∧ act g o=v) (q : ℕ)
+    (returns : ∀ g, H g → ∃ j : ℕ, interval_action.iter (act g) o (q^j)=o) :
+    ∀ p : ℕ, is_prime_nat p → p∣M → p∣q
+  obtain ⟨ok,inj,hit⟩ := L
+  obtain ⟨y,hy,ey⟩ := hit o base
+  set b := fun g i => choice (fun k => k<M ∧ f k=act g (f i)) with hb
+  have step : ∀ g, H g → ∀ i<M, b g i<M ∧ f (b g i)=act g (f i)
+    intro g hg i hi
+    rw [hb]; exact choice.spec _ (hit _ (maps g hg _ (ok i hi)))
+  have lt : ∀ g, H g → ∀ i<M, b g i<M := fun g hg i hi => (step g hg i hi).1
+  have eq : ∀ g, H g → ∀ i<M, f (b g i)=act g (f i) := fun g hg i hi => (step g hg i hi).2
+  have A : interval_action M H b
+    refine ⟨lt,?_,?_,?_⟩
+    · obtain ⟨e,he,unit⟩ := id
+      refine ⟨e,he,?_⟩
+      intro i hi; apply inj _ (lt e he i hi) i hi; rw [eq e he i hi,unit]
+    · intro g h hg hh
+      obtain ⟨u,hu,mul⟩ := comp g h hg hh
+      refine ⟨u,hu,?_⟩
+      intro i hi; apply inj _ (lt u hu i hi) _ (lt g hg _ (lt h hh i hi))
+      rw [eq u hu i hi,eq g hg _ (lt h hh i hi),eq h hh i hi,mul]
+    · intro g hg
+      obtain ⟨h,hh,both⟩ := inv g hg
+      refine ⟨h,hh,?_⟩
+      intro i hi; constructor
+      · apply inj _ (lt h hh _ (lt g hg i hi)) i hi
+        rw [eq h hh _ (lt g hg i hi),eq g hg i hi,(both (f i)).1]
+      · apply inj _ (lt g hg _ (lt h hh i hi)) i hi
+        rw [eq g hg _ (lt h hh i hi),eq h hh i hi,(both (f i)).2]
+  have reach : ∀ i<M, ∃ g, H g ∧ b g y=i
+    intro i hi
+    obtain ⟨g,hg,e⟩ := onto _ (ok i hi)
+    refine ⟨g,hg,?_⟩
+    apply inj _ (lt g hg y hy) i hi; rw [eq g hg y hy,ey,e]
+  apply interval_action.prime_support M H b A y hy reach q
+  intro g hg
+  have transfer : ∀ n : ℕ, interval_action.iter (b g) y n<M ∧ f (interval_action.iter (b g) y n)=interval_action.iter (act g) o n
+    intro n; induction n with k ih
+    · exact ⟨hy,ey⟩
+    · have r : interval_action.iter (b g) y (k+1)=b g (interval_action.iter (b g) y k) := rfl
+      rw [succ_eq_add_one.nat,r,eq g hg _ ih.1,ih.2]
+      exact ⟨lt g hg _ ih.1,rfl⟩
+  obtain ⟨j,hj⟩ := returns g hg
+  use j; apply inj _ (transfer (q^j)).1 y hy
+  rw [(transfer (q^j)).2,hj,ey]

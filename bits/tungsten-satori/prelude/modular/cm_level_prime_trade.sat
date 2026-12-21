@@ -1,0 +1,760 @@
+-- The trade at the level prime N (consumer wave 2, module M5 of the K2 consumer port plan, satori-rh/THEOREM_A_CM_MAP.md §5).
+-- Lean (compact edition): New/Columns/TwistedHeckeType.lean:31 (`Data.norm_detCharAt_diagN_le`), :46
+-- (`Data.name_lastColDatum_mem_raises`), :82 (`Data.chain₂_pairTranslates_eq_smul_chain`), :113 (`Data.gaugeLe_Bmu_at_N`),
+-- New/Seesaw/NamesAtSplitLevel.lean:233 (`IsSplitLevel.compUpTo_pairs_eq_smul`, the engine of :82), and
+-- New/Seesaw/LiftCharacters.lean:128 (`Data.exists_indexDvd_fourierOp_pow`).  Forms, lifts, chains, kernels: modular.cm_theta_chain
+-- (ctch.); module index: algebra.twisted_hecke_volume (`val_mod.index_dvd`, `CMod`, `CLinear`).
+--
+-- This module proves:
+--   1. THE SLIDE (Lean `compUpTo_pairs_eq_smul`).  `clpt.comp` (Lean `compUpTo`), `clpt.iterv` (F^k), `clpt.gprod`, `clpt.pscal`.
+--      `clpt.slide_chain`: if F_(j+1) ∘ B_j = γ_j · B_j ∘ F_j on ramified vectors (Lean `LiftLaw.u₀_charDatum_eq_fourierOp`), then
+--      F_j(B-chain ψ) = (∏_(l<j) γ_l) · B-chain(F_0 ψ).  `clpt.pairs_eq_smul`: if each pair step is P_q ψ = d_q o_q ·
+--      F_(2q+2) B_(2q+1) B_(2q) ψ on ramified ψ, the chain of p pair steps at φ is (∏_(q<p) d_q o_q ∏_(l<2q+2) γ_l) · B-chain_(2p)(F_0^p φ).
+--   2. THE TRADE IDENTITY ON THETA CHAINS (Lean :82).  `clpt.comp_lifts`, `clpt.comp_pairs` (comp = `ctch.chain`, `ctch.chain2`),
+--      `clpt.lifts_smul`, `clpt.pair_step_smul`; HEADLINE `clpt.chain2_eq_smul_chain`: ctch.chain2 … φ p = t · ctch.chain … (F_0^p φ) (2p),
+--      t = `clpt.pscal`.
+--   3. GAUGES AT N (Lean :113, chain part).  `clpt.v_pscal_le` (v(t) ≤ K^p from per-pair bounds), `clpt.gauge_le_at_N` (theta
+--      kernels, `ckgn.readout`) and `clpt.gauge_le_trade_raises` (any readouts, `ckgp.gauge_raises`): ∑_x Ψ x · chain₂_x has gauge
+--      ≤ T · (∏_(j<2p) max (B j) 0) · B0 when chain₂_x = t · chain_x(G), v(t) ≤ T, v(Ψ x) ≤ 1.  HEADLINE `clpt.gauge_le_at_N_of_laws`:
+--      kernels raising by N^(fb), per-pair factors ≤ N^(4fb), F^p φ integral ⇒ gauge ≤ N^(3mfb), m = 2p (Lean N^(3·m·f·b)).
+--   4. THE SCALAR STEP OF :46.  `clpt.raises_smul` (Lean `Kernel.smul_mem_raises`, matrix level), `clpt.raises_of_smul`,
+--      `clpt.raises_at_N`: c · M raises by 1 and 1 ≤ v(c) N^(fb) ⇒ M raises by N^(fb).
+--   5. :31 ARITHMETIC.  `clpt.prod_pow_le`, `clpt.det_char_le` (∏_(τ<f) N^(w τ) ≤ N^(2fb) for w τ ≤ 2b).
+--   6. THE INDEX (Lean LiftCharacters:128).  `clpt.index_dvd_iter` ([I1 : F^(-k) Id] | z^(k+1) from [I1 : Id] | z, [Ie : Id] | z and
+--      F(Id) ⊆ Ie), `clpt.index_dvd_diag_coords` / `clpt.index_dvd_diag` (Lean `h b`: diagonal moves of the point, via
+--      `val_mod.index_dvd_of_det_dvd`), `clpt.fourier_maps` (F = U ∘ ∑ ψ(y) K_y maps Id into Ie), HEADLINE
+--      `clpt.exists_index_dvd_fourier_pow`: ∃ e ≤ 4mfb·dim with [I1 : F^(-(ϱ+1)) Id] | N^e.
+--
+-- NAMED HYPOTHESES (never axioms) and the Data link for satori-rh M6 (`ccdv.`):
+--   * the pair law `hpair` and the slide law `hslide` (Lean `LiftLaw` for `liftKernel`, `u₀_charDatum_eq_fourierOp`, the collapse of
+--     ∑_y over units, and the conversion of chain₂ of `pairTranslates` via `Kernel.lift_equivariant`; they need the Weil
+--     representation at the split level N, `IsSplitLevel.liftFn`, ψ_N and `Kernel.ω_ω`, i.e. the two-sided ω law);
+--   * ramifiedness `ram` and its preservation (Lean `ramified`, `mem_ramified_of_mem_ramifiedColumns`);
+--   * the per-pair factor bound `hfac` ≤ N^(4fb) (Lean: two `norm_detCharAt_diagN_le` plus |o_i| ≤ 1; `clpt.det_char_le` is the
+--     arithmetic, the identification of v(χ(det diagN)) with ∏ N^(w τ) needs Lean `HasWeight.norm_padic_eq_prod`);
+--   * kernel records with bound N^(fb) (θ-invariance via `ckgp.equivariant`, tests via `ckgn.int_tests`); the raise of c · M by 1
+--     (Lean `mem_raises_of_standardData`) and 1 ≤ v(c) N^(fb) (Lean `o`, `absNorm_span_natCast`) in `clpt.raises_at_N`;
+--   * for the index: Weyl coordinates Lc (Lean ρ(g)⁻¹), the Schur weights c_j = N^(a_j) of diag(1,…,1,N), the identities
+--     dP · d_S = 1 / dP · d_S̄ behind `hbase`/`hstep`, and t ≤ 4fb · dim (Lean `sum_tableauWeight`, `sum_height_mul_kappa_le`,
+--     `le_of_hasLogBound`, symmetry `s`).
+-- Not ported: `GaugeLe.restrictToY_of_diag` (Lean :113 last step, needs `borderU`, `branching`), `fourierOp_mem_column` and the
+-- mirabolic description of the column level (Data shapes), `Columns.hasType_markOperator` (TwistedHeckeType:146, module M4).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+import modular.cm_theta_chain
+import algebra.twisted_hecke_volume
+
+-> clpt.fsmul (c : ℂ) (φ : ℕ → ℕ → ℂ) (l a : ℕ) : ℂ := complex.mul c (φ l a)
+
++ clpt.fsmul_eq (c : ℂ) (φ : ℕ → ℕ → ℂ) (l a : ℕ) : clpt.fsmul c φ l a = complex.mul c (φ l a) := by rfl
+
++ clpt.fsmul_fsmul (b c : ℂ) (φ : ℕ → ℕ → ℂ) : clpt.fsmul b (clpt.fsmul c φ) = clpt.fsmul (complex.mul b c) φ
+  funext l
+  funext a
+  rw [clpt.fsmul_eq, clpt.fsmul_eq, clpt.fsmul_eq, complex.mul_assoc]
+
++ clpt.fsmul_one (φ : ℕ → ℕ → ℂ) : clpt.fsmul complex.one φ = φ
+  funext l
+  funext a
+  rw [clpt.fsmul_eq, complex.mul_one_l]
+
+-> clpt.comp (B : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) : ℕ → ℕ → ℕ → ℂ
+  | 0 => φ
+  | j + 1 => B j (clpt.comp B φ j)
+
++ clpt.comp_zero (B : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) : clpt.comp B φ 0 = φ := by rfl
+
++ clpt.comp_succ (B : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (j : ℕ) : clpt.comp B φ (j + 1) = B j (clpt.comp B φ j)
+  have hs : j + 1 = succ j := (succ_eq_add_one.nat j).symm
+  rw [hs]
+  rfl
+
+-> clpt.iterv (F : α → α) (k : ℕ) (x : α) : α := nat_rec (fun y => y) (fun j ih y => F (ih y)) k x
+
++ clpt.iterv_zero (F : α → α) (x : α) : clpt.iterv F 0 x = x := by rfl
+
++ clpt.iterv_succ (F : α → α) (k : ℕ) (x : α) : clpt.iterv F (k + 1) x = F (clpt.iterv F k x)
+  rw [← succ_eq_add_one.nat]
+  rfl
+
++ clpt.comp_ram (ram : ℕ → (ℕ → ℕ → ℂ) → Prop) (B : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (hB : ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, ram j ψ → ram (j + 1) (B j ψ)) (ψ : ℕ → ℕ → ℂ) (hψ : ram 0 ψ) :
+    ∀ j : ℕ, ram j (clpt.comp B ψ j)
+  intro j
+  induction j with k ih
+  · rw [clpt.comp_zero]
+    exact hψ
+  · rw [succ_eq_add_one.nat, clpt.comp_succ]
+    exact hB k (clpt.comp B ψ k) ih
+
+-> clpt.gprod (γ : ℕ → ℂ) : ℕ → ℂ
+  | 0 => complex.one
+  | j + 1 => complex.mul (clpt.gprod γ j) (γ j)
+
++ clpt.gprod_zero (γ : ℕ → ℂ) : clpt.gprod γ 0 = complex.one := by rfl
+
++ clpt.gprod_succ (γ : ℕ → ℂ) (j : ℕ) : clpt.gprod γ (j + 1) = complex.mul (clpt.gprod γ j) (γ j)
+  have hs : j + 1 = succ j := (succ_eq_add_one.nat j).symm
+  rw [hs]
+  rfl
+
+-> clpt.pscal (d o γ : ℕ → ℂ) : ℕ → ℂ
+  | 0 => complex.one
+  | q + 1 => complex.mul (clpt.pscal d o γ q) (complex.mul (complex.mul (d q) (o q)) (clpt.gprod γ (2 * q + 1 + 1)))
+
++ clpt.pscal_zero (d o γ : ℕ → ℂ) : clpt.pscal d o γ 0 = complex.one := by rfl
+
++ clpt.pscal_succ (d o γ : ℕ → ℂ) (q : ℕ) :
+    clpt.pscal d o γ (q + 1) = complex.mul (clpt.pscal d o γ q) (complex.mul (complex.mul (d q) (o q)) (clpt.gprod γ (2 * q + 1 + 1)))
+  have hs : q + 1 = succ q := (succ_eq_add_one.nat q).symm
+  rw [hs]
+  rfl
+
++ clpt.slide_chain (ram : ℕ → (ℕ → ℕ → ℂ) → Prop) (B F : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (γ : ℕ → ℂ)
+    (hB : ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, ram j ψ → ram (j + 1) (B j ψ))
+    (hBs : ∀ j : ℕ, ∀ c : ℂ, ∀ ψ : ℕ → ℕ → ℂ, B j (clpt.fsmul c ψ) = clpt.fsmul c (B j ψ))
+    (hslide : ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, ram j ψ → F (j + 1) (B j ψ) = clpt.fsmul (γ j) (B j (F j ψ)))
+    (ψ : ℕ → ℕ → ℂ) (hψ : ram 0 ψ) :
+    ∀ j : ℕ, F j (clpt.comp B ψ j) = clpt.fsmul (clpt.gprod γ j) (clpt.comp B (F 0 ψ) j)
+  intro j
+  induction j with k ih
+  · rw [clpt.comp_zero, clpt.comp_zero, clpt.gprod_zero, clpt.fsmul_one]
+  · rw [succ_eq_add_one.nat, clpt.comp_succ, clpt.comp_succ, clpt.gprod_succ]
+    have hr := clpt.comp_ram ram B hB ψ hψ k
+    rw [hslide k (clpt.comp B ψ k) hr, ih, hBs k (clpt.gprod γ k) (clpt.comp B (F 0 ψ) k), clpt.fsmul_fsmul]
+    rw [complex.mul_comm (γ k) (clpt.gprod γ k)]
+
++ clpt.iter_ram (ram : ℕ → (ℕ → ℕ → ℂ) → Prop) (F0 : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (hF0 : ∀ ψ : ℕ → ℕ → ℂ, ram 0 ψ → ram 0 (F0 ψ)) (φ : ℕ → ℕ → ℂ) (hφ : ram 0 φ) :
+    ∀ k : ℕ, ram 0 (clpt.iterv F0 k φ)
+  intro k
+  induction k with r ih
+  · rw [clpt.iterv_zero]
+    exact hφ
+  · rw [succ_eq_add_one.nat, clpt.iterv_succ]
+    exact hF0 (clpt.iterv F0 r φ) ih
+
++ clpt.pairs_eq_smul (ram : ℕ → (ℕ → ℕ → ℂ) → Prop) (B F P : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (d o γ : ℕ → ℂ)
+    (hB : ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, ram j ψ → ram (j + 1) (B j ψ))
+    (hBs : ∀ j : ℕ, ∀ c : ℂ, ∀ ψ : ℕ → ℕ → ℂ, B j (clpt.fsmul c ψ) = clpt.fsmul c (B j ψ))
+    (hslide : ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, ram j ψ → F (j + 1) (B j ψ) = clpt.fsmul (γ j) (B j (F j ψ)))
+    (hF0 : ∀ ψ : ℕ → ℕ → ℂ, ram 0 ψ → ram 0 (F 0 ψ))
+    (hPs : ∀ q : ℕ, ∀ c : ℂ, ∀ ψ : ℕ → ℕ → ℂ, P q (clpt.fsmul c ψ) = clpt.fsmul c (P q ψ))
+    (hpair : ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, ram (2 * q) ψ →
+      P q ψ = clpt.fsmul (complex.mul (d q) (o q)) (F (2 * q + 1 + 1) (B (2 * q + 1) (B (2 * q) ψ))))
+    (φ : ℕ → ℕ → ℂ) (hφ : ram 0 φ) :
+    ∀ q : ℕ, clpt.comp P φ q = clpt.fsmul (clpt.pscal d o γ q) (clpt.comp B (clpt.iterv (F 0) q φ) (2 * q))
+  intro q
+  induction q with r ih
+  · rw [clpt.comp_zero, clpt.pscal_zero, clpt.iterv_zero, clpt.fsmul_one]
+    have z : 2 * 0 = 0 := by omega
+    rw [z, clpt.comp_zero]
+  · rw [succ_eq_add_one.nat, clpt.comp_succ, ih, hPs]
+    have hX := clpt.iter_ram ram (F 0) hF0 φ hφ r
+    have hR := clpt.comp_ram ram B hB (clpt.iterv (F 0) r φ) hX (2 * r)
+    rw [hpair r (clpt.comp B (clpt.iterv (F 0) r φ) (2 * r)) hR]
+    have e1 : B (2 * r + 1) (B (2 * r) (clpt.comp B (clpt.iterv (F 0) r φ) (2 * r))) = clpt.comp B (clpt.iterv (F 0) r φ) (2 * r + 1 + 1)
+      rw [clpt.comp_succ, clpt.comp_succ]
+    rw [e1]
+    have hs := clpt.slide_chain ram B F γ hB hBs hslide (clpt.iterv (F 0) r φ) hX (2 * r + 1 + 1)
+    rw [hs, clpt.iterv_succ, clpt.pscal_succ, clpt.fsmul_fsmul, clpt.fsmul_fsmul]
+    have e2 : 2 * (r + 1) = 2 * r + 1 + 1 := by ring
+    rw [e2, complex.mul_assoc (clpt.pscal d o γ r) (complex.mul (d r) (o r)) (clpt.gprod γ (2 * r + 1 + 1))]
+
++ clpt.fsmul_fun (c : ℂ) (φ : ℕ → ℕ → ℂ) : clpt.fsmul c φ = (fun k b => complex.mul c (φ k b))
+  funext k
+  funext b
+  rw [clpt.fsmul_eq]
+
+-> clpt.lifts (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (j : ℕ) (ψ : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  ctch.lift (D j) (C j) (aut j) (R j) (R (j + 1)) (J j) ψ
+
++ clpt.lifts_eq (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (j : ℕ) (ψ : ℕ → ℕ → ℂ) :
+    clpt.lifts D C aut R J j ψ = ctch.lift (D j) (C j) (aut j) (R j) (R (j + 1)) (J j) ψ := by rfl
+
++ clpt.comp_lifts (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) :
+    ∀ m : ℕ, clpt.comp (clpt.lifts D C aut R J) φ m = ctch.chain D C aut R J φ m
+  intro m
+  induction m with q ih
+  · rw [clpt.comp_zero, ctch.chain_zero]
+  · rw [succ_eq_add_one.nat, clpt.comp_succ, ctch.chain_succ, ih, clpt.lifts_eq]
+
++ clpt.comp_pairs (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Rn : ℕ → ℕ) (w : ℕ → ℕ → ℂ)
+    (J : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) :
+    ∀ q : ℕ, clpt.comp (ctch.pair_step D C aut R Rn w J) φ q = ctch.chain2 D C aut R Rn w J φ q
+  intro q
+  induction q with r ih
+  · rw [clpt.comp_zero, ctch.chain2_zero]
+  · rw [succ_eq_add_one.nat, clpt.comp_succ, ctch.chain2_succ, ih]
+
++ clpt.lifts_smul (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (j : ℕ) (c : ℂ) (ψ : ℕ → ℕ → ℂ) :
+    clpt.lifts D C aut R J j (clpt.fsmul c ψ) = clpt.fsmul c (clpt.lifts D C aut R J j ψ)
+  funext l
+  funext a
+  rw [clpt.fsmul_eq, clpt.lifts_eq, clpt.lifts_eq, clpt.fsmul_fun]
+  exact ctch.lift_smul (D j) (C j) (aut j) (R j) (R (j + 1)) (J j) c ψ l a
+
++ clpt.pair_step_smul (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Rn : ℕ → ℕ) (w : ℕ → ℕ → ℂ)
+    (J : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (q : ℕ) (c : ℂ) (ψ : ℕ → ℕ → ℂ) :
+    ctch.pair_step D C aut R Rn w J q (clpt.fsmul c ψ) = clpt.fsmul c (ctch.pair_step D C aut R Rn w J q ψ)
+  funext l
+  funext a
+  rw [clpt.fsmul_eq, ctch.pair_step_eq, ctch.pair_step_eq, ← csum.scale_left]
+  apply csum.congr
+  intro r hr
+  have e1 : ctch.lift (D (2 * q)) (C (2 * q)) (aut (2 * q)) (R (2 * q)) (R (2 * q + 1)) (J (2 * q) r) (clpt.fsmul c ψ) =
+      (fun k b => complex.mul c (ctch.lift (D (2 * q)) (C (2 * q)) (aut (2 * q)) (R (2 * q)) (R (2 * q + 1)) (J (2 * q) r) ψ k b))
+    funext k
+    funext b
+    rw [clpt.fsmul_fun]
+    exact ctch.lift_smul (D (2 * q)) (C (2 * q)) (aut (2 * q)) (R (2 * q)) (R (2 * q + 1)) (J (2 * q) r) c ψ k b
+  rw [e1, ctch.lift_smul]
+  rw [← complex.mul_assoc, ← complex.mul_assoc, complex.mul_comm (w q r) c]
+
+-- HEADLINE: the trade identity at the level prime.
++ clpt.chain2_eq_smul_chain (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Rn : ℕ → ℕ) (w : ℕ → ℕ → ℂ)
+    (J : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (Jb : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (ram : ℕ → (ℕ → ℕ → ℂ) → Prop) (F : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (d o γ : ℕ → ℂ)
+    (hram : ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, ram j ψ → ram (j + 1) (clpt.lifts D C aut R Jb j ψ))
+    (hslide : ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, ram j ψ → F (j + 1) (clpt.lifts D C aut R Jb j ψ) = clpt.fsmul (γ j) (clpt.lifts D C aut R Jb j (F j ψ)))
+    (hF0 : ∀ ψ : ℕ → ℕ → ℂ, ram 0 ψ → ram 0 (F 0 ψ))
+    (hpair : ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, ram (2 * q) ψ → ctch.pair_step D C aut R Rn w J q ψ =
+      clpt.fsmul (complex.mul (d q) (o q)) (F (2 * q + 1 + 1) (clpt.lifts D C aut R Jb (2 * q + 1) (clpt.lifts D C aut R Jb (2 * q) ψ))))
+    (φ : ℕ → ℕ → ℂ) (hφ : ram 0 φ) (p : ℕ) :
+    ctch.chain2 D C aut R Rn w J φ p = clpt.fsmul (clpt.pscal d o γ p) (ctch.chain D C aut R Jb (clpt.iterv (F 0) p φ) (2 * p))
+  have hBs : ∀ j : ℕ, ∀ c : ℂ, ∀ ψ : ℕ → ℕ → ℂ, clpt.lifts D C aut R Jb j (clpt.fsmul c ψ) = clpt.fsmul c (clpt.lifts D C aut R Jb j ψ)
+    intro j c ψ
+    exact clpt.lifts_smul D C aut R Jb j c ψ
+  have hPs : ∀ q : ℕ, ∀ c : ℂ, ∀ ψ : ℕ → ℕ → ℂ, ctch.pair_step D C aut R Rn w J q (clpt.fsmul c ψ) = clpt.fsmul c (ctch.pair_step D C aut R Rn w J q ψ)
+    intro q c ψ
+    exact clpt.pair_step_smul D C aut R Rn w J q c ψ
+  have key := clpt.pairs_eq_smul ram (clpt.lifts D C aut R Jb) F (ctch.pair_step D C aut R Rn w J) d o γ hram hBs hslide hF0 hPs hpair φ hφ p
+  rw [clpt.comp_pairs, clpt.comp_lifts] at key
+  exact key
+
++ clpt.v_pscal_le (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (d o γ : ℕ → ℂ) (K : ℝ) (hK : 0 ≤ K) (P : ℕ)
+    (h : ∀ q < P, v (complex.mul (complex.mul (d q) (o q)) (clpt.gprod γ (2 * q + 1 + 1))) ≤ K) :
+    v (clpt.pscal d o γ P) ≤ K ^ P
+  have hrec : ∀ q : ℕ, q ≤ P → v (clpt.pscal d o γ q) ≤ K ^ q
+    intro q
+    induction q with h0 r ih hr
+    · rw [clpt.pscal_zero, hv.1.2.1]
+      have e0 : K ^ 0 = 1 := by ring
+      rw [e0]
+      linarith
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [clpt.pscal_succ, hv.1.2.2.2, pow_succ_left.real]
+      have i1 := ih (by omega)
+      have i2 := h r (by omega)
+      have n1 := hv.1.2.2.1 (clpt.pscal d o γ r)
+      have n2 := hv.1.2.2.1 (complex.mul (complex.mul (d r) (o r)) (clpt.gprod γ (2 * r + 1 + 1)))
+      have kp := pow_nonneg.real K r hK
+      have m1 := mul_le_mul_of_nonneg_right.real (v (clpt.pscal d o γ r)) (K ^ r) (v (complex.mul (complex.mul (d r) (o r)) (clpt.gprod γ (2 * r + 1 + 1)))) i1 n2
+      have m2 := mul_le_mul_of_nonneg_left.real (v (complex.mul (complex.mul (d r) (o r)) (clpt.gprod γ (2 * r + 1 + 1)))) K (K ^ r) i2 kp
+      linarith
+  exact hrec P (by omega)
+
++ clpt.csum_smul_comb (X : ℕ) (Ψ : ℕ → ℂ) (t : ℂ) (Z : ℕ → ℕ → ℂ) (a : ℕ) :
+    csum X (fun x => complex.mul (Ψ x) (complex.mul t (Z x a))) = complex.mul t (csum X (fun x => complex.mul (Ψ x) (Z x a)))
+  rw [← csum.scale_left]
+  apply csum.congr
+  intro x hx
+  rw [← complex.mul_assoc, ← complex.mul_assoc, complex.mul_comm (Ψ x) t]
+
+-- HEADLINE (Lean `Data.gaugeLe_Bmu_at_N`, the chain part).
++ clpt.gauge_le_at_N (d N1 p : ℕ) (hF : ctp.field_ok d N1) (v : ℂ → ℝ) (hv : cpadic_place p v) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ)
+    (e : ℕ → ℕ → ℤ) (C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (P : ℕ)
+    (hR : ∀ j ≤ 2 * P, ctch.reps_ok d N1 (rk j) (C j) (R j)) (c : ℕ → ℂ) (X : ℕ) (Ψ : ℕ → ℂ) (hΨ : ∀ x < X, v (Ψ x) ≤ 1)
+    (T : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x0 dd : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (ud : ℕ → ℕ → ℕ → ℕ → ℂ) (B : ℕ → ℝ)
+    (hK : ∀ x < X, ∀ j < 2 * P, ctch.kernel d N1 (rk (j + 1)) (rk j) p κ (e j) (e (j + 1)) v (c j) (T x j) (x0 x j) (dd x j) (ud x j) (B j))
+    (haut : ∀ j < 2 * P, ∀ k < C j, aut j k = 1) (B0 : ℝ) (hB0 : 0 ≤ B0) (G : ℕ → ℕ → ℂ)
+    (hG : ∀ k < C 0, def_forms.weyl_gauge (euler_totient N1) (fun _ => rk 0) κ (e 0) v (ckgn.readout d N1 v (R 0 k)) (G k) ≤ B0)
+    (Rn : ℕ → ℕ → ℕ) (w : ℕ → ℕ → ℕ → ℂ) (J : ℕ → ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (φ : ℕ → ℕ → ℂ) (t : ℂ) (Tb : ℝ) (ht : v t ≤ Tb)
+    (htrade : ∀ x < X, ctch.chain2 (ctch.sdim (euler_totient N1) rk κ) C aut R (Rn x) (w x) (J x) φ P =
+      clpt.fsmul t (ctch.chain (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) G (2 * P)))
+    (l : ℕ) (hl : l < C (2 * P)) :
+    def_forms.weyl_gauge (euler_totient N1) (fun _ => rk (2 * P)) κ (e (2 * P)) v (ckgn.readout d N1 v (R (2 * P) l))
+      (fun a => csum X (fun x => complex.mul (Ψ x) (ctch.chain2 (ctch.sdim (euler_totient N1) rk κ) C aut R (Rn x) (w x) (J x) φ P l a))) ≤
+      Tb * ((∏ j < 2 * P, max (B j) 0) * B0)
+  have hu := cpadic_place.ultrametric p v hv
+  have e1 : (fun a => csum X (fun x => complex.mul (Ψ x) (ctch.chain2 (ctch.sdim (euler_totient N1) rk κ) C aut R (Rn x) (w x) (J x) φ P l a))) =
+      (fun a => complex.mul t (csum X (fun x => complex.mul (Ψ x) (ctch.chain (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) G (2 * P) l a))))
+    funext a
+    rw [← clpt.csum_smul_comb X Ψ t (fun x b => ctch.chain (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) G (2 * P) l b) a]
+    apply csum.congr
+    intro x hx
+    rw [htrade x hx, clpt.fsmul_eq]
+  rw [e1, def_forms.weyl_gauge_smul (euler_totient N1) (fun _ => rk (2 * P)) κ (e (2 * P)) v hu (ckgn.readout d N1 v (R (2 * P) l)) t]
+  have g1 := ctch.gauge_le_comb_kernels d N1 p hF v hv rk κ e C aut R (2 * P) hR c X Ψ hΨ T x0 dd ud B hK haut B0 hB0 G hG l hl
+  have g0 := def_forms.weyl_gauge_nonneg (euler_totient N1) (fun _ => rk (2 * P)) κ (e (2 * P)) v hu (ckgn.readout d N1 v (R (2 * P) l))
+      (fun a => csum X (fun x => complex.mul (Ψ x) (ctch.chain (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) G (2 * P) l a)))
+  have b0 := ctch.prod_max_nonneg B (2 * P) B0 hB0
+  have t0 := cpadic_place.nonneg p v hv t
+  have m1 := mul_le_mul_of_nonneg_left.real _ _ (v t) g1 t0
+  have m2 := mul_le_mul_of_nonneg_right.real (v t) Tb ((∏ j < 2 * P, max (B j) 0) * B0) ht b0
+  linarith
+
++ clpt.prod_const (c : ℝ) : ∀ n : ℕ, (∏ j < n, c) = c ^ n
+  intro n
+  induction n with k ih
+  · rw [prod_below_zero]
+    ring
+  · rw [succ_eq_add_one.nat, prod_below_succ, ih, pow_succ_left.real]
+    ring
+
++ clpt.pow_trade (N f b P : ℕ) :
+    (N : ℝ) ^ (2 * (2 * P) * f * b) * ((∏ j < 2 * P, max ((N : ℝ) ^ (f * b)) 0) * 1) = (N : ℝ) ^ (3 * (2 * P) * f * b)
+  have n0 := cast_nonneg.real N
+  have p0 := pow_nonneg.real (N : ℝ) (f * b) n0
+  have m0 : max ((N : ℝ) ^ (f * b)) 0 = (N : ℝ) ^ (f * b) := max_eq_left.real ((N : ℝ) ^ (f * b)) 0 p0
+  have e1 : (∏ j < 2 * P, max ((N : ℝ) ^ (f * b)) 0) = ((N : ℝ) ^ (f * b)) ^ (2 * P)
+    rw [m0]
+    exact clpt.prod_const ((N : ℝ) ^ (f * b)) (2 * P)
+  rw [e1, ← pow_mul.real, mul_one.real, ← pow_add.real]
+  have e2 : 2 * (2 * P) * f * b + f * b * (2 * P) = 3 * (2 * P) * f * b := by ring
+  rw [e2]
+
++ clpt.pow_pairs (N f b P : ℕ) : ((N : ℝ) ^ (4 * f * b)) ^ P = (N : ℝ) ^ (2 * (2 * P) * f * b)
+  rw [← pow_mul.real]
+  have e2 : 4 * f * b * P = 2 * (2 * P) * f * b := by ring
+  rw [e2]
+
+-- HEADLINE (Lean `Data.chain₂_pairTranslates_eq_smul_chain` + `Data.gaugeLe_Bmu_at_N`, chain part, explicit powers of N).
++ clpt.gauge_le_at_N_of_laws (d N1 p : ℕ) (hF : ctp.field_ok d N1) (v : ℂ → ℝ) (hv : cpadic_place p v) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ)
+    (e : ℕ → ℕ → ℤ) (C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (P : ℕ)
+    (hR : ∀ j ≤ 2 * P, ctch.reps_ok d N1 (rk j) (C j) (R j)) (c : ℕ → ℂ) (X : ℕ) (Ψ : ℕ → ℂ) (hΨ : ∀ x < X, v (Ψ x) ≤ 1)
+    (T : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x0 dd : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (ud : ℕ → ℕ → ℕ → ℕ → ℂ) (N f b : ℕ)
+    (hK : ∀ x < X, ∀ j < 2 * P, ctch.kernel d N1 (rk (j + 1)) (rk j) p κ (e j) (e (j + 1)) v (c j) (T x j) (x0 x j) (dd x j) (ud x j) ((N : ℝ) ^ (f * b)))
+    (haut : ∀ j < 2 * P, ∀ k < C j, aut j k = 1)
+    (Rn : ℕ → ℕ → ℕ) (w : ℕ → ℕ → ℕ → ℂ) (J : ℕ → ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (ram : ℕ → (ℕ → ℕ → ℂ) → Prop) (F : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (dq o γ : ℕ → ℂ)
+    (hram : ∀ x < X, ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, ram j ψ → ram (j + 1) (clpt.lifts (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) j ψ))
+    (hslide : ∀ x < X, ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, ram j ψ →
+      F (j + 1) (clpt.lifts (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) j ψ) =
+        clpt.fsmul (γ j) (clpt.lifts (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) j (F j ψ)))
+    (hF0 : ∀ ψ : ℕ → ℕ → ℂ, ram 0 ψ → ram 0 (F 0 ψ))
+    (hpair : ∀ x < X, ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, ram (2 * q) ψ → ctch.pair_step (ctch.sdim (euler_totient N1) rk κ) C aut R (Rn x) (w x) (J x) q ψ =
+      clpt.fsmul (complex.mul (dq q) (o q)) (F (2 * q + 1 + 1) (clpt.lifts (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) (2 * q + 1)
+        (clpt.lifts (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) (2 * q) ψ))))
+    (hfac : ∀ q < P, v (complex.mul (complex.mul (dq q) (o q)) (clpt.gprod γ (2 * q + 1 + 1))) ≤ (N : ℝ) ^ (4 * f * b))
+    (φ : ℕ → ℕ → ℂ) (hφ : ram 0 φ)
+    (hG : ∀ k < C 0, def_forms.weyl_gauge (euler_totient N1) (fun _ => rk 0) κ (e 0) v (ckgn.readout d N1 v (R 0 k)) (clpt.iterv (F 0) P φ k) ≤ 1)
+    (l : ℕ) (hl : l < C (2 * P)) :
+    def_forms.weyl_gauge (euler_totient N1) (fun _ => rk (2 * P)) κ (e (2 * P)) v (ckgn.readout d N1 v (R (2 * P) l))
+      (fun a => csum X (fun x => complex.mul (Ψ x) (ctch.chain2 (ctch.sdim (euler_totient N1) rk κ) C aut R (Rn x) (w x) (J x) φ P l a))) ≤
+      (N : ℝ) ^ (3 * (2 * P) * f * b)
+  have hu := cpadic_place.ultrametric p v hv
+  have htrade : ∀ x < X, ctch.chain2 (ctch.sdim (euler_totient N1) rk κ) C aut R (Rn x) (w x) (J x) φ P =
+      clpt.fsmul (clpt.pscal dq o γ P) (ctch.chain (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) (clpt.iterv (F 0) P φ) (2 * P))
+    intro x hx
+    exact clpt.chain2_eq_smul_chain (ctch.sdim (euler_totient N1) rk κ) C aut R (Rn x) (w x) (J x) (ctch.jets d N1 rk κ c (T x)) ram F dq o γ (hram x hx) (hslide x hx) hF0 (hpair x hx) φ hφ P
+  have hK0 := pow_nonneg.real (N : ℝ) (4 * f * b) (cast_nonneg.real N)
+  have ht := clpt.v_pscal_le v hu dq o γ ((N : ℝ) ^ (4 * f * b)) hK0 P hfac
+  rw [clpt.pow_pairs] at ht
+  have hB0 : (0 : ℝ) ≤ 1 := by norm_num
+  have g := clpt.gauge_le_at_N d N1 p hF v hv rk κ e C aut R P hR c X Ψ hΨ T x0 dd ud (fun _ => (N : ℝ) ^ (f * b)) hK haut 1 hB0 (clpt.iterv (F 0) P φ) hG Rn w J φ (clpt.pscal dq o γ P) ((N : ℝ) ^ (2 * (2 * P) * f * b)) ht htrade l hl
+  rw [clpt.pow_trade] at g
+  exact g
+
+-> clpt.smat (c : ℂ) (M : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := complex.mul c (M i j)
+
++ clpt.smat_eq (c : ℂ) (M : ℕ → ℕ → ℂ) (i j : ℕ) : clpt.smat c M i j = complex.mul c (M i j) := by rfl
+
++ clpt.apply_smat (n : ℕ) (c : ℂ) (M : ℕ → ℕ → ℂ) (ξ : ℕ → ℂ) :
+    cmat.apply n (clpt.smat c M) ξ = (fun a => complex.mul c (cmat.apply n M ξ a))
+  funext a
+  unfold cmat.apply
+  rw [← csum.scale_left]
+  apply csum.congr
+  intro b hb
+  rw [clpt.smat_eq, complex.mul_assoc]
+
++ clpt.max_smul_le (s B : ℝ) (hs : 0 ≤ s) : s * max B 0 ≤ max (s * B) 0
+  by_cases hB : 0 ≤ B
+  · rw [max_eq_left.real B 0 hB]
+    exact le_max_left.real (s * B) 0
+  · have hB2 : B ≤ 0 := by linarith
+    rw [max_eq_right.real B 0 hB2]
+    have z : s * 0 = 0 := by ring
+    rw [z]
+    exact le_max_right.real (s * B) 0
+
++ clpt.raises_mono (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (e ea : ℕ → ℤ) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (At As : ℕ → ℕ → ℕ → ℂ)
+    (B B' : ℝ) (hBB : B ≤ B') (M : ℕ → ℕ → ℂ) (h : ckgp.gauge_raises nP N n κ e ea v At As B M) :
+    ckgp.gauge_raises nP N n κ e ea v At As B' M
+  have hu := cpadic_place.ultrametric p v hv
+  intro ξ
+  have h1 := h ξ
+  have g0 := def_forms.weyl_gauge_nonneg nP (fun _ => n) κ e v hu As ξ
+  have m1 : max B 0 ≤ max B' 0
+    by_cases hB : 0 ≤ B
+    · rw [max_eq_left.real B 0 hB, max_eq_left.real B' 0 (by linarith)]
+      exact hBB
+    · have hB2 : B ≤ 0 := by linarith
+      rw [max_eq_right.real B 0 hB2]
+      exact le_max_right.real B' 0
+  have m2 := mul_le_mul_of_nonneg_right.real (max B 0) (max B' 0) (def_forms.weyl_gauge nP (fun _ => n) κ e v As ξ) m1 g0
+  linarith
+
+-- Lean `Kernel.smul_mem_raises` at the matrix level: scaling the jet matrix by c scales the raise bound by v(c).
++ clpt.raises_smul (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (e ea : ℕ → ℤ) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (At As : ℕ → ℕ → ℕ → ℂ)
+    (B : ℝ) (M : ℕ → ℕ → ℂ) (c : ℂ) (h : ckgp.gauge_raises nP N n κ e ea v At As B M) :
+    ckgp.gauge_raises nP N n κ e ea v At As (v c * B) (clpt.smat c M)
+  have hu := cpadic_place.ultrametric p v hv
+  intro ξ
+  rw [clpt.apply_smat, def_forms.weyl_gauge_smul nP (fun _ => N) κ ea v hu At c]
+  have h1 := h ξ
+  have c0 := cpadic_place.nonneg p v hv c
+  have g0 := def_forms.weyl_gauge_nonneg nP (fun _ => n) κ e v hu As ξ
+  have mx := clpt.max_smul_le (v c) B c0
+  have m1 := mul_le_mul_of_nonneg_left.real _ _ (v c) h1 c0
+  have m2 := mul_le_mul_of_nonneg_right.real (v c * max B 0) (max (v c * B) 0) (def_forms.weyl_gauge nP (fun _ => n) κ e v As ξ) mx g0
+  have e1 : v c * (max B 0 * def_forms.weyl_gauge nP (fun _ => n) κ e v As ξ) = v c * max B 0 * def_forms.weyl_gauge nP (fun _ => n) κ e v As ξ := by ring
+  linarith
+
++ clpt.raises_of_smul (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (e ea : ℕ → ℤ) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (At As : ℕ → ℕ → ℕ → ℂ)
+    (B : ℝ) (M : ℕ → ℕ → ℂ) (c : ℂ) (hc : c ≠ complex.zero) (h : ckgp.gauge_raises nP N n κ e ea v At As B (clpt.smat c M)) :
+    ckgp.gauge_raises nP N n κ e ea v At As (v (complex.inv c) * B) M
+  have h2 := clpt.raises_smul nP N n κ e ea p v hv At As B (clpt.smat c M) (complex.inv c) h
+  have e1 : clpt.smat (complex.inv c) (clpt.smat c M) = M
+    funext i
+    funext j
+    rw [clpt.smat_eq, clpt.smat_eq, ← complex.mul_assoc, complex.inv_mul_cancel c hc, complex.mul_one_l]
+  rw [e1] at h2
+  exact h2
+
+-- Lean `Data.name_lastColDatum_mem_raises` (the scalar step): if c · M raises by 1 (standard data) and 1 ≤ v(c) · N^(fb),
+-- then M raises by N^(fb).
++ clpt.raises_at_N (nP Nr n : ℕ) (κ : ℕ → ℕ → ℕ) (e ea : ℕ → ℤ) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (At As : ℕ → ℕ → ℕ → ℂ)
+    (M : ℕ → ℕ → ℂ) (c : ℂ) (hc : c ≠ complex.zero) (N f b : ℕ) (hcN : 1 ≤ v c * (N : ℝ) ^ (f * b))
+    (h : ckgp.gauge_raises nP Nr n κ e ea v At As 1 (clpt.smat c M)) :
+    ckgp.gauge_raises nP Nr n κ e ea v At As ((N : ℝ) ^ (f * b)) M
+  have hu := cpadic_place.ultrametric p v hv
+  have h1 := clpt.raises_of_smul nP Nr n κ e ea p v hv At As 1 M c hc h
+  have i1 : v (complex.inv c) * v c = 1
+    rw [← hu.1.2.2.2, complex.inv_mul_cancel c hc, hu.1.2.1]
+  have i0 := cpadic_place.nonneg p v hv (complex.inv c)
+  have m1 := mul_le_mul_of_nonneg_left.real 1 (v c * (N : ℝ) ^ (f * b)) (v (complex.inv c)) hcN i0
+  have e2 : v (complex.inv c) * (v c * (N : ℝ) ^ (f * b)) = v (complex.inv c) * v c * (N : ℝ) ^ (f * b) := by ring
+  rw [e2, i1] at m1
+  have hle : v (complex.inv c) * 1 ≤ (N : ℝ) ^ (f * b) := by linarith
+  exact clpt.raises_mono nP Nr n κ e ea p v hv At As (v (complex.inv c) * 1) ((N : ℝ) ^ (f * b)) hle M h1
+
++ clpt.gauge_le_trade_raises (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP : ℕ) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (e : ℕ → ℕ → ℤ)
+    (C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (X : ℕ) (Ψ : ℕ → ℂ) (hΨ : ∀ x < X, v (Ψ x) ≤ 1)
+    (Jb : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Rd : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ)
+    (B : ℕ → ℝ) (B0 : ℝ) (hB0 : 0 ≤ B0) (G : ℕ → ℕ → ℂ) (P : ℕ) (haut : ∀ j < 2 * P, ∀ k < C j, aut j k = 1)
+    (hJ : ∀ x < X, ∀ j < 2 * P, ∀ k < C j, ∀ l < C (j + 1), ckgp.gauge_raises nP (rk (j + 1)) (rk j) κ (e j) (e (j + 1)) v (Rd (j + 1) (R (j + 1) l)) (Rd j (R j k)) (B j) (Jb x j (R j k) (R (j + 1) l)))
+    (hG : ∀ k < C 0, def_forms.weyl_gauge nP (fun _ => rk 0) κ (e 0) v (Rd 0 (R 0 k)) (G k) ≤ B0)
+    (Rn : ℕ → ℕ → ℕ) (w : ℕ → ℕ → ℕ → ℂ) (J : ℕ → ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (φ : ℕ → ℕ → ℂ) (t : ℂ) (Tb : ℝ) (ht : v t ≤ Tb)
+    (htrade : ∀ x < X, ctch.chain2 (ctch.sdim nP rk κ) C aut R (Rn x) (w x) (J x) φ P = clpt.fsmul t (ctch.chain (ctch.sdim nP rk κ) C aut R (Jb x) G (2 * P)))
+    (l : ℕ) (hl : l < C (2 * P)) :
+    def_forms.weyl_gauge nP (fun _ => rk (2 * P)) κ (e (2 * P)) v (Rd (2 * P) (R (2 * P) l))
+      (fun a => csum X (fun x => complex.mul (Ψ x) (ctch.chain2 (ctch.sdim nP rk κ) C aut R (Rn x) (w x) (J x) φ P l a))) ≤
+      Tb * ((∏ j < 2 * P, max (B j) 0) * B0)
+  have hu := cpadic_place.ultrametric p v hv
+  have e1 : (fun a => csum X (fun x => complex.mul (Ψ x) (ctch.chain2 (ctch.sdim nP rk κ) C aut R (Rn x) (w x) (J x) φ P l a))) =
+      (fun a => complex.mul t (csum X (fun x => complex.mul (Ψ x) (ctch.chain (ctch.sdim nP rk κ) C aut R (Jb x) G (2 * P) l a))))
+    funext a
+    rw [← clpt.csum_smul_comb X Ψ t (fun x b => ctch.chain (ctch.sdim nP rk κ) C aut R (Jb x) G (2 * P) l b) a]
+    apply csum.congr
+    intro x hx
+    rw [htrade x hx, clpt.fsmul_eq]
+  rw [e1, def_forms.weyl_gauge_smul nP (fun _ => rk (2 * P)) κ (e (2 * P)) v hu (Rd (2 * P) (R (2 * P) l)) t]
+  have g1 := ctch.gauge_le_comb p v hv nP rk κ e C aut R X Ψ hΨ Jb Rd B B0 hB0 G (2 * P) haut hJ hG l hl
+  have g0 := def_forms.weyl_gauge_nonneg nP (fun _ => rk (2 * P)) κ (e (2 * P)) v hu (Rd (2 * P) (R (2 * P) l))
+      (fun a => csum X (fun x => complex.mul (Ψ x) (ctch.chain (ctch.sdim nP rk κ) C aut R (Jb x) G (2 * P) l a)))
+  have b0 := ctch.prod_max_nonneg B (2 * P) B0 hB0
+  have t0 := cpadic_place.nonneg p v hv t
+  have m1 := mul_le_mul_of_nonneg_left.real _ _ (v t) g1 t0
+  have m2 := mul_le_mul_of_nonneg_right.real (v t) Tb ((∏ j < 2 * P, max (B j) 0) * B0) ht b0
+  linarith
+
++ clpt.cpow_zero (z : ℂ) : cpow_nat z 0 = complex.one := by rfl
+
++ clpt.cpow_succ (z : ℂ) (k : ℕ) : cpow_nat z (k + 1) = complex.mul (cpow_nat z k) z
+  have hs : k + 1 = succ k := (succ_eq_add_one.nat k).symm
+  rw [hs]
+  rfl
+
++ clpt.is_submod_comap (v : ℂ → ℝ) (z1 : α) (a1 : α → α → α) (s1 : ℂ → α → α) (z2 : β) (a2 : β → β → β) (s2 : ℂ → β → β) (f : α → β)
+    (hf : CLinear z1 a1 s1 z2 a2 s2 f) (N : β → Prop) (hN : val_mod.is_submod v z2 a2 s2 N) :
+    val_mod.is_submod v z1 a1 s1 (val_mod.comap_set f N)
+  refine ⟨?_, ?_, ?_⟩
+  · unfold val_mod.comap_set
+    rw [hf.map_zero]
+    exact hN.zero_mem
+  · intro x y hx hy
+    unfold val_mod.comap_set at hx hy ⊢
+    rw [hf.map_add]
+    exact hN.add_mem _ _ hx hy
+  · intro c hc x hx
+    unfold val_mod.comap_set at hx ⊢
+    rw [hf.map_smul]
+    exact hN.smul_mem c hc _ hx
+
++ clpt.iterv_linear (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α) (F : α → α)
+    (hF : CLinear vzero vadd vsmul vzero vadd vsmul F) : ∀ k : ℕ, CLinear vzero vadd vsmul vzero vadd vsmul (clpt.iterv F k)
+  intro k
+  induction k with r ih
+  · refine ⟨?_, ?_, ?_⟩
+    · rw [clpt.iterv_zero]
+    · intro x y
+      rw [clpt.iterv_zero, clpt.iterv_zero, clpt.iterv_zero]
+    · intro c x
+      rw [clpt.iterv_zero, clpt.iterv_zero]
+  · rw [succ_eq_add_one.nat]
+    refine ⟨?_, ?_, ?_⟩
+    · rw [clpt.iterv_succ, ih.map_zero, hF.map_zero]
+    · intro x y
+      rw [clpt.iterv_succ, clpt.iterv_succ, clpt.iterv_succ, ih.map_add, hF.map_add]
+    · intro c x
+      rw [clpt.iterv_succ, clpt.iterv_succ, ih.map_smul, hF.map_smul]
+
++ clpt.index_dvd_mono (v : ℂ → ℝ) (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α) (M N N' : α → Prop) (z : ℂ)
+    (h : val_mod.index_dvd v vzero vadd vsmul M N z) (hN : ∀ x : α, N x → N' x) : val_mod.index_dvd v vzero vadd vsmul M N' z
+  unfold val_mod.index_dvd at h ⊢
+  intro n Φ hΦ
+  obtain ⟨A, hA, hAz, hAN⟩ := h n Φ hΦ
+  exact ⟨A, hA, hAz, fun i hi => hN _ (hAN i hi)⟩
+
+-- Lean `Data.exists_indexDvd_fourierOp_pow` (the induction): I1, Id, Ie are the forms integral at 1, at the point dP and at
+-- dP · d̄; [I1 : I1 ∩ Id] and [Ie : Ie ∩ Id] divide z, and F maps Id into Ie.  Then [I1 : I1 ∩ F^(-k) Id] divides z^(k+1).
++ clpt.index_dvd_iter (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hV : CMod vzero vadd vsmul) (F : α → α) (hF : CLinear vzero vadd vsmul vzero vadd vsmul F) (I1 Id Ie : α → Prop)
+    (hId : val_mod.is_submod v vzero vadd vsmul Id) (z : ℂ)
+    (hbase : val_mod.index_dvd v vzero vadd vsmul I1 Id z) (hstep : val_mod.index_dvd v vzero vadd vsmul Ie Id z)
+    (hmap : ∀ x : α, Id x → Ie (F x)) :
+    ∀ k : ℕ, val_mod.index_dvd v vzero vadd vsmul I1 (val_mod.comap_set (clpt.iterv F k) Id) (cpow_nat z (k + 1))
+  intro k
+  induction k with r ih
+  · have e0 : cpow_nat z (0 + 1) = z
+      rw [clpt.cpow_succ, clpt.cpow_zero, complex.mul_one_l]
+    rw [e0]
+    apply clpt.index_dvd_mono v vzero vadd vsmul I1 Id (val_mod.comap_set (clpt.iterv F 0) Id) z hbase
+    intro x hx
+    unfold val_mod.comap_set
+    rw [clpt.iterv_zero]
+    exact hx
+  · rw [succ_eq_add_one.nat]
+    have hlin := clpt.iterv_linear vzero vadd vsmul F hF (r + 1)
+    have hlinr := clpt.iterv_linear vzero vadd vsmul F hF r
+    have hsub := clpt.is_submod_comap v vzero vadd vsmul vzero vadd vsmul (clpt.iterv F r) hlinr Id hId
+    have st : val_mod.index_dvd v vzero vadd vsmul (val_mod.comap_set (clpt.iterv F r) Id) (val_mod.comap_set (clpt.iterv F (r + 1)) Id) z
+      apply val_mod.index_dvd_comap v vzero vadd vsmul vzero vadd vsmul (clpt.iterv F (r + 1)) hlin Ie Id (val_mod.comap_set (clpt.iterv F r) Id) (val_mod.comap_set (clpt.iterv F (r + 1)) Id) z hsub hstep
+      · intro x hx
+        unfold val_mod.comap_set at hx
+        rw [clpt.iterv_succ]
+        exact hmap _ hx
+      · intro x hx hy
+        unfold val_mod.comap_set
+        exact hy
+    have tr := val_mod.index_dvd_trans v hv vzero vadd vsmul hV I1 (val_mod.comap_set (clpt.iterv F r) Id) (val_mod.comap_set (clpt.iterv F (r + 1)) Id) (cpow_nat z (r + 1)) z ih st
+    rw [clpt.cpow_succ z (r + 1)]
+    exact tr
+
++ clpt.int_vec_submod (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (D : ℕ) :
+    val_mod.is_submod v val_mod.fn_zero val_mod.fn_add val_mod.fn_smul (val_mod.int_vec v D)
+  refine ⟨?_, ?_, ?_⟩
+  · intro j hj
+    have e0 : val_mod.fn_zero j = complex.zero := by rfl
+    rw [e0, hv.1.1]
+    norm_num
+  · intro x y hx hy j hj
+    have e0 : val_mod.fn_add x y j = complex.add (x j) (y j) := by rfl
+    rw [e0]
+    have h1 := hv.2.2 (x j) (y j)
+    have h2 := hx j hj
+    have h3 := hy j hj
+    have h4 : max (v (x j)) (v (y j)) ≤ 1 := max_le.real _ _ _ h2 h3
+    linarith
+  · intro c hc x hx j hj
+    have e0 : val_mod.fn_smul c x j = complex.mul c (x j) := by rfl
+    rw [e0, hv.1.2.2.2]
+    have h2 := hx j hj
+    have n1 := hv.1.2.2.1 c
+    have n2 := hv.1.2.2.1 (x j)
+    have m1 := mul_le_mul_of_nonneg_right.real (v c) 1 (v (x j)) hc n2
+    linarith
+
++ clpt.apply_diag (D : ℕ) (c x : ℕ → ℂ) (j : ℕ) (hj : j < D) : cmat.apply D (cmat.diag c) x j = complex.mul (c j) (x j)
+  unfold cmat.apply
+  have e1 : csum D (fun b => complex.mul (cmat.diag c j b) (x b)) = csum D (fun b => if b = j then complex.mul (c b) (x b) else complex.zero)
+    apply csum.congr
+    intro b hb
+    unfold cmat.diag
+    by_cases h : b = j
+    · have h2 : j = b := by omega
+      rw [if_pos h2, if_pos h, h]
+    · have h' : ¬ j = b := by omega
+      rw [if_neg h, if_neg h', complex.mul_zero_l]
+  rw [e1, csum.single D j (fun b => complex.mul (c b) (x b)) hj]
+
+-- Lean `IndexDvd.of_det_dvd` for a diagonal matrix in coordinates: [O^D : diag(c) O^D] divides ∏ c_j.
++ clpt.index_dvd_diag_coords (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (hnondeg : ∀ c : ℂ, c ≠ complex.zero → 0 < v c) (D : ℕ)
+    (c : ℕ → ℂ) (hc1 : ∀ j < D, v (c j) ≤ 1) :
+    val_mod.index_dvd v val_mod.fn_zero val_mod.fn_add val_mod.fn_smul (val_mod.int_vec v D)
+      (fun y => ∀ j < D, ∃ u : ℂ, v u ≤ 1 ∧ y j = complex.mul (c j) u) (cprod_c D c)
+  have hA : cmat.is_val_int v D (cmat.diag c)
+    intro i hi j hj
+    unfold cmat.diag
+    by_cases h : i = j
+    · rw [if_pos h]
+      exact hc1 i hi
+    · rw [if_neg h, hv.1.1]
+      norm_num
+  have hz : v (cprod_c D c) ≤ v (cmat.det D (cmat.diag c))
+    rw [cmat.det_diag]
+    linarith
+  apply val_mod.index_dvd_of_det_dvd v hv hnondeg D (cmat.diag c) hA (cprod_c D c) hz
+  intro x y hx hy j hj
+  refine ⟨x j, hx j hj, ?_⟩
+  rw [hy j hj, clpt.apply_diag D c x j hj]
+
+-> clpt.dscale (c : ℕ → ℂ) (Lc : α → ℕ → ℂ) (φ : α) (j : ℕ) : ℂ := complex.mul (c j) (Lc φ j)
+
++ clpt.dscale_eq (c : ℕ → ℂ) (Lc : α → ℕ → ℂ) (φ : α) (j : ℕ) : clpt.dscale c Lc φ j = complex.mul (c j) (Lc φ j) := by rfl
+
++ clpt.dscale_linear (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α) (c : ℕ → ℂ) (Lc : α → ℕ → ℂ)
+    (hL : CLinear vzero vadd vsmul val_mod.fn_zero val_mod.fn_add val_mod.fn_smul Lc) :
+    CLinear vzero vadd vsmul val_mod.fn_zero val_mod.fn_add val_mod.fn_smul (clpt.dscale c Lc)
+  refine ⟨?_, ?_, ?_⟩
+  · funext j
+    rw [clpt.dscale_eq, hL.map_zero]
+    unfold val_mod.fn_zero
+    ring
+  · intro x y
+    funext j
+    rw [clpt.dscale_eq, hL.map_add]
+    unfold val_mod.fn_add
+    rw [clpt.dscale_eq, clpt.dscale_eq]
+    ring
+  · intro a x
+    funext j
+    rw [clpt.dscale_eq, hL.map_smul]
+    unfold val_mod.fn_smul
+    rw [clpt.dscale_eq]
+    ring
+
+-- Lean `h b` in `Data.exists_indexDvd_fourierOp_pow`: in the Weyl coordinates Lc (Lean ρ(g)⁻¹φ), the forms integral at the
+-- moved point g · d are those with diag(c) · Lc φ integral (c_j = N^(a_j), the Schur weights of diag(1, …, 1, N)); the index of
+-- the forms integral at g in them divides ∏ c_j (Lean `IndexDvd.of_det_dvd` + `det_diagonal`).
++ clpt.index_dvd_diag (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (hnondeg : ∀ c : ℂ, c ≠ complex.zero → 0 < v c)
+    (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α) (D : ℕ) (Lc : α → ℕ → ℂ)
+    (hL : CLinear vzero vadd vsmul val_mod.fn_zero val_mod.fn_add val_mod.fn_smul Lc)
+    (c : ℕ → ℂ) (hc0 : ∀ j < D, c j ≠ complex.zero) (hc1 : ∀ j < D, v (c j) ≤ 1) :
+    val_mod.index_dvd v vzero vadd vsmul (val_mod.comap_set (clpt.dscale c Lc) (val_mod.int_vec v D)) (val_mod.comap_set Lc (val_mod.int_vec v D)) (cprod_c D c)
+  have hf := clpt.dscale_linear vzero vadd vsmul c Lc hL
+  have hM := clpt.is_submod_comap v vzero vadd vsmul val_mod.fn_zero val_mod.fn_add val_mod.fn_smul (clpt.dscale c Lc) hf (val_mod.int_vec v D) (clpt.int_vec_submod v hv D)
+  have hco := clpt.index_dvd_diag_coords v hv hnondeg D c hc1
+  apply val_mod.index_dvd_comap v vzero vadd vsmul val_mod.fn_zero val_mod.fn_add val_mod.fn_smul (clpt.dscale c Lc) hf (val_mod.int_vec v D)
+      (fun y => ∀ j < D, ∃ u : ℂ, v u ≤ 1 ∧ y j = complex.mul (c j) u) (val_mod.comap_set (clpt.dscale c Lc) (val_mod.int_vec v D)) (val_mod.comap_set Lc (val_mod.int_vec v D)) (cprod_c D c) hM hco
+  · intro x hx
+    unfold val_mod.comap_set at hx
+    exact hx
+  · intro x hx hy
+    unfold val_mod.comap_set
+    intro j hj
+    have hy2 := hy j hj
+    obtain ⟨u, hu, hEq⟩ := hy2
+    rw [clpt.dscale_eq] at hEq
+    have e2 : Lc x j = u
+      have k1 : complex.mul (complex.inv (c j)) (complex.mul (c j) (Lc x j)) = complex.mul (complex.inv (c j)) (complex.mul (c j) u) := by rw [hEq]
+      rw [← complex.mul_assoc, ← complex.mul_assoc, complex.inv_mul_cancel (c j) (hc0 j hj), complex.mul_one_l, complex.mul_one_l] at k1
+      exact k1
+    rw [e2]
+    exact hu
+
+-- Lean step `fourierOp … (h nonInducedPlaces)` integrality: F = U ∘ ∑_(y<n) ψ(y) K_y (Lean π(u₀) ∑_y ψ_N(y) π(κ_y)) with |ψ(y)| ≤ 1,
+-- every K_y mapping Id into Id' (integral translations) and U mapping Id' into Ie (the move of the point by u₀): F maps Id into Ie.
++ clpt.fourier_maps (v : ℂ → ℝ) (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α) (Id Id' Ie : α → Prop)
+    (hIe : val_mod.is_submod v vzero vadd vsmul Ie) (U : α → α) (hU : CLinear vzero vadd vsmul vzero vadd vsmul U)
+    (n : ℕ) (ψ : ℕ → ℂ) (hψ : ∀ y < n, v (ψ y) ≤ 1) (K : ℕ → α → α) (hK : ∀ y < n, ∀ x : α, Id x → Id' (K y x))
+    (hUI : ∀ x : α, Id' x → Ie (U x)) (x : α) (hx : Id x) :
+    Ie (U (val_mod.vsum vzero vadd n (fun y => vsmul (ψ y) (K y x))))
+  rw [CLinear.map_vsum vzero vadd vsmul vzero vadd vsmul U hU n (fun y => vsmul (ψ y) (K y x))]
+  apply val_mod.is_submod_vsum v vzero vadd vsmul Ie hIe n
+  intro y hy
+  rw [hU.map_smul]
+  exact hIe.smul_mem (ψ y) (hψ y hy) (U (K y x)) (hUI (K y x) (hK y hy x hx))
+
+-- HEADLINE (Lean `Data.exists_indexDvd_fourierOp_pow`): with [I1 : I1 ∩ Id] and [Ie : Ie ∩ Id] dividing N^t, F mapping Id into
+-- Ie, t ≤ 4fb · dim and m = 2(ϱ + 1), the index of {φ : F^(ϱ+1) φ ∈ Id} in I1 divides N^e for some e ≤ 4mfb · dim.
++ clpt.exists_index_dvd_fourier_pow (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hV : CMod vzero vadd vsmul) (F : α → α) (hF : CLinear vzero vadd vsmul vzero vadd vsmul F) (I1 Id Ie : α → Prop)
+    (hId : val_mod.is_submod v vzero vadd vsmul Id) (Nc : ℂ) (t : ℕ)
+    (hbase : val_mod.index_dvd v vzero vadd vsmul I1 Id (cpow_nat Nc t)) (hstep : val_mod.index_dvd v vzero vadd vsmul Ie Id (cpow_nat Nc t))
+    (hmap : ∀ x : α, Id x → Ie (F x)) (ϱ m f b dim : ℕ) (hm : m = 2 * (ϱ + 1)) (ht : t ≤ 4 * f * b * dim) :
+    ∃ e : ℕ, e ≤ 4 * m * f * b * dim ∧ val_mod.index_dvd v vzero vadd vsmul I1 (val_mod.comap_set (clpt.iterv F (ϱ + 1)) Id) (cpow_nat Nc e)
+  have key := clpt.index_dvd_iter v hv vzero vadd vsmul hV F hF I1 Id Ie hId (cpow_nat Nc t) hbase hstep hmap (ϱ + 1)
+  rw [← cpow_nat.mul Nc t (ϱ + 1 + 1)] at key
+  refine ⟨t * (ϱ + 1 + 1), ?_, key⟩
+  rw [hm]
+  have h1 : t * (ϱ + 1 + 1) ≤ 4 * f * b * dim * (ϱ + 1 + 1) := mul_le_mul_right.nat ht
+  have h2 : 4 * f * b * dim * (ϱ + 1 + 1) ≤ 4 * (2 * (ϱ + 1)) * f * b * dim := by nlinarith
+  omega
+
++ clpt.prod_pow_le (N : ℕ) (hN : 1 ≤ (N : ℝ)) (w : ℕ → ℕ) (W : ℕ) :
+    ∀ f : ℕ, (∀ τ < f, w τ ≤ W) → (∏ τ < f, (N : ℝ) ^ (w τ)) ≤ (N : ℝ) ^ (f * W)
+  intro f
+  induction f with hw k ih hw
+  · rw [prod_below_zero]
+    have e0 : 0 * W = 0 := by ring
+    rw [e0]
+    have e1 : (N : ℝ) ^ 0 = 1 := by ring
+    rw [e1]
+    linarith
+  · rw [succ_eq_add_one.nat] at hw ⊢
+    rw [prod_below_succ]
+    have i1 := ih (by intro τ hτ; exact hw τ (by omega))
+    have i2 : (N : ℝ) ^ (w k) ≤ (N : ℝ) ^ W := pow_le_pow_right.real (N : ℝ) (w k) W hN (hw k (by omega))
+    have n0 : 0 ≤ (N : ℝ) := by linarith
+    have p1 := pow_nonneg.real (N : ℝ) (w k) n0
+    have p2 := pow_nonneg.real (N : ℝ) (k * W) n0
+    have m1 := mul_le_mul_of_nonneg_right.real _ _ ((N : ℝ) ^ (w k)) i1 p1
+    have m2 := mul_le_mul_of_nonneg_left.real _ _ ((N : ℝ) ^ (k * W)) i2 p2
+    have e2 : (k + 1) * W = k * W + W := by ring
+    rw [e2, pow_add.real]
+    linarith
+
+-- Lean `Data.norm_detCharAt_diagN_le` (the arithmetic): the ι-norm of the determinant character at diag(1, …, 1, N) is a
+-- product over the f embeddings τ of the CM type of N^(w τ) with weights w τ ≤ 2b, hence at most N^(2fb).
++ clpt.det_char_le (N : ℕ) (hN : 1 ≤ (N : ℝ)) (f b : ℕ) (w : ℕ → ℕ) (hw : ∀ τ < f, w τ ≤ 2 * b) (χv : ℝ)
+    (hχ : χv ≤ ∏ τ < f, (N : ℝ) ^ (w τ)) : χv ≤ (N : ℝ) ^ (2 * f * b)
+  have h1 := clpt.prod_pow_le N hN w (2 * b) f hw
+  have e1 : f * (2 * b) = 2 * f * b := by ring
+  rw [e1] at h1
+  linarith
+
+-- ====================================================================================
+-- AXIOM AUDIT
+-- ====================================================================================
+
+#axioms clpt.slide_chain
+#axioms clpt.pairs_eq_smul
+#axioms clpt.comp_lifts
+#axioms clpt.comp_pairs
+#axioms clpt.pair_step_smul
+#axioms clpt.chain2_eq_smul_chain
+#axioms clpt.v_pscal_le
+#axioms clpt.gauge_le_at_N
+#axioms clpt.gauge_le_at_N_of_laws
+#axioms clpt.gauge_le_trade_raises
+#axioms clpt.raises_smul
+#axioms clpt.raises_of_smul
+#axioms clpt.raises_at_N
+#axioms clpt.det_char_le
+#axioms clpt.index_dvd_iter
+#axioms clpt.index_dvd_diag_coords
+#axioms clpt.index_dvd_diag
+#axioms clpt.fourier_maps
+#axioms clpt.exists_index_dvd_fourier_pow

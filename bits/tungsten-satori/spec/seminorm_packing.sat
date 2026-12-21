@@ -1,0 +1,8 @@
+import modular.seminorm_packing
+
+#axioms box_seminorm.zero
+#axioms box_seminorm.coord
+#axioms box_seminorm.gain
+#axioms word_box.finite
+#axioms word_box.grow
+#axioms box_seminorm.card

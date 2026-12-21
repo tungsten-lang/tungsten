@@ -1,0 +1,147 @@
+-- Exact scalar index of the CM fractional lattice by two finite quotient towers.
+import modular.representative_index
+import modular.cm_scalar_residues
+
+-> ctd.integer_rows (E : ℂ → Prop) (n : ℕ) (x : ℕ → ℂ) : Prop :=
+  (∀ i<n, cnf_int E (x i)) ∧ ∀ i, n≤i → x i=complex.zero
+
++ ctd.integer_rows.subgroup (E : ℂ → Prop) (f : csubfield E) (n : ℕ) : ctd.subgroup (ctd.integer_rows E n)
+  have r := cnf_int.subring E f
+  refine ⟨?_,?_,?_⟩
+  · exact ⟨fun i ii => r.1,fun i ii => rfl⟩
+  · intro x y hx hy; refine ⟨?_,?_⟩
+    · intro i ii; exact r.2.2.1 _ _ (hx.1 i ii) (hy.1 i ii)
+    · intro i ii; rw [hx.2 i ii,hy.2 i ii]; ring
+  · intro x hx; refine ⟨?_,?_⟩
+    · intro i ii; exact r.2.2.2.1 _ (hx.1 i ii)
+    · intro i ii; rw [hx.2 i ii]; ring
+
++ ccm_cong.inv_difference (E : ℂ → Prop) (z x y : ℂ) (nz : z≠complex.zero) :
+    ccm_cong E z x y ↔ cnf_int E (complex.mul (complex.inv z) (complex.add x (complex.neg y)))
+  constructor
+  · intro rel; obtain ⟨u,iu,eq⟩ := rel; rw [eq]
+    have diff : complex.add (complex.add y (complex.mul z u)) (complex.neg y)=complex.mul z u := by ring
+    rw [diff,←complex.mul_assoc,complex.inv_mul_cancel z nz,complex.one_mul]; exact iu
+  · intro iu; use complex.mul (complex.inv z) (complex.add x (complex.neg y)); refine ⟨iu,?_⟩
+    rw [←complex.mul_assoc,complex.mul_inv_cancel z nz,complex.one_mul]; ring
+
++ ctd.integer_rows.representatives (E : ℂ → Prop) (field : csubfield E) (n N : ℕ) (z : ℂ) (nz : z≠complex.zero)
+    (t : ℕ → ℂ) (integers : ∀ i<N, cnf_int E (t i)) (cover : ∀ x, cnf_int E x → ∃ i<N, ccm_cong E z x (t i))
+    (sep : ∀ i<N, ∀ j<N, ccm_cong E z (t i) (t j) → i=j) :
+    ∃ v : ℕ → ℕ → ℂ, ctd.rep_system (ctd.integer_rows E n) (ctd.scaled_group z (ctd.integer_rows E n)) (N^n) v
+  set R := fun (_ : ℕ) => N with hR; set digit := nfmk.digit R n with hd
+  set v := fun k p => if p<n then t (digit k p) else complex.zero with hv
+  obtain ⟨i0,ip,rest⟩ := cover complex.zero (cnf_int.subring E field).1
+  have positive : ∀ p<n, 0<R p := by intro p pp; rw [hR]; omega
+  have size : (∏ p<n, R p)=N^n := by rw [hR]; exact nfmk.constant_radix_size N n
+  have bound : ∀ k p : ℕ, p<n → digit k p<N := by intro k p pp; have b := nfmk.digit_bound R n positive k p pp; rw [hR] at b; rw [hd,hR]; exact b
+  have inner : ∀ k p : ℕ, p<n → v k p=t (digit k p) := by intro k p pp; rw [hv,if_pos pp]
+  have tail : ∀ k p : ℕ, n≤p → v k p=complex.zero := by intro k p pp; rw [hv,if_neg (by omega)]
+  use v; constructor
+  · intro k kk; refine ⟨?_,tail k⟩; intro p pp; rw [inner k p pp]; exact integers _ (bound k p pp)
+  · intro x hx
+    set idx := fun p => choice (fun a : ℕ => a<N ∧ ccm_cong E z (x p) (t a)) with hi
+    have spec : ∀ p<n, idx p<N ∧ ccm_cong E z (x p) (t (idx p))
+      intro p pp; rw [hi]; exact choice.spec (fun a : ℕ => a<N ∧ ccm_cong E z (x p) (t a)) (cover _ (hx.1 p pp))
+    have small : ∀ p<n, idx p<R p := by intro p pp; rw [hR]; exact (spec p pp).1
+    set k := nfmk.enc R idx n with hk
+    have hit : ∀ p<n, digit k p=idx p := by intro p pp; rw [hd,hk]; exact nfmk.digit_enc R idx n small p pp
+    use k; refine ⟨by rw [hk,←size]; exact nfmk.enc_lt R idx n small,?_,?_⟩
+    · unfold ctd.scaled_group; refine ⟨?_,?_⟩
+      · intro p pp; rw [inner k p pp,hit p pp]; exact (ccm_cong.inv_difference E z (x p) (t (idx p)) nz).mp (spec p pp).2
+      · intro p pp; rw [tail k p pp,hx.2 p pp]; ring
+    · intro j jj near
+      have same : ∀ p<n, digit j p=idx p
+        intro p pp; have tj := near.1 p pp; rw [inner j p pp] at tj
+        have rel := (ccm_cong.inv_difference E z (x p) (t (digit j p)) nz).mpr tj
+        apply sep _ (bound j p pp) _ (spec p pp).1
+        exact ccm_cong.trans E field z _ _ _ (ccm_cong.symm E field z _ _ rel) (spec p pp).2
+      have eq := nfmk.enc_congr R (digit j) idx n same; rw [hd,nfmk.enc_digit R n positive j (by rw [size]; exact jj),←hk] at eq; exact eq
+
+#axioms ctd.integer_rows.representatives
+
++ cfi.integer_subtable (N0 d s n : ℕ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 s in let E := cm_field d N in
+    ∃ (m : ℕ) (u : ℕ → ℕ → ℂ), ctd.rep_system (ctd.lattice d N n) (ctd.integer_rows E n) m u
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at field
+  have L := cm_field.ccm_lattice_basis d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have finite : ccm_quot_fin E := by rw [hE]; exact ccm_lattice.quot_fin _ _ _ _ _ _ L
+  obtain ⟨R,classes⟩ := ccm_quot_fin.source_classes E field finite N 1 ok.N1_pos (by omega)
+  have law := ResidueRepresentatives.vector_codes R E field N 1 n classes
+  have clears : ∀ x, ctd.lattice d N n x → ∀ i<n, cnf_int E (complex.mul (ccm_box.den N) (x i))
+    intro x hx i ii; have clear := ctf.in_lattice.cleared_by_level N0 d s par
+    simp only [←hN,←hE] at clear; exact clear _ (hx.2 i ii)
+  apply ctd.rep_system.of_codes (ctd.lattice d N n) (ctd.integer_rows E n) (ctd.integer_rows.subgroup E field n) (R.count^(n*1)) (fun x => R.block_code E 1 n 1 (fun i _ => x i))
+  · intro x hx; exact law.1 x (clears x hx)
+  · intro x y hx hy eq; have near := law.2 x y (clears x hx) (clears y hy) eq
+    refine ⟨?_,?_⟩
+    · intro i ii; obtain ⟨u,iu,dist⟩ := near i ii
+      have one : ccm_box.den 1=complex.one := by unfold ccm_box.den; exact complex.of_real_one
+      have delta : complex.add (x i) (complex.neg (y i))=u := by rw [dist,one,complex.one_mul]; ring
+      rw [delta]; exact iu
+    · intro i ii; rw [hx.1.2 i ii,hy.1.2 i ii]; ring
+
++ cfi.rational_scalar_index (N0 d s n q : ℕ) (par : cm_params N0 d) (qp : 1≤q) (m : ℕ) (v : ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 s in let z := ccm_box.den q in let A := ctd.lattice d N n in
+    ctd.rep_system A (ctd.star_lattice d N n z) m v → m=q^(2*euler_totient N*n)
+  intro rep; set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set z := ccm_box.den q with hz
+  set A := ctd.lattice d N n with hA; set O := ctd.integer_rows E n with hO
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at field
+  have L := cm_field.ccm_lattice_basis d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have unit : z≠complex.zero := by rw [hz]; exact ccm_box.den_ne_zero q qp
+  have iz : cm_int d N z := by rw [hz]; exact cm_int.of_nat d N ok.d4 ok.N1_pos q
+  have intz := (cm_int.iff_cnf_int d N ok.prime ok.d4 ok.N1_pos ok.not_dvd z).mp iz; rw [←hE] at intz
+  have bar : complex.conj z=z := by rw [hz]; unfold ccm_box.den; rw [complex.conj_of_real]
+  have cancel : ∀ x : ℕ → ℂ, (fun i => complex.mul z (complex.mul (complex.inv z) (x i)))=x := by intro x; funext i; rw [←complex.mul_assoc,complex.mul_inv_cancel z unit,complex.one_mul]
+  have stable : ∀ x, ctd.scaled_group z A x → A x
+    intro x hx; unfold ctd.scaled_group at hx; rw [hA] at hx ⊢
+    have top := (ctd.lattice_le_inv d N n ok z iz _ hx).2; rw [cancel] at top; exact top
+  have both : ∀ x, ctd.star_lattice d N n z x ↔ ctd.scaled_group z A x
+    intro x; unfold ctd.star_lattice; rw [bar]; constructor
+    · intro h; unfold ctd.scaled_group; rw [hA]; exact h.2
+    · intro h; have ax := stable x h; rw [hA] at ax; unfold ctd.scaled_group at h; rw [hA] at h; exact ⟨ax.1,h⟩
+  have inside : ∀ x, O x → A x
+    intro x hx; rw [hO] at hx; rw [hA]; refine ⟨⟨?_,hx.2⟩,?_⟩
+    · intro i ii; have a := (hx.1 i ii).1; rw [hE] at a; exact a
+    · intro i ii; have mem := hx.1 i ii; rw [hE] at mem
+      have int := (cm_int.iff_cnf_int d N ok.prime ok.d4 ok.N1_pos ok.not_dvd _).mpr mem
+      have add := ctf.fin_image_int_mem N0 d s par; rw [←hN] at add; exact add _ int
+  have ostable : ∀ x, ctd.scaled_group z O x → O x
+    intro x hx; unfold ctd.scaled_group at hx; rw [hO] at hx ⊢
+    have align : ∀ i, complex.mul z (complex.mul (complex.inv z) (x i))=x i := by intro i; rw [←complex.mul_assoc,complex.mul_inv_cancel z unit,complex.one_mul]
+    refine ⟨?_,?_⟩
+    · intro i ii; rw [←align i]; exact (cnf_int.subring E field).2.2.2.2 _ _ intz (hx.1 i ii)
+    · intro i ii; rw [←align i,hx.2 i ii]; ring
+  obtain ⟨a,u,base⟩ := cfi.integer_subtable N0 d s n par; simp only [←hN,←hE,←hA,←hO] at base
+  have ga := ctd.lattice_subgroup d N n ok; rw [←hA] at ga
+  have go := ctd.integer_rows.subgroup E field n; rw [←hO] at go
+  have top := ctd.rep_system.change_subgroup A (ctd.star_lattice d N n z) (ctd.scaled_group z A) both m v rep
+  obtain ⟨t,mem,cover,sep⟩ := ccm_lattice.scalar_residue_table _ _ _ _ _ _ L q qp
+  simp only [←hE] at mem cover sep
+  have den : complex.of_real (q : ℝ)=z := by rw [hz]; rfl
+  rw [den] at cover sep
+  obtain ⟨w,bottom⟩ := ctd.integer_rows.representatives E field n (q^(2*euler_totient N)) z unit t mem cover sep
+  rw [←hO] at bottom
+  have size := ctd.rep_system.scalar_index A O z unit ga go inside stable ostable a m ((q^(2*euler_totient N))^n) u v w base top bottom
+  rw [size]; exact (pow_mul.nat q (2*euler_totient N) n).symm
+
+#axioms cfi.integer_subtable
+#axioms cfi.rational_scalar_index
+
+
++ CMThetaQuotient.at_level.size_eq (C : CMThetaQuotient) (N0 d s q : ℕ) (par : cm_params N0 d) (qp : 1≤q) (level : C.at_level d (cm_N1 N0 s) q) :
+    C.size=q^(2*euler_totient (cm_N1 N0 s)*C.dimension)
+  exact cfi.rational_scalar_index N0 d s C.dimension q par qp C.size C.dual level.frequencies
+
++ cfi.scalar_representatives_sized (N0 d s n q : ℕ) (par : cm_params N0 d) (qp : 1≤q) :
+    let N := cm_N1 N0 s in let z := ccm_box.den q in let A := ctd.lattice d N n in let m := q^(2*euler_totient N*n) in
+    ∃ y gamma : ℕ → ℕ → ℂ, ctd.rep_system (ctd.inv_lattice d N n z) A m y ∧ ctd.rep_system A (ctd.star_lattice d N n z) m gamma
+  obtain ⟨m,y,g,pos,shifts,freq⟩ := cfi.scalar_representatives N0 d s n q par qp
+  have size := cfi.rational_scalar_index N0 d s n q par qp m g freq
+  rw [size] at shifts freq; use y,g; exact ⟨shifts,freq⟩
+
+#axioms CMThetaQuotient.at_level.size_eq
+#axioms cfi.scalar_representatives_sized

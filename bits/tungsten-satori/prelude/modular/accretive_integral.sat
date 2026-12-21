@@ -1,0 +1,41 @@
+-- Both sides of the change of splitting exist separately on
+-- the whole accretive domain, including nonunitary block factors.
+import modular.accretive_minor_bound
+import modular.split_integral_pair
+
++ dsnear.accretive.limit (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (A X : Mat n n)
+    (a : cmat.det n A≠complex.zero) (h : cmat.is_accretive n X) :
+    dsnear.mean n s l A X (dsnear.polar.value n s l A X)
+  have test := dsnear.accretive.test n s (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) A X a h
+  exact (cmat.compact.integral.spec n s _ test).1
+
++ dsnear.accretive.translate (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (A X U : Mat n n)
+    (a : cmat.det n A≠complex.zero) (h : cmat.is_accretive n X) (u : cmat.in_max_compact n s U) :
+    ctends_to (fun t => (cmat.compact.rule n s t).sum (fun x => dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) A X (cmat.mul n x U))) (dsnear.polar.value n s l A X)
+  have test := dsnear.accretive.test n s (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) A X a h
+  have r := cmat.compact.rule.spec n s
+  exact (cmat.compact.integral.spec n s _ test).2 (fun x => cmat.mul n x U) (fun t => r.right t U u)
+
++ cmat.accretive.left_regular (n : ℕ) (A X : Mat n n) (h : cmat.is_accretive n (cmat.mul n A X)) :
+    cmat.det n A≠complex.zero
+  intro e; apply cmat.is_accretive_det_ne_zero n _ h; rw [cmat.det_mul,e]; ring
+
++ dsnear.accretive.unique (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (A X : Mat n n)
+    (a : cmat.det n A≠complex.zero) (h : cmat.is_accretive n X) (v : ℂ)
+    (k : dsnear.mean n s l A X v) : v=dsnear.polar.value n s l A X
+  have u := dsnear.accretive.limit n s l A X a h
+  unfold dsnear.mean at k u; exact ctends_to.unique _ _ _ k u
+
++ dsnear.splitting.iff (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) :
+    dsnear.splitting n s l ↔
+    ∀ A X, cmat.in_block_diag_alg n s A → cmat.is_accretive n X → cmat.is_accretive n (cmat.mul n A X) →
+      dsnear.polar.value n s l A X=dsnear.polar.value n s l cmat.id (cmat.mul n A X)
+  have id : cmat.det n cmat.id≠complex.zero := by rw [cmat.det_id]; exact complex.one_ne_zero
+  constructor
+  · intro h A X b x y
+    have k := dsnear.accretive.limit n s l A X (cmat.accretive.left_regular n A X y) x
+    exact dsnear.accretive.unique n s l cmat.id (cmat.mul n A X) id y _ (h A X b x y _ k)
+  intro h A X b x y v p
+  have a := dsnear.accretive.unique n s l A X (cmat.accretive.left_regular n A X y) x v p
+  rw [a,h A X b x y]
+  exact dsnear.accretive.limit n s l _ _ id y

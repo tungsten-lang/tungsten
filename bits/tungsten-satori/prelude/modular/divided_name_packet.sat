@@ -1,0 +1,145 @@
+-- The divided Weil action on squared name samples, realized by actual Heisenberg translates.
+import modular.divided_vacuum_transfer
+import modular.physical_cell_blocks
+import modular.block_dual_frequency
+
++ SplitPrincipalPlaces.refined_center_entry (V : SplitPrincipalPlaces) (d N n r h : ℕ) (w : ℂ → ℝ) (i j : ℕ) :
+    let A := V.dual_index (cm_field d N) w in V.refined_center d N (n*r) h w (i*r+j)=
+      (if ∃ k : ℕ, A k then let k := choice A in let p := V.prime k in cm_split.dual_frequency (cm_split.weil_scale d N (V.place k)) (p*p) (V.square_digit n r h k i j) else complex.zero)
+  rfl
+
++ SplitPrincipalPlaces.join_frequency_centers (V : SplitPrincipalPlaces) (d N : ℕ) (B : DividedBlock) (i j : ℕ) (pos : ∀ k<V.count, 0<V.prime k) :
+    let r := B.columns in let a := B.large*r in let b := B.small*r in let m := (B.large+B.small)*r in let Y := V.refined_center d N m (V.join_frequency B i j) in
+    (∀ w, ∀ t<a, Y w t=V.refined_center d N a i w t) ∧ (∀ w, ∀ t<b, cm_adelic.tail a Y w t=V.refined_center d N b j w t)
+  set r := B.columns with hr; set n := B.large+B.small with hn; set h := V.join_frequency B i j with hh
+  have digits := SplitPrincipalPlaces.join_frequency_digits V B i j pos; rw [←hh,←hr] at digits
+  have digits_eq : V.refined_digit B h=V.square_digit n r h := by funext k; funext u; funext v; rw [hn,hr]; rfl
+  rw [digits_eq] at digits
+  have up : ∀ w, ∀ u<B.large, ∀ v<r, V.refined_center d N (n*r) h w (u*r+v)=V.refined_center d N (B.large*r) i w (u*r+v)
+    intro w u uu v vv; rw [SplitPrincipalPlaces.refined_center_entry,SplitPrincipalPlaces.refined_center_entry]
+    set A := V.dual_index (cm_field d N) w with hA; by_cases hit : ∃ k : ℕ, A k
+    · rw [if_pos hit,if_pos hit]; have ok : choice A<V.count := by have sel := choice.spec A hit; rw [hA] at sel; rw [hA]; exact sel.1
+      have eq := digits.1 (choice A) ok u uu v vv; rw [eq]
+    · rw [if_neg hit,if_neg hit]
+  have low : ∀ w, ∀ u<B.small, ∀ v<r, V.refined_center d N (n*r) h w ((B.large+u)*r+v)=V.refined_center d N (B.small*r) j w (u*r+v)
+    intro w u uu v vv; rw [SplitPrincipalPlaces.refined_center_entry,SplitPrincipalPlaces.refined_center_entry]
+    set A := V.dual_index (cm_field d N) w with hA; by_cases hit : ∃ k : ℕ, A k
+    · rw [if_pos hit,if_pos hit]; have ok : choice A<V.count := by have sel := choice.spec A hit; rw [hA] at sel; rw [hA]; exact sel.1
+      have eq := digits.2 (choice A) ok u uu v vv; rw [eq]
+    · rw [if_neg hit,if_neg hit]
+  constructor
+  · intro w t tt; have rp : 0<r := by by_contra no; have z : r=0 := by omega; rw [z,mul_zero.nat] at tt; omega
+    have eq := up w (t/r) ((div_lt_iff_lt_mul.nat t B.large r rp).mpr tt) (t%r) (mod_lt.nat t r rp)
+    have val : t/r*r+t%r=t := by have id := div_add_mod.nat t r; nlinarith
+    rw [val] at eq; exact eq
+  · intro w t tt; have rp : 0<r := by by_contra no; have z : r=0 := by omega; rw [z,mul_zero.nat] at tt; omega
+    have eq := low w (t/r) ((div_lt_iff_lt_mul.nat t B.small r rp).mpr tt) (t%r) (mod_lt.nat t r rp)
+    have idx : (B.large+t/r)*r+t%r=B.large*r+t := by have id := div_add_mod.nat t r; nlinarith
+    have val : t/r*r+t%r=t := by have id := div_add_mod.nat t r; nlinarith
+    rw [idx,val] at eq; unfold cm_adelic.tail; exact eq
+
++ TameFourierChart.determinant_kernel_cells (A : TameFourierChart) (Q : TamePlaceList) (d N m : ℕ) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ) (Y x : (ℂ → ℝ) → ℕ → ℂ) :
+    let C := A.cell_tensor Q d N B in let v := Q.cell_value A.residues B.columns psi in let t := Q.cell_count A.residues B.columns in
+    (A.determinant_packet Q d N B psi).chosen_kernel d N m Y x=csum t (fun b => complex.mul (v b) ((C b).chosen_kernel d N m Y x))
+  set C := A.cell_tensor Q d N B with hC; set T := A.determinant_packet Q d N B psi with hT
+  set v := Q.cell_value A.residues B.columns psi with hv; set t := Q.cell_count A.residues B.columns with ht
+  have co := TameFourierChart.determinant_coefficient A Q d N B psi; simp only [←hT,←hC,←hv,←ht] at co
+  have geom : ∀ b, (C b).terms=T.terms ∧ (C b).center=T.center
+    intro b; have g := TameFourierChart.cell_translation A Q d N B b; rw [hT,hC]; exact ⟨g.1,g.2.1⟩
+  set k := fun h => cm_adelic.heisenberg d N m (cm_adelic.shift Y (T.center h)) (cm_adelic.vacuum d N m) x with hk
+  have cell : ∀ b, complex.mul (v b) ((C b).chosen_kernel d N m Y x)=csum T.terms (fun h => complex.mul (complex.mul (v b) ((C b).coefficient h)) (k h))
+    intro b; unfold FiniteVacuumPacket.chosen_kernel; rw [(geom b).1,(geom b).2,←csum.scale_left,hk]; apply csum.congr; intro h hh; ring
+  have rows := csum.congr t (fun b => complex.mul (v b) ((C b).chosen_kernel d N m Y x)) (fun b => csum T.terms (fun h => complex.mul (complex.mul (v b) ((C b).coefficient h)) (k h))) (by intro b bb; exact cell b)
+  rw [rows,csum.swap]; unfold FiniteVacuumPacket.chosen_kernel
+  apply csum.congr; intro h hh; rw [co,csum.scale_right,hk]
+
++ TameFourierChart.determinant_kernel_blocks (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (chart : A.valid Q d N) (fixed : ∀ i<B.columns, B.fixed i<B.large) (Y x : (ℂ → ℝ) → ℕ → ℂ) :
+    let m := (B.large+B.small)*B.columns in let l := B.large*B.columns in let b := B.small*B.columns in
+    (∀ i<m, cm_finite_phase.family (cm_field d N) (fun w => Y w i)) → (∀ i<m, cm_finite_phase.represented (cm_field d N) (fun w => x w i)) →
+    (A.determinant_packet Q d N B psi).chosen_kernel d N m Y x=complex.mul ((A.determinant_packet Q d N B.large_part psi).chosen_kernel d N l Y x) (cm_adelic.vacuum_translate d N b (cm_adelic.tail l Y) (cm_adelic.tail l x))
+  intro fy fx; rw [TameFourierChart.determinant_kernel_cells,TameFourierChart.determinant_kernel_cells,←csum.scale_right]
+  have col : B.large_part.columns=B.columns := by rfl
+  rw [col]
+  apply csum.congr; intro t tt; rw [TameFourierChart.cell_kernel_blocks A Q d N B t dp d4 np nd chart fixed Y x fy fx]
+  ring
+
+#axioms SplitPrincipalPlaces.refined_center_entry
+#axioms SplitPrincipalPlaces.join_frequency_centers
+#axioms TameFourierChart.determinant_kernel_cells
+#axioms TameFourierChart.determinant_kernel_blocks
+
++ SplitPrincipalPlaces.joined_determinant_kernel (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (N0 d s : ℕ) (piG : ℂ)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (par : cm_params N0 d) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    let N := cm_N1 N0 s in let r := B.columns in let m := (B.large+B.small)*r in let T := A.determinant_packet Q d N B psi in let S := A.determinant_packet Q d N B.large_part psi in
+    V.at_split d N piG → A.valid Q d N → (∀ i<r, B.fixed i<B.large) → (∀ l<m, cm_finite_phase.represented (cm_field d N) (fun w => x w l)) →
+    ∀ i j, T.chosen_kernel d N m (V.refined_center d N m (V.join_frequency B i j)) x=V.box_frequencies S B d N x i j
+  intro split chart fixed fx i j; set N := cm_N1 N0 s with hN; set r := B.columns with hr; set m := (B.large+B.small)*r with hm
+  set a := B.large*r with ha; set b := B.small*r with hb; set T := A.determinant_packet Q d N B psi with hT; set S := A.determinant_packet Q d N B.large_part psi with hS
+  set Y := V.refined_center d N m (V.join_frequency B i j) with hY
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (split.valid k kk).1.1; omega
+  have centers := SplitPrincipalPlaces.join_frequency_centers V d N B i j pos; simp only [←hr,←hm,←ha,←hb,←hY] at centers
+  have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have law := TameFourierChart.determinant_kernel_blocks A Q d N B psi par.d_prime (cm_params.d_mod4 N0 d par) np nd chart (by rw [←hr]; exact fixed) Y x
+  simp only [←hr,←hm,←ha,←hb,←hT,←hS] at law
+  have eq := law (by intro l ll; rw [hY,hN]; exact SplitPrincipalPlaces.refined_center_family V N0 d s m (V.join_frequency B i j) l piG par (by rw [←hN]; exact split)) fx
+  rw [eq,FiniteVacuumPacket.chosen_kernel_congr S d N a Y (V.refined_center d N a i) x centers.1,cm_adelic.vacuum_translate.center_coordinates d N b _ _ _ centers.2]
+  unfold SplitPrincipalPlaces.box_frequencies theta_block.tensor; rw [←hr,←ha,←hb]
+
+-> SplitPrincipalPlaces.divided_name_packet (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N e : ℕ) (piG beta : ℂ)
+    (s : (ℂ → ℝ) → Mat e B.large) (psi : (ℂ → ℝ) → ℂ → ℂ) : FiniteVacuumPacket :=
+  let J := V.sample_frame B in let move := V.refined_left B (V.gamma_digits B e piG s) in
+  V.refined_tensor (A.determinant_packet Q d N B psi) d N ((B.large+B.small)*B.columns) (J.weil_push move beta (V.source_name B (cm_field d N) piG))
+
++ SplitPrincipalPlaces.divided_name_packet.blocks (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (N0 d s e : ℕ) (piG beta : ℂ)
+    (u : (ℂ → ℝ) → Mat e B.large) (psi : (ℂ → ℝ) → ℂ → ℂ) (par : cm_params N0 d) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let r := B.columns in let m := (B.large+B.small)*r in let J := V.sample_frame B in let move := V.refined_left B (V.gamma_digits B e piG u) in
+    V.at_split d N piG → A.valid Q d N → (∀ i<r, B.fixed i<B.large) → (∀ l<m, cm_finite_phase.represented E (fun w => x w l)) →
+    (∀ v<J.ambient, J.weil_push move beta (V.source_name B E piG) v=complex.mul beta (V.target_name B e piG u v)) →
+    (V.divided_name_packet A Q B d N e piG beta u psi).act d N (cm_adelic.vacuum d N m) x=
+      complex.mul beta (csum (V.size r) (fun y => V.block_product_weight A Q B d N e piG u psi y x))
+  intro split chart fixed fx wave; set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set r := B.columns with hr; set m := (B.large+B.small)*r with hm
+  set J := V.sample_frame B with hJ; set move := V.refined_left B (V.gamma_digits B e piG u) with hm0; set source := V.source_name B E piG with hs
+  set target := V.target_name B e piG u with ht; set T := A.determinant_packet Q d N B psi with hT; set S := A.determinant_packet Q d N B.large_part psi with hS
+  set K := fun h => T.chosen_kernel d N m (V.refined_center d N m h) x with hK
+  set F := V.square_frame B.large r with hF; set G := V.square_frame B.small r with hG; set boxes := V.box_frequencies S B d N x with hb
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (split.valid k kk).1.1; omega
+  have args := SplitPrincipalPlaces.joined_determinant_kernel V A Q B N0 d s piG psi par x; simp only [←hN,←hE,←hr,←hm,←hT,←hS,←hb] at args
+  have mode : (fun i j => K (V.join_frequency B i j))=boxes := by funext i; funext j; rw [hK]; exact args split chart fixed fx i j
+  have resp := SplitPrincipalPlaces.target_name_response V B e piG u pos K; simp only [←hr,←hJ,←hF,←hG,←ht,mode] at resp
+  have eq := MetricFrame.coordinates_congr J (J.weil_push move beta source) (fun v => complex.mul beta (target v)) wave
+  have act : (V.divided_name_packet A Q B d N e piG beta u psi).act d N (cm_adelic.vacuum d N m) x=J.sample_value K (J.weil_push move beta source)
+    unfold SplitPrincipalPlaces.divided_name_packet; simp only [←hE,←hJ,←hm0,←hs,←hT,←hr,←hm]; rw [SplitPrincipalPlaces.refined_tensor_value]
+    rw [hK,hJ,hm,hr]; unfold SplitPrincipalPlaces.refined_vacuum_value SplitPrincipalPlaces.sample_frame; trivial
+  have scaled : J.sample_value K (J.weil_push move beta source)=complex.mul beta (J.sample_value K target)
+    rw [←MetricFrame.sample_value_scaled]; unfold MetricFrame.sample_value; rw [eq]
+  have bounds : B.large*r+B.small*r=m := by rw [hm]; ring
+  have term : ∀ y, theta_block.eval F.dim G.dim boxes (V.block_name_coordinates B e piG u y)=V.block_product_weight A Q B d N e piG u psi y x
+    intro y; have val := SplitPrincipalPlaces.named_box_coordinates V A Q N0 d s B e y piG u psi par x
+    have fac := SplitPrincipalPlaces.named_box_vacuum V A Q N0 d s B e y piG u psi par x
+    simp only [←hN,←hE,←hr,←hS,←hb,←hF,←hG,bounds] at val fac
+    have lhs := val split chart fx; have rhs := fac split chart fx; rw [←lhs,rhs]; unfold SplitPrincipalPlaces.block_product_weight; rw [←hr]
+  have glue : V.glued_coordinates B e piG u=(fun i j => csum (V.size r) (fun y => V.block_name_coordinates B e piG u y i j)) := by funext i; funext j; rw [hr]; rfl
+  rw [act,scaled,resp,glue,theta_block.eval_sum]; congr 1; apply csum.congr; intro y yy; exact term y
+
+#axioms SplitPrincipalPlaces.joined_determinant_kernel
+#axioms SplitPrincipalPlaces.divided_name_packet.blocks
+
+-- Finite split-place counterpart of the translated-vacuum sum. The test f may be arbitrary.
++ SplitPrincipalPlaces.divided_vacuum.translate_sum (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (A : ℕ → ℕ → ℕ → ℕ) (beta : ℂ)
+    (vac : V.divided_vacuum B A beta) :
+    let J := V.sample_frame B in let m := (B.large+B.small)*B.columns in let move := V.refined_left B A in let dual := V.refined_left B (fun k i j => A k j i) in
+    let packet := V.refined_packet d N m (J.weil_push move beta (fun _ => complex.one)) in
+    ∀ f x, packet.act d N f x=complex.mul (complex.inv (complex.conj beta)) (csum J.dim (fun h =>
+      if dual h=0 then cm_adelic.heisenberg d N m (V.refined_center d N m h) f x else complex.zero))
+  intro f x; set J := V.sample_frame B with hJ; set m := (B.large+B.small)*B.columns with hm
+  set move := V.refined_left B A with hM; set dual := V.refined_left B (fun k i j => A k j i) with hD
+  set v := J.weil_push move beta (fun _ => complex.one) with hv; set P := V.refined_packet d N m v with hP
+  have shape : P.coordinates=m ∧ P.terms=J.dim ∧ P.coefficient=J.coordinates v ∧ P.center=V.refined_center d N m := by rw [hP,hJ,hm]; exact ⟨rfl,rfl,rfl,rfl⟩
+  have spec := vac.spectrum; simp only [←hJ,←hM,←hD,←hv] at spec
+  unfold FiniteVacuumPacket.act; rw [shape.1,shape.2.1,shape.2.2.1,shape.2.2.2,←csum.scale_left]; apply csum.congr; intro h hh
+  rw [spec h hh]; unfold cmat.id; by_cases zero : dual h=0
+  · rw [if_pos zero,if_pos zero,complex.mul_one]
+  · simp only [if_neg zero,complex.mul_zero,complex.zero_mul]
+
+#axioms SplitPrincipalPlaces.divided_vacuum.translate_sum

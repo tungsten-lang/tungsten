@@ -1,0 +1,144 @@
+-- Complete a near-identity map on one side of disjoint conjugate
+-- pairs by the inverse adjoint on the other side.
+import modular.finite_principal_limits
+import modular.primitive_frame_correction
+
+prop_structure fpatch.side (E : ℂ → Prop) (T : (ℂ → ℝ) → Prop) :=
+  finite : ∀ w, T w → cfin_place w
+  disjoint : ∀ w, T w → ¬T (cm_conj_place w)
+  stable : ∀ v w, cfin_place v → cfin_place w → cnf_same E v w → T v → T w
+
+-> fpatch.block (r : ℕ) (X : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) (i j : ℕ) : ℂ :=
+  if i<r ∧ j<r then X w i j else complex.zero
+
++ fpatch.block_eq (r : ℕ) (X : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) : cmat.eq_on r (fpatch.block r X w) (X w)
+  intro i hi j hj; unfold fpatch.block; rw [if_pos (by exact ⟨hi,hj⟩)]
+
++ fpatch.block_data (E : ℂ → Prop) (F : frame_ring.base E) (r : ℕ) (X : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (x : fher.rep E r r X) : frame_correction.local_data E (fpatch.block r X)
+  constructor
+  · intro w fw i j; unfold fpatch.block
+    by_cases h : i<r ∧ j<r
+    · rw [if_pos h]; exact cwct.rep_mem E _ (x i h.1 j h.2) w fw
+    · rw [if_neg h]; exact F.field.1.1
+  · intro v w fv fw same; funext i; funext j; unfold fpatch.block
+    by_cases h : i<r ∧ j<r
+    · rw [if_pos h,if_pos h]; exact (cuwa.rep_facts E _ (x i h.1 j h.2)).2 v w fv fw same
+    · rw [if_neg h,if_neg h]
+
+-> fpatch.pair (r : ℕ) (T : (ℂ → ℝ) → Prop) (X : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) : ℕ → ℕ → ℂ :=
+  if T w then X w else if T (cm_conj_place w) then cmat.adj (cmat.inv r (X (cm_conj_place w))) else cmat.id
+
++ fpatch.unit (E : ℂ → Prop) (r : ℕ) (T : (ℂ → ℝ) → Prop) (side : fpatch.side E T)
+    (X : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (small : ∀ w, T w → finlim.half w r (X w)) :
+    cm_adelic.left_unitary r (fpatch.pair r T X)
+  have nz : ∀ w, T w → cmat.det r (X w)≠complex.zero
+    intro w hit; obtain ⟨p,pw⟩ := side.finite w hit
+    exact cmat.is_val_gl_det_ne_zero w (cpadic_place.ultrametric p w pw) r _ (finlim.half.gl p w pw r _ (small w hit))
+  intro w; unfold fpatch.pair; rw [cwfc.conj_twice]
+  by_cases hit : T w
+  · rw [if_neg (side.disjoint w hit),if_pos hit,if_pos hit]
+    have e : cmat.adj (cmat.adj (cmat.inv r (X w)))=cmat.inv r (X w)
+      funext i; funext j; exact cmat.adj_adj _ i j
+    rw [e]; exact cmat.inv_mul_eq_id r _ (nz w hit)
+  rw [if_neg hit,if_neg hit]
+  by_cases back : T (cm_conj_place w)
+  · rw [if_pos back,if_pos back]
+    intro i hi j hj
+    rw [←cmat.adj_mul,←cmat.adj_id i j]; unfold cmat.adj
+    rw [cmat.inv_mul_eq_id r _ (nz _ back) j hj i hi]
+  · rw [if_neg back,if_neg back]; exact cwct.id_unitary r
+
++ fpatch.data (E : ℂ → Prop) (F : frame_ring.base E) (r : ℕ) (T : (ℂ → ℝ) → Prop)
+    (side : fpatch.side E T) (X : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : frame_correction.local_data E X) :
+    frame_correction.local_data E (fpatch.pair r T X)
+  constructor
+  · intro w fw i j; unfold fpatch.pair
+    by_cases hit : T w
+    · rw [if_pos hit]; exact x.mem w fw i j
+    rw [if_neg hit]
+    by_cases back : T (cm_conj_place w)
+    · rw [if_pos back]
+      exact F.closed _ (csubfield.matrix_inv E F.field r _ (x.mem _ (frame_ring.at_conj w fw)) j i)
+    rw [if_neg back]; unfold cmat.id
+    by_cases eq : i=j
+    · rw [if_pos eq]; exact F.field.1.2.1
+    · rw [if_neg eq]; exact F.field.1.1
+  · intro v w fv fw same
+    have bar : cnf_same E (cm_conj_place v) (cm_conj_place w)
+      intro a ha; exact same _ (F.closed a ha)
+    have stable : ∀ p q, cfin_place p → cfin_place q → cnf_same E p q → T p=T q
+      intro p q fp fq pq; constructor
+      · exact side.stable p q fp fq pq
+      · exact side.stable q p fq fp (cnf_same.symm E p q pq)
+    have a := frame_ring.at_conj v fv; have b := frame_ring.at_conj w fw
+    unfold fpatch.pair
+    rw [stable v w fv fw same,stable _ _ a b bar,x.coherent v w fv fw same,x.coherent _ _ a b bar]
+
++ fpatch.small (E : ℂ → Prop) (r : ℕ) (T : (ℂ → ℝ) → Prop)
+    (side : fpatch.side E T) (X : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (small : ∀ w, T w → finlim.half w r (X w)) :
+    ∀ w, cfin_place w → finlim.half w r (fpatch.pair r T X w)
+  intro w fw; unfold fpatch.pair
+  by_cases hit : T w
+  · rw [if_pos hit]; exact small w hit
+  rw [if_neg hit]
+  by_cases back : T (cm_conj_place w)
+  · rw [if_pos back]
+    obtain ⟨p,pw⟩ := side.finite _ back
+    have nz := cmat.is_val_gl_det_ne_zero _ (cpadic_place.ultrametric p _ pw) r _ (finlim.half.gl p _ pw r _ (small _ back))
+    exact finlim.half.adj w r _ (finlim.half.inverse p (cm_conj_place w) pw r (X (cm_conj_place w)) (cmat.inv r (X (cm_conj_place w))) (small _ back) (cmat.mul_inv_eq_id r _ nz))
+  rw [if_neg back]; intro i hi j hj; obtain ⟨p,pw⟩ := fw
+  rw [complex.sub_self,cpadic_place.zero p w pw]; norm_num
+
++ fpatch.extend (E : ℂ → Prop) (F : frame_ring.base E) (r : ℕ) (T : (ℂ → ℝ) → Prop)
+    (side : fpatch.side E T) (X : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : fher.rep E r r X) (small : ∀ w, T w → finlim.half w r (X w)) :
+    ∃ U : ((ℂ → ℝ) → ℕ → ℕ → ℂ), cm_adelic.left_unitary r U ∧ fher.rep E r r U ∧
+      (∀ w, cfin_place w → finlim.half w r (U w)) ∧ (∀ w, T w → cmat.eq_on r (U w) (X w)) ∧
+      ∀ w, ¬T w → ¬T (cm_conj_place w) → U w=cmat.id
+  have h : ∀ w, T w → finlim.half w r (fpatch.block r X w)
+    intro w hit i hi j hj; rw [fpatch.block_eq r X w i hi j hj]; exact small w hit i hi j hj
+  have a := fpatch.small E r T side _ h
+  have c := fpatch.data E F r T side _ (fpatch.block_data E F r X x)
+  refine ⟨fpatch.pair r T (fpatch.block r X),fpatch.unit E r T side _ h,?_,a,?_,?_⟩
+  · intro i hi j hj; apply cm_finite_phase.represented_of_finite
+    · intro w fw; exact c.mem w fw i j
+    · intro v w fv fw same; rw [c.coherent v w fv fw same]
+    · refine ⟨0,?_⟩; intro p w pw hp
+      exact (finlim.half.gl p w pw r _ (a w ⟨p,pw⟩)).1 i hi j hj
+  · intro w hit; unfold fpatch.pair; rw [if_pos hit]; exact fpatch.block_eq r X w
+  · intro w off away; unfold fpatch.pair; rw [if_neg off,if_neg away]
+
++ fpatch.half_star (r : ℕ) (U : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (u : cm_adelic.left_unitary r U)
+    (w : ℂ → ℝ) (fw : cfin_place w) (h : finlim.half (cm_conj_place w) r (U (cm_conj_place w))) :
+    finlim.half w r (U w)
+  obtain ⟨p,pw⟩ := fw
+  exact finlim.half.inverse p w pw r (cmat.adj (U (cm_conj_place w))) (U w) (finlim.half.adj w r _ h) (u w)
+
++ fpatch.frame (E : ℂ → Prop) (F : frame_ring.base E) (r : ℕ) (T : (ℂ → ℝ) → Prop)
+    (side : fpatch.side E T) (x : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (xu : cm_adelic.left_unitary r x)
+    (X : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (rep : fher.rep E r r X)
+    (small : ∀ w, T w → finlim.half w r (X w) ∧ finlim.half w r (finlim.by_frame r x X w)) :
+    ∃ U : ((ℂ → ℝ) → ℕ → ℕ → ℂ), cm_adelic.left_unitary r U ∧ fher.rep E r r U ∧
+      (∀ w, cfin_place w → finlim.half w r (U w) ∧ finlim.half w r (finlim.by_frame r x U w)) ∧
+      (∀ w, T w → cmat.eq_on r (U w) (X w)) ∧ ∀ w, ¬T w → ¬T (cm_conj_place w) → U w=cmat.id
+  obtain ⟨U,u,ur,near,eq,away⟩ := fpatch.extend E F r T side X rep (by intro w hit; exact (small w hit).1)
+  have unit : cm_adelic.left_unitary r (finlim.by_frame r x U)
+    exact cwfc.prod_unitary r _ _ (cwfc.ginv_unitary r x xu) (cwfc.prod_unitary r U x u xu)
+  have front : ∀ w, T w → finlim.half w r (finlim.by_frame r x U w)
+    intro w hit i hi j hj
+    have a := cmat.mul_eq_on r _ _ _ _ (eq w hit) (cmat.eq_on_refl r (x w))
+    have b := cmat.mul_eq_on r _ _ _ _ (cmat.eq_on_refl r (ccpa.ginv x w)) a
+    unfold finlim.by_frame frame_ring.prod; rw [b i hi j hj]
+    exact (small w hit).2 i hi j hj
+  refine ⟨U,u,ur,?_,eq,away⟩
+  intro w fw; refine ⟨near w fw,?_⟩
+  by_cases a : T w
+  · exact front w a
+  by_cases b : T (cm_conj_place w)
+  · exact fpatch.half_star r _ unit w fw (front _ b)
+  intro i hi j hj
+  have col : ∀ k<r, cmat.mul r (U w) (x w) k j=x w k j
+    intro k hk; rw [away w a b,cmat.mul_id_left r _ k j hk]
+  unfold finlim.by_frame frame_ring.prod
+  rw [cmat.mul_congr_right r _ _ _ i j col,ccpa.ginv_left r x xu w i hi j hj,complex.sub_self]
+  obtain ⟨p,pw⟩ := fw; rw [cpadic_place.zero p w pw]; norm_num

@@ -1,0 +1,57 @@
+-- The commutator pairing has no factor of 1/2. Test a represented
+-- point against the diagonal ideal lattice, using one rational ball.
+import modular.cm_weil_finite_cocycle
+
+-> cm_adelic.pairing (d N n : ℕ) (x y : ((ℂ → ℝ) → ℕ → ℂ)) : ℂ :=
+  complex.mul (cm_adelic.bicharacter d N n y x) (cm_adelic.bicharacter d N n y x)
+
++ cm_adelic.pairing_add (d N n : ℕ) (field : ctp.field_ok d N) (x y z : ((ℂ → ℝ) → ℕ → ℂ))
+    (rx : csdr.rep_pt d N n x) (ry : csdr.rep_pt d N n y) (rz : csdr.rep_pt d N n z) :
+    cm_adelic.pairing d N n (cm_adelic.shift x y) z=
+      complex.mul (cm_adelic.pairing d N n x z) (cm_adelic.pairing d N n y z)
+  unfold cm_adelic.pairing
+  rw [(cm_adelic.bicharacter_add_represented d N n field x y z rx ry rz).2]; ring
+
++ cm_adelic.integral_of_diagonal_pairing (N0 d s n : ℕ) (par : cm_params N0 d)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) n x)
+    (ann : ∀ a, ctd.lattice d (cm_N1 N0 s) n a →
+      cm_adelic.pairing d (cm_N1 N0 s) n x (cm_adelic.diagonal d (cm_N1 N0 s) a)=complex.one) :
+    cm_adelic.integral_at cfin_place n x
+  set N := cm_N1 N0 s with hN
+  have field := ctf.field_ok_of_params N0 d s par
+  rw [←hN] at field
+  obtain ⟨b,rb,near⟩ := cm_adelic.exists_rational_ball d N n field x rx
+  set z := cm_adelic.diagonal d N b with hz
+  have rz := csdr.rep_pt_diag d N n field b rb
+  rw [←hz] at rz
+  set t := cm_adelic.shift x (fun w i => complex.neg (z w i)) with ht
+  have rt : csdr.rep_pt d N n t := by rw [ht]; exact csdr.rep_pt_shift d N n field _ _ rx (cwop.rep_neg d N n field z rz)
+  have it : cm_adelic.integral_at cfin_place n t := by rw [ht]; exact near.integral
+  have sum : cm_adelic.shift t z=x := by rw [ht]; funext w; funext i; unfold cm_adelic.shift; ring
+  have test := cfi.mem_lattice_iff_rat_phase N0 d s n par b
+  rw [←hN] at test
+  have lat : ctd.lattice d N n b
+    apply (test rb).mpr; intro a ha
+    have ra := csdr.rep_pt_diag d N n field a ha.1
+    have ia := cluf.integral_diag d N n a ha
+    have small := ccpa.bichar_sq N0 d s n par (cm_adelic.diagonal d N a) t
+    rw [←hN] at small
+    have unit : cm_adelic.pairing d N n t (cm_adelic.diagonal d N a)=complex.one := small ra rt ia it
+    have eq := cm_adelic.pairing_add d N n field t z _ rt rz ra
+    rw [sum,unit,complex.one_mul,ann a ha,hz] at eq
+    rw [ctd.rat_phase_eq d N n field b a rb ha.1]; exact eq.symm
+  have integral := cluf.integral_diag d N n b lat
+  rw [←hz] at integral
+  have result := (cm_adelic.integral_shift_iff n t z it).mpr integral
+  rw [sum] at result; exact result
+
++ cm_adelic.self_dual (N0 d s n : ℕ) (par : cm_params N0 d) (x : ((ℂ → ℝ) → ℕ → ℂ))
+    (rx : csdr.rep_pt d (cm_N1 N0 s) n x) :
+    cm_adelic.integral_at cfin_place n x ↔
+      ∀ y, csdr.rep_pt d (cm_N1 N0 s) n y → cm_adelic.integral_at cfin_place n y →
+        cm_adelic.pairing d (cm_N1 N0 s) n x y=complex.one
+  constructor
+  · intro ix y ry iy; exact ccpa.bichar_sq N0 d s n par y x ry rx iy ix
+  · intro ann; apply cm_adelic.integral_of_diagonal_pairing N0 d s n par x rx
+    intro a ha
+    exact ann _ (csdr.rep_pt_diag d _ n (ctf.field_ok_of_params N0 d s par) a ha.1) (cluf.integral_diag d _ n a ha)

@@ -1,0 +1,177 @@
+-- Principal congruence matrices contract under conductor powers.
+-- All equalities use only the indicated finite rows and columns.
+import modular.cm_compact_lift
+import number_theory.nf_approx
+import number_theory.height_multiples
+
++ cmat.increment_mul (n : ℕ) (A B : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i<n) (hj : j<n) :
+    cmat.increment (cmat.mul n A B) i j =
+      complex.add (complex.add (cmat.increment A i j) (cmat.increment B i j)) (cmat.mul n (cmat.increment A) (cmat.increment B) i j)
+  rw [←cmat.principal_product_error n A B i j hi hj]; unfold cmat.principal_inverse cmat.increment; ring
+
++ cmat.pow_add (n : ℕ) (A : ℕ → ℕ → ℂ) (a : ℕ) : ∀ b : ℕ,
+    cmat.eq_on n (cmat.pow n A (a+b)) (cmat.mul n (cmat.pow n A a) (cmat.pow n A b))
+  intro b; induction b with k ih
+  · intro i hi j hj
+    rw [add_zero.nat,cmat.pow.zero,cmat.mul_id_right n _ i j hj]
+  · intro i hi j hj
+    rw [succ_eq_add_one.nat,←add_assoc.nat,cmat.pow.succ,cmat.pow.succ,←cmat.mul_assoc]
+    apply cmat.mul_congr_left; intro r hr; exact ih i hi r hr
+
++ cmat.pow_mul (n : ℕ) (A : ℕ → ℕ → ℂ) (a : ℕ) : ∀ b : ℕ,
+    cmat.eq_on n (cmat.pow n A (a*b)) (cmat.pow n (cmat.pow n A a) b)
+  intro b; induction b with k ih
+  · rw [mul_zero.nat,cmat.pow.zero,cmat.pow.zero]; intro i hi j hj; rfl
+  · intro i hi j hj
+    have e : a*(k+1)=a*k+a := by ring
+    rw [succ_eq_add_one.nat,e,cmat.pow_add n A (a*k) a i hi j hj,cmat.pow.succ]
+    apply cmat.mul_congr_left; intro r hr; exact ih i hi r hr
+
++ is_ultrametric_norm.add_bound (w : ℂ → ℝ) (hw : is_ultrametric_norm w)
+    (x y : ℂ) (b : ℝ) (hx : w x≤b) (hy : w y≤b) : w (complex.add x y)≤b
+  have a := hw.2.2 x y; have c := max_le.real _ _ b hx hy; linarith
+
+-- Bound the first order remainder independently of the exponent.
++ cmat.increment_pow_linear (w : ℂ → ℝ) (hw : is_ultrametric_norm w)
+    (n : ℕ) (A : ℕ → ℕ → ℂ) (d : ℝ) (lo : 0≤d) (hi : d≤1)
+    (near : ∀ i<n, ∀ j<n, w (cmat.increment A i j)≤d) :
+    ∀ k : ℕ, ∀ i<n, ∀ j<n,
+      w (cmat.increment (cmat.pow n A k) i j)≤d ∧
+      w (complex.sub (cmat.increment (cmat.pow n A k) i j) (complex.mul (complex.of_real (k : ℝ)) (cmat.increment A i j)))≤d*d
+  have add := is_ultrametric_norm.add_bound w hw
+  intro k; induction k with i ii j jj k ih i ii j jj
+  · have z : cmat.increment cmat.id i j=complex.zero := by unfold cmat.increment; ring
+    rw [cmat.pow.zero,z,cast_zero.real,complex.of_real_zero,complex.zero_mul,complex.sub_self,hw.1.1]
+    exact ⟨lo,mul_nonneg.real d d lo lo⟩
+  · have prod := cmat.is_val_int_mul_bound w hw n (cmat.increment (cmat.pow n A k)) (cmat.increment A) d d lo lo (fun r hr t ht => (ih r hr t ht).1) near i ii j jj
+    obtain ⟨a,b⟩ := ih i ii j jj
+    have h := near i ii j jj
+    rw [succ_eq_add_one.nat,cmat.pow.succ,cmat.increment_mul n _ _ i j ii jj]
+    constructor
+    · apply is_ultrametric_norm.add_bound w hw
+      · exact add _ _ d a h
+      · nlinarith
+    · have eq : ∀ x y z u : ℂ,
+          complex.sub (complex.add (complex.add x y) z) (complex.mul (complex.add u complex.one) y)=
+            complex.add (complex.sub x (complex.mul u y)) z
+        intro x y z u; ring
+      rw [cast_add.real,cast_one.real,complex.of_real_add,complex.of_real_one,eq]
+      exact add _ _ (d*d) b prod
+
++ cmat.increment_contract (w : ℂ → ℝ) (hw : is_ultrametric_norm w) (q : ℕ)
+    (r : ℝ) (hq : w (complex.of_real (q : ℝ))≤r) (top : r≤1)
+    (n : ℕ) (A : ℕ → ℕ → ℂ) (d : ℝ) (lo : 0≤d) (hi : d≤r)
+    (near : ∀ i<n, ∀ j<n, w (cmat.increment A i j)≤d) :
+    ∀ i<n, ∀ j<n, w (cmat.increment (cmat.pow n A q) i j)≤d*r
+  intro i ii j jj
+  have rem := (cmat.increment_pow_linear w hw n A d lo (by linarith) near q i ii j jj).2
+  have main : w (complex.mul (complex.of_real (q : ℝ)) (cmat.increment A i j))≤d*r
+    rw [hw.1.2.2.2]
+    have a := near i ii j jj
+    have b := hw.1.2.2.1 (complex.of_real (q : ℝ))
+    nlinarith
+  have join : ∀ a b : ℂ, w (complex.sub a b)≤d*d → w b≤d*r → w a≤d*r
+    intro a b x y
+    have e : a=complex.add (complex.sub a b) b := by ring
+    rw [e]; exact is_ultrametric_norm.add_bound w hw _ _ (d*r) (by nlinarith) y
+  exact join _ _ rem main
+
++ cmat.principal_conductor (w : ℂ → ℝ) (hw : is_ultrametric_norm w) (q : ℕ)
+    (r : ℝ) (lo : 0≤r) (hi : r≤1) (hq : w (complex.of_real (q : ℝ))≤r)
+    (n : ℕ) (A : ℕ → ℕ → ℂ) (near : ∀ i<n, ∀ j<n, w (cmat.increment A i j)≤r) :
+    ∀ e : ℕ, cmat.principal n w (r^(e+1)) (cmat.pow n A (q^e))
+  unfold cmat.principal; intro e; induction e with i ii j jj k ih i ii j jj
+  · have one : cmat.pow n A 1 i j=A i j := cmat.mul_id_left n A i j ii
+    rw [pow_zero.nat,zero_add.nat,pow_one.real]; unfold cmat.increment; rw [one]; exact near i ii j jj
+  · have bound := pow_le_pow_of_le_one.real r 1 (k+1) lo hi (by omega)
+    rw [pow_one.real] at bound
+    have h := cmat.increment_contract w hw q r hq hi n (cmat.pow n A (q^k)) (r^(k+1)) (pow_nonneg.real r (k+1) lo) bound ih i ii j jj
+    rw [succ_eq_add_one.nat,pow_succ.nat,pow_succ.real r (k+1)]
+    unfold cmat.increment; rw [cmat.pow_mul n A (q^k) q i ii j jj]; exact h
+
+-- C X = X A. Both X and its inverse may have denominators.
++ cmat.increment_intertwine (n : ℕ) (A C X Y : ℕ → ℕ → ℂ)
+    (sim : cmat.eq_on n (cmat.mul n C X) (cmat.mul n X A))
+    (inv : cmat.eq_on n (cmat.mul n X Y) cmat.id) :
+    cmat.eq_on n (cmat.increment C) (cmat.mul n (cmat.mul n X (cmat.increment A)) Y)
+  intro i hi j hj
+  have eq : cmat.eq_on n (cmat.mul n X (cmat.increment A)) (cmat.mul n (cmat.increment C) X)
+    intro r hr s hs
+    have d : cmat.increment C=(fun a b => complex.sub (C a b) (cmat.id a b)) := rfl
+    rw [←cmat.increment_action n X A r s hs,d,cmat.mul_row_difference n C cmat.id X r s,cmat.mul_id_left n X r s hr,sim r hr s hs]
+  have e := cmat.mul_eq_on n _ _ Y Y eq (cmat.eq_on_refl n Y)
+  have f := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (cmat.increment C)) inv
+  rw [e i hi j hj,cmat.mul_assoc,f i hi j hj,cmat.mul_id_right n _ i j hj]
+
++ cmat.principal_conjugate (w : ℂ → ℝ) (hw : is_ultrametric_norm w) (q : ℕ)
+    (r : ℝ) (lo : 0≤r) (hi : r≤1) (hq : w (complex.of_real (q : ℝ))≤r)
+    (n : ℕ) (A C X Y : ℕ → ℕ → ℂ) (near : cmat.principal n w r A)
+    (sim : cmat.eq_on n (cmat.mul n C X) (cmat.mul n X A))
+    (inv : cmat.eq_on n (cmat.mul n X Y) cmat.id)
+    (B : ℝ) (pos : 0≤B) (x : ∀ i<n, ∀ j<n, w (X i j)≤B) (y : ∀ i<n, ∀ j<n, w (Y i j)≤B) :
+    ∀ e : ℕ, cmat.principal n w (B*r^(e+1)*B) (cmat.pow n C (q^e))
+  intro e i ii j jj
+  have decay := cmat.principal_conductor w hw q r lo hi hq n A near e
+  have rep := cmat.pow_mul_sim n C X A sim (q^e)
+  have delta := cmat.increment_intertwine n (cmat.pow n A (q^e)) (cmat.pow n C (q^e)) X Y rep inv
+  have nn := pow_nonneg.real r (e+1) lo
+  have bound := cmat.is_val_int_mul_bound w hw n X (cmat.increment (cmat.pow n A (q^e))) B _ pos nn x decay
+  rw [delta i ii j jj]
+  exact cmat.is_val_int_mul_bound w hw n _ Y _ B (mul_nonneg.real _ _ pos nn) pos bound y i ii j jj
+
+-- One exponent works for all the matrices with these bounds,
+-- independently of the rank and the choice of finite place.
++ cmat.conjugate_eventually_gl (q : ℕ) (r B : ℝ) (lo : 0≤r) (hi : r<1) (pos : 0<B) :
+    ∃ k : ℕ, ∀ e : ℕ, k≤e → ∀ (w : ℂ → ℝ) (n : ℕ) (A C X Y : ℕ → ℕ → ℂ),
+      is_ultrametric_norm w → (∀ z, z≠complex.zero → 0<w z) →
+      w (complex.of_real (q : ℝ))≤r → cmat.principal n w r A →
+      cmat.eq_on n (cmat.mul n C X) (cmat.mul n X A) → cmat.eq_on n (cmat.mul n X Y) cmat.id →
+      (∀ i<n, ∀ j<n, w (X i j)≤B) → (∀ i<n, ∀ j<n, w (Y i j)≤B) →
+      cmat.is_val_gl w n (cmat.pow n C (q^e))
+  have sq := mul_pos.real B B pos pos
+  obtain ⟨k,hk⟩ := nfapx.pow_small r (1/(B*B)) lo hi (div_pos.real 1 (B*B) (by decide) sq)
+  use k; intro e he w n A C X Y hw nz hq near sim inv x y
+  have small := (lt_div_iff.real _ 1 (B*B) sq).mp (hk (e+1) (by omega))
+  have nn : 0≤B := by linarith
+  have less : B*r^(e+1)*B<1
+    have eq : B*r^(e+1)*B=r^(e+1)*(B*B) := by ring
+    rw [eq]; exact small
+  have bound := cmat.principal_conjugate w hw q r lo (by linarith) hq n A C X Y near sim inv B nn x y e
+  exact cmat.principal_val_gl n _ w _ hw (mul_nonneg.real _ _ (mul_nonneg.real _ _ nn (pow_nonneg.real r (e+1) lo)) nn) less nz bound
+
+-- Local application. Strict congruence of the entries suffices.
+-- No ramification index or denominator bound is an input here.
++ cmat.principal_power_at (p q : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (bad : p∣q)
+    (n : ℕ) (A C X Y : ℕ → ℕ → ℂ)
+    (near : ∀ i<n, ∀ j<n, w (cmat.increment A i j)<1)
+    (sim : cmat.eq_on n (cmat.mul n C X) (cmat.mul n X A))
+    (inv : cmat.eq_on n (cmat.mul n X Y) cmat.id) :
+    ∃ k : ℕ, ∀ e : ℕ, k≤e → cmat.is_val_gl w n (cmat.pow n C (q^e))
+  have hp := pw.1.1
+  have hp1 : (1:ℝ)<(p:ℝ)
+    have h := (cast_lt.real 1 p).mpr (by omega)
+    rw [cast_one.real] at h; exact h
+  have hq : w (complex.of_real (q : ℝ))<1
+    have le := cpadic_place.nat_le_of_multiple p w pw p q (by omega) bad
+    have eq := nfapx.val_prime p w pw
+    nlinarith
+  have small : ∃ r : ℝ, 0≤r ∧ r<1 ∧ w (complex.of_real (q : ℝ))≤r ∧ cmat.principal n w r A
+    have nn := cpadic_place.nonneg p w pw (complex.of_real (q : ℝ))
+    by_cases z : n=0
+    · exact ⟨w (complex.of_real (q : ℝ)),nn,hq,by linarith,by intro i hi; omega⟩
+    · obtain ⟨a,ha,b,hb,all⟩ := exists_argmax_mat_real n (by omega) (fun i j => w (cmat.increment A i j))
+      set r := max (w (complex.of_real (q : ℝ))) (w (cmat.increment A a b)) with hr
+      have x : w (complex.of_real (q : ℝ))≤r := by rw [hr]; exact le_max_left.real _ _
+      have y : w (cmat.increment A a b)≤r := by rw [hr]; exact le_max_right.real _ _
+      refine ⟨r,by linarith,by rw [hr]; exact max_lt.real _ _ 1 hq (near a ha b hb),x,?_⟩
+      intro i ii j jj; exact le_trans.real _ _ _ (all i ii j jj) y
+  obtain ⟨r,lo,hi,h,principal⟩ := small
+  obtain ⟨a,ha,b,hb,all⟩ := exists_argmax_mat_real (n+1) (by omega) (fun i j => w (X i j)+w (Y i j))
+  set B := w (X a b)+w (Y a b)+1 with hB
+  have pos : 0<B
+    rw [hB]; linarith [cpadic_place.nonneg p w pw (X a b),cpadic_place.nonneg p w pw (Y a b)]
+  obtain ⟨k,hk⟩ := cmat.conjugate_eventually_gl q r B lo hi pos
+  use k; intro e he
+  apply hk e he w n A C X Y (cpadic_place.ultrametric p w pw) pw.2.2 h principal sim inv
+  · intro i ii j jj; rw [hB]; linarith [all i (by omega) j (by omega),cpadic_place.nonneg p w pw (Y i j)]
+  · intro i ii j jj; rw [hB]; linarith [all i (by omega) j (by omega),cpadic_place.nonneg p w pw (X i j)]

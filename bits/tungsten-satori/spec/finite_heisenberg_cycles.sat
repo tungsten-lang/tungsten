@@ -1,0 +1,8 @@
+import modular.finite_heisenberg_cycles
+
+#axioms hcycle.succ
+#axioms hcycle.value
+#axioms hcycle.root
+#axioms hcycle.detect
+#axioms hcycle.fixed
+#axioms hcycle.congr

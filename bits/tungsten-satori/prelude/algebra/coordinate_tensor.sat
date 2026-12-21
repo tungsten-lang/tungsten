@@ -1,0 +1,14 @@
+-- Evaluate the recursively encoded tensor by a product of its
+-- coordinate values. No invertibility conditions are required.
+import algebra.level_character
+
++ galg.pi_tensor.product (N : ℕ → ℕ) (f : ℕ → ℕ → ℂ) :
+    ∀ m x : ℕ, galg.pi_tensor N f m x=cprod_c m (fun i => f i (green.pi_coord N m x i))
+  intro m; induction m with x k ih x
+  · rw [cprod_c.zero_eq]; rfl
+  rw [succ_eq_add_one.nat,cprod_c.succ_eq]
+  have step : galg.pi_tensor N f (k+1) x=complex.mul (galg.pi_tensor N f k (x/N k)) (f k (x%N k)) := rfl
+  have coord : ∀ i, green.pi_coord N (k+1) x i=(if i=k then x%N k else green.pi_coord N k (x/N k) i)
+    intro i; rfl
+  rw [step,ih,coord k,if_pos (by rfl)]
+  congr 1; apply cprod_c.congr; intro i hi; rw [coord i,if_neg (by omega)]

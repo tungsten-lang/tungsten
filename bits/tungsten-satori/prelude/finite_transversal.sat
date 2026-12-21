@@ -1,0 +1,192 @@
+-- Finite orbit covers can have invalid slots and repeated representatives.
+-- Retain one slot per class. No decidable equality on the quotient is needed.
+import finite_range
+import choice
+import arith
+import complex_sum
+
+-> transversal (P : α → Prop) (R : α → α → Prop) (n : ℕ) (f : ℕ → α) : Prop :=
+  (∀ i<n, P (f i)) ∧ (∀ i<n, ∀ j<n, R (f i) (f j) → i=j) ∧
+  ∀ x, P x → ∃ i<n, R (f i) x
+
++ transversal.extract (P : α → Prop) (R : α → α → Prop)
+    (common : ∀ a b c, R a b → R a c → R b c) (s : ℕ → α) (N : ℕ)
+    (cover : ∀ x, P x → ∃ t<N, P (s t) ∧ R (s t) x) :
+    ∃ n≤N, ∃ f : ℕ → α, transversal P R n f
+  have refl : ∀ x, P x → R x x
+    intro x px; obtain ⟨t,tt,pt,rel⟩ := cover x px; exact common _ _ _ rel rel
+  have thin : ∀ L : ℕ, ∃ n≤L, ∃ f : ℕ → α,
+      (∀ i<n, P (f i)) ∧ (∀ i<n, ∀ j<n, R (f i) (f j) → i=j) ∧
+      ∀ t<L, P (s t) → ∀ x, R (s t) x → ∃ i<n, R (f i) x
+    intro L; induction L with k ih
+    · use 0; refine ⟨by omega,s,?_,?_,?_⟩
+      · intro i hi; omega
+      · intro i hi; omega
+      · intro t ht; omega
+    · rw [succ_eq_add_one.nat]
+      obtain ⟨n,le,f,ok,inj,old⟩ := ih
+      by_cases skip : P (s k) → ∃ i<n, R (s k) (f i)
+      · use n; refine ⟨by omega,f,ok,inj,?_⟩
+        intro t tt pt x rx
+        by_cases earlier : t<k
+        · exact old t earlier pt x rx
+        · have eq : t=k := by omega
+          rw [eq] at pt rx
+          obtain ⟨i,ii,ri⟩ := skip pt
+          exact ⟨i,ii,common _ _ _ ri rx⟩
+      · have live : P (s k) := by by_contra h; apply skip; intro p; exfalso; exact h p
+        have fresh : ∀ i<n, ¬ R (s k) (f i)
+          intro i ii ri; apply skip; intro p; exact ⟨i,ii,ri⟩
+        set g := fun i => if i<n then f i else s k with hg
+        have prev : ∀ i<n, g i=f i := by intro i ii; rw [hg,if_pos ii]
+        have last : g n=s k := by rw [hg,if_neg (by omega)]
+        use n+1; refine ⟨by omega,g,?_,?_,?_⟩
+        · intro i ii; by_cases lt : i<n
+          · rw [prev i lt]; exact ok i lt
+          · have eq : i=n := by omega
+            rw [eq,last]; exact live
+        · intro i ii j jj rel
+          by_cases il : i<n
+          · rw [prev i il] at rel
+            by_cases jl : j<n
+            · rw [prev j jl] at rel; exact inj i il j jl rel
+            · have eq : j=n := by omega
+              rw [eq,last] at rel
+              exfalso; exact fresh i il (common _ _ _ rel (refl _ (ok i il)))
+          · have eq : i=n := by omega
+            rw [eq,last] at rel
+            by_cases jl : j<n
+            · rw [prev j jl] at rel; exfalso; exact fresh j jl rel
+            · omega
+        · intro t tt pt x rx
+          by_cases tl : t<k
+          · obtain ⟨i,ii,ri⟩ := old t tl pt x rx
+            use i; refine ⟨by omega,?_⟩; rw [prev i ii]; exact ri
+          · have eq : t=k := by omega
+            use n; refine ⟨by omega,?_⟩; rw [last,←eq]; exact rx
+  obtain ⟨n,le,f,ok,inj,hit⟩ := thin N
+  use n; refine ⟨le,f,ok,inj,?_⟩
+  intro x px
+  obtain ⟨t,tt,pt,rx⟩ := cover x px
+  exact hit t tt pt x rx
+
+
++ transversal.of_rectangle (P : α → Prop) (R : α → α → Prop)
+    (common : ∀ a b c, R a b → R a c → R b c) (s : ℕ → ℕ → α) (M N : ℕ)
+    (cover : ∀ x, P x → ∃ a<M, ∃ b<N, P (s a b) ∧ R (s a b) x) :
+    ∃ n≤M*N, ∃ f : ℕ → α, transversal P R n f
+  apply transversal.extract P R common (fun t => s (t/N) (t%N)) (M*N)
+  intro x px
+  obtain ⟨a,aa,b,bb,ok,rx⟩ := cover x px
+  have eq := div_mod_unique.nat (N*a+b) N a b (by ring) bb
+  use N*a+b; refine ⟨?_,?_⟩
+  · have h := mul_le_mul_right.nat N (a+1) M (by omega)
+    nlinarith
+  · rw [←eq.1,←eq.2]; exact ⟨ok,rx⟩
+
++ transversal.matching (P : α → Prop) (R : α → α → Prop)
+    (common : ∀ a b c, R a b → R a c → R b c) (n m : ℕ) (f g : ℕ → α)
+    (xs : transversal P R n f) (ys : transversal P R m g) :
+    ∃ ix : ℕ → ℕ, (∀ i<n, ix i<m ∧ R (g (ix i)) (f i)) ∧ (∀ i<n, ∀ j<n, ix i=ix j → i=j)
+  set ix := fun i => choice (fun j => j<m ∧ R (g j) (f i)) with hix
+  have pick : ∀ i<n, ix i<m ∧ R (g (ix i)) (f i)
+    intro i ii; rw [hix]; exact choice.spec _ (ys.2.2 _ (xs.1 i ii))
+  use ix; refine ⟨pick,?_⟩
+  intro i ii j jj eq
+  have fi := (pick i ii).2
+  rw [eq] at fi
+  exact xs.2.1 i ii j jj (common _ _ _ fi (pick j jj).2)
+
++ transversal.le (P : α → Prop) (R : α → α → Prop)
+    (common : ∀ a b c, R a b → R a c → R b c) (n m : ℕ) (f g : ℕ → α)
+    (xs : transversal P R n f) (ys : transversal P R m g) : n ≤ m
+  obtain ⟨ix,pick,inj⟩ := transversal.matching P R common n m f g xs ys
+  exact nat.inj_bound n m ix (fun i ii => (pick i ii).1) inj
+
++ transversal.card_eq (P : α → Prop) (R : α → α → Prop)
+    (common : ∀ a b c, R a b → R a c → R b c) (n m : ℕ) (f g : ℕ → α)
+    (xs : transversal P R n f) (ys : transversal P R m g) : n=m
+  have le := transversal.le P R common n m f g xs ys
+  have ge := transversal.le P R common m n g f ys xs
+  omega
+
+-- Reindex class sums without fixing an order or canonical representatives.
+
++ transversal.csum_eq (P : α → Prop) (R : α → α → Prop)
+    (common : ∀ a b c, R a b → R a c → R b c) (n m : ℕ) (f g : ℕ → α)
+    (xs : transversal P R n f) (ys : transversal P R m g)
+    (a b : ℕ → ℂ) (same : ∀ i<n, ∀ j<m, R (g j) (f i) → a i=b j) :
+    csum n a=csum m b
+  have size := transversal.card_eq P R common n m f g xs ys
+  rw [←size] at ys same ⊢
+  obtain ⟨ix,pick,inj⟩ := transversal.matching P R common n n f g xs ys
+  have bound : ∀ i<n, ix i<n := fun i ii => (pick i ii).1
+  set inv := fun j => choice (fun i => i<n ∧ ix i=j) with hi
+  have back : ∀ j<n, inv j<n ∧ ix (inv j)=j
+    intro j jj; rw [hi]; exact choice.spec _ (nat.surjective_of_injective n ix bound inj j jj)
+  have left : ∀ i<n, inv (ix i)=i
+    intro i ii; have h := back _ (bound i ii)
+    exact inj _ h.1 i ii h.2
+  have eq := csum.bij n ix inv b bound (fun j jj => (back j jj).1) left (fun j jj => (back j jj).2)
+  rw [←eq]
+  apply csum.congr; intro i ii; exact same i ii _ (bound i ii) (pick i ii).2
+
+
+-- A bounded family of predicates can overlap. We only need each
+-- nonempty fibre to lie inside one class and all valid points to occur.
++ transversal.of_fibres (P : α → Prop) (R : α → α → Prop)
+    (common : ∀ a b c, R a b → R a c → R b c) (M N : ℕ) (F : ℕ → ℕ → α → Prop)
+    (cover : ∀ x, P x → ∃ a<M, ∃ b<N, F a b x)
+    (same : ∀ a<M, ∀ b<N, ∀ x y, P x → P y → F a b x → F a b y → R x y) :
+    ∃ n≤M*N, ∃ f : ℕ → α, transversal P R n f
+  apply transversal.of_rectangle P R common (fun i j => choice (fun x => P x ∧ F i j x)) M N
+  intro x px
+  obtain ⟨a,aa,b,bb,t⟩ := cover x px
+  have ex : ∃ y, P y ∧ F a b y := ⟨x,px,t⟩
+  have pick := choice.spec (fun y => P y ∧ F a b y) ex
+  exact ⟨a,aa,b,bb,pick.1,same a aa b bb _ x pick.1 px pick.2 t⟩
+
++ transversal.replace (P : α → Prop) (R : α → α → Prop)
+    (common : ∀ a b c, R a b → R a c → R b c) (n : ℕ) (x y : ℕ → α)
+    (xs : transversal P R n x) (lift : ∀ i<n, P (y i) ∧ R (x i) (y i)) :
+    transversal P R n y
+  have back : ∀ i<n, R (y i) (x i)
+    intro i hi
+    obtain ⟨k,hk,h⟩ := xs.2.2 _ (xs.1 i hi)
+    exact common _ _ _ (lift i hi).2 (common _ _ _ h h)
+  refine ⟨fun i hi => (lift i hi).1,?_,?_⟩
+  · intro i hi j hj rel
+    exact xs.2.1 _ hi _ hj (common _ _ _ (common _ _ _ rel (back _ hi)) (back _ hj))
+  · intro a pa; obtain ⟨i,hi,h⟩ := xs.2.2 _ pa
+    exact ⟨i,hi,common _ _ _ (lift _ hi).2 h⟩
+
+
+-- Costs need not be unique. For example, every multiple of an allowed
+-- denominator is also allowed.
+-> transversal.minimal (P : α → Prop) (R : α → α → Prop) (cost : α → ℕ → Prop) (x : α) : Prop :=
+  ∃ m, cost x m ∧ ∀ y, P y → R x y → ∀ k, cost y k → m≤k
+
++ transversal.minimize (P : α → Prop) (R : α → α → Prop)
+    (common : ∀ a b c, R a b → R a c → R b c) (n : ℕ) (x : ℕ → α) (xs : transversal P R n x)
+    (cost : α → ℕ → Prop) (total : ∀ a, P a → ∃ m, cost a m) :
+    ∃ y : ℕ → α, transversal P R n y ∧ ∀ i<n, transversal.minimal P R cost (y i)
+  have one : ∀ i : ℕ, ∃ b, i<n → (P b ∧ R (x i) b) ∧ transversal.minimal P R cost b
+    intro i
+    by_cases hi : i<n
+    · obtain ⟨j,hj,t⟩ := xs.2.2 _ (xs.1 i hi)
+      have r := common _ _ _ t t
+      set A := fun m => ∃ a, P a ∧ R (x i) a ∧ cost a m with ha
+      obtain ⟨k,hk⟩ := total _ (xs.1 i hi)
+      have ak : A k := by rw [ha]; exact ⟨x i,xs.1 i hi,r,hk⟩
+      obtain ⟨m,am,least⟩ := nat.exists_least_of A k ak
+      rw [ha] at am
+      obtain ⟨b,ok,eq,cb⟩ := am
+      use b; intro _
+      refine ⟨⟨ok,eq⟩,m,cb,?_⟩
+      intro y py ry l cy
+      apply nat.least_le A m l least
+      rw [ha]
+      exact ⟨y,py,common _ _ _ (common _ _ _ eq r) ry,cy⟩
+    · use x i; intro h; exfalso; exact hi h
+  obtain ⟨y,pick⟩ := choice.function (fun i b => i<n → (P b ∧ R (x i) b) ∧ transversal.minimal P R cost b) one
+  exact ⟨y,transversal.replace P R common n x y xs (fun i hi => (pick i hi).1),fun i hi => (pick i hi).2⟩

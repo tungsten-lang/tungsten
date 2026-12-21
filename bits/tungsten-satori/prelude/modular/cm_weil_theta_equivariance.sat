@@ -1,0 +1,929 @@
+-- θ-equivariance of the finite Weil operator under rational unitary matrices (K2 of the Theorem A gap map,
+-- satori-rh/THEOREM_A_CM_MAP.md, "Equivariance verdict"; Lean `Kernel.equivariant`, ThetaKernelDefs.lean:140).
+--
+-- Setting.  cm_params N0 d, N1 = cm_N1 N0 s, E = cm_field d N1, 1 ≤ n, X = φ(N1)·n.  γ : Mat n n is RATIONAL UNITARY:
+-- γ†γ = 1 with entries in E (not necessarily integral, so γ may be non-compact at finitely many finite places), viewed
+-- as the constant place family g = (fun _ => γ).  ω(g) = `cwop.omega` (finite Weil operator on a source system, with
+-- normalising scalar c), f ∘ g = `clus.act n g f`, Θ_f = `ctd.theta`, U_γ = `clus.arch d N1 n γ` (blockwise Φ_s(γ) on ℂ^X).
+--
+-- This module proves (route of the brief: θ-level, scalar left existential, no doubling/mixed model):
+--   1. RATIONAL CHANGE OF VARIABLES for non-integral γ: Θ_(f ∘ γ)(y) = Θ_f(U_γ y) for every test f of dimension n
+--      (`cwte.theta_act_arch`; `clus.theta_act_arch` needed integral entries).
+--   2. STEP 1: ω(γ) vac is an H(α⁻¹x)-eigenvector with eigenvalue χ(α⁻¹x) for x ∈ Eⁿ with γx ∈ 𝔞₀ⁿ (`cwte.heis_omega_vac`,
+--      from `cwop.omega_heis` + `cwop.omega_indep`), so Θ_(ω(γ) vac) is fixed by the signed shifts S_x, x ∈ γ⁻¹𝔞₀ⁿ ∩ Eⁿ
+--      (`cwte.signed_shift_omega_vac`).
+--   3. RATIONAL EXPANSION: for any represented source points u_k, Θ_(ω(g) f) = ∑_k c f(g u_k) K(u_k, α⁻¹ŷ_k)⁻¹ T_(−ŷ_k) Θ_vac
+--      with ŷ_k ∈ Eⁿ, u_k ≡ α⁻¹ŷ_k mod Λ (`cwte.theta_omega_expand`); hence Θ_(ω(g) f) is line-analytic
+--      (`cwte.line_an_theta_omega`), vanishes if Θ_vac ≡ 0 (`cwte.theta_omega_null`), and is linear in f
+--      (`cwte.theta_omega_comb`).
+--   4. TRANSPORT: G fixed by S_x (x ∈ γ⁻¹𝔞₀ⁿ) ⇒ G ∘ U_γ† fixed by S_λ (λ ∈ 𝔞₀ⁿ) (`cwte.signed_shift_pull`); line
+--      analyticity and locality transfer (`cwte.strong_pull`).  So Θ_(ω(γ) vac) ∘ U_γ† and Θ_vac are strong theta functions
+--      for 𝔞₀ⁿ and `cdo.dim_le_one` gives a Θ_(ω(γ) vac) + b Θ_(vac∘γ) = 0, (a, b) ≠ 0 (`cwte.theta_omega_vac_dep`).
+--   5. MAIN: ∃ κ, Θ_(ω(γ) vac) = κ Θ_(vac ∘ γ) (`cwte.theta_omega_vac`; theta-null case by item 3), with κ independent of
+--      the source system (`cwte.theta_omega_vac_uniform`); the same κ for every rational translate ϱ(α⁻¹t) vac
+--      (`cwte.theta_omega_translate`, Heisenberg covariance) and for every test agreeing at represented points with a finite
+--      combination ∑_j a_j ϱ(α⁻¹t_j) vac, given one source point list serving every term (`cwte.theta_omega_rational`).
+--
+-- Not done here: κ is not computed (Gauss sum / [Λ : Λ ∩ γΛ]^(−1/2) phase) and κ ≠ 0 is not proved; existence of ONE
+-- source point list serving several translates simultaneously is not proved (`cwop.exists_sources_translate` gives one
+-- per translate); the twisted tests f*_δ (not reproduced by the vacuum kernel) are not covered.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_weil_operator
+import modular.cm_theta_inversion
+import modular.cm_lattice_charts
+import modular.cm_theta_nonzero
+
+-- ====================================================================================
+-- SECTION 1: RATIONAL UNITARY MATRICES (entries in E, not necessarily integral)
+-- ====================================================================================
+
++ cwte.unit (n : ℕ) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ) : cm_adelic.left_unitary n (fun _ => γ)
+  intro w i ii j jj
+  exact cmat.unitary_adj_mul_eq_id n γ hu i ii j jj
+
++ cwte.adj_field (d N n : ℕ) (hF : ctp.field_ok d N) (γ : ℕ → ℕ → ℂ) (hE : ∀ i < n, ∀ j < n, cm_field d N (γ i j)) :
+    ∀ i < n, ∀ j < n, cm_field d N (cmat.adj γ i j)
+  intro i hi j hj
+  unfold cmat.adj
+  exact cm_field.conj_closed d N hF.prime hF.d4 hF.N1_pos hF.not_dvd (γ j i) (hE j hj i hi)
+
++ cwte.rep_const (d N n : ℕ) (hF : ctp.field_ok d N) (γ : ℕ → ℕ → ℂ) (hE : ∀ i < n, ∀ j < n, cm_field d N (γ i j)) :
+    ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d N) (fun w => (fun (_ : ℂ → ℝ) => γ) w i k)
+  have nf := cm_field.cnf d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  intro i hi k hk
+  exact ⟨fun _ => γ i k, cm_finite_phase.family.constant (cm_field d N) _ nf (γ i k) (hE i hi k hk), by intro w fw; rfl⟩
+
++ cwte.vec_rat (d N n : ℕ) (hF : ctp.field_ok d N) (B : ℕ → ℕ → ℂ) (hB : ∀ i < n, ∀ j < n, cm_field d N (B i j)) (g : ℕ → ℂ) (hg : cthj.rat_vec d N n g) :
+    cthj.rat_vec d N n (clus.vec n B g)
+  have fld := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  unfold cthj.rat_vec
+  constructor
+  · intro i hi
+    unfold clus.vec
+    rw [if_pos hi]
+    apply csubring.csum_mem (cm_field d N) fld.1 n
+    intro k hk
+    exact fld.1.2.2.2.2 (B i k) (g k) (hB i hi k hk) (hg.1 k hk)
+  · intro i hi
+    have hn : ¬ (i < n) := by omega
+    unfold clus.vec
+    rw [if_neg hn]
+
+-- γ (γ† x) = x and γ† (γ x) = x for x ∈ Eⁿ.
++ cwte.vec_vec_rat (d N n : ℕ) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ) (x : ℕ → ℂ) (hx : cthj.rat_vec d N n x) :
+    clus.vec n γ (clus.vec n (cmat.adj γ) x) = x
+  funext i
+  by_cases hi : i < n
+  · have r : ∀ a < n, ∀ b < n, cmat.mul n γ (cmat.adj γ) a b = cmat.id a b
+      intro a ha b hb
+      exact cmat.unitary_right_gram n γ hu a b ha hb
+    exact clus.vec_vec n γ (cmat.adj γ) r x i hi
+  · have hn : n ≤ i := by omega
+    unfold clus.vec
+    rw [if_neg hi, hx.2 i hn]
+
++ cwte.vec_vec_rat' (d N n : ℕ) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ) (x : ℕ → ℂ) (hx : cthj.rat_vec d N n x) :
+    clus.vec n (cmat.adj γ) (clus.vec n γ x) = x
+  funext i
+  by_cases hi : i < n
+  · have r : ∀ a < n, ∀ b < n, cmat.mul n (cmat.adj γ) γ a b = cmat.id a b
+      intro a ha b hb
+      exact cmat.unitary_adj_mul_eq_id n γ hu a ha b hb
+    exact clus.vec_vec n (cmat.adj γ) γ r x i hi
+  · have hn : n ≤ i := by omega
+    unfold clus.vec
+    rw [if_neg hi, hx.2 i hn]
+
+
+-- Θ_(f ∘ γ)(y) = Θ_f(U_γ y) for a rational unitary γ (entries in E, not necessarily integral) and a test f of dimension n:
+-- the reindexing γ ↦ γ x of Eⁿ needs only that γ is invertible over E (`clus.theta_act_arch` for integral γ).
++ cwte.theta_act (d N n : ℕ) (hF : ctp.field_ok d N) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ) (hE : ∀ i < n, ∀ j < n, cm_field d N (γ i j))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : clus.local n f) (y : ℕ → ℂ) :
+    ctd.theta d N n (clus.act n (fun _ => γ) f) y = cthl.entire_theta (euler_totient N * n) (cthj.rat_vec d N n) (fun g => ctd.real_image d N n (clus.vec n (cmat.adj γ) g)) (cm_adelic.diagonal d N) f y
+  have hEd := cwte.adj_field d N n hF γ hE
+  have pu : ∀ a : ℕ → ℂ, cthj.rat_vec d N n a → cthj.rat_vec d N n (clus.vec n γ a)
+    intro a ha
+    exact cwte.vec_rat d N n hF γ hE a ha
+  have pv : ∀ a : ℕ → ℂ, cthj.rat_vec d N n a → cthj.rat_vec d N n (clus.vec n (cmat.adj γ) a)
+    intro a ha
+    exact cwte.vec_rat d N n hF (cmat.adj γ) hEd a ha
+  have uv : ∀ a : ℕ → ℂ, cthj.rat_vec d N n a → clus.vec n γ (clus.vec n (cmat.adj γ) a) = a
+    intro a ha
+    exact cwte.vec_vec_rat d N n γ hu a ha
+  have vu : ∀ a : ℕ → ℂ, cthj.rat_vec d N n a → clus.vec n (cmat.adj γ) (clus.vec n γ a) = a
+    intro a ha
+    exact cwte.vec_vec_rat' d N n γ hu a ha
+  have k1 := cthl.entire_theta_eq_kernel (euler_totient N * n) (cthj.rat_vec d N n) (ctd.real_image d N n) (cm_adelic.diagonal d N) (clus.act n (fun _ => γ) f) y
+  have k2 := cthl.entire_theta_eq_kernel (euler_totient N * n) (cthj.rat_vec d N n) (fun g => ctd.real_image d N n (clus.vec n (cmat.adj γ) g)) (cm_adelic.diagonal d N) f y
+  unfold ctd.theta
+  rw [k1, k2]
+  unfold cthj.theta
+  rw [ctd.usum_reindex (cthj.rat_vec d N n) (cthj.term (fun g => ctd.real_image d N n (clus.vec n (cmat.adj γ) g)) (cm_adelic.diagonal d N) (cthl.kernel (euler_totient N * n) y) f) (clus.vec n γ) (clus.vec n (cmat.adj γ)) pu pv uv vu]
+  apply cthj.usum_congr
+  intro a ha
+  have ag : ∀ (w : ℂ → ℝ) (i : ℕ), i < n → clus.mv n (fun _ => γ) (cm_adelic.diagonal d N a) w i = cm_adelic.diagonal d N (clus.vec n γ a) w i
+    intro w i hi
+    exact clus.mv_diag d N n γ a w i hi
+  have e1 : cthj.term (ctd.real_image d N n) (cm_adelic.diagonal d N) (cthl.kernel (euler_totient N * n) y) (clus.act n (fun _ => γ) f) a = complex.mul (cthl.kernel (euler_totient N * n) y (ctd.real_image d N n a)) (f (cm_adelic.diagonal d N (clus.vec n γ a)))
+    unfold cthj.term
+    rw [clus.act_def, hf (clus.mv n (fun _ => γ) (cm_adelic.diagonal d N a)) (cm_adelic.diagonal d N (clus.vec n γ a)) ag]
+  have e2 : cthj.term (fun g => ctd.real_image d N n (clus.vec n (cmat.adj γ) g)) (cm_adelic.diagonal d N) (cthl.kernel (euler_totient N * n) y) f (clus.vec n γ a) = complex.mul (cthl.kernel (euler_totient N * n) y (ctd.real_image d N n a)) (f (cm_adelic.diagonal d N (clus.vec n γ a)))
+    unfold cthj.term
+    rw [vu a ha]
+  rw [e1, e2]
+
++ cwte.theta_act_arch (d N n : ℕ) (hF : ctp.field_ok d N) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ) (hE : ∀ i < n, ∀ j < n, cm_field d N (γ i j))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : clus.local n f) (y : ℕ → ℂ) :
+    ctd.theta d N n (clus.act n (fun _ => γ) f) y = ctd.theta d N n f (clus.arch d N n γ y)
+  have hEd := cwte.adj_field d N n hF γ hE
+  have hud := cmat.unitary_adjoint n γ hu
+  have e2 : ∀ i < n, ∀ j < n, cm_field d N (cmat.adj (cmat.adj γ) i j)
+    intro i hi j hj
+    rw [clus.adj_adj γ]
+    exact hE i hi j hj
+  rw [cwte.theta_act d N n hF γ hu hE f hf y]
+  rw [cthl.entire_theta_eq_kernel (euler_totient N * n) (cthj.rat_vec d N n) (fun g => ctd.real_image d N n (clus.vec n (cmat.adj γ) g)) (cm_adelic.diagonal d N) f y]
+  unfold ctd.theta
+  rw [cthl.entire_theta_eq_kernel (euler_totient N * n) (cthj.rat_vec d N n) (ctd.real_image d N n) (cm_adelic.diagonal d N) f (clus.arch d N n γ y)]
+  unfold cthj.theta
+  apply cthj.usum_congr
+  intro g hg
+  have k := clus.kernel_arch d N n hF (cmat.adj γ) hud hEd e2 y (ctd.real_image d N n g)
+  rw [clus.adj_adj γ] at k
+  have t1 : cthj.term (fun g => ctd.real_image d N n (clus.vec n (cmat.adj γ) g)) (cm_adelic.diagonal d N) (cthl.kernel (euler_totient N * n) y) f g = complex.mul (cthl.kernel (euler_totient N * n) y (clus.arch d N n (cmat.adj γ) (ctd.real_image d N n g))) (f (cm_adelic.diagonal d N g))
+    unfold cthj.term
+    rw [clus.real_image_vec d N n hF (cmat.adj γ) hEd g hg]
+  have t2 : cthj.term (ctd.real_image d N n) (cm_adelic.diagonal d N) (cthl.kernel (euler_totient N * n) (clus.arch d N n γ y)) f g = complex.mul (cthl.kernel (euler_totient N * n) (clus.arch d N n γ y) (ctd.real_image d N n g)) (f (cm_adelic.diagonal d N g))
+    unfold cthj.term
+    trivial
+  rw [t1, t2, k]
+
+-- ====================================================================================
+-- SECTION 2: ω(γ) vac IS FIXED BY THE SIGNED TRANSLATES BY γ⁻¹𝔞₀ⁿ
+-- ====================================================================================
+
++ cwte.semichar_congr (d N n : ℕ) (X Z : (ℂ → ℝ) → ℕ → ℂ) (h : ∀ (w : ℂ → ℝ) (i : ℕ), i < n → X w i = Z w i) :
+    ctd.semichar d N n X = ctd.semichar d N n Z
+  unfold ctd.semichar
+  rw [cm_adelic.argument_coordinates d N n (quad_c0 d) X Z X Z h h]
+
+-- H(y) f depends only on the coordinates i < n of y when f is a test of dimension n.
++ cwte.heis_congr (d N n : ℕ) (y y' : (ℂ → ℝ) → ℕ → ℂ) (h : ∀ (w : ℂ → ℝ) (i : ℕ), i < n → y w i = y' w i)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : clus.local n f) :
+    cm_adelic.heisenberg d N n y f = cm_adelic.heisenberg d N n y' f
+  funext z
+  have rz : ∀ (w : ℂ → ℝ) (i : ℕ), i < n → z w i = z w i
+    intro w i hi
+    rfl
+  have hs : ∀ (w : ℂ → ℝ) (i : ℕ), i < n → cm_adelic.shift z y w i = cm_adelic.shift z y' w i
+    intro w i hi
+    unfold cm_adelic.shift
+    rw [h w i hi]
+  have b : cm_adelic.bicharacter d N n y z = cm_adelic.bicharacter d N n y' z
+    unfold cm_adelic.bicharacter
+    rw [cm_adelic.argument_coordinates d N n complex.one y y' z z h rz]
+  rw [ccpa.heis_apply, ccpa.heis_apply, b, hf (cm_adelic.shift z y) (cm_adelic.shift z y') hs]
+
+-- γ α⁻¹x is integral when γ x ∈ 𝔞₀ⁿ.
++ cwte.mv_diag_int (d N n : ℕ) (γ : ℕ → ℕ → ℂ) (x : ℕ → ℂ) (hl : ctd.lattice d N n (clus.vec n γ x)) :
+    cm_adelic.integral_at cfin_place n (clus.mv n (fun _ => γ) (cm_adelic.diagonal d N x))
+  intro w fw i hi
+  rw [clus.mv_diag d N n γ x w i hi]
+  exact ctd.lattice_integral d N n (clus.vec n γ x) hl w fw i hi
+
+-- H(m) vac = χ(m) vac at represented points, for m represented and integral.
++ cwte.heis_vac_int (N0 d s n : ℕ) (hP : cm_params N0 d) (m : (ℂ → ℝ) → ℕ → ℂ) (hm : csdr.rep_pt d (cm_N1 N0 s) n m)
+    (im : cm_adelic.integral_at cfin_place n m) (y : (ℂ → ℝ) → ℕ → ℂ) (hy : csdr.rep_pt d (cm_N1 N0 s) n y) :
+    cm_adelic.heisenberg d (cm_N1 N0 s) n m (cm_adelic.vacuum d (cm_N1 N0 s) n) y = complex.mul (ctd.semichar d (cm_N1 N0 s) n m) (cm_adelic.vacuum d (cm_N1 N0 s) n y)
+  have va := ccpa.vac_add N0 d s n hP y m hy hm im
+  have tw := ccpa.vac_twist N0 d s n hP m y hm hy im
+  rw [ccpa.heis_apply, va, ccpa.vac_int d (cm_N1 N0 s) n m im]
+  have e : complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n m y) (complex.mul (complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n y) (ctd.semichar d (cm_N1 N0 s) n m)) (cm_adelic.bicharacter d (cm_N1 N0 s) n m y)) =
+      complex.mul (ctd.semichar d (cm_N1 N0 s) n m) (complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n y) (complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n m y) (cm_adelic.bicharacter d (cm_N1 N0 s) n m y))) := by ring
+  rw [e, tw]
+
+-- ω(g) only reads the test at the represented points g u_k.
++ cwte.omega_congr_fun (d N n : ℕ) (hF : ctp.field_ok d N) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d N) (fun w => g w i k)) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hrep : ∀ k < K, csdr.rep_pt d N n (u k)) (F G : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (same : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n y → F y = G y)
+    (z : (ℂ → ℝ) → ℕ → ℂ) : cwop.omega d N n g c K u F z = cwop.omega d N n g c K u G z
+  rw [cwop.omega_def, cwop.omega_def]
+  have e : csum K (fun k => cwop.term d N n g F z (u k)) = csum K (fun k => cwop.term d N n g G z (u k))
+    apply csum.congr
+    intro k hk
+    rw [cwop.term_def, cwop.term_def, same (clus.mv n g (u k)) (ccpa.rep_mv d N n hF g hgr (u k) (hrep k hk))]
+  rw [e]
+
++ cwte.omega_smul (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (a : ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (z : (ℂ → ℝ) → ℕ → ℂ) : cwop.omega d N n g c K u (fun y => complex.mul a (F y)) z = complex.mul a (cwop.omega d N n g c K u F z)
+  rw [cwop.omega_def, cwop.omega_def]
+  have e : csum K (fun k => cwop.term d N n g (fun y => complex.mul a (F y)) z (u k)) = complex.mul a (csum K (fun k => cwop.term d N n g F z (u k)))
+    rw [← csum.scale_left]
+    apply csum.congr
+    intro k hk
+    rw [cwop.term_def, cwop.term_def]
+    ring
+  rw [e]
+  ring
+
+-- Source systems transfer along tests with smaller support (at represented points).
++ cwte.sources_mono (d N n : ℕ) (hF : ctp.field_ok d N) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d N) (fun w => g w i k)) (F G : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (supp : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n y → G y ≠ complex.zero → F y ≠ complex.zero) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hu : cwop.sources d N n g F K u) : cwop.sources d N n g G K u
+  refine ⟨hu.rep, ?_, hu.distinct⟩
+  intro x hx v
+  exact hu.cover x hx (supp (clus.mv n g x) (ccpa.rep_mv d N n hF g hgr x hx) v)
+
+
+-- HEISENBERG EIGENVECTOR: for x ∈ Eⁿ with γ x ∈ 𝔞₀ⁿ, H(α⁻¹x) ω(γ) vac = χ(α⁻¹x) ω(γ) vac at represented points
+-- (for every source system of (γ, vac)).
++ cwte.heis_omega_vac (N0 d s n : ℕ) (hP : cm_params N0 d) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hus : cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u)
+    (x : ℕ → ℂ) (hx : cthj.rat_vec d (cm_N1 N0 s) n x) (hl : ctd.lattice d (cm_N1 N0 s) n (clus.vec n γ x))
+    (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    cm_adelic.heisenberg d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) x) (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) z =
+      complex.mul (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) x)) (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n) z)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have unit := cwte.unit n γ hu
+  have hgr := cwte.rep_const d (cm_N1 N0 s) n hF γ hE
+  have rx := csdr.rep_pt_diag d (cm_N1 N0 s) n hF x hx
+  have rm := ccpa.rep_mv d (cm_N1 N0 s) n hF (fun _ => γ) hgr (cm_adelic.diagonal d (cm_N1 N0 s) x) rx
+  have im := cwte.mv_diag_int d (cm_N1 N0 s) n γ x hl
+  have oh := cwop.omega_heis d (cm_N1 N0 s) n hF (fun _ => γ) unit (cm_adelic.vacuum d (cm_N1 N0 s) n) c K u hus.rep (cm_adelic.diagonal d (cm_N1 N0 s) x) rx z hz
+  rw [← oh]
+  have sh := cwop.sources_heis d (cm_N1 N0 s) n hF (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u hus (cm_adelic.diagonal d (cm_N1 N0 s) x) rx
+  have hv : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n y → cm_adelic.heisenberg d (cm_N1 N0 s) n (clus.mv n (fun _ => γ) (cm_adelic.diagonal d (cm_N1 N0 s) x)) (cm_adelic.vacuum d (cm_N1 N0 s) n) y = (fun y' => complex.mul (ctd.semichar d (cm_N1 N0 s) n (clus.mv n (fun _ => γ) (cm_adelic.diagonal d (cm_N1 N0 s) x))) (cm_adelic.vacuum d (cm_N1 N0 s) n y')) y
+    intro y hy
+    exact cwte.heis_vac_int N0 d s n hP _ rm im y hy
+  have c1 := cwte.omega_congr_fun d (cm_N1 N0 s) n hF (fun _ => γ) hgr c K (fun k => cm_adelic.shift (u k) (fun w i => complex.neg (cm_adelic.diagonal d (cm_N1 N0 s) x w i))) sh.rep _ _ hv z
+  rw [c1, cwte.omega_smul]
+  have sne := ccpa.semichar_ne_zero d (cm_N1 N0 s) n (clus.mv n (fun _ => γ) (cm_adelic.diagonal d (cm_N1 N0 s) x))
+  have supp : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n y → cm_adelic.vacuum d (cm_N1 N0 s) n y ≠ complex.zero → cm_adelic.heisenberg d (cm_N1 N0 s) n (clus.mv n (fun _ => γ) (cm_adelic.diagonal d (cm_N1 N0 s) x)) (cm_adelic.vacuum d (cm_N1 N0 s) n) y ≠ complex.zero
+    intro y hy nv
+    rw [hv y hy]
+    exact complex.mul_ne_zero _ _ sne nv
+  have sv := cwte.sources_mono d (cm_N1 N0 s) n hF (fun _ => γ) hgr _ (cm_adelic.vacuum d (cm_N1 N0 s) n) supp K _ sh
+  have ind := cwop.omega_indep N0 d s n hP (fun _ => γ) unit hgr (cm_adelic.vacuum d (cm_N1 N0 s) n) (cwop.repro_vac N0 d s n hP) c K K _ u sv hus z hz
+  rw [ind, clus.semichar_mv d (cm_N1 N0 s) n (fun _ => γ) unit (cm_adelic.diagonal d (cm_N1 N0 s) x)]
+
+-- The semicharacter of α⁻¹x squares to 1 when γ x ∈ 𝔞₀ⁿ.
++ cwte.semichar_sq (N0 d s n : ℕ) (hP : cm_params N0 d) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (x : ℕ → ℂ) (hl : ctd.lattice d (cm_N1 N0 s) n (clus.vec n γ x)) :
+    complex.mul (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) x)) (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) x)) = complex.one
+  have unit := cwte.unit n γ hu
+  have ag : ∀ (w : ℂ → ℝ) (i : ℕ), i < n → clus.mv n (fun _ => γ) (cm_adelic.diagonal d (cm_N1 N0 s) x) w i = cm_adelic.diagonal d (cm_N1 N0 s) (clus.vec n γ x) w i
+    intro w i hi
+    exact clus.mv_diag d (cm_N1 N0 s) n γ x w i hi
+  have e : ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) x) = ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (clus.vec n γ x))
+    rw [← clus.semichar_mv d (cm_N1 N0 s) n (fun _ => γ) unit (cm_adelic.diagonal d (cm_N1 N0 s) x)]
+    exact cwte.semichar_congr d (cm_N1 N0 s) n _ _ ag
+  rw [e]
+  exact ctd.semichar_sq N0 d s n hP (clus.vec n γ x) hl
+
+-- STEP 1 (θ level): Θ_(ω(γ) vac) is fixed by the signed shifts S_x for every x ∈ Eⁿ with γ x ∈ 𝔞₀ⁿ.
++ cwte.signed_shift_omega_vac (N0 d s n : ℕ) (hP : cm_params N0 d) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hus : cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u)
+    (x : ℕ → ℂ) (hx : cthj.rat_vec d (cm_N1 N0 s) n x) (hl : ctd.lattice d (cm_N1 N0 s) n (clus.vec n γ x)) (y : ℕ → ℂ) :
+    ctd.signed_shift d (cm_N1 N0 s) n x (ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n))) y =
+      ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) y
+  have hF := ctf.field_ok_of_params N0 d s hP
+  rw [← ctd.entire_theta_fin_heis d (cm_N1 N0 s) n hF x hx (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) y]
+  apply clus.theta_congr
+  intro q hq
+  have rq := csdr.rep_pt_diag d (cm_N1 N0 s) n hF q hq
+  have h := cwte.heis_omega_vac N0 d s n hP γ hu hE c K u hus x hx hl (cm_adelic.diagonal d (cm_N1 N0 s) q) rq
+  have sq := cwte.semichar_sq N0 d s n hP γ hu x hl
+  unfold ctd.fin_heis
+  rw [h, ← complex.mul_assoc, sq, complex.one_mul]
+
+
+-- ====================================================================================
+-- SECTION 3: THETA OF A SOURCE SUM.  Every represented u is ≡ α⁻¹ŷ modulo Λ for a rational ŷ (`ccpa.approx`), and
+-- K(z, u) = K(u, α⁻¹ŷ)⁻¹ K(z, α⁻¹ŷ) with K(z, α⁻¹ŷ) = ϱ(−α⁻¹ŷ) vac (z); so Θ of ∑_k a_k K(·, u_k) is the finite
+-- combination ∑_k a_k K(u_k, α⁻¹ŷ_k)⁻¹ T_(−ŷ_k) Θ_vac (charts of the rational translates of vac, `ccl.charted_rho_vacuum`).
+-- ====================================================================================
+
+-> cwte.is_approx (d N n : ℕ) (u : (ℂ → ℝ) → ℕ → ℂ) (y : ℕ → ℂ) : Prop :=
+  cthj.rat_vec d N n y ∧ cwop.near n u (cm_adelic.diagonal d N y)
+
+-> cwte.approx (d N n : ℕ) (u : (ℂ → ℝ) → ℕ → ℂ) : ℕ → ℂ := choice (cwte.is_approx d N n u)
+
++ cwte.approx_spec (N0 d s n : ℕ) (hP : cm_params N0 d) (u : (ℂ → ℝ) → ℕ → ℂ) (hu : csdr.rep_pt d (cm_N1 N0 s) n u) :
+    cwte.is_approx d (cm_N1 N0 s) n u (cwte.approx d (cm_N1 N0 s) n u)
+  have ap := ccpa.approx N0 d s n hP u hu
+  obtain ⟨x, hx, hint⟩ := ap
+  have ex : ∃ y : ℕ → ℂ, cwte.is_approx d (cm_N1 N0 s) n u y
+    refine ⟨x, ?_⟩
+    unfold cwte.is_approx
+    refine ⟨hx, ?_⟩
+    rw [cwop.near_def]
+    have e : cm_adelic.shift u (fun w i => complex.neg (cm_adelic.diagonal d (cm_N1 N0 s) x w i)) = (fun w i => complex.neg ((fun w i => complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) x w i) (u w i)) w i))
+      funext w
+      funext i
+      unfold cm_adelic.shift
+      ring
+    rw [e]
+    exact (cwop.int_neg n _).mpr hint
+  unfold cwte.approx
+  exact choice.spec (cwte.is_approx d (cm_N1 N0 s) n u) ex
+
+-- K(z, w) = K(z, u) K(u, w) for u ≡ w (all points represented).
++ cwte.ker_factor (N0 d s n : ℕ) (hP : cm_params N0 d) (z u w : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z)
+    (hu : csdr.rep_pt d (cm_N1 N0 s) n u) (hw : csdr.rep_pt d (cm_N1 N0 s) n w) (hn : cwop.near n u w) :
+    cwop.ker d (cm_N1 N0 s) n z w = complex.mul (cwop.ker d (cm_N1 N0 s) n z u) (cwop.ker d (cm_N1 N0 s) n u w)
+  have cmp := cwop.ker_compose N0 d s n hP z u w hz hu hw
+  by_cases nz : cwop.near n z u
+  · rw [if_pos nz] at cmp
+    rw [cmp]
+  · rw [if_neg nz] at cmp
+    have nzw : ¬ cwop.near n z w
+      intro h
+      exact nz (cwop.near_trans n z w u h (cwop.near_symm n u w hn))
+    rw [cwop.ker_zero d (cm_N1 N0 s) n z w nzw, cmp]
+
++ cwte.ker_ne_zero (d N n : ℕ) (u w : (ℂ → ℝ) → ℕ → ℂ) (hn : cwop.near n u w) : cwop.ker d N n u w ≠ complex.zero
+  rw [cwop.near_def] at hn
+  rw [cwop.ker_def]
+  unfold cm_adelic.vacuum_translate
+  rw [ccpa.heis_apply, ccpa.vac_int d N n _ hn]
+  have b : cm_adelic.bicharacter d N n (fun w0 i => complex.neg (w w0 i)) u ≠ complex.zero
+    unfold cm_adelic.bicharacter
+    exact ccpa.char_ne_zero d N _
+  have sc := ccpa.semichar_ne_zero d N n (cm_adelic.shift u (fun w1 i => complex.neg (w w1 i)))
+  exact complex.mul_ne_zero _ _ b sc
+
+-- K(z, α⁻¹y) = ϱ(−α⁻¹y) vac (z).
++ cwte.ker_diag (d N n : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ) (y : ℕ → ℂ) :
+    cwop.ker d N n z (cm_adelic.diagonal d N y) = ctd.rho d N n (fun i => complex.neg (y i)) (cm_adelic.vacuum d N n) z
+  have e : (fun w i => complex.neg (cm_adelic.diagonal d N y w i)) = cm_adelic.diagonal d N (fun i => complex.neg (y i))
+    funext w
+    funext i
+    unfold cm_adelic.diagonal
+    ring
+  rw [cwop.ker_def, e]
+  unfold cm_adelic.vacuum_translate ctd.rho
+  trivial
+
+-- The coefficients of the rational expansion.
+-> cwte.coef (d N n : ℕ) (a : ℕ → ℂ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (k : ℕ) : ℂ :=
+  complex.mul (a k) (complex.inv (cwop.ker d N n (u k) (cm_adelic.diagonal d N (cwte.approx d N n (u k)))))
+
++ cwte.coef_def (d N n : ℕ) (a : ℕ → ℂ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (k : ℕ) :
+    cwte.coef d N n a u k = complex.mul (a k) (complex.inv (cwop.ker d N n (u k) (cm_adelic.diagonal d N (cwte.approx d N n (u k))))) := by rfl
+
+-- The rational translates ϱ(−α⁻¹ŷ_k) vac.
+-> cwte.tr (d N n : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (k : ℕ) : ((ℂ → ℝ) → ℕ → ℂ) → ℂ :=
+  ctd.rho d N n (fun i => complex.neg (cwte.approx d N n (u k) i)) (cm_adelic.vacuum d N n)
+
++ cwte.tr_def (d N n : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (k : ℕ) :
+    cwte.tr d N n u k = ctd.rho d N n (fun i => complex.neg (cwte.approx d N n (u k) i)) (cm_adelic.vacuum d N n) := by rfl
+
++ cwte.alg_inv (A B C : ℂ) (hC : C ≠ complex.zero) (h : B = complex.mul A C) : A = complex.mul B (complex.inv C)
+  rw [h, complex.mul_assoc, complex.mul_inv_cancel C hC, complex.mul_one]
+
+-- Pointwise expansion at represented points.
++ cwte.ker_sum_expand (N0 d s n : ℕ) (hP : cm_params N0 d) (K : ℕ) (a : ℕ → ℂ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hrep : ∀ k < K, csdr.rep_pt d (cm_N1 N0 s) n (u k)) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    csum K (fun k => complex.mul (a k) (cwop.ker d (cm_N1 N0 s) n z (u k))) = csum K (fun k => complex.mul (cwte.coef d (cm_N1 N0 s) n a u k) (cwte.tr d (cm_N1 N0 s) n u k z))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  apply csum.congr
+  intro k hk
+  have sp := cwte.approx_spec N0 d s n hP (u k) (hrep k hk)
+  unfold cwte.is_approx at sp
+  have rw0 := csdr.rep_pt_diag d (cm_N1 N0 s) n hF (cwte.approx d (cm_N1 N0 s) n (u k)) sp.1
+  have f := cwte.ker_factor N0 d s n hP z (u k) (cm_adelic.diagonal d (cm_N1 N0 s) (cwte.approx d (cm_N1 N0 s) n (u k))) hz (hrep k hk) rw0 sp.2
+  have nz := cwte.ker_ne_zero d (cm_N1 N0 s) n (u k) (cm_adelic.diagonal d (cm_N1 N0 s) (cwte.approx d (cm_N1 N0 s) n (u k))) sp.2
+  have inv := cwte.alg_inv _ _ _ nz f
+  rw [inv, cwte.coef_def, cwte.tr_def, ← cwte.ker_diag d (cm_N1 N0 s) n z (cwte.approx d (cm_N1 N0 s) n (u k))]
+  ring
+
+
+-- One term a_k K(u_k, α⁻¹ŷ_k)⁻¹ T_(−ŷ_k) Θ_vac of the expansion.
+-> cwte.shifted (d N n : ℕ) (a : ℕ → ℂ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (k : ℕ) (y : ℕ → ℂ) : ℂ :=
+  complex.mul (cwte.coef d N n a u k) (ctd.rat_shift d N n (fun i => complex.neg (cwte.approx d N n (u k) i)) (ctd.theta d N n (cm_adelic.vacuum d N n)) y)
+
++ cwte.shifted_def (d N n : ℕ) (a : ℕ → ℂ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (k : ℕ) (y : ℕ → ℂ) :
+    cwte.shifted d N n a u k y = complex.mul (cwte.coef d N n a u k) (ctd.rat_shift d N n (fun i => complex.neg (cwte.approx d N n (u k) i)) (ctd.theta d N n (cm_adelic.vacuum d N n)) y) := by rfl
+
++ cwte.theta_ker_sum (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (K : ℕ) (a : ℕ → ℂ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hrep : ∀ k < K, csdr.rep_pt d (cm_N1 N0 s) n (u k)) (y : ℕ → ℂ) :
+    ctd.theta d (cm_N1 N0 s) n (fun z => csum K (fun k => complex.mul (a k) (cwop.ker d (cm_N1 N0 s) n z (u k)))) y = csum K (fun k => cwte.shifted d (cm_N1 N0 s) n a u k y)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have R := ctd.std_datum d (cm_N1 N0 s) n hF
+  have same : ∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g → (fun z => csum K (fun k => complex.mul (a k) (cwop.ker d (cm_N1 N0 s) n z (u k)))) (cm_adelic.diagonal d (cm_N1 N0 s) g) = (fun z => csum K (fun k => complex.mul (cwte.coef d (cm_N1 N0 s) n a u k) (cwte.tr d (cm_N1 N0 s) n u k z))) (cm_adelic.diagonal d (cm_N1 N0 s) g)
+    intro g hg
+    exact cwte.ker_sum_expand N0 d s n hP K a u hrep (cm_adelic.diagonal d (cm_N1 N0 s) g) (csdr.rep_pt_diag d (cm_N1 N0 s) n hF g hg)
+  have tc := clus.theta_congr d (cm_N1 N0 s) n _ _ same y
+  rw [tc]
+  have ch : ∀ k < K, crp.charted d (cm_N1 N0 s) n (cwte.tr d (cm_N1 N0 s) n u k)
+    intro k hk
+    have sp := cwte.approx_spec N0 d s n hP (u k) (hrep k hk)
+    unfold cwte.is_approx at sp
+    rw [cwte.tr_def]
+    exact ccl.charted_rho_vacuum N0 d s n hP hn _ (R.neg _ sp.1)
+  rw [cti.theta_csum d (cm_N1 N0 s) n K (cwte.coef d (cm_N1 N0 s) n a u) (cwte.tr d (cm_N1 N0 s) n u) ch y]
+  apply csum.congr
+  intro k hk
+  have sp := cwte.approx_spec N0 d s n hP (u k) (hrep k hk)
+  unfold cwte.is_approx at sp
+  rw [cwte.tr_def, ctd.entire_theta_rho d (cm_N1 N0 s) n hF _ (R.neg _ sp.1) (cm_adelic.vacuum d (cm_N1 N0 s) n) y, cwte.shifted_def]
+
+-- The coefficients (f ∘ g)(u_k) of ω(g) f.
+-> cwte.ocoef (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (k : ℕ) : ℂ :=
+  complex.mul c (F (clus.mv n g (u k)))
+
++ cwte.ocoef_def (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (k : ℕ) :
+    cwte.ocoef d N n g c u F k = complex.mul c (F (clus.mv n g (u k))) := by rfl
+
++ cwte.omega_eq_sum (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    cwop.omega d N n g c K u F = (fun z => csum K (fun k => complex.mul (cwte.ocoef d N n g c u F k) (cwop.ker d N n z (u k))))
+  funext z
+  rw [cwop.omega_def, ← csum.scale_left]
+  apply csum.congr
+  intro k hk
+  rw [cwop.term_def, cwte.ocoef_def]
+  ring
+
+-- THE RATIONAL EXPANSION of Θ_(ω(g) f): a finite combination of rational translates T_(−ŷ_k) Θ_vac (any g, any source
+-- points u_k that are represented).
++ cwte.theta_omega_expand (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ)
+    (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hrep : ∀ k < K, csdr.rep_pt d (cm_N1 N0 s) n (u k)) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (y : ℕ → ℂ) :
+    ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n g c K u F) y = csum K (fun k => cwte.shifted d (cm_N1 N0 s) n (cwte.ocoef d (cm_N1 N0 s) n g c u F) u k y)
+  rw [cwte.omega_eq_sum]
+  exact cwte.theta_ker_sum N0 d s n hP hn K (cwte.ocoef d (cm_N1 N0 s) n g c u F) u hrep y
+
+-- Θ_(ω(g) f) is analytic along every affine complex line.
++ cwte.line_an_theta_omega (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ)
+    (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hrep : ∀ k < K, csdr.rep_pt d (cm_N1 N0 s) n (u k)) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    cdo.line_an (ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n g c K u F))
+  have e : ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n g c K u F) = (fun y => csum K (fun k => cwte.shifted d (cm_N1 N0 s) n (cwte.ocoef d (cm_N1 N0 s) n g c u F) u k y))
+    funext y
+    exact cwte.theta_omega_expand N0 d s n hP hn g c K u hrep F y
+  rw [e]
+  have lv := ctn.line_an_of_charted d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) (ccl.charted_vacuum N0 d s n hP hn)
+  apply cti.line_an_csum K (cwte.shifted d (cm_N1 N0 s) n (cwte.ocoef d (cm_N1 N0 s) n g c u F) u)
+  intro k hk
+  have ek : cwte.shifted d (cm_N1 N0 s) n (cwte.ocoef d (cm_N1 N0 s) n g c u F) u k = (fun y => complex.mul (cwte.coef d (cm_N1 N0 s) n (cwte.ocoef d (cm_N1 N0 s) n g c u F) u k) (ctd.shift (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n (fun i => complex.neg (cwte.approx d (cm_N1 N0 s) n (u k) i))) (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n)) y))
+    funext y
+    rw [cwte.shifted_def, ctd.rat_shift_fun]
+  rw [ek]
+  have ls := cdo.line_an_shift (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n (fun i => complex.neg (cwte.approx d (cm_N1 N0 s) n (u k) i))) (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n)) lv
+  exact cdo.line_an_smul (cwte.coef d (cm_N1 N0 s) n (cwte.ocoef d (cm_N1 N0 s) n g c u F) u k) _ ls
+
+-- Theta-null: if Θ_vac ≡ 0 then Θ_(ω(g) f) ≡ 0.
++ cwte.theta_omega_null (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ)
+    (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hrep : ∀ k < K, csdr.rep_pt d (cm_N1 N0 s) n (u k)) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (h0 : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y = complex.zero) (y : ℕ → ℂ) :
+    ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n g c K u F) y = complex.zero
+  rw [cwte.theta_omega_expand N0 d s n hP hn g c K u hrep F y]
+  apply csum.zero_of_all_zero
+  intro k hk
+  rw [cwte.shifted_def, ctd.rat_shift_fun, ctd.shift_def, h0, complex.mul_zero, complex.mul_zero]
+
+
+-- ====================================================================================
+-- SECTION 4: TRANSPORT ALONG U_γ (U_B a)_(s n + c) = ∑_k Φ_s(B_ck) a_(s n + k) (`clus.arch`).  A function G fixed by the
+-- signed shifts by γ⁻¹𝔞₀ⁿ becomes, after y ↦ G(U_γ† y), a function fixed by the signed shifts by 𝔞₀ⁿ.
+-- ====================================================================================
+
++ cwte.arch_add (d N n : ℕ) (B : ℕ → ℕ → ℂ) (a b : ℕ → ℂ) :
+    clus.arch d N n B (fun p => complex.add (a p) (b p)) = (fun p => complex.add (clus.arch d N n B a p) (clus.arch d N n B b p))
+  funext p
+  by_cases hp : p < euler_totient N * n
+  · rw [clus.arch_eval d N n B _ p hp, clus.arch_eval d N n B a p hp, clus.arch_eval d N n B b p hp, ← csum.add]
+    apply csum.congr
+    intro k hk
+    ring
+  · rw [clus.arch_out d N n B _ p hp, clus.arch_out d N n B a p hp, clus.arch_out d N n B b p hp]
+    ring
+
++ cwte.arch_line (d N n : ℕ) (B : ℕ → ℕ → ℂ) (a v : ℕ → ℂ) (t : ℂ) :
+    clus.arch d N n B (fun p => complex.add (a p) (complex.mul t (v p))) = (fun p => complex.add (clus.arch d N n B a p) (complex.mul t (clus.arch d N n B v p)))
+  funext p
+  by_cases hp : p < euler_totient N * n
+  · rw [clus.arch_eval d N n B _ p hp, clus.arch_eval d N n B a p hp, clus.arch_eval d N n B v p hp, ← csum.scale_left, ← csum.add]
+    apply csum.congr
+    intro k hk
+    ring
+  · rw [clus.arch_out d N n B _ p hp, clus.arch_out d N n B a p hp, clus.arch_out d N n B v p hp]
+    ring
+
++ cwte.arch_loc (d N n : ℕ) (B : ℕ → ℕ → ℂ) (z z' : ℕ → ℂ) (h : ∀ p < euler_totient N * n, z p = z' p) :
+    clus.arch d N n B z = clus.arch d N n B z'
+  funext p
+  by_cases hp : p < euler_totient N * n
+  · have ix := clus.idx d N n p hp
+    rw [clus.arch_eval d N n B z p hp, clus.arch_eval d N n B z' p hp]
+    apply csum.congr
+    intro k hk
+    rw [h (p / n * n + k) (clus.block_lt n (euler_totient N) (p / n) k ix.2.1 hk)]
+  · rw [clus.arch_out d N n B z p hp, clus.arch_out d N n B z' p hp]
+
++ cwte.arch_inv (d N n : ℕ) (hF : ctp.field_ok d N) (B C : ℕ → ℕ → ℂ) (hB : ∀ i < n, ∀ j < n, cm_field d N (B i j)) (hC : ∀ i < n, ∀ j < n, cm_field d N (C i j))
+    (h : ∀ i < n, ∀ j < n, cmat.mul n B C i j = cmat.id i j) (y : ℕ → ℂ) : ∀ p < euler_totient N * n, clus.arch d N n B (clus.arch d N n C y) p = y p
+  intro p hp
+  have ix := clus.idx d N n p hp
+  rw [clus.arch_arch d N n hF B C hB hC y]
+  have e : clus.arch d N n (cmat.mul n B C) y p = clus.arch d N n cmat.id y p
+    rw [clus.arch_eval d N n (cmat.mul n B C) y p hp, clus.arch_eval d N n cmat.id y p hp]
+    apply csum.congr
+    intro k hk
+    rw [h (p % n) ix.2.2.1 k hk]
+  rw [e, clus.arch_id d N n hF y p hp]
+
++ cwte.cdot_congr_right (X : ℕ) (a b b' : ℕ → ℂ) (h : ∀ p < X, b p = b' p) : cdot X a b = cdot X a b'
+  unfold cdot
+  apply csum.congr
+  intro i hi
+  rw [h i hi]
+
+-- U_γ† preserves the hermitian product on ℂ^X.
++ cwte.cdot_arch_unit (d N n : ℕ) (hF : ctp.field_ok d N) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ) (hE : ∀ i < n, ∀ j < n, cm_field d N (γ i j))
+    (a b : ℕ → ℂ) : cdot (euler_totient N * n) (clus.arch d N n (cmat.adj γ) a) (clus.arch d N n (cmat.adj γ) b) = cdot (euler_totient N * n) a b
+  have hEd := cwte.adj_field d N n hF γ hE
+  rw [clus.cdot_arch d N n hF (cmat.adj γ) hEd a (clus.arch d N n (cmat.adj γ) b), clus.adj_adj γ]
+  apply cwte.cdot_congr_right
+  have r : ∀ i < n, ∀ j < n, cmat.mul n γ (cmat.adj γ) i j = cmat.id i j
+    intro i hi j hj
+    exact cmat.unitary_right_gram n γ hu i j hi hj
+  exact cwte.arch_inv d N n hF γ (cmat.adj γ) hE hEd r b
+
+-- The pulled-back function y ↦ G(U_γ† y).
+-> cwte.pull (d N n : ℕ) (γ : ℕ → ℕ → ℂ) (G : (ℕ → ℂ) → ℂ) (y : ℕ → ℂ) : ℂ := G (clus.arch d N n (cmat.adj γ) y)
+
++ cwte.pull_def (d N n : ℕ) (γ : ℕ → ℕ → ℂ) (G : (ℕ → ℂ) → ℂ) (y : ℕ → ℂ) : cwte.pull d N n γ G y = G (clus.arch d N n (cmat.adj γ) y) := by rfl
+
++ cwte.shift_pull (d N n : ℕ) (hF : ctp.field_ok d N) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ) (hE : ∀ i < n, ∀ j < n, cm_field d N (γ i j))
+    (a : ℕ → ℂ) (G : (ℕ → ℂ) → ℂ) (y : ℕ → ℂ) :
+    ctd.shift (euler_totient N * n) a (cwte.pull d N n γ G) y = ctd.shift (euler_totient N * n) (clus.arch d N n (cmat.adj γ) a) G (clus.arch d N n (cmat.adj γ) y)
+  rw [ctd.shift_def, ctd.shift_def, cwte.pull_def, cwte.arch_add d N n (cmat.adj γ) y a, cwte.cdot_arch_unit d N n hF γ hu hE a y, cwte.cdot_arch_unit d N n hF γ hu hE a a]
+
++ cwte.loc_pull (d N n : ℕ) (γ : ℕ → ℕ → ℂ) (G : (ℕ → ℂ) → ℂ) : cdo.loc (euler_totient N * n) (cwte.pull d N n γ G)
+  intro z z' hz
+  rw [cwte.pull_def, cwte.pull_def, cwte.arch_loc d N n (cmat.adj γ) z z' hz]
+
++ cwte.line_an_pull (d N n : ℕ) (γ : ℕ → ℕ → ℂ) (G : (ℕ → ℂ) → ℂ) (hG : cdo.line_an G) : cdo.line_an (cwte.pull d N n γ G)
+  intro a v t
+  have e : (fun w => cwte.pull d N n γ G (fun p => complex.add (a p) (complex.mul w (v p)))) = (fun w => G (fun p => complex.add (clus.arch d N n (cmat.adj γ) a p) (complex.mul w (clus.arch d N n (cmat.adj γ) v p))))
+    funext w
+    rw [cwte.pull_def, cwte.arch_line]
+  rw [e]
+  exact hG (clus.arch d N n (cmat.adj γ) a) (clus.arch d N n (cmat.adj γ) v) t
+
++ cwte.pull_arch (d N n : ℕ) (hF : ctp.field_ok d N) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ) (hE : ∀ i < n, ∀ j < n, cm_field d N (γ i j))
+    (G : (ℕ → ℂ) → ℂ) (hloc : cdo.loc (euler_totient N * n) G) (y : ℕ → ℂ) : cwte.pull d N n γ G (clus.arch d N n γ y) = G y
+  have hEd := cwte.adj_field d N n hF γ hE
+  have l : ∀ i < n, ∀ j < n, cmat.mul n (cmat.adj γ) γ i j = cmat.id i j
+    intro i hi j hj
+    exact cmat.unitary_adj_mul_eq_id n γ hu i hi j hj
+  rw [cwte.pull_def]
+  exact hloc _ _ (cwte.arch_inv d N n hF (cmat.adj γ) γ hEd hE l y)
+
+-- χ(α⁻¹ γ x) = χ(α⁻¹ x).
++ cwte.semichar_vec (d N n : ℕ) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ) (x : ℕ → ℂ) :
+    ctd.semichar d N n (cm_adelic.diagonal d N (clus.vec n γ x)) = ctd.semichar d N n (cm_adelic.diagonal d N x)
+  have unit := cwte.unit n γ hu
+  have ag : ∀ (w : ℂ → ℝ) (i : ℕ), i < n → cm_adelic.diagonal d N (clus.vec n γ x) w i = clus.mv n (fun _ => γ) (cm_adelic.diagonal d N x) w i
+    intro w i hi
+    rw [clus.mv_diag d N n γ x w i hi]
+  rw [cwte.semichar_congr d N n _ _ ag]
+  exact clus.semichar_mv d N n (fun _ => γ) unit (cm_adelic.diagonal d N x)
+
+-- TRANSPORT OF THE INVARIANCE: if G is fixed by S_x for every x ∈ Eⁿ with γ x ∈ 𝔞₀ⁿ, then G ∘ U_γ† is fixed by S_λ for every
+-- λ ∈ 𝔞₀ⁿ.
++ cwte.signed_shift_pull (d N n : ℕ) (hF : ctp.field_ok d N) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ) (hE : ∀ i < n, ∀ j < n, cm_field d N (γ i j))
+    (G : (ℕ → ℂ) → ℂ) (hG : ∀ x : ℕ → ℂ, cthj.rat_vec d N n x → ctd.lattice d N n (clus.vec n γ x) → ∀ y : ℕ → ℂ, ctd.signed_shift d N n x G y = G y)
+    (lam : ℕ → ℂ) (hl : ctd.lattice d N n lam) (y : ℕ → ℂ) : ctd.signed_shift d N n lam (cwte.pull d N n γ G) y = cwte.pull d N n γ G y
+  have hEd := cwte.adj_field d N n hF γ hE
+  have hx := cwte.vec_rat d N n hF (cmat.adj γ) hEd lam hl.1
+  have hγx := cwte.vec_vec_rat d N n γ hu lam hl.1
+  have hlx : ctd.lattice d N n (clus.vec n γ (clus.vec n (cmat.adj γ) lam))
+    rw [hγx]
+    exact hl
+  have inv := hG (clus.vec n (cmat.adj γ) lam) hx hlx (clus.arch d N n (cmat.adj γ) y)
+  have es := cwte.semichar_vec d N n γ hu (clus.vec n (cmat.adj γ) lam)
+  rw [hγx] at es
+  rw [ctd.signed_shift_def] at inv
+  rw [ctd.signed_shift_def]
+  unfold ctd.rat_shift at inv
+  unfold ctd.rat_shift
+  rw [cwte.shift_pull d N n hF γ hu hE, ← clus.real_image_vec d N n hF (cmat.adj γ) hEd lam hl.1, es, cwte.pull_def]
+  exact inv
+
+
+-- ====================================================================================
+-- SECTION 5: THE VACUUM.  Θ_(ω(γ) vac) ∘ U_γ† and Θ_vac = Θ_(vac ∘ γ) ∘ U_γ† are strong theta functions for 𝔞₀ⁿ, hence
+-- linearly dependent (`cdo.dim_le_one`); the theta-null case is handled by the rational expansion.
+-- ====================================================================================
+
++ cwte.alg_solve0 (a b X Y ia : ℂ) (hia : complex.mul ia a = complex.one) (h : complex.add (complex.mul a X) (complex.mul b Y) = complex.zero) :
+    X = complex.mul (complex.neg (complex.mul b ia)) Y
+  have e1 : X = complex.mul (complex.mul ia a) X
+    rw [hia]
+    ring
+  have e2 : complex.mul (complex.mul ia a) X = complex.add (complex.mul ia (complex.add (complex.mul a X) (complex.mul b Y))) (complex.mul (complex.neg (complex.mul b ia)) Y) := by ring
+  rw [e1, e2, h]
+  ring
+
++ cwte.alg_solve (a b X Y : ℂ) (ha : a ≠ complex.zero) (h : complex.add (complex.mul a X) (complex.mul b Y) = complex.zero) :
+    X = complex.mul (complex.neg (complex.mul b (complex.inv a))) Y
+  exact cwte.alg_solve0 a b X Y (complex.inv a) (complex.inv_mul_cancel a ha) h
+
++ cwte.strong_pull (d N n : ℕ) (hF : ctp.field_ok d N) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ) (hE : ∀ i < n, ∀ j < n, cm_field d N (γ i j))
+    (G : (ℕ → ℂ) → ℂ) (han : cdo.line_an G) (hG : ∀ x : ℕ → ℂ, cthj.rat_vec d N n x → ctd.lattice d N n (clus.vec n γ x) → ∀ y : ℕ → ℂ, ctd.signed_shift d N n x G y = G y) :
+    cdo.is_theta_function d N n (ctd.lattice d N n) (cwte.pull d N n γ G)
+  have h1 := cwte.line_an_pull d N n γ G han
+  have h2 := cwte.loc_pull d N n γ G
+  have h3 : ∀ g : ℕ → ℂ, ctd.lattice d N n g → ∀ y : ℕ → ℂ, ctd.signed_shift d N n g (cwte.pull d N n γ G) y = cwte.pull d N n γ G y
+    intro g hg y
+    exact cwte.signed_shift_pull d N n hF γ hu hE G hG g hg y
+  have key := cdo.is_theta_function.mk d N n (ctd.lattice d N n) (cwte.pull d N n γ G) h1 h2 h3
+  exact key
+
+-- Linear dependence of Θ_(ω(γ) vac) and Θ_(vac ∘ γ).
++ cwte.theta_omega_vac_dep (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hus : cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u) :
+    ∃ a b : ℂ, (a ≠ complex.zero ∨ b ≠ complex.zero) ∧ ∀ y : ℕ → ℂ,
+      complex.add (complex.mul a (ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) y)) (complex.mul b (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y)) = complex.zero
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hGinv : ∀ x : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n x → ctd.lattice d (cm_N1 N0 s) n (clus.vec n γ x) → ∀ y : ℕ → ℂ, ctd.signed_shift d (cm_N1 N0 s) n x (ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n))) y = ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) y
+    intro x hx hl y
+    exact cwte.signed_shift_omega_vac N0 d s n hP γ hu hE c K u hus x hx hl y
+  have han := cwte.line_an_theta_omega N0 d s n hP hn (fun _ => γ) c K u hus.rep (cm_adelic.vacuum d (cm_N1 N0 s) n)
+  have hPhi := cwte.strong_pull d (cm_N1 N0 s) n hF γ hu hE (ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n))) han hGinv
+  have hvac := ctn.theta_vac_strong N0 d s n hP (ccl.charted_vacuum N0 d s n hP hn)
+  have dep := cdo.dim_le_one N0 d s n hP (cwte.pull d (cm_N1 N0 s) n γ (ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n)))) (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n)) hPhi hvac
+  obtain ⟨a, b, hab, rel⟩ := dep
+  refine ⟨a, b, hab, ?_⟩
+  intro y
+  have r := rel (clus.arch d (cm_N1 N0 s) n γ y)
+  have l := cdo.loc_theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n))
+  rw [cwte.pull_arch d (cm_N1 N0 s) n hF γ hu hE _ l y, ← cwte.theta_act_arch d (cm_N1 N0 s) n hF γ hu hE (cm_adelic.vacuum d (cm_N1 N0 s) n) (clus.local_vacuum d (cm_N1 N0 s) n) y] at r
+  exact r
+
+-- MAIN (vacuum): Θ_(ω(γ) vac) = κ Θ_(vac ∘ γ) for one scalar κ.
++ cwte.theta_omega_vac (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hus : cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u) :
+    ∃ κ : ℂ, ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) y =
+      complex.mul κ (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have dep := cwte.theta_omega_vac_dep N0 d s n hP hn γ hu hE c K u hus
+  obtain ⟨a, b, hab, rel⟩ := dep
+  by_cases ha : a = complex.zero
+  · have hb : b ≠ complex.zero
+      obtain h1 | h2 := hab
+      · exfalso
+        exact h1 ha
+      · exact h2
+    have h0 : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.zero
+      intro y
+      have r := rel y
+      rw [ha, complex.zero_mul, complex.zero_add] at r
+      have z := ths.zero_right b (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y) hb r
+      exact z
+    have hv0 : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y = complex.zero
+      intro y
+      have e := cwte.theta_act_arch d (cm_N1 N0 s) n hF γ hu hE (cm_adelic.vacuum d (cm_N1 N0 s) n) (clus.local_vacuum d (cm_N1 N0 s) n) (clus.arch d (cm_N1 N0 s) n (cmat.adj γ) y)
+      rw [h0] at e
+      have hEd := cwte.adj_field d (cm_N1 N0 s) n hF γ hE
+      have r : ∀ i < n, ∀ j < n, cmat.mul n γ (cmat.adj γ) i j = cmat.id i j
+        intro i hi j hj
+        exact cmat.unitary_right_gram n γ hu i j hi hj
+      have l := cdo.loc_theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) _ y (cwte.arch_inv d (cm_N1 N0 s) n hF γ (cmat.adj γ) hE hEd r y)
+      rw [← l, ← e]
+    refine ⟨complex.zero, ?_⟩
+    intro y
+    rw [cwte.theta_omega_null N0 d s n hP hn (fun _ => γ) c K u hus.rep (cm_adelic.vacuum d (cm_N1 N0 s) n) hv0 y, complex.zero_mul]
+  · refine ⟨complex.neg (complex.mul b (complex.inv a)), ?_⟩
+    intro y
+    have r := rel y
+    have sol := cwte.alg_solve a b (ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) y) (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y) ha r
+    exact sol
+
+-- The scalar does not depend on the source system.
++ cwte.theta_omega_vac_uniform (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (c : ℂ) :
+    ∃ κ : ℂ, ∀ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u → ∀ y : ℕ → ℂ,
+      ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) y =
+        complex.mul κ (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have unit := cwte.unit n γ hu
+  have hgr := cwte.rep_const d (cm_N1 N0 s) n hF γ hE
+  have ex := cwop.exists_sources_vac N0 d s n hP (fun _ => γ) unit hgr
+  obtain ⟨K0, u0, hu0⟩ := ex
+  have m := cwte.theta_omega_vac N0 d s n hP hn γ hu hE c K0 u0 hu0
+  obtain ⟨κ, hκ⟩ := m
+  refine ⟨κ, ?_⟩
+  intro K u hus y
+  have same : ∀ q : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n q → cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s) q) = cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K0 u0 (cm_adelic.vacuum d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s) q)
+    intro q hq
+    exact cwop.omega_indep N0 d s n hP (fun _ => γ) unit hgr (cm_adelic.vacuum d (cm_N1 N0 s) n) (cwop.repro_vac N0 d s n hP) c K K0 u u0 hus hu0 (cm_adelic.diagonal d (cm_N1 N0 s) q) (csdr.rep_pt_diag d (cm_N1 N0 s) n hF q hq)
+  have tc := clus.theta_congr d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K0 u0 (cm_adelic.vacuum d (cm_N1 N0 s) n)) same y
+  rw [tc]
+  have hk := hκ y
+  exact hk
+
+
+-- ====================================================================================
+-- SECTION 6: RATIONAL TRANSLATES OF THE VACUUM AND THEIR FINITE COMBINATIONS
+-- ====================================================================================
+
+-- The rational translate ϱ(α⁻¹t) vac.
+-> cwte.trv (d N n : ℕ) (t : ℕ → ℕ → ℂ) (j : ℕ) : ((ℂ → ℝ) → ℕ → ℂ) → ℂ := ctd.rho d N n (t j) (cm_adelic.vacuum d N n)
+
++ cwte.trv_def (d N n : ℕ) (t : ℕ → ℕ → ℂ) (j : ℕ) : cwte.trv d N n t j = ctd.rho d N n (t j) (cm_adelic.vacuum d N n) := by rfl
+
+-- ϱ(α⁻¹t) vac = H(γ α⁻¹x) vac with x = γ† t.
++ cwte.rho_eq_heis (d N n : ℕ) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ) (t : ℕ → ℂ) (ht : cthj.rat_vec d N n t) :
+    ctd.rho d N n t (cm_adelic.vacuum d N n) = cm_adelic.heisenberg d N n (clus.mv n (fun _ => γ) (cm_adelic.diagonal d N (clus.vec n (cmat.adj γ) t))) (cm_adelic.vacuum d N n)
+  have hγx := cwte.vec_vec_rat d N n γ hu t ht
+  have ag : ∀ (w : ℂ → ℝ) (i : ℕ), i < n → cm_adelic.diagonal d N t w i = clus.mv n (fun _ => γ) (cm_adelic.diagonal d N (clus.vec n (cmat.adj γ) t)) w i
+    intro w i hi
+    rw [clus.mv_diag d N n γ (clus.vec n (cmat.adj γ) t) w i hi, hγx]
+  unfold ctd.rho
+  exact cwte.heis_congr d N n _ _ ag (cm_adelic.vacuum d N n) (clus.local_vacuum d N n)
+
+-- MAIN (translates): with the scalar κ of the vacuum, Θ_(ω(γ) ϱ(α⁻¹t) vac) = κ Θ_((ϱ(α⁻¹t) vac) ∘ γ) for every t ∈ Eⁿ and
+-- every source system of (γ, ϱ(α⁻¹t) vac).
++ cwte.theta_omega_translate (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (c κ : ℂ)
+    (hκ : ∀ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u → ∀ y : ℕ → ℂ,
+      ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul κ (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y))
+    (t : ℕ → ℂ) (ht : cthj.rat_vec d (cm_N1 N0 s) n t) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hus : cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (ctd.rho d (cm_N1 N0 s) n t (cm_adelic.vacuum d (cm_N1 N0 s) n)) K u) (y : ℕ → ℂ) :
+    ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (ctd.rho d (cm_N1 N0 s) n t (cm_adelic.vacuum d (cm_N1 N0 s) n))) y =
+      complex.mul κ (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => γ) (ctd.rho d (cm_N1 N0 s) n t (cm_adelic.vacuum d (cm_N1 N0 s) n))) y)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have unit := cwte.unit n γ hu
+  have hgr := cwte.rep_const d (cm_N1 N0 s) n hF γ hE
+  have hEd := cwte.adj_field d (cm_N1 N0 s) n hF γ hE
+  have hx := cwte.vec_rat d (cm_N1 N0 s) n hF (cmat.adj γ) hEd t ht
+  have rx := csdr.rep_pt_diag d (cm_N1 N0 s) n hF (clus.vec n (cmat.adj γ) t) hx
+  have hfun := cwte.rho_eq_heis d (cm_N1 N0 s) n γ hu t ht
+  have ex := cwop.exists_sources_vac N0 d s n hP (fun _ => γ) unit hgr
+  obtain ⟨K0, u0, hu0⟩ := ex
+  have sh := cwop.sources_heis d (cm_N1 N0 s) n hF (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K0 u0 hu0 (cm_adelic.diagonal d (cm_N1 N0 s) (clus.vec n (cmat.adj γ) t)) rx
+  rw [← hfun] at sh
+  have hvt : ctd.rho d (cm_N1 N0 s) n t (cm_adelic.vacuum d (cm_N1 N0 s) n) = cm_adelic.vacuum_translate d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) t)
+    funext z
+    rfl
+  have rep := cwop.repro_translate N0 d s n hP (cm_adelic.diagonal d (cm_N1 N0 s) t) (csdr.rep_pt_diag d (cm_N1 N0 s) n hF t ht)
+  rw [← hvt] at rep
+  have same : ∀ q : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n q → cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (ctd.rho d (cm_N1 N0 s) n t (cm_adelic.vacuum d (cm_N1 N0 s) n)) (cm_adelic.diagonal d (cm_N1 N0 s) q) = ctd.rho d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) t) (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K0 u0 (cm_adelic.vacuum d (cm_N1 N0 s) n)) (cm_adelic.diagonal d (cm_N1 N0 s) q)
+    intro q hq
+    have rq := csdr.rep_pt_diag d (cm_N1 N0 s) n hF q hq
+    have ind := cwop.omega_indep N0 d s n hP (fun _ => γ) unit hgr (ctd.rho d (cm_N1 N0 s) n t (cm_adelic.vacuum d (cm_N1 N0 s) n)) rep c K K0 u (fun k => cm_adelic.shift (u0 k) (fun w i => complex.neg (cm_adelic.diagonal d (cm_N1 N0 s) (clus.vec n (cmat.adj γ) t) w i))) hus sh (cm_adelic.diagonal d (cm_N1 N0 s) q) rq
+    have oh := cwop.omega_heis d (cm_N1 N0 s) n hF (fun _ => γ) unit (cm_adelic.vacuum d (cm_N1 N0 s) n) c K0 u0 hu0.rep (cm_adelic.diagonal d (cm_N1 N0 s) (clus.vec n (cmat.adj γ) t)) rx (cm_adelic.diagonal d (cm_N1 N0 s) q) rq
+    rw [← hfun] at oh
+    rw [ind, oh]
+    unfold ctd.rho
+    trivial
+  have tc := clus.theta_congr d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (ctd.rho d (cm_N1 N0 s) n t (cm_adelic.vacuum d (cm_N1 N0 s) n))) (ctd.rho d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) t) (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K0 u0 (cm_adelic.vacuum d (cm_N1 N0 s) n))) same y
+  rw [tc, ctd.entire_theta_rho d (cm_N1 N0 s) n hF (clus.vec n (cmat.adj γ) t) hx _ y]
+  have eG : ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K0 u0 (cm_adelic.vacuum d (cm_N1 N0 s) n)) = (fun z => complex.mul κ (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) z))
+    funext z
+    have hk := hκ K0 u0 hu0 z
+    exact hk
+  rw [eG, ctd.rat_shift_fun, ctd.shift_smul, ← ctd.rat_shift_fun, ← ctd.entire_theta_rho d (cm_N1 N0 s) n hF (clus.vec n (cmat.adj γ) t) hx _ y]
+  have ea : ctd.rho d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) t) (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) = clus.act n (fun _ => γ) (ctd.rho d (cm_N1 N0 s) n t (cm_adelic.vacuum d (cm_N1 N0 s) n))
+    funext z
+    rw [hfun, clus.act_heisenberg d (cm_N1 N0 s) n (fun _ => γ) unit (cm_adelic.diagonal d (cm_N1 N0 s) (clus.vec n (cmat.adj γ) t)) (cm_adelic.vacuum d (cm_N1 N0 s) n) z]
+    unfold ctd.rho
+    trivial
+  rw [ea]
+
+
+-- Finite combinations ∑_j a_j ϱ(α⁻¹t_j) vac.
+-> cwte.comb (d N n J : ℕ) (a : ℕ → ℂ) (t : ℕ → ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  csum J (fun j => complex.mul (a j) (ctd.rho d N n (t j) (cm_adelic.vacuum d N n) z))
+
++ cwte.comb_def (d N n J : ℕ) (a : ℕ → ℂ) (t : ℕ → ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    cwte.comb d N n J a t z = csum J (fun j => complex.mul (a j) (ctd.rho d N n (t j) (cm_adelic.vacuum d N n) z)) := by rfl
+
++ cwte.local_comb (d N n J : ℕ) (a : ℕ → ℂ) (t : ℕ → ℕ → ℂ) : clus.local n (cwte.comb d N n J a t)
+  intro X Z h
+  rw [cwte.comb_def, cwte.comb_def]
+  apply csum.congr
+  intro j hj
+  rw [clus.local_rho d N n (t j) (cm_adelic.vacuum d N n) (clus.local_vacuum d N n) X Z h]
+
++ cwte.theta_comb (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (J : ℕ) (a : ℕ → ℂ) (t : ℕ → ℕ → ℂ)
+    (ht : ∀ j < J, cthj.rat_vec d (cm_N1 N0 s) n (t j)) (w : ℕ → ℂ) :
+    ctd.theta d (cm_N1 N0 s) n (cwte.comb d (cm_N1 N0 s) n J a t) w = csum J (fun j => complex.mul (a j) (ctd.theta d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n (t j) (cm_adelic.vacuum d (cm_N1 N0 s) n)) w))
+  have e : cwte.comb d (cm_N1 N0 s) n J a t = (fun z => csum J (fun j => complex.mul (a j) (cwte.trv d (cm_N1 N0 s) n t j z)))
+    funext z
+    rw [cwte.comb_def]
+    apply csum.congr
+    intro j hj
+    rw [cwte.trv_def]
+  rw [e]
+  have ch : ∀ j < J, crp.charted d (cm_N1 N0 s) n (cwte.trv d (cm_N1 N0 s) n t j)
+    intro j hj
+    rw [cwte.trv_def]
+    exact ccl.charted_rho_vacuum N0 d s n hP hn (t j) (ht j hj)
+  have r := cti.theta_csum d (cm_N1 N0 s) n J a (cwte.trv d (cm_N1 N0 s) n t) ch w
+  rw [r]
+  apply csum.congr
+  intro j hj
+  rw [cwte.trv_def]
+
++ cwte.alg5 (a c T I R : ℂ) : complex.mul a (complex.mul (complex.mul (complex.mul c T) I) R) = complex.mul (complex.mul (complex.mul c I) R) (complex.mul a T) := by ring
+
++ cwte.alg4 (c S I R : ℂ) : complex.mul (complex.mul (complex.mul c S) I) R = complex.mul (complex.mul (complex.mul c I) R) S := by ring
+
+-- The expansion is linear in the test.
++ cwte.shifted_comb (d N n J : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (a : ℕ → ℂ) (t : ℕ → ℕ → ℂ) (k : ℕ) (y : ℕ → ℂ) :
+    cwte.shifted d N n (cwte.ocoef d N n g c u (cwte.comb d N n J a t)) u k y =
+      csum J (fun j => complex.mul (a j) (cwte.shifted d N n (cwte.ocoef d N n g c u (ctd.rho d N n (t j) (cm_adelic.vacuum d N n))) u k y))
+  have e2 : csum J (fun j => complex.mul (a j) (cwte.shifted d N n (cwte.ocoef d N n g c u (ctd.rho d N n (t j) (cm_adelic.vacuum d N n))) u k y)) =
+      csum J (fun j => complex.mul (complex.mul (complex.mul c (complex.inv (cwop.ker d N n (u k) (cm_adelic.diagonal d N (cwte.approx d N n (u k)))))) (ctd.rat_shift d N n (fun i => complex.neg (cwte.approx d N n (u k) i)) (ctd.theta d N n (cm_adelic.vacuum d N n)) y)) (complex.mul (a j) (ctd.rho d N n (t j) (cm_adelic.vacuum d N n) (clus.mv n g (u k)))))
+    apply csum.congr
+    intro j hj
+    rw [cwte.shifted_def, cwte.coef_def, cwte.ocoef_def, cwte.alg5]
+  rw [e2, csum.scale_left, cwte.shifted_def, cwte.coef_def, cwte.ocoef_def, cwte.comb_def, cwte.alg4]
+
+-> cwte.cell (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (a : ℕ → ℂ) (t : ℕ → ℕ → ℂ) (y : ℕ → ℂ) (k j : ℕ) : ℂ :=
+  complex.mul (a j) (cwte.shifted d N n (cwte.ocoef d N n g c u (ctd.rho d N n (t j) (cm_adelic.vacuum d N n))) u k y)
+
+-- Θ ∘ ω(g) is linear on finite combinations of rational translates (one source point list for all terms).
++ cwte.theta_omega_comb (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ)
+    (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hrep : ∀ k < K, csdr.rep_pt d (cm_N1 N0 s) n (u k)) (J : ℕ) (a : ℕ → ℂ) (t : ℕ → ℕ → ℂ) (y : ℕ → ℂ) :
+    ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n g c K u (cwte.comb d (cm_N1 N0 s) n J a t)) y =
+      csum J (fun j => complex.mul (a j) (ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n g c K u (ctd.rho d (cm_N1 N0 s) n (t j) (cm_adelic.vacuum d (cm_N1 N0 s) n))) y))
+  rw [cwte.theta_omega_expand N0 d s n hP hn g c K u hrep (cwte.comb d (cm_N1 N0 s) n J a t) y]
+  have e1 : csum K (fun k => cwte.shifted d (cm_N1 N0 s) n (cwte.ocoef d (cm_N1 N0 s) n g c u (cwte.comb d (cm_N1 N0 s) n J a t)) u k y) = csum K (fun k => csum J (fun j => cwte.cell d (cm_N1 N0 s) n g c u a t y k j))
+    apply csum.congr
+    intro k hk
+    rw [cwte.shifted_comb]
+    apply csum.congr
+    intro j hj
+    unfold cwte.cell
+    trivial
+  rw [e1, csum.swap K J (cwte.cell d (cm_N1 N0 s) n g c u a t y)]
+  apply csum.congr
+  intro j hj
+  rw [cwte.theta_omega_expand N0 d s n hP hn g c K u hrep (ctd.rho d (cm_N1 N0 s) n (t j) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y, ← csum.scale_left]
+  apply csum.congr
+  intro k hk
+  unfold cwte.cell
+  trivial
+
+
++ cwte.alg_swap (a k X : ℂ) : complex.mul a (complex.mul k X) = complex.mul k (complex.mul a X) := by ring
+
+-- ====================================================================================
+-- MAIN THEOREM (θ-equivariance, Lean `Kernel.equivariant` at the θ level with a scalar left existential).
+-- For γ ∈ U_n(E) rational unitary (entries in E = cm_field d N1, not necessarily integral, so γ may be non-compact at
+-- finitely many places), viewed as the constant place family, and every normalising scalar c, there is ONE κ ∈ ℂ such that
+-- for every test F agreeing at the represented points with a finite combination ∑_j a_j ϱ(α⁻¹t_j) vac of rational
+-- translates of the vacuum, and every list of represented points u_k that is a source system of (γ, ϱ(α⁻¹t_j) vac) for
+-- each j:   Θ_(ω(γ) F)(y) = κ · Θ_(F ∘ γ)(y)   for all y ∈ ℂ^X,   and Θ_(F ∘ γ)(y) = Θ_F(U_γ y) (`cwte.theta_act_arch`).
+-- ====================================================================================
++ cwte.theta_omega_rational (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (c : ℂ) :
+    ∃ κ : ℂ, ∀ (J : ℕ) (a : ℕ → ℂ) (t : ℕ → ℕ → ℂ), (∀ j < J, cthj.rat_vec d (cm_N1 N0 s) n (t j)) →
+      ∀ F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, (∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n z → F z = cwte.comb d (cm_N1 N0 s) n J a t z) →
+      ∀ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), (∀ k < K, csdr.rep_pt d (cm_N1 N0 s) n (u k)) →
+      (∀ j < J, cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (ctd.rho d (cm_N1 N0 s) n (t j) (cm_adelic.vacuum d (cm_N1 N0 s) n)) K u) →
+      ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u F) y = complex.mul κ (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => γ) F) y)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hgr := cwte.rep_const d (cm_N1 N0 s) n hF γ hE
+  have uni := cwte.theta_omega_vac_uniform N0 d s n hP hn γ hu hE c
+  obtain ⟨κ, hκ⟩ := uni
+  refine ⟨κ, ?_⟩
+  intro J a t ht F hFc K u hrep hus y
+  have same1 : ∀ q : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n q → cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u F (cm_adelic.diagonal d (cm_N1 N0 s) q) = cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cwte.comb d (cm_N1 N0 s) n J a t) (cm_adelic.diagonal d (cm_N1 N0 s) q)
+    intro q hq
+    exact cwte.omega_congr_fun d (cm_N1 N0 s) n hF (fun _ => γ) hgr c K u hrep F (cwte.comb d (cm_N1 N0 s) n J a t) hFc (cm_adelic.diagonal d (cm_N1 N0 s) q)
+  have same2 : ∀ q : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n q → clus.act n (fun _ => γ) F (cm_adelic.diagonal d (cm_N1 N0 s) q) = clus.act n (fun _ => γ) (cwte.comb d (cm_N1 N0 s) n J a t) (cm_adelic.diagonal d (cm_N1 N0 s) q)
+    intro q hq
+    rw [clus.act_def, clus.act_def]
+    exact hFc _ (ccpa.rep_mv d (cm_N1 N0 s) n hF (fun _ => γ) hgr _ (csdr.rep_pt_diag d (cm_N1 N0 s) n hF q hq))
+  have t1 := clus.theta_congr d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u F) (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cwte.comb d (cm_N1 N0 s) n J a t)) same1 y
+  have t2 := clus.theta_congr d (cm_N1 N0 s) n (clus.act n (fun _ => γ) F) (clus.act n (fun _ => γ) (cwte.comb d (cm_N1 N0 s) n J a t)) same2 y
+  rw [t1, t2, cwte.theta_omega_comb N0 d s n hP hn (fun _ => γ) c K u hrep J a t y]
+  rw [cwte.theta_act_arch d (cm_N1 N0 s) n hF γ hu hE (cwte.comb d (cm_N1 N0 s) n J a t) (cwte.local_comb d (cm_N1 N0 s) n J a t) y]
+  rw [cwte.theta_comb N0 d s n hP hn J a t ht (clus.arch d (cm_N1 N0 s) n γ y), ← csum.scale_left]
+  apply csum.congr
+  intro j hj
+  have tr := cwte.theta_omega_translate N0 d s n hP hn γ hu hE c κ hκ (t j) (ht j hj) K u (hus j hj) y
+  have ta := cwte.theta_act_arch d (cm_N1 N0 s) n hF γ hu hE (ctd.rho d (cm_N1 N0 s) n (t j) (cm_adelic.vacuum d (cm_N1 N0 s) n)) (clus.local_rho d (cm_N1 N0 s) n (t j) (cm_adelic.vacuum d (cm_N1 N0 s) n) (clus.local_vacuum d (cm_N1 N0 s) n)) y
+  rw [tr, ta, cwte.alg_swap]
+
+#axioms cwte.theta_act_arch
+#axioms cwte.signed_shift_omega_vac
+#axioms cwte.theta_omega_expand
+#axioms cwte.signed_shift_pull
+#axioms cwte.theta_omega_vac_dep
+#axioms cwte.theta_omega_vac
+#axioms cwte.theta_omega_vac_uniform
+#axioms cwte.theta_omega_translate
+#axioms cwte.theta_omega_comb
+#axioms cwte.theta_omega_rational

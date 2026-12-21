@@ -1,0 +1,7 @@
+import modular.finite_tail_order
+
+#axioms tail_order.full
+#axioms tail_order.upper
+#axioms tail_order.pop.sum
+#axioms tail_order.pop.count
+#axioms tail_order.sum

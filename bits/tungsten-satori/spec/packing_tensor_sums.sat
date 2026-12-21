@@ -1,0 +1,6 @@
+import modular.packing_tensor_sums
+
+#axioms packing.tensor_le
+#axioms packing.majorizes.tensor
+#axioms cfam_abs.matrix_apply
+#axioms packing.majorizes.assemble

@@ -1,0 +1,80 @@
+-- A local zero derivative in block directions implies constancy
+-- on every segment in the accretive domain.
+import modular.accretive_segment
+import modular.linear_integral_coordinates
+
++ interval.zero_slope (f : ℝ → ℝ)
+    (h : ∀ t : ℝ, 0≤t → t≤1 → has_deriv_within f (fun z => 0≤z ∧ z≤1) t 0) :
+    f 0=f 1
+  have k : ∀ t : ℝ, 0≤t → t≤1 → has_deriv_within (fun z => -f z) (fun z => 0≤z ∧ z≤1) t 0
+    intro t a b
+    have r := has_deriv_within.neg f (fun z => 0≤z ∧ z≤1) t 0 (h t a b)
+    have e : -(0 : ℝ)=0 := by ring
+    rw [e] at r; exact r
+  have a := interval.nonincreasing_of_deriv_nonpos f (fun _ => 0) 0 1 (by linarith) h (fun _ _ _ => le_refl.real 0)
+  have b := interval.nonincreasing_of_deriv_nonpos (fun z => -f z) (fun _ => 0) 0 1 (by linarith) k (fun _ _ _ => le_refl.real 0)
+  linarith
+
++ interval.complex_zero_slope (f : ℝ → ℂ)
+    (h : ∀ t : ℝ, 0≤t → t≤1 → ∀ ε : ℝ, 0<ε → ∃ δ : ℝ, 0<δ ∧
+      ∀ y : ℝ, 0≤y → y≤1 → |y-t|<δ → complex.abs (complex.sub (f y) (f t))≤ε*|y-t|) :
+    f 0=f 1
+  have v : ∀ p : ℂ → ℝ, (∀ z w, |p z-p w|≤complex.abs (complex.sub z w)) → p (f 0)=p (f 1)
+    intro p b; apply interval.zero_slope (fun t => p (f t))
+    intro t lo hi ε pos; obtain ⟨δ,d,k⟩ := h t lo hi ε pos
+    refine ⟨δ,d,?_⟩; intro y hy e
+    have r : p (f y)-p (f t)-0*(y-t)=p (f y)-p (f t) := by ring
+    rw [r]; exact le_trans.real _ _ _ (b (f y) (f t)) (k y hy.1 hy.2 e)
+  apply complex.ext
+  · exact v complex.re (fun z w => complex.re_abs_le (complex.sub z w))
+  exact v complex.im (fun z w => complex.im_abs_le (complex.sub z w))
+
+-> cmat.line (A H : ℕ → ℕ → ℂ) (t : ℝ) (i j : ℕ) : ℂ :=
+  complex.add (A i j) (complex.smul t (H i j))
+
++ cmat.line.segment (A B : ℕ → ℕ → ℂ) (t y : ℝ) :
+    cmat.line (cmat.segment A B t) (dsnear.mat_sub B A) (y-t)=cmat.segment A B y
+  funext i; funext j; unfold cmat.line cmat.segment dsnear.mat_sub; apply complex.ext <;> simp <;> ring
+
+-> dsnear.stationary (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) : Prop :=
+  ∀ g A H, cmat.det n g≠complex.zero → cmat.in_block_diag_alg n s A → cmat.in_block_diag_alg n s H →
+    cmat.is_accretive n (cmat.mul n (cmat.inv n g) A) →
+    ∀ ε : ℝ, 0<ε → ∃ δ : ℝ, 0<δ ∧ ∀ t : ℝ, |t|<δ →
+      cmat.is_accretive n (cmat.mul n (cmat.inv n g) (cmat.line A H t)) →
+      complex.abs (complex.sub (dsnear.framed.value n s l g (cmat.line A H t)) (dsnear.framed.value n s l g A))≤ε*|t|
+
++ dsnear.stationary.segment (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (g A B : Mat n n)
+    (h : dsnear.stationary n s l) (reg : cmat.det n g≠complex.zero)
+    (a : cmat.in_block_diag_alg n s A) (b : cmat.in_block_diag_alg n s B)
+    (u : cmat.is_accretive n (cmat.mul n (cmat.inv n g) A)) (v : cmat.is_accretive n (cmat.mul n (cmat.inv n g) B)) :
+    dsnear.framed.value n s l g A=dsnear.framed.value n s l g B
+  have dir : cmat.in_block_diag_alg n s (dsnear.mat_sub B A)
+    intro i hi j hj d; unfold dsnear.mat_sub; rw [a i hi j hj d,b i hi j hj d]; ring
+  have t : dsnear.framed.value n s l g (cmat.segment A B 0)=dsnear.framed.value n s l g (cmat.segment A B 1)
+    apply interval.complex_zero_slope (fun t => dsnear.framed.value n s l g (cmat.segment A B t))
+    intro t lo hi ε pos
+    have x := cmat.segment.block n s A B t a b
+    have y := cmat.segment.domain n _ A B t u v lo hi
+    obtain ⟨δ,d,k⟩ := h g _ _ reg x dir y ε pos
+    refine ⟨δ,d,?_⟩; intro z lz hz near; have bnd := k (z-t) near
+    rw [cmat.line.segment] at bnd; exact bnd (cmat.segment.domain n _ A B z u v lz hz)
+  rw [cmat.segment.zero,cmat.segment.one] at t; exact t
+
++ dsnear.splitting.of_stationary (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (h : dsnear.stationary n s l) :
+    dsnear.splitting n s l
+  apply (dsnear.splitting.iff n s l).mpr
+  intro A X a x ax
+  set g := cmat.mul n A X with hg
+  have reg := cmat.is_accretive_det_ne_zero n g ax
+  have id : cmat.in_block_diag_alg n s cmat.id
+    intro i hi j hj ne; unfold cmat.id; rw [if_neg (by intro e; apply ne; rw [e])]
+  have e : cmat.eq_on n (cmat.mul n (cmat.inv n g) A) (cmat.inv n X)
+    rw [hg]; rw [hg] at ax
+    exact cmat.inverse.left_factor n A X (cmat.accretive.left_regular n A X ax) (cmat.is_accretive_det_ne_zero n X x)
+  have f : cmat.eq_on n (cmat.mul n (cmat.inv n g) cmat.id) (cmat.inv n g)
+    intro i hi j hj; exact cmat.mul_id_right n _ i j hj
+  have u := cmat.accretive.change n _ _ (cmat.eq_on_symm n _ _ e) (cmat.accretive.inverse n X x)
+  have v := cmat.accretive.change n _ _ (cmat.eq_on_symm n _ _ f) (cmat.accretive.inverse n g ax)
+  have k := dsnear.stationary.segment n s l g A cmat.id h reg a id u v
+  rw [dsnear.framed.eq n s l g A X reg x e,dsnear.framed.eq n s l g cmat.id g reg ax f] at k
+  exact k

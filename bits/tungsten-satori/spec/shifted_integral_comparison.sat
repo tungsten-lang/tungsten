@@ -1,0 +1,7 @@
+import modular.shifted_integral_comparison
+
+#axioms cmat.accretive.change
+#axioms dsnear.mean.polar
+#axioms dsnear.mean.shift
+#axioms dsnear.local.of_splitting
+#axioms dsnear.matching.of_splitting

@@ -1,0 +1,32 @@
+-- For a supported coefficient only the unitary arguments
+-- remain in the continuity and decay estimates.
+import modular.unitary_coefficient_extension
+import modular.bessel_window_stability
+
++ LaplacePair.test_function.zero (P : LaplacePair α) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (u : β → ℂ) (eq : ∀ x, C x → u x=complex.zero) :
+    P.test_function C j move u
+  have z := (complex.abs_eq_zero complex.zero).mpr (by rfl)
+  constructor
+  · refine ⟨1,by linarith,?_⟩; intro x c; rw [eq x c,z]; linarith
+  intro B ε p q; refine ⟨0,?_⟩
+  intro t ht x y cx cy size near
+  have e : complex.sub complex.zero complex.zero=complex.zero := by ring
+  rw [eq x cx,eq y cy,e,z]; linarith
+
+-> BesselGraphSum.unitary_tests (G : BesselGraphSum) (n d k : ℕ) (N : ℝ) (Q : LaplacePair (ℕ → ℕ → ℂ)) : Prop :=
+  ∀ Y, cmat.is_unitary n (bframe.metric d k N) Y → ∀ i<G.m,
+    Q.test_function (bframe.member d k N) (chsp.trunc n) (bframe.move n) (fun S => G.term Y S i)
+
++ BesselGraphSum.regular_tests.of_supported (G : BesselGraphSum) (n d k : ℕ) (N : ℝ)
+    (Q : LaplacePair (ℕ → ℕ → ℂ)) (K : (ℕ → ℕ → ℂ) → ℂ)
+    (size : n=d+(2*k+2)) (rank : G.n=n) (kernel : G.kernel=unitary.extend n (bframe.metric d k N) K)
+    (test : G.unitary_tests n d k N Q) :
+    G.regular_tests n d k N Q
+  intro Y i hi; by_cases u : cmat.is_unitary n (bframe.metric d k N) Y
+  · exact test Y u i hi
+  apply LaplacePair.test_function.zero Q (bframe.member d k N) (chsp.trunc n) (bframe.move n) (fun S => G.term Y S i)
+  intro S s
+  have reg : cmat.det n S≠complex.zero := by rw [size]; exact s.regular
+  have un : cmat.is_unitary n (bframe.metric d k N) S := by rw [size]; exact s.unit
+  unfold BesselGraphSum.term; rw [rank,kernel,unitary.extend.mul n _ K S Y reg un,if_neg u,complex.zero_mul]

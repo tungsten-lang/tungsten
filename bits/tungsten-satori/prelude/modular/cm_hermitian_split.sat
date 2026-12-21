@@ -1,0 +1,1435 @@
+-- The split hermitian space W = V ⊕ V⁻ and generation of its unitary group by Siegel parabolics
+-- (θ-invariance by doubling, module A; Lean: MixedModel/IsotropicSplitting.lean:1042–1193,
+-- ThetaInvariance.lean:535–560).  Pure linear algebra over a subfield E ⊆ ℂ; matrices are ℕ → ℕ → ℂ.
+--
+-- Setting.  V = Eⁿ with the standard form I_n, V⁻ = Eⁿ with −I_n, W = V ⊕ V⁻ (indices i < n are V,
+-- n ≤ i < 2n are V⁻) with Gram matrix J_W = diag(I_n, −I_n) = `chsp.jsig n`; in general
+-- `chsp.jsig q` = diag(1,…,1,−1,…,−1) (q plus signs) and U(J) is `cmat.is_unitary m (chsp.jsig q) g`.
+-- Block matrices [[A, B], [C, D]] are `chsp.blk n A B C D`, 2n × n frames [P; Q] are `chsp.stk n P Q`.
+--   • (γ, 1) = `chsp.pair n γ`; in U(J_W) when γ†γ = 1 (`chsp.pair_unitary`).
+--   • Lagrangians: X = {(v, v)} spanned by the frame x = [1; 1] (`chsp.xfr`), Y = {(v, −v)} by
+--     y = [1; −1] (`chsp.yfr`): x†J x = 0, y†J y = 0, y†J x = 2 (`chsp.x_isotropic`, `chsp.y_isotropic`,
+--     `chsp.yx_pairing`).  WHERE ½ APPEARS: the dual frame of x is y/2 (Lean's frame l = (½ J⁻¹, −½ J⁻¹));
+--     here x and y are kept integral and ½ enters only (i) the opposite-unipotent parameter
+--     C = −½ (α − β) M(t)⁻¹ (`chsp.ccell`, rational, not 2-integral) and (ii) the Levi factor
+--     m(a) = ½ [[a + a', a − a'], [a − a', a + a']] (`chsp.levi`).  The unipotent u = n(t·1) has no ½.
+--   • Siegel parabolic P = Stab(X): `chsp.parabolic n p` = p ∈ U(J_W) ∧ p₁₁ + p₁₂ = p₂₁ + p₂₂
+--     (`chsp.stab`), i.e. p x = x a with a = p₁₁ + p₁₂ (`chsp.stab_frame`: block upper triangular in the
+--     split basis (x, y)).  Unipotent radical n(B) = [[1 + B, −B], [B, 1 − B]] = 1 + x B x† J_W
+--     (`chsp.nplus`, B skew-hermitian: `chsp.nplus_unitary`, `chsp.nplus_parabolic`); Levi factor
+--     m(a) with a' = (a†)⁻¹ (`chsp.levi_parabolic`); opposite unipotent n⁻(C) = [[1 + C, C], [−C, 1 − C]]
+--     = 1 + y C y† J_W (`chsp.nminus`, `chsp.nminus_unitary`); n(−B) n(B) = 1 = n⁻(−C) n⁻(C)
+--     (`chsp.nplus_inv`, `chsp.nminus_inv`).
+--   • BIG CELL `chsp.bigcell_factor`: for g ∈ U(J_W) write g x = [α; β] (`chsp.alpha`, `chsp.beta`) and
+--     M(t) = (α + β) + 2t(α − β) (`chsp.cell`; = 2(a + t c) for Lean's g k = k a + l c).  If t̄ = −t and
+--     Mi is a two-sided inverse of M(t), then C = −½ (α − β) Mi is skew-hermitian, p = n⁻(C) n(t·1) g ∈ P
+--     and g = n(−t·1) n⁻(−C) p.  (Uses the isotropy α†α = β†β, `chsp.iso`.)
+--   • det β ≠ 0 for every g ∈ U(J_W) (`chsp.beta_det`), and det M(m s) ≠ 0 for some natural m ≤ 2n
+--     (`chsp.exists_t`: det M(w s) is a polynomial in w of length 2n + 1 with value 2ⁿ det β at
+--     w = −1/(2s)).
+--   • GENERATION `chsp.generation` (any rational g ∈ U(J_W)) and MAIN `chsp.factor` (g = (γ, 1), γ
+--     rational unitary): with O ⊆ E a subring and s ∈ O nonzero purely imaginary, t = m s (m ≤ 2n) gives
+--     u = n(t·1) and u⁻¹ = n(−t·1) with ALL ENTRIES IN O (integral at every place where O is), v = n⁻(C)
+--     with C rational skew-hermitian, p = v u g ∈ P(E) (entries in E), and g = u⁻¹ v⁻¹ p.
+--     `chsp.factor_cm`: the instance E = cm_field d N, O = cm_int d N, s = √−d.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import algebra.amitsur_charpoly
+import number_theory.cyclotomic_cm_field
+
+-- ====================================================================================
+-- SECTION 1: n × n MATRIX TOOLKIT, BLOCK MATRICES AND STACKED FRAMES
+-- ====================================================================================
+
+-> chsp.add (A B : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := complex.add (A i j) (B i j)
+
+-> chsp.sub (A B : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := complex.sub (A i j) (B i j)
+
+-> chsp.smul (c : ℂ) (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := complex.mul c (A i j)
+
+-> chsp.zero (i j : ℕ) : ℂ := complex.zero
+
+-- The 2n × 2n block matrix [[A, B], [C, D]] (rows/columns i < n are V, n ≤ i < 2n are V⁻).
+-> chsp.blk (n : ℕ) (A B C D : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if i < n then (if j < n then A i j else B i (j - n)) else (if j < n then C (i - n) j else D (i - n) (j - n))
+
+-- The 2n × n matrix [P; Q] (a frame of n vectors of W).
+-> chsp.stk (n : ℕ) (P Q : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := if i < n then P i j else Q (i - n) j
+
++ chsp.blk_stk (n : ℕ) (A B C D P Q : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul (n + n) (chsp.blk n A B C D) (chsp.stk n P Q) i j =
+      chsp.stk n (chsp.add (cmat.mul n A P) (cmat.mul n B Q)) (chsp.add (cmat.mul n C P) (cmat.mul n D Q)) i j
+  unfold cmat.mul chsp.stk chsp.add
+  rw [csum.split_add]
+  by_cases hi : i < n
+  · rw [if_pos hi]
+    have e1 : csum n (fun k => complex.mul (chsp.blk n A B C D i k) (if k < n then P k j else Q (k - n) j)) =
+        csum n (fun k => complex.mul (A i k) (P k j))
+      apply csum.congr; intro k hk; unfold chsp.blk; simp only [if_pos hi, if_pos hk]
+    have e2 : csum n (fun k => complex.mul (chsp.blk n A B C D i (n + k)) (if n + k < n then P (n + k) j else Q (n + k - n) j)) =
+        csum n (fun k => complex.mul (B i k) (Q k j))
+      apply csum.congr; intro k hk; unfold chsp.blk
+      have h1 : ¬ (n + k < n) := by omega
+      have h2 : n + k - n = k := by omega
+      simp only [if_pos hi, if_neg h1, h2]
+    rw [e1, e2]
+  · rw [if_neg hi]
+    have e1 : csum n (fun k => complex.mul (chsp.blk n A B C D i k) (if k < n then P k j else Q (k - n) j)) =
+        csum n (fun k => complex.mul (C (i - n) k) (P k j))
+      apply csum.congr; intro k hk; unfold chsp.blk; simp only [if_neg hi, if_pos hk]
+    have e2 : csum n (fun k => complex.mul (chsp.blk n A B C D i (n + k)) (if n + k < n then P (n + k) j else Q (n + k - n) j)) =
+        csum n (fun k => complex.mul (D (i - n) k) (Q k j))
+      apply csum.congr; intro k hk; unfold chsp.blk
+      have h1 : ¬ (n + k < n) := by omega
+      have h2 : n + k - n = k := by omega
+      simp only [if_neg hi, if_neg h1, h2]
+    rw [e1, e2]
+
+-> chsp.neg (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := complex.neg (A i j)
+
+-- The lower half X (n + k) j of a 2n-row matrix.
+-> chsp.low (n : ℕ) (X : ℕ → ℕ → ℂ) (k j : ℕ) : ℂ := X (n + k) j
+
+-- pointwise ring laws for n × n products
+
++ chsp.mul_def (n : ℕ) (A B : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n A B i j = csum n (fun k => complex.mul (A i k) (B k j)) := by rfl
+
++ chsp.mul_add_l (n : ℕ) (A B C : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n (chsp.add A B) C i j = complex.add (cmat.mul n A C i j) (cmat.mul n B C i j)
+  unfold cmat.mul chsp.add; rw [← csum.add]; apply csum.congr; intro k hk; ring
+
++ chsp.mul_add_r (n : ℕ) (A B C : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n A (chsp.add B C) i j = complex.add (cmat.mul n A B i j) (cmat.mul n A C i j)
+  unfold cmat.mul chsp.add; rw [← csum.add]; apply csum.congr; intro k hk; ring
+
++ chsp.mul_sub_l (n : ℕ) (A B C : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n (chsp.sub A B) C i j = complex.sub (cmat.mul n A C i j) (cmat.mul n B C i j)
+  have e : cmat.mul n (chsp.sub A B) C i j = complex.add (cmat.mul n A C i j) (complex.mul (complex.neg complex.one) (cmat.mul n B C i j))
+    unfold cmat.mul chsp.sub; rw [← csum.scale_left, ← csum.add]; apply csum.congr; intro k hk; ring
+  rw [e]; ring
+
++ chsp.mul_sub_r (n : ℕ) (A B C : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n A (chsp.sub B C) i j = complex.sub (cmat.mul n A B i j) (cmat.mul n A C i j)
+  have e : cmat.mul n A (chsp.sub B C) i j = complex.add (cmat.mul n A B i j) (complex.mul (complex.neg complex.one) (cmat.mul n A C i j))
+    unfold cmat.mul chsp.sub; rw [← csum.scale_left, ← csum.add]; apply csum.congr; intro k hk; ring
+  rw [e]; ring
+
++ chsp.mul_smul_l (n : ℕ) (c : ℂ) (A B : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n (chsp.smul c A) B i j = complex.mul c (cmat.mul n A B i j)
+  unfold cmat.mul chsp.smul; rw [← csum.scale_left]; apply csum.congr; intro k hk; ring
+
++ chsp.mul_smul_r (n : ℕ) (c : ℂ) (A B : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n A (chsp.smul c B) i j = complex.mul c (cmat.mul n A B i j)
+  unfold cmat.mul chsp.smul; rw [← csum.scale_left]; apply csum.congr; intro k hk; ring
+
++ chsp.mul_neg_l (n : ℕ) (A B : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n (chsp.neg A) B i j = complex.neg (cmat.mul n A B i j)
+  have e : cmat.mul n (chsp.neg A) B i j = complex.mul (complex.neg complex.one) (cmat.mul n A B i j)
+    unfold cmat.mul chsp.neg; rw [← csum.scale_left]; apply csum.congr; intro k hk; ring
+  rw [e]; ring
+
++ chsp.mul_neg_r (n : ℕ) (A B : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n A (chsp.neg B) i j = complex.neg (cmat.mul n A B i j)
+  have e : cmat.mul n A (chsp.neg B) i j = complex.mul (complex.neg complex.one) (cmat.mul n A B i j)
+    unfold cmat.mul chsp.neg; rw [← csum.scale_left]; apply csum.congr; intro k hk; ring
+  rw [e]; ring
+
++ chsp.mul_zero_l (n : ℕ) (A : ℕ → ℕ → ℂ) (i j : ℕ) : cmat.mul n chsp.zero A i j = complex.zero
+  have e : cmat.mul n chsp.zero A i j = complex.mul complex.zero (cmat.mul n A A i j)
+    unfold cmat.mul chsp.zero; rw [← csum.scale_left]; apply csum.congr; intro k hk; ring
+  rw [e]; ring
+
++ chsp.mul_zero_r (n : ℕ) (A : ℕ → ℕ → ℂ) (i j : ℕ) : cmat.mul n A chsp.zero i j = complex.zero
+  have e : cmat.mul n A chsp.zero i j = complex.mul complex.zero (cmat.mul n A A i j)
+    unfold cmat.mul chsp.zero; rw [← csum.scale_left]; apply csum.congr; intro k hk; ring
+  rw [e]; ring
+
++ chsp.adj_add (A B : ℕ → ℕ → ℂ) : cmat.adj (chsp.add A B) = chsp.add (cmat.adj A) (cmat.adj B)
+  funext i; funext j; unfold cmat.adj chsp.add; rw [complex.conj_add]
+
++ chsp.adj_sub (A B : ℕ → ℕ → ℂ) : cmat.adj (chsp.sub A B) = chsp.sub (cmat.adj A) (cmat.adj B)
+  funext i; funext j; unfold cmat.adj chsp.sub; rw [complex.conj_sub]
+
++ chsp.adj_neg (A : ℕ → ℕ → ℂ) : cmat.adj (chsp.neg A) = chsp.neg (cmat.adj A)
+  funext i; funext j; unfold cmat.adj chsp.neg; apply complex.ext <;> simp
+
++ chsp.adj_smul (c : ℂ) (A : ℕ → ℕ → ℂ) : cmat.adj (chsp.smul c A) = chsp.smul (complex.conj c) (cmat.adj A)
+  funext i; funext j; unfold cmat.adj chsp.smul; rw [complex.conj_mul]
+
++ chsp.adj_zero : cmat.adj chsp.zero = chsp.zero
+  funext i; funext j; unfold cmat.adj chsp.zero; apply complex.ext <;> simp
+
++ chsp.adj_id : cmat.adj cmat.id = cmat.id
+  funext i; funext j; exact cmat.adj_id i j
+
+-- ====================================================================================
+-- SECTION 2: HERMITIAN FORMS diag(1,…,1,−1,…,−1) AND THE SPLIT SPACE W = V ⊕ V⁻
+-- ====================================================================================
+
+-- The Gram matrix diag(1,…,1,−1,…,−1) with q plus signs (in any dimension m: U(J) is
+-- `cmat.is_unitary m (chsp.jsig q) g`).  On W = V ⊕ V⁻ (dimension n + n, V standard of
+-- dimension n) the Gram matrix is J_W = diag(I_n, −I_n) = `chsp.jsig n`.
+-> chsp.jsig (q : ℕ) (i j : ℕ) : ℂ :=
+  if i = j then (if i < q then complex.one else complex.neg complex.one) else complex.zero
+
++ chsp.mul_jsig (m q : ℕ) (X : ℕ → ℕ → ℂ) (i k : ℕ) (hk : k < m) :
+    cmat.mul m X (chsp.jsig q) i k = complex.mul (X i k) (if k < q then complex.one else complex.neg complex.one)
+  unfold cmat.mul chsp.jsig
+  have e : csum m (fun r => complex.mul (X i r) (if r = k then (if r < q then complex.one else complex.neg complex.one) else complex.zero)) =
+      csum m (fun r => if r = k then complex.mul (X i r) (if r < q then complex.one else complex.neg complex.one) else complex.zero)
+    apply csum.congr; intro r hr
+    by_cases e : r = k
+    · rw [if_pos e, if_pos e]
+    · rw [if_neg e, if_neg e]; ring
+  rw [e]
+  exact csum.single m k (fun r => complex.mul (X i r) (if r < q then complex.one else complex.neg complex.one)) hk
+
+-- The J_W-Gram matrix X† J_W Y splits as (upper part) − (lower part).
++ chsp.jgram (n : ℕ) (X Y : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul (n + n) (cmat.mul (n + n) (cmat.adj X) (chsp.jsig n)) Y i j =
+      complex.sub (cmat.mul n (cmat.adj X) Y i j) (cmat.mul n (cmat.adj (chsp.low n X)) (chsp.low n Y) i j)
+  have e0 : cmat.mul (n + n) (cmat.mul (n + n) (cmat.adj X) (chsp.jsig n)) Y i j =
+      csum (n + n) (fun k => complex.mul (cmat.mul (n + n) (cmat.adj X) (chsp.jsig n) i k) (Y k j)) :=
+    chsp.mul_def (n + n) (cmat.mul (n + n) (cmat.adj X) (chsp.jsig n)) Y i j
+  have e1 : csum (n + n) (fun k => complex.mul (cmat.mul (n + n) (cmat.adj X) (chsp.jsig n) i k) (Y k j)) =
+      csum (n + n) (fun k => complex.mul (complex.mul (cmat.adj X i k) (if k < n then complex.one else complex.neg complex.one)) (Y k j))
+    apply csum.congr; intro k hk; rw [chsp.mul_jsig (n + n) n (cmat.adj X) i k hk]
+  rw [e0, e1, csum.split_add]
+  have e2 : csum n (fun k => complex.mul (complex.mul (cmat.adj X i k) (if k < n then complex.one else complex.neg complex.one)) (Y k j)) =
+      cmat.mul n (cmat.adj X) Y i j
+    unfold cmat.mul; apply csum.congr; intro k hk; rw [if_pos hk]; ring
+  have e3 : csum n (fun k => complex.mul (complex.mul (cmat.adj X i (n + k)) (if n + k < n then complex.one else complex.neg complex.one)) (Y (n + k) j)) =
+      complex.mul (complex.neg complex.one) (cmat.mul n (cmat.adj (chsp.low n X)) (chsp.low n Y) i j)
+    unfold cmat.mul; rw [← csum.scale_left]; apply csum.congr; intro k hk
+    have h1 : ¬ (n + k < n) := by omega
+    rw [if_neg h1]; unfold cmat.adj chsp.low; ring
+  rw [e2, e3]; ring
+
+-- A block matrix [[A, B], [C, D]] lies in U(J_W) as soon as its four J_W-Gram blocks are those of J_W.
++ chsp.unitary_blk (n : ℕ) (A B C D : ℕ → ℕ → ℂ)
+    (h1 : ∀ i < n, ∀ j < n, complex.sub (cmat.mul n (cmat.adj A) A i j) (cmat.mul n (cmat.adj C) C i j) = cmat.id i j)
+    (h2 : ∀ i < n, ∀ j < n, complex.sub (cmat.mul n (cmat.adj A) B i j) (cmat.mul n (cmat.adj C) D i j) = complex.zero)
+    (h3 : ∀ i < n, ∀ j < n, complex.sub (cmat.mul n (cmat.adj B) A i j) (cmat.mul n (cmat.adj D) C i j) = complex.zero)
+    (h4 : ∀ i < n, ∀ j < n, complex.sub (cmat.mul n (cmat.adj B) B i j) (cmat.mul n (cmat.adj D) D i j) = complex.neg (cmat.id i j)) :
+    cmat.is_unitary (n + n) (chsp.jsig n) (chsp.blk n A B C D)
+  unfold cmat.is_unitary
+  intro i hi j hj
+  rw [chsp.jgram]
+  by_cases hi' : i < n
+  · by_cases hj' : j < n
+    · have u : cmat.mul n (cmat.adj (chsp.blk n A B C D)) (chsp.blk n A B C D) i j = cmat.mul n (cmat.adj A) A i j
+        unfold cmat.mul cmat.adj; apply csum.congr; intro k hk; unfold chsp.blk; simp only [if_pos hk, if_pos hi', if_pos hj']
+      have l : cmat.mul n (cmat.adj (chsp.low n (chsp.blk n A B C D))) (chsp.low n (chsp.blk n A B C D)) i j = cmat.mul n (cmat.adj C) C i j
+        unfold cmat.mul cmat.adj chsp.low; apply csum.congr; intro k hk; unfold chsp.blk
+        have a1 : ¬ (n + k < n) := by omega
+        have a2 : n + k - n = k := by omega
+        simp only [if_neg a1, a2, if_pos hi', if_pos hj']
+      rw [u, l, h1 i hi' j hj']
+      unfold chsp.jsig cmat.id
+      by_cases e : i = j
+      · rw [if_pos e, if_pos e, if_pos hi']
+      · rw [if_neg e, if_neg e]
+    · have u : cmat.mul n (cmat.adj (chsp.blk n A B C D)) (chsp.blk n A B C D) i j = cmat.mul n (cmat.adj A) B i (j - n)
+        unfold cmat.mul cmat.adj; apply csum.congr; intro k hk; unfold chsp.blk; simp only [if_pos hk, if_pos hi', if_neg hj']
+      have l : cmat.mul n (cmat.adj (chsp.low n (chsp.blk n A B C D))) (chsp.low n (chsp.blk n A B C D)) i j = cmat.mul n (cmat.adj C) D i (j - n)
+        unfold cmat.mul cmat.adj chsp.low; apply csum.congr; intro k hk; unfold chsp.blk
+        have a1 : ¬ (n + k < n) := by omega
+        have a2 : n + k - n = k := by omega
+        simp only [if_neg a1, a2, if_pos hi', if_neg hj']
+      have jn : j - n < n := by omega
+      rw [u, l, h2 i hi' (j - n) jn]
+      have e : ¬ (i = j) := by omega
+      unfold chsp.jsig; rw [if_neg e]
+  · by_cases hj' : j < n
+    · have u : cmat.mul n (cmat.adj (chsp.blk n A B C D)) (chsp.blk n A B C D) i j = cmat.mul n (cmat.adj B) A (i - n) j
+        unfold cmat.mul cmat.adj; apply csum.congr; intro k hk; unfold chsp.blk; simp only [if_pos hk, if_neg hi', if_pos hj']
+      have l : cmat.mul n (cmat.adj (chsp.low n (chsp.blk n A B C D))) (chsp.low n (chsp.blk n A B C D)) i j = cmat.mul n (cmat.adj D) C (i - n) j
+        unfold cmat.mul cmat.adj chsp.low; apply csum.congr; intro k hk; unfold chsp.blk
+        have a1 : ¬ (n + k < n) := by omega
+        have a2 : n + k - n = k := by omega
+        simp only [if_neg a1, a2, if_neg hi', if_pos hj']
+      have iN : i - n < n := by omega
+      rw [u, l, h3 (i - n) iN j hj']
+      have e : ¬ (i = j) := by omega
+      unfold chsp.jsig; rw [if_neg e]
+    · have u : cmat.mul n (cmat.adj (chsp.blk n A B C D)) (chsp.blk n A B C D) i j = cmat.mul n (cmat.adj B) B (i - n) (j - n)
+        unfold cmat.mul cmat.adj; apply csum.congr; intro k hk; unfold chsp.blk; simp only [if_pos hk, if_neg hi', if_neg hj']
+      have l : cmat.mul n (cmat.adj (chsp.low n (chsp.blk n A B C D))) (chsp.low n (chsp.blk n A B C D)) i j = cmat.mul n (cmat.adj D) D (i - n) (j - n)
+        unfold cmat.mul cmat.adj chsp.low; apply csum.congr; intro k hk; unfold chsp.blk
+        have a1 : ¬ (n + k < n) := by omega
+        have a2 : n + k - n = k := by omega
+        simp only [if_neg a1, a2, if_neg hi', if_neg hj']
+      have iN : i - n < n := by omega
+      have jN : j - n < n := by omega
+      rw [u, l, h4 (i - n) iN (j - n) jN]
+      unfold chsp.jsig cmat.id
+      by_cases e : i = j
+      · have e' : i - n = j - n := by omega
+        rw [if_pos e, if_pos e', if_neg hi']
+      · have e' : ¬ (i - n = j - n) := by omega
+        rw [if_neg e, if_neg e']; apply complex.ext <;> simp
+
+-- ====================================================================================
+-- SECTION 3: (γ, 1), THE UNIPOTENT RADICALS N, N⁻ AND THE LEVI FACTOR
+-- ====================================================================================
+
+-- B is skew-hermitian (on the first n indices).
+-> chsp.skew (n : ℕ) (B : ℕ → ℕ → ℂ) : Prop := ∀ i < n, ∀ j < n, cmat.adj B i j = complex.neg (B i j)
+
+-- (γ, 1) ∈ U(V) × U(V⁻) ⊂ U(W).
+-> chsp.pair (n : ℕ) (γ : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ := chsp.blk n γ chsp.zero chsp.zero cmat.id
+
+-- n(b) = 1 + x b x† J_W for the frame x = [1; 1] of the diagonal X = {(v, v)}: fixes X pointwise and
+-- moves y = [1; −1] to y + 2 x b.
+-> chsp.nplus (n : ℕ) (B : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ := chsp.blk n (chsp.add cmat.id B) (chsp.neg B) B (chsp.sub cmat.id B)
+
+-- n⁻(c) = 1 + y c y† J_W: fixes the antidiagonal Y = {(v, −v)} pointwise and moves x to x + 2 y c.
+-> chsp.nminus (n : ℕ) (C : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ := chsp.blk n (chsp.add cmat.id C) C (chsp.neg C) (chsp.sub cmat.id C)
+
++ chsp.pair_unitary (n : ℕ) (γ : ℕ → ℕ → ℂ) (unit : cmat.is_unitary n cmat.id γ) :
+    cmat.is_unitary (n + n) (chsp.jsig n) (chsp.pair n γ)
+  have e : chsp.pair n γ = chsp.blk n γ chsp.zero chsp.zero cmat.id := by rfl
+  rw [e]
+  apply chsp.unitary_blk
+  · intro i hi j hj
+    have g : cmat.mul n (cmat.adj γ) γ i j = cmat.mul n (cmat.mul n (cmat.adj γ) cmat.id) γ i j
+      apply cmat.mul_congr_left; intro k hk; rw [cmat.mul_id_right n (cmat.adj γ) i k hk]
+    rw [g, unit i hi j hj, chsp.adj_zero, chsp.mul_zero_l]; ring
+  · intro i hi j hj
+    rw [chsp.adj_zero, chsp.mul_zero_r, chsp.mul_zero_l]; ring
+  · intro i hi j hj
+    rw [chsp.adj_zero, chsp.adj_id, chsp.mul_zero_r, chsp.mul_zero_l]; ring
+  · intro i hi j hj
+    rw [chsp.adj_zero, chsp.adj_id, chsp.mul_zero_l, cmat.mul_id_left n cmat.id i j hi]; ring
+
++ chsp.nplus_unitary (n : ℕ) (B : ℕ → ℕ → ℂ) (skew : chsp.skew n B) :
+    cmat.is_unitary (n + n) (chsp.jsig n) (chsp.nplus n B)
+  have e : chsp.nplus n B = chsp.blk n (chsp.add cmat.id B) (chsp.neg B) B (chsp.sub cmat.id B) := by rfl
+  rw [e]
+  apply chsp.unitary_blk
+  · intro i hi j hj
+    have i1 := cmat.mul_id_left n cmat.id i j hi
+    have i2 := cmat.mul_id_left n B i j hi
+    have i3 := cmat.mul_id_right n (cmat.adj B) i j hj
+    simp only [chsp.adj_add, chsp.adj_sub, chsp.adj_neg, chsp.adj_id, chsp.mul_add_l, chsp.mul_add_r, chsp.mul_sub_l, chsp.mul_sub_r, chsp.mul_neg_l, chsp.mul_neg_r, i1, i2, i3, skew i hi j hj]
+    ring
+  · intro i hi j hj
+    have i2 := cmat.mul_id_left n B i j hi
+    have i3 := cmat.mul_id_right n (cmat.adj B) i j hj
+    simp only [chsp.adj_add, chsp.adj_sub, chsp.adj_neg, chsp.adj_id, chsp.mul_add_l, chsp.mul_add_r, chsp.mul_sub_l, chsp.mul_sub_r, chsp.mul_neg_l, chsp.mul_neg_r, i2, i3, skew i hi j hj]
+    ring
+  · intro i hi j hj
+    have i2 := cmat.mul_id_left n B i j hi
+    have i3 := cmat.mul_id_right n (cmat.adj B) i j hj
+    simp only [chsp.adj_add, chsp.adj_sub, chsp.adj_neg, chsp.adj_id, chsp.mul_add_l, chsp.mul_add_r, chsp.mul_sub_l, chsp.mul_sub_r, chsp.mul_neg_l, chsp.mul_neg_r, i2, i3, skew i hi j hj]
+    ring
+  · intro i hi j hj
+    have i1 := cmat.mul_id_left n cmat.id i j hi
+    have i2 := cmat.mul_id_left n B i j hi
+    have i3 := cmat.mul_id_right n (cmat.adj B) i j hj
+    simp only [chsp.adj_add, chsp.adj_sub, chsp.adj_neg, chsp.adj_id, chsp.mul_add_l, chsp.mul_add_r, chsp.mul_sub_l, chsp.mul_sub_r, chsp.mul_neg_l, chsp.mul_neg_r, i1, i2, i3, skew i hi j hj]
+    ring
+
++ chsp.nminus_unitary (n : ℕ) (C : ℕ → ℕ → ℂ) (skew : chsp.skew n C) :
+    cmat.is_unitary (n + n) (chsp.jsig n) (chsp.nminus n C)
+  have e : chsp.nminus n C = chsp.blk n (chsp.add cmat.id C) C (chsp.neg C) (chsp.sub cmat.id C) := by rfl
+  rw [e]
+  apply chsp.unitary_blk
+  · intro i hi j hj
+    have i1 := cmat.mul_id_left n cmat.id i j hi
+    have i2 := cmat.mul_id_left n C i j hi
+    have i3 := cmat.mul_id_right n (cmat.adj C) i j hj
+    simp only [chsp.adj_add, chsp.adj_sub, chsp.adj_neg, chsp.adj_id, chsp.mul_add_l, chsp.mul_add_r, chsp.mul_sub_l, chsp.mul_sub_r, chsp.mul_neg_l, chsp.mul_neg_r, i1, i2, i3, skew i hi j hj]
+    ring
+  · intro i hi j hj
+    have i2 := cmat.mul_id_left n C i j hi
+    have i3 := cmat.mul_id_right n (cmat.adj C) i j hj
+    simp only [chsp.adj_add, chsp.adj_sub, chsp.adj_neg, chsp.adj_id, chsp.mul_add_l, chsp.mul_add_r, chsp.mul_sub_l, chsp.mul_sub_r, chsp.mul_neg_l, chsp.mul_neg_r, i2, i3, skew i hi j hj]
+    ring
+  · intro i hi j hj
+    have i2 := cmat.mul_id_left n C i j hi
+    have i3 := cmat.mul_id_right n (cmat.adj C) i j hj
+    simp only [chsp.adj_add, chsp.adj_sub, chsp.adj_neg, chsp.adj_id, chsp.mul_add_l, chsp.mul_add_r, chsp.mul_sub_l, chsp.mul_sub_r, chsp.mul_neg_l, chsp.mul_neg_r, i2, i3, skew i hi j hj]
+    ring
+  · intro i hi j hj
+    have i1 := cmat.mul_id_left n cmat.id i j hi
+    have i2 := cmat.mul_id_left n C i j hi
+    have i3 := cmat.mul_id_right n (cmat.adj C) i j hj
+    simp only [chsp.adj_add, chsp.adj_sub, chsp.adj_neg, chsp.adj_id, chsp.mul_add_l, chsp.mul_add_r, chsp.mul_sub_l, chsp.mul_sub_r, chsp.mul_neg_l, chsp.mul_neg_r, i1, i2, i3, skew i hi j hj]
+    ring
+
+-- ====================================================================================
+-- SECTION 4: THE LAGRANGIANS X, Y AND THE SIEGEL PARABOLIC P = Stab(X)
+-- ====================================================================================
+
++ chsp.add_ap (A B : ℕ → ℕ → ℂ) (i j : ℕ) : chsp.add A B i j = complex.add (A i j) (B i j) := by rfl
+
++ chsp.sub_ap (A B : ℕ → ℕ → ℂ) (i j : ℕ) : chsp.sub A B i j = complex.sub (A i j) (B i j) := by rfl
+
++ chsp.smul_ap (c : ℂ) (A : ℕ → ℕ → ℂ) (i j : ℕ) : chsp.smul c A i j = complex.mul c (A i j) := by rfl
+
++ chsp.neg_ap (A : ℕ → ℕ → ℂ) (i j : ℕ) : chsp.neg A i j = complex.neg (A i j) := by rfl
+
+-- The frame x = [1; 1] (2n × n) spanning the diagonal Lagrangian X = {(v, v)}, and the frame
+-- y = [1; −1] spanning the antidiagonal Lagrangian Y = {(v, −v)}.  x† J_W x = 0, y† J_W y = 0 and
+-- y† J_W x = 2: the dual frame of x is y/2, and this ½ is the only place where 2 is inverted.
+-> chsp.xfr (n i j : ℕ) : ℂ := chsp.stk n cmat.id cmat.id i j
+
+-> chsp.yfr (n i j : ℕ) : ℂ := chsp.stk n cmat.id (chsp.neg cmat.id) i j
+
+-- The block condition p₁₁ + p₁₂ = p₂₁ + p₂₂, i.e. p x = x a with a = p₁₁ + p₁₂ (see `chsp.stab_frame`).
+-> chsp.stab (n : ℕ) (p : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i < n, ∀ j < n, complex.add (p i j) (p i (n + j)) = complex.add (p (n + i) j) (p (n + i) (n + j))
+
+-- The Siegel parabolic P = Stab(X) ⊂ U(W).
+-> chsp.parabolic (n : ℕ) (p : ℕ → ℕ → ℂ) : Prop := cmat.is_unitary (n + n) (chsp.jsig n) p ∧ chsp.stab n p
+
+-> chsp.right (n : ℕ) (p : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := p i (n + j)
+
++ chsp.mul_xfr (n : ℕ) (p : ℕ → ℕ → ℂ) (i j : ℕ) (hj : j < n) :
+    cmat.mul (n + n) p (chsp.xfr n) i j = complex.add (p i j) (p i (n + j))
+  rw [chsp.mul_def, csum.split_add]
+  have e1 : csum n (fun k => complex.mul (p i k) (chsp.xfr n k j)) = cmat.mul n p cmat.id i j
+    rw [chsp.mul_def]; apply csum.congr; intro k hk; unfold chsp.xfr chsp.stk; rw [if_pos hk]
+  have e2 : csum n (fun k => complex.mul (p i (n + k)) (chsp.xfr n (n + k) j)) = cmat.mul n (chsp.right n p) cmat.id i j
+    rw [chsp.mul_def]; apply csum.congr; intro k hk; unfold chsp.xfr chsp.stk chsp.right
+    have h1 : ¬ (n + k < n) := by omega
+    have h2 : n + k - n = k := by omega
+    rw [if_neg h1, h2]
+  rw [e1, e2, cmat.mul_id_right n p i j hj, cmat.mul_id_right n (chsp.right n p) i j hj]
+  unfold chsp.right; trivial
+
+-- g x = [α; β] with α = g₁₁ + g₁₂, β = g₂₁ + g₂₂.
+-> chsp.alpha (n : ℕ) (g : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := complex.add (g i j) (g i (n + j))
+
+-> chsp.beta (n : ℕ) (g : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := complex.add (g (n + i) j) (g (n + i) (n + j))
+
++ chsp.mul_g_xfr (n : ℕ) (g : ℕ → ℕ → ℂ) (k j : ℕ) (hj : j < n) :
+    cmat.mul (n + n) g (chsp.xfr n) k j = chsp.stk n (chsp.alpha n g) (chsp.beta n g) k j
+  rw [chsp.mul_xfr n g k j hj]
+  unfold chsp.stk chsp.alpha chsp.beta
+  by_cases hk : k < n
+  · rw [if_pos hk]
+  · rw [if_neg hk]
+    have e : n + (k - n) = k := by omega
+    rw [e]
+
+-- Block form in the split basis: p ∈ Stab(X) iff p x = x a with a = p₁₁ + p₁₂ (= p₂₁ + p₂₂).
++ chsp.stab_frame (n : ℕ) (p : ℕ → ℕ → ℂ) (hp : chsp.stab n p) (i j : ℕ) (hi : i < n + n) (hj : j < n) :
+    cmat.mul (n + n) p (chsp.xfr n) i j = chsp.stk n (chsp.alpha n p) (chsp.alpha n p) i j
+  rw [chsp.mul_g_xfr n p i j hj]
+  unfold chsp.stk
+  by_cases h : i < n
+  · rw [if_pos h, if_pos h]
+  · rw [if_neg h, if_neg h]
+    have hi' : i - n < n := by omega
+    unfold chsp.alpha chsp.beta; rw [hp (i - n) hi' j hj]
+
++ chsp.stab_of_frame (n : ℕ) (p : ℕ → ℕ → ℂ) (hp : ∀ i < n, ∀ j < n, cmat.mul (n + n) p (chsp.xfr n) i j = cmat.mul (n + n) p (chsp.xfr n) (n + i) j) :
+    chsp.stab n p
+  intro i hi j hj
+  rw [← chsp.mul_xfr n p i j hj, ← chsp.mul_xfr n p (n + i) j hj]
+  exact hp i hi j hj
+
++ chsp.stk_lo (n : ℕ) (P Q : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i < n) : chsp.stk n P Q i j = P i j
+  unfold chsp.stk; rw [if_pos hi]
+
++ chsp.stk_hi (n : ℕ) (P Q : ℕ → ℕ → ℂ) (i j : ℕ) : chsp.stk n P Q (n + i) j = Q i j
+  unfold chsp.stk
+  have h1 : ¬ (n + i < n) := by omega
+  have h2 : n + i - n = i := by omega
+  rw [if_neg h1, h2]
+
+-- ====================================================================================
+-- SECTION 5: THE BIG CELL
+-- ====================================================================================
+
+-- The frame x through a product of two block matrices and g.
++ chsp.frame3 (n : ℕ) (A1 B1 C1 D1 A2 B2 C2 D2 g : ℕ → ℕ → ℂ) (r j : ℕ) (hj : j < n) :
+    cmat.mul (n + n) (cmat.mul (n + n) (cmat.mul (n + n) (chsp.blk n A1 B1 C1 D1) (chsp.blk n A2 B2 C2 D2)) g) (chsp.xfr n) r j =
+      chsp.stk n (chsp.add (cmat.mul n A1 (chsp.add (cmat.mul n A2 (chsp.alpha n g)) (cmat.mul n B2 (chsp.beta n g)))) (cmat.mul n B1 (chsp.add (cmat.mul n C2 (chsp.alpha n g)) (cmat.mul n D2 (chsp.beta n g)))))
+        (chsp.add (cmat.mul n C1 (chsp.add (cmat.mul n A2 (chsp.alpha n g)) (cmat.mul n B2 (chsp.beta n g)))) (cmat.mul n D1 (chsp.add (cmat.mul n C2 (chsp.alpha n g)) (cmat.mul n D2 (chsp.beta n g))))) r j
+  rw [cmat.mul_assoc (n + n) (cmat.mul (n + n) (chsp.blk n A1 B1 C1 D1) (chsp.blk n A2 B2 C2 D2)) g (chsp.xfr n) r j]
+  rw [cmat.mul_assoc (n + n) (chsp.blk n A1 B1 C1 D1) (chsp.blk n A2 B2 C2 D2) (cmat.mul (n + n) g (chsp.xfr n)) r j]
+  have hgx : ∀ k < n + n, cmat.mul (n + n) g (chsp.xfr n) k j = chsp.stk n (chsp.alpha n g) (chsp.beta n g) k j
+    intro k hk; exact chsp.mul_g_xfr n g k j hj
+  have hux : ∀ k < n + n, cmat.mul (n + n) (chsp.blk n A2 B2 C2 D2) (cmat.mul (n + n) g (chsp.xfr n)) k j =
+      chsp.stk n (chsp.add (cmat.mul n A2 (chsp.alpha n g)) (cmat.mul n B2 (chsp.beta n g))) (chsp.add (cmat.mul n C2 (chsp.alpha n g)) (cmat.mul n D2 (chsp.beta n g))) k j
+    intro k hk
+    rw [cmat.mul_congr_right (n + n) (chsp.blk n A2 B2 C2 D2) (cmat.mul (n + n) g (chsp.xfr n)) (chsp.stk n (chsp.alpha n g) (chsp.beta n g)) k j hgx]
+    exact chsp.blk_stk n A2 B2 C2 D2 (chsp.alpha n g) (chsp.beta n g) k j
+  rw [cmat.mul_congr_right (n + n) (chsp.blk n A1 B1 C1 D1) (cmat.mul (n + n) (chsp.blk n A2 B2 C2 D2) (cmat.mul (n + n) g (chsp.xfr n))) (chsp.stk n (chsp.add (cmat.mul n A2 (chsp.alpha n g)) (cmat.mul n B2 (chsp.beta n g))) (chsp.add (cmat.mul n C2 (chsp.alpha n g)) (cmat.mul n D2 (chsp.beta n g)))) r j hux]
+  exact chsp.blk_stk n A1 B1 C1 D1 (chsp.add (cmat.mul n A2 (chsp.alpha n g)) (cmat.mul n B2 (chsp.beta n g))) (chsp.add (cmat.mul n C2 (chsp.alpha n g)) (cmat.mul n D2 (chsp.beta n g))) r j
+
+-- The action of n(t·1) on [α; β]: [α + t(α − β); β + t(α − β)].
++ chsp.u_top (n : ℕ) (t : ℂ) (a b : ℕ → ℕ → ℂ) (k j : ℕ) (hk : k < n) :
+    chsp.add (cmat.mul n (chsp.add cmat.id (chsp.smul t cmat.id)) a) (cmat.mul n (chsp.neg (chsp.smul t cmat.id)) b) k j =
+      complex.add (a k j) (complex.mul t (complex.sub (a k j) (b k j)))
+  simp only [chsp.add_ap, chsp.mul_add_l, chsp.mul_neg_l, chsp.mul_smul_l, cmat.mul_id_left n a k j hk, cmat.mul_id_left n b k j hk]
+  ring
+
++ chsp.u_bot (n : ℕ) (t : ℂ) (a b : ℕ → ℕ → ℂ) (k j : ℕ) (hk : k < n) :
+    chsp.add (cmat.mul n (chsp.smul t cmat.id) a) (cmat.mul n (chsp.sub cmat.id (chsp.smul t cmat.id)) b) k j =
+      complex.add (b k j) (complex.mul t (complex.sub (a k j) (b k j)))
+  simp only [chsp.add_ap, chsp.mul_sub_l, chsp.mul_smul_l, cmat.mul_id_left n a k j hk, cmat.mul_id_left n b k j hk]
+  ring
+
+-- The action of n⁻(C) on [P; Q]: the difference of the two halves is P − Q + 2 C (P + Q).
++ chsp.v_diff (n : ℕ) (C P Q : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i < n) :
+    chsp.add (cmat.mul n (chsp.add cmat.id C) P) (cmat.mul n C Q) i j =
+      complex.add (chsp.add (cmat.mul n (chsp.neg C) P) (cmat.mul n (chsp.sub cmat.id C) Q) i j)
+        (complex.add (complex.sub (P i j) (Q i j)) (complex.mul (complex.add complex.one complex.one) (cmat.mul n C (chsp.add P Q) i j)))
+  simp only [chsp.add_ap, chsp.mul_add_l, chsp.mul_add_r, chsp.mul_neg_l, chsp.mul_sub_l, cmat.mul_id_left n P i j hi, cmat.mul_id_left n Q i j hi]
+  ring
+
+-> chsp.half : ℂ := complex.of_real (1 / 2)
+
++ chsp.two_half (x : ℂ) :
+    complex.add x (complex.mul (complex.add complex.one complex.one) (complex.mul (complex.neg chsp.half) x)) = complex.zero
+  unfold chsp.half; apply complex.ext <;> simp <;> ring
+
+-- M(t) = (α + β) + 2t(α − β) for g x = [α; β] (in the frame normalisation of the Lean source,
+-- g k = k a + l c with a = (α + β)/2, c = α − β, so M(t) = 2(a + t c)).
+-> chsp.cell (a b : ℕ → ℕ → ℂ) (t : ℂ) (i j : ℕ) : ℂ :=
+  complex.add (complex.add (a i j) (b i j)) (complex.mul (complex.add t t) (complex.sub (a i j) (b i j)))
+
+-- The opposite unipotent parameter C = −½ (α − β) M(t)⁻¹ (here the ½ of the dual frame y/2 enters).
+-> chsp.ccell (n : ℕ) (a b Mi : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  chsp.smul (complex.neg chsp.half) (cmat.mul n (chsp.sub a b) Mi)
+
++ chsp.cell_core (n : ℕ) (a b Mi : ℕ → ℕ → ℂ) (t : ℂ)
+    (inv : ∀ i < n, ∀ j < n, cmat.mul n Mi (chsp.cell a b t) i j = cmat.id i j) (i j : ℕ) (hi : i < n) (hj : j < n) :
+    complex.add
+        (complex.sub (chsp.add (cmat.mul n (chsp.add cmat.id (chsp.smul t cmat.id)) a) (cmat.mul n (chsp.neg (chsp.smul t cmat.id)) b) i j)
+          (chsp.add (cmat.mul n (chsp.smul t cmat.id) a) (cmat.mul n (chsp.sub cmat.id (chsp.smul t cmat.id)) b) i j))
+        (complex.mul (complex.add complex.one complex.one) (cmat.mul n (chsp.ccell n a b Mi)
+          (chsp.add (chsp.add (cmat.mul n (chsp.add cmat.id (chsp.smul t cmat.id)) a) (cmat.mul n (chsp.neg (chsp.smul t cmat.id)) b))
+            (chsp.add (cmat.mul n (chsp.smul t cmat.id) a) (cmat.mul n (chsp.sub cmat.id (chsp.smul t cmat.id)) b))) i j)) =
+      complex.zero
+  rw [chsp.u_top n t a b i j hi, chsp.u_bot n t a b i j hi]
+  have c1 : cmat.mul n (chsp.ccell n a b Mi)
+        (chsp.add (chsp.add (cmat.mul n (chsp.add cmat.id (chsp.smul t cmat.id)) a) (cmat.mul n (chsp.neg (chsp.smul t cmat.id)) b))
+          (chsp.add (cmat.mul n (chsp.smul t cmat.id) a) (cmat.mul n (chsp.sub cmat.id (chsp.smul t cmat.id)) b))) i j =
+      cmat.mul n (chsp.ccell n a b Mi) (chsp.cell a b t) i j
+    apply cmat.mul_congr_right; intro k hk
+    rw [chsp.add_ap (chsp.add (cmat.mul n (chsp.add cmat.id (chsp.smul t cmat.id)) a) (cmat.mul n (chsp.neg (chsp.smul t cmat.id)) b)) (chsp.add (cmat.mul n (chsp.smul t cmat.id) a) (cmat.mul n (chsp.sub cmat.id (chsp.smul t cmat.id)) b)) k j]
+    rw [chsp.u_top n t a b k j hk, chsp.u_bot n t a b k j hk]
+    unfold chsp.cell; ring
+  rw [c1]
+  have e : chsp.ccell n a b Mi = chsp.smul (complex.neg chsp.half) (cmat.mul n (chsp.sub a b) Mi) := by rfl
+  rw [e, chsp.mul_smul_l, cmat.mul_assoc n (chsp.sub a b) Mi (chsp.cell a b t) i j]
+  have c2 : cmat.mul n (chsp.sub a b) (cmat.mul n Mi (chsp.cell a b t)) i j = cmat.mul n (chsp.sub a b) cmat.id i j
+    apply cmat.mul_congr_right; intro k hk; exact inv k hk j hj
+  rw [c2, cmat.mul_id_right n (chsp.sub a b) i j hj, chsp.sub_ap]
+  have e2 : complex.sub (complex.add (a i j) (complex.mul t (complex.sub (a i j) (b i j)))) (complex.add (b i j) (complex.mul t (complex.sub (a i j) (b i j)))) =
+      complex.sub (a i j) (b i j) := by ring
+  rw [e2]
+  exact chsp.two_half (complex.sub (a i j) (b i j))
+
+-- BIG CELL.  For any g (2n × 2n) and any t, if Mi is a left inverse of M(t) then
+-- n⁻(C) · n(t·1) · g stabilises X, where C = −½ (α − β) Mi.
++ chsp.bigcell_stab (n : ℕ) (g Mi : ℕ → ℕ → ℂ) (t : ℂ)
+    (inv : ∀ i < n, ∀ j < n, cmat.mul n Mi (chsp.cell (chsp.alpha n g) (chsp.beta n g) t) i j = cmat.id i j) :
+    chsp.stab n (cmat.mul (n + n) (cmat.mul (n + n) (chsp.nminus n (chsp.ccell n (chsp.alpha n g) (chsp.beta n g) Mi)) (chsp.nplus n (chsp.smul t cmat.id))) g)
+  have eV : chsp.nminus n (chsp.ccell n (chsp.alpha n g) (chsp.beta n g) Mi) =
+      chsp.blk n (chsp.add cmat.id (chsp.ccell n (chsp.alpha n g) (chsp.beta n g) Mi)) (chsp.ccell n (chsp.alpha n g) (chsp.beta n g) Mi)
+        (chsp.neg (chsp.ccell n (chsp.alpha n g) (chsp.beta n g) Mi)) (chsp.sub cmat.id (chsp.ccell n (chsp.alpha n g) (chsp.beta n g) Mi)) := by rfl
+  have eU : chsp.nplus n (chsp.smul t cmat.id) =
+      chsp.blk n (chsp.add cmat.id (chsp.smul t cmat.id)) (chsp.neg (chsp.smul t cmat.id)) (chsp.smul t cmat.id) (chsp.sub cmat.id (chsp.smul t cmat.id)) := by rfl
+  rw [eV, eU]
+  apply chsp.stab_of_frame
+  intro i hi j hj
+  rw [chsp.frame3 (r := i) (hj := hj), chsp.frame3 (r := n + i) (hj := hj)]
+  rw [chsp.stk_hi, chsp.stk_lo (hi := hi)]
+  rw [chsp.v_diff (hi := hi)]
+  rw [chsp.cell_core (inv := inv) (hi := hi) (hj := hj), complex.add_zero]
+
+-- Isotropy of g X: for g ∈ U(J_W), α†α = β†β (g x is isotropic since x is).
++ chsp.gram_alpha (n : ℕ) (g : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n (cmat.adj (chsp.alpha n g)) (chsp.alpha n g) i j =
+      complex.add (complex.add (cmat.mul n (cmat.adj g) g i j) (cmat.mul n (cmat.adj g) g i (n + j)))
+        (complex.add (cmat.mul n (cmat.adj g) g (n + i) j) (cmat.mul n (cmat.adj g) g (n + i) (n + j)))
+  unfold cmat.mul cmat.adj chsp.alpha
+  rw [← csum.add, ← csum.add, ← csum.add]
+  apply csum.congr; intro k hk; rw [complex.conj_add]; ring
+
++ chsp.gram_beta (n : ℕ) (g : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n (cmat.adj (chsp.beta n g)) (chsp.beta n g) i j =
+      complex.add (complex.add (cmat.mul n (cmat.adj (chsp.low n g)) (chsp.low n g) i j) (cmat.mul n (cmat.adj (chsp.low n g)) (chsp.low n g) i (n + j)))
+        (complex.add (cmat.mul n (cmat.adj (chsp.low n g)) (chsp.low n g) (n + i) j) (cmat.mul n (cmat.adj (chsp.low n g)) (chsp.low n g) (n + i) (n + j)))
+  unfold cmat.mul cmat.adj chsp.beta chsp.low
+  rw [← csum.add, ← csum.add, ← csum.add]
+  apply csum.congr; intro k hk; rw [complex.conj_add]; ring
+
++ chsp.iso (n : ℕ) (g : ℕ → ℕ → ℂ) (unit : cmat.is_unitary (n + n) (chsp.jsig n) g) (i j : ℕ) (hi : i < n) (hj : j < n) :
+    cmat.mul n (cmat.adj (chsp.alpha n g)) (chsp.alpha n g) i j = cmat.mul n (cmat.adj (chsp.beta n g)) (chsp.beta n g) i j
+  have u : ∀ r < n + n, ∀ s < n + n, cmat.mul n (cmat.adj g) g r s =
+      complex.add (cmat.mul n (cmat.adj (chsp.low n g)) (chsp.low n g) r s) (chsp.jsig n r s)
+    intro r hr s hs
+    have k := unit r hr s hs
+    rw [chsp.jgram] at k
+    rw [← k]; ring
+  have i1 : i < n + n := by omega
+  have j1 : j < n + n := by omega
+  have i2 : n + i < n + n := by omega
+  have j2 : n + j < n + n := by omega
+  rw [chsp.gram_alpha, chsp.gram_beta, u i i1 j j1, u i i1 (n + j) j2, u (n + i) i2 j j1, u (n + i) i2 (n + j) j2]
+  have z1 : chsp.jsig n i (n + j) = complex.zero
+    unfold chsp.jsig; have e : ¬ (i = n + j) := by omega
+    rw [if_neg e]
+  have z2 : chsp.jsig n (n + i) j = complex.zero
+    unfold chsp.jsig; have e : ¬ (n + i = j) := by omega
+    rw [if_neg e]
+  have z3 : complex.add (chsp.jsig n i j) (chsp.jsig n (n + i) (n + j)) = complex.zero
+    unfold chsp.jsig
+    have l : ¬ (n + i < n) := by omega
+    by_cases e : i = j
+    · have e' : n + i = n + j := by omega
+      rw [if_pos e, if_pos e', if_pos hi, if_neg l]; ring
+    · have e' : ¬ (n + i = n + j) := by omega
+      rw [if_neg e, if_neg e']; ring
+  rw [z1, z2]
+  have w : complex.add (chsp.jsig n i j) (chsp.jsig n (n + i) (n + j)) = complex.zero := z3
+  set x := chsp.jsig n i j with hx
+  set y := chsp.jsig n (n + i) (n + j) with hy
+  have yv : y = complex.neg x
+    have a1 : y = complex.add (complex.add x y) (complex.neg x) := by ring
+    rw [a1, w]; ring
+  rw [yv]; ring
+
++ chsp.cell_fn (a b : ℕ → ℕ → ℂ) (t : ℂ) :
+    chsp.cell a b t = chsp.add (chsp.add a b) (chsp.smul (complex.add t t) (chsp.sub a b))
+  funext i; funext j; unfold chsp.cell chsp.add chsp.smul chsp.sub; trivial
+
+-- M† (α − β) + (α − β)† M = 0 when α†α = β†β and t is purely imaginary.
++ chsp.cell_iso (n : ℕ) (a b : ℕ → ℕ → ℂ) (t : ℂ) (ht : complex.conj t = complex.neg t)
+    (iso : ∀ i < n, ∀ j < n, cmat.mul n (cmat.adj a) a i j = cmat.mul n (cmat.adj b) b i j) (k r : ℕ) (hk : k < n) (hr : r < n) :
+    complex.add (cmat.mul n (cmat.adj (chsp.cell a b t)) (chsp.sub a b) k r) (cmat.mul n (cmat.adj (chsp.sub a b)) (chsp.cell a b t) k r) = complex.zero
+  rw [chsp.cell_fn]
+  simp only [chsp.adj_add, chsp.adj_sub, chsp.adj_smul, chsp.mul_add_l, chsp.mul_add_r, chsp.mul_sub_l, chsp.mul_sub_r, chsp.mul_smul_l, chsp.mul_smul_r]
+  rw [complex.conj_add, ht, iso k hk r hr]
+  ring
+
++ chsp.adj_id_ap (i k : ℕ) : complex.conj (cmat.id k i) = cmat.id i k
+  have h := cmat.adj_id i k
+  unfold cmat.adj at h; exact h
+
++ chsp.conj_neg_half : complex.conj (complex.neg chsp.half) = complex.neg chsp.half
+  unfold chsp.half; apply complex.ext <;> simp
+
+-- C = −½ (α − β) Mi is skew-hermitian when Mi is a right inverse of M and M†(α−β) + (α−β)†M = 0.
++ chsp.ccell_skew (n : ℕ) (a b M Mi : ℕ → ℕ → ℂ)
+    (inv_r : ∀ i < n, ∀ j < n, cmat.mul n M Mi i j = cmat.id i j)
+    (hZ : ∀ k < n, ∀ r < n, complex.add (cmat.mul n (cmat.adj M) (chsp.sub a b) k r) (cmat.mul n (cmat.adj (chsp.sub a b)) M k r) = complex.zero) :
+    chsp.skew n (chsp.ccell n a b Mi)
+  intro i hi j hj
+  have e : chsp.ccell n a b Mi = chsp.smul (complex.neg chsp.half) (cmat.mul n (chsp.sub a b) Mi) := by rfl
+  rw [e, chsp.adj_smul, chsp.smul_ap, chsp.smul_ap, chsp.conj_neg_half, cmat.adj_mul n (chsp.sub a b) Mi i j]
+  have S1 : cmat.mul n (cmat.adj Mi) (cmat.mul n (cmat.adj M) (cmat.mul n (chsp.sub a b) Mi)) i j = cmat.mul n (chsp.sub a b) Mi i j
+    rw [← cmat.mul_assoc n (cmat.adj Mi) (cmat.adj M) (cmat.mul n (chsp.sub a b) Mi) i j]
+    have c : ∀ k < n, cmat.mul n (cmat.adj Mi) (cmat.adj M) i k = cmat.id i k
+      intro k hk; rw [← cmat.adj_mul n M Mi i k]; unfold cmat.adj; rw [inv_r k hk i hi, chsp.adj_id_ap]
+    rw [cmat.mul_congr_left n (cmat.mul n (cmat.adj Mi) (cmat.adj M)) cmat.id (cmat.mul n (chsp.sub a b) Mi) i j c]
+    exact cmat.mul_id_left n (cmat.mul n (chsp.sub a b) Mi) i j hi
+  have S2 : cmat.mul n (cmat.adj Mi) (cmat.adj (chsp.sub a b)) i j = cmat.mul n (cmat.adj Mi) (cmat.mul n (cmat.adj (chsp.sub a b)) (cmat.mul n M Mi)) i j
+    apply cmat.mul_congr_right; intro k hk
+    have hr : ∀ r < n, cmat.mul n M Mi r j = cmat.id r j := by intro r hr; exact inv_r r hr j hj
+    rw [cmat.mul_congr_right n (cmat.adj (chsp.sub a b)) (cmat.mul n M Mi) cmat.id k j hr, cmat.mul_id_right n (cmat.adj (chsp.sub a b)) k j hj]
+  have key : complex.add (cmat.mul n (cmat.adj Mi) (cmat.adj (chsp.sub a b)) i j) (cmat.mul n (chsp.sub a b) Mi i j) = complex.zero
+    rw [S2, ← S1, ← chsp.mul_add_r]
+    have hz : ∀ k < n, chsp.add (cmat.mul n (cmat.adj (chsp.sub a b)) (cmat.mul n M Mi)) (cmat.mul n (cmat.adj M) (cmat.mul n (chsp.sub a b) Mi)) k j = chsp.zero k j
+      intro k hk
+      rw [chsp.add_ap, ← cmat.mul_assoc n (cmat.adj (chsp.sub a b)) M Mi k j, ← cmat.mul_assoc n (cmat.adj M) (chsp.sub a b) Mi k j, ← chsp.mul_add_l]
+      have hz2 : ∀ r < n, chsp.add (cmat.mul n (cmat.adj (chsp.sub a b)) M) (cmat.mul n (cmat.adj M) (chsp.sub a b)) k r = chsp.zero k r
+        intro r hr; rw [chsp.add_ap, complex.add_comm, hZ k hk r hr]; unfold chsp.zero; trivial
+      rw [cmat.mul_congr_left n (chsp.add (cmat.mul n (cmat.adj (chsp.sub a b)) M) (cmat.mul n (cmat.adj M) (chsp.sub a b))) chsp.zero Mi k j hz2, chsp.mul_zero_l]
+      unfold chsp.zero; trivial
+    rw [cmat.mul_congr_right n (cmat.adj Mi) (chsp.add (cmat.mul n (cmat.adj (chsp.sub a b)) (cmat.mul n M Mi)) (cmat.mul n (cmat.adj M) (cmat.mul n (chsp.sub a b) Mi))) chsp.zero i j hz, chsp.mul_zero_r]
+  set X := cmat.mul n (cmat.adj Mi) (cmat.adj (chsp.sub a b)) i j with hX
+  set Y := cmat.mul n (chsp.sub a b) Mi i j with hY
+  have a1 : X = complex.sub (complex.add X Y) Y := by ring
+  rw [a1, key]; ring
+
++ chsp.scalar_skew (n : ℕ) (t : ℂ) (ht : complex.conj t = complex.neg t) : chsp.skew n (chsp.smul t cmat.id)
+  intro i hi j hj
+  rw [chsp.adj_smul, chsp.smul_ap, chsp.smul_ap, ht, cmat.adj_id i j]; ring
+
++ chsp.neg_skew (n : ℕ) (C : ℕ → ℕ → ℂ) (h : chsp.skew n C) : chsp.skew n (chsp.neg C)
+  intro i hi j hj
+  rw [chsp.adj_neg, chsp.neg_ap, chsp.neg_ap, h i hi j hj]
+
+-- Products of block matrices.
++ chsp.blk_mul (n : ℕ) (A B C D A' B' C' D' : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul (n + n) (chsp.blk n A B C D) (chsp.blk n A' B' C' D') i j =
+      chsp.blk n (chsp.add (cmat.mul n A A') (cmat.mul n B C')) (chsp.add (cmat.mul n A B') (cmat.mul n B D'))
+        (chsp.add (cmat.mul n C A') (cmat.mul n D C')) (chsp.add (cmat.mul n C B') (cmat.mul n D D')) i j
+  by_cases hj : j < n
+  · have c : ∀ k < n + n, chsp.blk n A' B' C' D' k j = chsp.stk n A' C' k j
+      intro k hk; unfold chsp.blk chsp.stk; simp only [if_pos hj]
+    rw [cmat.mul_congr_right (n + n) (chsp.blk n A B C D) (chsp.blk n A' B' C' D') (chsp.stk n A' C') i j c, chsp.blk_stk]
+    unfold chsp.stk chsp.blk; simp only [if_pos hj]
+  · have e : j = n + (j - n) := by omega
+    have h1 : ¬ (n + (j - n) < n) := by omega
+    have h2 : n + (j - n) - n = j - n := by omega
+    rw [e]
+    have m1 : cmat.mul (n + n) (chsp.blk n A B C D) (chsp.blk n A' B' C' D') i (n + (j - n)) =
+        cmat.mul (n + n) (chsp.blk n A B C D) (chsp.stk n B' D') i (j - n)
+      rw [chsp.mul_def, chsp.mul_def]; apply csum.congr; intro k hk
+      have c : chsp.blk n A' B' C' D' k (n + (j - n)) = chsp.stk n B' D' k (j - n)
+        unfold chsp.blk chsp.stk; simp only [if_neg h1, h2]
+      rw [c]
+    rw [m1, chsp.blk_stk]
+    unfold chsp.stk chsp.blk; simp only [if_neg h1, h2]
+
++ chsp.blk_eq_id (n : ℕ) (A B C D : ℕ → ℕ → ℂ)
+    (h1 : ∀ i < n, ∀ j < n, A i j = cmat.id i j) (h2 : ∀ i < n, ∀ j < n, B i j = complex.zero)
+    (h3 : ∀ i < n, ∀ j < n, C i j = complex.zero) (h4 : ∀ i < n, ∀ j < n, D i j = cmat.id i j)
+    (i j : ℕ) (hi : i < n + n) (hj : j < n + n) :
+    chsp.blk n A B C D i j = cmat.id i j
+  unfold chsp.blk
+  by_cases a : i < n
+  · by_cases b : j < n
+    · rw [if_pos a, if_pos b]; exact h1 i a j b
+    · have e : ¬ (i = j) := by omega
+      have jn : j - n < n := by omega
+      rw [if_pos a, if_neg b, h2 i a (j - n) jn]; unfold cmat.id; rw [if_neg e]
+  · by_cases b : j < n
+    · have e : ¬ (i = j) := by omega
+      have iN : i - n < n := by omega
+      rw [if_neg a, if_pos b, h3 (i - n) iN j b]; unfold cmat.id; rw [if_neg e]
+    · have iN : i - n < n := by omega
+      have jN : j - n < n := by omega
+      rw [if_neg a, if_neg b, h4 (i - n) iN (j - n) jN]; unfold cmat.id
+      by_cases e : i = j
+      · have e' : i - n = j - n := by omega
+        rw [if_pos e, if_pos e']
+      · have e' : ¬ (i - n = j - n) := by omega
+        rw [if_neg e, if_neg e']
+
+-- n(−B) n(B) = 1 and n⁻(−C) n⁻(C) = 1.
++ chsp.nplus_inv (n : ℕ) (B : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i < n + n) (hj : j < n + n) :
+    cmat.mul (n + n) (chsp.nplus n (chsp.neg B)) (chsp.nplus n B) i j = cmat.id i j
+  have e1 : chsp.nplus n (chsp.neg B) = chsp.blk n (chsp.add cmat.id (chsp.neg B)) (chsp.neg (chsp.neg B)) (chsp.neg B) (chsp.sub cmat.id (chsp.neg B)) := by rfl
+  have e2 : chsp.nplus n B = chsp.blk n (chsp.add cmat.id B) (chsp.neg B) B (chsp.sub cmat.id B) := by rfl
+  rw [e1, e2, chsp.blk_mul]
+  apply chsp.blk_eq_id (hi := hi) (hj := hj)
+  · intro i hi j hj
+    have i1 := cmat.mul_id_left n cmat.id i j hi
+    have i2 := cmat.mul_id_left n B i j hi
+    have i3 := cmat.mul_id_right n B i j hj
+    simp only [chsp.add_ap, chsp.mul_add_l, chsp.mul_add_r, chsp.mul_sub_l, chsp.mul_sub_r, chsp.mul_neg_l, chsp.mul_neg_r, i1, i2, i3]
+    ring
+  · intro i hi j hj
+    have i2 := cmat.mul_id_left n B i j hi
+    have i3 := cmat.mul_id_right n B i j hj
+    simp only [chsp.add_ap, chsp.mul_add_l, chsp.mul_add_r, chsp.mul_sub_l, chsp.mul_sub_r, chsp.mul_neg_l, chsp.mul_neg_r, i2, i3]
+    ring
+  · intro i hi j hj
+    have i2 := cmat.mul_id_left n B i j hi
+    have i3 := cmat.mul_id_right n B i j hj
+    simp only [chsp.add_ap, chsp.mul_add_l, chsp.mul_add_r, chsp.mul_sub_l, chsp.mul_sub_r, chsp.mul_neg_l, chsp.mul_neg_r, i2, i3]
+    ring
+  · intro i hi j hj
+    have i1 := cmat.mul_id_left n cmat.id i j hi
+    have i2 := cmat.mul_id_left n B i j hi
+    have i3 := cmat.mul_id_right n B i j hj
+    simp only [chsp.add_ap, chsp.mul_add_l, chsp.mul_add_r, chsp.mul_sub_l, chsp.mul_sub_r, chsp.mul_neg_l, chsp.mul_neg_r, i1, i2, i3]
+    ring
+
++ chsp.nminus_inv (n : ℕ) (C : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i < n + n) (hj : j < n + n) :
+    cmat.mul (n + n) (chsp.nminus n (chsp.neg C)) (chsp.nminus n C) i j = cmat.id i j
+  have e1 : chsp.nminus n (chsp.neg C) = chsp.blk n (chsp.add cmat.id (chsp.neg C)) (chsp.neg C) (chsp.neg (chsp.neg C)) (chsp.sub cmat.id (chsp.neg C)) := by rfl
+  have e2 : chsp.nminus n C = chsp.blk n (chsp.add cmat.id C) C (chsp.neg C) (chsp.sub cmat.id C) := by rfl
+  rw [e1, e2, chsp.blk_mul]
+  apply chsp.blk_eq_id (hi := hi) (hj := hj)
+  · intro i hi j hj
+    have i1 := cmat.mul_id_left n cmat.id i j hi
+    have i2 := cmat.mul_id_left n C i j hi
+    have i3 := cmat.mul_id_right n C i j hj
+    simp only [chsp.add_ap, chsp.mul_add_l, chsp.mul_add_r, chsp.mul_sub_l, chsp.mul_sub_r, chsp.mul_neg_l, chsp.mul_neg_r, i1, i2, i3]
+    ring
+  · intro i hi j hj
+    have i2 := cmat.mul_id_left n C i j hi
+    have i3 := cmat.mul_id_right n C i j hj
+    simp only [chsp.add_ap, chsp.mul_add_l, chsp.mul_add_r, chsp.mul_sub_l, chsp.mul_sub_r, chsp.mul_neg_l, chsp.mul_neg_r, i2, i3]
+    ring
+  · intro i hi j hj
+    have i2 := cmat.mul_id_left n C i j hi
+    have i3 := cmat.mul_id_right n C i j hj
+    simp only [chsp.add_ap, chsp.mul_add_l, chsp.mul_add_r, chsp.mul_sub_l, chsp.mul_sub_r, chsp.mul_neg_l, chsp.mul_neg_r, i2, i3]
+    ring
+  · intro i hi j hj
+    have i1 := cmat.mul_id_left n cmat.id i j hi
+    have i2 := cmat.mul_id_left n C i j hi
+    have i3 := cmat.mul_id_right n C i j hj
+    simp only [chsp.add_ap, chsp.mul_add_l, chsp.mul_add_r, chsp.mul_sub_l, chsp.mul_sub_r, chsp.mul_neg_l, chsp.mul_neg_r, i1, i2, i3]
+    ring
+
++ chsp.undo (n : ℕ) (g U V U' V' : ℕ → ℕ → ℂ)
+    (hU : ∀ i < n + n, ∀ j < n + n, cmat.mul (n + n) U' U i j = cmat.id i j)
+    (hV : ∀ i < n + n, ∀ j < n + n, cmat.mul (n + n) V' V i j = cmat.id i j) (i j : ℕ) (hi : i < n + n) :
+    cmat.mul (n + n) (cmat.mul (n + n) U' V') (cmat.mul (n + n) (cmat.mul (n + n) V U) g) i j = g i j
+  rw [cmat.mul_assoc (n + n) U' V' (cmat.mul (n + n) (cmat.mul (n + n) V U) g) i j]
+  have s1 : ∀ k < n + n, cmat.mul (n + n) V' (cmat.mul (n + n) (cmat.mul (n + n) V U) g) k j = cmat.mul (n + n) U g k j
+    intro k hk
+    rw [← cmat.mul_assoc (n + n) V' (cmat.mul (n + n) V U) g k j]
+    have s0 : ∀ r < n + n, cmat.mul (n + n) V' (cmat.mul (n + n) V U) k r = U k r
+      intro r hr
+      rw [← cmat.mul_assoc (n + n) V' V U k r]
+      have hq : ∀ q < n + n, cmat.mul (n + n) V' V k q = cmat.id k q := by intro q hq; exact hV k hk q hq
+      rw [cmat.mul_congr_left (n + n) (cmat.mul (n + n) V' V) cmat.id U k r hq]
+      exact cmat.mul_id_left (n + n) U k r hk
+    exact cmat.mul_congr_left (n + n) (cmat.mul (n + n) V' (cmat.mul (n + n) V U)) U g k j s0
+  rw [cmat.mul_congr_right (n + n) U' (cmat.mul (n + n) V' (cmat.mul (n + n) (cmat.mul (n + n) V U) g)) (cmat.mul (n + n) U g) i j s1]
+  rw [← cmat.mul_assoc (n + n) U' U g i j]
+  have hq : ∀ q < n + n, cmat.mul (n + n) U' U i q = cmat.id i q := by intro q hq; exact hU i hi q hq
+  rw [cmat.mul_congr_left (n + n) (cmat.mul (n + n) U' U) cmat.id g i j hq]
+  exact cmat.mul_id_left (n + n) g i j hi
+
+-- BIG CELL FACTORISATION (`siegelParabolic_sup_symm_eq_top` analogue).  Let g ∈ U(J_W), t purely
+-- imaginary, and Mi a two-sided inverse of M(t) = (α + β) + 2t(α − β).  With C = −½ (α − β) Mi
+-- (skew-hermitian) and p = n⁻(C) n(t·1) g ∈ P we have g = n(t·1)⁻¹ n⁻(C)⁻¹ p = n(−t·1) n⁻(−C) p.
++ chsp.bigcell_factor (n : ℕ) (g Mi : ℕ → ℕ → ℂ) (t : ℂ)
+    (unit : cmat.is_unitary (n + n) (chsp.jsig n) g) (ht : complex.conj t = complex.neg t)
+    (inv_l : ∀ i < n, ∀ j < n, cmat.mul n Mi (chsp.cell (chsp.alpha n g) (chsp.beta n g) t) i j = cmat.id i j)
+    (inv_r : ∀ i < n, ∀ j < n, cmat.mul n (chsp.cell (chsp.alpha n g) (chsp.beta n g) t) Mi i j = cmat.id i j) :
+    chsp.skew n (chsp.ccell n (chsp.alpha n g) (chsp.beta n g) Mi) ∧
+      chsp.parabolic n (cmat.mul (n + n) (cmat.mul (n + n) (chsp.nminus n (chsp.ccell n (chsp.alpha n g) (chsp.beta n g) Mi)) (chsp.nplus n (chsp.smul t cmat.id))) g) ∧
+      ∀ i < n + n, ∀ j < n + n,
+        cmat.mul (n + n) (cmat.mul (n + n) (chsp.nplus n (chsp.neg (chsp.smul t cmat.id))) (chsp.nminus n (chsp.neg (chsp.ccell n (chsp.alpha n g) (chsp.beta n g) Mi))))
+          (cmat.mul (n + n) (cmat.mul (n + n) (chsp.nminus n (chsp.ccell n (chsp.alpha n g) (chsp.beta n g) Mi)) (chsp.nplus n (chsp.smul t cmat.id))) g) i j = g i j
+  have iso : ∀ i < n, ∀ j < n, cmat.mul n (cmat.adj (chsp.alpha n g)) (chsp.alpha n g) i j = cmat.mul n (cmat.adj (chsp.beta n g)) (chsp.beta n g) i j
+    intro i hi j hj; exact chsp.iso n g unit i j hi hj
+  have hZ : ∀ k < n, ∀ r < n, complex.add (cmat.mul n (cmat.adj (chsp.cell (chsp.alpha n g) (chsp.beta n g) t)) (chsp.sub (chsp.alpha n g) (chsp.beta n g)) k r)
+      (cmat.mul n (cmat.adj (chsp.sub (chsp.alpha n g) (chsp.beta n g))) (chsp.cell (chsp.alpha n g) (chsp.beta n g) t) k r) = complex.zero
+    intro k hk r hr; exact chsp.cell_iso n (chsp.alpha n g) (chsp.beta n g) t ht iso k r hk hr
+  have sk := chsp.ccell_skew n (chsp.alpha n g) (chsp.beta n g) (chsp.cell (chsp.alpha n g) (chsp.beta n g) t) Mi inv_r hZ
+  have uV := chsp.nminus_unitary n (chsp.ccell n (chsp.alpha n g) (chsp.beta n g) Mi) sk
+  have uU := chsp.nplus_unitary n (chsp.smul t cmat.id) (chsp.scalar_skew n t ht)
+  have uVU := unitary.mul_mem (n + n) (chsp.jsig n) (chsp.nminus n (chsp.ccell n (chsp.alpha n g) (chsp.beta n g) Mi)) (chsp.nplus n (chsp.smul t cmat.id)) uV uU
+  have up := unitary.mul_mem (n + n) (chsp.jsig n) (cmat.mul (n + n) (chsp.nminus n (chsp.ccell n (chsp.alpha n g) (chsp.beta n g) Mi)) (chsp.nplus n (chsp.smul t cmat.id))) g uVU unit
+  have st := chsp.bigcell_stab n g Mi t inv_l
+  have hU : ∀ i < n + n, ∀ j < n + n, cmat.mul (n + n) (chsp.nplus n (chsp.neg (chsp.smul t cmat.id))) (chsp.nplus n (chsp.smul t cmat.id)) i j = cmat.id i j
+    intro i hi j hj; exact chsp.nplus_inv n (chsp.smul t cmat.id) i j hi hj
+  have hV : ∀ i < n + n, ∀ j < n + n, cmat.mul (n + n) (chsp.nminus n (chsp.neg (chsp.ccell n (chsp.alpha n g) (chsp.beta n g) Mi))) (chsp.nminus n (chsp.ccell n (chsp.alpha n g) (chsp.beta n g) Mi)) i j = cmat.id i j
+    intro i hi j hj; exact chsp.nminus_inv n (chsp.ccell n (chsp.alpha n g) (chsp.beta n g) Mi) i j hi hj
+  refine ⟨sk, ⟨up, st⟩, ?_⟩
+  intro i hi j hj
+  exact chsp.undo n g (chsp.nplus n (chsp.smul t cmat.id)) (chsp.nminus n (chsp.ccell n (chsp.alpha n g) (chsp.beta n g) Mi)) (chsp.nplus n (chsp.neg (chsp.smul t cmat.id))) (chsp.nminus n (chsp.neg (chsp.ccell n (chsp.alpha n g) (chsp.beta n g) Mi))) hU hV i j hi
+
+-- ====================================================================================
+-- SECTION 6: A PURELY IMAGINARY PARAMETER t WITH det M(t) ≠ 0
+-- ====================================================================================
+
++ chsp.eval2 (c : ℕ → ℂ) (w : ℂ) : cpoly_eval c 2 w = complex.add (c 0) (complex.mul (c 1) w)
+  have e : cpoly_eval c 2 w = csum (0 + 1 + 1) (fun k => complex.mul (c k) (cpow_nat w k)) := by rfl
+  have p0 : cpow_nat w 0 = complex.one := by rfl
+  have p1 : cpow_nat w (0 + 1) = complex.mul complex.one w := by rfl
+  rw [e, csum.succ, csum.succ, csum.zero, p0, p1]
+  ring
+
+-- The coefficients of the matrix polynomial w ↦ M(w s) = (a + b) + w · 2s(a − b).
+-> chsp.cpoly (a b : ℕ → ℕ → ℂ) (s : ℂ) (i j k : ℕ) : ℂ :=
+  if k = 0 then complex.add (a i j) (b i j) else complex.mul (complex.add s s) (complex.sub (a i j) (b i j))
+
++ chsp.cpoly_eval (a b : ℕ → ℕ → ℂ) (s w : ℂ) (i j : ℕ) :
+    cpoly_eval (chsp.cpoly a b s i j) 2 w = chsp.cell a b (complex.mul w s) i j
+  rw [chsp.eval2]
+  have c0 : chsp.cpoly a b s i j 0 = complex.add (a i j) (b i j) := by rfl
+  have c1 : chsp.cpoly a b s i j 1 = complex.mul (complex.add s s) (complex.sub (a i j) (b i j)) := by rfl
+  have ce : chsp.cell a b (complex.mul w s) i j =
+      complex.add (complex.add (a i j) (b i j)) (complex.mul (complex.add (complex.mul w s) (complex.mul w s)) (complex.sub (a i j) (b i j))) := by rfl
+  rw [c0, c1, ce]
+  ring
+
++ chsp.two_ne_zero_pow (n : ℕ) : complex.of_real ((2 : ℝ) ^ n) ≠ complex.zero
+  intro h
+  have hre : complex.re (complex.of_real ((2 : ℝ) ^ n)) = complex.re complex.zero := by rw [h]
+  simp at hre
+  have h2 : (0 : ℝ) < 2 := by norm_num
+  have hp : 0 < (2 : ℝ) ^ n := pow_pos.real 2 n h2
+  linarith
+
++ chsp.add_self_ne_zero (s : ℂ) (hs : s ≠ complex.zero) : complex.add s s ≠ complex.zero
+  intro h
+  apply hs
+  have e : s = complex.mul (complex.of_real (1 / 2)) (complex.add s s) := by apply complex.ext <;> simp <;> ring
+  rw [e, h]; ring
+
+-- det M(m s) ≠ 0 for some natural m ≤ 2n, provided det β ≠ 0 (M(w s) = 2β at w = −1/(2s)).
++ chsp.exists_t (n : ℕ) (a b : ℕ → ℕ → ℂ) (s : ℂ) (hs : s ≠ complex.zero) (hb : cmat.det n b ≠ complex.zero) :
+    ∃ m : ℕ, m < n * 2 + 1 ∧ cmat.det n (chsp.cell a b (complex.mul (complex.of_real (m : ℝ)) s)) ≠ complex.zero
+  have hss := chsp.add_self_ne_zero s hs
+  have hinv : complex.mul (complex.add s s) (complex.inv (complex.add s s)) = complex.one := complex.mul_inv_cancel (complex.add s s) hss
+  have v0 : ∀ i j : ℕ, cpoly_eval (chsp.cpoly a b s i j) 2 (complex.neg (complex.inv (complex.add s s))) = complex.mul (complex.of_real 2) (b i j)
+    intro i j
+    rw [chsp.eval2]
+    have c0 : chsp.cpoly a b s i j 0 = complex.add (a i j) (b i j) := by rfl
+    have c1 : chsp.cpoly a b s i j 1 = complex.mul (complex.add s s) (complex.sub (a i j) (b i j)) := by rfl
+    rw [c0, c1]
+    have r1 : complex.mul (complex.mul (complex.add s s) (complex.sub (a i j) (b i j))) (complex.neg (complex.inv (complex.add s s))) =
+        complex.neg (complex.mul (complex.mul (complex.add s s) (complex.inv (complex.add s s))) (complex.sub (a i j) (b i j))) := by ring
+    rw [r1, hinv]
+    apply complex.ext <;> simp <;> ring
+  have f0 : (fun i j => cpoly_eval (chsp.cpoly a b s i j) 2 (complex.neg (complex.inv (complex.add s s)))) = (fun i j => complex.mul (complex.of_real 2) (b i j))
+    funext i; funext j; exact v0 i j
+  have hev := cmat.det_poly_eval n 2 (chsp.cpoly a b s) (complex.neg (complex.inv (complex.add s s)))
+  rw [f0, cmat.det_real_smul_eq] at hev
+  have hnz : ∀ k < 1, ∃ w : ℂ, cpoly_eval ((fun _ => cmat.det_poly n 2 (chsp.cpoly a b s)) k) (n * 2 + 1) w ≠ complex.zero
+    intro k hk
+    refine ⟨complex.neg (complex.inv (complex.add s s)), ?_⟩
+    rw [hev]
+    exact complex.mul_ne_zero (complex.of_real ((2 : ℝ) ^ n)) (cmat.det n b) (chsp.two_ne_zero_pow n) hb
+  have ex := cpoly.exists_nat_nonroot_all 1 (n * 2) (fun _ => cmat.det_poly n 2 (chsp.cpoly a b s)) hnz
+  obtain ⟨m, hm, hroot⟩ := ex
+  refine ⟨m, by omega, ?_⟩
+  have h0 := hroot 0 (by omega)
+  have hev2 := cmat.det_poly_eval n 2 (chsp.cpoly a b s) (complex.of_real (m : ℝ))
+  have f1 : (fun i j => cpoly_eval (chsp.cpoly a b s i j) 2 (complex.of_real (m : ℝ))) = chsp.cell a b (complex.mul (complex.of_real (m : ℝ)) s)
+    funext i; funext j; exact chsp.cpoly_eval a b s (complex.of_real (m : ℝ)) i j
+  rw [f1] at hev2
+  rw [← hev2]
+  exact h0
+
+-- ====================================================================================
+-- SECTION 7: RATIONALITY, INTEGRALITY AND THE RATIONAL INVERSE OF M(t)
+-- ====================================================================================
+
+-- All entries X i j (i, j < m) lie in R.
+-> chsp.ent (R : ℂ → Prop) (m : ℕ) (X : ℕ → ℕ → ℂ) : Prop := ∀ i < m, ∀ j < m, R (X i j)
+
+-> chsp.trunc (n : ℕ) (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := if i < n ∧ j < n then A i j else complex.zero
+
++ chsp.sign_mem (E : ℂ → Prop) (ring : csubring E) (k : ℕ) : E (csign k)
+  by_cases even : k % 2 = 0
+  · rw [csign.even k even]; exact ring.2.1
+  · rw [csign.odd k even]; exact ring.2.2.2.1 complex.one ring.2.1
+
++ chsp.det_mem (E : ℂ → Prop) (ring : csubring E) (n : ℕ) : ∀ A : ℕ → ℕ → ℂ, (∀ i j : ℕ, E (A i j)) → E (cmat.det n A)
+  induction n with A h k ih A h
+  · rw [cmat.det_zero_eq]; exact ring.2.1
+  · rw [succ_eq_add_one.nat, cmat.det_succ_eq]; apply csubring.csum_mem E ring; intro j _
+    have minor : ∀ b c : ℕ, E (minor_mat A k j b c) := by intro b c; unfold minor_mat; exact h _ _
+    exact ring.2.2.2.2 _ _ (chsp.sign_mem E ring (k + j)) (ring.2.2.2.2 _ _ (h k j) (ih (minor_mat A k j) minor))
+
++ chsp.inv_mem (E : ℂ → Prop) (field : csubfield E) (n : ℕ) (A : ℕ → ℕ → ℂ) (h : ∀ i j : ℕ, E (A i j)) (i j : ℕ) : E (cmat.inv n A i j)
+  have iv : E (complex.inv (cmat.det n A))
+    by_cases z : cmat.det n A = complex.zero
+    · have iz : complex.inv complex.zero = complex.zero := by unfold complex.inv; apply complex.ext <;> simp
+      rw [z, iz]; exact field.1.1
+    · exact field.2 _ (chsp.det_mem E field.1 n A h) z
+  have minor : ∀ b c : ℕ, E (minor_mat A j i b c) := by intro b c; unfold minor_mat; exact h _ _
+  unfold cmat.inv cmat.adjugate cmat.cofactor
+  exact field.1.2.2.2.2 _ _ iv (field.1.2.2.2.2 _ _ (chsp.sign_mem E field.1 (j + i)) (chsp.det_mem E field.1 (n - 1) (minor_mat A j i) minor))
+
+-- Mi = (trunc M)⁻¹ is a two-sided inverse of M on the first n indices, rational when M is.
++ chsp.inv_two_sided (n : ℕ) (M : ℕ → ℕ → ℂ) (hdet : cmat.det n M ≠ complex.zero) :
+    (∀ i < n, ∀ j < n, cmat.mul n (cmat.inv n (chsp.trunc n M)) M i j = cmat.id i j) ∧
+      (∀ i < n, ∀ j < n, cmat.mul n M (cmat.inv n (chsp.trunc n M)) i j = cmat.id i j)
+  have tr : ∀ i < n, ∀ j < n, chsp.trunc n M i j = M i j
+    intro i hi j hj; unfold chsp.trunc; have c : i < n ∧ j < n := ⟨hi, hj⟩
+    rw [if_pos c]
+  have hdet' : cmat.det n (chsp.trunc n M) ≠ complex.zero
+    rw [cmat.det_congr n (chsp.trunc n M) M tr]; exact hdet
+  constructor
+  · intro i hi j hj
+    have c : ∀ k < n, M k j = chsp.trunc n M k j := by intro k hk; rw [tr k hk j hj]
+    rw [cmat.mul_congr_right n (cmat.inv n (chsp.trunc n M)) M (chsp.trunc n M) i j c]
+    exact cmat.inv_mul_eq_id n (chsp.trunc n M) hdet' i hi j hj
+  · intro i hi j hj
+    have c : ∀ k < n, M i k = chsp.trunc n M i k := by intro k hk; rw [tr i hi k hk]
+    rw [cmat.mul_congr_left n M (chsp.trunc n M) (cmat.inv n (chsp.trunc n M)) i j c]
+    exact cmat.mul_inv_eq_id n (chsp.trunc n M) hdet' i hi j hj
+
++ chsp.inv_trunc_mem (E : ℂ → Prop) (field : csubfield E) (n : ℕ) (M : ℕ → ℕ → ℂ) (h : chsp.ent E n M) :
+    chsp.ent E n (cmat.inv n (chsp.trunc n M))
+  intro i hi j hj
+  apply chsp.inv_mem E field n (chsp.trunc n M)
+  intro a b; unfold chsp.trunc
+  by_cases c : a < n ∧ b < n
+  · rw [if_pos c]; exact h a c.1 b c.2
+  · rw [if_neg c]; exact field.1.1
+
+-- closure of `chsp.ent` (R a subring)
++ chsp.ent_mul (R : ℂ → Prop) (ring : csubring R) (m : ℕ) (X Y : ℕ → ℕ → ℂ) (hX : chsp.ent R m X) (hY : chsp.ent R m Y) :
+    chsp.ent R m (cmat.mul m X Y)
+  intro i hi j hj; rw [chsp.mul_def]; apply csubring.csum_mem R ring; intro k hk
+  exact ring.2.2.2.2 _ _ (hX i hi k hk) (hY k hk j hj)
+
++ chsp.ent_add (R : ℂ → Prop) (ring : csubring R) (m : ℕ) (X Y : ℕ → ℕ → ℂ) (hX : chsp.ent R m X) (hY : chsp.ent R m Y) :
+    chsp.ent R m (chsp.add X Y)
+  intro i hi j hj; rw [chsp.add_ap]; exact ring.2.2.1 _ _ (hX i hi j hj) (hY i hi j hj)
+
++ chsp.ent_neg (R : ℂ → Prop) (ring : csubring R) (m : ℕ) (X : ℕ → ℕ → ℂ) (hX : chsp.ent R m X) :
+    chsp.ent R m (chsp.neg X)
+  intro i hi j hj; rw [chsp.neg_ap]; exact ring.2.2.2.1 _ (hX i hi j hj)
+
++ chsp.ent_sub (R : ℂ → Prop) (ring : csubring R) (m : ℕ) (X Y : ℕ → ℕ → ℂ) (hX : chsp.ent R m X) (hY : chsp.ent R m Y) :
+    chsp.ent R m (chsp.sub X Y)
+  intro i hi j hj; rw [chsp.sub_ap, complex.sub_eq_add_neg]
+  exact ring.2.2.1 _ _ (hX i hi j hj) (ring.2.2.2.1 _ (hY i hi j hj))
+
++ chsp.ent_smul (R : ℂ → Prop) (ring : csubring R) (m : ℕ) (c : ℂ) (hc : R c) (X : ℕ → ℕ → ℂ) (hX : chsp.ent R m X) :
+    chsp.ent R m (chsp.smul c X)
+  intro i hi j hj; rw [chsp.smul_ap]; exact ring.2.2.2.2 _ _ hc (hX i hi j hj)
+
++ chsp.ent_id (R : ℂ → Prop) (ring : csubring R) (m : ℕ) : chsp.ent R m cmat.id
+  intro i hi j hj; unfold cmat.id
+  by_cases e : i = j
+  · rw [if_pos e]; exact ring.2.1
+  · rw [if_neg e]; exact ring.1
+
++ chsp.ent_zero (R : ℂ → Prop) (ring : csubring R) (m : ℕ) : chsp.ent R m chsp.zero
+  intro i hi j hj; unfold chsp.zero; exact ring.1
+
++ chsp.ent_blk (R : ℂ → Prop) (n : ℕ) (A B C D : ℕ → ℕ → ℂ) (hA : chsp.ent R n A) (hB : chsp.ent R n B) (hC : chsp.ent R n C) (hD : chsp.ent R n D) :
+    chsp.ent R (n + n) (chsp.blk n A B C D)
+  intro i hi j hj; unfold chsp.blk
+  by_cases a : i < n
+  · by_cases b : j < n
+    · rw [if_pos a, if_pos b]; exact hA i a j b
+    · have jn : j - n < n := by omega
+      rw [if_pos a, if_neg b]; exact hB i a (j - n) jn
+  · have iN : i - n < n := by omega
+    by_cases b : j < n
+    · rw [if_neg a, if_pos b]; exact hC (i - n) iN j b
+    · have jn : j - n < n := by omega
+      rw [if_neg a, if_neg b]; exact hD (i - n) iN (j - n) jn
+
++ chsp.ent_alpha (R : ℂ → Prop) (ring : csubring R) (n : ℕ) (g : ℕ → ℕ → ℂ) (h : chsp.ent R (n + n) g) : chsp.ent R n (chsp.alpha n g)
+  intro i hi j hj; unfold chsp.alpha
+  have i1 : i < n + n := by omega
+  have j1 : j < n + n := by omega
+  have j2 : n + j < n + n := by omega
+  exact ring.2.2.1 _ _ (h i i1 j j1) (h i i1 (n + j) j2)
+
++ chsp.ent_beta (R : ℂ → Prop) (ring : csubring R) (n : ℕ) (g : ℕ → ℕ → ℂ) (h : chsp.ent R (n + n) g) : chsp.ent R n (chsp.beta n g)
+  intro i hi j hj; unfold chsp.beta
+  have i2 : n + i < n + n := by omega
+  have j1 : j < n + n := by omega
+  have j2 : n + j < n + n := by omega
+  exact ring.2.2.1 _ _ (h (n + i) i2 j j1) (h (n + i) i2 (n + j) j2)
+
++ chsp.ent_nplus (R : ℂ → Prop) (ring : csubring R) (n : ℕ) (B : ℕ → ℕ → ℂ) (h : chsp.ent R n B) : chsp.ent R (n + n) (chsp.nplus n B)
+  have e : chsp.nplus n B = chsp.blk n (chsp.add cmat.id B) (chsp.neg B) B (chsp.sub cmat.id B) := by rfl
+  rw [e]
+  have hi := chsp.ent_id R ring n
+  exact chsp.ent_blk R n (chsp.add cmat.id B) (chsp.neg B) B (chsp.sub cmat.id B) (chsp.ent_add R ring n cmat.id B hi h) (chsp.ent_neg R ring n B h) h (chsp.ent_sub R ring n cmat.id B hi h)
+
++ chsp.ent_nminus (R : ℂ → Prop) (ring : csubring R) (n : ℕ) (C : ℕ → ℕ → ℂ) (h : chsp.ent R n C) : chsp.ent R (n + n) (chsp.nminus n C)
+  have e : chsp.nminus n C = chsp.blk n (chsp.add cmat.id C) C (chsp.neg C) (chsp.sub cmat.id C) := by rfl
+  rw [e]
+  have hi := chsp.ent_id R ring n
+  exact chsp.ent_blk R n (chsp.add cmat.id C) C (chsp.neg C) (chsp.sub cmat.id C) (chsp.ent_add R ring n cmat.id C hi h) h (chsp.ent_neg R ring n C h) (chsp.ent_sub R ring n cmat.id C hi h)
+
++ chsp.half_mem (E : ℂ → Prop) (field : csubfield E) : E chsp.half
+  have hne : complex.add complex.one complex.one ≠ complex.zero
+    intro h
+    have hre : complex.re (complex.add complex.one complex.one) = complex.re complex.zero := by rw [h]
+    simp at hre
+  have h2 : complex.mul chsp.half (complex.add complex.one complex.one) = complex.one
+    unfold chsp.half; apply complex.ext <;> simp <;> ring
+  have e : chsp.half = complex.mul (complex.mul chsp.half (complex.add complex.one complex.one)) (complex.inv (complex.add complex.one complex.one))
+    rw [complex.mul_assoc, complex.mul_inv_cancel (complex.add complex.one complex.one) hne, complex.mul_one]
+  rw [e, h2, complex.one_mul]
+  have one2 : E (complex.add complex.one complex.one) := field.1.2.2.1 _ _ field.1.2.1 field.1.2.1
+  exact field.2 _ one2 hne
+
++ chsp.nat_mem (R : ℂ → Prop) (ring : csubring R) (m : ℕ) : R (complex.of_real (m : ℝ))
+  have hrec : ∀ k : ℕ, R (complex.of_real (k : ℝ))
+    intro k
+    induction k with r ih
+    · have e : complex.of_real ((0 : ℕ) : ℝ) = complex.zero := by apply complex.ext <;> simp
+      rw [e]; exact ring.1
+    · rw [succ_eq_add_one.nat]
+      have e : complex.of_real (((r + 1) : ℕ) : ℝ) = complex.add (complex.of_real (r : ℝ)) complex.one := by apply complex.ext <;> simp
+      rw [e]; exact ring.2.2.1 _ _ ih ring.2.1
+  exact hrec m
+
+-- ====================================================================================
+-- SECTION 8: GENERATION — THE FACTORISATION g = n(−t·1) n⁻(−C) p
+-- ====================================================================================
+
+-- The integral parameter t = m s, the rational inverse Mi = M(t)⁻¹, C = −½ (α − β) Mi and
+-- p = n⁻(C) n(t·1) g.
+-> chsp.tpar (m : ℕ) (s : ℂ) : ℂ := complex.mul (complex.of_real (m : ℝ)) s
+
+-> chsp.minv (n : ℕ) (g : ℕ → ℕ → ℂ) (t : ℂ) : ℕ → ℕ → ℂ :=
+  cmat.inv n (chsp.trunc n (chsp.cell (chsp.alpha n g) (chsp.beta n g) t))
+
+-> chsp.cpar (n : ℕ) (g : ℕ → ℕ → ℂ) (t : ℂ) : ℕ → ℕ → ℂ := chsp.ccell n (chsp.alpha n g) (chsp.beta n g) (chsp.minv n g t)
+
+-> chsp.ppar (n : ℕ) (g : ℕ → ℕ → ℂ) (t : ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul (n + n) (cmat.mul (n + n) (chsp.nminus n (chsp.cpar n g t)) (chsp.nplus n (chsp.smul t cmat.id))) g
+
+-- GENERATION (rational g with det β ≠ 0).  E a subfield of ℂ closed under nothing more, O ⊆ E a
+-- subring ("integers"), s ∈ O purely imaginary and nonzero.  For g ∈ U(J_W) with entries in E and
+-- det β ≠ 0 there is m ≤ 2n such that, with t = m s ∈ O:
+--   u = n(t·1) and u⁻¹ = n(−t·1) have entries in O (integral at every place where O is integral),
+--   C = −½ (α − β) M(t)⁻¹ is skew-hermitian with entries in E, so v = n⁻(C) ∈ N⁻(E),
+--   p = v u g ∈ P has entries in E, and g = u⁻¹ v⁻¹ p = n(−t·1) n⁻(−C) p.
++ chsp.factor_of_det (E O : ℂ → Prop) (field : csubfield E) (ring : csubring O) (incl : ∀ z : ℂ, O z → E z)
+    (s : ℂ) (sO : O s) (sk : complex.conj s = complex.neg s) (s0 : s ≠ complex.zero)
+    (n : ℕ) (g : ℕ → ℕ → ℂ) (unit : cmat.is_unitary (n + n) (chsp.jsig n) g) (rat : chsp.ent E (n + n) g)
+    (hb : cmat.det n (chsp.beta n g) ≠ complex.zero) :
+    ∃ m : ℕ, m < n * 2 + 1 ∧ O (chsp.tpar m s) ∧ complex.conj (chsp.tpar m s) = complex.neg (chsp.tpar m s) ∧
+      chsp.ent O (n + n) (chsp.nplus n (chsp.smul (chsp.tpar m s) cmat.id)) ∧
+      chsp.ent O (n + n) (chsp.nplus n (chsp.neg (chsp.smul (chsp.tpar m s) cmat.id))) ∧
+      chsp.skew n (chsp.cpar n g (chsp.tpar m s)) ∧ chsp.ent E n (chsp.cpar n g (chsp.tpar m s)) ∧
+      chsp.parabolic n (chsp.ppar n g (chsp.tpar m s)) ∧ chsp.ent E (n + n) (chsp.ppar n g (chsp.tpar m s)) ∧
+      ∀ i < n + n, ∀ j < n + n,
+        cmat.mul (n + n) (cmat.mul (n + n) (chsp.nplus n (chsp.neg (chsp.smul (chsp.tpar m s) cmat.id))) (chsp.nminus n (chsp.neg (chsp.cpar n g (chsp.tpar m s)))))
+          (chsp.ppar n g (chsp.tpar m s)) i j = g i j
+  have ex := chsp.exists_t n (chsp.alpha n g) (chsp.beta n g) s s0 hb
+  obtain ⟨m, hm, hdet⟩ := ex
+  have et : chsp.tpar m s = complex.mul (complex.of_real (m : ℝ)) s := by rfl
+  rw [← et] at hdet
+  refine ⟨m, hm, ?_⟩
+  have tO : O (chsp.tpar m s)
+    rw [et]; exact ring.2.2.2.2 _ _ (chsp.nat_mem O ring m) sO
+  have tsk : complex.conj (chsp.tpar m s) = complex.neg (chsp.tpar m s)
+    rw [et, complex.conj_mul, complex.conj_of_real, sk]; ring
+  have tE := incl (chsp.tpar m s) tO
+  have inv := chsp.inv_two_sided n (chsp.cell (chsp.alpha n g) (chsp.beta n g) (chsp.tpar m s)) hdet
+  obtain ⟨il, ir⟩ := inv
+  have eMi : chsp.minv n g (chsp.tpar m s) = cmat.inv n (chsp.trunc n (chsp.cell (chsp.alpha n g) (chsp.beta n g) (chsp.tpar m s))) := by rfl
+  have eC : chsp.cpar n g (chsp.tpar m s) = chsp.ccell n (chsp.alpha n g) (chsp.beta n g) (cmat.inv n (chsp.trunc n (chsp.cell (chsp.alpha n g) (chsp.beta n g) (chsp.tpar m s)))) := by rfl
+  have eP : chsp.ppar n g (chsp.tpar m s) = cmat.mul (n + n) (cmat.mul (n + n) (chsp.nminus n (chsp.cpar n g (chsp.tpar m s))) (chsp.nplus n (chsp.smul (chsp.tpar m s) cmat.id))) g := by rfl
+  rw [eP, eC]
+  have bf := chsp.bigcell_factor n g (cmat.inv n (chsp.trunc n (chsp.cell (chsp.alpha n g) (chsp.beta n g) (chsp.tpar m s)))) (chsp.tpar m s) unit tsk il ir
+  obtain ⟨skC, par, dec⟩ := bf
+  have eA := chsp.ent_alpha E field.1 n g rat
+  have eB := chsp.ent_beta E field.1 n g rat
+  have eM : chsp.ent E n (chsp.cell (chsp.alpha n g) (chsp.beta n g) (chsp.tpar m s))
+    rw [chsp.cell_fn]
+    have x1 := chsp.ent_add E field.1 n (chsp.alpha n g) (chsp.beta n g) eA eB
+    have x2 := chsp.ent_sub E field.1 n (chsp.alpha n g) (chsp.beta n g) eA eB
+    have tt : E (complex.add (chsp.tpar m s) (chsp.tpar m s)) := field.1.2.2.1 _ _ tE tE
+    have x3 := chsp.ent_smul E field.1 n (complex.add (chsp.tpar m s) (chsp.tpar m s)) tt (chsp.sub (chsp.alpha n g) (chsp.beta n g)) x2
+    exact chsp.ent_add E field.1 n (chsp.add (chsp.alpha n g) (chsp.beta n g)) (chsp.smul (complex.add (chsp.tpar m s) (chsp.tpar m s)) (chsp.sub (chsp.alpha n g) (chsp.beta n g))) x1 x3
+  have eI := chsp.inv_trunc_mem E field n (chsp.cell (chsp.alpha n g) (chsp.beta n g) (chsp.tpar m s)) eM
+  have eCC : chsp.ent E n (chsp.ccell n (chsp.alpha n g) (chsp.beta n g) (cmat.inv n (chsp.trunc n (chsp.cell (chsp.alpha n g) (chsp.beta n g) (chsp.tpar m s)))))
+    have e : chsp.ccell n (chsp.alpha n g) (chsp.beta n g) (cmat.inv n (chsp.trunc n (chsp.cell (chsp.alpha n g) (chsp.beta n g) (chsp.tpar m s)))) =
+        chsp.smul (complex.neg chsp.half) (cmat.mul n (chsp.sub (chsp.alpha n g) (chsp.beta n g)) (cmat.inv n (chsp.trunc n (chsp.cell (chsp.alpha n g) (chsp.beta n g) (chsp.tpar m s))))) := by rfl
+    rw [e]
+    have x2 := chsp.ent_sub E field.1 n (chsp.alpha n g) (chsp.beta n g) eA eB
+    have x4 := chsp.ent_mul E field.1 n (chsp.sub (chsp.alpha n g) (chsp.beta n g)) (cmat.inv n (chsp.trunc n (chsp.cell (chsp.alpha n g) (chsp.beta n g) (chsp.tpar m s)))) x2 eI
+    have hh : E (complex.neg chsp.half) := field.1.2.2.2.1 _ (chsp.half_mem E field)
+    exact chsp.ent_smul E field.1 n (complex.neg chsp.half) hh (cmat.mul n (chsp.sub (chsp.alpha n g) (chsp.beta n g)) (cmat.inv n (chsp.trunc n (chsp.cell (chsp.alpha n g) (chsp.beta n g) (chsp.tpar m s))))) x4
+  have uO : chsp.ent O n (chsp.smul (chsp.tpar m s) cmat.id) := chsp.ent_smul O ring n (chsp.tpar m s) tO cmat.id (chsp.ent_id O ring n)
+  have uE : chsp.ent E n (chsp.smul (chsp.tpar m s) cmat.id) := chsp.ent_smul E field.1 n (chsp.tpar m s) tE cmat.id (chsp.ent_id E field.1 n)
+  have eV := chsp.ent_nminus E field.1 n (chsp.ccell n (chsp.alpha n g) (chsp.beta n g) (cmat.inv n (chsp.trunc n (chsp.cell (chsp.alpha n g) (chsp.beta n g) (chsp.tpar m s))))) eCC
+  have eU := chsp.ent_nplus E field.1 n (chsp.smul (chsp.tpar m s) cmat.id) uE
+  have eVU := chsp.ent_mul E field.1 (n + n) (chsp.nminus n (chsp.ccell n (chsp.alpha n g) (chsp.beta n g) (cmat.inv n (chsp.trunc n (chsp.cell (chsp.alpha n g) (chsp.beta n g) (chsp.tpar m s)))))) (chsp.nplus n (chsp.smul (chsp.tpar m s) cmat.id)) eV eU
+  have eP2 := chsp.ent_mul E field.1 (n + n) (cmat.mul (n + n) (chsp.nminus n (chsp.ccell n (chsp.alpha n g) (chsp.beta n g) (cmat.inv n (chsp.trunc n (chsp.cell (chsp.alpha n g) (chsp.beta n g) (chsp.tpar m s)))))) (chsp.nplus n (chsp.smul (chsp.tpar m s) cmat.id))) g eVU rat
+  exact ⟨tO, tsk, chsp.ent_nplus O ring n (chsp.smul (chsp.tpar m s) cmat.id) uO, chsp.ent_nplus O ring n (chsp.neg (chsp.smul (chsp.tpar m s) cmat.id)) (chsp.ent_neg O ring n (chsp.smul (chsp.tpar m s) cmat.id) uO), skC, eCC, par, eP2, dec⟩
+
++ chsp.pair_ap (n : ℕ) (γ : ℕ → ℕ → ℂ) (a b : ℕ) : chsp.pair n γ a b = chsp.blk n γ chsp.zero chsp.zero cmat.id a b := by rfl
+
++ chsp.pair_beta (n : ℕ) (γ : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i < n) (hj : j < n) : chsp.beta n (chsp.pair n γ) i j = cmat.id i j
+  unfold chsp.beta
+  rw [chsp.pair_ap, chsp.pair_ap]
+  unfold chsp.blk
+  have h1 : ¬ (n + i < n) := by omega
+  have h2 : ¬ (n + j < n) := by omega
+  have h3 : n + i - n = i := by omega
+  have h4 : n + j - n = j := by omega
+  simp only [if_neg h1, if_pos hj, if_neg h2, h3, h4]
+  unfold chsp.zero; ring
+
++ chsp.pair_ent (E : ℂ → Prop) (ring : csubring E) (n : ℕ) (γ : ℕ → ℕ → ℂ) (rat : chsp.ent E n γ) : chsp.ent E (n + n) (chsp.pair n γ)
+  have e : chsp.pair n γ = chsp.blk n γ chsp.zero chsp.zero cmat.id := by rfl
+  rw [e]
+  exact chsp.ent_blk E n γ chsp.zero chsp.zero cmat.id rat (chsp.ent_zero E ring n) (chsp.ent_zero E ring n) (chsp.ent_id E ring n)
+
+-- MAIN (`chsp.factor`).  For γ rational unitary (γ†γ = 1, entries in E) the element (γ, 1) of
+-- U(W), W = V ⊕ V⁻, factors as (γ, 1) = u⁻¹ v⁻¹ p with u = n(t·1) ∈ N(O) (t = m s, m ≤ 2n, so u and
+-- u⁻¹ = n(−t·1) are integral), v = n⁻(C) ∈ N⁻(E) (C skew-hermitian, rational) and p ∈ P(E).
++ chsp.factor (E O : ℂ → Prop) (field : csubfield E) (ring : csubring O) (incl : ∀ z : ℂ, O z → E z)
+    (s : ℂ) (sO : O s) (sk : complex.conj s = complex.neg s) (s0 : s ≠ complex.zero)
+    (n : ℕ) (γ : ℕ → ℕ → ℂ) (unit : cmat.is_unitary n cmat.id γ) (rat : chsp.ent E n γ) :
+    ∃ m : ℕ, m < n * 2 + 1 ∧ O (chsp.tpar m s) ∧ complex.conj (chsp.tpar m s) = complex.neg (chsp.tpar m s) ∧
+      chsp.ent O (n + n) (chsp.nplus n (chsp.smul (chsp.tpar m s) cmat.id)) ∧
+      chsp.ent O (n + n) (chsp.nplus n (chsp.neg (chsp.smul (chsp.tpar m s) cmat.id))) ∧
+      chsp.skew n (chsp.cpar n (chsp.pair n γ) (chsp.tpar m s)) ∧ chsp.ent E n (chsp.cpar n (chsp.pair n γ) (chsp.tpar m s)) ∧
+      chsp.parabolic n (chsp.ppar n (chsp.pair n γ) (chsp.tpar m s)) ∧ chsp.ent E (n + n) (chsp.ppar n (chsp.pair n γ) (chsp.tpar m s)) ∧
+      ∀ i < n + n, ∀ j < n + n,
+        cmat.mul (n + n) (cmat.mul (n + n) (chsp.nplus n (chsp.neg (chsp.smul (chsp.tpar m s) cmat.id))) (chsp.nminus n (chsp.neg (chsp.cpar n (chsp.pair n γ) (chsp.tpar m s)))))
+          (chsp.ppar n (chsp.pair n γ) (chsp.tpar m s)) i j = chsp.pair n γ i j
+  have hu := chsp.pair_unitary n γ unit
+  have hr := chsp.pair_ent E field.1 n γ rat
+  have c : ∀ i < n, ∀ j < n, chsp.beta n (chsp.pair n γ) i j = cmat.id i j
+    intro i hi j hj; exact chsp.pair_beta n γ i j hi hj
+  have hb : cmat.det n (chsp.beta n (chsp.pair n γ)) ≠ complex.zero
+    rw [cmat.det_congr n (chsp.beta n (chsp.pair n γ)) cmat.id c, cmat.det_id]
+    intro h
+    have hre : complex.re complex.one = complex.re complex.zero := by rw [h]
+    simp at hre
+  exact chsp.factor_of_det E O field ring incl s sO sk s0 n (chsp.pair n γ) hu hr hb
+
++ chsp.sqrt_quad_int (d : ℕ) : quad_int d (quad_sqrt_neg d)
+  refine ⟨(0 - 1 : ℤ), (2 : ℤ), ?_⟩
+  unfold quad_sqrt_neg quad_c0 c_of_int
+  apply complex.ext <;> simp <;> ring
+
+-- The CM instance: E = cm_field d N, integers O = cm_int d N, s = √−d.
++ chsp.factor_cm (d N : ℕ) (prime : is_prime_nat d) (d4 : d % 4 = 3) (pos : 1 ≤ N) (cop : ¬ (d ∣ N))
+    (n : ℕ) (γ : ℕ → ℕ → ℂ) (unit : cmat.is_unitary n cmat.id γ) (rat : chsp.ent (cm_field d N) n γ) :
+    ∃ m : ℕ, m < n * 2 + 1 ∧ cm_int d N (chsp.tpar m (quad_sqrt_neg d)) ∧
+      complex.conj (chsp.tpar m (quad_sqrt_neg d)) = complex.neg (chsp.tpar m (quad_sqrt_neg d)) ∧
+      chsp.ent (cm_int d N) (n + n) (chsp.nplus n (chsp.smul (chsp.tpar m (quad_sqrt_neg d)) cmat.id)) ∧
+      chsp.ent (cm_int d N) (n + n) (chsp.nplus n (chsp.neg (chsp.smul (chsp.tpar m (quad_sqrt_neg d)) cmat.id))) ∧
+      chsp.skew n (chsp.cpar n (chsp.pair n γ) (chsp.tpar m (quad_sqrt_neg d))) ∧
+      chsp.ent (cm_field d N) n (chsp.cpar n (chsp.pair n γ) (chsp.tpar m (quad_sqrt_neg d))) ∧
+      chsp.parabolic n (chsp.ppar n (chsp.pair n γ) (chsp.tpar m (quad_sqrt_neg d))) ∧
+      chsp.ent (cm_field d N) (n + n) (chsp.ppar n (chsp.pair n γ) (chsp.tpar m (quad_sqrt_neg d))) ∧
+      ∀ i < n + n, ∀ j < n + n,
+        cmat.mul (n + n) (cmat.mul (n + n) (chsp.nplus n (chsp.neg (chsp.smul (chsp.tpar m (quad_sqrt_neg d)) cmat.id))) (chsp.nminus n (chsp.neg (chsp.cpar n (chsp.pair n γ) (chsp.tpar m (quad_sqrt_neg d))))))
+          (chsp.ppar n (chsp.pair n γ) (chsp.tpar m (quad_sqrt_neg d))) i j = chsp.pair n γ i j
+  have field := cm_field.subfield d N prime d4 pos cop
+  have ring := cm_int.subring d N d4 pos
+  have incl : ∀ z : ℂ, cm_int d N z → cm_field d N z := by intro z hz; exact cm_int.to_cm_field d N z hz
+  have sO := cm_int.of_quad_int d N d4 pos (quad_sqrt_neg d) (chsp.sqrt_quad_int d)
+  have d1 : 1 ≤ d := by have h := prime.1; omega
+  exact chsp.factor (cm_field d N) (cm_int d N) field ring incl (quad_sqrt_neg d) sO (quad_sqrt_neg.conj d) (quad_sqrt_neg.ne_zero d d1) n γ unit rat
+
+-- ====================================================================================
+-- SECTION 9: THE LAGRANGIANS, n(b) ∈ P AND THE LEVI FACTOR m(a) ∈ P
+-- ====================================================================================
+
+-- x† J_W x = 0, y† J_W y = 0, y† J_W x = 2 (X, Y are Lagrangians in duality up to the factor 2).
++ chsp.x_isotropic (n : ℕ) (i j : ℕ) (hi : i < n) (hj : j < n) :
+    cmat.mul (n + n) (cmat.mul (n + n) (cmat.adj (chsp.xfr n)) (chsp.jsig n)) (chsp.xfr n) i j = complex.zero
+  rw [chsp.jgram]
+  have e1 : cmat.mul n (cmat.adj (chsp.xfr n)) (chsp.xfr n) i j = cmat.mul n (cmat.adj cmat.id) cmat.id i j
+    unfold cmat.mul cmat.adj; apply csum.congr; intro k hk; unfold chsp.xfr chsp.stk; simp only [if_pos hk]
+  have e2 : cmat.mul n (cmat.adj (chsp.low n (chsp.xfr n))) (chsp.low n (chsp.xfr n)) i j = cmat.mul n (cmat.adj cmat.id) cmat.id i j
+    unfold cmat.mul cmat.adj; apply csum.congr; intro k hk; unfold chsp.low chsp.xfr chsp.stk
+    have h1 : ¬ (n + k < n) := by omega
+    have h2 : n + k - n = k := by omega
+    simp only [if_neg h1, h2]
+  rw [e1, e2]; ring
+
++ chsp.y_isotropic (n : ℕ) (i j : ℕ) (hi : i < n) (hj : j < n) :
+    cmat.mul (n + n) (cmat.mul (n + n) (cmat.adj (chsp.yfr n)) (chsp.jsig n)) (chsp.yfr n) i j = complex.zero
+  rw [chsp.jgram]
+  have e1 : cmat.mul n (cmat.adj (chsp.yfr n)) (chsp.yfr n) i j = cmat.mul n (cmat.adj cmat.id) cmat.id i j
+    unfold cmat.mul cmat.adj; apply csum.congr; intro k hk; unfold chsp.yfr chsp.stk; simp only [if_pos hk]
+  have e2 : cmat.mul n (cmat.adj (chsp.low n (chsp.yfr n))) (chsp.low n (chsp.yfr n)) i j = cmat.mul n (cmat.adj cmat.id) cmat.id i j
+    unfold cmat.mul cmat.adj; apply csum.congr; intro k hk; unfold chsp.low chsp.yfr chsp.stk chsp.neg
+    have h1 : ¬ (n + k < n) := by omega
+    have h2 : n + k - n = k := by omega
+    simp only [if_neg h1, h2]; apply complex.ext <;> simp <;> ring
+  rw [e1, e2]; ring
+
++ chsp.yx_pairing (n : ℕ) (i j : ℕ) (hi : i < n) (hj : j < n) :
+    cmat.mul (n + n) (cmat.mul (n + n) (cmat.adj (chsp.yfr n)) (chsp.jsig n)) (chsp.xfr n) i j =
+      complex.mul (complex.add complex.one complex.one) (cmat.id i j)
+  rw [chsp.jgram]
+  have e1 : cmat.mul n (cmat.adj (chsp.yfr n)) (chsp.xfr n) i j = cmat.mul n (cmat.adj cmat.id) cmat.id i j
+    unfold cmat.mul cmat.adj; apply csum.congr; intro k hk; unfold chsp.yfr chsp.xfr chsp.stk; rw [if_pos hk, if_pos hk]
+  have e2 : cmat.mul n (cmat.adj (chsp.low n (chsp.yfr n))) (chsp.low n (chsp.xfr n)) i j = complex.neg (cmat.mul n (cmat.adj cmat.id) cmat.id i j)
+    have e3 : cmat.mul n (cmat.adj (chsp.low n (chsp.yfr n))) (chsp.low n (chsp.xfr n)) i j = cmat.mul n (cmat.adj (chsp.neg cmat.id)) cmat.id i j
+      unfold cmat.mul cmat.adj; apply csum.congr; intro k hk; unfold chsp.low chsp.yfr chsp.xfr chsp.stk
+      have h1 : ¬ (n + k < n) := by omega
+      have h2 : n + k - n = k := by omega
+      rw [if_neg h1, if_neg h1, h2]
+    rw [e3, chsp.adj_neg, chsp.mul_neg_l]
+  have e4 : cmat.mul n (cmat.adj cmat.id) cmat.id i j = cmat.id i j
+    rw [chsp.adj_id, cmat.mul_id_left n cmat.id i j hi]
+  rw [e1, e2, e4]; ring
+
+-- n(B) ∈ P for skew-hermitian B.
++ chsp.nplus_parabolic (n : ℕ) (B : ℕ → ℕ → ℂ) (skew : chsp.skew n B) : chsp.parabolic n (chsp.nplus n B)
+  constructor
+  · exact chsp.nplus_unitary n B skew
+  · intro i hi j hj
+    have e : ∀ a b : ℕ, chsp.nplus n B a b = chsp.blk n (chsp.add cmat.id B) (chsp.neg B) B (chsp.sub cmat.id B) a b := by intro a b; rfl
+    rw [e, e, e, e]
+    unfold chsp.blk
+    have h1 : ¬ (n + i < n) := by omega
+    have h2 : ¬ (n + j < n) := by omega
+    have h3 : n + i - n = i := by omega
+    have h4 : n + j - n = j := by omega
+    simp only [if_pos hi, if_pos hj, if_neg h1, if_neg h2, h3, h4]
+    rw [chsp.add_ap, chsp.neg_ap, chsp.sub_ap]; ring
+
+-- The Levi factor m(a) = x a (y/2)† J_W + y a' (x/2)† J_W (a' = (a†)⁻¹): x ↦ x a, y ↦ y a'.
+-> chsp.levi (n : ℕ) (a a' : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  chsp.blk n (chsp.smul chsp.half (chsp.add a a')) (chsp.smul chsp.half (chsp.sub a a')) (chsp.smul chsp.half (chsp.sub a a')) (chsp.smul chsp.half (chsp.add a a'))
+
++ chsp.conj_half : complex.conj chsp.half = chsp.half
+  unfold chsp.half; apply complex.ext <;> simp
+
++ chsp.levi_parabolic (n : ℕ) (a a' : ℕ → ℕ → ℂ)
+    (h : ∀ i < n, ∀ j < n, cmat.mul n (cmat.adj a) a' i j = cmat.id i j)
+    (h' : ∀ i < n, ∀ j < n, cmat.mul n (cmat.adj a') a i j = cmat.id i j) :
+    chsp.parabolic n (chsp.levi n a a')
+  have e : chsp.levi n a a' = chsp.blk n (chsp.smul chsp.half (chsp.add a a')) (chsp.smul chsp.half (chsp.sub a a')) (chsp.smul chsp.half (chsp.sub a a')) (chsp.smul chsp.half (chsp.add a a')) := by rfl
+  have q : complex.mul chsp.half chsp.half = complex.of_real (1 / 4)
+    unfold chsp.half; apply complex.ext <;> simp <;> ring
+  rw [e]
+  constructor
+  · apply chsp.unitary_blk
+    · intro i hi j hj
+      simp only [chsp.adj_add, chsp.adj_sub, chsp.adj_smul, chsp.conj_half, chsp.mul_add_l, chsp.mul_add_r, chsp.mul_sub_l, chsp.mul_sub_r, chsp.mul_smul_l, chsp.mul_smul_r, h i hi j hj, h' i hi j hj]
+      unfold chsp.half; apply complex.ext <;> simp <;> ring
+    · intro i hi j hj
+      simp only [chsp.adj_add, chsp.adj_sub, chsp.adj_smul, chsp.conj_half, chsp.mul_add_l, chsp.mul_add_r, chsp.mul_sub_l, chsp.mul_sub_r, chsp.mul_smul_l, chsp.mul_smul_r, h i hi j hj, h' i hi j hj]
+      unfold chsp.half; apply complex.ext <;> simp <;> ring
+    · intro i hi j hj
+      simp only [chsp.adj_add, chsp.adj_sub, chsp.adj_smul, chsp.conj_half, chsp.mul_add_l, chsp.mul_add_r, chsp.mul_sub_l, chsp.mul_sub_r, chsp.mul_smul_l, chsp.mul_smul_r, h i hi j hj, h' i hi j hj]
+      unfold chsp.half; apply complex.ext <;> simp <;> ring
+    · intro i hi j hj
+      simp only [chsp.adj_add, chsp.adj_sub, chsp.adj_smul, chsp.conj_half, chsp.mul_add_l, chsp.mul_add_r, chsp.mul_sub_l, chsp.mul_sub_r, chsp.mul_smul_l, chsp.mul_smul_r, h i hi j hj, h' i hi j hj]
+      unfold chsp.half; apply complex.ext <;> simp <;> ring
+  · intro i hi j hj
+    unfold chsp.blk
+    have h1 : ¬ (n + i < n) := by omega
+    have h2 : ¬ (n + j < n) := by omega
+    have h3 : n + i - n = i := by omega
+    have h4 : n + j - n = j := by omega
+    simp only [if_pos hi, if_pos hj, if_neg h1, if_neg h2, h3, h4]
+    ring
+
+-- ====================================================================================
+-- SECTION 10: det β ≠ 0 FOR EVERY g ∈ U(J_W), HENCE GENERATION OF ALL OF U(W)(E)
+-- ====================================================================================
+
++ chsp.quad (n : ℕ) (A : ℕ → ℕ → ℂ) (v : ℕ → ℂ) :
+    csum n (fun i => complex.mul (complex.conj (csum n (fun j => complex.mul (A i j) (v j)))) (csum n (fun k => complex.mul (A i k) (v k)))) =
+      csum n (fun j => csum n (fun k => complex.mul (complex.mul (complex.conj (v j)) (cmat.mul n (cmat.adj A) A j k)) (v k)))
+  have s1 : csum n (fun i => complex.mul (complex.conj (csum n (fun j => complex.mul (A i j) (v j)))) (csum n (fun k => complex.mul (A i k) (v k)))) =
+      csum n (fun i => csum n (fun j => csum n (fun k => complex.mul (complex.mul (complex.conj (A i j)) (complex.conj (v j))) (complex.mul (A i k) (v k)))))
+    apply csum.congr; intro i hi
+    rw [csum.conj, ← csum.scale_right]
+    apply csum.congr; intro j hj
+    rw [← csum.scale_left]
+    apply csum.congr; intro k hk
+    rw [complex.conj_mul]
+  rw [s1, csum.swap]
+  apply csum.congr; intro j hj
+  rw [csum.swap]
+  apply csum.congr; intro k hk
+  unfold cmat.mul cmat.adj
+  rw [← csum.scale_left, ← csum.scale_right]
+  apply csum.congr; intro r hr
+  ring
+
++ chsp.vanish_of_quad (n : ℕ) (f : ℕ → ℂ) (h : csum n (fun i => complex.mul (complex.conj (f i)) (f i)) = complex.zero) (i : ℕ) (hi : i < n) :
+    f i = complex.zero
+  have h0 : complex.re (cdot n f f) = 0
+    have e : cdot n f f = csum n (fun i => complex.mul (complex.conj (f i)) (f i)) := by rfl
+    rw [e, h]; simp
+  have k := cdot.eq_zero_of_self_zero n f (fun r => if r = i then complex.one else complex.zero) h0
+  have e2 : cdot n f (fun r => if r = i then complex.one else complex.zero) = complex.conj (f i)
+    have e3 : cdot n f (fun r => if r = i then complex.one else complex.zero) = csum n (fun r => if r = i then complex.conj (f r) else complex.zero)
+      unfold cdot; apply csum.congr; intro r hr
+      by_cases c : r = i
+      · rw [if_pos c, if_pos c]; ring
+      · rw [if_neg c, if_neg c]; ring
+    rw [e3]
+    exact csum.single n i (fun r => complex.conj (f r)) hi
+  rw [e2] at k
+  rw [← complex.conj_conj (f i), k]
+  apply complex.ext <;> simp
+
++ chsp.jsig_sq (n i j : ℕ) (hj : j < n + n) : cmat.mul (n + n) (chsp.jsig n) (chsp.jsig n) i j = cmat.id i j
+  rw [chsp.mul_jsig (n + n) n (chsp.jsig n) i j hj]
+  unfold chsp.jsig cmat.id
+  by_cases e : i = j
+  · rw [if_pos e, if_pos e]
+    by_cases c : j < n
+    · have c' : i < n := by omega
+      rw [if_pos c, if_pos c']; ring
+    · have c' : ¬ (i < n) := by omega
+      rw [if_neg c, if_neg c']; ring
+  · rw [if_neg e, if_neg e]; ring
+
+-- g ∈ U(J_W) has the left inverse J_W g† J_W.
++ chsp.left_inv (n : ℕ) (g : ℕ → ℕ → ℂ) (unit : cmat.is_unitary (n + n) (chsp.jsig n) g) (i j : ℕ) (hj : j < n + n) :
+    cmat.mul (n + n) (cmat.mul (n + n) (chsp.jsig n) (cmat.mul (n + n) (cmat.adj g) (chsp.jsig n))) g i j = cmat.id i j
+  rw [cmat.mul_assoc (n + n) (chsp.jsig n) (cmat.mul (n + n) (cmat.adj g) (chsp.jsig n)) g i j]
+  have c : ∀ k < n + n, cmat.mul (n + n) (cmat.mul (n + n) (cmat.adj g) (chsp.jsig n)) g k j = chsp.jsig n k j := by intro k hk; exact unit k hk j hj
+  rw [cmat.mul_congr_right (n + n) (chsp.jsig n) (cmat.mul (n + n) (cmat.mul (n + n) (cmat.adj g) (chsp.jsig n)) g) (chsp.jsig n) i j c]
+  exact chsp.jsig_sq n i j hj
+
+-> chsp.col (w : ℕ → ℂ) (k j : ℕ) : ℂ := w k
+
+-> chsp.dvec (n : ℕ) (v : ℕ → ℂ) (k : ℕ) : ℂ := if k < n then v k else v (k - n)
+
++ chsp.beta_det (n : ℕ) (g : ℕ → ℕ → ℂ) (unit : cmat.is_unitary (n + n) (chsp.jsig n) g) :
+    cmat.det n (chsp.beta n g) ≠ complex.zero
+  intro hdet
+  have ker := cmat.exists_nonzero_ker_of_det_zero n (chsp.beta n g) hdet
+  obtain ⟨v, ⟨i0, hi0, hv0⟩, hv⟩ := ker
+  have qb : csum n (fun i => complex.mul (complex.conj (csum n (fun j => complex.mul (chsp.beta n g i j) (v j)))) (csum n (fun k => complex.mul (chsp.beta n g i k) (v k)))) = complex.zero
+    have z : csum n (fun i => complex.mul (complex.conj (csum n (fun j => complex.mul (chsp.beta n g i j) (v j)))) (csum n (fun k => complex.mul (chsp.beta n g i k) (v k)))) =
+        csum n (fun i => complex.zero)
+      apply csum.congr; intro i hi; rw [hv i hi]; apply complex.ext <;> simp
+    rw [z, csum.const]; apply complex.ext <;> simp
+  have qa : csum n (fun i => complex.mul (complex.conj (csum n (fun j => complex.mul (chsp.alpha n g i j) (v j)))) (csum n (fun k => complex.mul (chsp.alpha n g i k) (v k)))) = complex.zero
+    rw [chsp.quad, ← qb, chsp.quad]
+    apply csum.congr; intro j hj; apply csum.congr; intro k hk
+    rw [chsp.iso n g unit j k hj hk]
+  have ha : ∀ i < n, csum n (fun j => complex.mul (chsp.alpha n g i j) (v j)) = complex.zero
+    intro i hi
+    exact chsp.vanish_of_quad n (fun i => csum n (fun j => complex.mul (chsp.alpha n g i j) (v j))) qa i hi
+  -- g (v, v) = (α v, β v) = 0
+  have gw : ∀ r < n + n, cmat.mul (n + n) g (chsp.col (chsp.dvec n v)) r 0 = complex.zero
+    intro r hr
+    have e1 : cmat.mul (n + n) g (chsp.col (chsp.dvec n v)) r 0 = csum n (fun k => complex.mul (complex.add (g r k) (g r (n + k))) (v k))
+      rw [chsp.mul_def, csum.split_add]
+      have f1 : csum n (fun k => complex.mul (g r k) (chsp.col (chsp.dvec n v) k 0)) = csum n (fun k => complex.mul (g r k) (v k))
+        apply csum.congr; intro k hk; unfold chsp.col chsp.dvec; rw [if_pos hk]
+      have f2 : csum n (fun k => complex.mul (g r (n + k)) (chsp.col (chsp.dvec n v) (n + k) 0)) = csum n (fun k => complex.mul (g r (n + k)) (v k))
+        apply csum.congr; intro k hk; unfold chsp.col chsp.dvec
+        have h1 : ¬ (n + k < n) := by omega
+        have h2 : n + k - n = k := by omega
+        simp only [if_neg h1, h2]
+      rw [f1, f2, ← csum.add]
+      apply csum.congr; intro k hk; ring
+    rw [e1]
+    by_cases c : r < n
+    · rw [← ha r c]; apply csum.congr; intro k hk; unfold chsp.alpha; trivial
+    · have rn : r - n < n := by omega
+      have e : n + (r - n) = r := by omega
+      rw [← hv (r - n) rn]; apply csum.congr; intro k hk; unfold chsp.beta; rw [e]
+  have w0 : chsp.col (chsp.dvec n v) i0 0 = complex.zero
+    have i1 : i0 < n + n := by omega
+    have z0 : (0 : ℕ) < n + n := by omega
+    have e1 : chsp.col (chsp.dvec n v) i0 0 = cmat.mul (n + n) cmat.id (chsp.col (chsp.dvec n v)) i0 0 := by rw [cmat.mul_id_left (n + n) (chsp.col (chsp.dvec n v)) i0 0 i1]
+    have c : ∀ k < n + n, cmat.id i0 k = cmat.mul (n + n) (cmat.mul (n + n) (chsp.jsig n) (cmat.mul (n + n) (cmat.adj g) (chsp.jsig n))) g i0 k
+      intro k hk; rw [chsp.left_inv n g unit i0 k hk]
+    rw [e1, cmat.mul_congr_left (n + n) cmat.id (cmat.mul (n + n) (cmat.mul (n + n) (chsp.jsig n) (cmat.mul (n + n) (cmat.adj g) (chsp.jsig n))) g) (chsp.col (chsp.dvec n v)) i0 0 c]
+    rw [cmat.mul_assoc]
+    have c2 : ∀ k < n + n, cmat.mul (n + n) g (chsp.col (chsp.dvec n v)) k 0 = chsp.zero k 0 := by intro k hk; rw [gw k hk]; unfold chsp.zero; trivial
+    rw [cmat.mul_congr_right (n + n) (cmat.mul (n + n) (chsp.jsig n) (cmat.mul (n + n) (cmat.adj g) (chsp.jsig n))) (cmat.mul (n + n) g (chsp.col (chsp.dvec n v))) chsp.zero i0 0 c2]
+    exact chsp.mul_zero_r (n + n) (cmat.mul (n + n) (chsp.jsig n) (cmat.mul (n + n) (cmat.adj g) (chsp.jsig n))) i0 0
+  apply hv0
+  have e : chsp.col (chsp.dvec n v) i0 0 = v i0 := by unfold chsp.col chsp.dvec; rw [if_pos hi0]
+  rw [← e]; exact w0
+
+-- GENERATION for every rational g ∈ U(J_W): g = n(−t·1) n⁻(−C) p with t = m s (m ≤ 2n) integral,
+-- C rational skew-hermitian, p ∈ P(E); so U(W)(E) = N(O) · N⁻(E) · P(E).
++ chsp.generation (E O : ℂ → Prop) (field : csubfield E) (ring : csubring O) (incl : ∀ z : ℂ, O z → E z)
+    (s : ℂ) (sO : O s) (sk : complex.conj s = complex.neg s) (s0 : s ≠ complex.zero)
+    (n : ℕ) (g : ℕ → ℕ → ℂ) (unit : cmat.is_unitary (n + n) (chsp.jsig n) g) (rat : chsp.ent E (n + n) g) :
+    ∃ m : ℕ, m < n * 2 + 1 ∧ O (chsp.tpar m s) ∧ complex.conj (chsp.tpar m s) = complex.neg (chsp.tpar m s) ∧
+      chsp.ent O (n + n) (chsp.nplus n (chsp.smul (chsp.tpar m s) cmat.id)) ∧
+      chsp.ent O (n + n) (chsp.nplus n (chsp.neg (chsp.smul (chsp.tpar m s) cmat.id))) ∧
+      chsp.skew n (chsp.cpar n g (chsp.tpar m s)) ∧ chsp.ent E n (chsp.cpar n g (chsp.tpar m s)) ∧
+      chsp.parabolic n (chsp.ppar n g (chsp.tpar m s)) ∧ chsp.ent E (n + n) (chsp.ppar n g (chsp.tpar m s)) ∧
+      ∀ i < n + n, ∀ j < n + n,
+        cmat.mul (n + n) (cmat.mul (n + n) (chsp.nplus n (chsp.neg (chsp.smul (chsp.tpar m s) cmat.id))) (chsp.nminus n (chsp.neg (chsp.cpar n g (chsp.tpar m s)))))
+          (chsp.ppar n g (chsp.tpar m s)) i j = g i j
+  exact chsp.factor_of_det E O field ring incl s sO sk s0 n g unit rat (chsp.beta_det n g unit)
+
+#axioms chsp.factor
+#axioms chsp.factor_cm
+#axioms chsp.generation
+#axioms chsp.bigcell_factor
+#axioms chsp.levi_parabolic
+#axioms chsp.nplus_parabolic

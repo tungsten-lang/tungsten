@@ -1,0 +1,42 @@
+-- A near minimum is enough. Minimize the integer part of t times
+-- the energy, so that no compactness of the set of rules is required.
+import modular.frobenius_midpoint
+import analysis.classical_landau_osc
+
+-> cmat.near_minimal (m : ℕ) (S : (ℕ → ℕ → ℂ) → Prop) (t : ℕ) (A : ℕ → ℕ → ℂ) : Prop :=
+  ∀ B, S B → (t : ℝ)*cmat.frob_norm_sq m A<(t : ℝ)*cmat.frob_norm_sq m B+1
+
++ cmat.near_minimal.exists (m : ℕ) (S : (ℕ → ℕ → ℂ) → Prop) (t : ℕ) (some : ∃ A, S A) :
+    ∃ A, S A ∧ cmat.near_minimal m S t A
+  have nn : ∀ A, 0≤(t : ℝ)*cmat.frob_norm_sq m A
+    intro A; apply mul_nonneg.real
+    · auto
+    unfold cmat.frob_norm_sq; apply sum_nonneg.real; intro i hi
+    apply sum_nonneg.real; intro j hj; exact complex.norm_sq_nonneg _
+  set index := fun A => nat_floor ((t : ℝ)*cmat.frob_norm_sq m A) with hI
+  set hit := fun k => ∃ A, S A ∧ index A=k with hP
+  obtain ⟨A,a⟩ := some
+  have ex : ∃ k, hit k
+    rw [hP]; exact ⟨index A,A,a,by rfl⟩
+  obtain ⟨k,h,least⟩ := nat.exists_least hit ex
+  rw [hP] at h; obtain ⟨B,b,e⟩ := h
+  refine ⟨B,b,?_⟩
+  intro C c
+  have ge : index B≤index C
+    rw [e]; by_contra no
+    have occurs : hit (index C)
+      rw [hP]; exact ⟨C,c,by rfl⟩
+    exact least (index C) (by omega) occurs
+  have low := (cast_le.real _ _).mpr ge
+  rw [hI] at low
+  have x := (nat_floor.spec _ (nn B)).2
+  have y := (nat_floor.spec _ (nn C)).1
+  rw [cast_succ.real] at x; linarith
+
++ cmat.near_minimal.rotate (m : ℕ) (S : ℕ → (ℕ → ℕ → ℂ) → Prop) (A : ℕ → ℕ → ℕ → ℂ)
+    (least : ∀ t, cmat.near_minimal m (S t) t (A t))
+    (U : ℕ → ℕ → ℂ) (unit : cmat.is_unitary m cmat.id U)
+    (mid : ∀ t, S t (cmat.midpoint (A t) (cmat.mul m U (cmat.mul m (A t) (cmat.adj U))))) :
+    ∀ i<m, ∀ j<m, ctends_to (fun t => complex.sub (cmat.mul m U (cmat.mul m (A t) (cmat.adj U)) i j) (A t i j)) complex.zero
+  intro i hi j hj; apply ctends_to.of_scaled_square; intro t
+  exact cmat.midpoint.error m (A t) _ (t : ℝ) (by auto) (cmat.frob_rotation m (A t) U unit) (least t _ (mid t)) i hi j hj

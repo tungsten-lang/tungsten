@@ -1,0 +1,38 @@
+-- The conjugate minor factor has a holomorphic extension
+-- in the independent left variable.
+import modular.compact_matrix_pair
+import modular.weight_adjoint
+
++ pair_diff.matrix.left_weight (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (A : Mat n n) (a : cmat.det n A≠complex.zero) :
+    pair_diff (cmat.in_max_compact n s) n
+      (fun x P _ => hmat.weight_minors n w (cmat.mul n A (cmat.mul n x P)))
+      (fun x => hmat.weight_minors n w (cmat.mul n A x))
+  have m := pair_diff.matrix.mul _ n n _ _ _ _ (pair_diff.matrix.fixed (cmat.in_max_compact n s) n A) (pair_diff.matrix.column n s)
+  have pos : 0<complex.abs (cmat.det n A)
+    by_contra no; apply a; apply (complex.abs_eq_zero _).mp; linarith [complex.abs_nonneg (cmat.det n A)]
+  apply pair_diff.weight _ n n _ _ m _ pos
+  intro x hx
+  have e : complex.abs (cmat.det n x)=1 := by unfold complex.abs; rw [cmat.det_unitary_norm_sq n x hx.2.1,sqrt_one]
+  rw [cmat.det_mul,complex.abs_mul,e]; linarith
+
++ pair_diff.matrix.right_weight (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) :
+    pair_diff (cmat.in_max_compact n s) n
+      (fun x _ Q => hmat.weight_minors n w (cmat.mul n Q (cmat.adj x)))
+      (fun x => complex.conj (hmat.weight_minors n w x))
+  have e : (fun x => complex.conj (hmat.weight_minors n w x))=(fun x => hmat.weight_minors n w (cmat.adj x))
+    funext x; exact (hmat.weight_minors.adjoint n w x).symm
+  rw [e]; apply pair_diff.weight _ n n _ _ (pair_diff.matrix.row n s) 1 (by linarith)
+  intro x hx; unfold complex.abs; rw [cmat.det_unitary_norm_sq n (cmat.adj x) hx.2.2,sqrt_one]; linarith
+
++ cmat.orbit_pair.inverse_weight (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (X : Mat n n) (h : cmat.is_accretive n X) :
+    pair_diff (cmat.in_max_compact n s) n
+      (fun x P Q => complex.inv (hmat.weight_minors n w (cmat.orbit_pair n X x P Q)))
+      (fun x => complex.inv (hmat.weight_minors n w (cmat.mul n (cmat.mul n (cmat.adj x) X) x)))
+  obtain ⟨r,p,b⟩ := cmat.compact.accretive n s w X h
+  have pos : 0<complex.abs (cmat.det n X)
+    by_contra no; apply cmat.is_accretive_det_ne_zero n X h; apply (complex.abs_eq_zero _).mp
+    linarith [complex.abs_nonneg (cmat.det n X)]
+  have bd : ∀ x, cmat.in_max_compact n s x → complex.abs (cmat.det n X)≤complex.abs (cmat.det n (cmat.mul n (cmat.mul n (cmat.adj x) X) x))
+    intro x hx; rw [cmat.det_unitary_conj n X x hx.2.1]; linarith
+  have d := pair_diff.weight _ n n _ _ (cmat.orbit_pair.diff n s X) _ pos bd w
+  exact pair_diff.inv _ n _ _ d r p b

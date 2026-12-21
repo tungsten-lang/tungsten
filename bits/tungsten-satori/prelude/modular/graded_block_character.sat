@@ -1,0 +1,42 @@
+-- A rational Bessel character on the whole block subgroup.
+import modular.graded_block_order
+import modular.finite_character_precision
+import number_theory.cm_split_character_compare
+
++ fprec.adjacent.add (n b k : ℕ) (len : b+k<n) (A B : ℕ → ℕ → ℂ)
+    (a : cuwa.string_block n b k A) (r : cuwa.string_block n b k B) :
+    fprec.adjacent b k (cmat.mul n A B)=complex.add (fprec.adjacent b k A) (fprec.adjacent b k B)
+  unfold fprec.adjacent
+  rw [←csum.add]; apply csum.congr; intro i hi
+  exact cuwa.string_block.step n b k len A B a r i hi
+
++ fprec.adjacent.rep (d N n b k : ℕ) (field : ctp.field_ok d N) (len : b+k<n)
+    (z : ℂ) (hz : cm_field d N z) (A : ℕ → ℕ → ℂ) (e : ∀ i<n, ∀ j<n, cm_field d N (A i j)) :
+    cm_finite_phase.rep d N (fun w => complex.mul z (fprec.adjacent b k A)) (complex.mul z (fprec.adjacent b k A))
+  have f := cm_field.subfield d N field.prime field.d4 field.N1_pos field.not_dvd
+  constructor
+  · apply f.1.2.2.2.2 _ _ hz; unfold fprec.adjacent
+    apply csubring.csum_mem _ f.1; intro i hi; exact e (b+i) (by omega) (b+i+1) (by omega)
+  intro p w pw; rw [complex.sub_self,cpadic_place.zero p w pw]; linarith
+
++ fprec.character.mul (d N n b k : ℕ) (field : ctp.field_ok d N) (len : b+k<n)
+    (z : ℂ) (hz : cm_field d N z) (A B : ℕ → ℕ → ℂ)
+    (e : ∀ i<n, ∀ j<n, cm_field d N (A i j)) (f : ∀ i<n, ∀ j<n, cm_field d N (B i j))
+    (a : cuwa.string_block n b k A) (r : cuwa.string_block n b k B) :
+    fprec.character d N b k (fun w => z) (fun w => cmat.mul n A B)=
+      complex.mul (fprec.character d N b k (fun w => z) (fun w => A)) (fprec.character d N b k (fun w => z) (fun w => B))
+  have x := fprec.adjacent.rep d N n b k field len z hz A e
+  have y := fprec.adjacent.rep d N n b k field len z hz B f
+  have eq : complex.mul z (fprec.adjacent b k (cmat.mul n A B))=
+      complex.add (complex.mul z (fprec.adjacent b k A)) (complex.mul z (fprec.adjacent b k B))
+    rw [fprec.adjacent.add n b k len A B a r]; ring
+  unfold fprec.character; rw [eq]
+  exact cm_finite_phase.add d N field.prime field.d4 field.N1_pos field.not_dvd _ _ _ _ x y
+
++ fprec.character.trivial (d N b k : ℕ) (field : ctp.field_ok d N)
+    (z : ℂ) (A : ℕ → ℕ → ℂ) (e : ∀ i<k, A (b+i) (b+i+1)=complex.zero) :
+    fprec.character d N b k (fun w => z) (fun w => A)=complex.one
+  have zero : fprec.adjacent b k A=complex.zero := csum.zero_of_all_zero k _ e
+  unfold fprec.character; rw [zero,complex.mul_zero]
+  apply cm_finite_phase.integral d N field.prime field.d4 field.N1_pos field.not_dvd
+  intro p w pw; rw [cpadic_place.zero p w pw]; linarith

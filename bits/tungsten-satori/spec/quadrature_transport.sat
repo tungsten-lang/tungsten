@@ -1,0 +1,5 @@
+import modular.quadrature_transport
+
+#axioms amp.realizes.map
+#axioms amp.indicator.hits
+#axioms amp.select.phase

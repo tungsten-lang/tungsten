@@ -1,0 +1,103 @@
+-- Compare a largest separated set with its translates by joining
+-- the upper and lower parts of two lists at each threshold.
+import modular.finite_tail_order
+import modular.positive_rule_packing
+
++ tail_order.filter (P : ℕ → Prop) (n : ℕ) :
+    ∃ k : ℕ, ∃ F : ℕ → ℕ, (k : ℝ)=(∑ i<n, if P i then 1 else 0) ∧
+      (∀ i<k, F i<n ∧ P (F i)) ∧ ∀ i<k, ∀ j<k, F i=F j → i=j
+  induction n with m ih
+  · refine ⟨0,fun i => i,?_,?_,?_⟩
+    · rw [sum_below_zero]; norm_num
+    · intro i hi; omega
+    intro i hi; omega
+  rw [succ_eq_add_one.nat,sum_below_succ]
+  obtain ⟨k,F,eq,ok,inj⟩ := ih
+  by_cases h : P m
+  · refine ⟨k+1,fun i => if i=k then m else F i,?_,?_,?_⟩
+    · rw [cast_add.real,if_pos h,eq]; ring
+    · intro i hi; by_cases e : i=k
+      · rw [if_pos e]; exact ⟨by omega,h⟩
+      rw [if_neg e]; have v := ok i (by omega); exact ⟨by have l := v.1; omega,v.2⟩
+    intro i hi j hj v; by_cases a : i=k
+    · rw [if_pos a] at v; by_cases b : j=k
+      · omega
+      rw [if_neg b] at v; have u := (ok j (by omega)).1; omega
+    rw [if_neg a] at v; by_cases b : j=k
+    · rw [if_pos b] at v; have u := (ok i (by omega)).1; omega
+    rw [if_neg b] at v; exact inj i (by omega) j (by omega) v
+  refine ⟨k,F,?_,?_,inj⟩
+  · rw [if_neg h,eq]; ring
+  intro i hi; obtain ⟨a,b⟩ := ok i hi; exact ⟨by omega,b⟩
+
+-> packing.list (C : α → Prop) (E : α → α → Prop) (n : ℕ) (F : ℕ → α) : Prop :=
+  (∀ i<n, C (F i)) ∧ ∀ i<n, ∀ j<n, E (F i) (F j) → i=j
+
+-> packing.top (C : α → Prop) (E : α → α → Prop) (n : ℕ) : Prop :=
+  ∀ k : ℕ, ∀ F : ℕ → α, packing.list C E k F → k≤n
+
++ packing.largest (C : α → Prop) (E : α → α → Prop) (K : ℝ) (pack : rule_packing C C E K) (a : α) (ca : C a) :
+    ∃ n : ℕ, ∃ F : ℕ → α, 1≤n ∧ packing.list C E n F ∧ packing.top C E n
+  obtain ⟨N,big⟩ := exists_nat_gt.real K
+  have top : packing.top C E N
+    intro k F h
+    have b := pack k F (fun i hi => ⟨h.1 i hi,h.1 i hi⟩) (by intro i hi j hj e; have v := h.2 j (by omega) i hi e; omega)
+    exact (cast_le.real _ _).mp (by linarith)
+  obtain ⟨n,t,least⟩ := nat.exists_least_of (packing.top C E) N top
+  have pos : 1≤n := t 1 (fun _ => a) ⟨fun i hi => ca,by intro i hi j hj e; omega⟩
+  have yes : ∃ k : ℕ, ∃ F : ℕ → α, packing.list C E k F ∧ n-1<k
+    by_contra no; apply least (n-1) (by omega)
+    intro k F h; by_contra fail; exact no ⟨k,F,h,by omega⟩
+  obtain ⟨k,F,h,b⟩ := yes
+  have e : k=n := by have v := t k F h; omega
+  rw [e] at h; exact ⟨n,F,pos,h,t⟩
+
++ packing.top.join (C : α → Prop) (E : α → α → Prop)
+    (sym : ∀ x y, C x → C y → E x y → E y x)
+    (n : ℕ) (top : packing.top C E n) (k l : ℕ) (F G : ℕ → α)
+    (f : packing.list C E k F) (g : packing.list C E l G)
+    (apart : ∀ i<k, ∀ j<l, ¬E (F i) (G j)) : k+l≤n
+  apply top (k+l) (fun i => if i<k then F i else G (i-k))
+  constructor
+  · intro i hi; by_cases a : i<k
+    · rw [if_pos a]; exact f.1 i a
+    rw [if_neg a]; exact g.1 (i-k) (by omega)
+  intro i hi j hj h; by_cases a : i<k
+  · rw [if_pos a] at h; by_cases b : j<k
+    · rw [if_pos b] at h; exact f.2 i a j b h
+    rw [if_neg b] at h; exfalso; exact apart i a (j-k) (by omega) h
+  rw [if_neg a] at h; by_cases b : j<k
+  · rw [if_pos b] at h
+    have eq := sym _ _ (g.1 (i-k) (by omega)) (f.1 j b) h
+    exfalso; exact apart j b (i-k) (by omega) eq
+  rw [if_neg b] at h; have v := g.2 (i-k) (by omega) (j-k) (by omega) h; omega
+
++ packing.list.select (C : α → Prop) (E : α → α → Prop) (n : ℕ) (F : ℕ → α)
+    (f : packing.list C E n F) (k : ℕ) (I : ℕ → ℕ)
+    (inside : ∀ i<k, I i<n) (inj : ∀ i<k, ∀ j<k, I i=I j → i=j) :
+    packing.list C E k (fun i => F (I i))
+  refine ⟨fun i hi => f.1 _ (inside i hi),?_⟩
+  intro i hi j hj eq; exact inj i hi j hj (f.2 _ (inside i hi) _ (inside j hj) eq)
+
++ packing.top.compare (C : α → Prop) (E : α → α → Prop)
+    (sym : ∀ x y, C x → C y → E x y → E y x)
+    (n : ℕ) (top : packing.top C E n) (F G : ℕ → α)
+    (f : packing.list C E n F) (g : packing.list C E n G)
+    (u v : ℕ → ℝ) (order : ∀ i<n, ∀ j<n, E (F i) (G j) → u i≤v j) :
+    (∑ i<n, u i)≤∑ i<n, v i
+  apply tail_order.sum; intro t
+  obtain ⟨k,I,hi,x,inj⟩ := tail_order.filter (fun i => t<u i) n
+  obtain ⟨l,J,lo,y,jnj⟩ := tail_order.filter (fun j => ¬t<v j) n
+  have a := packing.list.select C E n F f k I (fun i ii => (x i ii).1) inj
+  have b := packing.list.select C E n G g l J (fun i ii => (y i ii).1) jnj
+  have apart : ∀ i<k, ∀ j<l, ¬E (F (I i)) (G (J j))
+    intro i ii j jj e
+    obtain ⟨a1,a2⟩ := x i ii; obtain ⟨b1,b2⟩ := y j jj
+    linarith [order _ a1 _ b1 e]
+  have le := (cast_le.real _ _).mpr (packing.top.join C E sym n top k l _ _ a b apart)
+  rw [cast_add.real,hi] at le
+  have sum : (l : ℝ)+tail_order.count n v t=(n : ℝ)
+    rw [lo]; unfold tail_order.count; rw [←sum_add.real]
+    have e : (n : ℝ)=∑ i<n, (1 : ℝ) := by rw [sum_const.real]; ring
+    rw [e]; apply sum_congr.real; intro i ii; by_cases h : t<v i <;> simp [h] <;> ring
+  unfold tail_order.count at sum ⊢; linarith

@@ -1,0 +1,3 @@
+import modular.finite_weighted_tensors
+
+#axioms cwfc.fin.tensors.weighted

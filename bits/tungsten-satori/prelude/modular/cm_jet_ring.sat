@@ -1,0 +1,665 @@
+-- Jet integrality on the CM curve (Lean: New/Derivatives/Vacuum/Scale.lean `jet_rescale`,
+-- New/Derivatives/Vacuum/JetIntegrality.lean lines 40–222, and
+-- New/Derivatives/Vacuum/StandardDataProducts.lean `CMLattice.exists_prod_twistedTranslate_eq_thetaProd_mul`).
+--
+-- Encoding as in analysis.cm_jet_count and analysis.cm_multi_series: series in X variables are coefficient functions
+-- (ℕ → ℕ) → ℂ, compared on multi-indices (`cms2.eqm`); ℂ_p is (ℂ, v) for a place `cpadic_place p v` and ιₚ is the
+-- identity; Lean `jet R Q F` is `mv_jet X D Q F` (the jet truncated to the box [0, D]^X; every result holds for every D);
+-- `multiSeriesRing μ` is `cms2_ring v I X mu Y` with Y = ctaylor φ (φ = `cm_phi`, Lean `translatedY`); θ = `cm_theta`,
+-- g = −log Θ = `clt.g` (Lean `negLogTheta`); `thetaProd μ m` is `ctp.theta_prod X I Θ mu m`; the twisted translate
+-- `twistedTranslate 1 y θ` is `cm_tw w1 w2 1 y θ` (as in analysis.cm_isogeny_integrality).
+--
+-- This module proves (Lean names in parentheses):
+--   1. `cjr.mv_jet_rescale` (`jet_rescale`), `cjr.jet_coeff_le_one` (d! F_d integral for F in a set closed under the
+--      ∂_x with integral constant terms) and `cjr.norm_jet_le_one_of_pderiv` (`norm_jet_le_one_of_pderiv_mem`);
+--   2. the jet ring `cjr.jet_ring v I X mu Y Θ G` (`jetRing`), generic in the one-variable series Y, Θ, G, with
+--      `cjr.closed`, `.of_ring` (`mem_jetRing_of_mem_multiSeriesRing`), `.theta` (`theta_mem_jetRing`), `.gd`
+--      (`derivative_negLogTheta_mem_jetRing`), `.add/.mul/.neg/.congr/.one/.pow/.prod`, `.smul` (`smul_mem_jetRing`),
+--      `.theta_prod` (`thetaProd_mem_jetRing`), `.coeff0` (`norm_constantCoeff_le_of_mem_jetRing`, generic form) and
+--      `.pderiv_of_gens` (closure under ∂_x from the derivatives of the generators, by the Leibniz rule);
+--   3. for the CM curve (d ≡ 7 mod 8): `cjr.d_g2_int` (v(d g″(0)) ≤ 1), `cjr.smul_g_dd_mem`
+--      (`smul_derivative_derivative_negLogTheta_mem`), `cjr.theta_pderiv_mem`, `cjr.gd_pderiv_ring`, `cjr.pderiv_mem`
+--      (`pderiv_mem_jetRing`), `cjr.coeff0_le` (`norm_constantCoeff_le_of_mem_jetRing`) and the HEADLINE
+--      `cjr.norm_jet_theta_prod_pow_mul_le_one` (`norm_jet_thetaProd_pow_mul_le_one`);
+--   4. `cjr.ring_prod`, `cjr.prod_mul_distrib` and the HEADLINE `cjr.prod_twisted_translate`
+--      (`exists_prod_twistedTranslate_eq_thetaProd_mul`).
+--
+-- Method.  (1) (∂^α F)(0) = α! F_α, by induction on |α| with the shift rule of `sernau.mvps_pderiv_and_jet_helpers`, and
+-- the jet is ∑_α Q_α α! F_α (ultrametric inequality).  (2) Satori's prelude has no subring closure: the jet ring is the
+-- intersection of all sets closed under +, ·, negation and agreement on multi-indices that contain 𝔬_v[[y(μ_i z)]] and
+-- the Θ(μ_i z), G(μ_i z).  Properties of its elements are proved by applying the definition to the set of series with the
+-- property (integral constant term; membership of the series and of its ∂_x).  (3) ∂_x y-ring ⊂ y-ring
+-- (`ctp.pderiv_mem_ring`), ∂_x Θ(μ_i z) = −μ_i x (Θ G)(μ_i z) (`clt.theta_deriv`), ∂_x g′(μ_i z) = ν_i x (d g″)(μ_i z)
+-- and d g″ = d g″(0) + d X with d = −(√−d)² (`clt.g_dd`, `clt.sqrt_g2_int2`).  (4) `cii.rescale_twisted` on each factor,
+-- chosen with `choice`, moved to the linear forms by `ctp.rescale_subst_linear(_smul)`, `cms2.sl_mul`, `cms2.sl_pow`.
+--
+-- Deviations from the Lean statements.  (a) Polynomials are over ℂ: Lean `Q.map φ` with φ : R →+* ℂ_p integral is a
+-- polynomial Q with v(Q e) ≤ 1 for all e (as in analysis.cm_jet_count, deviation (e)).  (b) The quantifiers over i : I,
+-- x : X are bounded (i < I, x < X).  (c) `cjr.pderiv_mem` takes forms mu with mu i y = d ν_i y for i < I, y < X (Lean:
+-- μ = d • ν); the headline uses μ = fun i x => d ν i x.  (d) The generic `.coeff0` asks v(Θ_0) ≤ 1 and v(G_0) ≤ 1;
+-- `.smul` and `.one` ask Y_0 = 0 (the constants come from 𝔬_v[[y(μ_i z)]]).  (e) In `cjr.prod_twisted_translate` the
+-- equality is agreement on multi-indices (`cms2.eqm`, as for all series identities of this encoding), δ ∈ 𝒪_K is
+-- `quad_int d dl`, hN is the complex equation dl · conj dl = N, and a period of C is `clattice w1 w2`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_jet_count
+
+-- ====================================================================================
+-- SECTION 1: JETS OF RESCALED SERIES AND JETS OF DIFFERENTIALLY CLOSED SETS
+-- ====================================================================================
+
+-- Unfolding rules for the jet.
++ cjr.mv_jet_def (X D : ℕ) (Q F : (ℕ → ℕ) → ℂ) :
+    mv_jet X D Q F = csum (sernau.box_card X (fun _ => D)) (fun idx =>
+      complex.mul (complex.of_real ((mvpoly.mfact X (sernau.box_at X (fun _ => D) idx) : ℕ) : ℝ))
+        (complex.mul (Q (sernau.box_at X (fun _ => D) idx)) (F (sernau.box_at X (fun _ => D) idx)))) := by rfl
+
++ cjr.mvps_jet_def (X : ℕ) (d : ℕ → ℕ) (F : (ℕ → ℕ) → ℂ) :
+    sernau.mvps_jet X d F = complex.mul (complex.of_real ((nat_prod X (fun x => fact (d x)) : ℕ) : ℝ)) (F d) := by rfl
+
+-- Lean `jet_rescale`: scaling all variables by a multiplies the jet along a homogeneous Q of degree l by a^l.
++ cjr.mv_jet_rescale (X D l : ℕ) (Q F : (ℕ → ℕ) → ℂ) (hQ : mvpoly.is_homogeneous X l Q) (a : ℂ) :
+    mv_jet X D Q (sernau.mvps_rescale X a F) = complex.mul (cpow_nat a l) (mv_jet X D Q F)
+  rw [cjr.mv_jet_def X D Q (sernau.mvps_rescale X a F), cjr.mv_jet_def X D Q F, ← csum.scale_left]
+  apply csum.congr
+  intro idx hidx
+  have hbox := (sernau.box_at_spec X (fun _ => D)).2.1 idx hidx
+  have hm : sernau.is_midx X (sernau.box_at X (fun _ => D) idx) := hbox.1
+  rw [snf.resc_def]
+  by_cases hdeg : sernau.midx_deg X (sernau.box_at X (fun _ => D) idx) = l
+  · rw [hdeg]
+    ring
+  · have hQ0 : Q (sernau.box_at X (fun _ => D) idx) = complex.zero
+      by_cases hlt : sernau.midx_deg X (sernau.box_at X (fun _ => D) idx) < l
+      · exact hQ.2 (sernau.box_at X (fun _ => D) idx) hm hlt
+      · exact hQ.1 (sernau.box_at X (fun _ => D) idx) hm (by omega)
+    rw [hQ0]
+    ring
+
++ cjr.nat_prod_fact_zero (m : ℕ) : nat_prod m (fun x => fact (sernau.midx_zero x)) = 1
+  induction m with k ih
+  · rfl
+  · rw [succ_eq_add_one.nat, nat_prod.succ, ih]
+    rfl
+
+-- The jet d! F_d at a multi-index d.
++ cjr.jet_zero (X : ℕ) (F : (ℕ → ℕ) → ℂ) : sernau.mvps_jet X sernau.midx_zero F = F sernau.midx_zero
+  rw [cjr.mvps_jet_def X sernau.midx_zero F, cjr.nat_prod_fact_zero, cast_one.real, complex.of_real_one, complex.one_mul]
+
+-- Removing one unit at a coordinate t with d_t ≥ 1.
++ cjr.add_sub_single (e : ℕ → ℕ) (t : ℕ) (ht : 1 ≤ e t) :
+    sernau.midx_add (sernau.midx_sub e (sernau.midx_single t 1)) (sernau.midx_single t 1) = e
+  funext x
+  rw [cms2.add_single, ctp.sub_single]
+  by_cases hx : x = t
+  · rw [if_pos hx]
+    rw [hx]
+    omega
+  · rw [if_neg hx]
+    omega
+
+-- If S is closed under the ∂_x and its elements have integral constant terms, every jet d! F_d (F ∈ S) is integral.
++ cjr.jet_coeff_le_one (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (X : ℕ) (S : ((ℕ → ℕ) → ℂ) → Prop)
+    (hS0 : ∀ F : (ℕ → ℕ) → ℂ, S F → v (F sernau.midx_zero) ≤ 1)
+    (hSd : ∀ F : (ℕ → ℕ) → ℂ, S F → ∀ x < X, S (sernau.mvps_pderiv x F)) :
+    ∀ n : ℕ, ∀ e : ℕ → ℕ, sernau.is_midx X e → sernau.midx_deg X e = n → ∀ F : (ℕ → ℕ) → ℂ, S F → v (sernau.mvps_jet X e F) ≤ 1
+  intro n
+  induction n with e he hdeg F hF k ih e he hdeg F hF
+  · rw [cms2.deg_zero_eq X e he hdeg, cjr.jet_zero]
+    exact hS0 F hF
+  · rw [succ_eq_add_one.nat] at hdeg
+    have hex : ∃ t : ℕ, t < X ∧ 1 ≤ e t
+      by_contra hne
+      have hall : ∀ t < X, e t = 0
+        intro t ht
+        by_contra h1
+        apply hne
+        exact ⟨t, ht, by omega⟩
+      have hz : e = sernau.midx_zero
+        funext x
+        unfold sernau.midx_zero
+        by_cases hx : x < X
+        · exact hall x hx
+        · exact he x (by omega)
+      rw [hz, cms2.deg_zero] at hdeg
+      omega
+    obtain ⟨t, ht, het⟩ := hex
+    have he' : sernau.is_midx X (sernau.midx_sub e (sernau.midx_single t 1))
+      intro x hx
+      rw [ctp.sub_single, he x hx]
+      omega
+    have hrec := cjr.add_sub_single e t het
+    have hd1 := cms2.deg_succ X (sernau.midx_sub e (sernau.midx_single t 1)) t ht
+    rw [hrec, hdeg] at hd1
+    have hdeg' : sernau.midx_deg X (sernau.midx_sub e (sernau.midx_single t 1)) = k := by omega
+    have hjs := (sernau.mvps_pderiv_and_jet_helpers X).1 t (sernau.midx_sub e (sernau.midx_single t 1)) F ht he'
+    rw [hrec] at hjs
+    rw [← hjs]
+    exact ih (sernau.midx_sub e (sernau.midx_single t 1)) he' hdeg' (sernau.mvps_pderiv t F) (hSd F hF t ht)
+
+-- Lean `norm_jet_le_one_of_pderiv_mem`: for a set S of series closed under the ∂_x (x < X) whose elements have
+-- integral constant terms, the jet along any polynomial Q with integral coefficients of any F ∈ S is integral.
++ cjr.norm_jet_le_one_of_pderiv (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (X : ℕ) (S : ((ℕ → ℕ) → ℂ) → Prop)
+    (hS0 : ∀ F : (ℕ → ℕ) → ℂ, S F → v (F sernau.midx_zero) ≤ 1)
+    (hSd : ∀ F : (ℕ → ℕ) → ℂ, S F → ∀ x < X, S (sernau.mvps_pderiv x F))
+    (Q : (ℕ → ℕ) → ℂ) (hQ : ∀ e : ℕ → ℕ, v (Q e) ≤ 1) (F : (ℕ → ℕ) → ℂ) (hF : S F) (D : ℕ) :
+    v (mv_jet X D Q F) ≤ 1
+  have e0 : mv_jet X D Q F = csum (sernau.box_card X (fun _ => D)) (fun idx =>
+      complex.mul (complex.of_real ((mvpoly.mfact X (sernau.box_at X (fun _ => D) idx) : ℕ) : ℝ))
+        (complex.mul (Q (sernau.box_at X (fun _ => D) idx)) (F (sernau.box_at X (fun _ => D) idx)))) := by rfl
+  rw [e0]
+  apply isr.v_csum_le p v hv
+  intro idx hidx
+  have hbox := (sernau.box_at_spec X (fun _ => D)).2.1 idx hidx
+  have hm : sernau.is_midx X (sernau.box_at X (fun _ => D) idx) := hbox.1
+  have hj := cjr.jet_coeff_le_one p v hv X S hS0 hSd (sernau.midx_deg X (sernau.box_at X (fun _ => D) idx))
+      (sernau.box_at X (fun _ => D) idx) hm rfl F hF
+  have ej : sernau.mvps_jet X (sernau.box_at X (fun _ => D) idx) F
+      = complex.mul (complex.of_real ((mvpoly.mfact X (sernau.box_at X (fun _ => D) idx) : ℕ) : ℝ)) (F (sernau.box_at X (fun _ => D) idx)) := by rfl
+  rw [ej] at hj
+  have e2 : complex.mul (complex.of_real ((mvpoly.mfact X (sernau.box_at X (fun _ => D) idx) : ℕ) : ℝ))
+        (complex.mul (Q (sernau.box_at X (fun _ => D) idx)) (F (sernau.box_at X (fun _ => D) idx)))
+      = complex.mul (Q (sernau.box_at X (fun _ => D) idx))
+        (complex.mul (complex.of_real ((mvpoly.mfact X (sernau.box_at X (fun _ => D) idx) : ℕ) : ℝ)) (F (sernau.box_at X (fun _ => D) idx))) := by ring
+  rw [e2]
+  exact isr.v_mul_le p v hv _ _ (hQ (sernau.box_at X (fun _ => D) idx)) hj
+
+-- ====================================================================================
+-- SECTION 2: THE JET RING (Lean `CMLattice.jetRing`, generic part)
+-- ====================================================================================
+
+-- A set of series in X variables closed under sums, products, negation and agreement on multi-indices
+-- (these are the subring axioms in this encoding; 1 and the constants come from 𝔬_v[[y(μ_i z)]]).
+prop_structure cjr.closed (X : ℕ) (S : ((ℕ → ℕ) → ℂ) → Prop) :=
+  add : ∀ A B : (ℕ → ℕ) → ℂ, S A → S B → S (sernau.mvps_add A B)
+  mul : ∀ A B : (ℕ → ℕ) → ℂ, S A → S B → S (sernau.mvps_mul X A B)
+  neg : ∀ A : (ℕ → ℕ) → ℂ, S A → S (sernau.mvps_smul (complex.neg complex.one) A)
+  congr : ∀ A B : (ℕ → ℕ) → ℂ, cms2.eqm X A B → S A → S B
+
+-- Lean `jetRing μ`: the ring generated by 𝔬_v[[y(μ_i z)]] (`cms2_ring v I X mu Y`) and the series Θ(μ_i z) and
+-- G(μ_i z), i < I.  For the CM curve Y = ctaylor φ, Θ = ctaylor θ and G = g′ with g = −log Θ (`clt.g`).  Satori's
+-- prelude has no subring closure; the ring is the intersection of all closed sets containing the generators.
+-> cjr.jet_ring (v : ℂ → ℝ) (I X : ℕ) (mu : ℕ → ℕ → ℂ) (Y Th Gd : ℕ → ℂ) (H : (ℕ → ℕ) → ℂ) : Prop :=
+  ∀ S : ((ℕ → ℕ) → ℂ) → Prop, cjr.closed X S → (∀ F : (ℕ → ℕ) → ℂ, cms2_ring v I X mu Y F → S F) →
+      (∀ i < I, S (sernau.mvps_subst_linear X (mu i) Th)) → (∀ i < I, S (sernau.mvps_subst_linear X (mu i) Gd)) → S H
+
++ cjr.jet_ring.closed (v : ℂ → ℝ) (I X : ℕ) (mu : ℕ → ℕ → ℂ) (Y Th Gd : ℕ → ℂ) :
+    cjr.closed X (cjr.jet_ring v I X mu Y Th Gd)
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro A B hA hB
+    unfold cjr.jet_ring
+    intro S hS hR hT hG
+    exact hS.add A B (hA S hS hR hT hG) (hB S hS hR hT hG)
+  · intro A B hA hB
+    unfold cjr.jet_ring
+    intro S hS hR hT hG
+    exact hS.mul A B (hA S hS hR hT hG) (hB S hS hR hT hG)
+  · intro A hA
+    unfold cjr.jet_ring
+    intro S hS hR hT hG
+    exact hS.neg A (hA S hS hR hT hG)
+  · intro A B hAB hA
+    unfold cjr.jet_ring
+    intro S hS hR hT hG
+    exact hS.congr A B hAB (hA S hS hR hT hG)
+
+-- Lean `mem_jetRing_of_mem_multiSeriesRing`.
++ cjr.jet_ring.of_ring (v : ℂ → ℝ) (I X : ℕ) (mu : ℕ → ℕ → ℂ) (Y Th Gd : ℕ → ℂ) (F : (ℕ → ℕ) → ℂ)
+    (hF : cms2_ring v I X mu Y F) : cjr.jet_ring v I X mu Y Th Gd F
+  unfold cjr.jet_ring
+  intro S hS hR hT hG
+  exact hR F hF
+
+-- Lean `theta_mem_jetRing`.
++ cjr.jet_ring.theta (v : ℂ → ℝ) (I X : ℕ) (mu : ℕ → ℕ → ℂ) (Y Th Gd : ℕ → ℂ) (i : ℕ) (hi : i < I) :
+    cjr.jet_ring v I X mu Y Th Gd (sernau.mvps_subst_linear X (mu i) Th)
+  unfold cjr.jet_ring
+  intro S hS hR hT hG
+  exact hT i hi
+
+-- Lean `derivative_negLogTheta_mem_jetRing`.
++ cjr.jet_ring.gd (v : ℂ → ℝ) (I X : ℕ) (mu : ℕ → ℕ → ℂ) (Y Th Gd : ℕ → ℂ) (i : ℕ) (hi : i < I) :
+    cjr.jet_ring v I X mu Y Th Gd (sernau.mvps_subst_linear X (mu i) Gd)
+  unfold cjr.jet_ring
+  intro S hS hR hT hG
+  exact hG i hi
+
++ cjr.jet_ring.add (v : ℂ → ℝ) (I X : ℕ) (mu : ℕ → ℕ → ℂ) (Y Th Gd : ℕ → ℂ) (A B : (ℕ → ℕ) → ℂ)
+    (hA : cjr.jet_ring v I X mu Y Th Gd A) (hB : cjr.jet_ring v I X mu Y Th Gd B) : cjr.jet_ring v I X mu Y Th Gd (sernau.mvps_add A B)
+  have hc := cjr.jet_ring.closed v I X mu Y Th Gd
+  exact hc.add A B hA hB
+
++ cjr.jet_ring.mul (v : ℂ → ℝ) (I X : ℕ) (mu : ℕ → ℕ → ℂ) (Y Th Gd : ℕ → ℂ) (A B : (ℕ → ℕ) → ℂ)
+    (hA : cjr.jet_ring v I X mu Y Th Gd A) (hB : cjr.jet_ring v I X mu Y Th Gd B) : cjr.jet_ring v I X mu Y Th Gd (sernau.mvps_mul X A B)
+  have hc := cjr.jet_ring.closed v I X mu Y Th Gd
+  exact hc.mul A B hA hB
+
++ cjr.jet_ring.neg (v : ℂ → ℝ) (I X : ℕ) (mu : ℕ → ℕ → ℂ) (Y Th Gd : ℕ → ℂ) (A : (ℕ → ℕ) → ℂ)
+    (hA : cjr.jet_ring v I X mu Y Th Gd A) : cjr.jet_ring v I X mu Y Th Gd (sernau.mvps_smul (complex.neg complex.one) A)
+  have hc := cjr.jet_ring.closed v I X mu Y Th Gd
+  exact hc.neg A hA
+
++ cjr.jet_ring.congr (v : ℂ → ℝ) (I X : ℕ) (mu : ℕ → ℕ → ℂ) (Y Th Gd : ℕ → ℂ) (A B : (ℕ → ℕ) → ℂ)
+    (h : cms2.eqm X A B) (hA : cjr.jet_ring v I X mu Y Th Gd A) : cjr.jet_ring v I X mu Y Th Gd B
+  have hc := cjr.jet_ring.closed v I X mu Y Th Gd
+  exact hc.congr A B h hA
+
++ cjr.jet_ring.one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I X : ℕ) (mu : ℕ → ℕ → ℂ) (Y Th Gd : ℕ → ℂ)
+    (hY0 : Y 0 = complex.zero) : cjr.jet_ring v I X mu Y Th Gd (sernau.mvps_one X)
+  exact cjr.jet_ring.of_ring v I X mu Y Th Gd (sernau.mvps_one X) (cms2.one_mem l v hv I X mu Y hY0)
+
+-- Lean `smul_mem_jetRing`.
++ cjr.jet_ring.smul (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I X : ℕ) (mu : ℕ → ℕ → ℂ) (Y Th Gd : ℕ → ℂ)
+    (hY0 : Y 0 = complex.zero) (c : ℂ) (hc : v c ≤ 1) (A : (ℕ → ℕ) → ℂ) (hA : cjr.jet_ring v I X mu Y Th Gd A) :
+    cjr.jet_ring v I X mu Y Th Gd (sernau.mvps_smul c A)
+  have hC := cjr.jet_ring.of_ring v I X mu Y Th Gd (cms2.const X c) (cms2.C_mem l v hv I X mu Y hY0 c hc)
+  have hM := cjr.jet_ring.mul v I X mu Y Th Gd (cms2.const X c) A hC hA
+  exact cjr.jet_ring.congr v I X mu Y Th Gd (sernau.mvps_mul X (cms2.const X c) A) (sernau.mvps_smul c A) (cms2.const_mul X c A) hM
+
++ cjr.jet_ring.pow (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I X : ℕ) (mu : ℕ → ℕ → ℂ) (Y Th Gd : ℕ → ℂ)
+    (hY0 : Y 0 = complex.zero) (A : (ℕ → ℕ) → ℂ) (hA : cjr.jet_ring v I X mu Y Th Gd A) (k : ℕ) :
+    cjr.jet_ring v I X mu Y Th Gd (sernau.mvps_pow X A k)
+  induction k with r ih
+  · rw [cms2.pow_zero]
+    exact cjr.jet_ring.one l v hv I X mu Y Th Gd hY0
+  · rw [succ_eq_add_one.nat, cms2.pow_succ]
+    exact cjr.jet_ring.mul v I X mu Y Th Gd (sernau.mvps_pow X A r) A ih hA
+
++ cjr.jet_ring.prod (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I X : ℕ) (mu : ℕ → ℕ → ℂ) (Y Th Gd : ℕ → ℂ)
+    (hY0 : Y 0 = complex.zero) (n : ℕ) (Fs : ℕ → (ℕ → ℕ) → ℂ) (hF : ∀ j < n, cjr.jet_ring v I X mu Y Th Gd (Fs j)) :
+    cjr.jet_ring v I X mu Y Th Gd (sernau.mvps_prod X n Fs)
+  have hrec : ∀ k : ℕ, k ≤ n → cjr.jet_ring v I X mu Y Th Gd (sernau.mvps_prod X k Fs)
+    intro k
+    induction k with h0 r ih hr
+    · rw [cjc.prod_zero]
+      exact cjr.jet_ring.one l v hv I X mu Y Th Gd hY0
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [cjc.prod_succ]
+      exact cjr.jet_ring.mul v I X mu Y Th Gd (sernau.mvps_prod X r Fs) (Fs r) (ih (by omega)) (hF r (by omega))
+  exact hrec n (by omega)
+
+-- Lean `thetaProd_mem_jetRing`.
++ cjr.jet_ring.theta_prod (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I X : ℕ) (mu : ℕ → ℕ → ℂ) (Y Th Gd : ℕ → ℂ)
+    (hY0 : Y 0 = complex.zero) (m : ℕ → ℕ) : cjr.jet_ring v I X mu Y Th Gd (ctp.theta_prod X I Th mu m)
+  have hF : ∀ j < I, cjr.jet_ring v I X mu Y Th Gd (sernau.mvps_pow X (sernau.mvps_subst_linear X (mu j) Th) (m j))
+    intro j hj
+    exact cjr.jet_ring.pow l v hv I X mu Y Th Gd hY0 (sernau.mvps_subst_linear X (mu j) Th) (cjr.jet_ring.theta v I X mu Y Th Gd j hj) (m j)
+  rw [ctp.theta_prod_def]
+  exact cjr.jet_ring.prod l v hv I X mu Y Th Gd hY0 I (fun j => sernau.mvps_pow X (sernau.mvps_subst_linear X (mu j) Th) (m j)) hF
+
+-- Integral constant term.
+-> cjr.c0_int (v : ℂ → ℝ) (F : (ℕ → ℕ) → ℂ) : Prop := v (F sernau.midx_zero) ≤ 1
+
+-- Lean `norm_constantCoeff_le_of_mem_jetRing` (generic form: Θ(0) and G(0) integral).
++ cjr.jet_ring.coeff0 (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I X : ℕ) (mu : ℕ → ℕ → ℂ) (Y Th Gd : ℕ → ℂ)
+    (hT0 : v (Th 0) ≤ 1) (hG0 : v (Gd 0) ≤ 1) (H : (ℕ → ℕ) → ℂ) (hH : cjr.jet_ring v I X mu Y Th Gd H) :
+    v (H sernau.midx_zero) ≤ 1
+  have hm0 : sernau.is_midx X sernau.midx_zero := by intro x hx; rfl
+  have hcl : cjr.closed X (cjr.c0_int v)
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · intro A B hA hB
+      have hA' : v (A sernau.midx_zero) ≤ 1 := hA
+      have hB' : v (B sernau.midx_zero) ≤ 1 := hB
+      show v (sernau.mvps_add A B sernau.midx_zero) ≤ 1
+      rw [cms2.add_def]
+      exact isr.v_add_le l v hv (A sernau.midx_zero) (B sernau.midx_zero) hA' hB'
+    · intro A B hA hB
+      have hA' : v (A sernau.midx_zero) ≤ 1 := hA
+      have hB' : v (B sernau.midx_zero) ≤ 1 := hB
+      show v (sernau.mvps_mul X A B sernau.midx_zero) ≤ 1
+      rw [cms2.mul_coeff0]
+      exact isr.v_mul_le l v hv (A sernau.midx_zero) (B sernau.midx_zero) hA' hB'
+    · intro A hA
+      have hA' : v (A sernau.midx_zero) ≤ 1 := hA
+      show v (sernau.mvps_smul (complex.neg complex.one) A sernau.midx_zero) ≤ 1
+      rw [cms2.smul_def, cpadic_place.mul l v hv, cpadic_place.neg_val l v hv, cpadic_place.one l v hv]
+      linarith
+    · intro A B hAB hA
+      have hA' : v (A sernau.midx_zero) ≤ 1 := hA
+      show v (B sernau.midx_zero) ≤ 1
+      rw [← hAB sernau.midx_zero hm0]
+      exact hA'
+  have hR : ∀ F : (ℕ → ℕ) → ℂ, cms2_ring v I X mu Y F → cjr.c0_int v F
+    intro F hF
+    exact cms2.norm_constantCoeff_le v I X mu Y F hF
+  have hT : ∀ i < I, cjr.c0_int v (sernau.mvps_subst_linear X (mu i) Th)
+    intro i hi
+    show v (sernau.mvps_subst_linear X (mu i) Th sernau.midx_zero) ≤ 1
+    rw [cms2.subst_linear_zero]
+    exact hT0
+  have hG : ∀ i < I, cjr.c0_int v (sernau.mvps_subst_linear X (mu i) Gd)
+    intro i hi
+    show v (sernau.mvps_subst_linear X (mu i) Gd sernau.midx_zero) ≤ 1
+    rw [cms2.subst_linear_zero]
+    exact hG0
+  have h := hH (cjr.c0_int v) hcl hR hT hG
+  exact h
+
+-- Membership of a series and of its derivative ∂_x.
+prop_structure cjr.dmem (v : ℂ → ℝ) (I X : ℕ) (mu : ℕ → ℕ → ℂ) (Y Th Gd : ℕ → ℂ) (x : ℕ) (F : (ℕ → ℕ) → ℂ) :=
+  mem : cjr.jet_ring v I X mu Y Th Gd F
+  dmem : cjr.jet_ring v I X mu Y Th Gd (sernau.mvps_pderiv x F)
+
+-- The jet ring is closed under ∂_x once the derivatives of the generators lie in it (Leibniz rule).
++ cjr.jet_ring.pderiv_of_gens (v : ℂ → ℝ) (I X : ℕ) (mu : ℕ → ℕ → ℂ) (Y Th Gd : ℕ → ℂ) (x : ℕ) (hx : x < X)
+    (hR : ∀ F : (ℕ → ℕ) → ℂ, cms2_ring v I X mu Y F → cjr.jet_ring v I X mu Y Th Gd (sernau.mvps_pderiv x F))
+    (hT : ∀ i < I, cjr.jet_ring v I X mu Y Th Gd (sernau.mvps_pderiv x (sernau.mvps_subst_linear X (mu i) Th)))
+    (hG : ∀ i < I, cjr.jet_ring v I X mu Y Th Gd (sernau.mvps_pderiv x (sernau.mvps_subst_linear X (mu i) Gd)))
+    (H : (ℕ → ℕ) → ℂ) (hH : cjr.jet_ring v I X mu Y Th Gd H) : cjr.jet_ring v I X mu Y Th Gd (sernau.mvps_pderiv x H)
+  have hc := cjr.jet_ring.closed v I X mu Y Th Gd
+  have hcl : cjr.closed X (cjr.dmem v I X mu Y Th Gd x)
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · intro A B hA hB
+      have e : cms2.eqm X (sernau.mvps_add (sernau.mvps_pderiv x A) (sernau.mvps_pderiv x B)) (sernau.mvps_pderiv x (sernau.mvps_add A B))
+        intro d hd
+        rw [cms2.pderiv_add, cms2.add_def]
+      exact ⟨hc.add A B hA.mem hB.mem, hc.congr _ _ e (hc.add _ _ hA.dmem hB.dmem)⟩
+    · intro A B hA hB
+      have e : cms2.eqm X (sernau.mvps_add (sernau.mvps_mul X (sernau.mvps_pderiv x A) B) (sernau.mvps_mul X A (sernau.mvps_pderiv x B)))
+          (sernau.mvps_pderiv x (sernau.mvps_mul X A B))
+        intro d hd
+        rw [(sernau.mvps_pderiv_and_jet_helpers X).2 x A B d hx hd]
+      exact ⟨hc.mul A B hA.mem hB.mem, hc.congr _ _ e (hc.add _ _ (hc.mul _ _ hA.dmem hB.mem) (hc.mul _ _ hA.mem hB.dmem))⟩
+    · intro A hA
+      have e : cms2.eqm X (sernau.mvps_smul (complex.neg complex.one) (sernau.mvps_pderiv x A))
+          (sernau.mvps_pderiv x (sernau.mvps_smul (complex.neg complex.one) A))
+        intro d hd
+        rw [snf.pderiv_smul, cms2.smul_def]
+      exact ⟨hc.neg A hA.mem, hc.congr _ _ e (hc.neg _ hA.dmem)⟩
+    · intro A B hAB hA
+      have e : cms2.eqm X (sernau.mvps_pderiv x A) (sernau.mvps_pderiv x B)
+        intro d hd
+        exact cms2.pderiv_congr X x hx A B hAB d hd
+      exact ⟨hc.congr A B hAB hA.mem, hc.congr _ _ e hA.dmem⟩
+  have hR' : ∀ F : (ℕ → ℕ) → ℂ, cms2_ring v I X mu Y F → cjr.dmem v I X mu Y Th Gd x F
+    intro F hF
+    exact ⟨cjr.jet_ring.of_ring v I X mu Y Th Gd F hF, hR F hF⟩
+  have hT' : ∀ i < I, cjr.dmem v I X mu Y Th Gd x (sernau.mvps_subst_linear X (mu i) Th)
+    intro i hi
+    exact ⟨cjr.jet_ring.theta v I X mu Y Th Gd i hi, hT i hi⟩
+  have hG' : ∀ i < I, cjr.dmem v I X mu Y Th Gd x (sernau.mvps_subst_linear X (mu i) Gd)
+    intro i hi
+    exact ⟨cjr.jet_ring.gd v I X mu Y Th Gd i hi, hG i hi⟩
+  have h := hH (cjr.dmem v I X mu Y Th Gd x) hcl hR' hT' hG'
+  exact h.dmem
+
+-- ====================================================================================
+-- SECTION 3: THE JET RING OF THE CM CURVE AND THE INTEGRALITY OF JETS OF THETA PRODUCTS
+-- ====================================================================================
+
+-- ∂_x Θ(μ_i z) = μ_i x · (−Θ G)(μ_i z) when Θ′ = −Θ ⋆ G (Lean: the θ case of `pderiv_mem_jetRing`).
++ cjr.theta_pderiv_mem (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I X : ℕ) (mu : ℕ → ℕ → ℂ) (Y Th Gd : ℕ → ℂ)
+    (hY0 : Y 0 = complex.zero) (hTd : sernau.fps_deriv Th = sernau.fps_smul (complex.neg complex.one) (sernau.fps_mul Th Gd))
+    (x : ℕ) (hx : x < X) (i : ℕ) (hi : i < I) (hmu : v (mu i x) ≤ 1) :
+    cjr.jet_ring v I X mu Y Th Gd (sernau.mvps_pderiv x (sernau.mvps_subst_linear X (mu i) Th))
+  have hM := cjr.jet_ring.mul v I X mu Y Th Gd (sernau.mvps_subst_linear X (mu i) Th) (sernau.mvps_subst_linear X (mu i) Gd)
+      (cjr.jet_ring.theta v I X mu Y Th Gd i hi) (cjr.jet_ring.gd v I X mu Y Th Gd i hi)
+  have hN := cjr.jet_ring.neg v I X mu Y Th Gd _ hM
+  have hS := cjr.jet_ring.smul l v hv I X mu Y Th Gd hY0 (mu i x) hmu _ hN
+  have e : cms2.eqm X (sernau.mvps_smul (mu i x) (sernau.mvps_smul (complex.neg complex.one)
+        (sernau.mvps_mul X (sernau.mvps_subst_linear X (mu i) Th) (sernau.mvps_subst_linear X (mu i) Gd))))
+      (sernau.mvps_pderiv x (sernau.mvps_subst_linear X (mu i) Th))
+    intro D hD
+    rw [cms2.pderiv_subst_linear X (mu i) Th x hx D hD, hTd,
+      cms2.sl_smul X (mu i) (complex.neg complex.one) (sernau.fps_mul Th Gd) D hD,
+      cms2.smul_def (complex.neg complex.one) (sernau.mvps_subst_linear X (mu i) (sernau.fps_mul Th Gd)) D,
+      cms2.sl_mul X (mu i) Th Gd D hD]
+    simp only [cms2.smul_def]
+  exact cjr.jet_ring.congr v I X mu Y Th Gd _ _ e hS
+
+-- v(d g″(0)) ≤ 1: d = −(√−d)² and v(√−d g″(0)) ≤ 1 (Lean `smul_derivative_derivative_negLogTheta_mem`, constant part).
++ cjr.d_g2_int (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    v (complex.mul (complex.of_real (d : ℝ)) (complex.mul (complex.of_real 2) (clt.g w1 w2 t 2))) ≤ 1
+  have hsq := clt.sqrt_g2_int2 d hd8 w1 w2 t a1 hC p v hv
+  have hd4 : d % 4 = 3 := by omega
+  have hs1 : v (quad_sqrt_neg d) ≤ 1 := cpn.quad_int_le_one d hd4 p v hv (quad_sqrt_neg d) (quad_int.sqrt_neg_mem d)
+  have hss := quad_sqrt_neg.sq d
+  have e1 : complex.mul (complex.neg (quad_sqrt_neg d)) (complex.mul (quad_sqrt_neg d) (complex.mul (complex.of_real 2) (clt.g w1 w2 t 2)))
+      = complex.neg (complex.mul (complex.mul (quad_sqrt_neg d) (quad_sqrt_neg d)) (complex.mul (complex.of_real 2) (clt.g w1 w2 t 2))) := by ring
+  rw [hss] at e1
+  have e2 : complex.neg (complex.mul (complex.neg (complex.of_real (d : ℝ))) (complex.mul (complex.of_real 2) (clt.g w1 w2 t 2)))
+      = complex.mul (complex.of_real (d : ℝ)) (complex.mul (complex.of_real 2) (clt.g w1 w2 t 2)) := by ring
+  rw [e2] at e1
+  rw [← e1]
+  have hn : v (complex.neg (quad_sqrt_neg d)) ≤ 1
+    rw [cpadic_place.neg_val p v hv]
+    exact hs1
+  exact isr.v_mul_le p v hv _ _ hn hsq
+
+-- Lean `smul_derivative_derivative_negLogTheta_mem`: d g″ ∈ 𝔬_v[[Y]] (g″ = g″(0) + X, `clt.g_dd`).
++ cjr.smul_g_dd_mem (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    cv_ring v (ctaylor (cm_phi w1 w2 t a1)) (sernau.fps_smul (complex.of_real (d : ℝ)) (sernau.fps_deriv (sernau.fps_deriv (clt.g w1 w2 t))))
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hYg := cm_phi.taylor_gen w1 w2 t a1 hC0
+  have hdc := cjr.d_g2_int d hd8 w1 w2 t a1 hC p v hv
+  rw [clt.g_dd w1 w2 t a1 hC0]
+  have e : sernau.fps_smul (complex.of_real (d : ℝ)) (sernau.fps_add (sernau.fps_smul (complex.mul (complex.of_real 2) (clt.g w1 w2 t 2)) sernau.fps_one)
+        (ctaylor (cm_xi w1 w2 t)))
+      = sernau.fps_add (sernau.fps_smul (complex.mul (complex.of_real (d : ℝ)) (complex.mul (complex.of_real 2) (clt.g w1 w2 t 2))) sernau.fps_one)
+        (sernau.fps_smul (complex.of_real (d : ℝ)) (ctaylor (cm_xi w1 w2 t)))
+    funext k
+    simp only [isr.smul_def, isr.add_def]
+    ring
+  rw [e]
+  have h1 := cv_ring.const p v hv (ctaylor (cm_phi w1 w2 t a1)) hYg _ hdc
+  have h2 := cv_ring.smul p v hv (ctaylor (cm_phi w1 w2 t a1)) hYg (complex.of_real (d : ℝ)) (ctaylor (cm_xi w1 w2 t)) (cir.v_nat p v hv d)
+      (cm_lat.xi_taylor_mem d hd8 w1 w2 t a1 hC p v hv)
+  exact cv_ring.add p v hv (ctaylor (cm_phi w1 w2 t a1)) hYg _ _ h1 h2
+
+-- ∂_x g′(μ_i z) = ν_i x · (d g″)(μ_i z) ∈ 𝔬_v[[y(μ_j z)]] for μ_i x = d ν_i x (Lean: the g′ case of `pderiv_mem_jetRing`).
++ cjr.gd_pderiv_ring (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (p : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (I X : ℕ) (mu nu : ℕ → ℕ → ℂ) (x : ℕ) (hx : x < X) (i : ℕ) (hi : i < I) (hnu : v (nu i x) ≤ 1)
+    (hmu : mu i x = complex.mul (complex.of_real (d : ℝ)) (nu i x)) :
+    cms2_ring v I X mu (ctaylor (cm_phi w1 w2 t a1)) (sernau.mvps_pderiv x (sernau.mvps_subst_linear X (mu i) (sernau.fps_deriv (clt.g w1 w2 t))))
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hY0 := cms2.Y0 w1 w2 t a1 hC0
+  have hdc := cjr.d_g2_int d hd8 w1 w2 t a1 hC p v hv
+  have h1 := cms2.C_mem p v hv I X mu (ctaylor (cm_phi w1 w2 t a1)) hY0
+      (complex.mul (complex.of_real (d : ℝ)) (complex.mul (complex.of_real 2) (clt.g w1 w2 t 2))) hdc
+  have h2 := cms2.smul_mem p v hv I X mu (ctaylor (cm_phi w1 w2 t a1)) (complex.of_real (d : ℝ))
+      (sernau.mvps_subst_linear X (mu i) (ctaylor (cm_xi w1 w2 t))) (cir.v_nat p v hv d) (cms2.x_mem d hd8 w1 w2 t a1 hC p v hv I X mu i hi)
+  have h3 := cms2.add_mem p v hv I X mu (ctaylor (cm_phi w1 w2 t a1)) _ _ h1 h2
+  have h4 := cms2.smul_mem p v hv I X mu (ctaylor (cm_phi w1 w2 t a1)) (nu i x) _ hnu h3
+  have e : cms2.eqm X (sernau.mvps_smul (nu i x) (sernau.mvps_add
+        (cms2.const X (complex.mul (complex.of_real (d : ℝ)) (complex.mul (complex.of_real 2) (clt.g w1 w2 t 2))))
+        (sernau.mvps_smul (complex.of_real (d : ℝ)) (sernau.mvps_subst_linear X (mu i) (ctaylor (cm_xi w1 w2 t))))))
+      (sernau.mvps_pderiv x (sernau.mvps_subst_linear X (mu i) (sernau.fps_deriv (clt.g w1 w2 t))))
+    intro D hD
+    rw [cms2.pderiv_subst_linear X (mu i) (sernau.fps_deriv (clt.g w1 w2 t)) x hx D hD, clt.g_dd w1 w2 t a1 hC0,
+      cms2.sl_add X (mu i) (sernau.fps_smul (complex.mul (complex.of_real 2) (clt.g w1 w2 t 2)) sernau.fps_one) (ctaylor (cm_xi w1 w2 t)) D hD,
+      cms2.add_def (sernau.mvps_subst_linear X (mu i) (sernau.fps_smul (complex.mul (complex.of_real 2) (clt.g w1 w2 t 2)) sernau.fps_one))
+        (sernau.mvps_subst_linear X (mu i) (ctaylor (cm_xi w1 w2 t))) D,
+      cms2.sl_smul X (mu i) (complex.mul (complex.of_real 2) (clt.g w1 w2 t 2)) sernau.fps_one D hD,
+      cms2.smul_def (complex.mul (complex.of_real 2) (clt.g w1 w2 t 2)) (sernau.mvps_subst_linear X (mu i) sernau.fps_one) D,
+      cms2.sl_one X (mu i) D hD, hmu]
+    simp only [cms2.smul_def, cms2.add_def, cms2.const_def]
+    ring
+  exact cms2.congr_mem v I X mu (ctaylor (cm_phi w1 w2 t a1)) _ _ e h4
+
+-- Lean `pderiv_mem_jetRing`: for linear forms μ_i = d ν_i with integral ν_i, the jet ring of the CM curve
+-- (d ≡ 7 mod 8) is closed under every partial derivative ∂_x, x < X.
++ cjr.pderiv_mem (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (p : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (I X : ℕ) (mu nu : ℕ → ℕ → ℂ) (hnu : ∀ i < I, ∀ y < X, v (nu i y) ≤ 1)
+    (hmu : ∀ i < I, ∀ y < X, mu i y = complex.mul (complex.of_real (d : ℝ)) (nu i y)) (H : (ℕ → ℕ) → ℂ)
+    (hH : cjr.jet_ring v I X mu (ctaylor (cm_phi w1 w2 t a1)) (ctaylor (cm_theta w1 w2 t)) (sernau.fps_deriv (clt.g w1 w2 t)) H)
+    (x : ℕ) (hx : x < X) :
+    cjr.jet_ring v I X mu (ctaylor (cm_phi w1 w2 t a1)) (ctaylor (cm_theta w1 w2 t)) (sernau.fps_deriv (clt.g w1 w2 t)) (sernau.mvps_pderiv x H)
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hY0 := cms2.Y0 w1 w2 t a1 hC0
+  have hmu1 : ∀ i < I, v (mu i x) ≤ 1
+    intro i hi
+    rw [hmu i hi x hx]
+    exact isr.v_mul_le p v hv _ _ (cir.v_nat p v hv d) (hnu i hi x hx)
+  have hR : ∀ F : (ℕ → ℕ) → ℂ, cms2_ring v I X mu (ctaylor (cm_phi w1 w2 t a1)) F →
+      cjr.jet_ring v I X mu (ctaylor (cm_phi w1 w2 t a1)) (ctaylor (cm_theta w1 w2 t)) (sernau.fps_deriv (clt.g w1 w2 t)) (sernau.mvps_pderiv x F)
+    intro F hF
+    exact cjr.jet_ring.of_ring v I X mu (ctaylor (cm_phi w1 w2 t a1)) (ctaylor (cm_theta w1 w2 t)) (sernau.fps_deriv (clt.g w1 w2 t)) _
+        (ctp.pderiv_mem_ring d hd8 w1 w2 t a1 hC p v hv I X mu x hx hmu1 F hF)
+  have hT : ∀ i < I, cjr.jet_ring v I X mu (ctaylor (cm_phi w1 w2 t a1)) (ctaylor (cm_theta w1 w2 t)) (sernau.fps_deriv (clt.g w1 w2 t))
+      (sernau.mvps_pderiv x (sernau.mvps_subst_linear X (mu i) (ctaylor (cm_theta w1 w2 t))))
+    intro i hi
+    exact cjr.theta_pderiv_mem p v hv I X mu (ctaylor (cm_phi w1 w2 t a1)) (ctaylor (cm_theta w1 w2 t)) (sernau.fps_deriv (clt.g w1 w2 t))
+        hY0 (clt.theta_deriv w1 w2 t a1 hC0) x hx i hi (hmu1 i hi)
+  have hG : ∀ i < I, cjr.jet_ring v I X mu (ctaylor (cm_phi w1 w2 t a1)) (ctaylor (cm_theta w1 w2 t)) (sernau.fps_deriv (clt.g w1 w2 t))
+      (sernau.mvps_pderiv x (sernau.mvps_subst_linear X (mu i) (sernau.fps_deriv (clt.g w1 w2 t))))
+    intro i hi
+    exact cjr.jet_ring.of_ring v I X mu (ctaylor (cm_phi w1 w2 t a1)) (ctaylor (cm_theta w1 w2 t)) (sernau.fps_deriv (clt.g w1 w2 t)) _
+        (cjr.gd_pderiv_ring d hd8 w1 w2 t a1 hC p v hv I X mu nu x hx i hi (hnu i hi x hx) (hmu i hi x hx))
+  exact cjr.jet_ring.pderiv_of_gens v I X mu (ctaylor (cm_phi w1 w2 t a1)) (ctaylor (cm_theta w1 w2 t)) (sernau.fps_deriv (clt.g w1 w2 t))
+      x hx hR hT hG H hH
+
+-- Lean `norm_constantCoeff_le_of_mem_jetRing` for the CM curve: y(0) = 0, θ(0) = 1, g′(0) = 0.
++ cjr.coeff0_le (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (I X : ℕ) (mu : ℕ → ℕ → ℂ)
+    (H : (ℕ → ℕ) → ℂ) (hH : cjr.jet_ring v I X mu (ctaylor (cm_phi w1 w2 t a1)) (ctaylor (cm_theta w1 w2 t)) (sernau.fps_deriv (clt.g w1 w2 t)) H) :
+    v (H sernau.midx_zero) ≤ 1
+  have hT0 : v (ctaylor (cm_theta w1 w2 t) 0) ≤ 1
+    rw [clt.T0 w1 w2 t a1 hC]
+    exact cms2.v_one p v hv
+  have hG0 : v (sernau.fps_deriv (clt.g w1 w2 t) 0) ≤ 1
+    rw [clt.d0, clt.g1 w1 w2 t a1 hC]
+    exact cms2.v_zero p v hv
+  exact cjr.jet_ring.coeff0 p v hv I X mu (ctaylor (cm_phi w1 w2 t a1)) (ctaylor (cm_theta w1 w2 t)) (sernau.fps_deriv (clt.g w1 w2 t)) hT0 hG0 H hH
+
+-- HEADLINE (Lean `CMLattice.norm_jet_thetaProd_pow_mul_le_one`): for the CM curve (d ≡ 7 mod 8), linear forms
+-- μ_i = d ν_i with integral ν_i, an integral series H in the y(μ_i z) and a polynomial Q with integral coefficients,
+-- the jet along Q of (∏_i θ(μ_i z)^(m_i))^N · H is integral (in every degree box D).
++ cjr.norm_jet_theta_prod_pow_mul_le_one (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (p : ℕ)
+    (v : ℂ → ℝ) (hv : cpadic_place p v) (I X : ℕ) (nu : ℕ → ℕ → ℂ) (hnu : ∀ i < I, ∀ x < X, v (nu i x) ≤ 1) (m : ℕ → ℕ) (N : ℕ)
+    (H : (ℕ → ℕ) → ℂ) (hH : cms2_ring v I X (fun i x => complex.mul (complex.of_real (d : ℝ)) (nu i x)) (ctaylor (cm_phi w1 w2 t a1)) H)
+    (Q : (ℕ → ℕ) → ℂ) (hQ : ∀ e : ℕ → ℕ, v (Q e) ≤ 1) (D : ℕ) :
+    v (mv_jet X D Q (sernau.mvps_mul X (sernau.mvps_pow X (ctp.theta_prod X I (ctaylor (cm_theta w1 w2 t))
+      (fun i x => complex.mul (complex.of_real (d : ℝ)) (nu i x)) m) N) H)) ≤ 1
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hY0 := cms2.Y0 w1 w2 t a1 hC0
+  have hmu : ∀ i < I, ∀ y < X, (fun i x => complex.mul (complex.of_real (d : ℝ)) (nu i x)) i y = complex.mul (complex.of_real (d : ℝ)) (nu i y)
+    intro i hi y hy
+    rfl
+  have hS0 : ∀ F : (ℕ → ℕ) → ℂ, cjr.jet_ring v I X (fun i x => complex.mul (complex.of_real (d : ℝ)) (nu i x)) (ctaylor (cm_phi w1 w2 t a1))
+      (ctaylor (cm_theta w1 w2 t)) (sernau.fps_deriv (clt.g w1 w2 t)) F → v (F sernau.midx_zero) ≤ 1
+    intro F hF
+    exact cjr.coeff0_le w1 w2 t a1 hC0 p v hv I X (fun i x => complex.mul (complex.of_real (d : ℝ)) (nu i x)) F hF
+  have hSd : ∀ F : (ℕ → ℕ) → ℂ, cjr.jet_ring v I X (fun i x => complex.mul (complex.of_real (d : ℝ)) (nu i x)) (ctaylor (cm_phi w1 w2 t a1))
+      (ctaylor (cm_theta w1 w2 t)) (sernau.fps_deriv (clt.g w1 w2 t)) F → ∀ x < X,
+      cjr.jet_ring v I X (fun i x => complex.mul (complex.of_real (d : ℝ)) (nu i x)) (ctaylor (cm_phi w1 w2 t a1))
+        (ctaylor (cm_theta w1 w2 t)) (sernau.fps_deriv (clt.g w1 w2 t)) (sernau.mvps_pderiv x F)
+    intro F hF x hx
+    exact cjr.pderiv_mem d hd8 w1 w2 t a1 hC p v hv I X (fun i x => complex.mul (complex.of_real (d : ℝ)) (nu i x)) nu hnu hmu F hF x hx
+  have hP := cjr.jet_ring.theta_prod p v hv I X (fun i x => complex.mul (complex.of_real (d : ℝ)) (nu i x)) (ctaylor (cm_phi w1 w2 t a1))
+      (ctaylor (cm_theta w1 w2 t)) (sernau.fps_deriv (clt.g w1 w2 t)) hY0 m
+  have hPN := cjr.jet_ring.pow p v hv I X (fun i x => complex.mul (complex.of_real (d : ℝ)) (nu i x)) (ctaylor (cm_phi w1 w2 t a1))
+      (ctaylor (cm_theta w1 w2 t)) (sernau.fps_deriv (clt.g w1 w2 t)) hY0 _ hP N
+  have hHJ := cjr.jet_ring.of_ring v I X (fun i x => complex.mul (complex.of_real (d : ℝ)) (nu i x)) (ctaylor (cm_phi w1 w2 t a1))
+      (ctaylor (cm_theta w1 w2 t)) (sernau.fps_deriv (clt.g w1 w2 t)) H hH
+  have hF := cjr.jet_ring.mul v I X (fun i x => complex.mul (complex.of_real (d : ℝ)) (nu i x)) (ctaylor (cm_phi w1 w2 t a1))
+      (ctaylor (cm_theta w1 w2 t)) (sernau.fps_deriv (clt.g w1 w2 t)) _ H hPN hHJ
+  exact cjr.norm_jet_le_one_of_pderiv p v hv X (cjr.jet_ring v I X (fun i x => complex.mul (complex.of_real (d : ℝ)) (nu i x))
+      (ctaylor (cm_phi w1 w2 t a1)) (ctaylor (cm_theta w1 w2 t)) (sernau.fps_deriv (clt.g w1 w2 t))) hS0 hSd Q hQ _ hF D
+
+-- ====================================================================================
+-- SECTION 4: PRODUCTS OF TWISTED TRANSLATES (Lean `CMLattice.exists_prod_twistedTranslate_eq_thetaProd_mul`)
+-- ====================================================================================
+
+-- 𝔬_v[[y(μ_i z)]] is closed under finite products.
++ cjr.ring_prod (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I X : ℕ) (mu : ℕ → ℕ → ℂ) (Y : ℕ → ℂ) (hY0 : Y 0 = complex.zero)
+    (n : ℕ) (Fs : ℕ → (ℕ → ℕ) → ℂ) (hF : ∀ j < n, cms2_ring v I X mu Y (Fs j)) : cms2_ring v I X mu Y (sernau.mvps_prod X n Fs)
+  have hrec : ∀ k : ℕ, k ≤ n → cms2_ring v I X mu Y (sernau.mvps_prod X k Fs)
+    intro k
+    induction k with h0 r ih hr
+    · rw [cjc.prod_zero]
+      exact cms2.one_mem l v hv I X mu Y hY0
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [cjc.prod_succ]
+      exact cms2.mul_mem l v hv I X mu Y hY0 (sernau.mvps_prod X r Fs) (Fs r) (ih (by omega)) (hF r (by omega))
+  exact hrec n (by omega)
+
+-- ∏ (A_i B_i) = (∏ A_i)(∏ B_i) on multi-indices.
++ cjr.prod_mul_distrib (X n : ℕ) (A B : ℕ → (ℕ → ℕ) → ℂ) :
+    cms2.eqm X (sernau.mvps_prod X n (fun i => sernau.mvps_mul X (A i) (B i))) (sernau.mvps_mul X (sernau.mvps_prod X n A) (sernau.mvps_prod X n B))
+  have hrh := sernau.mvps_ring_and_deg_helpers 1 X
+  induction n with k ih
+  · rw [cjc.prod_zero, cjc.prod_zero, cjc.prod_zero]
+    intro d hd
+    exact ((hrh.2.2.2.1 (sernau.mvps_one X) d hd).1).symm
+  · rw [succ_eq_add_one.nat, cjc.prod_succ, cjc.prod_succ, cjc.prod_succ]
+    have h1 := cms2.mul_congr X _ _ (sernau.mvps_mul X (A k) (B k)) (sernau.mvps_mul X (A k) (B k)) ih (cms2.eqm_refl X (sernau.mvps_mul X (A k) (B k)))
+    have h2 := ctp.eqm_mul4 X (sernau.mvps_prod X k A) (sernau.mvps_prod X k B) (A k) (B k)
+    exact cms2.eqm_trans X _ _ _ h1 h2
+
+-- The one-variable factor of `cii.rescale_twisted` (Lean `exists_rescale_twistedTranslate_eq_theta_pow_mul`).
+-> cjr.tw_factor (v : ℂ → ℝ) (w1 w2 t a1 dl y : ℂ) (N : ℕ) (R : ℕ → ℂ) : Prop :=
+  cv_ring v (ctaylor (cm_phi w1 w2 t a1)) R ∧
+    sernau.fps_rescale (complex.conj dl) (ctaylor (cm_tw w1 w2 1 y (cm_theta w1 w2 t))) = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) N) R
+
+-> cjr.tw_R (v : ℂ → ℝ) (w1 w2 t a1 dl : ℂ) (y : ℕ → ℂ) (N i : ℕ) : ℕ → ℂ := choice (cjr.tw_factor v w1 w2 t a1 dl (y i) N)
+
+-- HEADLINE (Lean `CMLattice.exists_prod_twistedTranslate_eq_thetaProd_mul`): for the CM curve (d ≡ 7 mod 8), an integer
+-- δ = dl ≠ 0 of ℚ(√−d) of norm δ δ̄ = N and points y_i with δ y_i ∈ Λ, the product over i < I of the twisted translates
+-- U_(y_i) θ taken at δ̄ μ_i z is ∏_i θ(μ_i z)^N times an integral series H in the y(μ_i z).
++ cjr.prod_twisted_translate (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (p : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (I X : ℕ) (mu : ℕ → ℕ → ℂ) (dl : ℂ) (N : ℕ) (hdl : quad_int d dl) (hdl0 : dl ≠ complex.zero)
+    (hN : complex.mul dl (complex.conj dl) = complex.of_real (N : ℝ)) (y : ℕ → ℂ) (hy : ∀ i < I, clattice w1 w2 (complex.mul dl (y i))) :
+    ∃ H : (ℕ → ℕ) → ℂ, cms2_ring v I X mu (ctaylor (cm_phi w1 w2 t a1)) H ∧
+      cms2.eqm X (sernau.mvps_prod X I (fun i => sernau.mvps_subst_linear X (fun x => complex.mul (complex.conj dl) (mu i x))
+          (ctaylor (cm_tw w1 w2 1 (y i) (cm_theta w1 w2 t)))))
+        (sernau.mvps_mul X (ctp.theta_prod X I (ctaylor (cm_theta w1 w2 t)) mu (fun _ => N)) H)
+  have hC0 := cm_lat.to0 d w1 w2 t a1 hC
+  have hY0 := cms2.Y0 w1 w2 t a1 hC0
+  have hsub : ∀ x : ℂ, clattice w1 w2 x → clattice w1 w2 (complex.mul (complex.conj dl) x)
+    intro x hx
+    exact cm_lat.int_stable d w1 w2 t a1 hC (complex.conj dl) (quad_int.conj_closed d dl hdl) x hx
+  have hns : complex.norm_sq (complex.conj dl) = (N : ℝ)
+    have k := complex.conj_mul_self_eq (complex.conj dl)
+    rw [complex.conj_conj, hN] at k
+    exact (complex.of_real_inj (complex.norm_sq (complex.conj dl)) (N : ℝ) k.symm)
+  have hNsq : complex.norm_sq (complex.conj dl) * complex.im (complex.mul w2 (complex.conj w1)) = (N : ℝ) * complex.im (complex.mul w2 (complex.conj w1))
+    rw [hns]
+  have hR : ∀ i < I, cjr.tw_factor v w1 w2 t a1 dl (y i) N (cjr.tw_R v w1 w2 t a1 dl y N i)
+    intro i hi
+    have hex := cii.rescale_twisted d hd8 w1 w2 t a1 hC dl (y i) N hsub hNsq hdl0 (hy i hi) p v hv
+    obtain ⟨R, hR1, hR2⟩ := hex
+    have hRt : cjr.tw_factor v w1 w2 t a1 dl (y i) N R
+      unfold cjr.tw_factor
+      exact ⟨hR1, hR2⟩
+    unfold cjr.tw_R
+    exact choice.spec (cjr.tw_factor v w1 w2 t a1 dl (y i) N) ⟨R, hRt⟩
+  have hmem : ∀ i < I, cms2_ring v I X mu (ctaylor (cm_phi w1 w2 t a1)) (sernau.mvps_subst_linear X (mu i) (cjr.tw_R v w1 w2 t a1 dl y N i))
+    intro i hi
+    have hRi : cv_ring v (ctaylor (cm_phi w1 w2 t a1)) (cjr.tw_R v w1 w2 t a1 dl y N i) := (hR i hi).1
+    exact cms2.subst_mem w1 w2 t a1 hC0 p v hv I X mu (cjr.tw_R v w1 w2 t a1 dl y N i) hRi i hi
+  have hH := cjr.ring_prod p v hv I X mu (ctaylor (cm_phi w1 w2 t a1)) hY0 I
+      (fun i => sernau.mvps_subst_linear X (mu i) (cjr.tw_R v w1 w2 t a1 dl y N i)) hmem
+  refine ⟨sernau.mvps_prod X I (fun i => sernau.mvps_subst_linear X (mu i) (cjr.tw_R v w1 w2 t a1 dl y N i)), hH, ?_⟩
+  have hfac : ∀ i < I, cms2.eqm X (sernau.mvps_subst_linear X (fun x => complex.mul (complex.conj dl) (mu i x))
+        (ctaylor (cm_tw w1 w2 1 (y i) (cm_theta w1 w2 t))))
+      (sernau.mvps_mul X (sernau.mvps_pow X (sernau.mvps_subst_linear X (mu i) (ctaylor (cm_theta w1 w2 t))) N)
+        (sernau.mvps_subst_linear X (mu i) (cjr.tw_R v w1 w2 t a1 dl y N i)))
+    intro i hi
+    have hR2 : sernau.fps_rescale (complex.conj dl) (ctaylor (cm_tw w1 w2 1 (y i) (cm_theta w1 w2 t)))
+        = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) N) (cjr.tw_R v w1 w2 t a1 dl y N i) := (hR i hi).2
+    have k1 := ctp.rescale_subst_linear_smul X (complex.conj dl) (mu i) (ctaylor (cm_tw w1 w2 1 (y i) (cm_theta w1 w2 t)))
+    have k2 := ctp.rescale_subst_linear X (complex.conj dl) (mu i) (ctaylor (cm_tw w1 w2 1 (y i) (cm_theta w1 w2 t)))
+    rw [hR2] at k2
+    have k3 := cms2.sl_mul X (mu i) (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) N) (cjr.tw_R v w1 w2 t a1 dl y N i)
+    have k4 := cms2.sl_pow X (mu i) (ctaylor (cm_theta w1 w2 t)) N
+    have k5 := cms2.mul_congr X _ _ (sernau.mvps_subst_linear X (mu i) (cjr.tw_R v w1 w2 t a1 dl y N i))
+        (sernau.mvps_subst_linear X (mu i) (cjr.tw_R v w1 w2 t a1 dl y N i)) k4
+        (cms2.eqm_refl X (sernau.mvps_subst_linear X (mu i) (cjr.tw_R v w1 w2 t a1 dl y N i)))
+    have k6 := cms2.eqm_trans X _ _ _ (cms2.eqm_symm X _ _ k1) k2
+    have k7 := cms2.eqm_trans X _ _ _ k6 k3
+    exact cms2.eqm_trans X _ _ _ k7 k5
+  have h1 := ctp.prod_congr X I (fun i => sernau.mvps_subst_linear X (fun x => complex.mul (complex.conj dl) (mu i x))
+      (ctaylor (cm_tw w1 w2 1 (y i) (cm_theta w1 w2 t))))
+      (fun i => sernau.mvps_mul X (sernau.mvps_pow X (sernau.mvps_subst_linear X (mu i) (ctaylor (cm_theta w1 w2 t))) N)
+        (sernau.mvps_subst_linear X (mu i) (cjr.tw_R v w1 w2 t a1 dl y N i))) hfac
+  have h2 := cjr.prod_mul_distrib X I (fun i => sernau.mvps_pow X (sernau.mvps_subst_linear X (mu i) (ctaylor (cm_theta w1 w2 t))) N)
+      (fun i => sernau.mvps_subst_linear X (mu i) (cjr.tw_R v w1 w2 t a1 dl y N i))
+  rw [ctp.theta_prod_def]
+  exact cms2.eqm_trans X _ _ _ h1 h2
+
+#axioms cjr.mv_jet_rescale
+#axioms cjr.norm_jet_le_one_of_pderiv
+#axioms cjr.pderiv_mem
+#axioms cjr.norm_jet_theta_prod_pow_mul_le_one
+#axioms cjr.prod_twisted_translate
+#axioms cjr.smul_g_dd_mem

@@ -1,0 +1,7 @@
+import modular.frobenius_coordinates
+
+#axioms fcoord.index
+#axioms fcoord.recover
+#axioms fcoord.seminorm
+#axioms fcoord.chart.size
+#axioms fcoord.chart.dist

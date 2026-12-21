@@ -1,0 +1,94 @@
+-- Column counts obtained by cutting the strictly decreasing row parameter.
+import algebra.signed_schur_columns
+
++ schur.positive_column_step (row : ℕ → ℤ) (cut : ℤ) (b : ℕ)
+    (descending : row (b+1)<row b) (inside : cut≤row (b+1)) :
+    ((schur.positive_columns row cut (b+1) : ℕ) : ℤ)=row b-row (b+1)-1
+  have back : b+1-1=b := by omega
+  unfold schur.positive_columns; rw [if_neg (by omega),back,max_eq_left.int (row (b+1)) cut inside]
+  by_cases positive : 0<row b-row (b+1)-1
+  · rw [if_pos positive,int_of_nat_of_int _ (by omega)]
+  · rw [if_neg positive]; omega
+
++ schur.positive_columns_prefix (row : ℕ → ℤ) (cut : ℤ) (b : ℕ)
+    (descending : ∀ i j : ℕ, i<j → row j<row i) (inside : cut≤row b) :
+    (((∑ h<b+1, schur.positive_columns row cut h) : ℕ) : ℤ)=row 0-row b-(b : ℤ)
+  induction b with k ih
+  · rw [sum_below_succ,sum_below_zero]; unfold schur.positive_columns; ring
+  · rw [succ_eq_add_one.nat] at inside ⊢
+    have step := descending k (k+1) (by omega)
+    have prev := ih (by linarith)
+    rw [sum_below_succ,cast_add.int,prev,schur.positive_column_step row cut k step inside,cast_add.int]; ring
+
+#axioms schur.positive_column_step
+#axioms schur.positive_columns_prefix
+
++ schur.negative_column_eq (r h : ℕ) (row : ℕ → ℤ) (cut : ℤ) (m : ℕ) (height : 0<h)
+    (gap : min (row (r-h-1)) cut-row (r-h)-1=(m : ℤ)) : schur.negative_columns r row cut h=m
+  unfold schur.negative_columns; rw [if_neg (by omega),gap]
+  by_cases nz : 0<m
+  · have positive : (0 : ℤ)<(m : ℤ) := by have z := (cast_lt.int 0 m).mpr nz; linarith
+    rw [if_pos positive,nat_of_int_of_nat]
+  · have zero : m=0 := by omega; rw [zero]; decide
+
++ schur.col_count_above (w : ℕ → ℕ) (a n : ℕ) (vanish : ∀ h : ℕ, a<h → w h=0) (above : a<n) :
+    schur.col_count n w=schur.col_count a w+w a
+  have step : ∀ k : ℕ, schur.col_count (k+1) w=schur.col_count k w+w k := by intro k; unfold schur.col_count; rw [sum_below_succ]
+  induction n with k ih
+  · omega
+  · rw [succ_eq_add_one.nat] at above ⊢; rw [step]
+    by_cases last : k=a
+    · rw [last]
+    · rw [vanish k (by omega),add_zero.nat]; exact ih (by omega)
+
+#axioms schur.negative_column_eq
+#axioms schur.col_count_above
+
+-- A zero-column diagram has one basis vector, the empty minor product.
+-- Its matrix representation is one on that coordinate for every matrix.
++ schur.empty_diagram (n : ℕ) (w : ℕ → ℕ) (empty : ∀ h<n, w h=0) :
+    schur.dim n w=1 ∧ (∀ (Y : Mat n n) (i : ℕ), schur.weyl_eval n w Y i=complex.one) ∧
+      ∀ Y : Mat n n, schur.mat n w Y 0 0=complex.one
+  have count : schur.col_count n w=0 := by unfold schur.col_count; exact sum_below.eq_zero.nat w n empty
+  have one : ∀ i : ℕ, schur.basis n w i=sernau.mvps_one (n*n)
+    intro i; unfold schur.basis mvpoly.minor_prod; rw [count]; rfl
+  set d := schur.dim n w with hd
+  have pos := schur.dim_pos n w; rw [←hd] at pos
+  have dim : d=1
+    by_contra other; have two : 1<d := by omega
+    set c := fun i => complex.sub (cmat.id 0 i) (cmat.id 1 i) with hc
+    have vanish : ∀ a : ℕ → ℕ, sernau.is_midx (n*n) a → csum d (fun i => complex.mul (c i) (schur.basis n w i a))=complex.zero
+      intro a valid; set u := sernau.mvps_one (n*n) a with hu
+      have eq : ∀ i : ℕ, complex.mul (c i) (schur.basis n w i a)=complex.sub (complex.mul (cmat.id 0 i) u) (complex.mul (cmat.id 1 i) u) := by intro i; rw [hc,one i,hu]; ring
+      simp only [eq]; rw [csum.sub]; change complex.sub (cmat.mul d cmat.id (fun _ _ => u) 0 0) (cmat.mul d cmat.id (fun _ _ => u) 1 0)=complex.zero
+      rw [cmat.mul_id_left d (fun _ _ => u) 0 0 pos,cmat.mul_id_left d (fun _ _ => u) 1 0 two,complex.sub_self]
+    have indep := (schur.basis_spec n w).2.1; rw [←hd] at indep
+    have wrong := indep c vanish 0 pos; rw [hc] at wrong
+    have distinct : complex.sub (cmat.id 0 0) (cmat.id 1 0)≠complex.zero := by decide
+    exact distinct wrong
+  have eval : ∀ (Y : Mat n n) (i : ℕ), schur.weyl_eval n w Y i=complex.one
+    intro Y i; unfold schur.weyl_eval; rw [one i,mvpoly.eval_one]
+  refine ⟨dim,eval,?_⟩; intro Y
+  have mv := schur.mat_mul_vec_eval n w Y cmat.id 0 (by rw [←hd]; exact pos)
+  rw [←hd,dim] at mv; unfold cmat.apply at mv; have single : (1 : ℕ)=0+1 := by omega
+  rw [single,csum.succ,csum.zero,complex.zero_add,eval,eval,complex.mul_one] at mv; exact mv
+
+#axioms schur.empty_diagram
+
++ schur.empty_gram (n : ℕ) (w : ℕ → ℕ) (empty : ∀ h<n, w h=0) : schur.weyl_gram n w 0 0=complex.one
+  have count : schur.col_count n w=0 := by unfold schur.col_count; exact sum_below.eq_zero.nat w n empty
+  have basis : schur.basis n w 0=schur.highest_poly n w := by unfold schur.basis schur.highest_poly mvpoly.minor_prod; rw [count]; rfl
+  have fock : schur.fock_gram n w 0 0=schur.hook_number n w := by unfold schur.fock_gram schur.hook_number; rw [basis]
+  have pos := schur.dim_pos n w
+  have norm := schur.weyl_gram_mul_fock_gram n w 0 0 pos pos
+  have d := (schur.empty_diagram n w empty).1
+  unfold cmat.mul at norm; rw [d] at norm
+  have single : (1 : ℕ)=0+1 := by omega; have id : cmat.id 0 0=complex.one := by decide
+  rw [single,csum.succ,csum.zero,complex.zero_add,fock,id,complex.mul_one] at norm
+  set H := schur.hook_number n w with hH
+  have unit : complex.mul H (complex.inv H)=complex.one := by rw [hH]; exact complex.mul_inv_cancel _ (schur.hook_number_ne_zero n w)
+  calc
+    schur.weyl_gram n w 0 0=complex.mul (schur.weyl_gram n w 0 0) (complex.mul H (complex.inv H)) := by rw [unit,complex.mul_one]
+    _=complex.one := by rw [←complex.mul_assoc,norm,unit]
+
+#axioms schur.empty_gram

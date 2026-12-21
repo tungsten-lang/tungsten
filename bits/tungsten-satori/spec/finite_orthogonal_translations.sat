@@ -1,0 +1,11 @@
+import modular.finite_orthogonal_translations
+
+#axioms finlim.orthogonal.symm
+#axioms finlim.orthogonal.frame
+#axioms finlim.orthogonal.diagonal
+#axioms finlim.orthogonal.sign
+#axioms finlim.orthogonal.compose
+#axioms finlim.shift_vector
+#axioms finlim.action_congr
+#axioms finlim.same_action
+#axioms finlim.action_orthogonal

@@ -1,0 +1,3 @@
+import modular.compact_integration_by_parts
+
+#axioms pair_diff.has.parts

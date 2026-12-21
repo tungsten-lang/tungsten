@@ -1,0 +1,10 @@
+import modular.compact_polar_normalization
+
+#axioms cmat.in_max_compact.adj
+#axioms cmat.radius.unitary_shift
+#axioms dsnear.polar.pack
+#axioms dsnear.polar.scale
+#axioms dsnear.polar.lower
+#axioms hmat.weight_minors.congr
+#axioms dsnear.polar.unshift
+#axioms dsnear.labels.range

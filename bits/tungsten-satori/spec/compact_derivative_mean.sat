@@ -1,0 +1,4 @@
+import modular.compact_derivative_mean
+
+#axioms dsnear.variation.iff
+#axioms dsnear.splitting.of_zero_mean

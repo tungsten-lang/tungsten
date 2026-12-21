@@ -1,0 +1,102 @@
+-- Reduce an integral invertible matrix over a field at a place
+-- of residue degree one. Only entries in the square are used.
+import modular.residue_lift
+import modular.cm_matrix_reindex
+import algebra.level_packing
+
++ cspr.redm.valid (E : ℂ → Prop) (p : ℕ) (w : ℂ → ℝ) (deg : cspr.deg1 E p w)
+    (n : ℕ) (A : ℕ → ℕ → ℂ) (mem : ∀ i<n, ∀ j<n, E (A i j)) (a : cmat.is_val_int w n A) :
+    fmat.valid p n (cspr.redm p w A) ∧ cmat.reduces w n A (cspr.redm p w A)
+  constructor
+  · intro i hi j hj; exact (cspr.red_spec E p w deg _ (mem i hi j hj) (a i hi j hj)).1
+  intro i hi j hj; exact (cspr.red_spec E p w deg _ (mem i hi j hj) (a i hi j hj)).2
+
++ cspr.redm.inverse (E : ℂ → Prop) (p : ℕ) (w : ℂ → ℝ) (deg : cspr.deg1 E p w)
+    (n : ℕ) (A B : ℕ → ℕ → ℂ) (mem : ∀ i<n, ∀ j<n, E (A i j)) (other : ∀ i<n, ∀ j<n, E (B i j))
+    (a : cmat.is_val_int w n A) (b : cmat.is_val_int w n B) (inv : cmat.eq_on n (cmat.mul n A B) cmat.id) :
+    fmat.eq_on n (fmat.mul (zmod.add p) (zmod.mul p) n (cspr.redm p w A) (cspr.redm p w B)) fmat.id
+  have pw : cpadic_place p w := deg.1
+  have v := fmat.id_valid p (zmod.add p) (zmod.neg p) (zmod.mul p) (green.fp_inv p) (green.fp_is_field p pw.1) n
+  intro i hi j hj
+  have l : ∀ k<n, E (A i k) ∧ w (A i k)≤1 := by intro k hk; exact ⟨mem i hi k hk,a i hi k hk⟩
+  have r : ∀ k<n, E (B k j) ∧ w (B k j)≤1 := by intro k hk; exact ⟨other k hk j hj,b k hk j hj⟩
+  rw [←cspr.redm_mul E p w deg n A B i j l r,inv i hi j hj]
+  exact cspr.red_eq p w pw _ _ (v i hi j hj) (cmat.reduces.id p w pw n i hi j hj)
+
++ cspr.redm.gl (E : ℂ → Prop) (field : csubfield E) (p : ℕ) (w : ℂ → ℝ) (deg : cspr.deg1 E p w)
+    (n : ℕ) (A : ℕ → ℕ → ℂ) (mem : ∀ i<n, ∀ j<n, E (A i j)) (a : cmat.is_val_gl w n A) :
+    fmat.is_inv p (zmod.add p) (zmod.mul p) n (cspr.redm p w A)
+  have hv := cpadic_place.ultrametric p w deg.1
+  have nz := cmat.is_val_gl_det_ne_zero w hv n A a
+  have im := (cmat.field_inverse.of_det E field n A mem nz).inverse_entries
+  have b := cmat.is_val_gl_inv w hv n A a
+  have x := cspr.redm.valid E p w deg n A mem a.1
+  have y := cspr.redm.valid E p w deg n _ im b.1
+  refine ⟨x.1,cspr.redm p w (cmat.inv n A),y.1,?_,?_⟩
+  · apply cspr.redm.inverse E p w deg n A _ mem im a.1 b.1
+    intro i hi j hj; exact cmat.mul_inv_eq_id n A nz i hi j hj
+  apply cspr.redm.inverse E p w deg n _ A im mem b.1 a.1
+  intro i hi j hj; exact cmat.inv_mul_eq_id n A nz i hi j hj
+
+-> cspr.gl_digit (p n : ℕ) (w : ℂ → ℝ) (A : ℕ → ℕ → ℂ) : ℕ :=
+  fmat.gl_idx p (zmod.add p) (zmod.neg p) (zmod.mul p) n (cspr.redm p w A)
+
++ cspr.gl_digit.spec (E : ℂ → Prop) (field : csubfield E) (p : ℕ) (w : ℂ → ℝ) (deg : cspr.deg1 E p w)
+    (n : ℕ) (A : ℕ → ℕ → ℂ) (mem : ∀ i<n, ∀ j<n, E (A i j)) (a : cmat.is_val_gl w n A) :
+    cspr.gl_digit p n w A<cm_data.gl_card p n ∧
+      cmat.reduces w n A (fmat.gl_mat p (zmod.add p) (zmod.neg p) (zmod.mul p) n (cspr.gl_digit p n w A))
+  have v := cspr.redm.gl E field p w deg n A mem a
+  have pw : cpadic_place p w := deg.1
+  have F := green.fp_is_field p pw.1
+  have det := (fmat.is_inv_iff_det_ne_zero p _ _ _ _ F n _ v.1).mp v
+  obtain ⟨lt,eq⟩ := fmat.gl_idx_spec p _ _ _ _ F n _ v.1 det
+  unfold cspr.gl_digit
+  refine ⟨lt,?_⟩; intro i hi j hj
+  rw [eq i hi j hj]; exact (cspr.redm.valid E p w deg n A mem a.1).2 i hi j hj
+
++ cspr.gl_digit.unique (p n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (A : ℕ → ℕ → ℂ)
+    (x : ℕ) (hx : x<cm_data.gl_card p n)
+    (r : cmat.reduces w n A (fmat.gl_mat p (zmod.add p) (zmod.neg p) (zmod.mul p) n x)) :
+    cspr.gl_digit p n w A=x
+  have h := fmat.gl_mat_spec p _ _ _ _ (green.fp_is_field p pw.1) n x hx
+  unfold cspr.gl_digit
+  have e : fmat.eq_on n (cspr.redm p w A) (fmat.gl_mat p (zmod.add p) (zmod.neg p) (zmod.mul p) n x)
+    intro i hi j hj; exact cspr.red_eq p w pw _ _ (h.1 i hi j hj) (r i hi j hj)
+  rw [fmat.gl_idx_congr p (zmod.add p) (zmod.neg p) (zmod.mul p) n _ _ e,h.2.2]
+
+-> cspr.gl_label (p n f : ℕ) (W : ℕ → ℂ → ℝ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℕ :=
+  green.pi_pack (fun _ => cm_data.gl_card p n) (fun j => cspr.gl_digit p n (W j) (A (W j))) f
+
+-> cspr.gl_component (p n f x j : ℕ) : ℕ → ℕ → ℕ :=
+  fmat.gl_mat p (zmod.add p) (zmod.neg p) (zmod.mul p) n (green.pi_coord (fun _ => cm_data.gl_card p n) f x j)
+
++ cspr.gl_label.spec (E : ℂ → Prop) (field : csubfield E) (p n f : ℕ) (W : ℕ → ℂ → ℝ)
+    (deg : ∀ j<f, cspr.deg1 E p (W j)) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (mem : ∀ j<f, ∀ i<n, ∀ k<n, E (A (W j) i k)) (a : ∀ j<f, cmat.is_val_gl (W j) n (A (W j))) :
+    cspr.gl_label p n f W A<fg.pi_card (fun _ => cm_data.gl_card p n) f ∧
+      ∀ j<f, cmat.reduces (W j) n (A (W j)) (cspr.gl_component p n f (cspr.gl_label p n f W A) j)
+  have dig : ∀ j<f, cspr.gl_digit p n (W j) (A (W j))<cm_data.gl_card p n
+    intro j hj; exact (cspr.gl_digit.spec E field p _ (deg j hj) n _ (mem j hj) (a j hj)).1
+  have pack := green.pi_pack.spec (fun _ => cm_data.gl_card p n) (fun j => cspr.gl_digit p n (W j) (A (W j))) f dig
+  refine ⟨pack.1,?_⟩
+  intro j hj; unfold cspr.gl_component cspr.gl_label
+  rw [pack.2 j hj]; exact (cspr.gl_digit.spec E field p _ (deg j hj) n _ (mem j hj) (a j hj)).2
+
++ cspr.gl_label.unique (p n f : ℕ) (prime : is_prime_nat p) (W : ℕ → ℂ → ℝ)
+    (places : ∀ j<f, cpadic_place p (W j)) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (x : ℕ) (hx : x<fg.pi_card (fun _ => cm_data.gl_card p n) f)
+    (r : ∀ j<f, cmat.reduces (W j) n (A (W j)) (cspr.gl_component p n f x j)) :
+    cspr.gl_label p n f W A=x
+  have pos : 0<cm_data.gl_card p n
+    have lo := (fmat.gl_is_group p _ _ _ _ (green.fp_is_field p prime) n).one_lt
+    unfold cm_data.gl_card; omega
+  have valid := green.pi_coord_lt (fun _ => cm_data.gl_card p n) f (by intro j hj; exact pos) x hx
+  unfold cspr.gl_component at r
+  have eq : ∀ j<f, cspr.gl_digit p n (W j) (A (W j))=green.pi_coord (fun _ => cm_data.gl_card p n) f x j
+    intro j hj; exact cspr.gl_digit.unique p n _ (places j hj) _ _ (valid j hj) (r j hj)
+  have dig : ∀ j<f, cspr.gl_digit p n (W j) (A (W j))<cm_data.gl_card p n
+    intro j hj; rw [eq j hj]; exact valid j hj
+  have a := green.pi_pack.spec (fun _ => cm_data.gl_card p n) (fun j => cspr.gl_digit p n (W j) (A (W j))) f dig
+  unfold cspr.gl_label
+  apply green.pi_coord_ext (fun _ => cm_data.gl_card p n) f (by intro j hj; exact pos) _ x a.1 hx
+  intro j hj; rw [a.2 j hj,eq j hj]

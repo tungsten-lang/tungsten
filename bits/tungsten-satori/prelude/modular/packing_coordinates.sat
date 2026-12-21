@@ -1,0 +1,69 @@
+-- Charts for translated neighbourhoods. Distance is measured before
+-- right translation, so the radius of the centre enters the test.
+import modular.packing_by_radius
+
+structure RuleChart α :=
+  (d : ℕ)
+  (p : (ℕ → ℝ) → ℝ)
+  (v : α → ℕ → ℝ)
+
+-> RuleChart.size (U : RuleChart α) (x : α) : ℝ := U.p (U.v x)
+-> RuleChart.dist (U : RuleChart α) (x y : α) : ℝ := U.p (fun i => U.v y i-U.v x i)
+
+-> RuleChart.level (U : RuleChart α) (x : α) : ℕ :=
+  choice (fun k => (2 : ℝ)^k≤U.size x ∧ U.size x<2^(k+1))
+
++ RuleChart.layer (U : RuleChart α) (x : α) (low : 1≤U.size x) :
+    (2 : ℝ)^(U.level x)≤U.size x ∧ U.size x<2^(U.level x+1)
+  unfold RuleChart.level; apply choice.spec (fun k => (2 : ℝ)^k≤U.size x ∧ U.size x<2^(k+1))
+  obtain ⟨n,h⟩ := exists_nat_gt.real (U.size x)
+  have high : U.size x<2^(n+1)
+    have e : (1 : ℝ)+1=2 := by ring
+    have a := one_add_mul_le_pow.real 1 (n+1) (by linarith)
+    rw [e,cast_succ.real] at a; linarith
+  obtain ⟨k,u,least⟩ := nat.exists_least_of (fun k => U.size x<2^(k+1)) n high
+  refine ⟨k,?_,u⟩
+  by_cases z : k=0
+  · rw [z,pow_zero.real]; exact low
+  have prev := least (k-1) (by omega)
+  have e : k-1+1=k := by omega
+  rw [e] at prev; linarith
+
++ RuleChart.layer.decay (U : RuleChart α) (x : α) (low : 1≤U.size x) (r : ℝ) (nn : 0≤r) (dec : r*U.size x≤2) :
+    r≤2/2^(U.level x)
+  apply (le_div_iff.real _ _ _ (pow_pos.real 2 (U.level x) (by linarith))).mpr
+  linarith [mul_le_mul_of_nonneg_left.real _ _ _ (RuleChart.layer U x low).1 nn]
+
++ RuleChart.test (R D r x : ℝ) (hR : 0<R) (hD : 0<D) (lo : 0<r) (hi : r≤R)
+    (small : x<1/(D*R)) : x*r*D<1
+  have pos := mul_pos.real D R hD hR
+  have le := mul_le_mul_of_nonneg_left.real _ _ D hi (by linarith)
+  have p := mul_pos.real D r hD lo
+  have ratio := (div_le_div_iff.real 1 1 (D*R) (D*r) pos p).mpr (by linarith)
+  have lt : x<1/(D*r) := by linarith
+  have h := (lt_div_iff.real x 1 (D*r) p).mp lt
+  linarith
+
++ RuleChart.base (U : RuleChart α) (N : ℕ) (β : ℝ) (C D : α → Prop) (E : α → α → Prop)
+    (s : box_seminorm U.d U.p) (dim : U.d≤2*N) (beta : 2400≤β)
+    (rad : ∀ x, C x → D x → 1≤U.size x ∧ U.size x≤2*β)
+    (test : ∀ x y, C x → D x → C y → D y → U.dist x y*U.size x*(200*β^5)<1 → E x y) :
+    rule_packing C D E (β^(16*N))
+  apply rule_packing.base C D E U.d N β U.p s U.v dim beta (fun x c d => (rad x c d).2)
+  intro x y c d cy dy near
+  have r := rad x c d
+  have h : 0<200*β^5 := by linarith [one_le_pow.real β 5 (by linarith)]
+  exact test x y c d cy dy (RuleChart.test (2*β) (200*β^5) (U.size x) (U.dist x y) (by linarith) h (by linarith [r.1]) r.2 near)
+
++ RuleChart.shell (U : RuleChart α) (N : ℕ) (C : α → Prop) (E : α → α → Prop)
+    (s : box_seminorm U.d U.p) (dim : U.d≤2*N) (low : ∀ x, C x → 1≤U.size x)
+    (test : ∀ x y, C x → C y → U.dist x y*U.size x<1 → E x y) (k : ℕ) :
+    rule_packing C (fun x => U.level x=k) E (2^(8*N+4*N*k))
+  have bound : ∀ x, C x → U.level x=k → U.p (U.v x)≤2^(k+1)
+    intro x c e; have hi := (RuleChart.layer U x (low x c)).2
+    rw [e] at hi; exact le_of_lt.real _ _ hi
+  apply rule_packing.layer C (fun x => U.level x=k) E U.d N k U.p s U.v dim bound
+  intro x y c d cy dy near
+  have u : U.dist x y<1/(1*2^(k+1)) := by rw [one_mul.real]; exact near
+  have h := RuleChart.test ((2 : ℝ)^(k+1)) 1 (U.size x) (U.dist x y) (pow_pos.real 2 (k+1) (by linarith)) (by linarith) (by linarith [low x c]) (bound x c d) u
+  apply test x y c cy; linarith

@@ -1,0 +1,62 @@
+-- Apply two linear functionals to the two blocks of a finite test.
+import modular.finite_oscillator_sections
+
+-> finlim.section (a : ℕ) (M : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) : ℂ :=
+  M (fun y => f (cm_adelic.join a x y))
+
++ finlim.section.box (N0 d s a b : ℕ) (par : cm_params N0 d)
+    (M : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.linear d (cm_N1 N0 s) b M)
+    (f g : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) a f) (hg : cwfc.fin d (cm_N1 N0 s) b g)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) a x) :
+    finlim.section a M (cwop.box_test a f g) x=complex.mul (f x) (M g)
+  have box := cwfc.fin.box N0 d s a b par f g hf hg
+  unfold finlim.section
+  apply finlim.linear.scale_eq d _ b M lin _ g (cwfc.fin.section N0 d s a b par x rx _ box) hg (f x)
+  intro y ry
+  have h := csdr.rep_pt.join_blocks d _ a b x y rx ry
+  have e : f (cm_adelic.join a x y)=f x
+    apply cwfc.fin.coordinates d _ a f hf _ _ ((csdr.rep_pt.split_blocks d _ a b _).mp h).1 rx
+    intro w fw j hj; exact cm_adelic.join_apply_first _ _ _ w j hj
+  unfold cwop.box_test; rw [e,cm_adelic.tail_join]
+
++ finlim.section.fin (N0 d s a b : ℕ) (par : cm_params N0 d)
+    (M : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.linear d (cm_N1 N0 s) b M)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) (a+b) f) :
+    cwfc.fin d (cm_N1 N0 s) a (finlim.section a M f)
+  obtain ⟨m,c,U,V,u,v,eq⟩ := cwfc.fin.tensors N0 d s a b par f hf
+  have h := cwfc.fin_csum d _ a m (fun j => complex.mul (c j) (M (V j))) U u
+  apply cwfc.fin_congr _ _ _ _ _ h
+  intro x rx
+  have sect := finlim.linear.section N0 d s a b par x rx M lin
+  have boxes : ∀ j<m, cwfc.fin d (cm_N1 N0 s) (a+b) (cwop.box_test a (U j) (V j))
+    intro j hj; exact cwfc.fin.box N0 d s a b par _ _ (u j hj) (v j hj)
+  have F := cwfc.fin_csum d _ (a+b) m c (fun j => cwop.box_test a (U j) (V j)) boxes
+  have val := sect.add.congr _ _ hf F eq
+  have sum := finlim.linear.sum_scaled d _ (a+b) _ sect m c (fun j => cwop.box_test a (U j) (V j)) boxes
+  unfold finlim.section
+  rw [val,sum]
+  apply csum.congr; intro j hj
+  have e := finlim.section.box N0 d s a b par M lin _ _ (u j hj) (v j hj) x rx
+  unfold finlim.section at e; rw [e]; ring
+
+-> finlim.tensor (a : ℕ) (L M : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) : ℂ :=
+  L (finlim.section a M f)
+
++ finlim.tensor.linear (N0 d s a b : ℕ) (par : cm_params N0 d)
+    (L M : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (l : finlim.linear d (cm_N1 N0 s) a L) (r : finlim.linear d (cm_N1 N0 s) b M) :
+    finlim.linear d (cm_N1 N0 s) (a+b) (finlim.tensor a L M)
+  have eq : finlim.tensor a L M=(fun f => L (finlim.section a M f)) := by funext f; rfl
+  rw [eq]
+  have point : ∀ x, csdr.rep_pt d (cm_N1 N0 s) a x → finlim.linear d (cm_N1 N0 s) (a+b) (fun f => finlim.section a M f x)
+    intro x rx; unfold finlim.section; exact finlim.linear.section N0 d s a b par x rx M r
+  exact finlim.linear.through d (cm_N1 N0 s) (a+b) a (finlim.section a M) (finlim.section.fin N0 d s a b par M r) point L l
+
++ finlim.tensor.box (N0 d s a b : ℕ) (par : cm_params N0 d)
+    (L M : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (l : finlim.linear d (cm_N1 N0 s) a L) (r : finlim.linear d (cm_N1 N0 s) b M)
+    (f g : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) a f) (hg : cwfc.fin d (cm_N1 N0 s) b g) :
+    finlim.tensor a L M (cwop.box_test a f g)=complex.mul (L f) (M g)
+  have h := finlim.section.fin N0 d s a b par M r _ (cwfc.fin.box N0 d s a b par f g hf hg)
+  unfold finlim.tensor
+  rw [complex.mul_comm (L f) (M g)]
+  apply finlim.linear.scale_eq d _ a L l _ f h hf (M g)
+  intro x rx; rw [finlim.section.box N0 d s a b par M r f g hf hg x rx,complex.mul_comm]

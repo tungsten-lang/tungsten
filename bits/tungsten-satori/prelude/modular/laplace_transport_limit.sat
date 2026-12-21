@@ -1,0 +1,47 @@
+-- Errors are charged to the integrable majorant, so the
+-- size of the full window does not enter the convergence test.
+import modular.weighted_packing_transport
+import modular.separated_graph_mass
+
+-> LaplacePair.transport (P : LaplacePair α) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (X : β) (u v : β → ℂ) (δ : ℝ) (t : ℕ) : Prop :=
+  packing.transport (fun x => C x ∧ P.window j (P.extent t) x) (P.close j move (200*(P.extent t)^5))
+    (move X) u v (fun x => δ*P.majorant (j x))
+
++ LaplacePair.separated.compare (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move)
+    (b : 2400≤P.beta) (pos : 1≤P.N) (cl : ∀ x y, C x → C y → C (move x y))
+    (t : ℕ) (S : AmpRule β) (r : P.separated C j move t S)
+    (X Y : β) (u v : β → ℂ) (δ : ℝ) (d : 0<δ)
+    (a : P.transport C j move X u v δ t) (c : P.transport C j move Y v u δ t) :
+    complex.abs (complex.sub (S.sum u) (S.sum v))≤4*δ*(2*16^(8*P.N)*1)
+  have bound := (LaplacePair.separated.mass P l l2 C j move h g b pos cl t S r).2
+  have nn : ∀ x, C x → 0≤P.majorant (j x)
+    intro x cx; exact pow_nonneg.real _ _ (h.hg (j x))
+  obtain ⟨m,n,F,G,z,e⟩ := r; rw [e] at bound ⊢
+  have tr := LaplacePair.geometry.translations P l l2 C j move h g cl (200*(P.extent t)^5)
+  exact packing.windows.transport C (P.ball j) (P.window j (P.extent t)) (P.close j move (200*(P.extent t)^5)) m n F G z tr.sym (move X) (move Y) u v (fun x => P.majorant (j x)) nn δ _ d bound a c
+-> LaplacePair.transported (P : LaplacePair α) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (X : β) (u v : β → ℂ) : Prop :=
+  ∀ δ : ℝ, 0<δ → ∃ s : ℕ, ∀ t, s≤t → P.transport C j move X u v δ t
+
++ LaplacePair.separated.limit (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move)
+    (b : 2400≤P.beta) (pos : 1≤P.N) (cl : ∀ x y, C x → C y → C (move x y))
+    (S : ℕ → AmpRule β) (r : ∀ t, P.separated C j move t (S t))
+    (X Y : β) (u v : β → ℂ)
+    (a : P.transported C j move X u v) (c : P.transported C j move Y v u) :
+    ctends_to (fun t => complex.sub ((S t).sum u) ((S t).sum v)) complex.zero
+  intro ε p
+  set M := (2 : ℝ)*16^(8*P.N)*1 with e
+  have mp : 0<8*M := by rw [e]; linarith [one_le_pow.real 16 (8*P.N) (by linarith)]
+  set δ := ε/(8*M) with z
+  have d : 0<δ := by rw [z]; exact div_pos.real _ _ p mp
+  obtain ⟨i,hi⟩ := a δ d
+  obtain ⟨k,hk⟩ := c δ d
+  refine ⟨i+k,?_⟩; intro t ht
+  have cmp := LaplacePair.separated.compare P l l2 C j move h g b pos cl t (S t) (r t) X Y u v δ d (hi t (by omega)) (hk t (by omega))
+  have w : δ*(8*M)=ε := by rw [z,mul_div_cancel.real _ _ (by linarith)]
+  rw [←e] at cmp
+  have q : ∀ x, complex.sub x complex.zero=x := by intro x; ring
+  rw [q]; linarith

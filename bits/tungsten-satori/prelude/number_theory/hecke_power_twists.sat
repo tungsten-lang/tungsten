@@ -1,0 +1,37 @@
+-- Finite levels and individual powers of tame Hecke characters.
+import number_theory.cm_lift_chars
+import number_theory.hecke_exists
+
+-- The norm depends only on the set of tame places. Its use on a Hecke
+-- character is justified by C_fin, even when the given cover repeats places.
+-> checke_level (E : ℂ → Prop) (Q : (ℂ → ℝ) → Prop) : ℕ :=
+  choice (checke_level_norm E Q)
+
++ checke_u1.level (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (e : ℕ → ℤ) (Q : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 E r J phi e Q nu psi) : checke_level_norm E Q (checke_level E Q)
+  obtain ⟨k,u,cover⟩ := char.C_fin
+  obtain ⟨m,w,list,mem,all⟩ := hexist.clist E k u Q cover
+  unfold checke_level
+  apply choice.spec
+  exact ⟨∏ j<m, cplace_norm E (w j),m,w,list,mem,all,by rfl⟩
+
++ checke_mfold_twist.one (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (gN m : ℕ) :
+    checke_mfold_twist E r J phi gN m (fun _ => False) (fun _ _ => complex.one) (fun _ _ => complex.one)
+  refine ⟨⟨⟨?_,?_,?_⟩,?_⟩,?_⟩
+  · apply checke_u1.one
+    · intro v w fv fw same bad; exact bad
+    · refine ⟨0,fun _ _ => 0,?_⟩
+      intro v fv bad; exfalso; exact bad
+  · intro v fv bad; exfalso; exact bad
+  · intro v fv bad; exfalso; exact bad
+  · intro v fv bad; exfalso; exact bad
+  · intro k lo hi v fv bad; exfalso; exact bad
+
+-- A power in the specified range is a Twist. Its own powers need
+-- no additional nontriviality assumption.
++ checke_mfold_twist.power (E : ℂ → Prop) (hE : csubfield E) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (hcm : ccm_type E r J phi) (gN m : ℕ) (Q : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (h : checke_mfold_twist E r J phi gN m Q nu psi) (k : ℕ) (lo : 1≤k) (hi : k≤m) :
+    checke_twist E r J phi gN Q (fun v u => cpow_nat (nu v u) k) (fun v x => cpow_nat (psi v x) k)
+  exact ⟨checke_tame.npow E hE r J phi hcm gN Q nu psi h.twist.tame k,h.pow_ne_one k lo hi⟩

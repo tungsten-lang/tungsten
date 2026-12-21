@@ -1,0 +1,60 @@
+-- Positive definite square roots are unique. If A²=B² then
+-- D=A-B satisfies AD=-DB. Taking the trace against D gives
+-- two nonnegative sums of column energies with sum zero.
+import algebra.smith_hecke
+import algebra.cholesky_hadamard
+
++ cmat.pd.column (n : ℕ) (A D : Mat n n) (herm : cmat.is_hermitian n D) (i : ℕ) (hi : i<n) :
+    cmat.mul n D (cmat.mul n A D) i i=cmat.pairing n A (fun k => D k i) (fun k => D k i)
+  unfold cmat.mul cmat.pairing cdot cmat.apply
+  apply csum.congr; intro j hj; rw [herm i hi j hj]
+
++ cmat.pd.energy (n : ℕ) (A D : Mat n n) (pd : cmat.is_pd n A) (herm : cmat.is_hermitian n D) :
+    0≤complex.re (cmat.trace n (cmat.mul n D (cmat.mul n A D))) ∧
+    ∀ i<n, ∀ j<n, D i j≠complex.zero → 0<complex.re (cmat.trace n (cmat.mul n D (cmat.mul n A D)))
+  have e : ∀ i<n, 0≤complex.re (cmat.mul n D (cmat.mul n A D) i i)
+    intro i hi; rw [cmat.pd.column n A D herm i hi]
+    exact (cmat.pd_implies_psd n A pd).2 (fun j => D j i)
+  unfold cmat.trace; rw [csum.re_eq]
+  refine ⟨sum_nonneg.real _ _ e,?_⟩
+  intro i hi j hj ne
+  have u := single_le_sum.real (fun l => complex.re (cmat.mul n D (cmat.mul n A D) l l)) n j e hj
+  have pos : 0<complex.re (cmat.mul n D (cmat.mul n A D) j j)
+    rw [cmat.pd.column n A D herm j hj]; exact pd.2 (fun k => D k j) ⟨i,hi,ne⟩
+  exact lt_of_lt_of_le.real _ _ _ pos u
+
++ cmat.pd.sylvester (n : ℕ) (A B D : Mat n n) (a : cmat.is_pd n A) (b : cmat.is_pd n B)
+    (herm : cmat.is_hermitian n D)
+    (h : ∀ i<n, ∀ j<n, cmat.mul n A D i j=complex.neg (cmat.mul n D B i j)) :
+    ∀ i<n, ∀ j<n, D i j=complex.zero
+  have eq : cmat.trace n (cmat.mul n D (cmat.mul n A D))=complex.neg (cmat.trace n (cmat.mul n D (cmat.mul n B D)))
+    have cycle : cmat.trace n (cmat.mul n D (cmat.mul n B D))=cmat.trace n (cmat.mul n D (cmat.mul n D B))
+      rw [cmat.trace_mul_comm n D (cmat.mul n D B)]; unfold cmat.trace
+      apply csum.congr; intro i hi; rw [cmat.mul_assoc]
+    rw [cycle]; unfold cmat.trace; rw [←csum.neg]
+    apply csum.congr; intro i hi
+    unfold cmat.mul; rw [←csum.neg]
+    apply csum.congr; intro j hj
+    have f := h j hj i hi; unfold cmat.mul at f; rw [f]; ring
+  intro i hi j hj; by_contra ne
+  have pos := (cmat.pd.energy n A D a herm).2 i hi j hj ne
+  have nn := (cmat.pd.energy n B D b herm).1
+  rw [eq] at pos; simp at pos; linarith
+
++ cmat.pd.square_unique (n : ℕ) (A B : Mat n n) (a : cmat.is_pd n A) (b : cmat.is_pd n B)
+    (h : cmat.eq_on n (cmat.mul n A A) (cmat.mul n B B)) : cmat.eq_on n A B
+  set D := fun i j => complex.sub (A i j) (B i j) with hd
+  have herm : cmat.is_hermitian n D
+    intro i hi j hj; rw [hd,complex.conj_sub,←a.1 i hi j hj,←b.1 i hi j hj]
+  have syl : ∀ i<n, ∀ j<n, cmat.mul n A D i j=complex.neg (cmat.mul n D B i j)
+    intro i hi j hj
+    have l : cmat.mul n A D i j=complex.sub (cmat.mul n A A i j) (cmat.mul n A B i j)
+      rw [hd]; unfold cmat.mul; rw [←csum.sub]; apply csum.congr; intro k hk; ring
+    have r : cmat.mul n D B i j=complex.sub (cmat.mul n A B i j) (cmat.mul n B B i j)
+      rw [hd]; unfold cmat.mul; rw [←csum.sub]; apply csum.congr; intro k hk; ring
+    rw [l,r,h i hi j hj]; ring
+  intro i hi j hj
+  have e := cmat.pd.sylvester n A B D a b herm syl i hi j hj
+  rw [hd] at e
+  have f : A i j=complex.add (complex.sub (A i j) (B i j)) (B i j) := by ring
+  rw [e] at f; rw [f]; ring

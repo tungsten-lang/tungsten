@@ -1,0 +1,112 @@
+-- Finite unitary action on row-major Hom coordinates.
+import algebra.schur_weyl_module
+import algebra.smith_hecke
+import modular.cm_left_unitary_std
+import modular.finite_place_representatives
+import modular.cm_packet_conductor
+
++ csum.split_mul (m n : ℕ) (f : ℕ → ℂ) :
+    csum (m*n) f=csum m (fun i => csum n (fun j => f (n*i+j)))
+  induction m with k ih
+  · rw [zero_mul.nat,csum.zero,csum.zero]
+  · rw [succ_eq_add_one.nat]
+    have split : (k+1)*n=k*n+n := by ring
+    rw [split,csum.split_add,csum.succ,ih]
+    have start : k*n=n*k := by ring
+    rw [start]
+
+-> cm_adelic.hom_action (r : ℕ) (h g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) : ℕ → ℕ → ℂ :=
+  cmat.kronecker r (h w) (cmat.transpose (g w))
+
++ cm_adelic.hom_action.flatten (n r : ℕ) (h g X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    clus.mv (n*r) (cm_adelic.hom_action r h g) (cm_adelic.flatten r X)=
+      cm_adelic.flatten r (cmat.place_product r (cmat.place_product n h X) g)
+  funext w; funext p
+  unfold clus.mv cm_adelic.hom_action cm_adelic.flatten cmat.place_product
+  rw [csum.split_mul]
+  set i := p/r with hi; set j := p%r with hj
+  have expanded : csum n (fun a => csum r (fun b =>
+      complex.mul (cmat.kronecker r (h w) (cmat.transpose (g w)) p (r*a+b)) (X w ((r*a+b)/r) ((r*a+b)%r)))) =
+      csum n (fun a => csum r (fun b => complex.mul (complex.mul (h w i a) (X w a b)) (g w b j)))
+    apply csum.congr; intro a aa; apply csum.congr; intro b bb
+    have pair := div_mod_unique.nat (r*a+b) r a b (by ring) bb
+    unfold cmat.kronecker cmat.transpose; rw [←hi,←hj,←pair.1,←pair.2]; ring
+  rw [expanded,csum.swap]
+  unfold cmat.mul; apply csum.congr; intro b bb
+  rw [csum.scale_right]
+
++ cm_adelic.hom_action.unitary (n r : ℕ) (h g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (left : cm_adelic.left_unitary n h) (right : cm_adelic.right_unitary r g) :
+    cm_adelic.left_unitary (n*r) (cm_adelic.hom_action r h g)
+  intro w p pp q qq
+  have rp : 0<r := by by_contra no; have rz : r=0 := by omega; rw [rz,mul_zero.nat] at pp; omega
+  set v := cm_conj_place w with hv
+  set B := cmat.transpose (g w) with hB; set C := cmat.transpose (g v) with hC
+  have tr : cmat.eq_on r (cmat.mul r (cmat.adj C) B) cmat.id
+    intro i ii j jj
+    have eq : cmat.adj C=cmat.transpose (cmat.adj (g v)) := by rw [hC]; funext a; funext b; unfold cmat.adj cmat.transpose; trivial
+    rw [eq,hB,←cmat.transpose_mul r (g w) (cmat.adj (g v)) i j]
+    have e := right w j jj i ii; rw [←hv] at e
+    unfold cmat.transpose; rw [e]
+    exact cmat.transpose_id i j
+  unfold cm_adelic.hom_action; rw [←hB,←hC]
+  have mul : cmat.mul (n*r) (cmat.adj (cmat.kronecker r (h v) C)) (cmat.kronecker r (h w) B) p q =
+      cmat.mul (n*r) (cmat.kronecker r (cmat.adj (h v)) (cmat.adj C)) (cmat.kronecker r (h w) B) p q
+    apply cmat.mul_congr_left; intro k kk; exact cmat.kronecker_adj r (h v) C p k
+  rw [mul,cmat.kronecker_mul n r rp]
+  have rowp := (div_lt_iff_lt_mul.nat p n r rp).mpr pp; have rowq := (div_lt_iff_lt_mul.nat q n r rp).mpr qq
+  have colp := mod_lt.nat p r rp; have colq := mod_lt.nat q r rp
+  have hu := left w (p/r) rowp (q/r) rowq; rw [←hv] at hu
+  unfold cmat.kronecker; rw [hu,tr _ colp _ colq]; exact cmat.kronecker_id n r rp p q pp qq
+
++ cm_adelic.hom_action.represented (E : ℂ → Prop) (field : csubfield E) (n r : ℕ) (h g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (left : ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => h w i j))
+    (right : ∀ i<r, ∀ j<r, cm_finite_phase.represented E (fun w => g w i j)) :
+    ∀ p<n*r, ∀ q<n*r, cm_finite_phase.represented E (fun w => cm_adelic.hom_action r h g w p q)
+  intro p pp q qq
+  have rp : 0<r := by by_contra no; have rz : r=0 := by omega; rw [rz,mul_zero.nat] at pp; omega
+  obtain ⟨Y,hY,eqY⟩ := left _ ((div_lt_iff_lt_mul.nat p n r rp).mpr pp) _ ((div_lt_iff_lt_mul.nat q n r rp).mpr qq)
+  obtain ⟨Z,hZ,eqZ⟩ := right _ (mod_lt.nat q r rp) _ (mod_lt.nat p r rp)
+  use (fun w => complex.mul (Y w) (Z w)); refine ⟨cm_finite_phase.family.mul E field Y Z hY hZ,?_⟩
+  intro w fw; unfold cm_adelic.hom_action cmat.kronecker cmat.transpose; rw [eqY w fw,eqZ w fw]
+
+
++ cm_adelic.left_unitary.right (n : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n A) :
+    cm_adelic.right_unitary n A
+  intro w; exact cmat.right_inverse_of_left n (A w) (cmat.adj (A (cm_conj_place w))) (unit w)
+
+
++ cmat.kronecker_val_gl (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n r : ℕ) (A B : ℕ → ℕ → ℂ)
+    (a : cmat.is_val_gl v n A) (b : cmat.is_val_gl v r B) : cmat.is_val_gl v (n*r) (cmat.kronecker r A B)
+  obtain ⟨ai,I,ii,il,ir⟩ := a; obtain ⟨bi,J,ji,jl,jr⟩ := b
+  have integral : ∀ U V : ℕ → ℕ → ℂ, cmat.is_val_int v n U → cmat.is_val_int v r V → cmat.is_val_int v (n*r) (cmat.kronecker r U V)
+    intro U V ui vi p pp q qq
+    have rp : 0<r := by by_contra no; have z : r=0 := by omega; rw [z,mul_zero.nat] at pp; omega
+    have ub := ui _ ((div_lt_iff_lt_mul.nat p n r rp).mpr pp) _ ((div_lt_iff_lt_mul.nat q n r rp).mpr qq)
+    have vb := vi _ (mod_lt.nat p r rp) _ (mod_lt.nat q r rp)
+    unfold cmat.kronecker; rw [hv.1.2.2.2]; nlinarith [hv.1.2.2.1 (U (p/r) (q/r)),hv.1.2.2.1 (V (p%r) (q%r))]
+  have cancel : ∀ A B I J : ℕ → ℕ → ℂ, cmat.eq_on n (cmat.mul n A I) cmat.id → cmat.eq_on r (cmat.mul r B J) cmat.id →
+      cmat.eq_on (n*r) (cmat.mul (n*r) (cmat.kronecker r A B) (cmat.kronecker r I J)) cmat.id
+    intro U V T S ui vi p pp q qq
+    have rp : 0<r := by by_contra no; have z : r=0 := by omega; rw [z,mul_zero.nat] at pp; omega
+    rw [cmat.kronecker_mul n r rp]; unfold cmat.kronecker
+    rw [ui _ ((div_lt_iff_lt_mul.nat p n r rp).mpr pp) _ ((div_lt_iff_lt_mul.nat q n r rp).mpr qq),vi _ (mod_lt.nat p r rp) _ (mod_lt.nat q r rp)]
+    exact cmat.kronecker_id n r rp p q pp qq
+  exact ⟨integral A B ai bi,cmat.kronecker r I J,integral I J ii ji,cancel A B I J il jl,cancel I J A B ir jr⟩
+
++ cm_adelic.hom_action.compact (n r : ℕ) (h g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (left : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (h w)) (right : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w r (g w)) :
+    ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w (n*r) (cm_adelic.hom_action r h g w)
+  intro w fw; obtain ⟨p,pw⟩ := fw
+  unfold cm_adelic.hom_action
+  exact cmat.kronecker_val_gl w (cpadic_place.ultrametric p w pw) n r (h w) (cmat.transpose (g w)) (left w ⟨p,pw⟩) (cmat.is_val_gl_transpose w r (g w) (right w ⟨p,pw⟩))
+
+#axioms cmat.kronecker_val_gl
+#axioms cm_adelic.hom_action.compact
+
+#axioms cm_adelic.left_unitary.right
+
+#axioms csum.split_mul
+#axioms cm_adelic.hom_action.flatten
+#axioms cm_adelic.hom_action.unitary
+#axioms cm_adelic.hom_action.represented

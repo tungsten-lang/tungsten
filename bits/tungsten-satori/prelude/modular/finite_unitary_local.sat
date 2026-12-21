@@ -1,0 +1,162 @@
+-- A single invertible matrix at a split place gives a represented
+-- unitary element supported on that place and its conjugate.
+import algebra.matrix_character_elimination
+import modular.finite_unitary_patch
+import modular.finite_unitary_character
+
+-> fpatch.place (E : ℂ → Prop) (v w : ℂ → ℝ) : Prop :=
+  cfin_place w ∧ cnf_same E v w
+
++ fpatch.place.side (E : ℂ → Prop) (F : frame_ring.base E) (v : ℂ → ℝ)
+    (split : ¬cnf_same E v (cm_conj_place v)) : fpatch.side E (fpatch.place E v)
+  refine ⟨by intro w h; exact h.1,?_,?_⟩
+  · intro w h b; apply split
+    have t : cnf_same E (cm_conj_place w) (cm_conj_place v)
+      intro x hx; exact (h.2 _ (F.closed x hx)).symm
+    exact cnf_same.trans E _ _ _ b.2 t
+  intro w u fw fu e hit; exact ⟨fu,cnf_same.trans E _ _ _ hit.2 e⟩
+
+-> fpatch.local (E : ℂ → Prop) (n : ℕ) (v : ℂ → ℝ) (A : (ℕ → ℕ → ℂ)) : ((ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  fpatch.pair n (fpatch.place E v) (fpatch.block n (fun _ => A))
+
++ fpatch.local.at (E : ℂ → Prop) (n : ℕ) (v : ℂ → ℝ) (A : (ℕ → ℕ → ℂ))
+    (w : ℂ → ℝ) (hit : fpatch.place E v w) : cmat.eq_on n (fpatch.local E n v A w) A
+  unfold fpatch.local fpatch.pair; rw [if_pos hit]; exact fpatch.block_eq n (fun _ => A) w
+
++ fpatch.local.off (E : ℂ → Prop) (n : ℕ) (v : ℂ → ℝ) (A : (ℕ → ℕ → ℂ))
+    (w : ℂ → ℝ) (a : ¬fpatch.place E v w) (b : ¬fpatch.place E v (cm_conj_place w)) :
+    fpatch.local E n v A w=cmat.id
+  unfold fpatch.local fpatch.pair; rw [if_neg a,if_neg b]
+
++ fpatch.unit_of_det (E : ℂ → Prop) (r : ℕ) (T : (ℂ → ℝ) → Prop) (side : fpatch.side E T)
+    (X : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (nz : ∀ w, T w → cmat.det r (X w)≠complex.zero) :
+    cm_adelic.left_unitary r (fpatch.pair r T X)
+  intro w; unfold fpatch.pair; rw [cwfc.conj_twice]
+  by_cases hit : T w
+  · rw [if_neg (side.disjoint w hit),if_pos hit,if_pos hit]
+    have e : cmat.adj (cmat.adj (cmat.inv r (X w)))=cmat.inv r (X w)
+      funext i; funext j; exact cmat.adj_adj _ i j
+    rw [e]; exact cmat.inv_mul_eq_id r _ (nz w hit)
+  rw [if_neg hit,if_neg hit]
+  by_cases back : T (cm_conj_place w)
+  · rw [if_pos back,if_pos back]
+    intro i hi j hj
+    rw [←cmat.adj_mul,←cmat.adj_id i j]; unfold cmat.adj
+    rw [cmat.inv_mul_eq_id r _ (nz _ back) j hj i hi]
+  · rw [if_neg back,if_neg back]; exact cwct.id_unitary r
+
++ fpatch.local.ok (d N n : ℕ) (F : frame_ring.base (cm_field d N)) (v : ℂ → ℝ)
+    (fv : cfin_place v) (split : ¬cnf_same (cm_field d N) v (cm_conj_place v))
+    (A : (ℕ → ℕ → ℂ)) (a : cmat.gl_over (cm_field d N) n A) :
+    cwct.ok d N n (fpatch.local (cm_field d N) n v A)
+  set E := cm_field d N with hE
+  have side := fpatch.place.side E F v split
+  set X := fpatch.block n (fun _ => A) with hx
+  have eq : ∀ w, cmat.eq_on n (X w) A
+    intro w; rw [hx]; exact fpatch.block_eq n (fun _ => A) w
+  have data : frame_correction.local_data E X
+    constructor
+    · intro w fw i j; rw [hx]; unfold fpatch.block
+      by_cases t : i<n ∧ j<n
+      · rw [if_pos t]; exact a.1 i t.1 j t.2
+      rw [if_neg t]; exact F.field.1.1
+    intro u w fu fw same; rw [hx]; funext i; funext j; rfl
+  have c := fpatch.data E F n _ side X data
+  have u : cm_adelic.left_unitary n (fpatch.local E n v A)
+    unfold fpatch.local; rw [←hx]
+    apply fpatch.unit_of_det E n _ side
+    intro w hw; rw [cmat.det_congr n (X w) A (eq w)]; exact a.2
+  refine ⟨u,?_⟩; intro i hi j hj
+  apply cm_finite_phase.represented_of_finite
+  · intro w fw; unfold fpatch.local; rw [←hx,←hE]; exact c.mem w fw i j
+  · intro w y fw fy e; rw [←hE] at e; unfold fpatch.local; rw [←hx,c.coherent w y fw fy e]
+  obtain ⟨p,pv⟩ := fv
+  refine ⟨p,?_⟩; intro l w pw lt
+  have away : ∀ t, cpadic_place l t → ¬fpatch.place E v t
+    intro t pt hit; have bad := cuwa.same_prime E F.field p l v t pv pt hit.2; omega
+  rw [fpatch.local.off E n v A w (away w pw) (away _ (cm_conj_place.is_place l w pw))]
+  exact cmat.is_val_int_id w (cpadic_place.ultrametric l w pw) n i hi j hj
+
++ cwct.det_ne (n : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cm_adelic.left_unitary n g) (w : ℂ → ℝ) :
+    cmat.det n (g w)≠complex.zero
+  have e := cmat.det_congr n (cmat.mul n (g w) (ccpa.ginv g w)) cmat.id (cwfc.ginv_right n g a w)
+  intro z; rw [cmat.det_mul,z,complex.mul_zero_l,cmat.det_id] at e; exact complex.one_ne_zero e.symm
+
++ cwct.local_gl (d N n : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d N n g) (w : ℂ → ℝ) (fw : cfin_place w) :
+    cmat.gl_over (cm_field d N) n (g w)
+  refine ⟨?_,cwct.det_ne n g a.1 w⟩; intro i hi j hj
+  exact cwct.rep_mem _ _ (a.2 i hi j hj) w fw
+
++ cwct.conj_eq (n : ℕ) (g h : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cm_adelic.left_unitary n g) (b : cm_adelic.left_unitary n h)
+    (w : ℂ → ℝ) (same : cmat.eq_on n (g w) (h w)) :
+    cmat.eq_on n (g (cm_conj_place w)) (h (cm_conj_place w))
+  have x := cmat.inv_eq_of_mul_id n (g w) (ccpa.ginv g w) (cwct.det_ne n g a w) (cwfc.ginv_right n g a w)
+  have y := cmat.inv_eq_of_mul_id n (h w) (ccpa.ginv h w) (cwct.det_ne n h b w) (cwfc.ginv_right n h b w)
+  have t := cmat.inv_congr n (g w) (h w) same (cwct.det_ne n g a w)
+  have e := cmat.eq_on_trans n _ _ _ x (cmat.eq_on_trans n _ _ _ t (cmat.eq_on_symm n _ _ y))
+  intro i hi j hj
+  have z := e j hj i hi; rw [ccpa.ginv_eq,ccpa.ginv_eq] at z
+  unfold cmat.adj at z
+  rw [←complex.conj_conj (g (cm_conj_place w) i j),z,complex.conj_conj]
+
++ cwct.conj_back (n : ℕ) (g h : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cm_adelic.left_unitary n g) (b : cm_adelic.left_unitary n h)
+    (w : ℂ → ℝ) (same : cmat.eq_on n (g (cm_conj_place w)) (h (cm_conj_place w))) :
+    cmat.eq_on n (g w) (h w)
+  have t := cwct.conj_eq n g h a b _ same; rw [cwfc.conj_twice] at t; exact t
+
++ fpatch.local.compare (d N n : ℕ) (v : ℂ → ℝ) (fv : cfin_place v) (g h : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (a : cwct.ok d N n g) (b : cwct.ok d N n h)
+    (agree : cmat.eq_on n (g v) (h v))
+    (off : ∀ w, cfin_place w → ¬fpatch.place (cm_field d N) v w →
+      ¬fpatch.place (cm_field d N) v (cm_conj_place w) → cmat.eq_on n (g w) (h w)) :
+    ∀ w, cfin_place w → cmat.eq_on n (g w) (h w)
+  have side : ∀ w, fpatch.place (cm_field d N) v w → cmat.eq_on n (g w) (h w)
+    intro w hit i hi j hj
+    have s := (cuwa.rep_facts _ _ (a.2 i hi j hj)).2 v w fv hit.1 hit.2
+    have t := (cuwa.rep_facts _ _ (b.2 i hi j hj)).2 v w fv hit.1 hit.2
+    rw [←s,←t]; exact agree i hi j hj
+  intro w fw
+  by_cases f : fpatch.place (cm_field d N) v w
+  · exact side w f
+  by_cases r : fpatch.place (cm_field d N) v (cm_conj_place w)
+  · exact cwct.conj_back n g h a.1 b.1 w (side _ r)
+  exact off w fw f r
+
++ cwct.character.local (N0 d s n : ℕ) (par : cm_params N0 d)
+    (χ : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ)) (h : cwct.character d (cm_N1 N0 s) n χ)
+    (v : ℂ → ℝ) (fv : cfin_place v) (split : ¬cnf_same (cm_field d (cm_N1 N0 s)) v (cm_conj_place v)) :
+    let E := cm_field d (cm_N1 N0 s) in
+    cmat.character E n (fun A => χ (fpatch.local E n v A))
+  have F := frame_ring.cm N0 d s par
+  have ok := fpatch.local.ok d (cm_N1 N0 s) n F v fv split
+  have hit : fpatch.place (cm_field d (cm_N1 N0 s)) v v := ⟨fv,by intro x hx; rfl⟩
+  refine ⟨?_,?_,?_⟩
+  · intro A a; exact h.nz _ (ok A a)
+  · intro A B a b eq; apply h.same _ _ (ok A a) (ok B b)
+    apply fpatch.local.compare d _ n v fv _ _ (ok A a) (ok B b)
+    · intro i hi j hj; rw [fpatch.local.at _ n v A v hit i hi j hj,fpatch.local.at _ n v B v hit i hi j hj]; exact eq i hi j hj
+    intro w fw no back
+    rw [fpatch.local.off _ n v A w no back,fpatch.local.off _ n v B w no back]; exact cmat.eq_on_refl _ _
+  intro A B a b
+  have t := ok _ (cmat.gl_over.mul _ F.field n A B a b)
+  have ab : cwct.ok d (cm_N1 N0 s) n (frame_ring.prod n (fpatch.local (cm_field d (cm_N1 N0 s)) n v A) (fpatch.local (cm_field d (cm_N1 N0 s)) n v B))
+    unfold frame_ring.prod; exact cwct.ok_mul N0 d s n par (fpatch.local (cm_field d (cm_N1 N0 s)) n v A) (fpatch.local (cm_field d (cm_N1 N0 s)) n v B) (ok A a) (ok B b)
+  rw [←h.mul _ _ (ok A a) (ok B b)]
+  apply h.same _ _ t ab
+  apply fpatch.local.compare d _ n v fv _ _ t ab
+  · have e := cmat.mul_eq_on n _ A _ B (fpatch.local.at _ n v A v hit) (fpatch.local.at _ n v B v hit)
+    unfold frame_ring.prod
+    exact cmat.eq_on_trans n _ _ _ (fpatch.local.at _ n v (cmat.mul n A B) v hit) (cmat.eq_on_symm n _ _ e)
+  intro w fw no back
+  unfold frame_ring.prod
+  rw [fpatch.local.off _ n v (cmat.mul n A B) w no back,fpatch.local.off _ n v A w no back,fpatch.local.off _ n v B w no back]
+  intro i hi j hj; rw [cmat.mul_id_left _ _ i j hi]
+
++ cwct.character.local_det (N0 d s n : ℕ) (par : cm_params N0 d)
+    (χ : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ)) (h : cwct.character d (cm_N1 N0 s) n χ)
+    (v : ℂ → ℝ) (fv : cfin_place v) (split : ¬cnf_same (cm_field d (cm_N1 N0 s)) v (cm_conj_place v))
+    (A : (ℕ → ℕ → ℂ)) (a : cmat.gl_over (cm_field d (cm_N1 N0 s)) n A) :
+    let E := cm_field d (cm_N1 N0 s) in
+    χ (fpatch.local E n v A)=χ (fpatch.local E n v (cmat.dilate 0 (cmat.det n A)))
+  have t := cwct.character.local N0 d s n par χ h v fv split
+  exact cmat.character.det _ (frame_ring.cm N0 d s par).field n (fun B => χ (fpatch.local (cm_field d (cm_N1 N0 s)) n v B)) t A a

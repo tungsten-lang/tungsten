@@ -1,0 +1,237 @@
+-- Realize a physical adelic packet by rational vacuum translates with its original coefficients.
+import modular.cm_rational_packet_centers
+import modular.represented_packet_level
+import modular.finite_place_representatives
+import modular.cm_weil_twisted_equivariance
+import modular.weil_packet_sources
+import modular.cm_weil_compact_transport
+import modular.box_product_name
+import modular.divided_name_packet
+
++ cm_adelic.vacuum_translate.center_finite_congr (d N n : ℕ) (Y Z X : (ℂ → ℝ) → ℕ → ℂ)
+    (same : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, Y w i=Z w i) :
+    cm_adelic.vacuum_translate d N n Y X=cm_adelic.vacuum_translate d N n Z X
+  have shift : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, cm_adelic.shift X Y w i=cm_adelic.shift X Z w i
+    intro w fw i ii; unfold cm_adelic.shift; rw [same w fw i ii]
+  unfold cm_adelic.vacuum_translate cm_adelic.heisenberg cm_adelic.bicharacter
+  rw [cm_adelic.phase_congr_finite d N n complex.one Y Z X X same (by intro w fw i ii; rfl),
+    cm_adelic.vacuum_congr_finite d N n _ _ shift]
+
++ cm_adelic.vacuum_translate.rational_center (N0 d s n D : ℕ) (par : cm_params N0 d)
+    (Y : (ℂ → ℝ) → ℕ → ℂ) :
+    let N := cm_N1 N0 s in let E := cm_field d N in
+    1≤D → csdr.rep_pt d N n Y → (∀ i<n, cm_adelic.clears D (fun w => Y w i)) →
+    cm_adelic.clears D (cm_adelic.phase_scale d N complex.one) → cm_adelic.clears D (cm_adelic.phase_scale d N (quad_c0 d)) →
+    ∃ a : ℕ → ℂ, cthj.rat_vec d N n a ∧ (∀ i<n, cnf_int E (complex.mul (ccm_box.den (N*D)) (a i))) ∧
+      ∀ X, cm_adelic.vacuum_translate d N n Y X=ctd.rho d N n a (cm_adelic.vacuum d N n) X
+  intro pos rep centers linear quadratic
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  set T := fun w i => cm_finite_phase.representative E (fun v => Y v i) w with hT
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have facts : ∀ i<n, cm_finite_phase.family E (fun w => T w i) ∧ ∀ w : ℂ → ℝ, cfin_place w → Y w i=T w i
+    intro i ii; rw [hT]; apply cm_finite_phase.representative_spec
+    rw [hE]; exact rep i ii
+  have family : ∀ i<n, cm_finite_phase.family E (fun w => T w i) := by intro i ii; exact (facts i ii).1
+  have bound : ∀ i<n, cm_adelic.clears D (fun w => T w i)
+    intro i ii p w pw; rw [←(facts i ii).2 w ⟨p,pw⟩]; exact centers i ii p w pw
+  set b := cm_adelic.center_row d N D T with hb
+  set a := fun i => if i<n then b i else complex.zero with ha
+  have entry : ∀ i<n, a i=b i := by intro i ii; rw [ha,if_pos ii]
+  have approx := cm_adelic.center_row.approx d N D n ok.prime ok.d4 ok.N1_pos ok.not_dvd pos T (by rw [←hE]; exact family)
+  rw [←hb,←hE] at approx; obtain ⟨mem,U,small,error⟩ := approx
+  have close := cm_adelic.center_congruence_of_square d N n D T (cm_adelic.diagonal d N b) U bound linear quadratic small error
+  have rational : cthj.rat_vec d N n a
+    constructor
+    · intro i ii; rw [entry i ii,←hE]; exact mem i ii
+    · intro i ii; rw [ha,if_neg (by omega)]
+  have ints := cm_adelic.center_row.integral N0 d s D n par pos T
+  simp only [←hN,←hE,←hb] at ints
+  have integral : ∀ i<n, cnf_int E (complex.mul (ccm_box.den (N*D)) (a i))
+    intro i ii; rw [entry i ii]; exact ints family bound i ii
+  use a; refine ⟨rational,integral,?_⟩; intro X
+  rw [cm_adelic.vacuum_translate.center_finite_congr d N n Y T X (by intro w fw i ii; exact (facts i ii).2 w fw)]
+  unfold cm_adelic.vacuum_translate ctd.rho
+  rw [cm_adelic.heisenberg_center_congr d N n T (cm_adelic.diagonal d N b) close]
+  have same : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, cm_adelic.diagonal d N b w i=cm_adelic.diagonal d N a w i
+    intro w fw i ii; unfold cm_adelic.diagonal; rw [entry i ii]
+  exact cm_adelic.vacuum_translate.center_finite_congr d N n _ _ X same
+
+#axioms cm_adelic.vacuum_translate.center_finite_congr
+#axioms cm_adelic.vacuum_translate.rational_center
+
++ FiniteVacuumPacket.rational_comb (N0 d s n D : ℕ) (par : cm_params N0 d) (F : FiniteVacuumPacket) (dim : F.coordinates=n) :
+    let N := cm_N1 N0 s in let E := cm_field d N in
+    F.cleared_phases d N D → (∀ j<F.terms, csdr.rep_pt d N n (F.center j)) →
+    (∀ j<F.terms, ∀ X : (ℂ → ℝ) → ℕ → ℂ, F.phase j X=cm_adelic.translate_phase d N F.coordinates (F.center j) X) →
+    ∃ t : ℕ → ℕ → ℂ, (∀ j<F.terms, cthj.rat_vec d N n (t j) ∧
+      ∀ i<n, cnf_int E (complex.mul (ccm_box.den (N*D)) (t j i))) ∧
+      ∀ X, F.value X=cwte.comb d N n F.terms F.coefficient t X
+  intro clear rep phase
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  set good := fun j a => cthj.rat_vec d N n a ∧ (∀ i<n, cnf_int E (complex.mul (ccm_box.den (N*D)) (a i))) ∧
+    ∀ X, cm_adelic.vacuum_translate d N n (F.center j) X=ctd.rho d N n a (cm_adelic.vacuum d N n) X with hgood
+  have exists_row : ∀ j<F.terms, ∃ a, good j a
+    intro j jj; have step := cm_adelic.vacuum_translate.rational_center N0 d s n D par (F.center j)
+    simp only [←hN,←hE] at step
+    have centers : ∀ i<n, cm_adelic.clears D (fun w => F.center j w i)
+      intro i ii p w pw; exact clear.centers j jj i (by rw [dim]; exact ii) p w pw
+    rw [hgood]; exact step clear.positive (rep j jj) centers clear.linear clear.quadratic
+  set t := fun j => choice (good j) with ht
+  have spec : ∀ j<F.terms, good j (t j)
+    intro j jj; rw [ht]; exact choice.spec (good j) (exists_row j jj)
+  use t; constructor
+  · intro j jj; have law := spec j jj; rw [hgood] at law; exact ⟨law.1,law.2.1⟩
+  · intro X; have physical := FiniteVacuumPacket.act_vacuum F d N phase
+    rw [←physical,dim,cwte.comb_def]; unfold FiniteVacuumPacket.act; rw [dim]
+    apply csum.congr; intro j jj; have law := spec j jj; rw [hgood] at law
+    rw [←law.2.2 X]; unfold cm_adelic.vacuum_translate; trivial
+
+#axioms FiniteVacuumPacket.rational_comb
+
+-- A scalar relation on the rational generators of the finite test space.
+-> cwop.rational_translate_theta_transport (d N n : ℕ) (gamma : Mat n n) (c kappa : ℂ) : Prop :=
+  ∀ (J : ℕ) (a : ℕ → ℂ) (t : ℕ → ℕ → ℂ), (∀ j<J, cthj.rat_vec d N n (t j)) →
+  ∀ F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, (∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n z → F z=cwte.comb d N n J a t z) →
+  ∀ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), (∀ k<K, csdr.rep_pt d N n (u k)) →
+  (∀ j<J, cwop.sources d N n (fun _ => gamma) (ctd.rho d N n (t j) (cm_adelic.vacuum d N n)) K u) →
+  ∀ y, ctd.theta d N n (cwop.omega d N n (fun _ => gamma) c K u F) y=
+    complex.mul kappa (ctd.theta d N n (clus.act n (fun _ => gamma) F) y)
+
++ cwop.rational_translate_theta_transport.exists (N0 d s n : ℕ) (par : cm_params N0 d) (positive : 1≤n)
+    (gamma : Mat n n) (unit : cmat.is_unitary n cmat.id gamma) (c : ℂ) :
+    let N := cm_N1 N0 s in (∀ i<n, ∀ j<n, cm_field d N (gamma i j)) →
+    ∃ kappa, cwop.rational_translate_theta_transport d N n gamma c kappa
+  intro entries; unfold cwop.rational_translate_theta_transport
+  exact cwte.theta_omega_rational N0 d s n par positive gamma unit entries c
+
++ FiniteVacuumPacket.theta_transport (N0 d s n : ℕ) (par : cm_params N0 d) (gamma : Mat n n) (unit : cmat.is_unitary n cmat.id gamma)
+    (c kappa : ℂ) (F : FiniteVacuumPacket) (dim : F.coordinates=n) :
+    let N := cm_N1 N0 s in let E := cm_field d N in
+    (∀ i<n, ∀ j<n, E (gamma i j)) → cwop.rational_translate_theta_transport d N n gamma c kappa →
+    (∀ j<F.terms, csdr.rep_pt d N n (F.center j)) →
+    (∀ j<F.terms, ∀ X : (ℂ → ℝ) → ℕ → ℂ, F.phase j X=cm_adelic.translate_phase d N F.coordinates (F.center j) X) →
+    ∀ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d N n (fun _ => gamma) F.value K u →
+    ∀ y, ctd.theta d N n (cwop.omega d N n (fun _ => gamma) c K u F.value) y=
+      complex.mul kappa (ctd.theta d N n (clus.act n (fun _ => gamma) F.value) y)
+  intro entries transport rep physical K u source y
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  set g := fun (_ : ℂ → ℝ) => gamma with hg
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have den := FiniteVacuumPacket.represented_phase_denominator F d N ok (by intro j jj i ii; exact rep j jj i (by rw [←dim]; exact ii))
+  obtain ⟨D,clear⟩ := den
+  have rational := FiniteVacuumPacket.rational_comb N0 d s n D par F dim
+  rw [←hN,←hE] at rational
+  obtain ⟨t,rat,identity⟩ := rational clear rep physical
+  set terms := fun j => ctd.rho d N n (t j) (cm_adelic.vacuum d N n) with ht
+  have per : ∀ j<F.terms, ∃ (L : ℕ) (v : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d N n g (terms j) L v
+    intro j jj; rw [ht,hg,hN]
+    exact cwtq.exists_sources_rho N0 d s n par gamma unit (by rw [←hN,←hE]; exact entries) (t j) (by rw [←hN]; exact (rat j jj).1)
+  obtain ⟨L,v,base,common⟩ := cwtq.common_sources_sys d N n g F.terms terms per
+  have gre : ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => g w i j)
+    intro i ii j jj; rw [hg,hE]; exact cwte.rep_const d N n ok gamma (by rw [←hE]; exact entries) i ii j jj
+  have re : ∀ X : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n X → F.value X=csum F.terms (fun j => complex.mul (F.coefficient j) (terms j X))
+    intro X rx; rw [identity X,cwte.comb_def,ht]
+  have full := cwtq.sources_comb d N n ok g (by rw [←hE]; exact gre) F.terms F.coefficient terms L v base common F.value re
+  have reproduction := cwop.packet_reproduced N0 d s n par F dim (by rw [←hN]; exact physical) (by rw [←hN]; exact rep)
+  have invariance := cwop.omega_indep N0 d s n par g (by rw [hg]; exact cwte.unit n gamma unit)
+    (by rw [←hN,←hE]; exact gre) F.value reproduction c K L u v
+  rw [←hN] at invariance
+  have compare : ∀ z : ℕ → ℂ, cthj.rat_vec d N n z →
+      cwop.omega d N n g c K u F.value (cm_adelic.diagonal d N z)=cwop.omega d N n g c L v F.value (cm_adelic.diagonal d N z)
+    intro z zz; exact invariance source full _ (csdr.rep_pt_diag d N n ok z zz)
+  have theta := clus.theta_congr d N n (cwop.omega d N n g c K u F.value) (cwop.omega d N n g c L v F.value) compare y
+  unfold cwop.rational_translate_theta_transport at transport
+  rw [ht,hg] at common
+  have moved := transport F.terms F.coefficient t (by intro j jj; exact (rat j jj).1) F.value (by intro X xx; exact identity X) L v base.1 common y
+  rw [theta,hg]; exact moved
+
+#axioms cwop.rational_translate_theta_transport.exists
+#axioms FiniteVacuumPacket.theta_transport
+
++ cwop.sources.represented_congr (d N n : ℕ) (ok : ctp.field_ok d N) (g : (ℂ → ℝ) → Mat n n)
+    (entries : ∀ i<n, ∀ j<n, cm_finite_phase.represented (cm_field d N) (fun w => g w i j))
+    (f F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (same : ∀ x : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n x → f x=F x)
+    (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (source : cwop.sources d N n g f K u) :
+    cwop.sources d N n g F K u
+  refine ⟨source.rep,?_,source.distinct⟩
+  intro x rx hit; apply source.cover x rx
+  rw [same _ (csdr.rep_pt.mv d N n ok g entries x rx)]; exact hit
+
++ FiniteVacuumPacket.theta_transport_arch (N0 d s n : ℕ) (par : cm_params N0 d) (gamma : Mat n n) (unit : cmat.is_unitary n cmat.id gamma)
+    (c kappa : ℂ) (F : FiniteVacuumPacket) (dim : F.coordinates=n) :
+    let N := cm_N1 N0 s in
+    (∀ i<n, ∀ j<n, cm_field d N (gamma i j)) → cwop.rational_translate_theta_transport d N n gamma c kappa →
+    (∀ j<F.terms, csdr.rep_pt d N n (F.center j)) →
+    (∀ j<F.terms, ∀ X : (ℂ → ℝ) → ℕ → ℂ, F.phase j X=cm_adelic.translate_phase d N F.coordinates (F.center j) X) →
+    ∀ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d N n (fun _ => gamma) F.value K u →
+    ∀ y, ctd.theta d N n (cwop.omega d N n (fun _ => gamma) c K u F.value) y=
+      complex.mul kappa (ctd.theta d N n F.value (clus.arch d N n gamma y))
+  intro entries transport rep physical K u source y
+  set N := cm_N1 N0 s with hN
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have local : clus.local n F.value := by
+    rw [←dim]; intro x z same; exact FiniteVacuumPacket.value_finite_local F d N physical x z (by intro w fw i ii; exact same w i ii)
+  have move := FiniteVacuumPacket.theta_transport (N0 := N0) (d := d) (s := s) (n := n) (par := par) (gamma := gamma) (unit := unit) (c := c) (kappa := kappa) (F := F) (dim := dim)
+  simp only [←hN] at move
+  rw [move entries transport rep physical K u source y,cwte.theta_act_arch d N n ok gamma unit entries F.value local y]
+
++ SplitPrincipalPlaces.divided_name_packet.represented (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock)
+    (N0 d t e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (psi : (ℂ → ℝ) → ℂ → ℂ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 t in let m := (B.large+B.small)*B.columns in
+    let W := V.divided_name_packet A Q B d N e piG beta s psi in
+    V.at_split d N piG → A.valid Q d N → W.coordinates=m ∧
+    (∀ j<W.terms, csdr.rep_pt d N m (W.center j)) ∧
+    (∀ j<W.terms, ∀ X : (ℂ → ℝ) → ℕ → ℂ, W.phase j X=cm_adelic.translate_phase d N W.coordinates (W.center j) X)
+  intro split chart; set N := cm_N1 N0 t with hN; set m := (B.large+B.small)*B.columns with hm
+  set T := A.determinant_packet Q d N B psi with hT
+  set W := V.divided_name_packet A Q B d N e piG beta s psi with hW
+  set u := (V.sample_frame B).weil_push (V.refined_left B (V.gamma_digits B e piG s)) beta (V.source_name B (cm_field d N) piG) with hu
+  have packet : W=V.refined_tensor T d N m u := by rw [hW,hT,hm,hu]; rfl
+  have dim : W.coordinates=m := by rw [packet]; rfl
+  have ok := ctf.field_ok_of_params N0 d t par; rw [←hN] at ok
+  have loc := TameFourierChart.determinant_localized A Q d N B psi ok.prime ok.d4 ok.N1_pos ok.not_dvd chart; rw [←hT] at loc
+  have full := SplitPrincipalPlaces.refined_tensor_localized V T N0 d t m piG par u (Q.supported (cm_field d N))
+  simp only [←hN,←packet] at full
+  have named := full split (by rw [hT,hm]; rfl) loc
+  refine ⟨dim,?_,?_⟩
+  · intro j jj i ii; use (fun w => W.center j w i)
+    exact ⟨named.family j jj i (by rw [dim]; exact ii),by intro w fw; rfl⟩
+  · intro j jj X; rw [packet]; rfl
+
+#axioms cwop.sources.represented_congr
+#axioms FiniteVacuumPacket.theta_transport_arch
+#axioms SplitPrincipalPlaces.divided_name_packet.represented
+
+-- The finite test may be given by any pointwise realization of the same represented packet.
++ FiniteVacuumPacket.theta_transport_arch_congr (N0 d s n : ℕ) (par : cm_params N0 d) (gamma : Mat n n) (unit : cmat.is_unitary n cmat.id gamma)
+    (c kappa : ℂ) (F : FiniteVacuumPacket) (dim : F.coordinates=n) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    let N := cm_N1 N0 s in
+    (∀ i<n, ∀ j<n, cm_field d N (gamma i j)) → cwop.rational_translate_theta_transport d N n gamma c kappa →
+    (∀ j<F.terms, csdr.rep_pt d N n (F.center j)) →
+    (∀ j<F.terms, ∀ X : (ℂ → ℝ) → ℕ → ℂ, F.phase j X=cm_adelic.translate_phase d N F.coordinates (F.center j) X) →
+    (∀ X : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n X → f X=F.value X) →
+    ∀ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d N n (fun _ => gamma) f K u →
+    ∀ y, ctd.theta d N n (cwop.omega d N n (fun _ => gamma) c K u f) y=
+      complex.mul kappa (ctd.theta d N n f (clus.arch d N n gamma y))
+  intro entries transport rep physical same K u source y
+  set N := cm_N1 N0 s with hN; set g := fun (_ : ℂ → ℝ) => gamma with hg
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have gr : ∀ i<n, ∀ j<n, cm_finite_phase.represented (cm_field d N) (fun w => g w i j)
+    intro i ii j jj; rw [hg]; exact cwte.rep_const d N n ok gamma entries i ii j jj
+  have moved := cwop.sources.represented_congr d N n ok g gr f F.value same K u source
+  rw [hg] at moved
+  set w := cwop.omega d N n g c K u f with hw
+  set W := cwop.omega d N n g c K u F.value with hW
+  have equal : ctd.theta d N n w y=ctd.theta d N n W y
+    apply clus.theta_congr d N n w W
+    intro x xx; rw [hw,hW]; exact cwte.omega_congr_fun d N n ok g gr c K u source.rep f F.value same _
+  have initial : ctd.theta d N n f (clus.arch d N n gamma y)=ctd.theta d N n F.value (clus.arch d N n gamma y)
+    apply clus.theta_congr d N n f F.value
+    intro x xx; exact same _ (csdr.rep_pt_diag d N n ok x xx)
+  have law := FiniteVacuumPacket.theta_transport_arch (N0 := N0) (d := d) (s := s) (n := n) (par := par) (gamma := gamma)
+    (unit := unit) (c := c) (kappa := kappa) (F := F) (dim := dim)
+  simp only [←hN] at law
+  rw [equal,hW,hg,initial]
+  exact law entries transport rep physical K u moved y
+
+#axioms FiniteVacuumPacket.theta_transport_arch_congr

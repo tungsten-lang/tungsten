@@ -1,0 +1,5 @@
+import modular.bessel_window_stability
+
+#axioms bframe.member.product
+#axioms bframe.samples.invariant
+#axioms BesselGraphSum.stable.of_windows

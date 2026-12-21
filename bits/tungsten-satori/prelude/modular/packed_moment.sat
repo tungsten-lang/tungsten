@@ -1,0 +1,74 @@
+-- A common translated moment is bounded below by the reciprocal
+-- of a packing number when every point has a large translate.
+import modular.positive_rule_packing
+import limit_order
+
++ rule_packing.centres (C D : α → Prop) (E : α → α → Prop) (K : ℝ) (a : α)
+    (pack : rule_packing C D E K) :
+    ∃ n : ℕ, ∃ F : ℕ → α, (n : ℝ)≤K ∧ (∀ i<n, C (F i) ∧ D (F i)) ∧ ∀ x, C x → D x → ∃ j<n, E (F j) x
+  by_contra no
+  have build : ∀ n : ℕ, ∃ F : ℕ → α, (∀ i<n, C (F i) ∧ D (F i)) ∧ (∀ i<n, ∀ j<i, ¬E (F j) (F i))
+    intro n; induction n with k ih
+    · refine ⟨fun _ => a,?_,?_⟩
+      · intro i hi; omega
+      intro i hi; omega
+    obtain ⟨F,inside,apart⟩ := ih
+    have miss : ∃ x, C x ∧ D x ∧ ∀ i<k, ¬E (F i) x
+      by_contra full
+      have all : ∀ x, C x → D x → ∃ i<k, E (F i) x
+        intro x c d; by_contra empty
+        apply full; refine ⟨x,c,d,?_⟩; intro i hi e; exact empty ⟨i,hi,e⟩
+      exact no ⟨k,F,pack k F inside apart,inside,all⟩
+    obtain ⟨x,c,d,away⟩ := miss
+    refine ⟨fun i => if i=k then x else F i,?_,?_⟩
+    · intro i hi; by_cases a : i=k
+      · rw [if_pos a]; exact ⟨c,d⟩
+      rw [if_neg a]; exact inside i (by omega)
+    intro i hi j hj
+    have ne : j≠k := by omega
+    rw [if_neg ne]; by_cases a : i=k
+    · rw [if_pos a]; exact away j (by omega)
+    rw [if_neg a]; exact apart i (by omega) j hj
+  obtain ⟨n,large⟩ := exists_nat_gt.real K
+  obtain ⟨F,inside,apart⟩ := build n
+  linarith [pack n F inside apart]
+
+
++ AmpRule.mean.cover (R : AmpRule α) (C : α → Prop) (pos : R.positive C) (unit : R.mean (fun _ => 1)=1)
+    (n : ℕ) (V : ℕ → α → ℝ)
+    (nn : ∀ i<n, ∀ x, C x → 0≤V i x) (hit : ∀ x, C x → ∃ i<n, 1/2≤V i x) :
+    1/2≤∑ i<n, R.mean (V i)
+  have a : 1/2=1/2*R.mean (fun _ => 1) := by rw [unit]; ring
+  rw [a]; unfold AmpRule.mean
+  rw [←sum_const_mul.real,sum_swap_real (fun i j => complex.re (R.weight j)*V i (R.point j)) n R.size]
+  apply sum_le_sum_real_m50; intro j hj
+  obtain ⟨c,r,rp,w⟩ := pos.2 j hj
+  obtain ⟨i,hi,h⟩ := hit _ c
+  have b := single_le_sum.real (fun i => V i (R.point j)) n i (fun l hl => nn l hl _ c) hi
+  have re : complex.re (R.weight j)=r := by rw [w]; simp
+  rw [sum_const_mul.real,re]
+  linarith [mul_le_mul_of_nonneg_left.real _ _ r h (by linarith),mul_le_mul_of_nonneg_left.real _ _ r b (by linarith)]
+
++ rule_packing.moment (C : α → Prop) (E : α → α → Prop) (K H : ℝ) (pack : rule_packing C C E K)
+    (R : ℕ → AmpRule α) (pos : ∀ t, (R t).positive C) (unit : ∀ t, (R t).mean (fun _ => 1)=1)
+    (V : α → α → ℝ) (nn : ∀ x, C x → ∀ y, C y → 0≤V x y)
+    (hit : ∀ x y, C x → C y → E x y → 1/2≤V x y)
+    (mass : ∀ x, C x → tends_to (fun t => (R t).mean (V x)) H) :
+    1/2≤K*H
+  obtain ⟨n,F,card,inside,all⟩ := rule_packing.centres C C E K ((R 0).point 0) pack
+  have lim : ∀ k≤n, tends_to (fun t => ∑ i<k, (R t).mean (V (F i))) (∑ i<k, H)
+    intro k; induction k with h j ih h
+    · simp only [sum_below_zero]; exact tends_to.const 0
+    rw [succ_eq_add_one.nat] at h ⊢
+    have prev := ih (by omega)
+    have last := mass _ (inside j (by omega)).1
+    simp only [sum_below_succ]; exact tends_to.add _ _ _ _ prev last
+  have each : ∀ t, 1/2≤∑ i<n, (R t).mean (V (F i))
+    intro t
+    apply AmpRule.mean.cover (R t) C (pos t) (unit t) n (fun i => V (F i)) (fun i hi => nn _ (inside i hi).1)
+    intro y cy; obtain ⟨i,hi,e⟩ := all y cy cy
+    exact ⟨i,hi,hit _ y (inside i hi).1 cy e⟩
+  have le := tends_to.le_of_eventual_le _ _ _ _ (tends_to.const (1/2)) (lim n (by omega)) 0 (fun t ht => each t)
+  rw [sum_const.real] at le
+  have hp : 0≤H := by by_contra h; nlinarith [cast_nonneg.real n]
+  linarith [mul_le_mul_of_nonneg_right.real _ _ _ card hp]

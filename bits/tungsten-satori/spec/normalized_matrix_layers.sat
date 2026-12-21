@@ -1,0 +1,12 @@
+import modular.normalized_matrix_layers
+
+#axioms fcoord.root
+#axioms fcoord.layers.low
+#axioms fcoord.normalized
+#axioms fcoord.layers.translate
+#axioms fcoord.chart.norm
+#axioms fcoord.layers.norm
+#axioms fcoord.together.norm
+#axioms fcoord.together.size
+#axioms fcoord.together.bounds
+#axioms fcoord.together.translate

@@ -1,0 +1,239 @@
+-- Source congruence for block-diagonal finite Weil actions.
+import modular.weil_packet_sources
+import modular.box_product_name
+import modular.cm_unitary_block_sum
+
++ cm_adelic.join_apply_first (n : ℕ) (x y : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) (hi : i<n) :
+    cm_adelic.join n x y w i=x w i
+  unfold cm_adelic.join; rw [if_pos hi]
+
++ cm_adelic.join_apply_last (n : ℕ) (x y : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) :
+    cm_adelic.join n x y w (n+i)=y w i
+  unfold cm_adelic.join; have e : n+i-n=i := by omega; rw [if_neg (by omega),e]
+
++ cm_adelic.tail_join (n : ℕ) (x y : (ℂ → ℝ) → ℕ → ℂ) : cm_adelic.tail n (cm_adelic.join n x y)=y
+  funext w; funext i; unfold cm_adelic.tail; exact cm_adelic.join_apply_last n x y w i
+
++ cm_adelic.join_tail (n : ℕ) (x : (ℂ → ℝ) → ℕ → ℂ) : cm_adelic.join n x (cm_adelic.tail n x)=x
+  funext w; funext i; by_cases hi : i<n
+  · exact cm_adelic.join_apply_first n x (cm_adelic.tail n x) w i hi
+  · unfold cm_adelic.join cm_adelic.tail; have e : n+(i-n)=i := by omega; rw [if_neg hi,e]
+
++ csdr.rep_pt.split_blocks (d N n r : ℕ) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    csdr.rep_pt d N (n+r) x ↔ csdr.rep_pt d N n x ∧ csdr.rep_pt d N r (cm_adelic.tail n x)
+  constructor
+  · intro h; constructor
+    · intro i ii; exact h i (by omega)
+    · intro i ii; unfold cm_adelic.tail; exact h (n+i) (by omega)
+  · intro h i ii; by_cases hi : i<n
+    · exact h.1 i hi
+    · have e : n+(i-n)=i := by omega
+      have t := h.2 (i-n) (by omega)
+      unfold cm_adelic.tail at t; rw [e] at t; exact t
+
++ csdr.rep_pt.join_blocks (d N n r : ℕ) (x y : (ℂ → ℝ) → ℕ → ℂ)
+    (hx : csdr.rep_pt d N n x) (hy : csdr.rep_pt d N r y) : csdr.rep_pt d N (n+r) (cm_adelic.join n x y)
+  apply (csdr.rep_pt.split_blocks d N n r (cm_adelic.join n x y)).mpr; constructor
+  · intro i ii; have e : (fun w => cm_adelic.join n x y w i)=(fun w => x w i) := by funext w; exact cm_adelic.join_apply_first n x y w i ii
+    rw [e]; exact hx i ii
+  · rw [cm_adelic.tail_join]; exact hy
+
++ clus.mv.block_diag (n r : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    clus.mv (n+r) (fun w => cmat.block_diag n (A w) (B w)) x =
+      cm_adelic.join n (clus.mv n A x) (clus.mv r B (cm_adelic.tail n x))
+  funext w; funext i; by_cases hi : i<n
+  · rw [cm_adelic.join_apply_first n _ _ w i hi]
+    unfold clus.mv; rw [csum.split_add]
+    have a : csum n (fun k => complex.mul (cmat.block_diag n (A w) (B w) i k) (x w k)) = csum n (fun k => complex.mul (A w i k) (x w k))
+      apply csum.congr; intro k kk; rw [cmat.block_diag_tl n (A w) (B w) i k hi kk]
+    have b : csum r (fun k => complex.mul (cmat.block_diag n (A w) (B w) i (n+k)) (x w (n+k)))=complex.zero
+      apply csum.zero_of_all_zero; intro k kk; rw [cmat.block_diag_tr n (A w) (B w) i (n+k) hi (by omega),complex.zero_mul]
+    rw [a,b,complex.add_zero]
+  · unfold cm_adelic.join; rw [if_neg hi]
+    unfold clus.mv; rw [csum.split_add]
+    have a : csum n (fun k => complex.mul (cmat.block_diag n (A w) (B w) i k) (x w k))=complex.zero
+      apply csum.zero_of_all_zero; intro k kk; rw [cmat.block_diag_bl n (A w) (B w) i k hi kk,complex.zero_mul]
+    have b : csum r (fun k => complex.mul (cmat.block_diag n (A w) (B w) i (n+k)) (x w (n+k))) =
+        csum r (fun k => complex.mul (B w (i-n) k) (cm_adelic.tail n x w k))
+      apply csum.congr; intro k kk
+      have e : n+k-n=k := by omega
+      unfold cm_adelic.tail; rw [cmat.block_diag_br n (A w) (B w) i (n+k) hi (by omega),e]
+    rw [a,b,complex.zero_add]
+
++ clus.mv.congr_coordinates (n : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x y : (ℂ → ℝ) → ℕ → ℂ)
+    (h : ∀ (w : ℂ → ℝ) (i : ℕ), i<n → x w i=y w i) : clus.mv n A x=clus.mv n A y
+  funext w; funext i; unfold clus.mv; apply csum.congr; intro k kk; rw [h w k kk]
+
++ cwop.near.split_blocks (n r : ℕ) (x y : (ℂ → ℝ) → ℕ → ℂ) :
+    cwop.near (n+r) x y ↔ cwop.near n x y ∧ cwop.near r (cm_adelic.tail n x) (cm_adelic.tail n y)
+  unfold cwop.near cm_adelic.integral_at cm_adelic.shift cm_adelic.tail
+  constructor
+  · intro h; constructor
+    · intro w fw i ii; exact h w fw i (by omega)
+    · intro w fw i ii; exact h w fw (n+i) (by omega)
+  · intro h w fw i ii; by_cases hi : i<n
+    · exact h.1 w fw i hi
+    · have e : n+(i-n)=i := by omega
+      have p := h.2 w fw (i-n) (by omega); rw [e] at p; exact p
+
++ cwop.near.join_blocks (n r : ℕ) (x y u v : (ℂ → ℝ) → ℕ → ℂ) :
+    cwop.near (n+r) (cm_adelic.join n x u) (cm_adelic.join n y v) ↔ cwop.near n x y ∧ cwop.near r u v
+  rw [cwop.near.split_blocks,cm_adelic.tail_join,cm_adelic.tail_join]
+  have e : cwop.near n (cm_adelic.join n x u) (cm_adelic.join n y v) ↔ cwop.near n x y
+    unfold cwop.near cm_adelic.integral_at cm_adelic.shift; constructor
+    · intro h w fw i ii; have a := h w fw i ii
+      rw [cm_adelic.join_apply_first n x u w i ii,cm_adelic.join_apply_first n y v w i ii] at a; exact a
+    · intro h w fw i ii; rw [cm_adelic.join_apply_first n x u w i ii,cm_adelic.join_apply_first n y v w i ii]; exact h w fw i ii
+  rw [e]
+
++ cwop.equiv.split_blocks (n r : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x y : (ℂ → ℝ) → ℕ → ℂ) :
+    cwop.equiv (n+r) (fun w => cmat.block_diag n (A w) (B w)) x y ↔
+      cwop.equiv n A x y ∧ cwop.equiv r B (cm_adelic.tail n x) (cm_adelic.tail n y)
+  rw [cwop.equiv_def,cwop.equiv_def,cwop.equiv_def,cwop.near.split_blocks,clus.mv.block_diag,clus.mv.block_diag,cwop.near.join_blocks]
+  constructor
+  · intro h; exact ⟨⟨h.1.1,h.2.1⟩,⟨h.1.2,h.2.2⟩⟩
+  · intro h; exact ⟨⟨h.1.1,h.2.1⟩,⟨h.1.2,h.2.2⟩⟩
+
++ cwop.equiv.join_blocks (n r : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x y u v : (ℂ → ℝ) → ℕ → ℂ) :
+    cwop.equiv (n+r) (fun w => cmat.block_diag n (A w) (B w)) (cm_adelic.join n x u) (cm_adelic.join n y v) ↔
+      cwop.equiv n A x y ∧ cwop.equiv r B u v
+  rw [cwop.equiv_def,cwop.equiv_def,cwop.equiv_def,cwop.near.join_blocks,clus.mv.block_diag,clus.mv.block_diag,cwop.near.join_blocks,cm_adelic.tail_join,cm_adelic.tail_join]
+  rw [clus.mv.congr_coordinates n A (cm_adelic.join n x u) x (by intro w i ii; exact cm_adelic.join_apply_first n x u w i ii)]
+  rw [clus.mv.congr_coordinates n A (cm_adelic.join n y v) y (by intro w i ii; exact cm_adelic.join_apply_first n y v w i ii)]
+  constructor
+  · intro h; exact ⟨⟨h.1.1,h.2.1⟩,⟨h.1.2,h.2.2⟩⟩
+  · intro h; exact ⟨⟨h.1.1,h.2.1⟩,⟨h.1.2,h.2.2⟩⟩
+
+-> cwop.box_test (n : ℕ) (f g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  complex.mul (f x) (g (cm_adelic.tail n x))
+
+-> cwop.box_rows (n J : ℕ) (u v : ℕ → (ℂ → ℝ) → ℕ → ℂ) (k : ℕ) (w : ℂ → ℝ) (i : ℕ) : ℂ :=
+  cm_adelic.join n (u (k/J)) (v (k%J)) w i
+
++ cwop.box_test.mv_block_diag (n r : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (f g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hf : ∀ x y : (ℂ → ℝ) → ℕ → ℂ, (∀ w : ℂ → ℝ, ∀ i<n, x w i=y w i) → f x=f y)
+    (x : (ℂ → ℝ) → ℕ → ℂ) :
+    cwop.box_test n f g (clus.mv (n+r) (fun w => cmat.block_diag n (A w) (B w)) x) =
+      complex.mul (f (clus.mv n A x)) (g (clus.mv r B (cm_adelic.tail n x)))
+  unfold cwop.box_test; rw [clus.mv.block_diag,cm_adelic.tail_join]
+  rw [hf _ (clus.mv n A x) (by intro w i ii; exact cm_adelic.join_apply_first n _ _ w i ii)]
+
+private + cwop.box_rows.bounds (K J k : ℕ) (hk : k<K*J) : k/J<K ∧ k%J<J
+  have pos : 0<J
+    by_contra h; have e : J=0 := by omega; rw [e,mul_zero.nat] at hk; omega
+  exact ⟨(div_lt_iff_lt_mul.nat k K J pos).mpr hk,mod_lt.nat k J pos⟩
+
++ cwop.sources.box_product (d N n r K J : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (f g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (u v : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hf : ∀ x y : (ℂ → ℝ) → ℕ → ℂ, (∀ w : ℂ → ℝ, ∀ i<n, x w i=y w i) → f x=f y)
+    (hu : cwop.sources d N n A f K u) (hv : cwop.sources d N r B g J v) :
+    cwop.sources d N (n+r) (fun w => cmat.block_diag n (A w) (B w)) (cwop.box_test n f g) (K*J) (cwop.box_rows n J u v)
+  refine ⟨?_,?_,?_⟩
+  · intro k kk; have bd := cwop.box_rows.bounds K J k kk
+    unfold cwop.box_rows; exact csdr.rep_pt.join_blocks d N n r _ _ (hu.rep (k/J) bd.1) (hv.rep (k%J) bd.2)
+  · intro x hx hn; rw [cwop.box_test.mv_block_diag n r A B f g hf x] at hn
+    have nf : f (clus.mv n A x)≠complex.zero
+      intro e; apply hn; rw [e,complex.zero_mul]
+    have ng : g (clus.mv r B (cm_adelic.tail n x))≠complex.zero
+      intro e; apply hn; rw [e,complex.mul_zero]
+    have hx' := (csdr.rep_pt.split_blocks d N n r x).mp hx
+    obtain ⟨i,ii,ei⟩ := hu.cover x hx'.1 nf
+    obtain ⟨j,jj,ej⟩ := hv.cover (cm_adelic.tail n x) hx'.2 ng
+    have b : i*J+j<K*J
+      have h := mul_le_mul_left.nat J (i+1) K (by omega)
+      have e : J*(i+1)=i*J+J := by ring
+      have e' : J*K=K*J := by ring
+      rw [e,e'] at h; omega
+    use (i*J+j); refine ⟨b,?_⟩
+    have ids := div_mod_unique.nat (i*J+j) J i j (by ring) jj
+    have row : cwop.box_rows n J u v (i*J+j)=cm_adelic.join n (u i) (v j)
+      funext w; funext t; unfold cwop.box_rows; rw [←ids.1,←ids.2]
+    rw [row]
+    have eq := (cwop.equiv.join_blocks n r A B x (u i) (cm_adelic.tail n x) (v j)).mpr ⟨ei,ej⟩
+    rw [cm_adelic.join_tail] at eq; exact eq
+  · intro k kk l ll e
+    have bk := cwop.box_rows.bounds K J k kk
+    have bl := cwop.box_rows.bounds K J l ll
+    unfold cwop.box_rows at e
+    have split := (cwop.equiv.join_blocks n r A B (u (k/J)) (u (l/J)) (v (k%J)) (v (l%J))).mp e
+    have i := hu.distinct (k/J) bk.1 (l/J) bl.1 split.1
+    have j := hv.distinct (k%J) bk.2 (l%J) bl.2 split.2
+    rw [←div_add_mod.nat k J,i,j,div_add_mod.nat l J]
+
++ cwop.ker.split_blocks (N0 d s n r : ℕ) (par : cm_params N0 d) (x y : (ℂ → ℝ) → ℕ → ℂ) :
+    let N := cm_N1 N0 s in csdr.rep_pt d N (n+r) x → csdr.rep_pt d N (n+r) y →
+    cwop.ker d N (n+r) x y =
+      complex.mul (cwop.ker d N n x y) (cwop.ker d N r (cm_adelic.tail n x) (cm_adelic.tail n y))
+  intro hx hy
+  set N := cm_N1 N0 s with hN
+  have field := ctf.field_ok_of_params N0 d s par; rw [←hN] at field
+  set Y := fun w i => complex.neg (y w i) with hY
+  have rep : csdr.rep_pt d N (n+r) Y := by rw [hY]; exact cwop.rep_neg d N (n+r) field y hy
+  set Z := fun w i => cm_finite_phase.representative (cm_field d N) (fun t => Y t i) w with hZ
+  have fam : ∀ i<n+r, cm_finite_phase.family (cm_field d N) (fun w => Z w i)
+    intro i ii; rw [hZ]; exact (cm_finite_phase.representative_spec _ _ (rep i ii)).1
+  have eq : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n+r, Y w i=Z w i
+    intro w fw i ii; rw [hZ]; exact (cm_finite_phase.representative_spec _ _ (rep i ii)).2 w fw
+  have t := cm_adelic.vacuum_translate.blocks_represented d N n r field.prime field.d4 field.N1_pos field.not_dvd Z x fam hx
+  have full := cm_adelic.vacuum_translate.congr_both_finite d N (n+r) Y Z x x eq (by intro w fw i ii; rfl)
+  have first := cm_adelic.vacuum_translate.congr_both_finite d N n Y Z x x (by intro w fw i ii; exact eq w fw i (by omega)) (by intro w fw i ii; rfl)
+  have last := cm_adelic.vacuum_translate.congr_both_finite d N r (cm_adelic.tail n Y) (cm_adelic.tail n Z) (cm_adelic.tail n x) (cm_adelic.tail n x)
+    (by intro w fw i ii; unfold cm_adelic.tail; exact eq w fw (n+i) (by omega)) (by intro w fw i ii; rfl)
+  have lastY : cm_adelic.tail n Y=(fun w i => complex.neg (cm_adelic.tail n y w i)) := by funext w; funext i; unfold cm_adelic.tail; rw [hY]
+  rw [←first,←last,lastY,←full,hY] at t
+  unfold cwop.ker; exact t
+
++ cwop.ker.join_blocks (N0 d s n r : ℕ) (par : cm_params N0 d) (z u v : (ℂ → ℝ) → ℕ → ℂ) :
+    let N := cm_N1 N0 s in csdr.rep_pt d N (n+r) z → csdr.rep_pt d N n u → csdr.rep_pt d N r v →
+    cwop.ker d N (n+r) z (cm_adelic.join n u v) =
+      complex.mul (cwop.ker d N n z u) (cwop.ker d N r (cm_adelic.tail n z) v)
+  intro hz hu hv
+  set N := cm_N1 N0 s with hN
+  have h := cwop.ker.split_blocks N0 d s n r par z (cm_adelic.join n u v) (by rw [←hN]; exact hz) (csdr.rep_pt.join_blocks d (cm_N1 N0 s) n r u v (by rw [←hN]; exact hu) (by rw [←hN]; exact hv))
+  rw [cm_adelic.tail_join,←hN] at h
+  have a : cwop.ker d N n z (cm_adelic.join n u v)=cwop.ker d N n z u
+    unfold cwop.ker
+    apply cm_adelic.vacuum_translate.congr_both_finite
+    · intro w fw i ii; rw [cm_adelic.join_apply_first n u v w i ii]
+    · intro w fw i ii; rfl
+  rw [a] at h; exact h
+
++ cwop.omega.box_product (N0 d s n r K J : ℕ) (par : cm_params N0 d)
+    (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c e : ℂ)
+    (f g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (u v : ℕ → (ℂ → ℝ) → ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ)
+    (hf : ∀ x y : (ℂ → ℝ) → ℕ → ℂ, (∀ w : ℂ → ℝ, ∀ i<n, x w i=y w i) → f x=f y) :
+    let N := cm_N1 N0 s in csdr.rep_pt d N (n+r) z → (∀ i<K, csdr.rep_pt d N n (u i)) → (∀ j<J, csdr.rep_pt d N r (v j)) →
+    cwop.omega d N (n+r) (fun w => cmat.block_diag n (A w) (B w)) (complex.mul c e) (K*J) (cwop.box_rows n J u v) (cwop.box_test n f g) z =
+      complex.mul (cwop.omega d N n A c K u f z) (cwop.omega d N r B e J v g (cm_adelic.tail n z))
+  intro hz hu hv
+  set N := cm_N1 N0 s with hN
+  have terms : csum (K*J) (fun k => cwop.term d N (n+r) (fun w => cmat.block_diag n (A w) (B w)) (cwop.box_test n f g) z (cwop.box_rows n J u v k)) =
+      complex.mul (csum K (fun i => cwop.term d N n A f z (u i))) (csum J (fun j => cwop.term d N r B g (cm_adelic.tail n z) (v j)))
+    rw [csum.rectangular_table,←csum.scale_right]; apply csum.congr; intro i ii; rw [←csum.scale_left]; apply csum.congr; intro j jj
+    have ids := div_mod_unique.nat (i*J+j) J i j (by ring) jj
+    have row : cwop.box_rows n J u v (i*J+j)=cm_adelic.join n (u i) (v j)
+      funext w; funext t; unfold cwop.box_rows; rw [←ids.1,←ids.2]
+    have ker := cwop.ker.join_blocks N0 d s n r par z (u i) (v j) (by rw [←hN]; exact hz) (by rw [←hN]; exact hu i ii) (by rw [←hN]; exact hv j jj)
+    rw [←hN] at ker
+    unfold cwop.term; rw [row,cwop.box_test.mv_block_diag n r A B f g hf,ker,cm_adelic.tail_join]
+    rw [clus.mv.congr_coordinates n A (cm_adelic.join n (u i) (v j)) (u i) (by intro w k kk; exact cm_adelic.join_apply_first n _ _ w k kk)]
+    ring
+  unfold cwop.omega; rw [terms]; ring
+
+#axioms cm_adelic.join_apply_first
+#axioms cm_adelic.join_apply_last
+#axioms cm_adelic.tail_join
+#axioms cm_adelic.join_tail
+#axioms csdr.rep_pt.split_blocks
+#axioms csdr.rep_pt.join_blocks
+#axioms clus.mv.block_diag
+#axioms clus.mv.congr_coordinates
+#axioms cwop.near.split_blocks
+#axioms cwop.near.join_blocks
+#axioms cwop.equiv.split_blocks
+#axioms cwop.equiv.join_blocks
+#axioms cwop.box_test.mv_block_diag
+#axioms cwop.sources.box_product
+#axioms cwop.ker.split_blocks
+#axioms cwop.ker.join_blocks
+#axioms cwop.omega.box_product

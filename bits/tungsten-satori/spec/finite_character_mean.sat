@@ -1,0 +1,11 @@
+import modular.finite_character_mean
+
+#axioms cm_adelic.test_scale
+#axioms cm_adelic.annihilator
+#axioms cm_adelic.separate
+#axioms cm_adelic.steps_rep
+#axioms cm_adelic.root_mode
+#axioms cm_adelic.mode
+#axioms cm_adelic.rational_nonzero
+#axioms cm_adelic.constant
+#axioms cm_adelic.fourier_mean

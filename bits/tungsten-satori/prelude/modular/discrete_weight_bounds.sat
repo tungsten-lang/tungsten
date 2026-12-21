@@ -1,0 +1,67 @@
+-- Coarse uniform bounds in terms of the input labels and rank.
+import modular.frobenius_radius
+
+-> dsnear.labels (n L : ℕ) (l : ℕ → ℤ) : Prop :=
+  n≤L ∧ ∀ i<n, -(L : ℤ)≤l i ∧ l i≤(L : ℤ)
+
++ dsnear.labels.half (n L : ℕ) (l : ℕ → ℤ) (h : dsnear.labels n L l) (i : ℕ) (hi : i<n) :
+    -(L : ℤ)≤dsnear.param_add_rho n l i ∧ dsnear.param_add_rho n l i≤(L : ℤ)
+  have r := dsnear.abs_two_rho_le n (fun _ _ => True) l i
+  have a := h.1; have u := (h.2 i hi).1; have v := (h.2 i hi).2
+  have b := r.1; have c := r.2
+  unfold dsnear.param_add_rho; constructor <;> omega
+
++ dsnear.labels.cast (L : ℕ) (x : ℤ) (a : -(L : ℤ)-(L : ℤ)≤x) (b : x≤(L : ℤ)+(L : ℤ)) :
+    |(x : ℝ)|≤2*(L : ℝ)
+  have low : (0 : ℤ)≤x+((L : ℤ)+(L : ℤ)) := by omega
+  have h := int_cast_nonneg.real _ low
+  have k := (int_cast_le.real _ _).mpr b
+  rw [int_cast_add.real,int_cast_add.real] at h
+  rw [int_cast_add.real] at k
+  rw [abs_le.real]; constructor <;> linarith
+
++ dsnear.labels.lowest (n L : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (h : dsnear.labels n L l) (i : ℕ) (hi : i<n) :
+    |(dsnear.lowest_k_type n s l i : ℝ)|≤2*(L : ℝ)
+  have r := dsnear.abs_two_rho_le n (fun a b => s a=s b) l i
+  have j := dsnear.labels.half n L l h i hi
+  have a := h.1; have b := r.1; have c := r.2; have u := j.1; have v := j.2
+  unfold dsnear.lowest_k_type; apply dsnear.labels.cast <;> omega
+
++ dsnear.labels.diff (n L : ℕ) (l : ℕ → ℤ) (h : dsnear.labels n L l) (i j : ℕ) (hi : i<n) (hj : j<n) :
+    |((-(dsnear.param_add_rho n l i) : ℤ) : ℝ)-((-(dsnear.param_add_rho n l j) : ℤ) : ℝ)|≤2*(L : ℝ)
+  have x := dsnear.labels.half n L l h i hi
+  have y := dsnear.labels.half n L l h j hj
+  have a := x.1; have b := x.2; have c := y.1; have d := y.2
+  rw [←int_cast_sub.real]; apply dsnear.labels.cast <;> omega
+
++ dsnear.labels.gap (n L : ℕ) (l : ℕ → ℤ) (h : dsnear.labels n L l) (X : ℕ → ℕ → ℂ) :
+    dsnear.gap_weighted_norm_sq n (fun i => -(dsnear.param_add_rho n l i)) X≤2*(L : ℝ)*cmat.frob_norm_sq n X
+  unfold dsnear.gap_weighted_norm_sq cmat.frob_norm_sq
+  rw [←sum_const_mul.real]; apply sum_le_sum_real_m50; intro i hi
+  rw [←sum_const_mul.real]; apply sum_le_sum_real_m50; intro j hj
+  exact mul_le_mul_of_nonneg_right.real _ _ _ (dsnear.labels.diff n L l h i j hi hj) (complex.norm_sq_nonneg (X i j))
+
++ dsnear.labels.diagonal (n L : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (h : dsnear.labels n L l) :
+    cmat.radius n (dsnear.int_diag (dsnear.lowest_k_type n s l))≤(n : ℝ)*(2*(L : ℝ))
+  have h1 : 0≤(L : ℝ) := by positivity
+  have h2 : 0≤(n : ℝ) := by positivity
+  have pt : ∀ i<n, ∀ j<n, complex.norm_sq (dsnear.int_diag (dsnear.lowest_k_type n s l) i j)≤(2*(L : ℝ))^2
+    intro i hi j hj; unfold dsnear.int_diag
+    by_cases a : i=j
+    · rw [if_pos a,←complex.abs_sq,complex.abs_of_real,←pow_two.real]
+      exact pow_le_pow_left.real _ _ 2 (abs_nonneg.real (dsnear.lowest_k_type n s l i : ℝ)) (dsnear.labels.lowest n L s l h i hi)
+    rw [if_neg a]; unfold complex.norm_sq; simp; nlinarith
+  have le : cmat.frob_norm_sq n (dsnear.int_diag (dsnear.lowest_k_type n s l))≤∑ i<n, ∑ j<n, (2*(L : ℝ))^2
+    unfold cmat.frob_norm_sq; apply sum_le_sum_real_m50; intro i hi; apply sum_le_sum_real_m50
+    exact pt i hi
+  rw [sum_const.real,sum_const.real,←cmat.radius.square] at le
+  have p := mul_nonneg.real (n : ℝ) (2*(L : ℝ)) h2 (by linarith)
+  nlinarith
+
++ dsnear.trace.lower (n : ℕ) (X Y : ℕ → ℕ → ℂ) :
+    -(cmat.radius n X*cmat.radius n Y)≤complex.re (cmat.trace n (cmat.mul n X Y))
+  have h := cmat.norm_sq_trace_mul_le_frob n X Y
+  rw [←complex.abs_sq,←cmat.radius.square,←cmat.radius.square] at h
+  have nn := mul_nonneg.real _ _ (cmat.radius.nn n X) (cmat.radius.nn n Y)
+  have le : complex.abs (cmat.trace n (cmat.mul n X Y))≤cmat.radius n X*cmat.radius n Y := by nlinarith
+  linarith [neg_le_abs.real (complex.re (cmat.trace n (cmat.mul n X Y))),complex.re_abs_le (cmat.trace n (cmat.mul n X Y))]

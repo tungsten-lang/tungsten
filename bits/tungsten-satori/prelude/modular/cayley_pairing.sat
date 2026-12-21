@@ -1,0 +1,114 @@
+-- The two arguments can live at conjugate finite places. A real
+-- specialization sets Y=X. The form need not be positive definite.
+import modular.graded_cayley
+import algebra.embedded_adjoints
+
+-> cuwa.gram (n : ℕ) (H X Y : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul n (cmat.mul n (cmat.adj Y) H) X
+
+-> cuwa.skew (n : ℕ) (H X Y : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, ∀ j<n, complex.add (cmat.mul n (cmat.adj Y) H i j) (cmat.mul n H X i j)=complex.zero
+
++ cuwa.gram.compose (n : ℕ) (H X Y A B : ℕ → ℕ → ℂ) :
+    cuwa.gram n (cuwa.gram n H X Y) A B=cuwa.gram n H (cmat.mul n X A) (cmat.mul n Y B)
+  have t : cmat.adj (cmat.mul n Y B)=cmat.mul n (cmat.adj B) (cmat.adj Y)
+    funext i; funext j; exact cmat.adj_mul n Y B i j
+  have assoc : ∀ U V W : ℕ → ℕ → ℂ, cmat.mul n (cmat.mul n U V) W=cmat.mul n U (cmat.mul n V W)
+    intro U V W; funext i; funext j; exact cmat.mul_assoc n U V W i j
+  unfold cuwa.gram; rw [t]; simp only [assoc]
+
++ cuwa.gram.change (n : ℕ) (H K X Y A B : ℕ → ℕ → ℂ)
+    (h : cmat.eq_on n H K) (x : cmat.eq_on n X A) (y : cmat.eq_on n Y B) :
+    cmat.eq_on n (cuwa.gram n H X Y) (cuwa.gram n K A B)
+  intro i hi j hj
+  unfold cuwa.gram cmat.mul cmat.adj
+  apply csum.congr; intro a ha; rw [x a ha j hj]
+  have eq : csum n (fun b => complex.mul (complex.conj (Y b i)) (H b a))=csum n (fun b => complex.mul (complex.conj (B b i)) (K b a))
+    apply csum.congr; intro b hb; rw [y b hb i hi,h b hb a ha]
+  rw [eq]
+
++ cuwa.gram.cancel (n : ℕ) (H K A B : ℕ → ℕ → ℂ)
+    (a : cmat.det n A≠complex.zero) (b : cmat.det n B≠complex.zero) :
+    cmat.eq_on n (cuwa.gram n H A B) (cuwa.gram n K A B) ↔ cmat.eq_on n H K
+  constructor
+  · intro p
+    have u := cmat.mul_cancel_regular n (cmat.mul n (cmat.adj B) H) (cmat.mul n (cmat.adj B) K) A a p
+    have v : ∀ i<n, ∀ j<n, cmat.mul n (cmat.adj H) B i j=cmat.mul n (cmat.adj K) B i j
+      intro i hi j hj
+      have bb : cmat.adj (cmat.adj B)=B := by funext l; funext k; exact cmat.adj_adj B l k
+      have t : cmat.adj (cmat.mul n (cmat.adj B) H) i j=cmat.adj (cmat.mul n (cmat.adj B) K) i j
+        unfold cmat.adj; rw [u j hj i hi]
+      rw [cmat.adj_mul,cmat.adj_mul,bb] at t; exact t
+    have same := cmat.mul_cancel_regular n (cmat.adj H) (cmat.adj K) B b v
+    intro i hi j hj; have rel := same j hj i hi
+    unfold cmat.adj at rel
+    rw [←complex.conj_conj (H i j),rel,complex.conj_conj]
+  · intro h; exact cuwa.gram.change n H K A B A B h (by intro i hi j hj; rfl) (by intro i hi j hj; rfl)
+
++ cuwa.gram.balance (n : ℕ) (H X Y : ℕ → ℕ → ℂ) (i : ℕ) (hi : i<n) (j : ℕ) (hj : j<n) :
+    complex.mul (complex.of_real (1/2))
+      (complex.sub (cuwa.gram n H (cuwa.madd cmat.id X) (cuwa.madd cmat.id Y) i j)
+        (cuwa.gram n H (cuwa.msub cmat.id X) (cuwa.msub cmat.id Y) i j))=
+      complex.add (cmat.mul n (cmat.adj Y) H i j) (cmat.mul n H X i j)
+  have plus : cmat.adj (cuwa.madd cmat.id Y)=cuwa.madd cmat.id (cmat.adj Y)
+    funext a; funext b; unfold cuwa.madd cmat.adj; rw [complex.conj_add]
+    have u := cmat.adj_id a b; unfold cmat.adj at u; rw [u]
+  have minus : cmat.adj (cuwa.msub cmat.id Y)=cuwa.msub cmat.id (cmat.adj Y)
+    funext a; funext b; unfold cuwa.msub cmat.adj; rw [complex.conj_sub]
+    have u := cmat.adj_id a b; unfold cmat.adj at u; rw [u]
+  have left : ∀ A B : ℕ → ℕ → ℂ, cmat.mul n (cuwa.madd A B) H=cuwa.madd (cmat.mul n A H) (cmat.mul n B H)
+    intro A B; funext a; funext b; exact cuwa.mul_add_l n A B H a b
+  have right : ∀ A B : ℕ → ℕ → ℂ, cmat.mul n (cuwa.msub A B) H=cuwa.msub (cmat.mul n A H) (cmat.mul n B H)
+    intro A B; funext a; funext b; exact cuwa.mul_sub_l n A B H a b
+  have hiX : cmat.mul n (cmat.mul n cmat.id H) X i j=cmat.mul n H X i j
+    apply cmat.mul_congr_left; intro k hk; exact cmat.mul_id_left n H i k hi
+  unfold cuwa.gram; rw [plus,minus,left,right]
+  simp only [cuwa.mul_add_l,cuwa.mul_sub_l,cuwa.mul_add_r,cuwa.mul_sub_r,cmat.mul_id_right n _ i j hj,hiX]
+  have half : ∀ a b c d : ℂ, complex.mul (complex.of_real (1/2)) (complex.sub (complex.add (complex.add a b) (complex.add c d)) (complex.sub (complex.sub a b) (complex.sub c d)))=complex.add c b
+    intro a b c d
+    have eq : complex.sub (complex.add (complex.add a b) (complex.add c d)) (complex.sub (complex.sub a b) (complex.sub c d))=complex.add (complex.add c b) (complex.add c b) := by ring
+    rw [eq,cuwa.half_double]
+  exact half _ _ _ _
+
++ cuwa.gram.equal (n : ℕ) (H X Y : ℕ → ℕ → ℂ) :
+    cmat.eq_on n (cuwa.gram n H (cuwa.madd cmat.id X) (cuwa.madd cmat.id Y)) (cuwa.gram n H (cuwa.msub cmat.id X) (cuwa.msub cmat.id Y)) ↔ cuwa.skew n H X Y
+  constructor
+  · intro h i hi j hj
+    rw [←cuwa.gram.balance n H X Y i hi j hj,h i hi j hj,complex.sub_self,complex.mul_zero]
+  · intro h i hi j hj
+    have half : ∀ a b : ℂ, complex.mul (complex.of_real (1/2)) (complex.sub a b)=complex.zero → a=b
+      intro a b p
+      have t : complex.add (complex.mul (complex.of_real (1/2)) (complex.sub a b)) (complex.mul (complex.of_real (1/2)) (complex.sub a b))=complex.sub a b
+        rw [←complex.left_distrib,cuwa.half_double]
+      rw [p,complex.zero_add] at t
+      have r : a=complex.add (complex.sub a b) b := by ring
+      rw [r,←t,complex.zero_add]
+    apply half; rw [cuwa.gram.balance n H X Y i hi j hj]; exact h i hi j hj
+
++ cuwa.gram.cayley (n : ℕ) (H X Y : ℕ → ℕ → ℂ)
+    (a : cmat.det n (cuwa.madd cmat.id X)≠complex.zero)
+    (b : cmat.det n (cuwa.madd cmat.id Y)≠complex.zero) :
+    cmat.eq_on n (cuwa.gram n H (cuwa.cayley n X) (cuwa.cayley n Y)) H ↔ cuwa.skew n H X Y
+  have t := cuwa.gram.cancel n (cuwa.gram n H (cuwa.cayley n X) (cuwa.cayley n Y)) H _ _ a b
+  rw [cuwa.gram.compose] at t
+  have e := cuwa.gram.change n H H _ _ _ _ (by intro i hi j hj; rfl) (cuwa.cayley_right n X a) (cuwa.cayley_right n Y b)
+  constructor
+  · intro h
+    have v := t.mpr h
+    apply (cuwa.gram.equal n H X Y).mp
+    intro i hi j hj; rw [←v i hi j hj,e i hi j hj]
+  · intro h; apply t.mp
+    have v := (cuwa.gram.equal n H X Y).mpr h
+    intro i hi j hj; rw [e i hi j hj,v i hi j hj]
+
++ cuwa.unipotent.skew (n : ℕ) (d : ℕ → ℕ) (H U V : ℕ → ℕ → ℂ)
+    (u : cuwa.unipotent n d U) (v : cuwa.unipotent n d V) :
+    cmat.eq_on n (cuwa.gram n H U V) H ↔ cuwa.skew n H (cuwa.coordinate n U) (cuwa.coordinate n V)
+  have a := cuwa.unipotent.det n d _ (cuwa.strict.add n d _ (cuwa.unipotent.coordinate n d U u))
+  have b := cuwa.unipotent.det n d _ (cuwa.strict.add n d _ (cuwa.unipotent.coordinate n d V v))
+  have t := cuwa.gram.cayley n H _ _ a b
+  have e := cuwa.gram.change n H H _ _ U V (by intro i hi j hj; rfl) (cuwa.unipotent.recover n d U u) (cuwa.unipotent.recover n d V v)
+  constructor
+  · intro h; apply t.mp; intro i hi j hj; rw [e i hi j hj,h i hi j hj]
+  · intro h; have q := t.mpr h
+    intro i hi j hj; rw [←e i hi j hj,q i hi j hj]

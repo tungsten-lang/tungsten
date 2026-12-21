@@ -1,0 +1,40 @@
+-- Changing all the points in a chain at once.  It suffices that the
+-- scalar kernels agree at the diagonal rational points used by the jets.
+import modular.cm_theta_chain
+import modular.cm_standard_data_rep
+
++ ctch.jet_on_rep (d M N n : ℕ) (field : ctp.field_ok d M)
+    (κ : ℕ → ℕ → ℕ) (c : ℂ) (F G : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (g h x y : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (eq : ∀ z, csdr.rep_pt d M (N*n) z → F g h z=G x y z) :
+    ctch.jet d M N n κ c F g h=ctch.jet d M N n κ c G x y
+  unfold ctch.jet
+  congr 1
+  rw [csdd.jet_series_eq,csdd.jet_series_eq]
+  apply cthj.jet_series_congr; intro r hr
+  exact eq _ (csdr.rep_pt_diag d M (N*n) field r hr)
+
++ ctch.chain.transport (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R S : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (J H : ℕ → (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)) (φ : ℕ → ℕ → ℂ) :
+    ∀ m : ℕ, (∀ j<m, ∀ k<C j, ∀ l<C (j+1), J j (R j k) (R (j+1) l)=H j (S j k) (S (j+1) l)) →
+      ∀ u<C m, ctch.chain D C aut R J φ m u=ctch.chain D C aut S H φ m u
+  intro m
+  induction m with eq u hu r ih eq u hu
+  · rw [ctch.chain_zero,ctch.chain_zero]
+  · rw [succ_eq_add_one.nat] at eq hu ⊢
+    funext i
+    rw [ctch.chain_succ,ctch.chain_succ,ctch.lift_eq,ctch.lift_eq]
+    apply csum.congr
+    intro k hk
+    rw [eq r (by omega) k hk u hu,ih (by intro j hj; exact eq j (by omega)) k hk]
+
++ ctch.jets.transport (d M : ℕ) (field : ctp.field_ok d M) (rk : ℕ → ℕ)
+    (κ : ℕ → ℕ → ℕ) (c : ℕ → ℂ) (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ)
+    (R S : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (F G : ℕ → (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (φ : ℕ → ℕ → ℂ) (m : ℕ)
+    (eq : ∀ j<m, ∀ k<C j, ∀ l<C (j+1), ∀ z, csdr.rep_pt d M (rk (j+1)*rk j) z →
+      F j (R j k) (R (j+1) l) z=G j (S j k) (S (j+1) l) z) (u : ℕ) (hu : u<C m) :
+    ctch.chain D C aut R (ctch.jets d M rk κ c F) φ m u=ctch.chain D C aut S (ctch.jets d M rk κ c G) φ m u
+  have step : ∀ j<m, ∀ k<C j, ∀ l<C (j+1),
+      ctch.jets d M rk κ c F j (R j k) (R (j+1) l)=ctch.jets d M rk κ c G j (S j k) (S (j+1) l)
+    intro j hj k hk l hl
+    exact ctch.jet_on_rep d M (rk (j+1)) (rk j) field κ (c j) (F j) (G j) (R j k) (R (j+1) l) (S j k) (S (j+1) l) (eq j hj k hk l hl)
+  exact ctch.chain.transport D C aut R S (ctch.jets d M rk κ c F) (ctch.jets d M rk κ c G) φ m step u hu

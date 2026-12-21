@@ -1,0 +1,18 @@
+-- Selection acts by a group element, so it preserves freeness
+-- even if the selector depends on the starting class.
+import modular.quadrature_transport
+import modular.class_orbit_cutoff
+
++ amp.select.free (D U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (sub : cspa.sub D U one mul inv)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (C : β → Prop) (y : β) (sum : cfam_sum U (fun a => amp.indicator C (pull a y)) complex.one)
+    (free : ∀ a b, D a → D b → pull a y=pull b y → a=b) :
+    let z := amp.select U pull C y in ∀ a b, D a → D b → pull a z=pull b z → a=b
+  intro a b da db eq
+  have t := choice.spec (fun u => U u ∧ C (pull u y)) (amp.indicator.hits U pull C y sum)
+  unfold amp.select at eq
+  set u := choice (fun a => U a ∧ C (pull a y)) with hu
+  have du := sub.le u t.1
+  rw [←act u a du da,←act u b du db] at eq
+  exact cspa.cancel_left D one mul inv g u a b du da db (free _ _ (g.mul_in _ _ du da) (g.mul_in _ _ du db) eq)

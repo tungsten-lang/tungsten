@@ -1,0 +1,36 @@
+-- A finite adelic frame and its inverse have common clearing
+-- denominators. Their product works for the entire level subgroup
+-- in the rational chart, independently of the matrix being read.
+import modular.finite_frame_contraction
+import modular.rational_matrix_chart
+import modular.finite_integral_group
+import modular.cm_divided_pullback
+import modular.split_divided_lattice
+
++ fher.cleared.position (p n L R : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (A B X : Mat n n)
+    (l : cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den L) A))
+    (r : cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den R) B))
+    (x : cmat.is_val_int w n X) :
+    cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den (L*R)) (cuwa.position n A B X))
+  have h := cpadic_place.ultrametric p w pw
+  have t := cmat.is_val_int_mul w h n X _ x r
+  have z := cmat.is_val_int_mul w h n _ _ l t
+  intro i hi j hj; have u := z i hi j hj
+  rw [cmat.scalar_multiple_mul,←cmat.mul_assoc,cmat.mul_scalar_multiple,←complex.mul_assoc] at u
+  unfold cmat.scalar_multiple cuwa.position ccm_box.den
+  rw [cast_mul.real,complex.of_real_mul]; exact u
+
++ fgl.level.denominator (d N n : ℕ) (ok : ctp.field_ok d N) (J T : (ℂ → ℝ) → Mat n n)
+    (left : fher.rep (cm_field d N) n n J) (right : fher.rep (cm_field d N) n n T)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id) :
+    ∃ m, 1≤m ∧ ∀ X : Mat n n, fgl.level (cm_field d N) n (fgl.diagonal n J T X) →
+      ∀ i<n, ∀ j<n, ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → w (complex.mul (ccm_box.den m) (X i j))≤1
+  obtain ⟨L,hL,l⟩ := fher.clear d N n ok T right
+  obtain ⟨R,hR,r⟩ := fher.clear d N n ok J left
+  refine ⟨L*R,by nlinarith,?_⟩
+  intro X x i hi j hj p w pw
+  have fw : cfin_place w := ⟨p,pw⟩
+  have t := fher.cleared.position p n L R w pw (T w) (J w) (fgl.diagonal n J T X w) (by intro a ha b hb; exact l a ha b hb p w pw) (by intro a ha b hb; exact r a ha b hb p w pw) (x.2.2 w fw).1
+  have h := fgl.read.chart n J T inv w fw (fun _ => X) i hi j hj
+  rw [←h]; exact t i hi j hj

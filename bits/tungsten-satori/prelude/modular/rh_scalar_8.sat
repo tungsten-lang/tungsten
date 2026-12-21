@@ -1,0 +1,334 @@
+import modular.rh_scalar_7
+
+-- SECTION 6: THE FIBRE IDENTITY  index(γ) · #{j : γ† γ_j ∈ 𝔞₀ⁿ} = L  (γ_j representatives of 𝔞₀ⁿ / D𝔞₀ⁿ).  The points
+-- x_j = α⁻¹ γ† γ_j cover every class of γ⁻¹Λ modulo Λ ∩ γ⁻¹Λ, each exactly #{j : γ† γ_j ∈ 𝔞₀ⁿ} times.
+-- ====================================================================================
+
++ cwsc.rep_smul (d N n : ℕ) (hF : ctp.field_ok d N) (a : ℂ) (ha : cm_field d N a) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d N n z) :
+    csdr.rep_pt d N n (fun w i => complex.mul a (z w i))
+  have fld := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have nf := cm_field.cnf d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  intro i hi
+  have r := hz i hi
+  obtain ⟨Y, fY, eY⟩ := r
+  refine ⟨fun w => complex.mul a (Y w), cm_finite_phase.family.mul (cm_field d N) fld (fun _ => a) Y (cm_finite_phase.family.constant (cm_field d N) _ nf a ha) fY, ?_⟩
+  intro w fw
+  rw [eY w fw]
+
+-- Rational approximation modulo D Λ of an integral represented point.
++ cwsc.approx_mod (N0 d s n D : ℕ) (hP : cm_params N0 d) (hD : 1 ≤ D) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z)
+    (iz : cm_adelic.integral_at cfin_place n z) :
+    ∃ t : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n t ∧ ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n,
+      w (complex.mul (complex.inv (ccm_box.den D)) (complex.sub (z w i) (cm_adelic.diagonal d (cm_N1 N0 s) t w i))) ≤ 1
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have field := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have eD : cm_field d (cm_N1 N0 s) (ccm_box.den D) := csubfield.of_nat_mem (cm_field d (cm_N1 N0 s)) field D
+  have nD := ccm_box.den_ne_zero D hD
+  have eiD : cm_field d (cm_N1 N0 s) (complex.inv (ccm_box.den D)) := field.2 _ eD nD
+  have rz := cwsc.rep_smul d (cm_N1 N0 s) n hF _ eiD z hz
+  have ap := ccpa.approx N0 d s n hP _ rz
+  obtain ⟨y, hy, hint⟩ := ap
+  have e1 : complex.mul (complex.inv (ccm_box.den D)) (ccm_box.den D) = complex.one := complex.inv_mul_cancel _ nD
+  have e1' : complex.mul (ccm_box.den D) (complex.inv (ccm_box.den D)) = complex.one := complex.mul_inv_cancel _ nD
+  have rD : cthj.rat_vec d (cm_N1 N0 s) n (fun i => complex.mul (ccm_box.den D) (y i))
+    refine ⟨?_, ?_⟩
+    · intro i hi
+      exact field.1.2.2.2.2 _ _ eD (hy.1 i hi)
+    · intro i hi
+      rw [hy.2 i hi, complex.mul_zero]
+  have vD : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → w (ccm_box.den D) ≤ 1
+    intro p w pw
+    unfold ccm_box.den
+    exact cpadic_place.nat_le_one p w pw D
+  refine ⟨fun i => complex.mul (ccm_box.den D) (y i), ?_, ?_⟩
+  · apply ctd.lattice_of_integral d (cm_N1 N0 s) n _ rD
+    intro w fw i hi
+    obtain ⟨p, pw⟩ := fw
+    have e : cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.mul (ccm_box.den D) (y i)) w i = complex.add (complex.mul (ccm_box.den D) (complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) y w i) (complex.mul (complex.inv (ccm_box.den D)) (z w i)))) (z w i)
+      unfold cm_adelic.diagonal
+      have e2 : complex.add (complex.mul (ccm_box.den D) (complex.sub (complex.mul (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w)) (y i)) (complex.mul (complex.inv (ccm_box.den D)) (z w i)))) (z w i) = complex.add (complex.mul (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w)) (complex.mul (ccm_box.den D) (y i))) (complex.mul (complex.sub complex.one (complex.mul (ccm_box.den D) (complex.inv (ccm_box.den D)))) (z w i)) := by ring
+      rw [e2, e1']
+      ring
+    rw [e]
+    exact nfres.add_le p w pw _ _ 1 (nfres.mul_le_one p w pw _ _ (vD p w pw) (hint w ⟨p, pw⟩ i hi)) (iz w ⟨p, pw⟩ i hi)
+  · intro w fw i hi
+    obtain ⟨p, pw⟩ := fw
+    have e : complex.mul (complex.inv (ccm_box.den D)) (complex.sub (z w i) (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.mul (ccm_box.den D) (y i)) w i)) = complex.neg (complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) y w i) (complex.mul (complex.inv (ccm_box.den D)) (z w i)))
+      unfold cm_adelic.diagonal
+      have e2 : complex.mul (complex.inv (ccm_box.den D)) (complex.sub (z w i) (complex.mul (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w)) (complex.mul (ccm_box.den D) (y i)))) = complex.sub (complex.mul (complex.inv (ccm_box.den D)) (z w i)) (complex.mul (complex.mul (complex.inv (ccm_box.den D)) (ccm_box.den D)) (complex.mul (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w)) (y i))) := by ring
+      rw [e2, e1]
+      ring
+    rw [e, cpadic_place.neg p w pw]
+    exact hint w ⟨p, pw⟩ i hi
+
+-- A point of D Λ: Y integral and B Y integral when D B is integral.
++ cwsc.int_of_div (n D : ℕ) (Y : (ℂ → ℝ) → ℕ → ℂ) (hY : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, w (complex.mul (complex.inv (ccm_box.den D)) (Y w i)) ≤ 1)
+    (hD : 1 ≤ D) : cm_adelic.integral_at cfin_place n Y
+  have nD := ccm_box.den_ne_zero D hD
+  intro w fw i hi
+  obtain ⟨p, pw⟩ := fw
+  have e : Y w i = complex.mul (ccm_box.den D) (complex.mul (complex.inv (ccm_box.den D)) (Y w i))
+    rw [← complex.mul_assoc, complex.mul_inv_cancel _ nD, complex.one_mul]
+  rw [e]
+  have vD : w (ccm_box.den D) ≤ 1
+    unfold ccm_box.den
+    exact cpadic_place.nat_le_one p w pw D
+  exact nfres.mul_le_one p w pw _ _ vD (hY w ⟨p, pw⟩ i hi)
+
++ cwsc.int_mv_div (n D : ℕ) (hD : 1 ≤ D) (B : ℕ → ℕ → ℂ) (hBD : ∀ i < n, ∀ k < n, cm_adelic.clears D (fun _ => B i k)) (Y : (ℂ → ℝ) → ℕ → ℂ)
+    (hY : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, w (complex.mul (complex.inv (ccm_box.den D)) (Y w i)) ≤ 1) :
+    cm_adelic.integral_at cfin_place n (clus.mv n (fun _ => B) Y)
+  have nD := ccm_box.den_ne_zero D hD
+  have e1 : complex.mul (ccm_box.den D) (complex.inv (ccm_box.den D)) = complex.one := complex.mul_inv_cancel _ nD
+  intro w fw i hi
+  obtain ⟨p, pw⟩ := fw
+  have e : clus.mv n (fun _ => B) Y w i = csum n (fun k => complex.mul (complex.mul (ccm_box.den D) (B i k)) (complex.mul (complex.inv (ccm_box.den D)) (Y w k)))
+    rw [cwop.mv_apply]
+    apply csum.congr
+    intro k hk
+    have e2 : complex.mul (complex.mul (ccm_box.den D) (B i k)) (complex.mul (complex.inv (ccm_box.den D)) (Y w k)) = complex.mul (complex.mul (ccm_box.den D) (complex.inv (ccm_box.den D))) (complex.mul (B i k) (Y w k)) := by ring
+    rw [e2, e1, complex.one_mul]
+  rw [e]
+  apply cpadic_place.csum_le p w pw n _ 1 (by norm_num)
+  intro k hk
+  exact nfres.mul_le_one p w pw _ _ (hBD i hi k hk p w pw) (hY w ⟨p, pw⟩ k hk)
+
+-- B h ∈ 𝔞₀ⁿ for h ∈ D 𝔞₀ⁿ when D B is integral.
++ cwsc.vec_star (N0 d s n D : ℕ) (hP : cm_params N0 d) (hD : 1 ≤ D) (B : ℕ → ℕ → ℂ) (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (B i j))
+    (hBD : ∀ i < n, ∀ k < n, cm_adelic.clears D (fun _ => B i k)) (h : ℕ → ℂ) (hh : ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den D) h) :
+    ctd.lattice d (cm_N1 N0 s) n (clus.vec n B h)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have rv := cwte.vec_rat d (cm_N1 N0 s) n hF B hE h hh.1
+  apply ctd.lattice_of_integral d (cm_N1 N0 s) n _ rv
+  have cD : complex.conj (ccm_box.den D) = ccm_box.den D
+    unfold ccm_box.den
+    exact complex.conj_of_real _
+  have hl := hh.2
+  rw [cD] at hl
+  have hY : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, w (complex.mul (complex.inv (ccm_box.den D)) (cm_adelic.diagonal d (cm_N1 N0 s) h w i)) ≤ 1
+    intro w fw i hi
+    have a := ctd.lattice_integral d (cm_N1 N0 s) n _ hl w fw i hi
+    have e : cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.mul (complex.inv (ccm_box.den D)) (h i)) w i = complex.mul (complex.inv (ccm_box.den D)) (cm_adelic.diagonal d (cm_N1 N0 s) h w i)
+      unfold cm_adelic.diagonal
+      ring
+    rw [e] at a
+    exact a
+  have im := cwsc.int_mv_div n D hD B hBD (cm_adelic.diagonal d (cm_N1 N0 s) h) hY
+  intro w fw i hi
+  have m := im w fw i hi
+  rw [clus.mv_diag d (cm_N1 N0 s) n B h w i hi] at m
+  exact m
+
+-- Equivalence of the points x_a = α⁻¹ γ† a (a ∈ 𝔞₀ⁿ) modulo Λ ∩ γ⁻¹Λ.
++ cwsc.equiv_x (N0 d s n : ℕ) (hP : cm_params N0 d) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ) (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j))
+    (a b : ℕ → ℂ) (ha : ctd.lattice d (cm_N1 N0 s) n a) (hb : ctd.lattice d (cm_N1 N0 s) n b) :
+    cwop.equiv n (fun _ => γ) (cm_adelic.diagonal d (cm_N1 N0 s) (clus.vec n (cmat.adj γ) a)) (cm_adelic.diagonal d (cm_N1 N0 s) (clus.vec n (cmat.adj γ) b)) ↔
+      ctd.lattice d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) (fun p => complex.add (a p) (complex.neg (b p))))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hEd := cwte.adj_field d (cm_N1 N0 s) n hF γ hE
+  have ra := cwte.vec_rat d (cm_N1 N0 s) n hF (cmat.adj γ) hEd a ha.1
+  have rb := cwte.vec_rat d (cm_N1 N0 s) n hF (cmat.adj γ) hEd b hb.1
+  have Lg := ctd.lattice_subgroup d (cm_N1 N0 s) n hF
+  rw [cwop.equiv_def, clus.vec_sub]
+  constructor
+  · intro e
+    exact cwop.lattice_of_near d (cm_N1 N0 s) n hF _ _ ra rb e.1
+  · intro h
+    refine ⟨cwop.near_diag d (cm_N1 N0 s) n _ _ h, ?_⟩
+    have nd := cwop.near_diag d (cm_N1 N0 s) n a b (Lg.add a _ ha (Lg.neg b hb))
+    rw [cwop.near_def] at nd
+    rw [cwop.near_def]
+    intro w fw i hi
+    have m := nd w fw i hi
+    unfold cm_adelic.shift at m
+    unfold cm_adelic.shift
+    rw [clus.mv_diag d (cm_N1 N0 s) n γ _ w i hi, clus.mv_diag d (cm_N1 N0 s) n γ _ w i hi, cwte.vec_vec_rat d (cm_N1 N0 s) n γ hu a ha.1, cwte.vec_vec_rat d (cm_N1 N0 s) n γ hu b hb.1]
+    exact m
+
+-- The incidence table of the points x_j = α⁻¹ γ† γ_j and the non-vanishing sources.
+-> cwsc.fmat (d N n : ℕ) (γ : ℕ → ℕ → ℂ) (gam : ℕ → ℕ → ℂ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (j m : ℕ) : ℂ :=
+  if (cwop.equiv n (fun _ => γ) (cm_adelic.diagonal d N (clus.vec n (cmat.adj γ) (gam j))) (u m) ∧ cwsc.nz d N n (fun _ => γ) u m) then complex.one else complex.zero
+
++ cwsc.fmat_def (d N n : ℕ) (γ : ℕ → ℕ → ℂ) (gam : ℕ → ℕ → ℂ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (j m : ℕ) :
+    cwsc.fmat d N n γ gam u j m = (if (cwop.equiv n (fun _ => γ) (cm_adelic.diagonal d N (clus.vec n (cmat.adj γ) (gam j))) (u m) ∧ cwsc.nz d N n (fun _ => γ) u m) then complex.one else complex.zero) := by rfl
+
++ cwsc.frow (N0 d s n D : ℕ) (hP : cm_params N0 d) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ) (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j))
+    (L : ℕ) (gam : ℕ → ℕ → ℂ) (hgam : ctd.rep_system (ctd.lattice d (cm_N1 N0 s) n) (ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den D)) L gam)
+    (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hus : cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u) (j : ℕ) (hj : j < L) :
+    csum K (fun m => cwsc.fmat d (cm_N1 N0 s) n γ gam u j m) = complex.one
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hEd := cwte.adj_field d (cm_N1 N0 s) n hF γ hE
+  have rx := csdr.rep_pt_diag d (cm_N1 N0 s) n hF _ (cwte.vec_rat d (cm_N1 N0 s) n hF (cmat.adj γ) hEd (gam j) (hgam.mem j hj).1)
+  have ix : cm_adelic.integral_at cfin_place n (clus.mv n (fun _ => γ) (cm_adelic.diagonal d (cm_N1 N0 s) (clus.vec n (cmat.adj γ) (gam j))))
+    intro w fw i hi
+    rw [clus.mv_diag d (cm_N1 N0 s) n γ _ w i hi, cwte.vec_vec_rat d (cm_N1 N0 s) n γ hu (gam j) (hgam.mem j hj).1]
+    exact ctd.lattice_integral d (cm_N1 N0 s) n (gam j) (hgam.mem j hj) w fw i hi
+  have vx := (cwsc.vac_ne_iff d (cm_N1 N0 s) n _).mpr ix
+  have cv := hus.cover _ rx vx
+  obtain ⟨k0, hk0, e0⟩ := cv
+  have nk0 := cwsc.nz_equiv d (cm_N1 N0 s) n (fun _ => γ) _ (u k0) e0 vx
+  have nk0' : cwsc.nz d (cm_N1 N0 s) n (fun _ => γ) u k0
+    rw [cwsc.nz_def]
+    exact nk0
+  have only : ∀ m < K, (cwop.equiv n (fun _ => γ) (cm_adelic.diagonal d (cm_N1 N0 s) (clus.vec n (cmat.adj γ) (gam j))) (u m) ∧ cwsc.nz d (cm_N1 N0 s) n (fun _ => γ) u m) → m = k0
+    intro m hm em
+    exact hus.distinct m hm k0 hk0 (cwop.equiv_trans n (fun _ => γ) (u m) _ (u k0) (cwop.equiv_symm n (fun _ => γ) _ (u m) em.1) e0)
+  have hit : cwop.equiv n (fun _ => γ) (cm_adelic.diagonal d (cm_N1 N0 s) (clus.vec n (cmat.adj γ) (gam j))) (u k0) ∧ cwsc.nz d (cm_N1 N0 s) n (fun _ => γ) u k0 := ⟨e0, nk0'⟩
+  have ui := cwop.unique_ind K (fun m => cwop.equiv n (fun _ => γ) (cm_adelic.diagonal d (cm_N1 N0 s) (clus.vec n (cmat.adj γ) (gam j))) (u m) ∧ cwsc.nz d (cm_N1 N0 s) n (fun _ => γ) u m) k0 (fun m => complex.one) hk0 hit only
+  have ec : csum K (fun m => cwsc.fmat d (cm_N1 N0 s) n γ gam u j m) = csum K (fun m => if (cwop.equiv n (fun _ => γ) (cm_adelic.diagonal d (cm_N1 N0 s) (clus.vec n (cmat.adj γ) (gam j))) (u m) ∧ cwsc.nz d (cm_N1 N0 s) n (fun _ => γ) u m) then complex.one else complex.zero)
+    apply csum.congr
+    intro m hm
+    rw [cwsc.fmat_def]
+  rw [ec, ui]
+
++ cwsc.alg_addneg (a b : ℂ) : complex.add a (complex.neg b) = complex.sub a b := by ring
+
++ cwsc.fcol (N0 d s n D : ℕ) (hP : cm_params N0 d) (hD : 1 ≤ D) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ) (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j))
+    (hγD' : ∀ i < n, ∀ k < n, cm_adelic.clears D (fun _ => cmat.adj γ i k))
+    (L : ℕ) (gam : ℕ → ℕ → ℂ) (hgam : ctd.rep_system (ctd.lattice d (cm_N1 N0 s) n) (ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den D)) L gam)
+    (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hus : cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u) (m : ℕ) (hm : m < K) :
+    csum L (fun j => cwsc.fmat d (cm_N1 N0 s) n γ gam u j m) =
+      (if cwsc.nz d (cm_N1 N0 s) n (fun _ => γ) u m then complex.of_real ((ccm_count L (fun j => ctd.lattice d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) (gam j))) : ℕ) : ℝ) else complex.zero)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hEd := cwte.adj_field d (cm_N1 N0 s) n hF γ hE
+  have Lg := ctd.lattice_subgroup d (cm_N1 N0 s) n hF
+  have Sg := ctd.star_lattice_subgroup d (cm_N1 N0 s) n hF (ccm_box.den D)
+  by_cases hz : cwsc.nz d (cm_N1 N0 s) n (fun _ => γ) u m
+  · rw [if_pos hz]
+    have hz' := hz
+    rw [cwsc.nz_def] at hz'
+    have ig := (cwsc.vac_ne_iff d (cm_N1 N0 s) n _).mp hz'
+    have rgu := ccpa.rep_mv d (cm_N1 N0 s) n hF (fun _ => γ) (cwte.rep_const d (cm_N1 N0 s) n hF γ hE) (u m) (hus.rep m hm)
+    have am := cwsc.approx_mod N0 d s n D hP hD _ rgu ig
+    obtain ⟨t, ht, htD⟩ := am
+    have uq := hgam.unique t ht
+    obtain ⟨j0, hj0, hst, uniq0⟩ := uq
+    have cD : complex.conj (ccm_box.den D) = ccm_box.den D
+      unfold ccm_box.den
+      exact complex.conj_of_real _
+    have hl := hst.2
+    rw [cD] at hl
+    have hY : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, w (complex.mul (complex.inv (ccm_box.den D)) (complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) (gam j0) w i) (clus.mv n (fun _ => γ) (u m) w i))) ≤ 1
+      intro w fw i hi
+      obtain ⟨p, pw⟩ := fw
+      have a1 := htD w ⟨p, pw⟩ i hi
+      have a2 := ctd.lattice_integral d (cm_N1 N0 s) n _ hl w ⟨p, pw⟩ i hi
+      have e : complex.mul (complex.inv (ccm_box.den D)) (complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) (gam j0) w i) (clus.mv n (fun _ => γ) (u m) w i)) = complex.neg (complex.add (complex.mul (complex.inv (ccm_box.den D)) (complex.sub (clus.mv n (fun _ => γ) (u m) w i) (cm_adelic.diagonal d (cm_N1 N0 s) t w i))) (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.mul (complex.inv (ccm_box.den D)) (complex.add (t i) (complex.neg (gam j0 i)))) w i))
+        unfold cm_adelic.diagonal
+        ring
+      rw [e, cpadic_place.neg p w pw]
+      exact nfres.add_le p w pw _ _ 1 a1 a2
+    have Yint := cwsc.int_of_div n D (fun w i => complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) (gam j0) w i) (clus.mv n (fun _ => γ) (u m) w i)) hY hD
+    have BYint := cwsc.int_mv_div n D hD (cmat.adj γ) hγD' (fun w i => complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) (gam j0) w i) (clus.mv n (fun _ => γ) (u m) w i)) hY
+    have e0 : cwop.equiv n (fun _ => γ) (cm_adelic.diagonal d (cm_N1 N0 s) (clus.vec n (cmat.adj γ) (gam j0))) (u m)
+      rw [cwop.equiv_def, cwop.near_def, cwop.near_def]
+      constructor
+      · intro w fw i hi
+        have mm := BYint w fw i hi
+        have back := ccpa.mv_mv n (fun _ => cmat.adj γ) (fun _ => γ) (u m) w (cwte.unit n γ hu w) i hi
+        have e : cm_adelic.shift (cm_adelic.diagonal d (cm_N1 N0 s) (clus.vec n (cmat.adj γ) (gam j0))) (fun w i => complex.neg (u m w i)) w i = clus.mv n (fun _ => cmat.adj γ) (fun w i => complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) (gam j0) w i) (clus.mv n (fun _ => γ) (u m) w i)) w i
+          unfold cm_adelic.shift
+          rw [← clus.mv_diag d (cm_N1 N0 s) n (cmat.adj γ) (gam j0) w i hi, ← back, cwop.mv_apply n (fun _ => cmat.adj γ) (cm_adelic.diagonal d (cm_N1 N0 s) (gam j0)) w i, cwop.mv_apply n (fun _ => cmat.adj γ) (clus.mv n (fun _ => γ) (u m)) w i, cwop.mv_apply n (fun _ => cmat.adj γ) (fun w i => complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) (gam j0) w i) (clus.mv n (fun _ => γ) (u m) w i)) w i, cwsc.alg_addneg, ← csum.sub]
+          apply csum.congr
+          intro l hl
+          ring
+        rw [e]
+        exact mm
+      · intro w fw i hi
+        have e : cm_adelic.shift (clus.mv n (fun _ => γ) (cm_adelic.diagonal d (cm_N1 N0 s) (clus.vec n (cmat.adj γ) (gam j0)))) (fun w i => complex.neg (clus.mv n (fun _ => γ) (u m) w i)) w i = complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) (gam j0) w i) (clus.mv n (fun _ => γ) (u m) w i)
+          unfold cm_adelic.shift
+          rw [clus.mv_diag d (cm_N1 N0 s) n γ _ w i hi, cwte.vec_vec_rat d (cm_N1 N0 s) n γ hu (gam j0) (hgam.mem j0 hj0).1, cwsc.alg_addneg]
+        rw [e]
+        exact Yint w fw i hi
+    have step : ∀ j < L, cwsc.fmat d (cm_N1 N0 s) n γ gam u j m = (if ctd.lattice d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) (fun p => complex.add (complex.neg (gam j0 p)) (gam j p))) then complex.one else complex.zero)
+      intro j hj
+      rw [cwsc.fmat_def]
+      have ex := cwsc.equiv_x N0 d s n hP γ hu hE (gam j) (gam j0) (hgam.mem j hj) (hgam.mem j0 hj0)
+      have comm : (fun p => complex.add (complex.neg (gam j0 p)) (gam j p)) = (fun p => complex.add (gam j p) (complex.neg (gam j0 p)))
+        funext p
+        ring
+      have iff1 : (cwop.equiv n (fun _ => γ) (cm_adelic.diagonal d (cm_N1 N0 s) (clus.vec n (cmat.adj γ) (gam j))) (u m) ∧ cwsc.nz d (cm_N1 N0 s) n (fun _ => γ) u m) ↔ ctd.lattice d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) (fun p => complex.add (complex.neg (gam j0 p)) (gam j p)))
+        rw [comm]
+        constructor
+        · intro h
+          exact ex.mp (cwop.equiv_trans n (fun _ => γ) _ (u m) _ h.1 (cwop.equiv_symm n (fun _ => γ) _ (u m) e0))
+        · intro h
+          exact ⟨cwop.equiv_trans n (fun _ => γ) _ _ (u m) (ex.mpr h) e0, hz⟩
+      by_cases hc : ctd.lattice d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) (fun p => complex.add (complex.neg (gam j0 p)) (gam j p)))
+      · rw [if_pos (iff1.mpr hc), if_pos hc]
+      · have nc : ¬ (cwop.equiv n (fun _ => γ) (cm_adelic.diagonal d (cm_N1 N0 s) (clus.vec n (cmat.adj γ) (gam j))) (u m) ∧ cwsc.nz d (cm_N1 N0 s) n (fun _ => γ) u m)
+          intro h
+          exact hc (iff1.mp h)
+        rw [if_neg nc, if_neg hc]
+    have hf : ∀ x x' : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n x → ctd.lattice d (cm_N1 N0 s) n x' → ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den D) (fun p => complex.add (x p) (complex.neg (x' p))) →
+        (if ctd.lattice d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) x) then complex.one else complex.zero) = (if ctd.lattice d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) x') then complex.one else complex.zero)
+      intro x x' hx hx' hs
+      have vs := cwsc.vec_star N0 d s n D hP hD (cmat.adj γ) hEd hγD' _ hs
+      rw [clus.vec_sub] at vs
+      by_cases h1 : ctd.lattice d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) x)
+      · have h2 : ctd.lattice d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) x')
+          have eq : clus.vec n (cmat.adj γ) x' = (fun p => complex.add (clus.vec n (cmat.adj γ) x p) (complex.neg (complex.add (clus.vec n (cmat.adj γ) x p) (complex.neg (clus.vec n (cmat.adj γ) x' p)))))
+            funext p
+            ring
+          rw [eq]
+          exact Lg.add _ _ h1 (Lg.neg _ vs)
+        rw [if_pos h1, if_pos h2]
+      · have h2 : ¬ ctd.lattice d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) x')
+          intro h2
+          apply h1
+          have eq : clus.vec n (cmat.adj γ) x = (fun p => complex.add (complex.add (clus.vec n (cmat.adj γ) x p) (complex.neg (clus.vec n (cmat.adj γ) x' p))) (clus.vec n (cmat.adj γ) x' p))
+            funext p
+            ring
+          rw [eq]
+          exact Lg.add _ _ vs h2
+        rw [if_neg h1, if_neg h2]
+    have sa := ctd.rep_system.sum_add_left _ _ L gam Lg Sg hgam (fun x => if ctd.lattice d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) x) then complex.one else complex.zero) hf (fun p => complex.neg (gam j0 p)) (Lg.neg _ (hgam.mem j0 hj0))
+    have ec : csum L (fun j => cwsc.fmat d (cm_N1 N0 s) n γ gam u j m) = csum L (fun j => if ctd.lattice d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) (fun p => complex.add (complex.neg (gam j0 p)) (gam j p))) then complex.one else complex.zero)
+      apply csum.congr
+      intro j hj
+      exact step j hj
+    rw [ec, sa, cwsc.count_csum]
+  · rw [if_neg hz]
+    apply csum.zero_of_all_zero
+    intro j hj
+    rw [cwsc.fmat_def]
+    have nn : ¬ (cwop.equiv n (fun _ => γ) (cm_adelic.diagonal d (cm_N1 N0 s) (clus.vec n (cmat.adj γ) (gam j))) (u m) ∧ cwsc.nz d (cm_N1 N0 s) n (fun _ => γ) u m)
+      intro h
+      exact hz h.2
+    rw [if_neg nn]
+
+-- THE FIBRE IDENTITY: [Λ : Λ ∩ γΛ] · #{j : γ† γ_j ∈ 𝔞₀ⁿ} = L = |𝔞₀ⁿ / D𝔞₀ⁿ|.
++ cwsc.index_fiber (N0 d s n D : ℕ) (hP : cm_params N0 d) (hD : 1 ≤ D) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ) (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j))
+    (hγD' : ∀ i < n, ∀ k < n, cm_adelic.clears D (fun _ => cmat.adj γ i k))
+    (L : ℕ) (gam : ℕ → ℕ → ℂ) (hgam : ctd.rep_system (ctd.lattice d (cm_N1 N0 s) n) (ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den D)) L gam) :
+    cwsc.index d (cm_N1 N0 s) n (fun _ => γ) * ccm_count L (fun j => ctd.lattice d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) (gam j))) = L
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have unit := cwte.unit n γ hu
+  have hgr := cwte.rep_const d (cm_N1 N0 s) n hF γ hE
+  have ex := cwop.exists_sources_vac N0 d s n hP (fun _ => γ) unit hgr
+  obtain ⟨K, u, hus⟩ := ex
+  rw [cwsc.index_eq N0 d s n hP (fun _ => γ) unit hgr K u hus, cwsc.count_def]
+  have rows : csum L (fun j => csum K (fun m => cwsc.fmat d (cm_N1 N0 s) n γ gam u j m)) = csum L (fun _ => complex.one)
+    apply csum.congr
+    intro j hj
+    exact cwsc.frow N0 d s n D hP γ hu hE L gam hgam K u hus j hj
+  have cols : csum K (fun m => csum L (fun j => cwsc.fmat d (cm_N1 N0 s) n γ gam u j m)) = csum K (fun m => complex.mul (if cwsc.nz d (cm_N1 N0 s) n (fun _ => γ) u m then complex.one else complex.zero) (complex.of_real ((ccm_count L (fun j => ctd.lattice d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) (gam j))) : ℕ) : ℝ)))
+    apply csum.congr
+    intro m hm
+    rw [cwsc.fcol N0 d s n D hP hD γ hu hE hγD' L gam hgam K u hus m hm]
+    by_cases h : cwsc.nz d (cm_N1 N0 s) n (fun _ => γ) u m
+    · rw [if_pos h, if_pos h]
+      ring
+    · rw [if_neg h, if_neg h]
+      ring
+  have sw := csum.swap L K (cwsc.fmat d (cm_N1 N0 s) n γ gam u)
+  have e4 : csum L (fun _ => complex.one) = complex.of_real ((L : ℕ) : ℝ)
+    rw [csum.const]
+    apply complex.ext <;> simp
+  have tot : complex.mul (complex.of_real ((ccm_count K (cwsc.nz d (cm_N1 N0 s) n (fun _ => γ) u) : ℕ) : ℝ)) (complex.of_real ((ccm_count L (fun j => ctd.lattice d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) (gam j))) : ℕ) : ℝ)) = complex.of_real ((L : ℕ) : ℝ)
+    rw [cwsc.count_csum, ← csum.scale_right, ← cols, ← sw, rows, e4]
+  rw [← complex.of_real_mul, ← cast_mul.real] at tot
+  have r := complex.of_real_inj _ _ tot
+  exact (cast_inj.real _ _).mp r
+
+-- ====================================================================================

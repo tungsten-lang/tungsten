@@ -1,0 +1,77 @@
+-- Sparse frames on a pair of split places. Each row of the
+-- forward map and each column of its inverse has a single entry.
+import modular.graded_reindex
+
+-> cuwa.axis (σ : ℕ → ℕ) (a : ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if j=σ i then a i else complex.zero
+
+-> cuwa.back (σ : ℕ → ℕ) (a : ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if i=σ j then complex.inv (a j) else complex.zero
+
++ cuwa.axis.row (n : ℕ) (σ : ℕ → ℕ) (a : ℕ → ℂ) (M : ℕ → ℕ → ℂ) (i j : ℕ) (hi : σ i<n) :
+    cmat.mul n (cuwa.axis σ a) M i j=complex.mul (a i) (M (σ i) j)
+  unfold cmat.mul
+  rw [←csum.single n (σ i) (fun k => complex.mul (a i) (M k j)) hi]
+  apply csum.congr; intro k hk; unfold cuwa.axis
+  by_cases h : k=σ i
+  · rw [if_pos h,if_pos h]
+  · rw [if_neg h,if_neg h,complex.zero_mul]
+
++ cuwa.back.column (n : ℕ) (σ : ℕ → ℕ) (a : ℕ → ℂ) (M : ℕ → ℕ → ℂ) (i j : ℕ) (hj : σ j<n) :
+    cmat.mul n M (cuwa.back σ a) i j=complex.mul (M i (σ j)) (complex.inv (a j))
+  unfold cmat.mul
+  rw [←csum.single n (σ j) (fun k => complex.mul (M i k) (complex.inv (a j))) hj]
+  apply csum.congr; intro k hk; unfold cuwa.back
+  by_cases h : k=σ j
+  · rw [if_pos h,if_pos h]
+  · rw [if_neg h,if_neg h,complex.mul_zero]
+
++ cuwa.axis.inverse (n : ℕ) (σ : ℕ → ℕ) (s : cuwa.reindex n σ) (a : ℕ → ℂ) (nz : ∀ i<n, a i≠complex.zero) :
+    cmat.eq_on n (cmat.mul n (cuwa.back σ a) (cuwa.axis σ a)) cmat.id
+  apply cmat.right_inverse_of_left n (cuwa.back σ a) (cuwa.axis σ a)
+  intro i hi j hj; rw [cuwa.axis.row n σ a _ i j (s.bound i hi)]
+  unfold cuwa.back cmat.id
+  by_cases h : i=j
+  · rw [h,if_pos (by rfl),if_pos (by rfl),complex.mul_inv_cancel _ (nz j hj)]
+  · have ne : σ i≠σ j := by intro v; exact h (s.inj i hi j hj v)
+    rw [if_neg ne,if_neg h,complex.mul_zero]
+
++ cuwa.axis.position (n : ℕ) (σ : ℕ → ℕ) (s : cuwa.reindex n σ) (a : ℕ → ℂ) (K : ℕ → ℕ → ℂ)
+    (i : ℕ) (hi : i<n) (j : ℕ) (hj : j<n) :
+    cuwa.position n (cuwa.axis σ a) (cuwa.back σ a) K i j=
+      complex.mul (complex.mul (a i) (K (σ i) (σ j))) (complex.inv (a j))
+  unfold cuwa.position
+  rw [cuwa.back.column n σ a _ i j (s.bound j hj),cuwa.axis.row n σ a K i _ (s.bound i hi)]
+
++ cuwa.axis.order (n : ℕ) (σ d : ℕ → ℕ) (a : ℕ → ℂ) (r : ℕ → ℕ → Prop)
+    (h : ∀ i<n, ∀ j<n, r (σ i) (σ j) → d i<d j) :
+    cuwa.compatible n d r (cuwa.axis σ a) (cuwa.back σ a)
+  intro i hi j hj l hl k hk u v e
+  have x : l=σ i := by by_contra z; apply u; unfold cuwa.axis; rw [if_neg z]
+  have y : k=σ j := by by_contra z; apply v; unfold cuwa.back; rw [if_neg z]
+  rw [x,y] at e; exact h i hi j hj e
+
++ cuwa.axis.gram (n : ℕ) (H : ℕ → ℕ → ℂ) (rev : ℕ → ℕ) (weight : ℕ → ℂ)
+    (bound : ∀ i<n, rev i<n) (entries : cmat.eq_on n H (cuwa.axis rev weight))
+    (σ τ : ℕ → ℕ) (s : cuwa.reindex n τ) (a b : ℕ → ℂ)
+    (perms : ∀ i<n, σ (rev i)=τ i)
+    (pair : ∀ i<n, complex.mul (complex.mul (weight i) (a (rev i))) (complex.conj (b i))=complex.one) :
+    cmat.eq_on n (cuwa.gram n H (cuwa.axis σ a) (cuwa.axis τ b)) cmat.id
+  have e := cmat.mul_eq_on n _ _ _ _ entries (cmat.eq_on_refl n (cuwa.axis σ a))
+  have left : cmat.eq_on n (cmat.mul n (cmat.adj (cuwa.axis τ b)) (cmat.mul n H (cuwa.axis σ a))) cmat.id
+    apply cmat.right_inverse_of_left n (cmat.adj (cuwa.axis τ b)) (cmat.mul n H (cuwa.axis σ a))
+    intro i hi j hj
+    have row : ∀ k<n, cmat.mul n H (cuwa.axis σ a) i k=cuwa.axis τ (fun r => complex.mul (weight r) (a (rev r))) i k
+      intro k hk; rw [e i hi k hk,cuwa.axis.row n rev weight _ i k (bound i hi)]
+      unfold cuwa.axis; rw [perms i hi]
+      by_cases z : k=τ i
+      · rw [if_pos z,if_pos z]
+      · rw [if_neg z,if_neg z,complex.mul_zero]
+    rw [cmat.mul_congr_left n _ _ (cmat.adj (cuwa.axis τ b)) i j row,cuwa.axis.row n τ _ _ i j (s.bound i hi)]
+    unfold cmat.adj cuwa.axis cmat.id
+    by_cases z : i=j
+    · rw [z,if_pos (by rfl),if_pos (by rfl)]; exact pair j hj
+    · have ne : τ i≠τ j := by intro v; exact z (s.inj i hi j hj v)
+      have zero : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+      rw [if_neg ne,if_neg z,zero,complex.mul_zero]
+  intro i hi j hj; unfold cuwa.gram; rw [cmat.mul_assoc]; exact left i hi j hj

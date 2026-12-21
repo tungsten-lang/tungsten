@@ -1,0 +1,39 @@
+-- A signed power basis and a nonnegative head weight give
+-- the two-factor representation required by the cone estimate.
+import modular.bessel_matrix_actions
+
++ bframe.head_weight.bounds (d a : ℕ) (B : ℝ) :
+    ∀ i<d+1, ∀ j<d+1, (0 : ℝ)≤(bframe.head_weight d (a : ℤ) i : ℝ) ∧
+      ((1 : ℝ)≠1 → (bframe.head_weight d (a : ℤ) i : ℝ)≤3*B)
+  intro i hi j hj; constructor
+  · unfold bframe.head_weight; by_cases e : i=d
+    · rw [if_pos e]; exact int_cast_nonneg.real (a : ℤ) (by omega)
+    rw [if_neg e,int_cast_zero.real]; linarith
+  intro t; exfalso; apply t; rfl
+
++ bframe.basis.two_factor (d k : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (B : ℝ) (a : ℕ) (N : ℝ) (p : ℂ) (U : ℕ → ℕ → ℂ)
+    (steep : btwo.is_steep d (2*k+2) s w B)
+    (basis : bframe.basis k (fun i => w (d+i)) (a : ℤ) N p U) (nz : complex.of_real N≠complex.zero) :
+    btwo.is_two_factor cmat.id (bframe.product d k N) d (2*k+2) (d+1) s (fun _ => 1)
+      w (bframe.head_weight d (a : ℤ)) (bframe.first d k N U) (bframe.read d k N) (fun i => i) B (bframe.character d k N p)
+  obtain ⟨reg,gram⟩ := bframe.basis.extend d k s w B (a : ℤ) N p U steep basis
+  refine ⟨steep,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  · intro g; exact bframe.first.unitary d k N s U g reg gram
+  · intro g; exact bframe.read.unitary d k N g
+  · exact bframe.first.one d k N U reg
+  · intro i hi j hj; rw [bframe.read.one]
+  · intro g r; exact bframe.first.mul d k N U g r reg
+  · intro g r; exact bframe.read.mul d k N g r
+  · intro g
+    exact bframe.member.phase d k w (a : ℤ) N p U (bframe.read d k N g) basis nz reg steep.2.2.1 (bframe.read.member d k N g)
+  · intro g
+    exact bframe.basis.plain d k U (bframe.read d k N g) reg (bframe.read.member d k N g).shape
+  · intro g r; exact bframe.character.mul d k N p g r
+  · intro g; exact bframe.phase.re d k p (bframe.read d k N g)
+  · intro i hi; omega
+  · intro i hi j hj h; exact h
+  · intro i hi; constructor
+    · rfl
+    unfold bframe.head_weight; rw [if_neg (by omega)]
+  · exact bframe.head_weight.bounds d a B
+  intro g u; exact bframe.first.embedding d k N U g reg u

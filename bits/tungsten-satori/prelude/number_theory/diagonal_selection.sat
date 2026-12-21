@@ -1,0 +1,60 @@
+-- Countably many finite observations of a sequence can be made
+-- simultaneously eventually constant, with explicit tail indices.
+import number_theory.nf_kronecker
+
+-> diagseq.keep (f : ℕ → ℕ) (S : ℕ → Prop) (n : ℕ) : Prop :=
+  S n ∧ f n=choice (fun c => nfkr.io (fun k => S k ∧ f k=c))
+
++ diagseq.cofinal (f : ℕ → ℕ) (finite : ∃ b : ℕ, ∀ n : ℕ, f n<b)
+    (S : ℕ → Prop) (io : nfkr.io S) : nfkr.io (diagseq.keep f S)
+  obtain ⟨b,bound⟩ := finite
+  obtain ⟨j,hj,live⟩ := nfkr.pigeon S f (fun k => k) b io (by intro n hn; exact ⟨f n,bound n,rfl⟩)
+  exact choice.spec (fun c => nfkr.io (fun k => S k ∧ f k=c)) ⟨j,live⟩
+
+-> diagseq.stage (f : ℕ → ℕ → ℕ) (n : ℕ) : ℕ → Prop :=
+  nat_rec (fun k => k=k) (fun i S => diagseq.keep (f i) S) n
+
++ diagseq.next (f : ℕ → ℕ → ℕ) (n : ℕ) :
+    diagseq.stage f (n+1)=diagseq.keep (f n) (diagseq.stage f n) := by rfl
+
++ diagseq.live (f : ℕ → ℕ → ℕ) (finite : ∀ i : ℕ, ∃ b : ℕ, ∀ n : ℕ, f i n<b) (n : ℕ) :
+    nfkr.io (diagseq.stage f n)
+  induction n with k ih
+  · intro i; have e : i=i := by rfl
+    exact ⟨i,by omega,e⟩
+  · rw [succ_eq_add_one.nat,diagseq.next]; exact diagseq.cofinal (f k) (finite k) _ ih
+
++ diagseq.nested (f : ℕ → ℕ → ℕ) (i k n : ℕ) (h : diagseq.stage f n k) (le : i≤n) :
+    diagseq.stage f i k
+  induction n with h0 l0 m ih hm lm
+  · have e : i=0 := by omega
+    rw [e]; exact h0
+  · by_cases e : i=m+1
+    · rw [e]; exact hm
+    · rw [succ_eq_add_one.nat,diagseq.next] at hm
+      exact ih hm.1 (by omega)
+
++ diagseq.select (f : ℕ → ℕ → ℕ) (finite : ∀ i : ℕ, ∃ b : ℕ, ∀ n : ℕ, f i n<b) :
+    ∃ u : ℕ → ℕ, (∀ n : ℕ, n≤u n) ∧ ∀ i n m : ℕ, i<n → i<m → f i (u n)=f i (u m)
+  set u := fun n => choice (fun k => n≤k ∧ diagseq.stage f n k) with hu
+  have ok : ∀ n : ℕ, n≤u n ∧ diagseq.stage f n (u n)
+    intro n; rw [hu]
+    exact choice.spec (fun k => n≤k ∧ diagseq.stage f n k) (diagseq.live f finite n n)
+  refine ⟨u,by intro n; exact (ok n).1,?_⟩
+  intro i n m hn hm
+  have a := diagseq.nested f (i+1) _ n (ok n).2 (by omega)
+  have b := diagseq.nested f (i+1) _ m (ok m).2 (by omega)
+  rw [diagseq.next] at a b
+  rw [a.2,b.2]
+
+-> diagseq.refines (R : ℕ → ℕ → Prop) (f : ℕ → ℕ) : Prop :=
+  (∃ b : ℕ, ∀ n : ℕ, f n<b) ∧ ∀ n m : ℕ, f n=f m → R n m
+
++ diagseq.cover (R : ℕ → ℕ → ℕ → Prop) (cover : ∀ i : ℕ, ∃ f, diagseq.refines (R i) f) :
+    ∃ u : ℕ → ℕ, (∀ n : ℕ, n≤u n) ∧ ∀ i n m : ℕ, i<n → i<m → R i (u n) (u m)
+  set f := fun i => choice (diagseq.refines (R i)) with hf
+  have a : ∀ i, diagseq.refines (R i) (f i)
+    intro i; rw [hf]; exact choice.spec _ (cover i)
+  obtain ⟨u,g,k⟩ := diagseq.select f (by intro i; exact (a i).1)
+  refine ⟨u,g,?_⟩; intro i n m hn hm
+  exact (a i).2 _ _ (k i n m hn hm)

@@ -1,0 +1,162 @@
+-- Approximate a represented center in all coordinates at once.
+-- The square of the common denominator controls both cross terms
+-- in the semicharacter, even when the center is nonintegral.
+import modular.cm_rational_packet_centers
+import modular.represented_packet_level
+import modular.finite_place_representatives
+import modular.split_vacuum_complement
+import modular.cm_standard_data_rep
+
++ ctd.semichar.square (d N n D : ℕ) (Y Z U : (ℂ → ℝ) → ℕ → ℂ)
+    (cy : ∀ i<n, cm_adelic.clears D (fun w => Y w i))
+    (cq : cm_adelic.clears D (cm_adelic.phase_scale d N (quad_c0 d)))
+    (small : cm_adelic.integral_input n U)
+    (lift : ∀ w : ℂ → ℝ, ∀ i<n,
+      cm_adelic.difference Y Z w i=complex.mul (ccm_box.den D) (complex.mul (ccm_box.den D) (U w i))) :
+    ctd.semichar d N n Y=ctd.semichar d N n Z
+  unfold ctd.semichar
+  apply cm_adelic.phase_congr_integral
+  intro p w pw i hi
+  set v := cm_conj_place w with hv
+  set b := ccm_box.den D with hb
+  set c := cm_adelic.phase_scale d N (quad_c0 d) w with hc
+  have real : complex.conj b=b := by rw [hb]; unfold ccm_box.den; rw [complex.conj_of_real]
+  have pv := cm_conj_place.is_place p w pw
+  have lb : w (complex.mul b c)≤1 := by rw [hb,hc]; exact cq p w pw
+  have lw : w (complex.mul b (Y w i))≤1 := by rw [hb]; exact cy i hi p w pw
+  have lv : w (complex.mul b (complex.conj (Y v i)))≤1
+    have a : w (complex.conj (complex.mul b (Y v i)))≤1 := by rw [hv,hb]; exact cy i hi p (cm_conj_place w) pv
+    rw [complex.conj_mul,real] at a; exact a
+  have uw := small w ⟨p,pw⟩ i hi
+  have uv : w (complex.conj (U v i))≤1 := by rw [hv]; exact small (cm_conj_place w) ⟨p,pv⟩ i hi
+  have nb : w b≤1 := by rw [hb]; exact cpadic_place.nat_le_one p w pw D
+  have step : ∀ z : ℂ → ℝ, Z z i=complex.add (Y z i) (complex.mul b (complex.mul b (U z i)))
+    intro z
+    have e : Z z i=complex.add (Y z i) (cm_adelic.difference Y Z z i) := by unfold cm_adelic.difference; ring
+    rw [e,lift z i hi]
+  have lz : w (complex.mul b (Z w i))≤1
+    rw [step w,complex.left_distrib]
+    exact nfres.add_le p w pw _ _ 1 lw (nfres.mul_le_one p w pw _ _ nb (nfres.mul_le_one p w pw _ _ nb (nfres.mul_le_one p w pw _ _ nb uw)))
+  have law : complex.mul c (complex.sub (complex.mul (complex.conj (Z v i)) (Z w i)) (complex.mul (complex.conj (Y v i)) (Y w i))) =
+      complex.mul (complex.mul b c) (complex.add (complex.mul (complex.conj (U v i)) (complex.mul b (Z w i)))
+        (complex.mul (complex.mul b (complex.conj (Y v i))) (U w i)))
+    rw [step v,step w,complex.conj_add,complex.conj_mul,complex.conj_mul,real]; ring
+  rw [law]
+  exact nfres.mul_le_one p w pw _ _ lb (nfres.add_le p w pw _ _ 1 (nfres.mul_le_one p w pw _ _ uv lz) (nfres.mul_le_one p w pw _ _ lv uw))
+
+-- Adding an integral vector preserves every integral-after condition.
++ cm_adelic.integral_input.transfer (n p : ℕ) (δ : ℂ) (Y Z : (ℂ → ℝ) → ℕ → ℂ)
+    (near : cm_adelic.integral_input n (cm_adelic.difference Y Z))
+    (unit : ∀ w : ℂ → ℝ, cpadic_place p w → w δ≤1)
+    (base : ∀ i<n, ∀ w : ℂ → ℝ, cpadic_place p w → w (complex.mul δ (Y w i))≤1) :
+    ∀ i<n, ∀ w : ℂ → ℝ, cpadic_place p w → w (complex.mul δ (Z w i))≤1
+  intro i hi w pw
+  have e : complex.mul δ (Z w i)=complex.add (complex.mul δ (Y w i))
+      (complex.mul δ (cm_adelic.difference Y Z w i)) := by unfold cm_adelic.difference; ring
+  rw [e]
+  exact nfres.add_le p w pw _ _ 1 (base i hi w pw) (nfres.mul_le_one p w pw _ _ (unit w pw) (near w ⟨p,pw⟩ i hi))
+
++ ctd.fin_heis.center_congr_finite (d N n : ℕ) (Y Z : (ℂ → ℝ) → ℕ → ℂ)
+    (same : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, Y w i=Z w i) :
+    ctd.fin_heis d N n Y (cm_adelic.vacuum d N n)=ctd.fin_heis d N n Z (cm_adelic.vacuum d N n)
+  funext X
+  have shift : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, cm_adelic.shift X Y w i=cm_adelic.shift X Z w i
+    intro w fw i hi; unfold cm_adelic.shift; rw [same w fw i hi]
+  unfold ctd.fin_heis ctd.semichar cm_adelic.heisenberg cm_adelic.bicharacter
+  rw [cm_adelic.phase_congr_finite d N n (quad_c0 d) Y Z Y Z same same,
+    cm_adelic.phase_congr_finite d N n complex.one Y Z X X same (by intro w fw i hi; rfl),
+    cm_adelic.vacuum_congr_finite d N n _ _ shift]
+
+-- One rational vector works for every normalization, every prime and
+-- every integral multiplier at that prime. No scalar phase is lost.
++ ctd.fin_heis.rational_shift (d N n : ℕ) (field : ctp.field_ok d N)
+    (Y : (ℂ → ℝ) → ℕ → ℂ) (rep : csdr.rep_pt d N n Y) :
+    ∃ a : ℕ → ℂ, cthj.rat_vec d N n a ∧
+      (∀ k : ℂ, ctd.fin_heis d N n Y (fun z => complex.mul k (cm_adelic.vacuum d N n z))=
+        csd.gen d N n (cm_adelic.vacuum d N n) k a) ∧
+      ∀ (p : ℕ) (δ : ℂ), (∀ w : ℂ → ℝ, cpadic_place p w → w δ≤1) →
+        (∀ i<n, ∀ w : ℂ → ℝ, cpadic_place p w → w (complex.mul δ (Y w i))≤1) →
+          csd.int_after d N n p δ a
+  set F := FiniteVacuumPacket.mk n 1 (fun _ => Y) (fun _ => complex.one) (fun _ _ => complex.one) with hF
+  obtain ⟨D,clear⟩ := FiniteVacuumPacket.represented_phase_denominator F d N field (by rw [hF]; intro b hb i hi; exact rep i hi)
+  set E := cm_field d N with hE
+  set T := fun w i => cm_finite_phase.representative E (fun v => Y v i) w with hT
+  have facts : ∀ i<n, cm_finite_phase.family E (fun w => T w i) ∧ ∀ w : ℂ → ℝ, cfin_place w → Y w i=T w i
+    intro i hi; rw [hT]; apply cm_finite_phase.representative_spec
+    rw [hE]; exact rep i hi
+  have same : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, Y w i=T w i
+    intro w fw i hi; exact (facts i hi).2 w fw
+  have bound : ∀ i<n, cm_adelic.clears D (fun w => T w i)
+    intro i hi p w pw; rw [←same w ⟨p,pw⟩ i hi]
+    rw [hF] at clear; exact clear.centers 0 (by simp) i hi p w pw
+  set b := cm_adelic.center_row d N D T with hb
+  have approx := cm_adelic.center_row.approx d N D n field.prime field.d4 field.N1_pos field.not_dvd clear.positive T
+    (by rw [←hE]; intro i hi; exact (facts i hi).1)
+  rw [←hb] at approx
+  obtain ⟨mem,U,small,lift⟩ := approx
+  set a := fun i => if i<n then b i else complex.zero with ha
+  have entry : ∀ i<n, a i=b i := by intro i hi; rw [ha,if_pos hi]
+  set Z := cm_adelic.diagonal d N a with hZ
+  have error : ∀ w : ℂ → ℝ, ∀ i<n, cm_adelic.difference T Z w i=
+      complex.mul (ccm_box.den D) (complex.mul (ccm_box.den D) (U w i))
+    intro w i hi; rw [←lift w i hi,hZ]; unfold cm_adelic.difference cm_adelic.diagonal; rw [entry i hi]
+  have near := cm_adelic.center_congruence_of_square d N n D T Z U bound clear.linear clear.quadratic small error
+  have sign := ctd.semichar.square d N n D T Z U bound clear.quadratic small error
+  have act : ctd.fin_heis d N n Y (cm_adelic.vacuum d N n)=ctd.fin_heis d N n Z (cm_adelic.vacuum d N n)
+    rw [ctd.fin_heis.center_congr_finite d N n Y T same]
+    funext z; unfold ctd.fin_heis; rw [sign,cm_adelic.heisenberg_center_congr d N n T Z near]
+  refine ⟨a,⟨?_,?_⟩,?_,?_⟩
+  · intro i hi; rw [entry i hi]; exact mem i hi
+  · intro i hi; rw [ha,if_neg (by omega)]
+  · intro k; funext z
+    unfold csd.gen
+    rw [cfi.fin_heis_smul,cfi.fin_heis_smul,act,hZ]
+  · intro p δ hd base
+    unfold csd.int_after; rw [←hZ]
+    apply cm_adelic.integral_input.transfer n p δ T Z near.integral hd
+    intro i hi w pw; rw [←same w ⟨p,pw⟩ i hi]; exact base i hi w pw
+
+-- Finite adelic translations away from the primes dividing q.
+-> cm_adelic.translations (d N n q : ℕ) (δ : ℂ) (Y : (ℂ → ℝ) → ℕ → ℂ) : Prop :=
+  csdr.rep_pt d N n Y ∧
+  ∀ p : ℕ, ¬ (p ∣ q) → ∀ i<n, ∀ w : ℂ → ℝ, cpadic_place p w → w (complex.mul δ (Y w i))≤1
+
++ cm_adelic.translations.add (d N n q : ℕ) (field : ctp.field_ok d N) (δ : ℂ)
+    (Y Z : (ℂ → ℝ) → ℕ → ℂ) (a : cm_adelic.translations d N n q δ Y) (b : cm_adelic.translations d N n q δ Z) :
+    cm_adelic.translations d N n q δ (cm_adelic.shift Y Z)
+  refine ⟨csdr.rep_pt_shift d N n field Y Z a.1 b.1,?_⟩
+  intro p away i hi w pw
+  unfold cm_adelic.shift
+  rw [complex.left_distrib]
+  exact nfres.add_le p w pw _ _ 1 (a.2 p away i hi w pw) (b.2 p away i hi w pw)
+
++ cm_adelic.translations.merge (d N n q r : ℕ) (field : ctp.field_ok d N) (δ : ℂ)
+    (Y Z : (ℂ → ℝ) → ℕ → ℂ) (a : cm_adelic.translations d N n q δ Y) (b : cm_adelic.translations d N n r δ Z) :
+    cm_adelic.translations d N n (q*r) δ (cm_adelic.shift Y Z)
+  apply cm_adelic.translations.add d N n (q*r) field δ Y Z
+  · refine ⟨a.1,?_⟩
+    intro p away i hi w pw
+    have sub : ¬ (p ∣ q)
+      intro h; have pos := pw.1.1
+      obtain ⟨k,hk⟩ := (dvd.iff_exists p q (by omega)).mp h
+      exact away ((dvd.iff_exists p (q*r) (by omega)).mpr ⟨k*r,by rw [hk]; ring⟩)
+    exact a.2 p sub i hi w pw
+  · refine ⟨b.1,?_⟩
+    intro p away i hi w pw
+    have sub : ¬ (p ∣ r)
+      intro h; have pos := pw.1.1
+      obtain ⟨k,hk⟩ := (dvd.iff_exists p r (by omega)).mp h
+      exact away ((dvd.iff_exists p (q*r) (by omega)).mpr ⟨q*k,by rw [hk]; ring⟩)
+    exact b.2 p sub i hi w pw
+
++ cm_adelic.translations.rational (d N n q : ℕ) (field : ctp.field_ok d N) (δ : ℂ) (intg : quad_int d δ)
+    (Y : (ℂ → ℝ) → ℕ → ℂ) (a : cm_adelic.translations d N n q δ Y) :
+    ∃ r : ℕ → ℂ, cthj.rat_vec d N n r ∧
+      (∀ k : ℂ, ctd.fin_heis d N n Y (fun z => complex.mul k (cm_adelic.vacuum d N n z))=
+        csd.gen d N n (cm_adelic.vacuum d N n) k r) ∧
+      ∀ p : ℕ, ¬ (p ∣ q) → csd.int_after d N n p δ r
+  obtain ⟨r,rat,e,local⟩ := ctd.fin_heis.rational_shift d N n field Y a.1
+  refine ⟨r,rat,e,?_⟩
+  intro p away
+  have mem := cm_int.of_quad_int d N field.d4 field.N1_pos δ intg
+  exact local p δ (fun w pw => cm_int.padic_le_one d N p w field.d4 field.N1_pos pw δ mem) (a.2 p away)

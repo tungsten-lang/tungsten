@@ -1,0 +1,125 @@
+-- Test an operator in any injective system of coordinates.
+import algebra.mixed_compression
+import algebra.frame_transport
+import algebra.comparison_table
+
++ cmat.pairing.scale_form (d : ℕ) (a : ℂ) (G : (ℕ → ℕ → ℂ)) (x y : ℕ → ℂ) :
+    cmat.pairing d (fun i j => complex.mul a (G i j)) x y=complex.mul a (cmat.pairing d G x y)
+  unfold cmat.pairing cdot; rw [←csum.scale_left]
+  apply csum.congr; intro i hi; unfold cmat.apply
+  rw [←csum.scale_left,←csum.scale_left,←csum.scale_left]
+  apply csum.congr; intro j hj; ring
+
++ cmat.gram_pairing.bound (N d : ℕ) (U V : (ℕ → ℕ → ℂ)) (c : ℝ) (nn : 0≤c)
+    (h : ∀ x : ℕ → ℂ, complex.re (cdot N (cmat.apply d V x) (cmat.apply d V x))≤
+        c*complex.re (cdot N (cmat.apply d U x) (cmat.apply d U x))) :
+    complex.re (cmat.det d (cmat.gram_cols N V))≤c^d*complex.re (cmat.det d (cmat.gram_cols N U))
+  set A := fun i j => complex.mul (complex.of_real c) (cmat.gram_cols N U i j) with ha
+  set G := cmat.gram_cols N V with hg
+  have pa : cmat.is_psd d A := by rw [ha]; exact cmat.is_psd_smul d c _ nn (cmat.gram_cols_is_psd N d U)
+  have pg : cmat.is_psd d G := by rw [hg]; exact cmat.gram_cols_is_psd N d V
+  have gap : cmat.is_psd d (fun i j => complex.sub (A i j) (G i j))
+    constructor
+    · intro i hi j hj
+      rw [cmat.hermitian_entry d G pg.1 i j hi hj,cmat.hermitian_entry d A pa.1 i j hi hj,complex.conj_sub]
+    intro x
+    rw [cmat.pairing_sub_forms,hg,ha,cmat.pairing.scale_form,cmat.gram_pairing,cmat.gram_pairing]
+    simp; linarith [h x]
+  have bound := cmat.psd_det_le_of_le d G A pg gap
+  rw [ha,cmat.det_real_smul_eq] at bound
+  simp at bound; linarith
+
++ cmat.det_le_of_embedded_bound (N d : ℕ) (T A : (ℕ → ℕ → ℂ))
+    (reg : cmat.det d (cmat.gram_cols N T)≠complex.zero) (B : ℝ) (nn : 0≤B)
+    (bound : ∀ x : ℕ → ℂ, complex.re (cdot N (cmat.apply d T (cmat.apply d A x)) (cmat.apply d T (cmat.apply d A x)))≤
+        (B*B)*complex.re (cdot N (cmat.apply d T x) (cmat.apply d T x))) :
+    complex.abs (cmat.det d A)≤B^d
+  have norm : ∀ x : ℕ → ℂ, complex.re (cdot N (cmat.apply d (cmat.mul d T A) x) (cmat.apply d (cmat.mul d T A) x))≤
+        (B*B)*complex.re (cdot N (cmat.apply d T x) (cmat.apply d T x))
+    intro x; rw [cmat.apply_mul_fun d d T A x]; exact bound x
+  have h := cmat.gram_pairing.bound N d T (cmat.mul d T A) (B*B) (by nlinarith) norm
+  rw [cmat.det_gram_change_of_frame,mul_pow.real,←complex.abs_sq] at h
+  have p := cmat.psd_det_real_nonneg d _ (cmat.gram_cols_is_psd N d T)
+  have pos : 0<complex.re (cmat.det d (cmat.gram_cols N T))
+    by_contra zero; apply reg; apply complex.ext
+    · simp; linarith [p.2]
+    · simp [p.1]
+  simp at h
+  have square : complex.abs (cmat.det d A)*complex.abs (cmat.det d A)≤B^d*B^d
+    by_contra no; nlinarith
+  nlinarith [pow_nonneg.real B nn d,complex.abs_nonneg (cmat.det d A)]
+
++ cmat.contraction.scalar (h B z w s t u : ℝ) (hp : 0<h) (nn : 0≤B)
+    (nz : 0≤z) (nw : 0≤w) (ns : 0≤s) (nu : 0≤u)
+    (lo : h*s≤B*z) (hi : h*u≤B*w) (proj : t≤(h*h)*s) (cs : w*w≤u*t) :
+    w≤(B*B)*z
+  have e : w*w≤(h*u)*(h*s)
+    have p := mul_le_mul_of_nonneg_left.real _ _ u proj nu
+    nlinarith
+  have f := mul_le_mul_of_nonneg_right.real _ _ (h*s) hi (by nlinarith)
+  have g := mul_le_mul_of_nonneg_left.real _ _ (B*w) lo (by nlinarith)
+  have q : w*w≤w*((B*B)*z) := by nlinarith
+  have n : 0≤(B*B)*z := by nlinarith
+  by_contra no; nlinarith
+
+-> cmat.energy (N : ℕ) (H : (ℕ → ℕ → ℂ)) (t : ℕ → ℂ) : ℝ :=
+  complex.re (cmat.pairing N H t t)
+
++ cmat.contraction.adjoint (N M : ℕ) (H G K : (ℕ → ℕ → ℂ)) (h B : ℝ) (hp : 0<h) (nn : 0≤B)
+    (pos : cmat.is_psd N H)
+    (lo : ∀ z : ℕ → ℂ, h*cmat.energy N H (cmat.apply M G z)≤B*complex.re (cdot M z z))
+    (hi : ∀ w : ℕ → ℂ, h*cmat.energy N H (cmat.apply M K w)≤B*complex.re (cdot M w w))
+    (z t w : ℕ → ℂ) (eq : cmat.apply N (cmat.adj K) (cmat.apply N H t)=w)
+    (proj : cmat.energy N H t≤(h*h)*cmat.energy N H (cmat.apply M G z)) :
+    complex.re (cdot M w w)≤(B*B)*complex.re (cdot M z z)
+  have q : cmat.pairing N H (cmat.apply M K w) t=cdot M w w
+    unfold cmat.pairing; rw [cmat.adjoint_pairing_rect,eq]
+  have cs := cmat.psd_pairing_cauchy_schwarz N H pos (cmat.apply M K w) t
+  rw [q] at cs; unfold complex.norm_sq at cs
+  exact cmat.contraction.scalar h B _ _ (cmat.energy N H (cmat.apply M G z)) (cmat.energy N H t) (cmat.energy N H (cmat.apply M K w)) hp nn (cdot.self_re_nonneg M z) (cdot.self_re_nonneg M w) (pos.2 (cmat.apply M G z)) (pos.2 (cmat.apply M K w)) (lo z) (hi w) proj (by unfold cmat.energy; nlinarith)
+
+-- Under σ the adjoint belongs to the other embedding, τ = conj ∘ σ ∘ conj.
++ cmat.contraction.metric (N : ℕ) (H : (ℕ → ℕ → ℂ)) (σ : ℂ → ℂ)
+    (pos : cmat.is_psd N H) (ps : cmat.is_psd N (cmat.map σ H)) (x : ℕ → ℂ) :
+    cmat.energy N (cmat.map σ H) x=cmat.energy N (cmat.map (def_forms.conj_aut σ) H) x
+  have e : ∀ i < N, ∀ j < N, cmat.map σ H i j=cmat.map (def_forms.conj_aut σ) H i j
+    intro i hi j hj
+    rw [cmat.hermitian_entry N (cmat.map σ H) ps.1 i j hi hj]
+    unfold cmat.map def_forms.conj_aut
+    rw [cmat.hermitian_entry N H pos.1 i j hi hj,complex.conj_conj]
+  unfold cmat.energy; rw [cmat.pairing_congr N _ _ x x e]
+
++ cmat.contraction.transfer (N d : ℕ) (H U G : (ℕ → ℕ → ℂ)) (σ : ℂ → ℂ) (aut : cfield_aut σ)
+    (pos : cmat.is_psd N H) (x : ℕ → ℂ) :
+    cmat.apply N (cmat.adj (cmat.map (def_forms.conj_aut σ) G)) (cmat.apply N (cmat.map σ H) (cmat.apply d (cmat.map σ U) x))=
+    cmat.apply d (cmat.map σ (cmat.adj (cmat.cross_gram N H U G))) x
+  have e : cmat.adj (cmat.cross_gram N H U G)=cmat.mul N (cmat.adj G) (cmat.mul N H U)
+    funext i; funext j; exact cmat.adj_cross_gram N H U G pos.1 i j
+  have a : cmat.map σ (cmat.adj G)=cmat.adj (cmat.map (def_forms.conj_aut σ) G)
+    funext i; funext j; unfold cmat.map cmat.adj def_forms.conj_aut; rw [complex.conj_conj]
+  rw [e,cmat.map_mul σ aut,cmat.map_mul σ aut,a,cmat.apply_mul_fun N d,cmat.apply_mul_fun N d]
+
+-- Only the images of the comparison vectors enter the contraction test.
+-> cmat.contraction.at (N M d : ℕ) (H U G F : (ℕ → ℕ → ℂ)) (h : ℝ) (σ : ℂ → ℂ) : Prop :=
+  ∀ x : ℕ → ℂ, cmat.energy N (cmat.map σ H) (cmat.apply d (cmat.map σ U) (cmat.apply d (cmat.map σ F) x))≤
+    (h*h)*cmat.energy N (cmat.map σ H) (cmat.apply M (cmat.map σ G) (cmat.apply d (cmat.map σ (cmat.adj (cmat.cross_gram N H U G))) x))
+
++ cmat.contraction.det (N M d : ℕ) (H U G F : (ℕ → ℕ → ℂ)) (h B : ℝ)
+    (hp : 0<h) (nn : 0≤B) (pos : cmat.is_psd N H)
+    (reg : cmat.row_volume M d (cmat.cross_gram N H U G)≠complex.zero)
+    (size : ∀ f : ℂ → ℂ, cfield_aut f → cmat.is_psd N (cmat.map f H) ∧
+      ∀ z : ℕ → ℂ, h*cmat.energy N (cmat.map f H) (cmat.apply M (cmat.map f G) z)≤B*complex.re (cdot M z z))
+    (σ : ℂ → ℂ) (aut : cfield_aut σ)
+    (test : cmat.contraction.at N M d H U G F h σ) :
+    complex.abs (σ (cmat.det d F))≤B^d
+  have nz := cfield_aut.ne_zero σ aut _ reg
+  unfold cmat.row_volume at nz; rw [cfield_aut.det σ aut,cmat.map_mul σ aut] at nz
+  have r := cmat.gram_det_ne_zero_of_left_product M d _ _ nz
+  rw [cfield_aut.det σ aut]
+  apply cmat.det_le_of_embedded_bound M d _ _ r B nn
+  intro x
+  have p := (size σ aut).1
+  have hi : ∀ w : ℕ → ℂ, h*cmat.energy N (cmat.map σ H) (cmat.apply M (cmat.map (def_forms.conj_aut σ) G) w)≤B*complex.re (cdot M w w)
+    intro w; rw [cmat.contraction.metric N H σ pos p]
+    exact (size _ (def_forms.conj_aut_is_aut σ aut)).2 w
+  exact cmat.contraction.adjoint N M (cmat.map σ H) (cmat.map σ G) (cmat.map (def_forms.conj_aut σ) G) h B hp nn p (size σ aut).2 hi _ _ _ (cmat.contraction.transfer N d H U G σ aut pos (cmat.apply d (cmat.map σ F) x)) (test x)

@@ -1,0 +1,292 @@
+-- A change of variables may be additive without being CM-linear.
+-- Use the intersection of the original lattice with its preimage.
+import modular.finite_lattice_scaling
+import modular.finite_lattice_samples
+import modular.finite_gram_phase
+
+prop_structure cwfc.symplectic (d N m : ℕ) (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) :=
+  rep : ∀ x, csdr.rep_pt d N m x → csdr.rep_pt d N m (G x)
+  sub : ∀ x y, G (cm_adelic.difference x y)=cm_adelic.difference (G x) (G y)
+  bi : ∀ x y, csdr.rep_pt d N m x → csdr.rep_pt d N m y →
+    cm_adelic.bicharacter d N m (G x) (G y)=cm_adelic.bicharacter d N m x y
+  sign : ∀ x, csdr.rep_pt d N m x → cm_adelic.integral_at cfin_place m x →
+    cm_adelic.integral_at cfin_place m (G x) → ctd.semichar d N m (G x)=ctd.semichar d N m x
+  bound : ∀ D : ℕ, 1≤D → ∃ B : ℕ, 1≤B ∧ ∀ x, csdr.rep_pt d N m x → finlim.cleared m D x → finlim.cleared m B (G x)
+  back : ∀ D : ℕ, 1≤D → ∃ B : ℕ, 1≤B ∧ ∀ x, csdr.rep_pt d N m x → finlim.cleared m D (G x) → finlim.cleared m B x
+
++ cwfc.symplectic.neg (d N m : ℕ) (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (g : cwfc.symplectic d N m G) (x : ((ℂ → ℝ) → ℕ → ℂ)) :
+    G (fun w i => complex.neg (x w i))=(fun w i => complex.neg (G x w i))
+  have e : ∀ y : ((ℂ → ℝ) → ℕ → ℂ), cm_adelic.difference y (fun _ _ => complex.zero)=(fun w i => complex.neg (y w i))
+    intro y; funext w; funext i; unfold cm_adelic.difference; ring
+  rw [←e,g.sub,(finlim.grid.additive G g.sub).1,e]
+
++ cwfc.symplectic.kernel (d N m : ℕ) (field : ctp.field_ok d N)
+    (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (g : cwfc.symplectic d N m G)
+    (x y : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) (ry : csdr.rep_pt d N m y)
+    (a : cwop.near m x y) (b : cwop.near m (G x) (G y)) :
+    cwop.ker d N m (G x) (G y)=cwop.ker d N m x y
+  have t := (finlim.grid.additive G g.sub).2
+  have neg := cwfc.symplectic.neg d N m G g y
+  rw [cwop.near_def] at a b
+  rw [←neg,←t] at b
+  rw [cwop.ker_def,cwop.ker_def]
+  unfold cm_adelic.vacuum_translate cm_adelic.heisenberg
+  rw [←neg,←t,g.bi _ _ (cwop.rep_neg d N m field y ry) rx]
+  rw [ccpa.vac_int d N m _ b,ccpa.vac_int d N m _ a,g.sign _ (cwop.rep_diff d N m field x y rx ry) a b]
+
+-> cwfc.disk (d N m : ℕ) (x z : ((ℂ → ℝ) → ℕ → ℂ)) : Prop :=
+  csdr.rep_pt d N m z ∧ cwop.near m x z
+
+-> cwfc.same (m : ℕ) (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (x y : ((ℂ → ℝ) → ℕ → ℂ)) : Prop :=
+  cwop.near m (G x) (G y)
+
++ cwfc.same.common (m : ℕ) (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (x y z : ((ℂ → ℝ) → ℕ → ℂ))
+    (a : cwfc.same m G x y) (b : cwfc.same m G x z) : cwfc.same m G y z
+  exact cwop.near_trans m _ _ _ (cwop.near_symm m _ _ a) b
+
++ cwfc.disk.list (d N m : ℕ) (field : ctp.field_ok d N) (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ))
+    (g : cwfc.symplectic d N m G) (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) :
+    ∃ L : ℕ, ∃ Z : ℕ → ((ℂ → ℝ) → ℕ → ℂ), transversal (cwfc.disk d N m x) (cwfc.same m G) L Z
+  obtain ⟨D,dp,h,_,_⟩ := finlim.vector.clear d N m field (fun _ => x) (finlim.vec_const d N m x rx)
+  obtain ⟨B,bp,b⟩ := g.bound D dp
+  obtain ⟨J,Y,tab⟩ := finlim.lattice_list d N m B field bp (finlim.grid d N m B) (by intro y a; exact a.1) (by intro y a; exact a.2)
+  have cover : ∀ z, cwfc.disk d N m x z → ∃ i<J, ∃ j<1, cwop.near m (Y i) (G z)
+    intro z a
+    have cl := finlim.cleared.near m D z x (h 0) (cwop.near_symm m _ _ a.2)
+    obtain ⟨i,hi,c⟩ := tab.2.2 (G z) ⟨g.rep z a.1,b z a.1 cl⟩
+    exact ⟨i,hi,0,by omega,c⟩
+  have rel : ∀ i<J, ∀ j<1, ∀ z u, cwfc.disk d N m x z → cwfc.disk d N m x u →
+      cwop.near m (Y i) (G z) → cwop.near m (Y i) (G u) → cwfc.same m G z u
+    intro i hi j hj z u a t p q; exact cwop.near_trans m _ _ _ (cwop.near_symm m _ _ p) q
+  obtain ⟨L,_,Z,c⟩ := transversal.of_fibres (cwfc.disk d N m x) (cwfc.same m G) (cwfc.same.common m G) J 1 (fun i j z => cwop.near m (Y i) (G z)) cover rel
+  exact ⟨L,Z,c⟩
+
+-> cwfc.summand (d N m : ℕ) (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (x y : ((ℂ → ℝ) → ℕ → ℂ)) : ℂ :=
+  complex.mul (f (G y)) (cwop.ker d N m x y)
+
++ cwfc.summand.period (N0 d s m : ℕ) (par : cm_params N0 d)
+    (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (g : cwfc.symplectic d (cm_N1 N0 s) m G)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d (cm_N1 N0 s) m f) (x y z : ((ℂ → ℝ) → ℕ → ℂ))
+    (rx : csdr.rep_pt d (cm_N1 N0 s) m x) (a : cwfc.disk d (cm_N1 N0 s) m x y)
+    (b : cwfc.disk d (cm_N1 N0 s) m x z) (eq : cwfc.same m G z y) :
+    cwfc.summand d (cm_N1 N0 s) m G f x y=cwfc.summand d (cm_N1 N0 s) m G f x z
+  have h := cwop.near_trans m _ _ _ (cwop.near_symm m _ _ a.2) b.2
+  have e := cwop.near_symm m (G z) (G y) eq
+  have u := cwfc.fin_repro N0 d s m par f fin _ _ (g.rep y a.1) (g.rep z b.1)
+  rw [if_pos e,cwfc.symplectic.kernel d _ m (ctf.field_ok_of_params N0 d s par) G g y z a.1 b.1 h e] at u
+  have t := cwop.ker_compose N0 d s m par x y z rx a.1 b.1
+  rw [if_pos a.2] at t
+  exact cwop.alg_period _ _ _ _ _ u.symm t
+
+-> cwfc.disk.size (d N m : ℕ) (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) : ℕ :=
+  choice (fun L => ∃ Z, transversal (cwfc.disk d N m x) (cwfc.same m G) L Z)
+
+-> cwfc.disk.reps (d N m : ℕ) (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) : ℕ → ((ℂ → ℝ) → ℕ → ℂ) :=
+  choice (transversal (cwfc.disk d N m x) (cwfc.same m G) (cwfc.disk.size d N m G x))
+
++ cwfc.disk.valid (d N m : ℕ) (field : ctp.field_ok d N) (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ))
+    (g : cwfc.symplectic d N m G) (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) :
+    transversal (cwfc.disk d N m x) (cwfc.same m G) (cwfc.disk.size d N m G x) (cwfc.disk.reps d N m G x)
+  unfold cwfc.disk.reps cwfc.disk.size
+  exact choice.spec _ (choice.spec (fun L => ∃ Z, transversal (cwfc.disk d N m x) (cwfc.same m G) L Z) (cwfc.disk.list d N m field G g x rx))
+
+-> cwfc.average (d N m : ℕ) (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) : ℂ :=
+  csum (cwfc.disk.size d N m G x) (fun i => cwfc.summand d N m G f x (cwfc.disk.reps d N m G x i))
+
++ cwfc.average.eval (N0 d s m : ℕ) (par : cm_params N0 d)
+    (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (g : cwfc.symplectic d (cm_N1 N0 s) m G)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d (cm_N1 N0 s) m f) (x : ((ℂ → ℝ) → ℕ → ℂ))
+    (rx : csdr.rep_pt d (cm_N1 N0 s) m x) (L : ℕ) (Z : ℕ → ((ℂ → ℝ) → ℕ → ℂ))
+    (tab : transversal (cwfc.disk d (cm_N1 N0 s) m x) (cwfc.same m G) L Z) :
+    cwfc.average d (cm_N1 N0 s) m G f x=csum L (fun j => cwfc.summand d (cm_N1 N0 s) m G f x (Z j))
+  have b := cwfc.disk.valid d _ m (ctf.field_ok_of_params N0 d s par) G g x rx
+  unfold cwfc.average
+  apply transversal.csum_eq _ _ (cwfc.same.common m G) _ _ _ _ b tab
+  intro i hi j hj e; exact cwfc.summand.period N0 d s m par G g f fin x _ _ rx (b.1 i hi) (tab.1 j hj) e
+
++ cwfc.disk.move (d N m : ℕ) (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (x y : ((ℂ → ℝ) → ℕ → ℂ)) (e : cwop.near m x y)
+    (L : ℕ) (Z : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (tab : transversal (cwfc.disk d N m y) (cwfc.same m G) L Z) :
+    transversal (cwfc.disk d N m x) (cwfc.same m G) L Z
+  refine ⟨?_,tab.2.1,?_⟩
+  · intro i hi; obtain ⟨a,b⟩ := tab.1 i hi
+    exact ⟨a,cwop.near_trans m x y _ e b⟩
+  · intro u h; exact tab.2.2 u ⟨h.1,cwop.near_trans m y x u (cwop.near_symm m x y e) h.2⟩
+
++ cwfc.average.repro (N0 d s m : ℕ) (par : cm_params N0 d)
+    (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (g : cwfc.symplectic d (cm_N1 N0 s) m G)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d (cm_N1 N0 s) m f) :
+    cwop.reproduced d (cm_N1 N0 s) m (cwfc.average d (cm_N1 N0 s) m G f)
+  intro x y rx ry
+  by_cases e : cwop.near m x y
+  · obtain ⟨L,Z,t⟩ := cwfc.disk.list d _ m (ctf.field_ok_of_params N0 d s par) G g y ry
+    have h := cwfc.disk.move d _ m G x y e L Z t
+    rw [if_pos e,cwfc.average.eval N0 d s m par G g f fin x rx L Z h,cwfc.average.eval N0 d s m par G g f fin y ry L Z t,←csum.scale_left]
+    apply csum.congr; intro i hi
+    have k := cwop.ker_compose N0 d s m par x y (Z i) rx ry (t.1 i hi).1
+    rw [if_pos e] at k
+    unfold cwfc.summand; rw [←k]; ring
+  · rw [if_neg e,cwop.ker_zero d _ m x y e,complex.zero_mul]
+
+
+
++ cwfc.class_sum (m L : ℕ) (Z : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (P : ((ℂ → ℝ) → ℕ → ℂ) → Prop)
+    (t : transversal P (cwop.near m) L Z) (x : ((ℂ → ℝ) → ℕ → ℂ)) (a : ℂ) (support : a≠complex.zero → P x)
+    (h : ℕ → ℂ) (val : ∀ i<L, h i=(if cwop.near m x (Z i) then a else complex.zero)) :
+    csum L h=a
+  by_cases z : a=complex.zero
+  · rw [z]; apply csum.zero_of_all_zero; intro i hi
+    rw [val i hi,z]; by_cases p : cwop.near m x (Z i)
+    · rw [if_pos p]
+    · rw [if_neg p]
+  · obtain ⟨j,hj,a0⟩ := t.2.2 x (support z)
+    rw [←csum.single L j (fun _ => a) hj]
+    apply csum.congr; intro i hi
+    rw [val i hi]
+    by_cases b : i=j
+    · rw [if_pos b,b,if_pos (cwop.near_symm m _ _ a0)]
+    · have ne : ¬cwop.near m x (Z i)
+        intro q; exact b (t.2.1 i hi j hj (cwop.near_symm m _ _ (cwop.near_trans m _ _ _ a0 q)))
+      rw [if_neg b,if_neg ne]
+
++ cwfc.fin.of_support (d N m : ℕ) (field : ctp.field_ok d N) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (r : cwop.reproduced d N m f)
+    (D : ℕ) (pos : 1≤D) (cl : ∀ x, csdr.rep_pt d N m x → f x≠complex.zero → finlim.cleared m D x) :
+    cwfc.fin d N m f
+  obtain ⟨L,Z,t⟩ := finlim.lattice_list d N m D field pos (finlim.grid d N m D) (by intro y a; exact a.1) (by intro y a; exact a.2)
+  refine ⟨L,fun i => f (Z i),fun i w j => complex.neg (Z i w j),?_,?_⟩
+  · intro i hi; exact cwop.rep_neg d N m field _ (t.1 i hi).1
+  · intro x rx
+    symm; rw [cwfc.comb_def]
+    apply cwfc.class_sum m L Z (finlim.grid d N m D) t x (f x) (by intro h; exact ⟨rx,cl x rx h⟩)
+    intro i hi
+    have a := r x (Z i) rx (t.1 i hi).1
+    rw [cwop.ker_def,complex.mul_comm] at a
+    exact a
+
++ cwfc.fin.bounded (d N m : ℕ) (field : ctp.field_ok d N) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d N m f) :
+    ∃ D : ℕ, 1≤D ∧ ∀ x, csdr.rep_pt d N m x → f x≠complex.zero → finlim.cleared m D x
+  obtain ⟨D,pos,_,_,r,a,T,rt,ct,comb⟩ := finlim.packet_exists d N m field f fin
+  refine ⟨D,pos,?_⟩; intro x rx nz; by_contra bad
+  apply nz; rw [comb x rx,cwfc.comb_def]
+  apply csum.zero_of_all_zero; intro i hi
+  have ne : ¬cm_adelic.integral_at cfin_place m (cm_adelic.shift x (T i))
+    intro small
+    have z := finlim.grid.int m D _ (cwop.int_zero m)
+    apply bad; apply finlim.cleared_hit m D (fun _ _ => complex.zero) (T i) x z (ct i hi)
+    rw [ccpa.shift_zero_left]; exact small
+  unfold cm_adelic.vacuum_translate cm_adelic.heisenberg
+  rw [cm_adelic.vacuum_eq,if_neg ne,complex.mul_zero,complex.mul_zero]
+
++ cwfc.average.fin (N0 d s m : ℕ) (par : cm_params N0 d)
+    (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (g : cwfc.symplectic d (cm_N1 N0 s) m G)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d (cm_N1 N0 s) m f) :
+    cwfc.fin d (cm_N1 N0 s) m (cwfc.average d (cm_N1 N0 s) m G f)
+  have field := ctf.field_ok_of_params N0 d s par
+  obtain ⟨D,dp,cl⟩ := cwfc.fin.bounded d _ m field f fin
+  obtain ⟨B,bp,b⟩ := g.back D dp
+  apply cwfc.fin.of_support d _ m field _ (cwfc.average.repro N0 d s m par G g f fin) B bp
+  intro x rx nz; by_contra bad
+  obtain ⟨L,Z,t⟩ := cwfc.disk.list d _ m field G g x rx
+  apply nz; rw [cwfc.average.eval N0 d s m par G g f fin x rx L Z t]
+  apply csum.zero_of_all_zero; intro i hi
+  obtain ⟨r,e⟩ := t.1 i hi
+  have zero : f (G (Z i))=complex.zero
+    by_contra h
+    exact bad (finlim.cleared.near m B x (Z i) (b _ r (cl _ (g.rep _ r) h)) e)
+  unfold cwfc.summand; rw [zero,complex.zero_mul]
+
++ cwfc.summand.heis (d N n : ℕ) (hF : ctp.field_ok d N)
+    (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (g : cwfc.symplectic d N n G)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (x z u : ((ℂ → ℝ) → ℕ → ℂ)) (hx : csdr.rep_pt d N n x) (hz : csdr.rep_pt d N n z) (hu : csdr.rep_pt d N n u) :
+    cwfc.summand d N n G (cm_adelic.heisenberg d N n (G x) f) z (cm_adelic.shift u (fun w i => complex.neg (x w i))) =
+      complex.mul (cm_adelic.bicharacter d N n x z) (cwfc.summand d N n G f (cm_adelic.shift z x) u)
+  have back : cm_adelic.shift (cm_adelic.shift u (fun w i => complex.neg (x w i))) x = u
+    funext w
+    funext i
+    unfold cm_adelic.shift
+    ring
+  have ev : cm_adelic.shift z (fun w i => complex.neg (cm_adelic.shift u (fun w i => complex.neg (x w i)) w i)) = cm_adelic.shift (cm_adelic.shift z x) (fun w i => complex.neg (u w i))
+    funext w
+    funext i
+    unfold cm_adelic.shift
+    ring
+  have ph := cwop.phase_heis d N n hF x z u hx hz hu
+  have sub := cwop.rep_diff d N n hF u x hu hx
+  unfold cwfc.summand
+  rw [ccpa.heis_apply,g.bi x _ hx sub,←(finlim.grid.additive G g.sub).2,back]
+  rw [cwop.ker_def, cwop.ker_def]
+  unfold cm_adelic.vacuum_translate cm_adelic.heisenberg
+  rw [ev]
+  have alg : ∀ b1 b2 b3 b4 F V : ℂ, complex.mul b1 b2 = complex.mul b3 b4 →
+      complex.mul (complex.mul b1 F) (complex.mul b2 V) = complex.mul b3 (complex.mul F (complex.mul b4 V))
+    intro b1 b2 b3 b4 F V h
+    have e : complex.mul (complex.mul b1 F) (complex.mul b2 V) = complex.mul (complex.mul b1 b2) (complex.mul F V) := by ring
+    rw [e, h]
+    ring
+  exact alg _ _ _ _ _ _ ph
+
++ cwfc.disk.shift (d N m : ℕ) (field : ctp.field_ok d N)
+    (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (g : cwfc.symplectic d N m G) (x z : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x)
+    (L : ℕ) (Z : ℕ → ((ℂ → ℝ) → ℕ → ℂ))
+    (tab : transversal (cwfc.disk d N m (cm_adelic.shift z x)) (cwfc.same m G) L Z) :
+    transversal (cwfc.disk d N m z) (cwfc.same m G) L (fun j => cm_adelic.shift (Z j) (fun w i => complex.neg (x w i)))
+  have add := (finlim.grid.additive G g.sub).2
+  have neg := cwfc.symplectic.neg d N m G g x
+  refine ⟨?_,?_,?_⟩
+  · intro i hi; obtain ⟨r,h⟩ := tab.1 i hi
+    exact ⟨cwop.rep_diff d N m field _ _ r rx,(cwop.near_shift m x z (Z i)).mp h⟩
+  · intro i hi j hj eq; unfold cwfc.same at eq
+    rw [add,add,neg,cwop.near_shift2] at eq
+    exact tab.2.1 i hi j hj eq
+  · intro u hu
+    have back : cm_adelic.shift (cm_adelic.shift u x) (fun w i => complex.neg (x w i))=u
+      funext w; funext i; unfold cm_adelic.shift; ring
+    have hit : cwop.near m (cm_adelic.shift z x) (cm_adelic.shift u x)
+      rw [cwop.near_shift,back]; exact hu.2
+    obtain ⟨i,hi,e⟩ := tab.2.2 (cm_adelic.shift u x) ⟨csdr.rep_pt_shift d N m field _ _ hu.1 rx,hit⟩
+    have h := (cwop.near_shift2 m (G x) (G (Z i)) (G (cm_adelic.shift u x))).mpr e
+    rw [←neg,←add,←add,back] at h
+    exact ⟨i,hi,h⟩
+
++ cwfc.average.heis (N0 d s m : ℕ) (par : cm_params N0 d)
+    (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (g : cwfc.symplectic d (cm_N1 N0 s) m G)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d (cm_N1 N0 s) m f) (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) m x)
+    (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d (cm_N1 N0 s) m z) :
+    let N := cm_N1 N0 s in
+    cwfc.average d N m G (cm_adelic.heisenberg d N m (G x) f) z=cm_adelic.heisenberg d N m x (cwfc.average d N m G f) z
+  have field := ctf.field_ok_of_params N0 d s par
+  have r := csdr.rep_pt_shift d _ m field z x rz rx
+  obtain ⟨L,Z,t⟩ := cwfc.disk.list d _ m field G g _ r
+  have u := cwfc.disk.shift d _ m field G g x z rx L Z t
+  have h := cwfc.fin_heis d _ m field f fin _ (g.rep x rx)
+  rw [ccpa.heis_apply,cwfc.average.eval N0 d s m par G g _ h z rz L _ u,cwfc.average.eval N0 d s m par G g f fin _ r L Z t,←csum.scale_left]
+  apply csum.congr; intro i hi
+  exact cwfc.summand.heis d _ m field G g f x z (Z i) rx rz (t.1 i hi).1
+
+
+
++ cwfc.kernel_sum (L p : ℕ) (a : ℕ → ℂ) (F : ℕ → ℕ → ℂ) (K : ℕ → ℂ) :
+    csum L (fun i => complex.mul (csum p (fun j => complex.mul (a j) (F j i))) (K i))=
+      csum p (fun j => complex.mul (a j) (csum L (fun i => complex.mul (F j i) (K i))))
+  simp only [←csum.scale_right,←csum.scale_left]
+  rw [csum.swap L]; apply csum.congr; intro j hj
+  apply csum.congr; intro i hi; ring
+
++ cwfc.kernel_scale (L : ℕ) (a : ℂ) (f K : ℕ → ℂ) :
+    csum L (fun i => complex.mul (complex.mul a (f i)) (K i))=complex.mul a (csum L (fun i => complex.mul (f i) (K i)))
+  rw [←csum.scale_left]; apply csum.congr; intro i hi; ring
+
++ cwfc.average.op (N0 d s m : ℕ) (par : cm_params N0 d)
+    (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (g : cwfc.symplectic d (cm_N1 N0 s) m G) :
+    cwfc.op d (cm_N1 N0 s) m (cwfc.average d (cm_N1 N0 s) m G) G
+  refine ⟨?_,?_,?_,?_,?_,?_⟩
+  · intro f hf; exact cwfc.average.fin N0 d s m par G g f hf
+  · intro f h hf eq z rz
+    have t := cwfc.disk.valid d _ m (ctf.field_ok_of_params N0 d s par) G g z rz
+    unfold cwfc.average; apply csum.congr; intro i hi
+    unfold cwfc.summand; rw [eq _ (g.rep _ (t.1 i hi).1)]
+  · intro p a F hf z rz; unfold cwfc.average cwfc.summand
+    exact cwfc.kernel_sum (cwfc.disk.size d (cm_N1 N0 s) m G z) p a (fun j i => F j (G (cwfc.disk.reps d (cm_N1 N0 s) m G z i))) (fun i => cwop.ker d (cm_N1 N0 s) m z (cwfc.disk.reps d (cm_N1 N0 s) m G z i))
+  · intro a f hf z rz; unfold cwfc.average cwfc.summand
+    exact cwfc.kernel_scale (cwfc.disk.size d (cm_N1 N0 s) m G z) a (fun i => f (G (cwfc.disk.reps d (cm_N1 N0 s) m G z i))) (fun i => cwop.ker d (cm_N1 N0 s) m z (cwfc.disk.reps d (cm_N1 N0 s) m G z i))
+  · intro x rx; exact g.rep x rx
+  · intro f hf x rx z rz; exact cwfc.average.heis N0 d s m par G g f hf x rx z rz

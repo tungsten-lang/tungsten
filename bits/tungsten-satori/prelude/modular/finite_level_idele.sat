@@ -1,0 +1,70 @@
+-- A generator for the product of a finite set of places. Extend
+-- the support by equality on E so the representative is coherent
+-- even at arguments which are not places.
+import modular.finite_idele_families
+import number_theory.nf_divisors
+
+-> finlevel.hit (E : ℂ → Prop) (Q : (ℂ → ℝ) → Prop) (w : ℂ → ℝ) : Prop :=
+  ∃ v, cfin_place v ∧ Q v ∧ cnf_same E v w
+
+-> finlevel.gen (E : ℂ → Prop) (Q : (ℂ → ℝ) → Prop) (w : ℂ → ℝ) : ℂ :=
+  if finlevel.hit E Q w then choice (cnf_unif E w) else complex.one
+
++ finlevel.unif (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (Q : (ℂ → ℝ) → Prop)
+    (w : ℂ → ℝ) (hit : finlevel.hit E Q w) :
+    cnf_unif E w (finlevel.gen E Q w)
+  unfold finlevel.gen; rw [if_pos hit]
+  obtain ⟨v,⟨p,pv⟩,q,same⟩ := hit
+  obtain ⟨z,h⟩ := cnf.exists_unif E n nf p v pv
+  exact choice.spec (cnf_unif E w) ⟨z,cnf_unif.congr E v w same z h⟩
+
++ finlevel.same (E : ℂ → Prop) (Q : (ℂ → ℝ) → Prop) (v w : ℂ → ℝ) (same : cnf_same E v w) :
+    finlevel.gen E Q v=finlevel.gen E Q w
+  have e : finlevel.hit E Q v=finlevel.hit E Q w
+    constructor
+    · intro h; obtain ⟨t,ft,qt,l⟩ := h
+      exact ⟨t,ft,qt,cnf_same.trans E t v w l same⟩
+    · intro h; obtain ⟨t,ft,qt,l⟩ := h
+      exact ⟨t,ft,qt,cnf_same.trans E t w v l (cnf_same.symm E v w same)⟩
+  have f : cnf_unif E v=cnf_unif E w
+    funext z; constructor
+    · exact cnf_unif.congr E v w same z
+    · exact cnf_unif.congr E w v (cnf_same.symm E v w same) z
+  unfold finlevel.gen; rw [e,f]
+
++ finlevel.off (E : ℂ → Prop) (Q : (ℂ → ℝ) → Prop)
+    (stable : ∀ v w, cfin_place v → cfin_place w → cnf_same E v w → Q v → Q w)
+    (w : ℂ → ℝ) (fw : cfin_place w) (h : ¬ Q w) : finlevel.gen E Q w=complex.one
+  have miss : ¬finlevel.hit E Q w
+    intro u; obtain ⟨v,fv,q,e⟩ := u; exact h (stable v w fv fw e q)
+  unfold finlevel.gen; rw [if_neg miss]
+
++ finlevel.order (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (Q : (ℂ → ℝ) → Prop)
+    (stable : ∀ v w, cfin_place v → cfin_place w → cnf_same E v w → Q v → Q w) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    cnf_ord E w (finlevel.gen E Q w)=(if Q w then 1 else 0)
+  by_cases h : Q w
+  · rw [if_pos h]
+    exact cnf_ord.unif E n nf p w pw _ (finlevel.unif E n nf Q w ⟨w,⟨p,pw⟩,h,cnf_same.refl E w⟩)
+  · rw [if_neg h,finlevel.off E Q stable w ⟨p,pw⟩ h,cnf_ord.one E n nf p w pw]
+
++ finlevel.idele (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (Q : (ℂ → ℝ) → Prop)
+    (stable : ∀ v w, cfin_place v → cfin_place w → cnf_same E v w → Q v → Q w)
+    (B : ℕ) (bound : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → Q w → p≤B) :
+    cm_finite_phase.idele E (finlevel.gen E Q)
+  have nz : ∀ w, finlevel.gen E Q w≠complex.zero
+    intro w; by_cases h : finlevel.hit E Q w
+    · exact (finlevel.unif E n nf Q w h).2.1
+    · unfold finlevel.gen; rw [if_neg h]; exact complex.one_ne_zero
+  have mem : ∀ w, cfin_place w → E (finlevel.gen E Q w)
+    intro w fw; by_cases h : finlevel.hit E Q w
+    · exact (finlevel.unif E n nf Q w h).1
+    · unfold finlevel.gen; rw [if_neg h]; exact nf.1.1.2.1
+  have away : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → B<p → finlevel.gen E Q w=complex.one
+    intro p w pw hp
+    apply finlevel.off E Q stable w ⟨p,pw⟩; intro h
+    have e := bound p w pw h; omega
+  refine ⟨nz,⟨mem,finlevel.same E Q,B,?_⟩,⟨?_,?_,B,?_⟩⟩
+  · intro p w pw hp; rw [away p w pw hp,cpadic_place.one p w pw]; linarith
+  · intro w fw; exact nf.1.2 _ (mem w fw) (nz w)
+  · intro v w h; rw [finlevel.same E Q v w h]
+  · intro p w pw hp; rw [away p w pw hp,complex.inv_one,cpadic_place.one p w pw]; linarith

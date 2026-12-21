@@ -1,0 +1,97 @@
+-- Polynomial matrix operations preserve simultaneous congruence.
+-- Inversion below is only used when the determinant is identically one.
+import modular.finite_rational_limits
+import modular.graded_skew
+
+-> fprec.matrix (E : ℂ → Prop) (n : ℕ)
+    (A : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, ∀ j<n, fprec.limit E (fun t w => A t w i j) (fun w => X w i j)
+
++ fprec.matrix.mul (E : ℂ → Prop) (r : ℕ) (nf : cnf E r) (n : ℕ)
+    (A B : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : fprec.matrix E n A X) (b : fprec.matrix E n B Y) :
+    fprec.matrix E n (fun t w => cmat.mul n (A t w) (B t w)) (fun w => cmat.mul n (X w) (Y w))
+  intro i hi j hj; unfold cmat.mul; apply fprec.limit.sum E r nf n (fun t w k => complex.mul (A t w i k) (B t w k j)) (fun w k => complex.mul (X w i k) (Y w k j))
+  intro k hk; exact fprec.limit.mul E nf.1 _ _ _ _ (a i hi k hk) (b k hk j hj)
+
++ fprec.matrix.minor (E : ℂ → Prop) (n : ℕ)
+    (A : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : fprec.matrix E n A X) (i j : ℕ) :
+    fprec.matrix E (n-1) (fun t w => minor_mat (A t w) i j) (fun w => minor_mat (X w) i j)
+  intro u hu v hv; unfold minor_mat
+  have ri : (if u<i then u else u+1)<n
+    by_cases e : u<i
+    · rw [if_pos e]; omega
+    · rw [if_neg e]; omega
+  have cj : (if v<j then v else v+1)<n
+    by_cases e : v<j
+    · rw [if_pos e]; omega
+    · rw [if_neg e]; omega
+  exact a _ ri _ cj
+
++ fprec.sign (E : ℂ → Prop) (r : ℕ) (nf : cnf E r) (k : ℕ) :
+    fprec.limit E (fun t w => csign k) (fun w => csign k)
+  apply fprec.scalar E r nf
+  by_cases e : k%2=0
+  · rw [csign.even k e]; exact nf.1.1.2.1
+  · rw [csign.odd k e]; exact nf.1.1.2.2.2.1 _ nf.1.1.2.1
+
++ fprec.matrix.det (E : ℂ → Prop) (r : ℕ) (nf : cnf E r) (n : ℕ) :
+    ∀ (A : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ), fprec.matrix E n A X →
+      fprec.limit E (fun t w => cmat.det n (A t w)) (fun w => cmat.det n (X w))
+  induction n with A X a m ih A X a
+  · simp only [cmat.det_zero_eq]; exact fprec.scalar E r nf _ nf.1.1.2.1
+  · change fprec.limit E (fun t w => cmat.det (m+1) (A t w)) (fun w => cmat.det (m+1) (X w))
+    simp only [cmat.det_succ_eq]; apply fprec.limit.sum E r nf (m+1) (fun t w j => complex.mul (csign (m+j)) (complex.mul (A t w m j) (cmat.det m (minor_mat (A t w) m j)))) (fun w j => complex.mul (csign (m+j)) (complex.mul (X w m j) (cmat.det m (minor_mat (X w) m j)))); intro j hj
+    have h := fprec.matrix.minor E (m+1) A X a m j
+    have e : m+1-1=m := by omega
+    rw [e] at h
+    exact fprec.limit.mul E nf.1 _ _ _ _ (fprec.sign E r nf (m+j)) (fprec.limit.mul E nf.1 _ _ _ _ (a m (by omega) j hj) (ih _ _ h))
+
++ fprec.matrix.inv (E : ℂ → Prop) (r : ℕ) (nf : cnf E r) (n : ℕ)
+    (A : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : fprec.matrix E n A X) (da : ∀ t w, cfin_place w → cmat.det n (A t w)=complex.one)
+    (dx : ∀ w, cfin_place w → cmat.det n (X w)=complex.one) :
+    fprec.matrix E n (fun t w => cmat.inv n (A t w)) (fun w => cmat.inv n (X w))
+  intro i hi j hj
+  have h := fprec.matrix.det E r nf (n-1) _ _ (fprec.matrix.minor E n A X a j i)
+  have u := fprec.limit.mul E nf.1 _ _ _ _ (fprec.sign E r nf (j+i)) h
+  apply fprec.limit.change E _ _ _ _ u
+  · intro t w fw; unfold cmat.inv cmat.adjugate cmat.cofactor; rw [da t w fw,complex.inv_one,complex.one_mul]
+  · intro w fw; unfold cmat.inv cmat.adjugate cmat.cofactor; rw [dx w fw,complex.inv_one,complex.one_mul]
+
++ fprec.matrix.fixed (E : ℂ → Prop) (r : ℕ) (nf : cnf E r) (n : ℕ)
+    (H : ℕ → ℕ → ℂ) (h : ∀ i<n, ∀ j<n, E (H i j)) :
+    fprec.matrix E n (fun t w => H) (fun w => H)
+  intro i hi j hj; exact fprec.scalar E r nf _ (h i hi j hj)
+
++ fprec.matrix.id (E : ℂ → Prop) (r : ℕ) (nf : cnf E r) (n : ℕ) :
+    fprec.matrix E n (fun t w => cmat.id) (fun w => cmat.id)
+  exact fprec.matrix.fixed E r nf n cmat.id (by intro i hi j hj; exact csubring.identity_entry E nf.1.1 i j)
+
++ fprec.matrix.scale (E : ℂ → Prop) (r : ℕ) (nf : cnf E r) (n : ℕ) (z : ℂ) (ez : E z)
+    (A : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : fprec.matrix E n A X) :
+    fprec.matrix E n (fun t w => cmat.scalar_multiple z (A t w)) (fun w => cmat.scalar_multiple z (X w))
+  intro i hi j hj; exact fprec.limit.mul E nf.1 _ _ _ _ (fprec.scalar E r nf z ez) (a i hi j hj)
+
++ fprec.matrix.add (E : ℂ → Prop) (field : csubfield E) (n : ℕ)
+    (A B : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : fprec.matrix E n A X) (b : fprec.matrix E n B Y) :
+    fprec.matrix E n (fun t w => cuwa.madd (A t w) (B t w)) (fun w => cuwa.madd (X w) (Y w))
+  intro i hi j hj; exact fprec.limit.add E field _ _ _ _ (a i hi j hj) (b i hi j hj)
+
++ fprec.matrix.sub (E : ℂ → Prop) (field : csubfield E) (n : ℕ)
+    (A B : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : fprec.matrix E n A X) (b : fprec.matrix E n B Y) :
+    fprec.matrix E n (fun t w => cuwa.msub (A t w) (B t w)) (fun w => cuwa.msub (X w) (Y w))
+  intro i hi j hj; exact fprec.limit.sub E field _ _ _ _ (a i hi j hj) (b i hi j hj)
+
++ fprec.matrix.test (E : ℂ → Prop) (n : ℕ)
+    (A : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : fprec.matrix E n A X) (Z : (ℂ → ℝ) → ℂ) (z : cm_finite_phase.represented E Z) :
+    fprec.event (fun t => ∀ i<n, ∀ j<n, fprec.small Z (fun w => complex.sub (A t w i j) (X w i j)))
+  apply fprec.event.all n (fun i t => ∀ j<n, fprec.small Z (fun w => complex.sub (A t w i j) (X w i j)))
+  intro i hi
+  apply fprec.event.all n (fun j t => fprec.small Z (fun w => complex.sub (A t w i j) (X w i j)))
+  intro j hj; exact (a i hi j hj).test Z z

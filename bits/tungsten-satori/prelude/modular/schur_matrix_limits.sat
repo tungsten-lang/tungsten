@@ -1,0 +1,37 @@
+-- Evaluate a fixed multivariate polynomial along a converging
+-- sequence of coordinates, then apply the Schur entry formula.
+import modular.weight_minor_limits
+import algebra.weyl_cartan_branching
+
++ mvpoly.eval.tends (n D : ℕ) (Q : (ℕ → ℕ) → ℂ) (F : ℕ → ℕ → ℂ) (A : ℕ → ℂ)
+    (h : ∀ i<n, ctends_to (fun t => F t i) (A i)) :
+    ctends_to (fun t => mvpoly.eval n D Q (F t)) (mvpoly.eval n D Q A)
+  unfold mvpoly.eval
+  apply cfk.tends_csum (sernau.box_card n (fun _ => D)) (fun i t => complex.mul (Q (sernau.box_at n (fun _ => D) i)) (mvpoly.monom_eval n (sernau.box_at n (fun _ => D) i) (F t)))
+  intro i hi
+  set a := sernau.box_at n (fun _ => D) i
+  apply ctends_to.mul _ _ _ _ (ctends_to.const (Q a))
+  unfold mvpoly.monom_eval
+  apply ctends_to.cprod n (fun t j => cpow_nat (F t j) (a j))
+  intro j hj; exact ctends_to.cpow_nat _ _ (h j hj) (a j)
+
++ cmat.tends.schur (n : ℕ) (κ : ℕ → ℕ) (F : ℕ → Mat n n) (A : Mat n n) (h : cmat.tends n F A) :
+    cmat.tends (schur.dim n κ) (fun t => schur.mat n κ (F t)) (schur.mat n κ A)
+  intro i hi j hj
+  obtain ⟨Q,g,e⟩ := schur.mat_entry_is_mvpoly n κ i j hi hj
+  simp only [e]
+  apply mvpoly.eval.tends (n*n) (schur.deg n κ) Q (fun t => mvpoly.mat_vec n (F t))
+  intro a ha
+  have p : 0<n := by by_contra no; have z : n=0 := by omega; rw [z] at ha; simp at ha; omega
+  exact h (a/n) ((div_lt_iff_lt_mul.nat a n n p).mpr ha) (a%n) (mod_lt.nat a n p)
+
++ cmat.tends.in_basis (n : ℕ) (B : Mat n n) (F : ℕ → Mat n n) (A : Mat n n) (h : cmat.tends n F A) :
+    cmat.tends n (fun t => cmat.in_basis n B (F t)) (cmat.in_basis n B A)
+  exact cmat.tends.mul n _ _ _ _ (cmat.tends.mul n _ _ _ _ (cmat.tends.const n B) h) (cmat.tends.const n (cmat.inv n B))
+
++ cmat.tends.apply_vec (n : ℕ) (F : ℕ → Mat n n) (A : Mat n n) (h : cmat.tends n F A)
+    (v : ℕ → ℂ) (i : ℕ) (hi : i<n) :
+    ctends_to (fun t => cmat.apply n (F t) v i) (cmat.apply n A v i)
+  unfold cmat.apply
+  apply cfk.tends_csum n (fun j t => complex.mul (F t i j) (v j))
+  intro j hj; exact ctends_to.mul _ _ _ _ (h i hi j hj) (ctends_to.const (v j))

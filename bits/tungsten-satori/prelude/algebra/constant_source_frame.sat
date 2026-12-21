@@ -1,0 +1,102 @@
+-- Source coefficients whose synthesis has a constant value along a family of arguments.
+import algebra.metric_reading_kernel
+import analysis.family_sum
+import algebra.metric_evaluation_rows
+
+prop_structure period.constant_space (n : ℕ) (src : ℕ → α → ℂ) (g : β → α) (base : β) (G : Mat n n) (I : FunctionSamples β) (F : MetricFrame) :=
+  ambient : F.ambient=n
+  metric : F.metric=G
+  regular : F.regular
+  dimension : F.dim+I.size=n
+  contains : ∀ v : Vec n, F.contains v ↔ ∀ u, period.synthesis n src v (g u)=period.synthesis n src v (g base)
+  sample : ∀ v : Vec n, F.contains v ↔ ∀ k<I.size, period.synthesis n src v (g (I.point k))=period.synthesis n src v (g base)
+  rank_zero : I.size=0 ↔ ∀ i<n, ∀ u, src i (g u)=src i (g base)
+  project : ∀ v : Vec n, ∀ u, period.synthesis n src (F.project v) (g u)=period.synthesis n src (F.project v) (g base)
+
++ period.exists_constant_space (n : ℕ) (src : ℕ → α → ℂ) (g : β → α) (base : β) (G : Mat n n) (pd : cmat.is_pd n G) :
+    ∃ (I : FunctionSamples β) (F : MetricFrame), period.constant_space n src g base G I F
+  set diff := fun i u => complex.sub (src i (g u)) (src i (g base)) with hd
+  set fixed := fun v u => period.synthesis n src v (g u)=period.synthesis n src v (g base) with hf
+  have sub : ∀ (v : Vec n) (u : β), period.synthesis n diff v u=complex.sub (period.synthesis n src v (g u)) (period.synthesis n src v (g base)) := by
+    intro v u; unfold period.synthesis; rw [←csum.sub]; apply csum.congr; intro i ii; rw [hd]; ring
+  have test : ∀ u, True → ∀ v : Vec n, fixed v u ↔ period.synthesis n diff v u=complex.zero := by
+    intro u yes v; rw [hf,sub]; constructor; (intro eq; rw [eq,complex.sub_self]); (intro zero; exact cfs.eq_of_sub_eq_zero _ _ zero)
+  obtain ⟨I,sol⟩ := FunctionSamples.common_kernel n diff (fun _ => True) G pd fixed test
+  set F := I.nullspace n diff G with hF
+  have mem : ∀ v : Vec n, F.contains v ↔ ∀ u, fixed v u := by
+    intro v; rw [hF,sol.contains v]; constructor; (intro all u; exact all u trivial); (intro all u _; exact all u)
+  have sample : ∀ v : Vec n, F.contains v ↔ ∀ k<I.size, fixed v (I.point k) := by intro v; rw [hF,sol.contains v,sol.test v]
+  have zero : I.size=0 ↔ ∀ i<n, ∀ u, src i (g u)=src i (g base)
+    constructor
+    · intro empty i ii u
+      set v := fun k => cmat.id k i with hv
+      have yes := (sample v).mpr (by intro k kk; rw [empty] at kk; exfalso; omega)
+      have hit := (mem v).mp yes u; rw [hf] at hit
+      have eval : ∀ x : α, period.synthesis n src v x=src i x := by
+        intro x; rw [hv]; exact cmat.mul_id_right n (fun (_ : ℕ) j => src j x) 0 i ii
+      rw [eval,eval] at hit; exact hit
+    · intro all; by_contra nonempty; have pos : 0<I.size := by omega
+      obtain ⟨v,at_sample⟩ := sol.basis.interpolate (fun _ => complex.one)
+      have val := at_sample 0 pos
+      have nil : period.synthesis n diff v (I.point 0)=complex.zero := by
+        unfold period.synthesis; apply csum.zero_of_all_zero; intro i ii; rw [hd,all i ii,complex.sub_self,complex.zero_mul]
+      rw [nil] at val; exact complex.one_ne_zero val.symm
+  use I,F; refine ⟨(by rw [hF]; exact sol.ambient),(by rw [hF]; exact sol.metric),(by rw [hF]; exact sol.regular),(by rw [hF]; exact sol.dimension),?_,?_,zero,?_⟩
+  · rw [hf] at mem; exact mem
+  · rw [hf] at sample; exact sample
+  · intro v; have all := (mem (F.project v)).mp (MetricFrame.project_mem F v); rw [hf] at all; exact all
+
++ period.constant_space.column_test (n m : ℕ) (src : ℕ → α → ℂ) (g : β → α) (base : β) (G : Mat n n) (I : FunctionSamples β) (F : MetricFrame)
+    (space : period.constant_space n src g base G I F) (M : Mat n m) (z : Vec m) (target : ℂ) :
+    let val := fun u => period.synthesis m (period.columns n src M) z (g u) in
+    (∀ u, val u=target) ↔ val base=target ∧ F.contains (cmat.apply m M z)
+  set val := fun u => period.synthesis m (period.columns n src M) z (g u) with hv
+  have eq : ∀ u, val u=period.synthesis n src (cmat.apply m M z) (g u) := by intro u; rw [hv,period.synthesis_columns]
+  constructor
+  · intro all; refine ⟨all base,?_⟩; apply (space.contains _).mpr; intro u; rw [←eq u,←eq base]; rw [hv,all u,all base]
+  · intro tests u; have same := (space.contains _).mp tests.2 u; rw [←eq u,←eq base,hv] at same; rw [same]; exact tests.1
+
++ period.constant_space.image_columns (n m : ℕ) (src : ℕ → α → ℂ) (g : β → α) (base : β) (G : Mat n n) (I : FunctionSamples β) (F : MetricFrame)
+    (space : period.constant_space n src g base G I F) (M : Mat n m) :
+    (∀ z : Vec m, F.contains (cmat.apply m M z)) ↔ ∀ k<I.size, ∀ r<m, period.columns n src M r (g (I.point k))=period.columns n src M r (g base)
+  constructor
+  · intro all k kk r rr
+    set z := fun a => cmat.id a r with hz
+    have sample := (space.sample (cmat.apply m M z)).mp (all z) k kk
+    have entry : ∀ i : ℕ, cmat.apply m M z i=M i r := by intro i; rw [hz]; exact cmat.mul_id_right m M i r rr
+    have row : ∀ x : α, period.synthesis n src (cmat.apply m M z) x=period.columns n src M r x := by
+      intro x; unfold period.columns period.synthesis; apply csum.congr; intro i ii; rw [entry i]
+    rw [row,row] at sample; exact sample
+  · intro equal z; apply (space.sample _).mpr; intro k kk
+    rw [←period.synthesis_columns,←period.synthesis_columns]; unfold period.synthesis
+    apply csum.congr; intro r rr; rw [equal k kk r rr]
+
++ period.constant_space.adjoint_samples (S : MetricFrame) (m : ℕ) (H : Mat m m) (U : Mat m S.ambient) (inv : cmat.det S.ambient S.metric≠complex.zero)
+    (src : ℕ → α → ℂ) (g : β → α) (base : β) (G : Mat S.ambient S.ambient) (I : FunctionSamples β) (F : MetricFrame)
+    (space : period.constant_space S.ambient src g base G I F) :
+    let M := S.from_adjoint m H U in let row := fun u => S.raise_row (fun i => src i (g u)) in
+    let read := fun u z => cmat.apply m (cmat.mul S.ambient (fun _ => row u) (cmat.frame_dual m H U)) z 0 in
+    ∀ z : Vec m, F.contains (cmat.apply m M z) ↔ ∀ k<I.size, read (I.point k) z=read base z
+  intro z
+  have paired : ∀ u, period.synthesis S.ambient src (cmat.apply m (S.from_adjoint m H U) z) (g u)=
+      cmat.apply m (cmat.mul S.ambient (fun _ => S.raise_row (fun i => src i (g u))) (cmat.frame_dual m H U)) z 0 := by
+    intro u; rw [←period.synthesis_columns]; unfold period.synthesis cmat.apply; apply csum.congr; intro r rr
+    rw [MetricFrame.from_adjoint_column S m H U inv src r rr (g u)]
+  rw [space.sample]; constructor
+  · intro at_sample k kk; have val := at_sample k kk; rw [paired,paired] at val; exact val
+  · intro at_sample k kk; rw [paired,paired]; exact at_sample k kk
+
++ period.constant_space.pullback (n m : ℕ) (src : ℕ → α → ℂ) (g : β → α) (base : β) (G : Mat n n) (I : FunctionSamples β) (F : MetricFrame)
+    (space : period.constant_space n src g base G I F) (M : Mat n m) (H : Mat m m) (pd : cmat.is_pd m H) :
+    ∃ (J : FunctionSamples β) (E : MetricFrame), period.constant_space m (period.columns n src M) g base H J E ∧
+      (∀ z : Vec m, E.contains z ↔ F.contains (cmat.apply m M z)) ∧
+      (J.size=0 ↔ ∀ k<I.size, ∀ r<m, period.columns n src M r (g (I.point k))=period.columns n src M r (g base))
+  obtain ⟨J,E,induced⟩ := period.exists_constant_space m (period.columns n src M) g base H pd
+  use J,E; refine ⟨induced,?_,?_⟩
+  · intro z; rw [induced.contains,space.contains]; constructor
+    · intro every u; have eq := every u; rw [period.synthesis_columns,period.synthesis_columns] at eq; exact eq
+    · intro every u; rw [period.synthesis_columns,period.synthesis_columns]; exact every u
+  · rw [induced.rank_zero]; constructor
+    · intro all k kk r rr; exact all r rr (I.point k)
+    · intro tests r rr u; have one := (space.sample (fun i => M i r)).mpr (by intro k kk; exact tests k kk r rr)
+      exact (space.contains (fun i => M i r)).mp one u

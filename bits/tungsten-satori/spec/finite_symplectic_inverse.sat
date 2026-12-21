@@ -1,0 +1,8 @@
+import modular.finite_symplectic_inverse
+
+#axioms cwfc.average.vacuum
+#axioms cwfc.average.origin
+#axioms cwfc.disk.index.ne
+#axioms cwfc.average.mass
+#axioms cwfc.average.inverse
+#axioms cwfc.average.undo

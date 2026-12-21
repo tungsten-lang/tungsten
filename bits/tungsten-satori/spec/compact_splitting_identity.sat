@@ -1,0 +1,7 @@
+import modular.compact_splitting_identity
+
+#axioms cmat.block.of_compact
+#axioms cmat.orbit_value.block
+#axioms dsnear.divergence_identity.of_order
+#axioms dsnear.divergence_identity.of_gap
+#axioms dsnear.splitting.of_gap

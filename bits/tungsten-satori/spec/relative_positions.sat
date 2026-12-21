@@ -1,0 +1,8 @@
+import modular.relative_positions
+
+#axioms amp.reduction.inverse
+#axioms cspa.sub.group
+#axioms amp.relative.product
+#axioms amp.relative.inverse
+#axioms amp.over.positions
+#axioms amp.over.image

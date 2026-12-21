@@ -1,0 +1,58 @@
+-- Representatives of finite ideles with values in the number field.
+-- Nonzero values can be chosen even on arguments outside finite places.
+import number_theory.cm_adele_character
+import number_theory.hecke_u1
+import algebra.valuation_extend
+
+prop_structure cm_finite_phase.idele (E : ℂ → Prop) (x : (ℂ → ℝ) → ℂ) :=
+  nz : ∀ w, x w≠complex.zero
+  val : cm_finite_phase.family E x
+  back : cm_finite_phase.family E (fun w => complex.inv (x w))
+
++ cm_finite_phase.idele.const (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (a : ℂ) (mem : E a) (nz : a≠complex.zero) :
+    cm_finite_phase.idele E (fun w => a)
+  exact ⟨fun w => nz,cm_finite_phase.family.constant E n nf a mem,cm_finite_phase.family.constant E n nf _ (nf.1.2 a mem nz)⟩
+
++ cm_finite_phase.idele.choose (E : ℂ → Prop) (S : (ℂ → ℝ) → Prop)
+    (stable : ∀ v w, cnf_same E v w → (S v ↔ S w)) (x y : (ℂ → ℝ) → ℂ)
+    (a : cm_finite_phase.idele E x) (b : cm_finite_phase.idele E y) :
+    cm_finite_phase.idele E (fun w => if S w then x w else y w)
+  refine ⟨?_,cm_finite_phase.family.select E S x y stable a.val b.val,?_⟩
+  · intro w; by_cases h : S w
+    · rw [if_pos h]; exact a.nz w
+    · rw [if_neg h]; exact b.nz w
+  · have eq : (fun w => complex.inv (if S w then x w else y w))=(fun w => if S w then complex.inv (x w) else complex.inv (y w))
+      funext w; by_cases h : S w
+      · rw [if_pos h,if_pos h]
+      · rw [if_neg h,if_neg h]
+    rw [eq]; exact cm_finite_phase.family.select E S _ _ stable a.back b.back
+
++ cm_finite_phase.idele.inv (E : ℂ → Prop) (x : (ℂ → ℝ) → ℂ) (a : cm_finite_phase.idele E x) :
+    cm_finite_phase.idele E (fun w => complex.inv (x w))
+  refine ⟨fun w => complex.inv_ne_zero _ (a.nz w),a.back,?_⟩
+  have eq : (fun w => complex.inv (complex.inv (x w)))=x := by funext w; exact complex.inv_inv _ (a.nz w)
+  rw [eq]; exact a.val
+
++ cm_finite_phase.idele.mul (E : ℂ → Prop) (f : csubfield E) (x y : (ℂ → ℝ) → ℂ)
+    (a : cm_finite_phase.idele E x) (b : cm_finite_phase.idele E y) :
+    cm_finite_phase.idele E (fun w => complex.mul (x w) (y w))
+  refine ⟨fun w => complex.mul_ne_zero _ _ (a.nz w) (b.nz w),cm_finite_phase.family.mul E f x y a.val b.val,?_⟩
+  have eq : (fun w => complex.inv (complex.mul (x w) (y w)))=(fun w => complex.mul (complex.inv (x w)) (complex.inv (y w)))
+    funext w; exact complex.inv_mul _ _ (a.nz w) (b.nz w)
+  rw [eq]; exact cm_finite_phase.family.mul E f _ _ a.back b.back
+
++ cm_finite_phase.idele.star (E : ℂ → Prop) (closed : ∀ z, E z → E (complex.conj z))
+    (x : (ℂ → ℝ) → ℂ) (a : cm_finite_phase.idele E x) :
+    cm_finite_phase.idele E (fun w => complex.conj (x (cm_conj_place w)))
+  refine ⟨fun w => complex.conj_ne_zero _ (a.nz (cm_conj_place w)),cm_finite_phase.family.star E closed x a.val,?_⟩
+  have eq : (fun w => complex.inv (complex.conj (x (cm_conj_place w))))=(fun w => complex.conj (complex.inv (x (cm_conj_place w))))
+    funext w; exact (complex.conj_inv _ (a.nz (cm_conj_place w))).symm
+  rw [eq]; exact cm_finite_phase.family.star E closed _ a.back
+
++ cm_finite_phase.idele.pow (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (x : (ℂ → ℝ) → ℂ)
+    (a : cm_finite_phase.idele E x) (k : ℕ) :
+    cm_finite_phase.idele E (fun w => cpow_nat (x w) k)
+  induction k with l ih
+  · simp only [cpow_nat.zero_def]; exact cm_finite_phase.idele.const E n nf _ nf.1.1.2.1 complex.one_ne_zero
+  · simp only [succ_eq_add_one.nat,cpow_nat.succ_def]
+    exact cm_finite_phase.idele.mul E nf.1 _ _ ih a

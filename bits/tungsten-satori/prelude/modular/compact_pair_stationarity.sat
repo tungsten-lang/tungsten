@@ -1,0 +1,28 @@
+-- Integrate the differential on the entire complex block
+-- algebra by taking two real skew-Hermitian directions.
+import modular.compact_skew_span
+
++ AmpRule.sum.combination (R : AmpRule α) (a b : ℂ) (F G : α → ℂ) :
+    R.sum (fun x => complex.add (complex.mul a (F x)) (complex.mul b (G x))) =
+      complex.add (complex.mul a (R.sum F)) (complex.mul b (R.sum G))
+  unfold AmpRule.sum; rw [←csum.scale_left,←csum.scale_left,←csum.add]
+  apply csum.congr; intro i hi; ring
+
++ AmpRule.zero.combination (R : ℕ → AmpRule α) (a b : ℂ) (F G : α → ℂ)
+    (p : ctends_to (fun j => (R j).sum F) complex.zero) (q : ctends_to (fun j => (R j).sum G) complex.zero) :
+    ctends_to (fun j => (R j).sum (fun x => complex.add (complex.mul a (F x)) (complex.mul b (G x)))) complex.zero
+  have e := ctends_to.add _ _ _ _ (ctends_to.const_mul a _ _ p) (ctends_to.const_mul b _ _ q)
+  rw [complex.mul_zero,complex.mul_zero,complex.add_zero] at e
+  simp only [AmpRule.sum.combination]; exact e
+
++ pair_diff.has.stationary (n : ℕ) (s : ℕ → ℝ) (F D : Mat n n → Mat n n → Mat n n → ℂ) (f : Mat n n → ℂ)
+    (p : pair_diff.has (cmat.in_max_compact n s) n F f D) (test : ctest (cmat.in_max_compact n s) (cmat.dist n) f)
+    (e : ∀ x U, cmat.in_max_compact n s x → cmat.in_max_compact n s U → F x U (cmat.adj U)=f (cmat.mul n x U))
+    (H : Mat n n) (b : cmat.in_block_diag_alg n s H) :
+    ctends_to (fun j => (cmat.compact.rule n s j).sum (fun x => D x H (cmat.minus H))) complex.zero
+  obtain ⟨a,c,X,Y,u,v,w,q,r⟩ := cmat.block.skew_span n s H b
+  have m := pair_diff.has.skew n s F D f p test e X u v
+  have l := pair_diff.has.skew n s F D f p test e Y w q
+  have z : (fun x => D x H (cmat.minus H))=(fun x => complex.add (complex.mul a (D x X (cmat.minus X))) (complex.mul c (D x Y (cmat.minus Y))))
+    funext x; exact p.1 x a c X Y H _ _ _ r (cmat.combination.minus n a c X Y H r)
+  rw [z]; exact AmpRule.zero.combination _ a c _ _ m l

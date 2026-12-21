@@ -1,0 +1,39 @@
+-- Weighted uniform convergence passes through a controlled
+-- extension of positive sampling rules.
+import modular.weighted_rule_limits
+
++ ltest.mean.difference (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L)
+    (S : ℕ → AmpRule α) (u v : α → ℂ) :
+    complex.sub (L (fun t => (S t).sum u)) (L (fun t => (S t).sum v))=
+      L (fun t => (S t).sum (fun x => complex.sub (u x) (v x)))
+  have e : ltest.sub (fun t => (S t).sum u) (fun t => (S t).sum v) complex.one=
+      (fun t => (S t).sum (fun x => complex.sub (u x) (v x)))
+    funext t; unfold ltest.sub AmpRule.sum; rw [complex.one_mul,←csum.sub]
+    apply csum.congr; intro i hi; ring
+  rw [←e,h.2,complex.one_mul]
+
++ ltest.controlled.continuous (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (S : ℕ → AmpRule α) (C : α → Prop) (p : ∀ t, (S t).positive C)
+    (g : α → ℝ) (M : ℝ) (m : 0<M) (mass : ∀ t, (S t).mean g≤M)
+    (w : α → ℂ) (B : ℝ) (b : 0<B) (bound : ∀ x, C x → complex.abs (w x)≤B)
+    (F : ℕ → α → ℂ) (A : α → ℂ)
+    (uniform : ∀ δ : ℝ, 0<δ → ∃ T : ℕ, ∀ i, T≤i → ∀ x, C x → complex.abs (complex.sub (F i x) (A x))≤δ*g x) :
+    ctends_to (fun i => L (fun t => (S t).sum (fun x => complex.mul (F i x) (w x))))
+      (L (fun t => (S t).sum (fun x => complex.mul (A x) (w x))))
+  intro ε e
+  have pos := mul_pos.real B M b m
+  set δ := (ε/2)/(B*M) with d
+  have nz : 0<δ := by rw [d]; exact div_pos.real _ _ (by linarith) pos
+  obtain ⟨T,q⟩ := uniform δ nz
+  refine ⟨T,?_⟩; intro i hi
+  rw [ltest.mean.difference L h.1 S (fun x => complex.mul (F i x) (w x)) (fun x => complex.mul (A x) (w x))]
+  set D := fun x => complex.sub (complex.mul (F i x) (w x)) (complex.mul (A x) (w x)) with hd
+  have a : ∀ x, C x → complex.abs (D x)*1≤δ*B*g x
+    intro x c
+    have eq : D x=complex.mul (complex.sub (F i x) (A x)) (w x) := by rw [hd]; ring
+    rw [eq,complex.abs_mul]
+    have y := mul_le_mul_of_nonneg_left.real _ _ _ (bound x c) (complex.abs_nonneg (complex.sub (F i x) (A x)))
+    linarith [mul_le_mul_of_nonneg_right.real _ _ B (q i hi x c) (by linarith)]
+  have r := ltest.controlled.mean L h S C p D g 1 (δ*B) M (by linarith) (by nlinarith) a mass
+  have k : δ*(B*M)=ε/2 := by rw [d,mul_div_cancel.real _ _ (by linarith)]
+  linarith

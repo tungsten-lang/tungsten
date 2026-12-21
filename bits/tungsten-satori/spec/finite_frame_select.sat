@@ -1,0 +1,10 @@
+import modular.finite_frame_select
+
+#axioms fher.select.rep
+#axioms fher.frame.select
+#axioms fher.select.hit
+#axioms fher.select.zero
+#axioms fher.scale_some.rep
+#axioms fher.select.undo
+#axioms fher.select.diff
+#axioms cwct.columns.axis_entry

@@ -184,7 +184,10 @@ import number_theory.cm_lattice_instance
   have m0 : r0 % p = r0 := (div_mod_of_lt.nat r0 p hr0).2
   have hdm := div_add_mod.nat (r0 * r0 + (d + 1) / 4) p
   rw [hsq, m0] at hdm
-  have hD : d + 1 = 4 * ((d + 1) / 4) := by omega
+  have hD : d + 1 = 4 * ((d + 1) / 4)
+    have decomp := div_add_mod.nat d 4; rw [hd4] at decomp
+    have rep : d + 1 = 4 * (d / 4 + 1) + 0 := by omega
+    rw [←(div_mod_unique.nat (d+1) 4 (d/4+1) 0 rep (by decide)).1]; omega
   have e2 : p = (p - 2) + 2 := by omega
   set a := (r0 * r0 + (d + 1) / 4) / p with ha
   set D := (d + 1) / 4 with hDdef

@@ -1,0 +1,102 @@
+-- Normalize a Petersson family by the covolume. Summability of all
+-- restricted families follows from convergence of the one scaled sum.
+import modular.translated_matrix_sums
+import modular.target_class_lattice
+
+-> cfam_sum.normalized (P : α → Prop) (f : α → ℂ) (v : ℂ) : ℂ :=
+  complex.mul (complex.inv v) (cfam_sum.total P f)
+
++ cfam_sum.normalized.value (P : α → Prop) (f : α → ℂ) (v : ℂ) (nz : v≠complex.zero)
+    (s : ℂ) (h : cfam_sum P f (complex.mul v s)) : cfam_sum.normalized P f v=s
+  have val : cfam_sum.total P f=complex.mul v s
+    unfold cfam_sum.total
+    exact cfam_sum.unique P f _ _ (choice.spec (fun z => cfam_sum P f z) ⟨complex.mul v s,h⟩) h
+  unfold cfam_sum.normalized; rw [val,←complex.mul_assoc,complex.inv_mul_cancel v nz,complex.one_mul]
+
++ cfam_sum.normalized.restrict (P Q : α → Prop) (f : α → ℂ) (v c : ℂ) (nv : v≠complex.zero) (nc : c≠complex.zero)
+    (s : ℂ) (full : cfam_sum P (fun a => complex.mul c (f a)) s) (sub : ∀ a, Q a → P a) :
+    cfam_sum Q f (complex.mul v (cfam_sum.normalized Q f v))
+  have h := cfam_sum.const_mul P (fun a => complex.mul c (f a)) s (complex.inv c) full
+  have cancel : (fun a => complex.mul (complex.inv c) (complex.mul c (f a)))=f
+    funext a; rw [←complex.mul_assoc,complex.inv_mul_cancel c nc,complex.one_mul]
+  rw [cancel] at h
+  obtain ⟨B,ab⟩ := cfam_sum.exists_abs P f _ h
+  unfold cfam_sum.normalized; rw [←complex.mul_assoc,complex.mul_inv_cancel v nv,complex.one_mul]
+  exact cfam_abs.has_total Q f B (cfam_abs.subset P Q f B sub ab)
+
++ cfam_sum.reweighted.normalized (P : α → Prop) (Q : β → Prop) (n : ℕ) (L : ℕ → ℕ → ℂ)
+    (f : α → ℕ → ℂ) (g : β → ℕ → ℂ) (move : cfam_sum.reweighted P Q n L f g) (v : ℂ) (nv : v≠complex.zero) :
+    ∀ i<n, cfam_sum.normalized Q (fun a => g a i) v=cmat.apply n L (fun j => cfam_sum.normalized P (fun a => f a j) v) i
+  have raw : ∀ j<n, cfam_sum P (fun a => f a j) (complex.mul v (cfam_sum.normalized P (fun a => f a j) v))
+    intro j hj
+    obtain ⟨h,r,tr⟩ := move
+    obtain ⟨s,hs,_⟩ := cfam_sum.redistribute.common P P _ _ (r j hj)
+    unfold cfam_sum.normalized; rw [←complex.mul_assoc,complex.mul_inv_cancel v nv,complex.one_mul]
+    unfold cfam_sum.total; exact choice.spec (fun z => cfam_sum P (fun a => f a j) z) ⟨s,hs⟩
+  intro i hi
+  exact cfam_sum.normalized.value Q _ v nv _ (cfam_sum.reweighted.scaled P Q n L f g move v (fun j => cfam_sum.normalized P (fun a => f a j) v) raw i hi)
+
++ cfam_sum.normalized.split (P Q : α → Prop) (f : α → ℂ) (v c : ℂ) (nv : v≠complex.zero) (nc : c≠complex.zero)
+    (s : ℂ) (full : cfam_sum (fun a => P a ∨ Q a) (fun a => complex.mul c (f a)) s)
+    (apart : ∀ a, ¬(P a ∧ Q a)) (t : ℂ) (main : cfam_sum P f (complex.mul v t)) :
+    s=complex.mul (complex.mul c v) (cfam_sum.normalized (fun a => P a ∨ Q a) f v) ∧
+    cfam_sum.normalized (fun a => P a ∨ Q a) f v=complex.add t (cfam_sum.normalized Q f v)
+  have err := cfam_sum.normalized.restrict (fun a => P a ∨ Q a) Q f v c nv nc s full (by intro a ha; right; exact ha)
+  have raw := cfam_sum.union P Q f _ _ apart main err
+  rw [←complex.left_distrib] at raw
+  have eq := cfam_sum.normalized.value (fun a => P a ∨ Q a) f v nv _ raw
+  refine ⟨?_,eq⟩
+  rw [eq,complex.mul_assoc]
+  exact cfam_sum.unique _ _ _ _ full (cfam_sum.const_mul _ f _ c raw)
+
+-- Terms may carry a second class label. Pad the corresponding block of
+-- column coefficients by zero so all coordinates have one summation set.
+-> amp.value (T : ℕ → ℕ → α → Prop) (F : ℕ → ℕ → α → ℕ → ℂ) (v : ℂ) (s x y : ℕ) : ℂ :=
+  cfam_sum.normalized (T s x) (fun a => F s x a y) v
+
+-> amp.both (M R : ℕ → ℕ → α → Prop) (s x : ℕ) (a : α) : Prop := M s x a ∨ R s x a
+
+prop_structure amp.data (N e n : ℕ) (S : ℕ → Prop) (L : ℕ → ℕ → ℕ → ℂ) (M R : ℕ → ℕ → α → Prop) (F : ℕ → ℕ → α → ℕ → ℂ) (v : ℂ) :=
+  apart : ∀ s<N, ∀ x<n, ∀ a, ¬(M s x a ∧ R s x a)
+  outside : ∀ s<N, ¬S s → ∀ x<n, ∀ a, ¬M s x a
+  point : ∀ x<n, ∃ a, M e x a ∧ ∃ h : α → ℕ → ℂ, ∀ y<n, cfam_sum.redistribute (M e x) (M e x) (fun b => F e x b y) (fun b => h b y) ∧ (∀ b, M e x b → b≠a → h b y=complex.zero) ∧ h a y=complex.mul v (cmat.id y x)
+  main : ∀ s<N, S s → ∀ x<n, cfam_sum.reweighted (M e x) (M s x) n (L s) (F e x) (F s x)
+  rest : ∀ s<N, S s → ∀ x<n, cfam_sum.reweighted (R e x) (R s x) n (L s) (F e x) (F s x)
+
++ amp.data.diagonal (N e n : ℕ) (S : ℕ → Prop) (L : ℕ → ℕ → ℕ → ℂ)
+    (M R : ℕ → ℕ → α → Prop) (F : ℕ → ℕ → α → ℕ → ℂ) (v : ℂ) (h : amp.data N e n S L M R F v)
+    (x : ℕ) (hx : x<n) : ∀ y<n, cfam_sum (M e x) (fun a => F e x a y) (complex.mul v (cmat.id y x))
+  obtain ⟨a,ha,u,weight⟩ := h.point x hx
+  intro y hy; obtain ⟨r,off,val⟩ := weight y hy
+  rw [←val]
+  exact cfam_sum.redistribute.at_point (M e x) (fun b => F e x b y) (fun b => u b y) r a ha off
+
++ amp.data.principal (N e n : ℕ) (S : ℕ → Prop) (L : ℕ → ℕ → ℕ → ℂ)
+    (M R : ℕ → ℕ → α → Prop) (F : ℕ → ℕ → α → ℕ → ℂ) (v : ℂ) (h : amp.data N e n S L M R F v)
+    (zero : ∀ s<N, ¬S s → ∀ y<n, ∀ x<n, L s y x=complex.zero) :
+    ∀ s<N, ∀ x<n, ∀ y<n, cfam_sum (M s x) (fun a => F s x a y) (complex.mul v (L s y x))
+  intro s hs x hx y hy
+  by_cases mem : S s
+  · have diag := amp.data.diagonal N e n S L M R F v h x hx
+    exact cfam_sum.reweighted.delta _ _ n (L s) _ _ (h.main s hs mem x hx) v x hx diag y hy
+  · rw [zero s hs mem y hy x hx,complex.mul_zero]
+    exact cfam_sum.empty _ _ (h.outside s hs mem x hx)
+
++ amp.data.covariance (N e n : ℕ) (S : ℕ → Prop) (L : ℕ → ℕ → ℕ → ℂ)
+    (M R : ℕ → ℕ → α → Prop) (F : ℕ → ℕ → α → ℕ → ℂ) (v : ℂ) (h : amp.data N e n S L M R F v) (nv : v≠complex.zero) :
+    ∀ s<N, S s → ∀ x<n, ∀ y<n, amp.value R F v s x y=cmat.apply n (L s) (amp.value R F v e x) y
+  intro s hs mem x hx y hy
+  unfold amp.value
+  exact cfam_sum.reweighted.normalized _ _ n (L s) _ _ (h.rest s hs mem x hx) v nv y hy
+
++ amp.data.split (N e n : ℕ) (S : ℕ → Prop) (L : ℕ → ℕ → ℕ → ℂ)
+    (M R : ℕ → ℕ → α → Prop) (F : ℕ → ℕ → α → ℕ → ℂ) (v : ℂ) (h : amp.data N e n S L M R F v)
+    (zero : ∀ s<N, ¬S s → ∀ y<n, ∀ x<n, L s y x=complex.zero)
+    (c : ℂ) (nv : v≠complex.zero) (nc : c≠complex.zero) (K : ℕ → ℕ → ℕ → ℂ)
+    (full : ∀ s<N, ∀ x<n, ∀ y<n, cfam_sum (amp.both M R s x) (fun a => complex.mul c (F s x a y)) (K s x y)) :
+    ∀ s<N, ∀ x<n, ∀ y<n, K s x y=complex.mul (complex.mul c v) (amp.value (amp.both M R) F v s x y) ∧
+      amp.value (amp.both M R) F v s x y=complex.add (L s y x) (amp.value R F v s x y)
+  intro s hs x hx y hy
+  have p := amp.data.principal N e n S L M R F v h zero s hs x hx y hy
+  unfold amp.value amp.both
+  exact cfam_sum.normalized.split (M s x) (R s x) (fun a => F s x a y) v c nv nc (K s x y) (full s hs x hx y hy) (h.apart s hs x hx) (L s y x) p

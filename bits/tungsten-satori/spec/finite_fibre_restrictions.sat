@@ -1,0 +1,4 @@
+import algebra.finite_fibre_restrictions
+
+#axioms csum.keep.compare
+#axioms csum.keep.localize

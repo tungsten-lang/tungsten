@@ -1,0 +1,6 @@
+import modular.bessel_triangular_pairing
+
+#axioms bframe.moments.triangular
+#axioms bframe.moments.diagonal
+#axioms bframe.moments.radical
+#axioms bframe.moments.dual

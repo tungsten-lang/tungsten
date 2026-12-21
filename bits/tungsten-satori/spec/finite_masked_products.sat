@@ -1,0 +1,3 @@
+import modular.finite_masked_products
+
+#axioms finlim.masked_products

@@ -1,0 +1,58 @@
+-- A cofinal selection from a bounded real sequence via its
+-- eventual lower bounds. Passing to any further selection is safe.
+import choice
+import real_completeness
+import complex_analysis
+
++ select.real (a : ℕ → ℝ) (B : ℝ) (bound : ∀ i, |a i|≤B)
+    (err : ℕ → ℝ) (pos : ∀ t, 0<err t) :
+    ∃ L : ℝ, ∃ f : ℕ → ℕ, (∀ t, t≤f t) ∧ ∀ t, |a (f t)-L|<err t
+  set S := fun y : ℝ => ∃ N : ℕ, ∀ i : ℕ, N≤i → y≤a i with hs
+  have lo : S (-B)
+    rw [hs]; refine ⟨0,?_⟩; intro i hi; linarith [bound i,neg_le_abs.real (a i)]
+  have up : upper_bound S B
+    intro y hy; rw [hs] at hy; obtain ⟨n,e⟩ := hy
+    linarith [e n (by omega),bound n,le_abs_self.real (a n)]
+  obtain ⟨L,h⟩ := sup_exists S ⟨-B,lo⟩ ⟨B,up⟩
+  have hit : ∀ t, ∃ i, t≤i ∧ |a i-L|<err t
+    intro t; have p := pos t
+    obtain ⟨c,v,e⟩ := is_sup.exists_gt S L (L-err t) h (by linarith)
+    rw [hs] at v; obtain ⟨n,d⟩ := v
+    by_contra fail
+    have high : S (L+err t)
+      rw [hs]; refine ⟨n+t,?_⟩; intro i hi
+      by_contra bad; apply fail; refine ⟨i,by omega,?_⟩; rw [abs_lt.real]
+      have w := d i (by omega); constructor <;> linarith
+    linarith [h.1 _ high]
+  set f := fun t => choice (fun i => t≤i ∧ |a i-L|<err t) with hf
+  have r : ∀ t, t≤f t ∧ |a (f t)-L|<err t
+    intro t; rw [hf]; exact choice.spec _ (hit t)
+  exact ⟨L,f,fun t => (r t).1,fun t => (r t).2⟩
+
++ select.radius (δ : ℝ) (pos : 0<δ) :
+    ∃ N : ℕ, ∀ t : ℕ, N≤t → 1/((t : ℝ)+1)<δ
+  obtain ⟨N,h⟩ := exists_nat_gt.real (1/δ)
+  have b := (div_lt_iff.real _ _ _ pos).mp h
+  refine ⟨N,?_⟩; intro t ht
+  have a := (cast_le.real _ _).mpr ht
+  apply (div_lt_iff.real _ _ ((t : ℝ)+1) (by linarith [cast_nonneg.real t])).mpr
+  nlinarith
+
++ select.limit (a : ℕ → ℝ) (B : ℝ) (bound : ∀ i, |a i|≤B) :
+    ∃ L : ℝ, ∃ f : ℕ → ℕ, (∀ t, t≤f t) ∧ tends_to (fun t => a (f t)) L
+  obtain ⟨L,f,h,k⟩ := select.real a B bound (fun t => 1/((t : ℝ)+1)) (by intro t; apply div_pos.real <;> linarith [cast_nonneg.real t])
+  refine ⟨L,f,h,?_⟩
+  intro ε p; obtain ⟨N,v⟩ := select.radius ε p
+  refine ⟨N,?_⟩; intro t ht; exact lt_trans.real _ _ _ (k t) (v t ht)
+
++ select.complex (a : ℕ → ℂ) (B : ℝ) (bound : ∀ i, complex.abs (a i)≤B) :
+    ∃ z : ℂ, ∃ f : ℕ → ℕ, (∀ t, t≤f t) ∧ ctends_to (fun t => a (f t)) z
+  have re : ∀ i, |complex.re (a i)|≤B := by intro i; exact le_trans.real _ _ _ (complex.re_abs_le (a i)) (bound i)
+  obtain ⟨x,p,u,r⟩ := select.limit (fun i => complex.re (a i)) B re
+  have im : ∀ i, |complex.im (a (p i))|≤B := by intro i; exact le_trans.real _ _ _ (complex.im_abs_le (a (p i))) (bound (p i))
+  obtain ⟨y,q,v,s⟩ := select.limit (fun i => complex.im (a (p i))) B im
+  refine ⟨complex.mk x y,fun t => p (q t),?_,?_⟩
+  · intro t; have b := v t; have c := u (q t); omega
+  apply (ctends_to.iff_re_im _ _).mpr
+  refine ⟨?_,s⟩; intro ε e; obtain ⟨N,k⟩ := r ε e
+  refine ⟨N,?_⟩; intro t ht; exact k (q t) (by have b := v t; omega)

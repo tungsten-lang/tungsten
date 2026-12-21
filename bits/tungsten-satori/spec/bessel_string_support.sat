@@ -1,0 +1,9 @@
+import modular.bessel_string_support
+
+#axioms bframe.shift.zero
+#axioms bframe.shift.diagonal
+#axioms bframe.shift.head
+#axioms bframe.shift.rectangle
+#axioms bframe.shift.adjacent
+#axioms fprec.adjacent.inverse
+#axioms bframe.band.shift

@@ -1,0 +1,74 @@
+-- Cauchy representatives in a restricted product. Every term is
+-- represented over E. One finite exceptional set serves all terms.
+import algebra.finite_place_matrices
+import modular.primitive_frame_hermite
+
+prop_structure finlim.adele (E : ℂ → Prop) (r s : ℕ) (X : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) :=
+  rep : ∀ n : ℕ, fher.rep E r s (X n)
+  at_place : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → finlim.mat w r s (fun n => X n w)
+  restricted : ∃ b : ℕ, ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → b<p →
+    ∀ n : ℕ, ∀ i<r, ∀ j<s, w (X n w i j)≤1
+
++ finlim.threshold (r : ℕ) (P : ℕ → ℕ → Prop) (h : ∀ i<r, ∃ b : ℕ, ∀ p : ℕ, b<p → P i p) :
+    ∃ b : ℕ, ∀ p : ℕ, b<p → ∀ i<r, P i p
+  induction r with h0 k ih hk
+  · refine ⟨0,?_⟩; intro p hp i hi; omega
+  · obtain ⟨b,g⟩ := ih (by intro i hi; exact hk i (by omega))
+    obtain ⟨c,f⟩ := hk k (by omega)
+    refine ⟨b+c,?_⟩; intro p hp i hi
+    by_cases e : i=k
+    · rw [e]; exact f p (by omega)
+    · exact g p (by omega) i (by omega)
+
++ finlim.fixed (E : ℂ → Prop) (r s : ℕ) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : fher.rep E r s A) :
+    finlim.adele E r s (fun n => A)
+  refine ⟨by intro n; exact a,by intro p w pw; exact finlim.constant p w pw r s (A w),?_⟩
+  have rows : ∀ i<r, ∃ b : ℕ, ∀ p : ℕ, b<p → ∀ j<s, ∀ w, cpadic_place p w → w (A w i j)≤1
+    intro i hi
+    apply finlim.threshold s (fun j p => ∀ w, cpadic_place p w → w (A w i j)≤1)
+    intro j hj
+    obtain ⟨x,hx,eq⟩ := a i hi j hj
+    obtain ⟨b,f⟩ := hx.restricted
+    refine ⟨b,?_⟩; intro p hp w pw
+    rw [eq w ⟨p,pw⟩]; exact f p w pw hp
+  obtain ⟨b,f⟩ := finlim.threshold r (fun i p => ∀ j<s, ∀ w, cpadic_place p w → w (A w i j)≤1) rows
+  refine ⟨b,?_⟩; intro p w pw hp n i hi j hj
+  exact f p hp i hi j hj w pw
+
++ finlim.prod (E : ℂ → Prop) (d : ℕ) (nf : cnf E d) (r s t : ℕ) (X Y : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (x : finlim.adele E r s X) (y : finlim.adele E s t Y) :
+    finlim.adele E r t (fun n => frame_ring.prod s (X n) (Y n))
+  refine ⟨?_,?_,?_⟩
+  · intro n; exact fher.rep.mul E d r s t nf (X n) (Y n) (x.rep n) (y.rep n)
+  · intro p w pw
+    exact finlim.compose p w pw r s t (fun n => X n w) (fun n => Y n w) (x.at_place p w pw) (y.at_place p w pw)
+  · obtain ⟨a,ha⟩ := x.restricted
+    obtain ⟨b,hb⟩ := y.restricted
+    refine ⟨a+b,?_⟩; intro p w pw hp n i hi j hj
+    unfold frame_ring.prod cmat.mul
+    apply cpadic_place.csum_le p w pw s _ 1 (by norm_num)
+    intro l hl
+    exact nfres.mul_le_one p w pw _ _ (ha p w pw (by omega) n i hi l hl) (hb p w pw (by omega) n l hl j hj)
+
++ finlim.compact_pair (E : ℂ → Prop) (r : ℕ) (X Y : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (x : ∀ n : ℕ, fher.rep E r r (X n)) (y : ∀ n : ℕ, fher.rep E r r (Y n))
+    (gl : ∀ n : ℕ, frame_ring.compact r (X n))
+    (inv : ∀ n w, cfin_place w → ∀ i<r, ∀ j<r,
+      cmat.mul r (X n w) (Y n w) i j=cmat.id i j ∧ cmat.mul r (Y n w) (X n w) i j=cmat.id i j)
+    (tail : ∀ n k : ℕ, ∀ w, cfin_place w → ∀ i<r, ∀ j<r, w (complex.sub (X (n+k) w i j) (X n w i j))≤(1/2 : ℝ)^(2^n)) :
+    finlim.adele E r r X ∧ finlim.adele E r r Y
+  have atp : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w →
+      finlim.mat w r r (fun n => X n w) ∧ finlim.mat w r r (fun n => Y n w)
+    intro p w pw
+    have fw : cfin_place w := ⟨p,pw⟩
+    apply finlim.integral_pair p w pw r (fun n => X n w) (fun n => Y n w)
+    · intro n; exact gl n w fw
+    · intro n; exact inv n w fw
+    · intro n k; exact tail n k w fw
+  refine ⟨⟨x,?_,0,?_⟩,⟨y,?_,0,?_⟩⟩
+  · intro p w pw; exact (atp p w pw).1
+  · intro p w pw hp n; exact (gl n w ⟨p,pw⟩).1
+  · intro p w pw; exact (atp p w pw).2
+  · intro p w pw hp n
+    have fw : cfin_place w := ⟨p,pw⟩
+    exact finlim.inv_int w (cpadic_place.ultrametric p w pw) r (X n w) (Y n w) (gl n w fw) (by intro i hi j hj; exact (inv n w fw i hi j hj).1)

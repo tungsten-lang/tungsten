@@ -1,0 +1,4 @@
+import modular.bessel_power_basis
+
+#axioms bframe.basis.exists
+#axioms btwo.steep.bessel_basis

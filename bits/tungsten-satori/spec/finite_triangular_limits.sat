@@ -1,0 +1,4 @@
+import algebra.finite_triangular_limits
+
+#axioms finlim.columns.step
+#axioms finlim.columns.inverse

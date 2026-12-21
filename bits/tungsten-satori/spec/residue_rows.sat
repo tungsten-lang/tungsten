@@ -1,0 +1,6 @@
+import modular.residue_rows
+
+#axioms cmat.row_label.base
+#axioms cmat.row_label.product
+#axioms cmat.row_label.quotient
+#axioms cmat.row_label.tail

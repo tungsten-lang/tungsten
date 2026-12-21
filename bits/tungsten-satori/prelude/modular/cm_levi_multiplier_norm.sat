@@ -1,0 +1,869 @@
+-- The norm half of the Levi multiplier, the full finite Levi multiplier χ_f and its cancellation against the archimedean
+-- Levi factor of cawp., the CM-type bridge, and source systems / closed form of ω_W(p) vac_W at non-compact rational
+-- p ∈ U(J_W) (θ-invariance by doubling; doubling-side inputs listed in satori-rh/THEOREM_A_CM_MAP.md §5 K2).
+-- Conventions: E = cm_field d N₁, N₁ = cm_N1 N0 s (cm_params N0 d); CM type of csign_prod = units j < N₁ with σ_j =
+-- `cm_gal_aut d N₁ j`; cawp.'s places τ_s = `ctp.emb d N₁ s`, s < φ(N₁); finite places as in `cplace_list`/`cnf_ord`.
+--
+-- This module proves (0 custom axioms):
+--   1. CM-TYPE BRIDGE `clmn.cm_type_bridge`: ∏_(j<N₁, j unit) g(σ_j z) = ∏_(s<φ(N₁)) g(τ_s z) for z ∈ E and any g : ℂ → ℂ.
+--   2. NORM FORMULA ON E^× `clmn.norm_formula` (integers: `cnr.norm_formula_params`): ∏_τ |τ z|² = ∏_j N(w_j)^(ord_(w_j) z)
+--      (`clmn.npow`, real powers) for z ∈ E^× and any list w of pairwise different finite places covering the places where
+--      z is not a unit; generic form `clmn.norm_formula_gen` (z = x/D, one pruned list for x and D, `hon.dedup_P`); the
+--      product is independent of the list (`clmn.npow_list`, via `hexist.rearrange`).
+--   3. NORM HALF `clmn.norm_half`: ∏_(τ∈Φ) |τ z| = ∏_j N(w_j)^(ord/2) (`clmn.hpow`), i.e. the product formula in the
+--      Levi normalisation ∏_τ |τ z| · |z|_f^(1/2) = 1 (`clmn.product_formula`).
+--   4. FULL FINITE LEVI MULTIPLIER χ_f(z) = ∏_j υ(w_j)^(ord) N(w_j)^(ord/2) (`clmn.chi_fin`, local factors as
+--      `ctf.chi_factor`): ∏_τ conj τ(z) = χ_f(z) (`clmn.levi_mult`, = cswo.levi_phase + norm half; over ctp.emb places
+--      `clmn.levi_mult_emb`), χ_f(z) ≠ 0; LEVI CANCELLATION `clmn.levi_cancel`: χ_f(det a)⁻¹ · cawp.lmult(τ(a)) = 1 for
+--      a ∈ GL_n(E) (det τ_s(a) = τ_s(det a), `clmn.det_emb`), and at θ level `clmn.theta_Y_levi_cancel`:
+--      χ_f(det a)⁻¹ θ_Y(ω_∞(m(a))φ, f ∘ a†) = θ_Y(φ, f).
+--   5. J_W SOURCE SYSTEMS `clmn.exists_sources_W`: every rational p ∈ U(J_W)(E) (compact or not) has a source system for
+--      (p, vac_W) (cwop.sources in dimension n + n); in general `clmn.exists_sources_inv` (any G with a represented left
+--      inverse, any test vanishing off Λ); generators `clmn.exists_sources_nplus` (n(B)), `clmn.exists_sources_levi` (m(a)).
+--   6. ω_W(p) vac_W IN CLOSED FORM (any G, any source system, so in particular p = n(B), m(a)): at most one source
+--      contributes at z, `clmn.omega_vac_W_single`: ω_W(p)vac_W(z) = c · vac_W(p u_k) · K_W(z, u_k) for the source with
+--      z ≡ u_k (mod Λ_W), p u_k ∈ Λ_W; `clmn.omega_vac_W_none`: 0 if there is none; `clmn.omega_vac_W_rep`: such a source
+--      exists whenever some represented x ≡ z has vac_W(p x) ≠ 0.
+--
+-- Deviations.  (i) The brief's "|z|_f" is normalised so that the cancelled quantity is ∏_τ |τ z| (one embedding per
+-- conjugate pair, |·| not |·|²): the identity proved is ∏_τ |τ z| · |z|_f^(1/2) = 1 with |z|_f = ∏_j N(w_j)^(−ord).
+-- (ii) χ_f is defined on principal ideles through a covering place list; its value is list independent (it equals
+-- ∏_τ conj τ(z) by `clmn.levi_mult`).  (iii) Closed forms for n(B), m(a) "as multiplication by a finite character /
+-- vac_W ∘ levi times the index scalar" are Schrödinger/mixed-model statements; in the lattice model of ω_W (cswt.) the
+-- closed form is the one-term formula of item 6, uniform in p.  Not proved: periodicity of the single term in the choice
+-- of the source within its class (needs reproducing-kernel invariance of K_W under J_W-unitary p, the W analogue of
+-- `cwop.ker_mv`) and an evaluation of vac_W(p u)·K_W(z, u) in terms of B alone.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_split_weil_operator
+import modular.cm_arch_weil_parabolic
+import number_theory.cm_norm_formula_ramified
+import number_theory.hecke_one
+import number_theory.hecke_euler
+
+-- ====================================================================================
+-- SECTION 1: THE CM-TYPE BRIDGE (units j < N₁ with cm_gal_aut  ↔  places s < φ(N₁) with ctp.emb)
+-- ====================================================================================
+
+-- Over the units below k: the product over j < k, j a unit, is the product over the first idx(k) places.
++ clmn.idx_prod (N1 : ℕ) (f : ℕ → ℂ) :
+    ∀ k : ℕ, k ≤ N1 → cprod_c k (fun j => if zmod.is_unit N1 j then f j else complex.one) = cprod_c (ctp.idx N1 k) (fun t => f (ctp.place N1 t))
+  intro k
+  induction k with hk r ih hk
+  · rw [ctp.idx_zero, cprod_c.zero_eq, cprod_c.zero_eq]
+  · rw [succ_eq_add_one.nat] at hk ⊢
+    rw [cprod_c.succ_eq, ctp.idx_succ, ih (by omega)]
+    by_cases hu : zmod.is_unit N1 r
+    · rw [if_pos hu, if_pos hu, cprod_c.succ_eq, ctp.place_idx N1 r hu (by omega)]
+    · rw [if_neg hu, if_neg hu, complex.mul_one_r]
+      have e : ctp.idx N1 r + 0 = ctp.idx N1 r := by omega
+      rw [e]
+
++ clmn.type_prod (N1 : ℕ) (f : ℕ → ℂ) :
+    cprod_c N1 (fun j => if zmod.is_unit N1 j then f j else complex.one) = cprod_c (euler_totient N1) (fun t => f (ctp.place N1 t))
+  rw [clmn.idx_prod N1 f N1 (by omega), ctp.idx_total]
+
+-- THE CM-TYPE BRIDGE: for z ∈ E and any g, ∏_(j<N₁, j unit) g(σ_j z) = ∏_(s<φ(N₁)) g(τ_s z), σ_j = `cm_gal_aut`, τ_s = `ctp.emb`.
++ clmn.cm_type_bridge (d N1 : ℕ) (hF : ctp.field_ok d N1) (g : ℂ → ℂ) (z : ℂ) (hz : cm_field d N1 z) :
+    cprod_c N1 (fun j => if zmod.is_unit N1 j then g (cm_gal_aut d N1 j z) else complex.one) =
+      cprod_c (euler_totient N1) (fun t => g (ctp.emb d N1 t z))
+  rw [clmn.type_prod N1 (fun j => g (cm_gal_aut d N1 j z))]
+  apply cprod_c.congr
+  intro t ht
+  rw [ctp.emb_eq_aut d N1 t hF ht z hz]
+
+#axioms clmn.cm_type_bridge
+
+-- ====================================================================================
+-- SECTION 2: N(w)^(ord_w x) AS A REAL POWER; INDEPENDENCE OF THE PLACE LIST
+-- ====================================================================================
+
+-> clmn.nrm (E : ℂ → Prop) (w : ℂ → ℝ) : ℝ := ((cplace_norm E w : ℕ) : ℝ)
+
+-- N(w)^(ord_w x) (= |x|_w⁻¹ for the normalised absolute value at w).
+-> clmn.npow (E : ℂ → Prop) (w : ℂ → ℝ) (x : ℂ) : ℝ := rpow (clmn.nrm E w) ((cnf_ord E w x : ℤ) : ℝ)
+
++ clmn.cast_nat_int (m : ℕ) : (((m : ℕ) : ℤ) : ℝ) = ((m : ℕ) : ℝ) := by simp
+
++ clmn.rpow_nat (q : ℕ) (hq : 0 < q) (k : ℤ) (hk : 0 ≤ k) : rpow (q : ℝ) (k : ℝ) = (q : ℝ) ^ (nat_of_int k)
+  have e1 : ((nat_of_int k : ℕ) : ℤ) = k := int_of_nat_of_int k hk
+  have e2 : (k : ℝ) = (((nat_of_int k : ℕ) : ℤ) : ℝ) := by rw [e1]
+  rw [e2, rpow_nat_eq_pow_cast q (nat_of_int k) hq, cast_pow.real]
+
++ clmn.norm_pos (E : ℂ → Prop) (v : ℂ → ℝ) (hv : cfin_place v) : 0 < cplace_norm E v
+  unfold cplace_norm cnf_norm
+  have hs := cplace_char.spec v hv
+  have h2 : 2 ≤ cplace_char v := hs.1.1
+  exact pow_pos.nat (cplace_char v) (cnf_res_deg E (cplace_char v) v) (by omega)
+
++ clmn.npow_nat (E : ℂ → Prop) (w : ℂ → ℝ) (hw : cfin_place w) (x : ℂ) (hk : 0 ≤ cnf_ord E w x) :
+    clmn.npow E w x = ((cplace_norm E w : ℕ) : ℝ) ^ (nat_of_int (cnf_ord E w x))
+  unfold clmn.npow clmn.nrm
+  exact clmn.rpow_nat (cplace_norm E w) (clmn.norm_pos E w hw) (cnf_ord E w x) hk
+
++ clmn.npow_pos (E : ℂ → Prop) (w : ℂ → ℝ) (x : ℂ) : 0 < clmn.npow E w x
+  unfold clmn.npow
+  exact rpow.pos _ _
+
++ clmn.npow_zero_ord (E : ℂ → Prop) (w : ℂ → ℝ) (x : ℂ) (h : cnf_ord E w x = 0) : clmn.npow E w x = 1
+  unfold clmn.npow rpow
+  rw [h, int_cast_zero.real, zero_mul.real, exp_zero]
+
++ clmn.npow_mul (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (l : ℕ) (w : ℂ → ℝ) (hw : cpadic_place l w)
+    (a b : ℂ) (ha : E a) (hb : E b) (ha0 : a ≠ complex.zero) (hb0 : b ≠ complex.zero) :
+    clmn.npow E w (complex.mul a b) = clmn.npow E w a * clmn.npow E w b
+  unfold clmn.npow
+  rw [cnf_ord.mul E n hnf l w hw a b ha hb ha0 hb0, int_cast_add.real, rpow.add]
+
+-- The factor depends only on the place of E.
++ clmn.npow_same (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (v1 v2 : ℂ → ℝ) (h1 : cfin_place v1) (h2 : cfin_place v2)
+    (hs : cnf_same E v1 v2) (x : ℂ) (hx : E x) (hx0 : x ≠ complex.zero) : clmn.npow E v1 x = clmn.npow E v2 x
+  obtain ⟨l1, p1⟩ := h1
+  obtain ⟨l2, p2⟩ := h2
+  unfold clmn.npow clmn.nrm
+  rw [heuler.norm_same E hnf.1 v1 v2 ⟨l1, p1⟩ ⟨l2, p2⟩ hs, cnf_ord.same E n hnf l1 l2 v1 v2 p1 p2 hs x hx hx0]
+
+-- If N(w)^(ord_w x) ≠ 1 then w x ≠ 1.
++ clmn.npow_ne_one (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (w : ℂ → ℝ) (hw : cfin_place w) (x : ℂ) (hx : E x)
+    (h : clmn.npow E w x ≠ 1) : w x ≠ 1
+  intro e
+  obtain ⟨l, pl⟩ := hw
+  apply h
+  exact clmn.npow_zero_ord E w x (cnf_ord.of_unit E n hnf l w pl x hx e)
+
+-- INDEPENDENCE OF THE LIST: ∏_j N(w_j)^(ord x) is the same for any two lists of pairwise different finite places
+-- covering the places where x is not a unit.
++ clmn.npow_list (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (x : ℂ) (hx : E x) (hx0 : x ≠ complex.zero)
+    (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list E M w) (hcov : ∀ v : ℂ → ℝ, cfin_place v → v x ≠ 1 → ∃ j < M, cnf_same E v (w j))
+    (K : ℕ) (L : ℕ → ℂ → ℝ) (hL : cplace_list E K L) (hcovL : ∀ v : ℂ → ℝ, cfin_place v → v x ≠ 1 → ∃ i < K, cnf_same E v (L i)) :
+    (∏ j < M, clmn.npow E (w j) x) = ∏ i < K, clmn.npow E (L i) x
+  have hsymm : ∀ a b : ℂ → ℝ, cfin_place a → cfin_place b → cnf_same E a b → cnf_same E b a
+    intro a b fa fb h
+    exact cnf_same.symm E a b h
+  have htrans : ∀ a b c : ℂ → ℝ, cfin_place a → cfin_place b → cfin_place c → cnf_same E a b → cnf_same E b c → cnf_same E a c
+    intro a b c fa fb fc h1 h2
+    exact cnf_same.trans E a b c h1 h2
+  have hf : ∀ a b : ℂ → ℝ, cfin_place a → cfin_place b → cnf_same E a b → complex.of_real (clmn.npow E a x) = complex.of_real (clmn.npow E b x)
+    intro a b fa fb h
+    rw [clmn.npow_same E n hnf a b fa fb h x hx hx0]
+  have f1 : ∀ v : ℂ → ℝ, cfin_place v → complex.of_real (clmn.npow E v x) ≠ complex.one → v x ≠ 1
+    intro v fv h
+    apply clmn.npow_ne_one E n hnf v fv x hx
+    intro e
+    apply h
+    rw [e, complex.of_real_one]
+  have dL : ∀ i < K, ∀ j < K, (fun (_ : ℕ) => True) i → (fun (_ : ℕ) => True) j → i ≠ j → ¬ cnf_same E (L i) (L j)
+    intro i hi j hj t1 t2 ne
+    exact hL.2 i hi j hj ne
+  have c1 : ∀ j < M, complex.of_real (clmn.npow E (w j) x) ≠ complex.one → ∃ i < K, (fun (_ : ℕ) => True) i ∧ cnf_same E (w j) (L i)
+    intro j hj h
+    obtain ⟨i, hi, si⟩ := hcovL (w j) (hw.1 j hj) (f1 (w j) (hw.1 j hj) h)
+    have tt : (fun (_ : ℕ) => True) i := by trivial
+    exact ⟨i, hi, tt, si⟩
+  have c2 : ∀ i < K, (fun (_ : ℕ) => True) i → complex.of_real (clmn.npow E (L i) x) ≠ complex.one → ∃ j < M, cnf_same E (L i) (w j)
+    intro i hi t h
+    exact hcov (L i) (hL.1 i hi) (f1 (L i) (hL.1 i hi) h)
+  have re := hexist.rearrange (cnf_same E) cfin_place (fun v => complex.of_real (clmn.npow E v x)) hsymm htrans hf K L hL.1 M w (fun (_ : ℕ) => True) hw.1 hw.2 dL c1 c2
+  have rhs : cprod_c K (fun i => if (fun (_ : ℕ) => True) i then complex.of_real (clmn.npow E (L i) x) else complex.one) = cprod_c K (fun i => complex.of_real (clmn.npow E (L i) x))
+    apply cprod_c.congr
+    intro i hi
+    have tt : (fun (_ : ℕ) => True) i := by trivial
+    rw [if_pos tt]
+  rw [rhs, cprod_c.of_real, cprod_c.of_real] at re
+  exact complex.of_real_inj _ _ re
+
+-- ====================================================================================
+-- SECTION 3: THE NORM FORMULA FOR EVERY z ∈ E^× (not only integers): ∏_τ |τ z|² = ∏_j N(w_j)^(ord_(w_j) z)
+-- ====================================================================================
+
++ clmn.rprod_mul (M : ℕ) (f g : ℕ → ℝ) : (∏ j < M, (f j * g j)) = (∏ j < M, f j) * (∏ j < M, g j)
+  induction M with r ih
+  · rw [prod_below_zero, prod_below_zero, prod_below_zero]; ring
+  · rw [succ_eq_add_one.nat, prod_below_succ, prod_below_succ, prod_below_succ, ih]; ring
+
++ clmn.rprod_pos (M : ℕ) (f : ℕ → ℝ) (h : ∀ j < M, 0 < f j) : 0 < ∏ j < M, f j
+  rw [← real_prod.eq_prod_below]
+  exact real_prod.pos M f h
+
+-- The generic argument: write z = x / D with x integral and D ∈ ℕ, and apply the integral norm formula to x and D on
+-- one list covering both (the places of `w` and every place above a prime ≤ D, pruned to pairwise different ones).
++ clmn.norm_formula_gen (E : ℂ → Prop) (n : ℕ) (hnf : cnf E n) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (hm : ∀ j < r, J j → ∀ a b : ℂ, phi j (complex.mul a b) = complex.mul (phi j a) (phi j b))
+    (hint : ∀ x : ℂ, cnf_int E x → x ≠ complex.zero → ∀ (M : ℕ) (w : ℕ → ℂ → ℝ), cplace_list E M w →
+      (∀ v : ℂ → ℝ, cfin_place v → v x ≠ 1 → ∃ j < M, cnf_same E v (w j)) → ccm_norm r J phi x = ∏ j < M, clmn.npow E (w j) x)
+    (hlist : ∀ B : ℕ, ∃ (M0 : ℕ) (lf : ℕ → ℕ) (w0 : ℕ → ℂ → ℝ), (∀ j < M0, cpadic_place (lf j) (w0 j)) ∧
+      ∀ (l : ℕ) (v : ℂ → ℝ), l ≤ B → cpadic_place l v → ∃ j < M0, cnf_same E v (w0 j))
+    (z : ℂ) (hz : E z) (hz0 : z ≠ complex.zero) (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list E M w)
+    (hcov : ∀ v : ℂ → ℝ, cfin_place v → v z ≠ 1 → ∃ j < M, cnf_same E v (w j)) :
+    ccm_norm r J phi z = ∏ j < M, clmn.npow E (w j) z
+  obtain ⟨D, hD, hDz⟩ := cnf.exists_int_mult E n hnf z hz
+  have eD : E (complex.of_real (D : ℝ)) := csubfield.of_nat_mem E hnf.1 D
+  have Dpos : 0 < (D : ℝ) := (cast_pos.real D).mpr (by omega)
+  have D0 : complex.of_real (D : ℝ) ≠ complex.zero
+    intro h
+    rw [← complex.of_real_zero] at h
+    have c := complex.of_real_inj _ _ h
+    linarith
+  have ex : E (complex.mul (complex.of_real (D : ℝ)) z) := hnf.1.1.2.2.2.2 _ _ eD hz
+  have x0 : complex.mul (complex.of_real (D : ℝ)) z ≠ complex.zero := complex.mul_ne_zero _ _ D0 hz0
+  have xint : cnf_int E (complex.mul (complex.of_real (D : ℝ)) z) := ⟨ex, hDz⟩
+  have Dint : cnf_int E (complex.of_real (D : ℝ))
+    refine ⟨eD, ?_⟩
+    intro l v hv
+    exact cpadic_place.nat_le_one l v hv D
+  obtain ⟨M0, lf, w0, pw0, cov0⟩ := hlist D
+  have hc_fin : ∀ j < M + M0, cfin_place ((fun k => if k < M then w k else w0 (k - M)) j)
+    intro j hj
+    by_cases c : j < M
+    · have e : (fun k => if k < M then w k else w0 (k - M)) j = w j := by simp only [if_pos c]
+      rw [e]
+      exact hw.1 j c
+    · have e : (fun k => if k < M then w k else w0 (k - M)) j = w0 (j - M) := by simp only [if_neg c]
+      rw [e]
+      exact ⟨lf (j - M), pw0 (j - M) (by omega)⟩
+  obtain ⟨K, L, hL, back, covc⟩ := hon.dedup_P E (fun _ => True) (fun k => if k < M then w k else w0 (k - M)) (M + M0) hc_fin
+  have inL_w : ∀ j < M, ∃ i < K, cnf_same E (w j) (L i)
+    intro j hj
+    have tt : (fun (_ : ℂ → ℝ) => True) ((fun k => if k < M then w k else w0 (k - M)) j) := by trivial
+    obtain ⟨i, hi, si⟩ := covc j (by omega) tt
+    have e : (fun k => if k < M then w k else w0 (k - M)) j = w j := by simp only [if_pos hj]
+    rw [e] at si
+    exact ⟨i, hi, si⟩
+  have inL_0 : ∀ j < M0, ∃ i < K, cnf_same E (w0 j) (L i)
+    intro j hj
+    have tt : (fun (_ : ℂ → ℝ) => True) ((fun k => if k < M then w k else w0 (k - M)) (M + j)) := by trivial
+    obtain ⟨i, hi, si⟩ := covc (M + j) (by omega) tt
+    have nlt : ¬ (M + j < M) := by omega
+    have e2 : M + j - M = j := by omega
+    have e : (fun k => if k < M then w k else w0 (k - M)) (M + j) = w0 j := by simp only [if_neg nlt]; rw [e2]
+    rw [e] at si
+    exact ⟨i, hi, si⟩
+  have badz : ∀ v : ℂ → ℝ, cfin_place v → v z ≠ 1 → ∃ i < K, cnf_same E v (L i)
+    intro v fv h
+    obtain ⟨j, hj, sj⟩ := hcov v fv h
+    obtain ⟨i, hi, si⟩ := inL_w j hj
+    exact ⟨i, hi, cnf_same.trans E v (w j) (L i) sj si⟩
+  have badD : ∀ v : ℂ → ℝ, cfin_place v → v (complex.of_real (D : ℝ)) ≠ 1 → ∃ i < K, cnf_same E v (L i)
+    intro v fv h
+    obtain ⟨l, pl⟩ := fv
+    have l2 : 2 ≤ l := pl.1.1
+    have ldvd : l ∣ D
+      by_contra nd
+      exact h (cpadic_place.nat_unit l v pl D (by omega) nd)
+    obtain ⟨t, ht⟩ := (dvd.iff_exists l D (by omega)).mp ldvd
+    have lle : l ≤ D
+      by_cases t0 : t = 0
+      · rw [t0] at ht
+        omega
+      · nlinarith
+    obtain ⟨j, hj, sj⟩ := cov0 l v lle pl
+    obtain ⟨i, hi, si⟩ := inL_0 j hj
+    exact ⟨i, hi, cnf_same.trans E v (w0 j) (L i) sj si⟩
+  have badx : ∀ v : ℂ → ℝ, cfin_place v → v (complex.mul (complex.of_real (D : ℝ)) z) ≠ 1 → ∃ i < K, cnf_same E v (L i)
+    intro v fv h
+    by_cases hz1 : v z = 1
+    · by_cases hD1 : v (complex.of_real (D : ℝ)) = 1
+      · exfalso
+        obtain ⟨l, pl⟩ := fv
+        apply h
+        rw [cpadic_place.mul l v pl, hz1, hD1]
+        ring
+      · exact badD v fv hD1
+    · exact badz v fv hz1
+  have Nx := hint (complex.mul (complex.of_real (D : ℝ)) z) xint x0 K L hL badx
+  have ND := hint (complex.of_real (D : ℝ)) Dint D0 K L hL badD
+  have mulN := nflc.norm_mul r J phi hm (complex.of_real (D : ℝ)) z
+  have pm : (∏ i < K, clmn.npow E (L i) (complex.mul (complex.of_real (D : ℝ)) z)) = ∏ i < K, (clmn.npow E (L i) (complex.of_real (D : ℝ)) * clmn.npow E (L i) z)
+    apply prod_below.congr_real
+    intro i hi
+    obtain ⟨l, pl⟩ := hL.1 i hi
+    exact clmn.npow_mul E n hnf l (L i) pl _ _ eD hz D0 hz0
+  rw [pm, clmn.rprod_mul, mulN, ND] at Nx
+  have pos : 0 < ∏ i < K, clmn.npow E (L i) (complex.of_real (D : ℝ))
+    apply clmn.rprod_pos
+    intro i hi
+    exact clmn.npow_pos E (L i) _
+  have e0 : (∏ i < K, clmn.npow E (L i) (complex.of_real (D : ℝ))) * (ccm_norm r J phi z - ∏ i < K, clmn.npow E (L i) z) = 0 := by linarith
+  have cz : ccm_norm r J phi z = ∏ i < K, clmn.npow E (L i) z
+    obtain a | b := (mul_eq_zero.real _ _).mp e0
+    · linarith
+    · linarith
+  rw [cz]
+  exact (clmn.npow_list E n hnf z hz hz0 M w hw hcov K L hL badz).symm
+
+#axioms clmn.norm_formula_gen
+
+-- The integral case for the concrete CM field (`cnr.norm_formula_params`, every prime incl. the ramified ones).
++ clmn.norm_formula_int (N0 d s : ℕ) (hP : cm_params N0 d) (x : ℂ) (hx : cnf_int (cm_field d (cm_N1 N0 s)) x) (hx0 : x ≠ complex.zero)
+    (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list (cm_field d (cm_N1 N0 s)) M w)
+    (hcov : ∀ v : ℂ → ℝ, cfin_place v → v x ≠ 1 → ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j)) :
+    ccm_norm (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) x = ∏ j < M, clmn.npow (cm_field d (cm_N1 N0 s)) (w j) x
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have nf := cm_field.cnf d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have nfm := cnr.norm_formula_params N0 d s hP
+  rw [nfm x hx hx0 M w hw hcov]
+  apply prod_below.congr_real
+  intro j hj
+  obtain ⟨l, pl⟩ := hw.1 j hj
+  have k0 := cnf_ord.nonneg_of_int (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) nf l (w j) pl x hx hx0
+  exact (clmn.npow_nat (cm_field d (cm_N1 N0 s)) (w j) (hw.1 j hj) x k0).symm
+
+-- THE NORM FORMULA ON E^× (Lean: the product formula for principal ideles): for z ∈ E, z ≠ 0, and a list w of pairwise
+-- different finite places covering the places where z is not a unit,  ∏_(τ∈Φ) |τ z|² = ∏_j N(w_j)^(ord_(w_j) z).
++ clmn.norm_formula (N0 d s : ℕ) (hP : cm_params N0 d) (z : ℂ) (hz : cm_field d (cm_N1 N0 s) z) (hz0 : z ≠ complex.zero)
+    (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list (cm_field d (cm_N1 N0 s)) M w)
+    (hcov : ∀ v : ℂ → ℝ, cfin_place v → v z ≠ 1 → ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j)) :
+    ccm_norm (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) z = ∏ j < M, clmn.npow (cm_field d (cm_N1 N0 s)) (w j) z
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have nf := cm_field.cnf d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have hm : ∀ j < cm_N1 N0 s, zmod.is_unit (cm_N1 N0 s) j → ∀ a b : ℂ, cm_gal_aut d (cm_N1 N0 s) j (complex.mul a b) = complex.mul (cm_gal_aut d (cm_N1 N0 s) j a) (cm_gal_aut d (cm_N1 N0 s) j b)
+    intro j hj hu a b
+    exact (cm_gal_aut.spec d (cm_N1 N0 s) j hF.prime hF.d4 hF.N1_pos hF.not_dvd hu).1.2.2.1 a b
+  have hint : ∀ x : ℂ, cnf_int (cm_field d (cm_N1 N0 s)) x → x ≠ complex.zero → ∀ (M : ℕ) (w : ℕ → ℂ → ℝ), cplace_list (cm_field d (cm_N1 N0 s)) M w →
+      (∀ v : ℂ → ℝ, cfin_place v → v x ≠ 1 → ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j)) →
+      ccm_norm (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) x = ∏ j < M, clmn.npow (cm_field d (cm_N1 N0 s)) (w j) x
+    intro x hx hx0 M w hw hcov
+    exact clmn.norm_formula_int N0 d s hP x hx hx0 M w hw hcov
+  have hlist : ∀ B : ℕ, ∃ (M0 : ℕ) (lf : ℕ → ℕ) (w0 : ℕ → ℂ → ℝ), (∀ j < M0, cpadic_place (lf j) (w0 j)) ∧
+      ∀ (l : ℕ) (v : ℂ → ℝ), l ≤ B → cpadic_place l v → ∃ j < M0, cnf_same (cm_field d (cm_N1 N0 s)) v (w0 j)
+    intro B
+    exact cnf.places_below (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) nf (2 * cm_N1 N0 s) (fun i => zmod.is_unit (cm_N1 N0 s) (i % cm_N1 N0 s)) (cm_full_gal d (cm_N1 N0 s)) (cm_field.norm_data d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd) B
+  exact clmn.norm_formula_gen (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) nf (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) hm hint hlist z hz hz0 M w hw hcov
+
+#axioms clmn.norm_formula
+
+-- ====================================================================================
+-- SECTION 4: THE NORM HALF OF THE LEVI MULTIPLIER AND THE FULL FINITE MULTIPLIER χ_f
+-- ====================================================================================
+
+-- N(w)^(ord_w x / 2) = |x|_w^(−1/2).
+-> clmn.hpow (E : ℂ → Prop) (w : ℂ → ℝ) (x : ℂ) : ℝ := rpow (clmn.nrm E w) (((cnf_ord E w x : ℤ) : ℝ) / 2)
+
++ clmn.hpow_sq (E : ℂ → Prop) (w : ℂ → ℝ) (x : ℂ) : clmn.hpow E w x * clmn.hpow E w x = clmn.npow E w x
+  unfold clmn.hpow clmn.npow
+  rw [← rpow.add]
+  have e : ((cnf_ord E w x : ℤ) : ℝ) / 2 + ((cnf_ord E w x : ℤ) : ℝ) / 2 = ((cnf_ord E w x : ℤ) : ℝ) := by ring
+  rw [e]
+
++ clmn.hpow_pos (E : ℂ → Prop) (w : ℂ → ℝ) (x : ℂ) : 0 < clmn.hpow E w x
+  unfold clmn.hpow
+  exact rpow.pos _ _
+
++ clmn.sq_cancel (a b : ℝ) (ha : 0 < a) (hb : 0 < b) (h : a * a = b * b) : a = b
+  have e : (a - b) * (a + b) = 0 := by linarith
+  obtain c | c := (mul_eq_zero.real _ _).mp e
+  · linarith
+  · linarith
+
+-- THE NORM HALF: ∏_(τ∈Φ) |τ z| = ∏_j N(w_j)^(ord_(w_j) z / 2) = |z|_f^(−1/2) for z ∈ E^×.
++ clmn.norm_half (N0 d s : ℕ) (hP : cm_params N0 d) (z : ℂ) (hz : cm_field d (cm_N1 N0 s) z) (hz0 : z ≠ complex.zero)
+    (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list (cm_field d (cm_N1 N0 s)) M w)
+    (hcov : ∀ v : ℂ → ℝ, cfin_place v → v z ≠ 1 → ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j)) :
+    (∏ j < cm_N1 N0 s, if zmod.is_unit (cm_N1 N0 s) j then complex.abs (cm_gal_aut d (cm_N1 N0 s) j z) else (1 : ℝ)) =
+      ∏ j < M, clmn.hpow (cm_field d (cm_N1 N0 s)) (w j) z
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have nfz := clmn.norm_formula N0 d s hP z hz hz0 M w hw hcov
+  have sqa : (∏ j < cm_N1 N0 s, if zmod.is_unit (cm_N1 N0 s) j then complex.abs (cm_gal_aut d (cm_N1 N0 s) j z) else (1 : ℝ)) *
+      (∏ j < cm_N1 N0 s, if zmod.is_unit (cm_N1 N0 s) j then complex.abs (cm_gal_aut d (cm_N1 N0 s) j z) else (1 : ℝ)) =
+        ccm_norm (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) z
+    rw [← clmn.rprod_mul]
+    unfold ccm_norm
+    apply prod_below.congr_real
+    intro j hj
+    by_cases hu : zmod.is_unit (cm_N1 N0 s) j
+    · rw [if_pos hu, if_pos hu]
+    · rw [if_neg hu, if_neg hu]
+      ring
+  have sqb : (∏ j < M, clmn.hpow (cm_field d (cm_N1 N0 s)) (w j) z) * (∏ j < M, clmn.hpow (cm_field d (cm_N1 N0 s)) (w j) z) =
+      ∏ j < M, clmn.npow (cm_field d (cm_N1 N0 s)) (w j) z
+    rw [← clmn.rprod_mul]
+    apply prod_below.congr_real
+    intro j hj
+    exact clmn.hpow_sq (cm_field d (cm_N1 N0 s)) (w j) z
+  have pa : 0 < ∏ j < cm_N1 N0 s, if zmod.is_unit (cm_N1 N0 s) j then complex.abs (cm_gal_aut d (cm_N1 N0 s) j z) else (1 : ℝ)
+    apply clmn.rprod_pos
+    intro j hj
+    by_cases hu : zmod.is_unit (cm_N1 N0 s) j
+    · rw [if_pos hu]
+      have sp := cm_gal_aut.spec d (cm_N1 N0 s) j hF.prime hF.d4 hF.N1_pos hF.not_dvd hu
+      exact complex.abs_pos_of_ne_zero _ (cfield_aut.ne_zero _ sp.1 z hz0)
+    · rw [if_neg hu]
+      norm_num
+  have pb : 0 < ∏ j < M, clmn.hpow (cm_field d (cm_N1 N0 s)) (w j) z
+    apply clmn.rprod_pos
+    intro j hj
+    exact clmn.hpow_pos _ _ _
+  apply clmn.sq_cancel _ _ pa pb
+  rw [sqa, sqb, nfz]
+
+#axioms clmn.norm_half
+
++ clmn.prod_ones (M : ℕ) (f : ℕ → ℝ) (h : ∀ j < M, f j = 1) : (∏ j < M, f j) = 1
+  induction M with h0 r ih h0
+  · rw [prod_below_zero]
+  · rw [succ_eq_add_one.nat] at h0 ⊢
+    rw [prod_below_succ, ih (by intro j hj; exact h0 j (by omega)), h0 r (by omega)]
+    ring
+
+-- THE PRODUCT FORMULA in the normalisation of the Levi multiplier: ∏_(τ∈Φ) |τ z| · |z|_f^(1/2) = 1, |z|_f^(1/2) = ∏_j N(w_j)^(−ord/2).
++ clmn.product_formula (N0 d s : ℕ) (hP : cm_params N0 d) (z : ℂ) (hz : cm_field d (cm_N1 N0 s) z) (hz0 : z ≠ complex.zero)
+    (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list (cm_field d (cm_N1 N0 s)) M w)
+    (hcov : ∀ v : ℂ → ℝ, cfin_place v → v z ≠ 1 → ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j)) :
+    (∏ j < cm_N1 N0 s, if zmod.is_unit (cm_N1 N0 s) j then complex.abs (cm_gal_aut d (cm_N1 N0 s) j z) else (1 : ℝ)) *
+      (∏ j < M, rpow (clmn.nrm (cm_field d (cm_N1 N0 s)) (w j)) (-(((cnf_ord (cm_field d (cm_N1 N0 s)) (w j) z : ℤ) : ℝ) / 2))) = 1
+  rw [clmn.norm_half N0 d s hP z hz hz0 M w hw hcov, ← clmn.rprod_mul]
+  apply clmn.prod_ones
+  intro j hj
+  unfold clmn.hpow
+  rw [← rpow.add]
+  have e : ((cnf_ord (cm_field d (cm_N1 N0 s)) (w j) z : ℤ) : ℝ) / 2 + -(((cnf_ord (cm_field d (cm_N1 N0 s)) (w j) z : ℤ) : ℝ) / 2) = 0 := by ring
+  rw [e]
+  unfold rpow
+  rw [zero_mul.real, exp_zero]
+
+#axioms clmn.product_formula
+
+-- THE FINITE LEVI MULTIPLIER χ_f on principal ideles: χ_f(z) = ∏_j υ(w_j)^(ord_(w_j) z) · N(w_j)^(ord_(w_j) z / 2)
+-- (values at uniformizers υ(ϖ_w) N(w)^(1/2), as `ctf.chi_factor`).
+-> clmn.chi_factor (N0 d s : ℕ) (z : ℂ) (w : ℂ → ℝ) : ℂ :=
+  complex.mul (cpow_int (cm_upsilon N0 d s w) (cnf_ord (cm_field d (cm_N1 N0 s)) w z)) (complex.of_real (clmn.hpow (cm_field d (cm_N1 N0 s)) w z))
+
+-> clmn.chi_fin (N0 d s M : ℕ) (w : ℕ → ℂ → ℝ) (z : ℂ) : ℂ := cprod_c M (fun j => clmn.chi_factor N0 d s z (w j))
+
+-- PHASE (cswo.levi_phase) + NORM HALF: ∏_(τ∈Φ) conj τ(z) = χ_f(z) for z ∈ E^× (CM type of csign_prod: units j < N₁).
++ clmn.levi_mult (N0 d s : ℕ) (hP : cm_params N0 d) (z : ℂ) (hz : cm_field d (cm_N1 N0 s) z) (hz0 : z ≠ complex.zero)
+    (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list (cm_field d (cm_N1 N0 s)) M w)
+    (hcov : ∀ v : ℂ → ℝ, cfin_place v → v z ≠ 1 → ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j)) :
+    cprod_c (cm_N1 N0 s) (fun j => if zmod.is_unit (cm_N1 N0 s) j then complex.conj (cm_gal_aut d (cm_N1 N0 s) j z) else complex.one) =
+      clmn.chi_fin N0 d s M w z
+  have e1 : clmn.chi_fin N0 d s M w z = complex.mul (cprod_c M (fun j => cpow_int (cm_upsilon N0 d s (w j)) (cnf_ord (cm_field d (cm_N1 N0 s)) (w j) z)))
+      (cprod_c M (fun j => complex.of_real (clmn.hpow (cm_field d (cm_N1 N0 s)) (w j) z)))
+    unfold clmn.chi_fin clmn.chi_factor
+    exact cprod_c.mul M (fun j => cpow_int (cm_upsilon N0 d s (w j)) (cnf_ord (cm_field d (cm_N1 N0 s)) (w j) z)) (fun j => complex.of_real (clmn.hpow (cm_field d (cm_N1 N0 s)) (w j) z))
+  rw [e1, cprod_c.of_real, ← clmn.norm_half N0 d s hP z hz hz0 M w hw hcov]
+  exact cswo.levi_phase N0 d s hP z hz hz0 M w hw hcov
+
+#axioms clmn.levi_mult
+
+-- The same over cawp.'s places τ_s = ctp.emb, s < φ(N₁) (via the CM-type bridge).
++ clmn.levi_mult_emb (N0 d s : ℕ) (hP : cm_params N0 d) (z : ℂ) (hz : cm_field d (cm_N1 N0 s) z) (hz0 : z ≠ complex.zero)
+    (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list (cm_field d (cm_N1 N0 s)) M w)
+    (hcov : ∀ v : ℂ → ℝ, cfin_place v → v z ≠ 1 → ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j)) :
+    cprod_c (euler_totient (cm_N1 N0 s)) (fun t => complex.conj (ctp.emb d (cm_N1 N0 s) t z)) = clmn.chi_fin N0 d s M w z
+  have hF := ctf.field_ok_of_params N0 d s hP
+  rw [← clmn.cm_type_bridge d (cm_N1 N0 s) hF complex.conj z hz]
+  exact clmn.levi_mult N0 d s hP z hz hz0 M w hw hcov
+
++ clmn.conj_ne_zero (x : ℂ) (h : x ≠ complex.zero) : complex.conj x ≠ complex.zero
+  intro e
+  apply h
+  rw [← complex.conj_conj x, e]
+  apply complex.ext <;> simp
+
++ clmn.chi_fin_ne_zero (N0 d s : ℕ) (hP : cm_params N0 d) (z : ℂ) (hz : cm_field d (cm_N1 N0 s) z) (hz0 : z ≠ complex.zero)
+    (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list (cm_field d (cm_N1 N0 s)) M w)
+    (hcov : ∀ v : ℂ → ℝ, cfin_place v → v z ≠ 1 → ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j)) :
+    clmn.chi_fin N0 d s M w z ≠ complex.zero
+  have hF := ctf.field_ok_of_params N0 d s hP
+  rw [← clmn.levi_mult N0 d s hP z hz hz0 M w hw hcov]
+  apply cprod_c.ne_zero
+  intro j hj
+  by_cases hu : zmod.is_unit (cm_N1 N0 s) j
+  · rw [if_pos hu]
+    have sp := cm_gal_aut.spec d (cm_N1 N0 s) j hF.prime hF.d4 hF.N1_pos hF.not_dvd hu
+    exact clmn.conj_ne_zero _ (cfield_aut.ne_zero _ sp.1 z hz0)
+  · rw [if_neg hu]
+    intro e
+    have hre : complex.re complex.one = complex.re complex.zero := by rw [e]
+    simp at hre
+
+-- det over E commutes with the embeddings: det τ_s(a) = τ_s(det a).
++ clmn.det_mem (d N n : ℕ) (hF : ctp.field_ok d N) (a : ℕ → ℕ → ℂ) (ha : ∀ i < n, ∀ j < n, cm_field d N (a i j)) :
+    cm_field d N (cmat.det n a)
+  have fld := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have e : cmat.det n a = cmat.det n (chsp.trunc n a)
+    apply cmat.det_congr
+    intro i hi j hj
+    unfold chsp.trunc
+    have c : i < n ∧ j < n := ⟨hi, hj⟩
+    rw [if_pos c]
+  rw [e]
+  apply csubring.matrix_det (cm_field d N) fld.1 n
+  intro i j
+  unfold chsp.trunc
+  by_cases c : i < n ∧ j < n
+  · rw [if_pos c]
+    exact ha i c.1 j c.2
+  · rw [if_neg c]
+    exact fld.1.1
+
++ clmn.det_emb (d N n : ℕ) (hF : ctp.field_ok d N) (a : ℕ → ℕ → ℂ) (ha : ∀ i < n, ∀ j < n, cm_field d N (a i j)) (t : ℕ)
+    (ht : t < euler_totient N) : cmat.det n (cawp.emb_fam d N a t) = ctp.emb d N t (cmat.det n a)
+  rw [ctp.emb_eq_aut d N t hF ht (cmat.det n a) (clmn.det_mem d N n hF a ha), cfield_aut.det _ (ctp.emb_aut d N t hF ht) n a]
+  apply cmat.det_congr
+  intro i hi j hj
+  unfold cawp.emb_fam cmat.map
+  exact ctp.emb_eq_aut d N t hF ht (a i j) (ha i hi j hj)
+
+-- THE LEVI CANCELLATION: χ_f(det a)⁻¹ · ∏_s conj det τ_s(a) = 1 for a ∈ GL_n(E): the finite multiplier cancels cawp.'s
+-- archimedean Levi factor `cawp.lmult` exactly.
++ clmn.levi_cancel (N0 d s n : ℕ) (hP : cm_params N0 d) (a : ℕ → ℕ → ℂ) (ha : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (a i j))
+    (hdet : cmat.det n a ≠ complex.zero) (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list (cm_field d (cm_N1 N0 s)) M w)
+    (hcov : ∀ v : ℂ → ℝ, cfin_place v → v (cmat.det n a) ≠ 1 → ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j)) :
+    complex.mul (complex.inv (clmn.chi_fin N0 d s M w (cmat.det n a))) (cawp.lmult n (euler_totient (cm_N1 N0 s)) (cawp.emb_fam d (cm_N1 N0 s) a)) = complex.one
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have dE := clmn.det_mem d (cm_N1 N0 s) n hF a ha
+  have e : cawp.lmult n (euler_totient (cm_N1 N0 s)) (cawp.emb_fam d (cm_N1 N0 s) a) = cprod_c (euler_totient (cm_N1 N0 s)) (fun t => complex.conj (ctp.emb d (cm_N1 N0 s) t (cmat.det n a)))
+    unfold cawp.lmult
+    apply cprod_c.congr
+    intro t ht
+    unfold cawp.ymult
+    rw [clmn.det_emb d (cm_N1 N0 s) n hF a ha t ht]
+  rw [e, clmn.levi_mult_emb N0 d s hP (cmat.det n a) dE hdet M w hw hcov]
+  exact complex.inv_mul_cancel _ (clmn.chi_fin_ne_zero N0 d s hP (cmat.det n a) dE hdet M w hw hcov)
+
+#axioms clmn.levi_cancel
+
+-- θ_Y-COMPATIBILITY OF THE FULL LEVI ACTION: χ_f(det a)⁻¹ · θ_Y(ω_∞(m(a))φ, f ∘ a†) = θ_Y(φ, f) for a ∈ GL_n(E).
++ clmn.theta_Y_levi_cancel (N0 d s n : ℕ) (hP : cm_params N0 d) (a : ℕ → ℕ → ℂ) (ha : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (a i j))
+    (hdet : cmat.det n a ≠ complex.zero) (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list (cm_field d (cm_N1 N0 s)) M w)
+    (hcov : ∀ v : ℂ → ℝ, cfin_place v → v (cmat.det n a) ≠ 1 → ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j))
+    (phi : (ℕ → ℂ) → ℂ) (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) :
+    complex.mul (complex.inv (clmn.chi_fin N0 d s M w (cmat.det n a)))
+        (cawp.theta_Y d (cm_N1 N0 s) n (cawp.levi_op n (euler_totient (cm_N1 N0 s)) (cawp.emb_fam d (cm_N1 N0 s) a) phi)
+          (fun Z => f (fun w => cmat.change_matrix n 1 (cmat.adj a) cmat.id (Z w)))) =
+      cawp.theta_Y d (cm_N1 N0 s) n phi f
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have tl := cawp.theta_Y_levi d (cm_N1 N0 s) n hF a ha hdet phi f
+  have lc := clmn.levi_cancel N0 d s n hP a ha hdet M w hw hcov
+  rw [tl]
+  have e : ∀ c L T : ℂ, complex.mul c L = complex.one → complex.mul c (complex.mul L T) = T
+    intro c L T h
+    calc complex.mul c (complex.mul L T) = complex.mul (complex.mul c L) T := by ring
+      _ = T := by rw [h]; ring
+  exact e _ _ _ lc
+
+#axioms clmn.theta_Y_levi_cancel
+
+-- ====================================================================================
+-- SECTION 5: SOURCE SYSTEMS FOR ω_W AT NON-COMPACT RATIONAL p ∈ U(J_W) (analogue of `cwop.exists_sources_vac`)
+-- The only use of left-unitarity in cwop's construction is a left inverse with a common denominator; for J_W it is
+-- J_W p† J_W (`chsp.left_inv`).  So the construction is redone for any G with a represented left inverse H and any test
+-- F vanishing off the integral points.
+-- ====================================================================================
+
+-- If G x is integral then D x is integral (D a denominator of the left inverse H).
++ clmn.int_scale (n D : ℕ) (G H : (ℂ → ℝ) → ℕ → ℕ → ℂ) (hHG : ∀ w : ℂ → ℝ, cmat.eq_on n (cmat.mul n (H w) (G w)) cmat.id)
+    (hcl : ∀ i < n, ∀ k < n, cm_adelic.clears D (fun w => H w i k)) (x : (ℂ → ℝ) → ℕ → ℂ)
+    (hgx : cm_adelic.integral_at cfin_place n (clus.mv n G x)) :
+    ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, w (complex.mul (ccm_box.den D) (x w i)) ≤ 1
+  intro w fw i hi
+  obtain ⟨p, pw⟩ := fw
+  have back := ccpa.mv_mv n H G x w (hHG w) i hi
+  have ev := cwop.mv_apply n H (clus.mv n G x) w i
+  rw [← back, ev, ← csum.scale_left]
+  apply cpadic_place.csum_le p w pw n _ 1 (by norm_num)
+  intro k hk
+  have e : complex.mul (ccm_box.den D) (complex.mul (H w i k) (clus.mv n G x w k)) = complex.mul (complex.mul (ccm_box.den D) (H w i k)) (clus.mv n G x w k) := by ring
+  rw [e]
+  have c1 : w (complex.mul (ccm_box.den D) (H w i k)) ≤ 1 := hcl i hi k hk p w pw
+  exact nfres.mul_le_one p w pw _ _ c1 (hgx w ⟨p, pw⟩ k hk)
+
+-- From a representative system of (1/D)𝔞₀ⁿ/𝔞₀ⁿ: the chosen points of the classes form a source system of (G, F).
++ clmn.sources_of_reps (N0 d s n D : ℕ) (hP : cm_params N0 d) (G H : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hHG : ∀ w : ℂ → ℝ, cmat.eq_on n (cmat.mul n (H w) (G w)) cmat.id)
+    (hcl : ∀ i < n, ∀ k < n, cm_adelic.clears D (fun w => H w i k))
+    (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hF0 : ∀ y : (ℂ → ℝ) → ℕ → ℂ, F y ≠ complex.zero → cm_adelic.integral_at cfin_place n y)
+    (M : ℕ) (y : ℕ → ℕ → ℂ)
+    (hy : ctd.rep_system (ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den D)) (ctd.lattice d (cm_N1 N0 s) n) M y) :
+    cwop.sources d (cm_N1 N0 s) n G F M (fun j => cwop.pick d (cm_N1 N0 s) n G (cm_adelic.diagonal d (cm_N1 N0 s) (y j)))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have rb : ∀ j < M, csdr.rep_pt d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (y j))
+    intro j hj
+    exact csdr.rep_pt_diag d (cm_N1 N0 s) n hF (y j) (hy.mem j hj).1
+  refine ⟨?_, ?_, ?_⟩
+  · intro j hj
+    exact (cwop.pick_spec d (cm_N1 N0 s) n G _ (rb j hj)).1
+  · intro x hx v
+    have ix : cm_adelic.integral_at cfin_place n (clus.mv n G x) := hF0 _ v
+    have hxD := clmn.int_scale n D G H hHG hcl x ix
+    have ad := cwop.approx_den N0 d s n D hP x hx hxD
+    obtain ⟨y0, hy0, nx⟩ := ad
+    have uq := hy.unique y0 hy0
+    obtain ⟨j, hj, hl, uniq⟩ := uq
+    have n1 := cwop.near_diag d (cm_N1 N0 s) n y0 (y j) hl
+    have nxj := cwop.near_trans n x _ _ nx n1
+    have ex : ∃ x' : (ℂ → ℝ) → ℕ → ℂ, cwop.cls d (cm_N1 N0 s) n G (cm_adelic.diagonal d (cm_N1 N0 s) (y j)) x' := ⟨x, hx, ix, nxj⟩
+    have ps := cwop.pick_spec d (cm_N1 N0 s) n G _ (rb j hj)
+    have pi := cwop.pick_int d (cm_N1 N0 s) n G _ ex
+    refine ⟨j, hj, ?_⟩
+    rw [cwop.equiv_def]
+    exact ⟨cwop.near_trans n x _ _ nxj (cwop.near_symm n _ _ ps.2), cwop.near_of_int n _ _ ix pi⟩
+  · intro j hj l hl e
+    rw [cwop.equiv_def] at e
+    have pj := cwop.pick_spec d (cm_N1 N0 s) n G _ (rb j hj)
+    have pl := cwop.pick_spec d (cm_N1 N0 s) n G _ (rb l hl)
+    have n1 := cwop.near_trans n _ _ _ (cwop.near_symm n _ _ pj.2) e.1
+    have n2 := cwop.near_trans n _ _ _ n1 pl.2
+    have lat := cwop.lattice_of_near d (cm_N1 N0 s) n hF (y j) (y l) (hy.mem j hj).1 (hy.mem l hl).1 n2
+    have lat0 := cwop.lattice_of_near d (cm_N1 N0 s) n hF (y j) (y j) (hy.mem j hj).1 (hy.mem j hj).1 (cwop.near_refl n _)
+    have uq := hy.unique (y j) (hy.mem j hj)
+    obtain ⟨i, hi, hli, uniq⟩ := uq
+    have a := uniq j hj lat0
+    have b := uniq l hl lat
+    rw [a, b]
+
+-- A common denominator for the entries of a represented family H.
++ clmn.fam_clear (d N n : ℕ) (hF : ctp.field_ok d N) (H : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hHr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d N) (fun w => H w i k)) :
+    ∃ D : ℕ, 1 ≤ D ∧ ∀ i < n, ∀ k < n, cm_adelic.clears D (fun w => H w i k)
+  have rows : ∀ r : ℕ, r ≤ n → ∃ D : ℕ, 1 ≤ D ∧ ∀ i < r, ∀ k < n, cm_adelic.clears D (fun w => H w i k)
+    intro r
+    induction r with hb t ih h
+    · refine ⟨1, by omega, ?_⟩
+      intro i hi
+      omega
+    · have tn : t ≤ n := by omega
+      obtain ⟨D, hD, old⟩ := ih tn
+      have rowr := cwop.common_clear d N hF (fun k => fun w => H w t k) n
+      have rowrep : ∀ q < n, cm_finite_phase.represented (cm_field d N) ((fun k => fun w => H w t k) q)
+        intro q hq
+        exact hHr t (by omega) q hq
+      obtain ⟨E, hE, new⟩ := rowr rowrep
+      refine ⟨D * E, by nlinarith, ?_⟩
+      intro i hi k hk
+      by_cases b : i < t
+      · exact cwop.clears_mul D E _ (old i b k hk)
+      · have e : i = t := by omega
+        rw [e, mul_comm.nat]
+        exact cwop.clears_mul E D _ (new k hk)
+  exact rows n (by omega)
+
+-- EXISTENCE for any G with a represented left inverse and any test F supported on the integral points.
++ clmn.exists_sources_inv (N0 d s n : ℕ) (hP : cm_params N0 d) (G H : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hHG : ∀ w : ℂ → ℝ, cmat.eq_on n (cmat.mul n (H w) (G w)) cmat.id)
+    (hHr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => H w i k))
+    (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hF0 : ∀ y : (ℂ → ℝ) → ℕ → ℂ, F y ≠ complex.zero → cm_adelic.integral_at cfin_place n y) :
+    ∃ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d (cm_N1 N0 s) n G F K u
+  have hF := ctf.field_ok_of_params N0 d s hP
+  obtain ⟨D, hD, hcl⟩ := clmn.fam_clear d (cm_N1 N0 s) n hF H hHr
+  have reps := cfi.scalar_representatives_sized N0 d s n D hP hD
+  obtain ⟨y, gam, ry, rg⟩ := reps
+  exact ⟨D ^ (2 * euler_totient (cm_N1 N0 s) * n), fun j => cwop.pick d (cm_N1 N0 s) n G (cm_adelic.diagonal d (cm_N1 N0 s) (y j)), clmn.sources_of_reps N0 d s n D hP G H hHG hcl F hF0 _ y ry⟩
+
+-- vac_W = vac ⊠ vac⁻ vanishes off the integral points of W.
++ clmn.vac_W_int (d N n : ℕ) (y : (ℂ → ℝ) → ℕ → ℂ) (h : cswt.vac_W d N n y ≠ complex.zero) :
+    cm_adelic.integral_at cfin_place (n + n) y
+  unfold cswt.vac_W at h
+  have i1 : cm_adelic.integral_at cfin_place n y
+    by_contra c
+    apply h
+    rw [cm_adelic.vacuum_eq, if_neg c, complex.zero_mul]
+  have i2 : cm_adelic.integral_at cfin_place n (cm_adelic.tail n y)
+    by_contra c
+    apply h
+    unfold cswt.vac_neg
+    rw [cm_adelic.vacuum_eq d N n (cm_adelic.tail n y), if_neg c, cswt.conj_zero, complex.mul_zero]
+  intro w fw i hi
+  by_cases c : i < n
+  · exact i1 w fw i c
+  · have t := i2 w fw (i - n) (by omega)
+    unfold cm_adelic.tail at t
+    have e : n + (i - n) = i := by omega
+    rw [e] at t
+    exact t
+
++ clmn.jsig_ent (d N n : ℕ) (hF : ctp.field_ok d N) : cmsl.ent d N (n + n) (chsp.jsig n)
+  have fld := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  intro i hi j hj
+  unfold chsp.jsig
+  by_cases e : i = j
+  · rw [if_pos e]
+    by_cases c : i < n
+    · rw [if_pos c]
+      exact fld.1.2.1
+    · rw [if_neg c]
+      exact fld.1.2.2.2.1 _ fld.1.2.1
+  · rw [if_neg e]
+    exact fld.1.1
+
+-- J_W p† J_W has entries in E.
++ clmn.linv_ent (d N n : ℕ) (hF : ctp.field_ok d N) (p : ℕ → ℕ → ℂ) (hpE : cmsl.ent d N (n + n) p) :
+    cmsl.ent d N (n + n) (cmat.mul (n + n) (chsp.jsig n) (cmat.mul (n + n) (cmat.adj p) (chsp.jsig n)))
+  have fld := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have ej : chsp.ent (cm_field d N) (n + n) (chsp.jsig n)
+    intro i hi j hj
+    exact clmn.jsig_ent d N n hF i hi j hj
+  have ea : chsp.ent (cm_field d N) (n + n) (cmat.adj p)
+    intro i hi j hj
+    unfold cmat.adj
+    exact cm_field.conj_closed d N hF.prime hF.d4 hF.N1_pos hF.not_dvd (p j i) (hpE j hj i hi)
+  have m1 := chsp.ent_mul (cm_field d N) fld.1 (n + n) (cmat.adj p) (chsp.jsig n) ea ej
+  have m2 := chsp.ent_mul (cm_field d N) fld.1 (n + n) (chsp.jsig n) (cmat.mul (n + n) (cmat.adj p) (chsp.jsig n)) ej m1
+  intro i hi j hj
+  exact m2 i hi j hj
+
+-- SOURCE SYSTEMS FOR ω_W: every rational p ∈ U(J_W)(E) (compact or not) has a source system for vac_W.
++ clmn.exists_sources_W (N0 d s n : ℕ) (hP : cm_params N0 d) (p : ℕ → ℕ → ℂ) (hp : cmat.is_unitary (n + n) (chsp.jsig n) p)
+    (hpE : cmsl.ent d (cm_N1 N0 s) (n + n) p) :
+    ∃ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d (cm_N1 N0 s) (n + n) (fun _ => p) (cswt.vac_W d (cm_N1 N0 s) n) K u
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have nf := cm_field.cnf d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have le := clmn.linv_ent d (cm_N1 N0 s) n hF p hpE
+  have hHG : ∀ w : ℂ → ℝ, cmat.eq_on (n + n) (cmat.mul (n + n) ((fun (_ : ℂ → ℝ) => cmat.mul (n + n) (chsp.jsig n) (cmat.mul (n + n) (cmat.adj p) (chsp.jsig n))) w) ((fun (_ : ℂ → ℝ) => p) w)) cmat.id
+    intro w i hi j hj
+    exact chsp.left_inv n p hp i j hj
+  have hHr : ∀ i < n + n, ∀ k < n + n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => (fun (_ : ℂ → ℝ) => cmat.mul (n + n) (chsp.jsig n) (cmat.mul (n + n) (cmat.adj p) (chsp.jsig n))) w i k)
+    intro i hi k hk
+    refine ⟨fun _ => cmat.mul (n + n) (chsp.jsig n) (cmat.mul (n + n) (cmat.adj p) (chsp.jsig n)) i k, cm_finite_phase.family.constant (cm_field d (cm_N1 N0 s)) _ nf _ (le i hi k hk), ?_⟩
+    intro w fw
+    trivial
+  exact clmn.exists_sources_inv N0 d s (n + n) hP (fun _ => p) (fun _ => cmat.mul (n + n) (chsp.jsig n) (cmat.mul (n + n) (cmat.adj p) (chsp.jsig n))) hHG hHr (cswt.vac_W d (cm_N1 N0 s) n) (clmn.vac_W_int d (cm_N1 N0 s) n)
+
+#axioms clmn.exists_sources_W
+
+-- The Siegel-parabolic generators: n(B) (B skew-hermitian over E) and m(a) (a' = (a†)⁻¹ over E).
++ clmn.exists_sources_nplus (N0 d s n : ℕ) (hP : cm_params N0 d) (B : ℕ → ℕ → ℂ) (hB : cmsl.ent d (cm_N1 N0 s) n B) (skew : chsp.skew n B) :
+    ∃ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d (cm_N1 N0 s) (n + n) (fun _ => chsp.nplus n B) (cswt.vac_W d (cm_N1 N0 s) n) K u
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have fld := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have hB' : chsp.ent (cm_field d (cm_N1 N0 s)) n B
+    intro i hi j hj
+    exact hB i hi j hj
+  have en := chsp.ent_nplus (cm_field d (cm_N1 N0 s)) fld.1 n B hB'
+  have en' : cmsl.ent d (cm_N1 N0 s) (n + n) (chsp.nplus n B)
+    intro i hi j hj
+    exact en i hi j hj
+  exact clmn.exists_sources_W N0 d s n hP (chsp.nplus n B) (chsp.nplus_unitary n B skew) en'
+
++ clmn.exists_sources_levi (N0 d s n : ℕ) (hP : cm_params N0 d) (a a' : ℕ → ℕ → ℂ) (ha : cmsl.ent d (cm_N1 N0 s) n a)
+    (ha' : cmsl.ent d (cm_N1 N0 s) n a') (h : ∀ i < n, ∀ j < n, cmat.mul n (cmat.adj a) a' i j = cmat.id i j)
+    (h' : ∀ i < n, ∀ j < n, cmat.mul n (cmat.adj a') a i j = cmat.id i j) :
+    ∃ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d (cm_N1 N0 s) (n + n) (fun _ => chsp.levi n a a') (cswt.vac_W d (cm_N1 N0 s) n) K u
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have fld := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have ea : chsp.ent (cm_field d (cm_N1 N0 s)) n a
+    intro i hi j hj
+    exact ha i hi j hj
+  have ea' : chsp.ent (cm_field d (cm_N1 N0 s)) n a'
+    intro i hi j hj
+    exact ha' i hi j hj
+  have hh := chsp.half_mem (cm_field d (cm_N1 N0 s)) fld
+  have s1 := chsp.ent_smul (cm_field d (cm_N1 N0 s)) fld.1 n chsp.half hh (chsp.add a a') (chsp.ent_add (cm_field d (cm_N1 N0 s)) fld.1 n a a' ea ea')
+  have s2 := chsp.ent_smul (cm_field d (cm_N1 N0 s)) fld.1 n chsp.half hh (chsp.sub a a') (chsp.ent_sub (cm_field d (cm_N1 N0 s)) fld.1 n a a' ea ea')
+  have eb := chsp.ent_blk (cm_field d (cm_N1 N0 s)) n _ _ _ _ s1 s2 s2 s1
+  have el : cmsl.ent d (cm_N1 N0 s) (n + n) (chsp.levi n a a')
+    intro i hi j hj
+    exact eb i hi j hj
+  exact clmn.exists_sources_W N0 d s n hP (chsp.levi n a a') (chsp.levi_parabolic n a a' h h').1 el
+
+#axioms clmn.exists_sources_nplus
+#axioms clmn.exists_sources_levi
+
+-- ====================================================================================
+-- SECTION 6: ω_W(p) vac_W IN CLOSED FORM (lattice model; any source system, any J_W-unitary p)
+-- At most one source contributes at a point z: the one congruent to z modulo Λ_W with p·(source) ∈ Λ_W.
+-- ====================================================================================
+
+-- K_W(z, y) = 0 unless z ≡ y modulo the integral points of W.
++ clmn.ker_W_zero (d N n : ℕ) (z y : (ℂ → ℝ) → ℕ → ℂ) (h : ¬ cwop.near (n + n) z y) : cswt.ker_W d N n z y = complex.zero
+  by_cases a : cwop.near n z y
+  · by_cases b : cwop.near n (cm_adelic.tail n z) (cm_adelic.tail n y)
+    · exfalso
+      apply h
+      rw [cwop.near_def] at a b ⊢
+      intro w fw i hi
+      by_cases c : i < n
+      · exact a w fw i c
+      · have t := b w fw (i - n) (by omega)
+        unfold cm_adelic.shift cm_adelic.tail at t
+        have e : n + (i - n) = i := by omega
+        rw [e] at t
+        unfold cm_adelic.shift
+        exact t
+    · unfold cswt.ker_W cswt.ker_neg
+      rw [cwop.ker_zero d N n (cm_adelic.tail n z) (cm_adelic.tail n y) b, cswt.conj_zero, complex.mul_zero]
+  · unfold cswt.ker_W
+    rw [cwop.ker_zero d N n z y a, complex.zero_mul]
+
+-- CLOSED FORM (one term): if the source u_k satisfies z ≡ u_k (mod Λ_W) and p u_k ∈ Λ_W, then
+--   ω_W(p) vac_W (z) = c · vac_W(p u_k) · K_W(z, u_k) = c · vac_W(p u_k) · B_W(−u_k, z) · vac_W(z − u_k).
++ clmn.omega_vac_W_single (d N n : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hs : cwop.sources d N (n + n) G (cswt.vac_W d N n) K u) (z : (ℂ → ℝ) → ℕ → ℂ) (k : ℕ) (hk : k < K)
+    (hzk : cwop.near (n + n) z (u k)) (hint : cm_adelic.integral_at cfin_place (n + n) (clus.mv (n + n) G (u k))) :
+    cswt.omega_W d N n G c K u (cswt.vac_W d N n) z =
+      complex.mul c (complex.mul (cswt.vac_W d N n (clus.mv (n + n) G (u k))) (cswt.ker_W d N n z (u k)))
+  rw [cswt.omega_W_def]
+  have e : csum K (fun l => complex.mul (cswt.vac_W d N n (clus.mv (n + n) G (u l))) (cswt.ker_W d N n z (u l))) =
+      complex.mul (cswt.vac_W d N n (clus.mv (n + n) G (u k))) (cswt.ker_W d N n z (u k))
+    rw [← csum.single K k (fun l => complex.mul (cswt.vac_W d N n (clus.mv (n + n) G (u l))) (cswt.ker_W d N n z (u l))) hk]
+    apply csum.congr
+    intro l hl
+    by_cases e : l = k
+    · rw [if_pos e, e]
+    · rw [if_neg e]
+      by_contra ne
+      have v0 : cswt.vac_W d N n (clus.mv (n + n) G (u l)) ≠ complex.zero
+        intro z0
+        apply ne
+        rw [z0, complex.zero_mul]
+      have k0 : cswt.ker_W d N n z (u l) ≠ complex.zero
+        intro z0
+        apply ne
+        rw [z0, complex.mul_zero]
+      have nl : cwop.near (n + n) z (u l)
+        by_contra nn
+        exact k0 (clmn.ker_W_zero d N n z (u l) nn)
+      have il := clmn.vac_W_int d N n _ v0
+      have eq : cwop.equiv (n + n) G (u k) (u l)
+        rw [cwop.equiv_def]
+        exact ⟨cwop.near_trans (n + n) _ _ _ (cwop.near_symm (n + n) _ _ hzk) nl, cwop.near_of_int (n + n) _ _ hint il⟩
+      exact e (hs.distinct k hk l hl eq).symm
+  rw [e]
+
+-- ... and ω_W(p) vac_W (z) = 0 when no source is congruent to z with p·(source) integral.
++ clmn.omega_vac_W_none (d N n : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (z : (ℂ → ℝ) → ℕ → ℂ)
+    (hno : ∀ k < K, cwop.near (n + n) z (u k) → ¬ cm_adelic.integral_at cfin_place (n + n) (clus.mv (n + n) G (u k))) :
+    cswt.omega_W d N n G c K u (cswt.vac_W d N n) z = complex.zero
+  rw [cswt.omega_W_def]
+  have e : csum K (fun l => complex.mul (cswt.vac_W d N n (clus.mv (n + n) G (u l))) (cswt.ker_W d N n z (u l))) = complex.zero
+    apply csum.zero_of_all_zero
+    intro l hl
+    by_cases nl : cwop.near (n + n) z (u l)
+    · have v0 : cswt.vac_W d N n (clus.mv (n + n) G (u l)) = complex.zero
+        by_contra ne
+        exact hno l hl nl (clmn.vac_W_int d N n _ ne)
+      rw [v0, complex.zero_mul]
+    · rw [clmn.ker_W_zero d N n z (u l) nl, complex.mul_zero]
+  rw [e, complex.mul_zero]
+
+-- For a represented point z with a represented x ≡ z (mod Λ_W), p x ∈ Λ_W, the contributing source exists (cover).
++ clmn.omega_vac_W_rep (d N n : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hs : cwop.sources d N (n + n) G (cswt.vac_W d N n) K u) (z x : (ℂ → ℝ) → ℕ → ℂ) (hx : csdr.rep_pt d N (n + n) x)
+    (hzx : cwop.near (n + n) z x) (hvx : cswt.vac_W d N n (clus.mv (n + n) G x) ≠ complex.zero) :
+    ∃ k : ℕ, k < K ∧ cswt.omega_W d N n G c K u (cswt.vac_W d N n) z =
+      complex.mul c (complex.mul (cswt.vac_W d N n (clus.mv (n + n) G (u k))) (cswt.ker_W d N n z (u k)))
+  obtain ⟨k, hk, ek⟩ := hs.cover x hx hvx
+  rw [cwop.equiv_def] at ek
+  have ix := clmn.vac_W_int d N n _ hvx
+  have ik : cm_adelic.integral_at cfin_place (n + n) (clus.mv (n + n) G (u k))
+    have nk := ek.2
+    rw [cwop.near_def] at nk
+    intro w fw i hi
+    have a := nk w fw i hi
+    have b := ix w fw i hi
+    obtain ⟨p, pw⟩ := fw
+    unfold cm_adelic.shift at a
+    have e : clus.mv (n + n) G (u k) w i = complex.add (clus.mv (n + n) G x w i) (complex.neg (complex.add (clus.mv (n + n) G x w i) (complex.neg (clus.mv (n + n) G (u k) w i)))) := by ring
+    rw [e]
+    exact nfres.add_le p w pw _ _ 1 b (by rw [cpadic_place.neg p w pw]; exact a)
+  exact ⟨k, hk, clmn.omega_vac_W_single d N n G c K u hs z k hk (cwop.near_trans (n + n) _ _ _ hzx ek.1) ik⟩
+
+#axioms clmn.omega_vac_W_single
+#axioms clmn.omega_vac_W_none
+#axioms clmn.omega_vac_W_rep
+
+#axioms clmn.levi_mult_emb
+#axioms clmn.exists_sources_inv

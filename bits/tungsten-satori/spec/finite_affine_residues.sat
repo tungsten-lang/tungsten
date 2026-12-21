@@ -1,0 +1,8 @@
+import modular.finite_affine_residues
+
+#axioms finlim.cosets.mv
+#axioms finlim.vector.same
+#axioms finlim.centers.mv
+#axioms finlim.occupied.select
+#axioms finlim.centers.select
+#axioms finlim.centers.join

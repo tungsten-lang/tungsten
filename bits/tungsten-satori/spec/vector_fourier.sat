@@ -1,0 +1,17 @@
+import algebra.vector_fourier
+
+#axioms fvec.decode.zero
+#axioms fvec.decode.inj
+#axioms fvec.translate.valid
+#axioms fvec.translate.undo
+#axioms fvec.translate.sum
+#axioms fvec.dot.lt
+#axioms fvec.dot.add
+#axioms fvec.axis.valid
+#axioms fvec.dot.axis
+#axioms fvec.fourier.unit
+#axioms fvec.fourier.shift
+#axioms fvec.fourier.orthogonal
+#axioms ff.faithful_additive.zero
+#axioms fvec.dot.comm
+#axioms fvec.fourier.sum

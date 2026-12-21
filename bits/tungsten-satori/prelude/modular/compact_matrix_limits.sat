@@ -1,0 +1,44 @@
+-- Entrywise limits of maximal compact matrices preserve the form.
+import modular.finite_subsequence
+import modular.conjugate_compact_limits
+import analysis.cm_fock_jet_bound
+import analysis.weierstrass_gamma
+
++ cmat.tends.const (n : ℕ) (A : Mat n n) :
+    cmat.tends n (fun _ => A) A
+  intro i hi j hj; exact ctends_to.const _
+
++ cmat.tends.adj (n : ℕ) (F : ℕ → Mat n n) (A : Mat n n) (a : cmat.tends n F A) :
+    cmat.tends n (fun t => cmat.adj (F t)) (cmat.adj A)
+  intro i hi j hj; exact ctends_to.adjoint _ _ (a j hj i hi)
+
++ cmat.tends.mul (n : ℕ) (F G : ℕ → Mat n n) (A B : Mat n n)
+    (a : cmat.tends n F A) (b : cmat.tends n G B) :
+    cmat.tends n (fun t => cmat.mul n (F t) (G t)) (cmat.mul n A B)
+  intro i hi j hj; unfold cmat.mul
+  apply cfk.tends_csum n (fun k t => complex.mul (F t i k) (G t k j))
+  intro k hk; exact ctends_to.mul _ _ _ _ (a i hi k hk) (b k hk j hj)
+
++ cmat.tends.unitary (n : ℕ) (F : ℕ → Mat n n) (A H : Mat n n)
+    (a : cmat.tends n F A) (u : ∀ t, cmat.is_unitary n H (F t)) :
+    cmat.is_unitary n H A
+  have b := cmat.tends.mul n _ _ _ _ (cmat.tends.adj n F A a) (cmat.tends.const n H)
+  have c := cmat.tends.mul n _ _ _ _ b a
+  intro i hi j hj
+  have e : (fun t => cmat.mul n (cmat.mul n (cmat.adj (F t)) H) (F t) i j)=(fun _ => H i j)
+    funext t; exact u t i hi j hj
+  have p := c i hi j hj
+  rw [e] at p; exact ctends_to.unique _ _ _ p (ctends_to.const (H i j))
+
++ cmat.tends.compact (n : ℕ) (s : ℕ → ℝ) (F : ℕ → Mat n n) (A : Mat n n)
+    (a : cmat.tends n F A) (u : ∀ t, cmat.in_max_compact n s (F t)) :
+    cmat.in_max_compact n s A
+  have unit := cmat.tends.unitary n F A cmat.id a (fun t => (u t).2.1)
+  exact ⟨cmat.tends.unitary n F A (cmat.diag_real s) a (fun t => (u t).1),unit,cmat.unitary_adjoint n A unit⟩
+
++ cmat.compact.select (n : ℕ) (s : ℕ → ℝ) (F : ℕ → Mat n n) (u : ∀ t, cmat.in_max_compact n s (F t)) :
+    ∃ A : Mat n n, ∃ f : ℕ → ℕ, (∀ t, t≤f t) ∧ cmat.in_max_compact n s A ∧ cmat.tends n (fun t => F (f t)) A
+  have b : ∀ t, ∀ i<n, ∀ j<n, complex.abs (F t i j)≤1
+    intro t i hi j hj; exact cmat.unitary_entry_abs_le_one n (F t) (u t).2.1 i j hi hj
+  obtain ⟨A,f,h,k⟩ := select.matrix 1 n F b
+  exact ⟨A,f,h,cmat.tends.compact n s _ A k (fun t => u (f t)),k⟩

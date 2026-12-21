@@ -1,0 +1,9 @@
+import modular.weight_adjoint
+
+#axioms complex.inv_conj_all
+#axioms complex.div_conj_all
+#axioms hmat.czpow.adjoint
+#axioms cprod_c.adjoint
+#axioms hmat.weight_minors.adjoint
+#axioms cmat.pairing.adjoint
+#axioms cmat.accretive.adjoint

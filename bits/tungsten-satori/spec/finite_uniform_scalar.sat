@@ -1,0 +1,11 @@
+import modular.finite_uniform_scalar
+
+#axioms cwct.uniform.entry
+#axioms cwct.uniform.blocks
+#axioms cwct.scalar_blocks
+#axioms cwct.uniform.add
+#axioms cwct.scalar_identity
+#axioms cwct.uniform.pad
+#axioms cwct.uniform.tail
+#axioms cwct.uniform.balance
+#axioms cwct.uniform.cancel

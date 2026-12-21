@@ -1,0 +1,163 @@
+-- A chain with one enlarged middle block. The first 2k+1
+-- coordinates form the chain. Every other coordinate has grade k.
+import algebra.matrix_fourier
+
+-> fmat.grade (k i : ℕ) : ℕ := if i≤2*k then i else k
+
++ fmat.grade.chain (k i : ℕ) (hi : i≤2*k) : fmat.grade k i=i
+  unfold fmat.grade; rw [if_pos hi]
+
++ fmat.grade.middle (k i : ℕ) (hi : 2*k<i) : fmat.grade k i=k
+  unfold fmat.grade; rw [if_neg (by omega)]
+
+-> fmat.advance (k i j : ℕ) : ℕ := if j<2*k ∧ i=j+1 then 1 else 0
+
+-> fmat.shift_flag (n k : ℕ) (B : ℕ → ℕ → ℕ) : Prop :=
+  ∀ i<n, ∀ j<n, fmat.grade k j<fmat.grade k i → B i j=fmat.advance k i j
+
++ fmat.shift_flag.column (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2*k<n)
+    (B : ℕ → ℕ → ℕ) (V : fmat.valid q n B) (flag : fmat.shift_flag n k B) :
+    ∀ j : ℕ, j≤2*k → ∀ i<n, j≤fmat.grade k i → fmat.pow add mul n B j i 0=fmat.id i j
+  intro j; induction j with h i hi bound r ih h i hi bound
+  · rw [fmat.pow_zero]
+  rw [succ_eq_add_one.nat] at h bound ⊢
+  have hn : 0<n := by omega
+  have hr : r<n := by omega
+  have W := fmat.pow_valid q add neg mul inv F n B V r
+  have R := FinField.to_sub_comm_ring q add neg mul inv F
+  have off : ∀ b<n, b≠r → mul (B i b) (fmat.pow add mul n B r b 0)=0
+    intro b hb ne; by_cases lo : fmat.grade k b<r
+    · rw [flag i hi b hb (by omega)]; unfold fmat.advance
+      have no : ¬ (b<2*k ∧ i=b+1)
+        intro hit; have x := fmat.grade.chain k b (by omega)
+        have y := fmat.grade.chain k i (by omega); omega
+      rw [if_neg no]; exact FinField.zero_mul q add neg mul inv F _ (W b hb 0 hn)
+    rw [ih (by omega) b hb (by omega)]
+    unfold fmat.id rmat.id; rw [if_neg ne]; exact FinField.mul_zero q add neg mul inv F _ (V i hi b hb)
+  have pr : fmat.pow add mul n B r r 0=1
+    rw [ih (by omega) r hr (by rw [fmat.grade.chain k r (by omega)]; omega)]
+    unfold fmat.id rmat.id; trivial
+  rw [←fmat.pow_mul_comm q add neg mul inv F n B V r i hi 0 hn]
+  unfold fmat.mul rmat.mul
+  rw [scr.sum_single (fun x => x<q) 0 1 add neg mul R n r hr (fun b => mul (B i b) (fmat.pow add mul n B r b 0)) (F.mul_lt _ (V i hi r hr) _ (W r hr 0 hn)) off,pr,FinField.mul_one q add neg mul inv F _ (V i hi r hr)]
+  rw [flag i hi r hr (by rw [fmat.grade.chain k r (by omega)]; omega)]
+  unfold fmat.advance fmat.id rmat.id
+  by_cases eq : i=r+1
+  · rw [if_pos (by constructor <;> omega),if_pos eq]
+  rw [if_neg (by intro hit; exact eq hit.2),if_neg eq]
+
++ fmat.shift_flag.row (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2*k<n)
+    (B : ℕ → ℕ → ℕ) (V : fmat.valid q n B) (flag : fmat.shift_flag n k B) :
+    ∀ j : ℕ, j≤2*k → ∀ i<n, fmat.grade k i+j≤2*k → fmat.pow add mul n B j (2*k) i=fmat.id (2*k-j) i
+  intro j; induction j with h i hi bound r ih h i hi bound
+  · have sub : 2*k-0=2*k := by omega
+    rw [fmat.pow_zero,sub]
+  rw [succ_eq_add_one.nat] at h bound ⊢
+  have hr : 2*k-r<n := by omega
+  have W := fmat.pow_valid q add neg mul inv F n B V r
+  have R := FinField.to_sub_comm_ring q add neg mul inv F
+  have off : ∀ b<n, b≠2*k-r → mul (fmat.pow add mul n B r (2*k) b) (B b i)=0
+    intro b hb ne; by_cases lo : 2*k-r<fmat.grade k b
+    · rw [flag b hb i hi (by omega)]; unfold fmat.advance
+      have no : ¬ (i<2*k ∧ b=i+1)
+        intro hit; have x := fmat.grade.chain k b (by omega)
+        have y := fmat.grade.chain k i (by omega); omega
+      rw [if_neg no]; exact FinField.mul_zero q add neg mul inv F _ (W _ large b hb)
+    rw [ih (by omega) b hb (by omega)]
+    unfold fmat.id rmat.id; rw [if_neg (by omega)]; exact FinField.zero_mul q add neg mul inv F _ (V b hb i hi)
+  have pr : fmat.pow add mul n B r (2*k) (2*k-r)=1
+    rw [ih (by omega) _ hr (by rw [fmat.grade.chain k (2*k-r) (by omega)]; omega)]
+    unfold fmat.id rmat.id; trivial
+  rw [fmat.pow_succ]; unfold fmat.mul rmat.mul
+  rw [scr.sum_single (fun x => x<q) 0 1 add neg mul R n (2*k-r) hr (fun b => mul (fmat.pow add mul n B r (2*k) b) (B b i)) (F.mul_lt _ (W _ large _ hr) _ (V _ hr i hi)) off,pr,F.one_mul _ (V _ hr i hi)]
+  rw [flag _ hr i hi (by rw [fmat.grade.chain k (2*k-r) (by omega)]; omega)]
+  unfold fmat.advance fmat.id rmat.id
+  by_cases eq : 2*k-(r+1)=i
+  · rw [if_pos (by constructor <;> omega),if_pos eq]
+  rw [if_neg (by intro hit; omega),if_neg eq]
+
+-- Two equal sums with all but one term equal have equal remaining terms.
++ FinField.sum_detect (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ)
+    (f g : ℕ → ℕ) (hf : ∀ b<n, f b<q) (hg : ∀ b<n, g b<q)
+    (eq : scr.sum 0 add n f=scr.sum 0 add n g)
+    (i : ℕ) (hi : i<n) (off : ∀ b<n, b≠i → f b=g b) : f i=g i
+  have R := FinField.to_sub_comm_ring q add neg mul inv F
+  have same : ∀ b<n, b≠i → add (f b) (neg (g b))=0
+    intro b hb ne; rw [off b hb ne,FinField.add_neg q add neg mul inv F _ (hg b hb)]
+  have d := scr.sum_single (fun x => x<q) 0 1 add neg mul R n i hi (fun b => add (f b) (neg (g b))) (F.add_lt _ (hf i hi) _ (F.neg_lt _ (hg i hi))) same
+  have h := scr.sum_mem (fun x => x<q) 0 1 add neg mul R n g hg
+  rw [scr.sum_add (fun x => x<q) 0 1 add neg mul R n f (fun b => neg (g b)) hf (by intro b hb; exact F.neg_lt _ (hg b hb)),scr.sum_neg (fun x => x<q) 0 1 add neg mul R n g hg,eq,FinField.add_neg q add neg mul inv F _ h] at d
+  exact FinField.add_right_cancel q add neg mul inv F _ _ _ (hf i hi) (hg i hi) (F.neg_lt _ (hg i hi)) (by rw [FinField.add_neg q add neg mul inv F _ (hg i hi)]; exact d.symm)
+
++ fmat.intertwine_pow (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ)
+    (B C A : ℕ → ℕ → ℕ) (V : fmat.valid q n B) (W : fmat.valid q n C) (U : fmat.valid q n A)
+    (comm : fmat.eq_on n (fmat.mul add mul n B C) (fmat.mul add mul n C A)) :
+    ∀ j : ℕ, fmat.eq_on n (fmat.mul add mul n (fmat.pow add mul n B j) C) (fmat.mul add mul n C (fmat.pow add mul n A j))
+  intro j; induction j with r ih
+  · rw [fmat.pow_zero,fmat.pow_zero]; intro i hi b hb
+    rw [fmat.id_mul q add neg mul inv F n C W i hi b hb,fmat.mul_id q add neg mul inv F n C W i hi b hb]
+  rw [succ_eq_add_one.nat,fmat.pow_succ,fmat.pow_succ]; intro i hi b hb
+  have p := fmat.pow_valid q add neg mul inv F n B V r
+  have s := fmat.pow_valid q add neg mul inv F n A U r
+  have move : fmat.mul add mul n (fmat.pow add mul n B r) (fmat.mul add mul n B C) i b=fmat.mul add mul n (fmat.pow add mul n B r) (fmat.mul add mul n C A) i b
+    unfold fmat.mul rmat.mul; apply scr.sum_congr; intro a ha
+    have h := comm a ha b hb; unfold fmat.mul rmat.mul at h; rw [h]
+  rw [fmat.mul_assoc q add neg mul inv F n _ _ _ p V W i hi b hb,move,←fmat.mul_assoc q add neg mul inv F n _ _ _ p W U i hi b hb,←fmat.mul_assoc q add neg mul inv F n _ _ _ W s U i hi b hb]
+  unfold fmat.mul rmat.mul; apply scr.sum_congr; intro a ha
+  have h := ih i hi a ha; unfold fmat.mul rmat.mul at h; rw [h]
+
+-- The first d+1 columns A^j e_0 determine the chain coordinates
+-- of a row through d. Only grades below d can require extra entries.
++ fmat.shift_flag.resolve_row (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2*k<n)
+    (A X Y : ℕ → ℕ → ℕ) (U : fmat.valid q n A) (V : fmat.valid q n X) (W : fmat.valid q n Y)
+    (flag : fmat.shift_flag n k A) (i : ℕ) (hi : i<n) (d : ℕ) (hd : d≤2*k)
+    (other : ∀ b<n, 2*k<b → k<d → X i b=Y i b)
+    (same : ∀ j≤d, fmat.mul add mul n X (fmat.pow add mul n A j) i 0=fmat.mul add mul n Y (fmat.pow add mul n A j) i 0) :
+    ∀ j : ℕ, j≤d → X i j=Y i j
+  apply nat.strong_induct (fun j => j≤d → X i j=Y i j)
+  intro j ih hj
+  have bound : j<n := by omega
+  have hn : 0<n := by omega
+  have P := fmat.pow_valid q add neg mul inv F n A U j
+  have off : ∀ b<n, b≠j → mul (X i b) (fmat.pow add mul n A j b 0)=mul (Y i b) (fmat.pow add mul n A j b 0)
+    intro b hb ne; by_cases lo : fmat.grade k b<j
+    · by_cases chain : b≤2*k
+      · rw [fmat.grade.chain k b chain] at lo; rw [ih b lo (by omega)]
+      rw [fmat.grade.middle k b (by omega)] at lo; rw [other b hb (by omega) (by omega)]
+    rw [fmat.shift_flag.column q add neg mul inv F n k large A U flag j (by omega) b hb (by omega)]
+    unfold fmat.id rmat.id; rw [if_neg ne,FinField.mul_zero q add neg mul inv F _ (V i hi b hb),FinField.mul_zero q add neg mul inv F _ (W i hi b hb)]
+  have eq : mul (X i j) (fmat.pow add mul n A j j 0)=mul (Y i j) (fmat.pow add mul n A j j 0) := FinField.sum_detect q add neg mul inv F n (fun b => mul (X i b) (fmat.pow add mul n A j b 0)) (fun b => mul (Y i b) (fmat.pow add mul n A j b 0)) (by intro b hb; exact F.mul_lt _ (V i hi b hb) _ (P b hb 0 hn)) (by intro b hb; exact F.mul_lt _ (W i hi b hb) _ (P b hb 0 hn)) (same j hj) j bound off
+  have pivot : fmat.pow add mul n A j j 0=1
+    rw [fmat.shift_flag.column q add neg mul inv F n k large A U flag j (by omega) j bound (by rw [fmat.grade.chain k j (by omega)]; omega)]
+    unfold fmat.id rmat.id; trivial
+  rw [pivot,FinField.mul_one q add neg mul inv F _ (V i hi j bound),FinField.mul_one q add neg mul inv F _ (W i hi j bound)] at eq; exact eq
+
++ fmat.shift_flag.resolve_col (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2*k<n)
+    (A X Y : ℕ → ℕ → ℕ) (U : fmat.valid q n A) (V : fmat.valid q n X) (W : fmat.valid q n Y)
+    (flag : fmat.shift_flag n k A) (i : ℕ) (hi : i<n) (d : ℕ) (hd : d≤k)
+    (same : ∀ j≤d, fmat.mul add mul n (fmat.pow add mul n A j) X (2*k) i=fmat.mul add mul n (fmat.pow add mul n A j) Y (2*k) i) :
+    ∀ j : ℕ, j≤d → X (2*k-j) i=Y (2*k-j) i
+  apply nat.strong_induct (fun j => j≤d → X (2*k-j) i=Y (2*k-j) i)
+  intro j ih hj
+  have bound : 2*k-j<n := by omega
+  have P := fmat.pow_valid q add neg mul inv F n A U j
+  have off : ∀ b<n, b≠2*k-j → mul (fmat.pow add mul n A j (2*k) b) (X b i)=mul (fmat.pow add mul n A j (2*k) b) (Y b i)
+    intro b hb ne; by_cases high : 2*k<fmat.grade k b+j
+    · have chain : b≤2*k := by by_contra no; rw [fmat.grade.middle k b (by omega)] at high; omega
+      rw [fmat.grade.chain k b chain] at high
+      have e := ih (2*k-b) (by omega) (by omega)
+      have t : 2*k-(2*k-b)=b := by omega
+      rw [t] at e; rw [e]
+    rw [fmat.shift_flag.row q add neg mul inv F n k large A U flag j (by omega) b hb (by omega)]
+    unfold fmat.id rmat.id; rw [if_neg (by omega),FinField.zero_mul q add neg mul inv F _ (V b hb i hi),FinField.zero_mul q add neg mul inv F _ (W b hb i hi)]
+  have eq : mul (fmat.pow add mul n A j (2*k) (2*k-j)) (X (2*k-j) i)=mul (fmat.pow add mul n A j (2*k) (2*k-j)) (Y (2*k-j) i) := FinField.sum_detect q add neg mul inv F n (fun b => mul (fmat.pow add mul n A j (2*k) b) (X b i)) (fun b => mul (fmat.pow add mul n A j (2*k) b) (Y b i)) (by intro b hb; exact F.mul_lt _ (P _ large b hb) _ (V b hb i hi)) (by intro b hb; exact F.mul_lt _ (P _ large b hb) _ (W b hb i hi)) (same j hj) _ bound off
+  have pivot : fmat.pow add mul n A j (2*k) (2*k-j)=1
+    rw [fmat.shift_flag.row q add neg mul inv F n k large A U flag j (by omega) _ bound (by rw [fmat.grade.chain k (2*k-j) (by omega)]; omega)]
+    unfold fmat.id rmat.id; trivial
+  rw [pivot,F.one_mul _ (V _ bound i hi),F.one_mul _ (W _ bound i hi)] at eq; exact eq

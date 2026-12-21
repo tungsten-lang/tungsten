@@ -1,0 +1,26 @@
+-- The compact oscillator integral only reads the active archimedean coordinates.
+import modular.compact_weyl_covector
+
++ fock.weil_integral.coordinates (n d : ℕ) (negative : ℕ → Prop) (U : Mat n n) (c : ℂ) (P : (ℕ → ℕ) → ℂ) (x y : Vec n)
+    (agree : ∀ i<n, x i=y i) : fock.weil_integral n d negative U c P x=fock.weil_integral n d negative U c P y
+  have factors : ∀ z : Vec n, fock.heis_phase n negative z x=fock.heis_phase n negative z y ∧
+      fock.vacuum n (fun i => complex.sub (x i) (z i))=fock.vacuum n (fun i => complex.sub (y i) (z i))
+    intro z; constructor
+    · unfold fock.heis_phase; congr 1; apply csum.congr; intro i ii; unfold fock.phase_term; rw [agree i ii]
+    · have dot : cdot n (fun i => complex.sub (x i) (z i)) (fun i => complex.sub (x i) (z i))=cdot n (fun i => complex.sub (y i) (z i)) (fun i => complex.sub (y i) (z i)) := by
+        unfold cdot; apply csum.congr; intro i ii; rw [agree i ii]
+      unfold fock.vacuum; rw [dot]
+  funext k; unfold fock.weil_integral
+  have integrand : ∀ u : Vec n, let z := fock.hol_coord negative u in
+      complex.mul (fock.heis_phase n negative z x) (fock.vacuum n (fun i => complex.sub (x i) (z i)))=
+      complex.mul (fock.heis_phase n negative z y) (fock.vacuum n (fun i => complex.sub (y i) (z i))) := by
+    intro u; have eq := factors (fock.hol_coord negative u); rw [eq.1,eq.2]
+  simp only [integrand]
+
++ CartanBlock.compact_weyl_test.coordinates (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ)
+    (H Z : ℕ → ℕ → ℕ → ℂ) (v : Vec (C.weight)) (x y : ℕ → ℂ) (agree : ∀ i<L.places*(L.rows*L.columns), x i=y i) :
+    C.compact_weyl_test L S T a et es H Z v x=C.compact_weyl_test L S T a et es H Z v y
+  unfold CartanBlock.compact_weyl_test; congr 1; apply fock.weil_integral.coordinates; exact agree
+
+#axioms fock.weil_integral.coordinates
+#axioms CartanBlock.compact_weyl_test.coordinates

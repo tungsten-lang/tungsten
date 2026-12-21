@@ -1,0 +1,48 @@
+-- The action only sees the matrices at finite places, even when a
+-- test has arbitrary values outside the represented points.
+import modular.finite_relative_character
+import modular.cm_weil_compact_transport
+
++ cwfc.normalized.same (N0 d s n : ℕ) (par : cm_params N0 d) (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (a : cwct.ok d (cm_N1 N0 s) n A) (b : cwct.ok d (cm_N1 N0 s) n B)
+    (same : ∀ w, cfin_place w → cmat.eq_on n (A w) (B w))
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) n f) (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) n x) :
+    cwfc.normalized N0 d s n A f x=cwfc.normalized N0 d s n B f x
+  have oa := cwfc.normalized.op N0 d s n par A a
+  have ob := cwfc.normalized.op N0 d s n par B b
+  have old := hf
+  obtain ⟨p,c,t,rt,e⟩ := hf
+  set u := cwfc.comb d (cm_N1 N0 s) n p c t with eu
+  have hu : cwfc.fin d (cm_N1 N0 s) n u := ⟨p,c,t,rt,by intro v rv; rw [eu]⟩
+  have loc : cwop.finite_local n u
+    intro v w hit; rw [eu,cwfc.comb_def,cwfc.comb_def]
+    apply csum.congr; intro j hj; rw [cm_adelic.vacuum_translate.congr_finite d _ n (t j) v w hit]
+  have h := cwfc.src_spec N0 d s n par A a.1 a.2 u hu
+  have j := (cwop.sources.matrix_congr d _ n A B same u loc _ _).mp h
+  have scal := cwop.act_scalar.matrix_congr N0 d s n par A B a.1 b.1 same a.2 b.2
+  rw [oa.congr f u old e x rx,ob.congr f u old e x rx]
+  unfold cwfc.normalized
+  rw [scal,cwfc.Om_eq N0 d s n par B b.1 b.2 _ u hu _ _ j x rx,cwfc.Om_def,cwop.omega.matrix_congr d _ n A B same u loc]
+
++ cwfc.relative.same (N0 d s m k : ℕ) (par : cm_params N0 d)
+    (F : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (resp : cwfc.response d (cm_N1 N0 s) m k F)
+    (A B a b : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (hA : cwct.ok d (cm_N1 N0 s) m A) (hB : cwct.ok d (cm_N1 N0 s) m B)
+    (ha : cwct.ok d (cm_N1 N0 s) k a) (hb : cwct.ok d (cm_N1 N0 s) k b)
+    (eq : ∀ w, cfin_place w → cmat.eq_on m (A w) (B w))
+    (sm : ∀ w, cfin_place w → cmat.eq_on k (a w) (b w))
+    (u v : ℂ) (fA : cwfc.relative N0 d s m k F A a u) (fB : cwfc.relative N0 d s m k F B b v) :
+    u=v
+  apply cwfc.relative.unique N0 d s m k par F resp A a hA u v fA
+  intro f hf x rx
+  have t := (cwfc.normalized.op N0 d s m par _ hA).fin f hf
+  have r := (cwfc.normalized.op N0 d s m par _ hB).fin f hf
+  have h := resp.congr _ _ t r (cwfc.normalized.same N0 d s m par A B hA hB eq f hf) x rx
+  rw [h,fB f hf x rx,cwfc.normalized.same N0 d s k par a b ha hb sm (F f) (resp.fin f hf) x rx]
+
++ cwfc.relative.one (N0 d s m k : ℕ) (par : cm_params N0 d)
+    (F : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (resp : cwfc.response d (cm_N1 N0 s) m k F) :
+    cwfc.relative N0 d s m k F (fun _ => cmat.id) (fun _ => cmat.id) complex.one
+  intro f hf x rx
+  have t := (cwfc.normalized.op N0 d s m par _ (chwp.one_ok N0 d s m par)).fin f hf
+  have h := resp.congr _ _ t hf (cwfc.normalized.id N0 d s m par f hf) x rx
+  rw [h,cwfc.normalized.id N0 d s k par (F f) (resp.fin f hf) x rx,complex.one_mul]

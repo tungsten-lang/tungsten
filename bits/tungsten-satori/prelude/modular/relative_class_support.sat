@@ -1,0 +1,152 @@
+-- Support of a physical packet read in a relative class chart.
+import modular.relative_class_blocks
+import modular.finite_source_clearing
+import modular.represented_vacuum_line
+import modular.target_class_lattice
+import modular.compact_weyl_period_row
+import modular.tame_row_swap
+import modular.finite_place_representatives
+
++ FiniteVacuumPacket.relative_class_support (F : FiniteVacuumPacket) (n r q b a : ℕ)
+    (h k X g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (dim : F.coordinates=n*r) (centers : F.centers_cleared q)
+    (right : cmat.right_denominator cfin_place r b g)
+    (regular : ∀ w : ℂ → ℝ, cfin_place w → cmat.det n (h w)≠complex.zero)
+    (inverse : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den a) (cmat.inv n (h w))))
+    (nz : F.value (cm_adelic.flatten r (cmat.relative_class_input n h k (cmat.place_product r X g)))≠complex.zero) :
+    ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ∀ i<n, ∀ j<r,
+      w (complex.mul (ccm_box.den (a*(b*q))) (cmat.mul n (cmat.inv n (k w)) (X w) i j))≤1
+  have den_mul : ∀ v t : ℕ, ccm_box.den (v*t)=complex.mul (ccm_box.den v) (ccm_box.den t)
+    intro v t; unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]
+  have support := FiniteVacuumPacket.support_of_centers F q centers _ nz
+  intro p w pw
+  have fw : cfin_place w := ⟨p,pw⟩
+  set Y := cmat.mul n (cmat.inv n (k w)) (X w) with hY
+  set Z := cmat.mul n (h w) Y with hZ
+  set U := cmat.scalar_multiple (ccm_box.den q) Z with hU
+  have assoc : cmat.mul n (cmat.mul n (h w) (cmat.inv n (k w))) (X w)=Z := by
+    funext i; funext j; rw [hZ,hY,cmat.mul_rect_assoc n n]
+  have box : ∀ i<n, ∀ j<r, w (cmat.mul r U (g w) i j)≤1
+    intro i ii j jj
+    have ix := div_mod_unique.nat (i*r+j) r i j (by ring) jj
+    have le := mul_le_mul_right.nat r (i+1) n (by omega)
+    have small := support (i*r+j) (by rw [dim]; nlinarith) p w pw
+    unfold cm_adelic.flatten cmat.relative_class_input cmat.place_product at small
+    rw [←ix.1,←ix.2,←cmat.mul_rect_assoc n r,assoc] at small
+    rw [hU,cmat.scalar_multiple_mul]; exact small
+  obtain ⟨J,invJ,clearJ⟩ := right w fw
+  have raw := cmat.integral_cleared_right p w pw n r b U (g w) J invJ clearJ box
+  set C := cmat.scalar_multiple (ccm_box.den (b*q)) Z with hC
+  have cbox : ∀ i<n, ∀ j<r, w (C i j)≤1
+    intro i ii j jj; rw [hC,den_mul]; unfold cmat.scalar_multiple; rw [complex.mul_assoc]
+    have entry := raw i ii j jj; rw [hU] at entry; exact entry
+  intro i ii j jj
+  have step := is_ultrametric_norm.matrix_product_le w (cpadic_place.ultrametric p w pw) n
+    (cmat.scalar_multiple (ccm_box.den a) (cmat.inv n (h w))) C i j 1 1
+    (by decide) (by decide) (inverse w fw i ii) (by intro k kk; exact cbox k kk j jj)
+  rw [hC,cmat.scalar_multiple_mul,cmat.mul_scalar_multiple,←complex.mul_assoc,←den_mul,hZ,
+    ←cmat.mul_rect_assoc n n,cmat.mul_congr_left n _ cmat.id Y i j (by intro t tt; exact cmat.inv_mul_eq_id n (h w) (regular w fw) i ii t tt),
+    cmat.mul_id_left n Y i j ii,one_mul.real] at step
+  exact step
+
++ cmat.inverse_clear_compact_right (n a : ℕ) (A K : (ℂ → ℝ) → Mat n n)
+    (regular : ∀ w : ℂ → ℝ, cfin_place w → cmat.det n (A w)≠complex.zero)
+    (inverse : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den a) (cmat.inv n (A w))))
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (K w)) :
+    ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den a) (cmat.inv n (cmat.place_product n A K w)))
+  intro w fw i ii j jj; obtain ⟨p,pw⟩ := fw
+  have hv := cpadic_place.ultrametric p w pw
+  have kdet := cmat.is_val_gl_det_ne_zero w hv n (K w) (compact w fw)
+  have ki := (cmat.is_val_gl_inv w hv n (K w) (compact w fw)).1
+  have box := cmat.is_val_int_mul w hv n (cmat.inv n (K w)) (cmat.scalar_multiple (ccm_box.den a) (cmat.inv n (A w))) ki (inverse w fw)
+  have entry := box i ii j jj; rw [cmat.mul_scalar_multiple] at entry
+  have eq := cmat.inv_mul_eq n (A w) (K w) (regular w fw) kdet i ii j jj
+  rw [eq] at entry; exact entry
+
+#axioms FiniteVacuumPacket.relative_class_support
+#axioms cmat.inverse_clear_compact_right
+
++ cmat.represented_matrices.clear (d N n c : ℕ) (ok : ctp.field_ok d N) (R : ℕ → (ℂ → ℝ) → Mat n n)
+    (entries : ∀ k<c, ∀ i<n, ∀ j<n, cm_finite_phase.represented (cm_field d N) (fun w => R k w i j)) :
+    ∃ e : ℕ, 1≤e ∧ ∀ k<c, ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den e) (R k w))
+  set m := n*n with hm
+  set Y := fun w t => R (t/m) w ((t%m)/n) ((t%m)%n) with hY
+  have flat : ∀ t<c*m, cm_finite_phase.represented (cm_field d N) (fun w => Y w t)
+    intro t tt; rw [hY]
+    have index := (nfmk.matrix_slots c n n (fun k i j _ => cm_finite_phase.represented (cm_field d N) (fun w => R k w i j))).mpr
+      (by intro k kk i ii j jj; exact entries k kk i ii j jj)
+    rw [←hm] at index; exact index t tt
+  obtain ⟨e,ep,cell⟩ := cm_adelic.represented_denominator d N (c*m) ok Y flat
+  use e; refine ⟨ep,?_⟩; intro k kk w fw i ii j jj
+  have all : ∀ t<c*m, w (complex.mul (ccm_box.den e) (R (t/m) w ((t%m)/n) ((t%m)%n)))≤1
+    intro t tt; have entry := cell w fw t tt; rw [hY] at entry; exact entry
+  rw [hm] at all
+  exact (nfmk.matrix_slots c n n (fun k i j _ => w (complex.mul (ccm_box.den e) (R k w i j))≤1)).mp all k kk i ii j jj
+
++ cmat.class_lattice.multiple (E : ℂ → Prop) (n r d b : ℕ) (h : (ℂ → ℝ) → Mat n n) (X : Mat n r) :
+    cmat.class_lattice E n r d h X → cmat.class_lattice E n r (d*b) h X
+  intro mem; refine ⟨mem.1,?_⟩; intro w fw i ii j jj
+  obtain ⟨p,pw⟩ := fw
+  have box := mem.2 w ⟨p,pw⟩ i ii j jj; rw [cmat.mul_scalar_multiple] at box
+  rw [cmat.mul_scalar_multiple]
+  exact cpadic_place.clear_multiple p w pw (d*b) d b rfl _ 1 box
+
+#axioms cmat.represented_matrices.clear
+#axioms cmat.class_lattice.multiple
+
++ cthj.usum.restrict_support (P Q : α → Prop) (f : α → ℂ)
+    (sub : ∀ x, Q x → P x) (zero : ∀ x, P x → ¬Q x → f x=complex.zero) :
+    cthj.usum P f=cthj.usum Q f
+  have domain : (fun x => P x ∧ Q x)=Q
+    funext x; exact ⟨by intro h; exact h.2,by intro h; exact ⟨sub x h,h⟩⟩
+  have sums : (fun z => cfam_sum P f z)=(fun z => cfam_sum Q f z)
+    funext z; have cut := cfam_sum.restrict_zero_terms P Q f z zero
+    rw [domain] at cut; exact cut
+  by_cases live : ∃ z : ℂ, cfam_sum Q f z
+  · obtain ⟨z,yes⟩ := live
+    have whole : cfam_sum P f z := by rw [sums]; exact yes
+    rw [cthj.usum_eq P f z whole,cthj.usum_eq Q f z yes]
+  · have none : ¬(∃ z : ℂ, cfam_sum P f z)
+      intro all; apply live; rw [sums] at all; exact all
+    unfold cthj.usum; rw [if_neg none,if_neg live]
+
++ CompactWeylSection.period_row.restrict_support (S : CompactWeylSection) (P Q : α → Prop) (wt : α → ℂ)
+    (arch : α → ℕ → ℂ) (line : ℂ) (sub : ∀ x, Q x → P x) (zero : ∀ x, P x → ¬Q x → wt x=complex.zero) :
+    S.period_row P wt arch line=S.period_row Q wt arch line
+  funext i; unfold CompactWeylSection.period_row
+  rw [cthj.usum.restrict_support P Q (fun x => complex.mul (wt x) (S.test (fun k => cmat.id k i) (arch x))) sub
+    (by intro x xx outside; rw [zero x xx outside,complex.zero_mul])]
+
+#axioms cthj.usum.restrict_support
+#axioms CompactWeylSection.period_row.restrict_support
+
++ cmat.represented_finite_gl.inverse_entries (E : ℂ → Prop) (field : csubfield E) (n : ℕ) (A : (ℂ → ℝ) → Mat n n)
+    (rep : cmat.represented_finite_gl E n A) :
+    ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => cmat.inv n (A w) i j)
+  intro i ii j jj; apply cm_finite_phase.represented_of_finite
+  · intro w fw
+    have entries : ∀ k<n, ∀ t<n, E (A w k t)
+      intro k kk t tt; obtain ⟨Y,f,eq⟩ := rep.entries k kk t tt
+      rw [eq w fw]; exact f.mem w fw
+    exact (cmat.field_inverse.of_det E field n (A w) entries (rep.regular w fw)).inverse_entries i ii j jj
+  · intro v w fv fw same
+    have agree : cmat.eq_on n (A v) (A w)
+      intro k kk l ll; obtain ⟨Y,f,eq⟩ := rep.entries k kk l ll
+      rw [eq v fv,eq w fw,f.coherent v w same]
+    exact cmat.inv_congr n (A v) (A w) agree (rep.regular v fv) i ii j jj
+  · obtain ⟨b,large⟩ := rep.restricted; use b; intro p w pw gt
+    exact (cmat.is_val_gl_inv w (cpadic_place.ultrametric p w pw) n (A w) (large p w pw gt)).1 i ii j jj
+
++ TamePlaceList.row_matrix.represented (Q : TamePlaceList) (E : ℂ → Prop) (field : csubfield E) (conj : ∀ x : ℂ, E x → E (complex.conj x))
+    (B : DividedBlock) (emb : B.row_embeddings) :
+    let n := B.large+B.small in ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => Q.row_matrix E B w i j)
+  intro i ii j jj; apply cm_finite_phase.represented_of_finite
+  · intro w fw; unfold TamePlaceList.row_matrix cmat.id
+    by_cases same : Q.row_at E B w i=j
+    · rw [if_pos same]; exact field.1.2.1
+    · rw [if_neg same]; exact field.1.1
+  · intro v w fv fw same; rw [TamePlaceList.row_place_congr Q E conj B v w same]
+  · use 0; intro p w pw after; exact (TamePlaceList.row_compact Q E B emb w ⟨p,pw⟩).1.1 i ii j jj
+
+#axioms cmat.represented_finite_gl.inverse_entries
+#axioms TamePlaceList.row_matrix.represented

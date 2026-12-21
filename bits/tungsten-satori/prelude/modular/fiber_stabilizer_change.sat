@@ -1,0 +1,41 @@
+-- The target stabilizer preserves every fiber over the same class,
+-- for an arbitrary finite base point z.
+import modular.period_cell_change
+
++ amp.fiber.mul_right (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (D Γ K : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (q : cspa.sub D Γ one mul inv) (k : cspa.sub D K one mul inv)
+    (red : α → ℕ) (h : amp.reduction N e r K one mul red)
+    (z w : α) (dz : D z) (dw : D w) (s : ℕ) (hs : s<N)
+    (a b : α) (ha : amp.fiber Γ K mul inv red z w s a) (hb : amp.fiber Γ K mul inv red w w e b) :
+    amp.fiber Γ K mul inv red z w s (mul a b)
+  have x := q.le a ha.1
+  have y := q.le b hb.1
+  have i := g.inv_in z dz
+  have j := g.inv_in w dw
+  have u := g.mul_in _ _ i x
+  have t := g.mul_in _ _ u dw
+  have prod : mul (mul (inv z) (mul a b)) w=mul (mul (mul (inv z) a) w) (mul (mul (inv w) b) w)
+    rw [←g.assoc _ _ _ i x y,←g.assoc _ _ _ t (g.mul_in _ _ j y) dw,←g.assoc _ _ _ t j y,cspa.mul_inv_cancel_right D one mul inv g _ _ u dw]
+  unfold amp.fiber at ha hb ⊢
+  rw [prod]
+  refine ⟨q.mul_in _ _ ha.1 hb.1,k.mul_in _ _ ha.2.1 hb.2.1,?_⟩
+  rw [h.product _ _ ha.2.1 hb.2.1,ha.2.2,hb.2.2,G.mul_one s hs]
+
++ amp.fiber.change_cell (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (D Γ K U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (q : cspa.sub D Γ one mul inv) (k : cspa.sub D K one mul inv)
+    (sub : cspa.sub Γ U one mul inv) (red : α → ℕ) (h : amp.reduction N e r K one mul red)
+    (z w : α) (dz : D z) (dw : D w) (s : ℕ) (hs : s<N)
+    (stab : ∀ u, U u → amp.fiber Γ K mul inv red w w e u)
+    (pull : α → β → β) (act : ∀ a b, Γ a → Γ b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (p t : (β → Prop) → β) (cp : ∀ S, (∃ y, S y) → S (p S)) (ct : ∀ S, (∃ y, S y) → S (t S))
+    (W : β → ℂ) (fixed : ∀ u, U u → ∀ y, W (pull u y)=W y) (y : β) (B : ℝ)
+    (bound : cfam_abs (fun a => amp.fiber Γ K mul inv red z w s a ∧ amp.cell U one pull t (pull a y)) (fun a => W (pull a y)) B) :
+    amp.period (amp.fiber Γ K mul inv red z w s) pull (amp.cell U one pull p) W y=
+    amp.period (amp.fiber Γ K mul inv red z w s) pull (amp.cell U one pull t) W y
+  have grp := cspa.sub.group D Γ one mul inv g q
+  have mem : ∀ a, amp.fiber Γ K mul inv red z w s a → Γ a := by intro a ha; exact ha.1
+  have right : ∀ a u, amp.fiber Γ K mul inv red z w s a → U u → amp.fiber Γ K mul inv red z w s (mul a u)
+    intro a u ha hu; exact amp.fiber.mul_right N e r v G D Γ K one mul inv g q k red h z w dz dw s hs a u ha (stab u hu)
+  exact amp.period.change_cell Γ U (amp.fiber Γ K mul inv red z w s) one mul inv grp sub mem right pull act p t cp ct W fixed y B bound

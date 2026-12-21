@@ -1,0 +1,62 @@
+-- Change the coefficient representation in a class action.
+-- Only entries in the finite coordinate ranges are relevant.
+import algebra.class_action
+import algebra.valuation_row_basis
+import algebra.finite_fourier
+
+prop_structure cmat.unitary_map (n m : ℕ) (τ : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) :=
+  unit : ∀ A : ℕ → ℕ → ℂ, cmat.is_unitary n cmat.id A → cmat.is_unitary m cmat.id (τ A)
+  one : ∀ A : ℕ → ℕ → ℂ, cmat.is_unitary n cmat.id A → cmat.eq_on n A cmat.id → cmat.eq_on m (τ A) cmat.id
+  product : ∀ A B C : ℕ → ℕ → ℂ, cmat.is_unitary n cmat.id A → cmat.is_unitary n cmat.id B →
+    cmat.is_unitary n cmat.id C → cmat.eq_on n C (cmat.mul n A B) → cmat.eq_on m (τ C) (cmat.mul m (τ A) (τ B))
+
++ cmat.unitary_map.standard (n : ℕ) : cmat.unitary_map n n (fun A => A)
+  exact ⟨fun _ h => h,fun _ _ h => h,fun _ _ _ _ _ _ h => h⟩
+
++ cmat.unitary_map.trivial (n m : ℕ) : cmat.unitary_map n m (fun _ => cmat.id)
+  refine ⟨fun _ _ => unitary.id_mem m cmat.id,?_,?_⟩
+  · intro A _ _ i hi j hj; rfl
+  intro A B C _ _ _ _ i hi j hj; rw [cmat.mul_id_right m _ i j hj]
+
++ cmat.scalar_multiple.product (n : ℕ) (z w : ℂ) (A B : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n (cmat.scalar_multiple z A) (cmat.scalar_multiple w B) i j=
+      complex.mul (complex.mul z w) (cmat.mul n A B i j)
+  unfold cmat.mul cmat.scalar_multiple; rw [←csum.scale_left]; apply csum.congr; intro k _; ring
+
++ cmat.scalar_multiple.unitary (n : ℕ) (z : ℂ) (hz : complex.norm_sq z=1)
+    (A : ℕ → ℕ → ℂ) (unit : cmat.is_unitary n cmat.id A) :
+    cmat.is_unitary n cmat.id (cmat.scalar_multiple z A)
+  have adj : cmat.adj (cmat.scalar_multiple z A)=cmat.scalar_multiple (complex.conj z) (cmat.adj A)
+    funext i; funext j; unfold cmat.adj cmat.scalar_multiple; rw [complex.conj_mul]
+  intro i hi j hj
+  have p := unit i hi j hj
+  rw [cmat.mul_congr_left n (cmat.mul n (cmat.adj A) cmat.id) (cmat.adj A) A i j (fun k hk => cmat.mul_id_right n (cmat.adj A) i k hk)] at p
+  rw [cmat.mul_congr_left n (cmat.mul n (cmat.adj (cmat.scalar_multiple z A)) cmat.id) (cmat.adj (cmat.scalar_multiple z A)) (cmat.scalar_multiple z A) i j (fun k hk => cmat.mul_id_right n (cmat.adj (cmat.scalar_multiple z A)) i k hk)]
+  rw [adj,cmat.scalar_multiple.product,complex.conj_mul_self_of_unit z hz,complex.one_mul,p]
+
+-> galg.class_twist (τ : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (χ : ℕ → ℂ)
+    (A : ℕ → ℕ → ℕ → ℕ → ℂ) (a i : ℕ) : ℕ → ℕ → ℂ :=
+  cmat.scalar_multiple (χ a) (τ (A a i))
+
++ galg.class_action.twist (N e : ℕ) (L : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e L v)
+    (S : ℕ → Prop) (H : FinSubgroup N e L v S) (C n m : ℕ)
+    (σ : ℕ → ℕ → ℕ) (A : ℕ → ℕ → ℕ → ℕ → ℂ) (act : galg.class_action N e L S C n σ A)
+    (τ : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (rep : cmat.unitary_map n m τ)
+    (χ : ℕ → ℂ) (phase : galg.subgroup_phase N e L χ) (live : ∀ a<N, S a → χ a≠complex.zero) :
+    galg.class_action N e L S C m σ (galg.class_twist τ χ A) ∧
+      ∀ a<N, S a → ∀ i<C, cmat.eq_on n (A a i) cmat.id →
+        ∀ x<m, ∀ y<m, galg.class_twist τ χ A a i x y=complex.mul (χ a) (cmat.id x y)
+  have scalar : ∀ a<N, S a → ∀ i<C, cmat.eq_on n (A a i) cmat.id →
+        ∀ x<m, ∀ y<m, galg.class_twist τ χ A a i x y=complex.mul (χ a) (cmat.id x y)
+    intro a ha ma i hi eq x hx y hy
+    unfold galg.class_twist cmat.scalar_multiple
+    rw [rep.one _ (act.unit a ha ma i hi) eq x hx y hy]
+  refine ⟨⟨act.bound,act.one,act.product,?_,?_,?_⟩,scalar⟩
+  · intro i hi x hx y hy
+    rw [scalar e G.one_lt H.one_mem i hi (act.id i hi) x hx y hy,phase.one,complex.one_mul]
+  · intro a ha ma i hi
+    exact cmat.scalar_multiple.unitary m (χ a) (phase.unit a ha (live a ha ma)) _ (rep.unit _ (act.unit a ha ma i hi))
+  intro t ht mt a ha ma i hi x hx y hy
+  have p := rep.product (A t (σ a i)) (A a i) (A (L t a) i) (act.unit t ht mt _ (act.bound a ha ma i hi)) (act.unit a ha ma i hi) (act.unit _ (G.mul_lt t ht a ha) (H.mul_mem t ht a ha mt ma) i hi) (act.cocycle t ht mt a ha ma i hi)
+  unfold galg.class_twist; rw [cmat.scalar_multiple.product]
+  unfold cmat.scalar_multiple; rw [phase.translate t ht (live t ht mt) a ha,p x hx y hy]

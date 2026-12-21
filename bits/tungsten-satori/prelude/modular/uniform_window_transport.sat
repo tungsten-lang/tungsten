@@ -1,0 +1,55 @@
+-- The cut at δ times the majorant is inside a fixed bounded
+-- set. Uniform continuity is only needed on this set and its
+-- translates.
+import modular.laplace_window_size
+
+-> LaplacePair.localized (P : LaplacePair α) (C : β → Prop) (j : β → α) (u : β → ℂ) : Prop :=
+  ∀ δ : ℝ, 0<δ → ∃ B : ℝ, 0<B ∧ ∀ x, C x → δ*P.majorant (j x)<complex.abs (u x) → (P.both j).size x≤B
+
+-> LaplacePair.uniform (P : LaplacePair α) (C : β → Prop) (j : β → α) (move : β → β → β) (v : β → ℂ) : Prop :=
+  ∀ B ε : ℝ, 0<B → 0<ε → ∃ s : ℕ, ∀ t, s≤t → ∀ x y, C x → C y → (P.both j).size x≤B →
+    P.patch j (200*(P.extent t)^5) (move x y) → complex.abs (complex.sub (v x) (v y))≤ε
+
++ LaplacePair.geometry.bounded_image (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move)
+    (X : β) (c : C X) (B : ℝ) (p : 0<B) :
+    ∃ A : ℝ, 0<A ∧ ∀ x, C x → (P.both j).size x≤B → (P.both j).size (move X x)≤A
+  have a := LaplacePair.geometry.size_nn P j X
+  refine ⟨1+B*(P.both j).size X,?_,?_⟩
+  · linarith [mul_nonneg.real B _ (by linarith) a]
+  intro x cx e
+  have u := LaplacePair.geometry.size_move P l l2 C j move h g X x c cx
+  linarith [mul_le_mul_of_nonneg_right.real _ _ _ e a]
+
++ LaplacePair.geometry.eventual_window (P : LaplacePair α) (j : β → α) (b : 2400≤P.beta) (A : ℝ) :
+    ∃ s : ℕ, ∀ t, s≤t → ∀ x, (P.both j).size x≤A → P.window j (P.extent t) x
+  obtain ⟨s,hs⟩ := exists_nat_gt.real A
+  refine ⟨s,?_⟩; intro t ht x e
+  have r := LaplacePair.extent.bounds P b t
+  unfold LaplacePair.window; linarith [(cast_le.real _ _).mpr ht,r.1,r.2.1]
++ LaplacePair.transported.of_uniform (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move)
+    (b : 2400≤P.beta) (cl : ∀ x y, C x → C y → C (move x y))
+    (norm : ∀ a, P.decay a*cmat.radius (P.d+P.r) (P.j a)=2*sqrt ((P.d+P.r : ℕ) : ℝ))
+    (X : β) (c : C X) (u v : β → ℂ)
+    (eq : ∀ x, C x → u x=v (move X x)) (tail : P.localized C j u) (uni : P.uniform C j move v) :
+    P.transported C j move X u v
+  intro δ d
+  obtain ⟨B,p,local⟩ := tail δ d
+  obtain ⟨A,q,image⟩ := LaplacePair.geometry.bounded_image P l l2 C j move h g X c B p
+  obtain ⟨s,inside⟩ := LaplacePair.geometry.eventual_window P j b A
+  have eps := mul_pos.real δ _ d (pow_pos.real (1/B) (8*P.N) (one_div_pos.real B p))
+  obtain ⟨k,near⟩ := uni A _ q eps
+  refine ⟨s+k,?_⟩; intro t ht
+  have tr := LaplacePair.geometry.translations P l l2 C j move h g cl (200*(P.extent t)^5)
+  refine ⟨?_,?_,?_⟩
+  · intro x y a b e; exact tr.reflect X x y c a.1 b.1 e
+  · intro x a hit
+    exact ⟨cl X x c a.1,inside t (by omega) _ (image x a.1 (local x a.1 hit))⟩
+  intro x y a r hit e
+  have z := local x a.1 hit
+  have close := near t (by omega) (move X x) y (cl X x c a.1) r.1 (image x a.1 z) e.1
+  obtain ⟨R,H,avg,w⟩ := h.average
+  have low := LaplacePair.majorant.low P j avg.dim norm B p x (h.hg (j x)) z
+  rw [eq x a.1]
+  exact le_trans.real _ _ _ close (mul_le_mul_of_nonneg_left.real _ _ δ low (le_of_lt.real _ _ d))

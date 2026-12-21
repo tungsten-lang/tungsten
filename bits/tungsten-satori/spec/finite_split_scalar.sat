@@ -1,0 +1,7 @@
+import modular.finite_split_scalar
+
+#axioms cwls.pair_cprod
+#axioms cwls.pair_rprod
+#axioms cwls.split_product
+#axioms cwls.split_conjugate
+#axioms cwls.split_factor

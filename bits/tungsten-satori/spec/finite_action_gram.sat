@@ -1,0 +1,3 @@
+import modular.finite_action_gram
+
+#axioms FinAction.gram_rep

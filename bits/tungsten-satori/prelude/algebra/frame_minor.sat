@@ -1,0 +1,161 @@
+-- For any two frames, the sum of the additive pairing over their
+-- parameters is the size of one parameter space times a kernel count.
+import algebra.vector_fourier
+
+-> fmat.rect (q n m : ℕ) (A : ℕ → ℕ → ℕ) : Prop := ∀ i<n, ∀ j<m, A i j<q
+
++ fmat.rect.apply (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n m : ℕ)
+    (A : ℕ → ℕ → ℕ) (V : fmat.rect q n m A) (x : ℕ → ℕ) (X : fvec.valid q m x) :
+    fvec.valid q n (fmat.apply add mul m A x)
+  intro i hi; unfold fmat.apply; apply FinField.sum_lt q add neg mul inv F
+  intro j hj; exact F.mul_lt _ (V i hi j hj) _ (X j hj)
+
++ fmat.rect.mul (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n k m : ℕ)
+    (A B : ℕ → ℕ → ℕ) (V : fmat.rect q n k A) (W : fmat.rect q k m B) :
+    fmat.rect q n m (fmat.mul add mul k A B)
+  intro i hi j hj; unfold fmat.mul rmat.mul; rw [←fmat.sum_eq_scr_sum]
+  apply FinField.sum_lt q add neg mul inv F; intro t ht; exact F.mul_lt _ (V i hi t ht) _ (W t ht j hj)
+
++ fmat.rect.transpose (q n m : ℕ) (A : ℕ → ℕ → ℕ) (V : fmat.rect q n m A) :
+    fmat.rect q m n (fmat.transpose A)
+  intro i hi j hj; unfold fmat.transpose rmat.transpose; exact V j hj i hi
+
++ fmat.rect.apply_mul (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ)
+    (hf : FinField q fadd fneg fmul finv) (r n m : ℕ) (A B : ℕ → ℕ → ℕ) (v : ℕ → ℕ)
+    (hA : fmat.rect q r n A) (hB : fmat.rect q n m B) (hv : ∀ j < m, v j < q) :
+    ∀ i < r, fmat.apply fadd fmul m (fmat.mul fadd fmul n A B) v i =
+      fmat.apply fadd fmul n A (fmat.apply fadd fmul m B v) i
+  intro i hi; unfold fmat.apply fmat.mul rmat.mul
+  have hR := FinField.to_sub_comm_ring q fadd fneg fmul finv hf
+  rw [fmat.sum_eq_scr_sum, fmat.sum_eq_scr_sum]
+  have h1 : scr.sum 0 fadd m (fun j => fmul (scr.sum 0 fadd n (fun k => fmul (A i k) (B k j))) (v j)) =
+      scr.sum 0 fadd m (fun j => scr.sum 0 fadd n (fun k => fmul (fmul (A i k) (B k j)) (v j)))
+    apply scr.sum_congr; intro j hj
+    symm; exact scr.sum_scale_right (fun a => a < q) 0 1 fadd fneg fmul hR (v j) (hv j hj) n (fun k => fmul (A i k) (B k j)) (fun k hk => hf.mul_lt _ (hA i hi k hk) _ (hB k hk j hj))
+  rw [h1, scr.sum_swap (fun a => a < q) 0 1 fadd fneg fmul hR m n (fun j k => fmul (fmul (A i k) (B k j)) (v j))
+    (fun j hj k hk => hf.mul_lt _ (hf.mul_lt _ (hA i hi k hk) _ (hB k hk j hj)) _ (hv j hj))]
+  apply scr.sum_congr; intro k hk
+  rw [fmat.sum_eq_scr_sum, ← scr.sum_scale_left (fun a => a < q) 0 1 fadd fneg fmul hR (A i k) (hA i hi k hk) m (fun j => fmul (B k j) (v j)) (fun j hj => hf.mul_lt _ (hB k hk j hj) _ (hv j hj))]
+  apply scr.sum_congr; intro j hj; exact hf.mul_assoc (A i k) (hA i hi k hk) (B k j) (hB k hk j hj) (v j) (hv j hj)
+
++ fvec.dot.transpose (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (m n : ℕ) (P : ℕ → ℕ → ℕ) (hP : fmat.rect q m n P) (x w : ℕ → ℕ) (hx : fvec.valid q m x) (hw : fvec.valid q n w) :
+    fvec.dot fadd fmul n (fmat.apply fadd fmul m (fmat.transpose P) x) w
+      = fvec.dot fadd fmul m x (fmat.apply fadd fmul n P w)
+  unfold fvec.dot fmat.apply fmat.transpose rmat.transpose
+  have hL : ff.sum fadd n (fun i => fmul (ff.sum fadd m (fun j => fmul (P j i) (x j))) (w i))
+      = ff.sum fadd n (fun i => ff.sum fadd m (fun j => fmul (x j) (fmul (P j i) (w i)))) := by
+    apply FinField.sum_congr; intro i hi
+    have hlt_j : ∀ j < m, fmul (P j i) (x j) < q := fun j hj => hf.mul_lt _ (hP j hj i hi) _ (hx j hj)
+    rw [FinField.sum_mul_right q fadd fneg fmul finv hf (w i) (hw i hi) m _ hlt_j]
+    apply FinField.sum_congr; intro j hj
+    rw [hf.mul_comm _ (hP j hj i hi) _ (hx j hj), hf.mul_assoc _ (hx j hj) _ (hP j hj i hi) _ (hw i hi)]
+  have hsw : ∀ i < n, ∀ j < m, fmul (x j) (fmul (P j i) (w i)) < q :=
+    fun i hi j hj => hf.mul_lt _ (hx j hj) _ (hf.mul_lt _ (hP j hj i hi) _ (hw i hi))
+  rw [hL, FinField.sum_swap q fadd fneg fmul finv hf n m (fun i j => fmul (x j) (fmul (P j i) (w i))) hsw]
+  apply FinField.sum_congr; intro j hj
+  have hlt_i : ∀ i < n, fmul (P j i) (w i) < q := fun i hi => hf.mul_lt _ (hP j hj i hi) _ (hw i hi)
+  rw [FinField.sum_mul_left q fadd fneg fmul finv hf (x j) (hx j hj) n _ hlt_i]
+
++ fmat.kernel_count (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (m : ℕ) (M : ℕ → ℕ → ℕ) (hM : fmat.valid q m M) (hdet : fmat.det fadd fneg fmul m M = 0) :
+    (q : ℝ) ≤ ∑ v < q ^ m, if (∀ i < m, fmat.apply fadd fmul m M (fvec.decode q m v) i = 0) then (1 : ℝ) else 0
+  have hq0 : 0 < q := by have := hf.two_le; omega
+  have hnot_inv : ¬ fmat.is_inv q fadd fmul m M := by
+    intro hinv; exact (fmat.is_inv_iff_det_ne_zero q fadd fneg fmul finv hf m M hM).mp hinv hdet
+  have hnot_inj : ¬ (∀ v : ℕ → ℕ, fvec.valid q m v → (∀ i < m, fmat.apply fadd fmul m M v i = 0) → ∀ i < m, v i = 0) := by
+    intro hinj; exact hnot_inv ((fmat.is_inv_iff_inj q fadd fneg fmul finv hf m M hM).mpr hinj)
+  have hex : ∃ v0 : ℕ → ℕ, fvec.valid q m v0 ∧ (∀ i < m, fmat.apply fadd fmul m M v0 i = 0) ∧ ∃ j0 < m, v0 j0 ≠ 0 := by
+    by_contra hno
+    apply hnot_inj; intro v hv hMv i hi
+    by_contra hvi; exact hno ⟨v, hv, hMv, i, hi, hvi⟩
+  obtain ⟨v0, hv0, hMv0, j0, hj0_lt, hv0j0_ne⟩ := hex
+  -- The `q` scalar multiples `c · v0` (`c < q`) encode to distinct elements of `< q^m` in `ker M`:
+  let enc : ℕ → ℕ := fun c => fvec.encode q m (fvec.scale fmul c v0)
+  have henc_lt : ∀ c < q, enc c < q ^ m := by
+    intro c hc; rw [enc_def]
+    exact fvec.encode_lt q m hq0 (fvec.scale fmul c v0) (fun i hi => hf.mul_lt c hc (v0 i) (hv0 i hi))
+  have henc_inj : ∀ c1 < q, ∀ c2 < q, enc c1 = enc c2 → c1 = c2 := by
+    intro c1 hc1 c2 hc2 heq
+    have h1 := fvec.decode_encode q m hq0 (fvec.scale fmul c1 v0) (fun i hi => hf.mul_lt c1 hc1 (v0 i) (hv0 i hi)) j0 hj0_lt
+    have h2 := fvec.decode_encode q m hq0 (fvec.scale fmul c2 v0) (fun i hi => hf.mul_lt c2 hc2 (v0 i) (hv0 i hi)) j0 hj0_lt
+    rw [enc_def] at heq; rw [heq] at h1
+    have hmul : fmul c1 (v0 j0) = fmul c2 (v0 j0) := by
+      unfold fvec.scale at h1 h2; rw [← h1, h2]
+    have hmul' : fmul (v0 j0) c1 = fmul (v0 j0) c2 := by
+      rw [hf.mul_comm (v0 j0) (hv0 j0 hj0_lt) c1 hc1, hf.mul_comm (v0 j0) (hv0 j0 hj0_lt) c2 hc2]; exact hmul
+    exact FinField.mul_left_cancel q fadd fneg fmul finv hf (v0 j0) c1 c2 (hv0 j0 hj0_lt) hc1 hc2 hv0j0_ne hmul'
+  have henc_ker : ∀ c < q, ∀ i < m, fmat.apply fadd fmul m M (fvec.decode q m (enc c)) i = 0 := by
+    intro c hc i hi
+    have hdec := fvec.decode_encode q m hq0 (fvec.scale fmul c v0) (fun j hj => hf.mul_lt c hc (v0 j) (hv0 j hj))
+    rw [enc_def,fmat.apply_congr_vec fadd fmul m M _ _ hdec i hi,fmat.apply_scale q fadd fneg fmul finv hf m M c v0 hM hc hv0 i hi,hMv0 i hi,FinField.mul_zero q fadd fneg fmul finv hf c hc]
+  set w := fun v => if (∀ i<m, fmat.apply fadd fmul m M (fvec.decode q m v) i=0) then (1:ℝ) else 0 with hw
+  have nn : ∀ v<q^m, 0≤w v
+    intro v hv; rw [hw]
+    by_cases b : ∀ i<m, fmat.apply fadd fmul m M (fvec.decode q m v) i=0
+    · rw [if_pos b]; linarith
+    rw [if_neg b]; linarith
+  have h := sum_below.injection_le.real (q^m) q enc w nn henc_lt henc_inj
+  have eq : ∀ c<q, w (enc c)=1
+    intro c hc; rw [hw,if_pos (henc_ker c hc)]
+  rw [sum_below.congr _ _ q eq,sum_const.real,mul_one.real] at h; exact h
+
++ fmat.fourier_kernel (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (m : ℕ) (ψ : ℕ → ℂ) (h : ff.faithful_additive q add ψ)
+    (M : ℕ → ℕ → ℕ) (V : fmat.valid q m M) (T : ℕ → ℕ → ℂ)
+    (eq : ∀ y<q^m, ∀ v<q^m, T y v=ψ (fvec.dot add mul m (fvec.decode q m y) (fmat.apply add mul m M (fvec.decode q m v)))) :
+    0≤(∑ y<q^m, ∑ v<q^m, complex.re (T y v)) ∧
+    (fmat.det add neg mul m M=0 → (q:ℝ)*((q^m:ℕ):ℝ)≤∑ y<q^m, ∑ v<q^m, complex.re (T y v))
+  have pos := FinField.zero_lt q add neg mul inv F
+  set w := fun v => if (∀ i<m, fmat.apply add mul m M (fvec.decode q m v) i=0) then (1:ℝ) else 0 with hw
+  have a : ∀ v<q^m, (∑ y<q^m, complex.re (T y v))=w v*((q^m:ℕ):ℝ)
+    intro v hv
+    have b := fmat.apply_valid q add neg mul inv F m M (fvec.decode q m v) V (fvec.decode_valid q m v pos)
+    have s := fvec.fourier.sum q add neg mul inv F m ψ h (fmat.apply add mul m M (fvec.decode q m v)) b
+    have c := csum.congr (q^m) (fun y => T y v) (fun y => ψ (fvec.dot add mul m (fvec.decode q m y) (fmat.apply add mul m M (fvec.decode q m v)))) (fun y hy => eq y hy v hv)
+    rw [←csum.re_eq,c,s,hw]
+    by_cases z : ∀ i<m, fmat.apply add mul m M (fvec.decode q m v) i=0
+    · rw [if_pos z,if_pos z]; simp
+    rw [if_neg z,if_neg z]; simp
+  have sum : (∑ y<q^m, ∑ v<q^m, complex.re (T y v))=(∑ v<q^m, w v)*((q^m:ℕ):ℝ)
+    rw [sum_below.swap.real,sum_below.congr _ _ _ a,sum_mul_const.real]
+  have nn : 0≤(∑ v<q^m, w v)
+    apply sum_nonneg.real; intro v hv; rw [hw]
+    by_cases z : ∀ i<m, fmat.apply add mul m M (fvec.decode q m v) i=0
+    · rw [if_pos z]; linarith
+    rw [if_neg z]; linarith
+  constructor
+  · rw [sum]; exact mul_nonneg.real _ _ nn (cast_nonneg.real (q^m))
+  intro sing; rw [sum,hw]
+  exact mul_le_mul_of_nonneg_right.real _ _ _ (fmat.kernel_count q add neg mul inv F m M V sing) (cast_nonneg.real (q^m))
+
+-> fmat.frame_minor (add mul : ℕ → ℕ → ℕ) (n : ℕ) (Y P X : ℕ → ℕ → ℕ) : ℕ → ℕ → ℕ :=
+  fmat.mul add mul n (fmat.transpose Y) (fmat.mul add mul n P X)
+
++ fmat.frame_minor.valid (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n m : ℕ) (Y P X : ℕ → ℕ → ℕ)
+    (L : fmat.rect q n m Y) (V : fmat.valid q n P) (R : fmat.rect q n m X) :
+    fmat.valid q m (fmat.frame_minor add mul n Y P X)
+  exact fmat.rect.mul q add neg mul inv F m n m _ _ (fmat.rect.transpose q n m Y L) (fmat.rect.mul q add neg mul inv F n n m P X V R)
+
++ fmat.frame_minor.dot (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n m : ℕ) (Y P X : ℕ → ℕ → ℕ)
+    (L : fmat.rect q n m Y) (V : fmat.valid q n P) (R : fmat.rect q n m X)
+    (y v : ℕ → ℕ) (hy : fvec.valid q m y) (hv : fvec.valid q m v) :
+    fvec.dot add mul n (fmat.apply add mul m Y y) (fmat.apply add mul n P (fmat.apply add mul m X v))=
+      fvec.dot add mul m y (fmat.apply add mul m (fmat.frame_minor add mul n Y P X) v)
+  have TV := fmat.rect.transpose q n m Y L
+  have PX := fmat.rect.mul q add neg mul inv F n n m P X V R
+  have w := fmat.rect.apply q add neg mul inv F n m _ PX v hv
+  have a := fvec.dot.transpose q add neg mul inv F m n (fmat.transpose Y) TV y _ hy w
+  have b := fmat.rect.apply_mul q add neg mul inv F n n m P X v V R hv
+  have c := fmat.rect.apply_mul q add neg mul inv F m n m _ _ v TV PX hv
+  have eq : fmat.transpose (fmat.transpose Y)=Y
+    funext i; funext j; unfold fmat.transpose rmat.transpose; trivial
+  rw [eq] at a
+  have d : fvec.dot add mul n (fmat.apply add mul m Y y) (fmat.apply add mul n P (fmat.apply add mul m X v))=
+      fvec.dot add mul n (fmat.apply add mul m Y y) (fmat.apply add mul m (fmat.mul add mul n P X) v)
+    unfold fvec.dot; apply FinField.sum_congr; intro i hi; rw [b i hi]
+  rw [d,a]; unfold fvec.dot fmat.frame_minor; apply FinField.sum_congr; intro j hj; rw [c j hj]

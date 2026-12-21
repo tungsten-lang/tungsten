@@ -1,0 +1,556 @@
+-- The concrete jet datum of the two-sided Weil operator and its kernel axioms (K): discharging the abstract inputs hlin, hgrp,
+-- hgrps of modular/cm_split_hecke_vacuum.sat (cshv.) for the datum the chain actually uses.  Lean (compact edition, grh-compact/src):
+-- Lib/Weil/CompactLift/BranchingPeriod.lean (`Kernel`, `Kernel.jetMatrix`, `Kernel.ω_ω`), New/Columns/LocalStatement.lean:150–190
+-- (`exists_move_markOperator`, where ω_ω moves the datum by Hecke points).
+--
+-- The datum.  `ccjd.Jm N0 d s N n κ c Φ g h` = `ctch.jet` (the jet matrix at scale c, Lean `jetMatrix (ω (g, h) Φ)`) of the test map
+-- `ccjd.T Φ` : (g, h) ↦ ω(g, h)Φ = `chwp.om` (g of rank n = source, h of rank N = target, Hom space of rank N n).  `ccjd.jets_eq`:
+-- the chain's `ctch.jets … (fun j => ccjd.T … (Φ j)) j` is `ccjd.Jm` at stage j.  Actions: ωt β = ω(1, β) (`ccjd.wt`), ωs γ =
+-- ω(γ, 1) (`ccjd.ws`).
+--
+-- This module proves (0 custom axioms):
+--   1. RESTRICTED FORMS OF cshv's (LOC)/(ADJ)/stage (`ccjd.loc_r`, `ccjd.js_moved_r`, `ccjd.adj_r`, `ccjd.stage_full_r`, with
+--      `ccjd.js_in`): the same conclusions as `cshv.loc` / `cshv.js_moved` / `cshv.adj` / `cshv.stage_full` when linearity holds only
+--      on a class P of tests (stable under ωt, ωs and finite combinations) and the group laws only at admissible points (Og source,
+--      Oh target); representatives and coset elements are then required admissible and Φ ∈ P.
+--   2. (K) FOR THE CONCRETE DATUM, with P = `cwfc.fin` (finite combinations of represented vacuum translates at represented
+--      points) and Og/Oh = `cwct.ok` (left unitary, represented entries):
+--      `ccjd.hlin` linearity in the test (from `cwfc.Om_lin` via `ccjd.om_lin`, the jet series reading only represented points
+--      `ccjd.Jm_congr`, additivity on charted tests `csdr.jet_series_csum` with `ccjd.om_charted` (`cwop.omega.charted`), Schur-jet
+--      linearity `ccjd.schur_jet_csum`); `ccjd.hgrp` / `ccjd.hgrps` the target / source group laws Jm Φ (g, h β) = Jm (ω(1, β)Φ) (g, h),
+--      Jm Φ (g γ, h) = Jm (ω(γ, 1)Φ) (g, h) (Lean `Kernel.ω_ω`, from `chwp.om_mul` + `chwp.om_agree`); the class is stable
+--      (`ccjd.wt_fin`, `ccjd.ws_fin`, `ccjd.comb_fin`).
+--   3. `ccjd.loc` ((LOC) for the concrete datum) and HEADLINE `ccjd.stage_full`: `chtr.stage` for J_e = `ccjd.Jm` Φ with (K)
+--      discharged; remaining hypotheses: N n ≥ 1, Φ ∈ cwfc.fin, admissible representatives R e k, R (e+1) l and cosets β, γ (side
+--      conditions of `chwp.om_mul`), the residue data (R) (henc, Vp, hcrit, hencs, Vs, hcrits, hst, hss, hQ, hl), the pairing (P)
+--      (hAs, hseq, hp, hi, hlr, hr, hback, hwt) and cmko's (C) inputs (hA, heq with Nt = N).
+--
+-- Deviations.  (a) cshv states (K) for ALL tests and ALL points; for `chwp.om` the operator (`cwfc.Om`, a source system chosen by
+-- choice) is linear only on cwfc.fin at represented points, the jet series is additive only on jet-summable tests, and `chwp.om_mul`
+-- needs admissible factors, so (K) is proved in the restricted shape and the chain of cshv is re-run with the side conditions carried
+-- (item 1).  The source-moved tests p ↦ th(rs p)_b Φ(p) are shown to lie in the class from the source vacuum identity (`ccjd.js_in`).
+-- (b) NOT done (stretch): cmko's target exact equivariance `heq` for the concrete datum; it needs ω(γ, ·) invariance of the theta
+-- distribution for rational γ with unit 1 (θ-invariance `cwee.theta_inv`; the prelude has (EQ) `ckgp.equivariant` only up to a
+-- unit), so heq stays an input.  (c) hcrit/hcrits (the split-place action of basic cosets on Φ, Lean `pairWeil_name_on` on residue
+-- data) remain (R) inputs, as in cshv.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_split_hecke_vacuum
+import modular.cm_hom_weil_pair
+import modular.cm_packet_theta_jets
+
+-- ====================================================================================
+-- SECTION 1: cshv's LOCAL INPUTS WITH SIDE CONDITIONS (abstract datum, restricted kernel axioms)
+-- ====================================================================================
+
+-- Restricted (K): linearity only for test functions in a class P (closed under the target / source actions and under finite
+-- combinations), and the group laws only for admissible points (Og on the source side, Oh on the target side).
+
+-- The source-moved test p ↦ th(q, ν2, rs p)_b Φ(p) lies in the class: it is ss_b ∑_t ωs(γ_(b,t))Φ (hvacs).
++ ccjd.js_in (P : (α → ℂ) → Prop) (Og : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → Prop) (ωs : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (α → ℂ) → α → ℂ)
+    (hPs : ∀ F : α → ℂ, P F → ∀ γ : (ℂ → ℝ) → ℕ → ℕ → ℂ, Og γ → P (ωs γ F))
+    (hPc : ∀ n : ℕ, ∀ c : ℕ → ℂ, ∀ F : ℕ → α → ℂ, (∀ b < n, P (F b)) → P (fun p => csum n (fun b => complex.mul (c b) (F b p))))
+    (Φ : α → ℂ) (hΦ : P Φ) (q ν2 : ℂ) (rs : α → ℕ) (K : ℕ) (Ms : ℕ → ℕ) (γs : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (ss : ℕ → ℂ)
+    (hγ : ∀ b < K, ∀ t < Ms b, Og (γs b t))
+    (hvacs : ∀ b < K, ∀ p : α, complex.mul (ss b) (csum (Ms b) (fun t => ωs (γs b t) Φ p)) = complex.mul (chtr.th q ν2 (rs p) b) (Φ p)) :
+    ∀ b < K, P (fun p => complex.mul (chtr.th q ν2 (rs p) b) (Φ p))
+  intro b hb
+  have each : ∀ t < Ms b, P (ωs (γs b t) Φ)
+    intro t ht
+    exact hPs Φ hΦ (γs b t) (hγ b hb t ht)
+  have pc := hPc (Ms b) (fun _ => ss b) (fun t => ωs (γs b t) Φ) each
+  have ef : (fun p => csum (Ms b) (fun t => complex.mul ((fun _ => ss b) t) ((fun t => ωs (γs b t) Φ) t p))) = (fun p => complex.mul (chtr.th q ν2 (rs p) b) (Φ p))
+    funext p
+    rw [← hvacs b hb p, ← csum.scale_left]
+  rw [ef] at pc
+  exact pc
+
+-- (LOC) with side conditions (cf. `cshv.loc`): at admissible (g, h), with admissible target cosets and Φ and the source-moved
+-- tests in the class P.
++ ccjd.loc_r (P : (α → ℂ) → Prop) (Og Oh : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → Prop)
+    (Jm : (α → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (hlin : ∀ n : ℕ, ∀ c : ℕ → ℂ, ∀ F : ℕ → α → ℂ, (∀ b < n, P (F b)) → ∀ g h : (ℂ → ℝ) → ℕ → ℕ → ℂ, Og g → Oh h → ∀ x y : ℕ,
+      Jm (fun p => csum n (fun b => complex.mul (c b) (F b p))) g h x y = csum n (fun b => complex.mul (c b) (Jm (F b) g h x y)))
+    (Nt : ℕ) (ωt : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (α → ℂ) → α → ℂ)
+    (hgrp : ∀ F : α → ℂ, P F → ∀ g h β : (ℂ → ℝ) → ℕ → ℕ → ℂ, Og g → Oh h → Oh β → ∀ x y : ℕ, Jm F g (cmko.rmul Nt h β) x y = Jm (ωt β F) g h x y)
+    (hPt : ∀ F : α → ℂ, P F → ∀ β : (ℂ → ℝ) → ℕ → ℕ → ℂ, Oh β → P (ωt β F))
+    (Φ : α → ℂ) (hΦ : P Φ) (q ν ν2 lam : ℂ) (kk : ℕ) (rs : α → ℕ) (hl : complex.mul lam ν2 = complex.mul (cpow_nat q kk) ν)
+    (K : ℕ) (Mt : ℕ → ℕ) (βt : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (st : ℕ → ℂ) (hβ : ∀ i < K, ∀ t < Mt i, Oh (βt i t))
+    (hjs : ∀ b < K, P (fun p => complex.mul (chtr.th q ν2 (rs p) b) (Φ p)))
+    (hvac : ∀ i < K, ∀ p : α, complex.mul (st i) (csum (Mt i) (fun t => ωt (βt i t) Φ p)) = complex.mul (chtr.th q ν (kk + rs p) i) (Φ p)) :
+    ∀ i < K, ∀ g h : (ℂ → ℝ) → ℕ → ℕ → ℂ, Og g → Oh h → ∀ x y : ℕ,
+      complex.mul (st i) (csum (Mt i) (fun t => Jm Φ g (cmko.rmul Nt h (βt i t)) x y)) =
+        csum K (fun b => complex.mul (complex.mul (chtr.cv (chtr.th q ν kk) i b) (cpow_nat lam b)) (cshv.js Jm q ν2 rs Φ b g h x y))
+  intro i hi g h og oh x y
+  have e1 : ∀ t < Mt i, Jm Φ g (cmko.rmul Nt h (βt i t)) x y = Jm (ωt (βt i t) Φ) g h x y
+    intro t ht
+    exact hgrp Φ hΦ g h (βt i t) og oh (hβ i hi t ht) x y
+  rw [csum.congr (Mt i) (fun t => Jm Φ g (cmko.rmul Nt h (βt i t)) x y) (fun t => Jm (ωt (βt i t) Φ) g h x y) e1]
+  rw [← csum.scale_left]
+  have pt : ∀ t < Mt i, P (ωt (βt i t) Φ)
+    intro t ht
+    exact hPt Φ hΦ (βt i t) (hβ i hi t ht)
+  have l1 := hlin (Mt i) (fun _ => st i) (fun t => ωt (βt i t) Φ) pt g h og oh x y
+  rw [← l1]
+  have ef : (fun p => csum (Mt i) (fun b => complex.mul (st i) (ωt (βt i b) Φ p))) = (fun p => csum K (fun b => complex.mul (complex.mul (chtr.cv (chtr.th q ν kk) i b) (cpow_nat lam b)) (complex.mul (chtr.th q ν2 (rs p) b) (Φ p))))
+    funext p
+    rw [csum.scale_left, hvac i hi p, cshv.th_split q ν ν2 lam kk (rs p) hl K i hi, ← csum.scale_right]
+    apply csum.congr
+    intro b hb
+    ring
+  rw [ef]
+  rw [hlin K (fun b => complex.mul (chtr.cv (chtr.th q ν kk) i b) (cpow_nat lam b)) (fun b p => complex.mul (chtr.th q ν2 (rs p) b) (Φ p)) hjs g h og oh x y]
+  apply csum.congr
+  intro b hb
+  unfold cshv.js
+  trivial
+
+-- The datum Js_b IS the source-moved datum (cf. `cshv.js_moved`), with side conditions.
++ ccjd.js_moved_r (P : (α → ℂ) → Prop) (Og Oh : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → Prop)
+    (Jm : (α → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (hlin : ∀ n : ℕ, ∀ c : ℕ → ℂ, ∀ F : ℕ → α → ℂ, (∀ b < n, P (F b)) → ∀ g h : (ℂ → ℝ) → ℕ → ℕ → ℂ, Og g → Oh h → ∀ x y : ℕ,
+      Jm (fun p => csum n (fun b => complex.mul (c b) (F b p))) g h x y = csum n (fun b => complex.mul (c b) (Jm (F b) g h x y)))
+    (Ns : ℕ) (ωs : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (α → ℂ) → α → ℂ)
+    (hgrps : ∀ F : α → ℂ, P F → ∀ g h γ : (ℂ → ℝ) → ℕ → ℕ → ℂ, Og g → Oh h → Og γ → ∀ x y : ℕ, Jm F (cmko.rmul Ns g γ) h x y = Jm (ωs γ F) g h x y)
+    (hPs : ∀ F : α → ℂ, P F → ∀ γ : (ℂ → ℝ) → ℕ → ℕ → ℂ, Og γ → P (ωs γ F))
+    (Φ : α → ℂ) (hΦ : P Φ) (q ν2 : ℂ) (rs : α → ℕ) (K : ℕ) (Ms : ℕ → ℕ) (γs : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (ss : ℕ → ℂ)
+    (hγ : ∀ b < K, ∀ t < Ms b, Og (γs b t))
+    (hvacs : ∀ b < K, ∀ p : α, complex.mul (ss b) (csum (Ms b) (fun t => ωs (γs b t) Φ p)) = complex.mul (chtr.th q ν2 (rs p) b) (Φ p)) :
+    ∀ b < K, ∀ g h : (ℂ → ℝ) → ℕ → ℕ → ℂ, Og g → Oh h → ∀ x y : ℕ,
+      complex.mul (ss b) (csum (Ms b) (fun t => Jm Φ (cmko.rmul Ns g (γs b t)) h x y)) = cshv.js Jm q ν2 rs Φ b g h x y
+  intro b hb g h og oh x y
+  have e1 : ∀ t < Ms b, Jm Φ (cmko.rmul Ns g (γs b t)) h x y = Jm (ωs (γs b t) Φ) g h x y
+    intro t ht
+    exact hgrps Φ hΦ g h (γs b t) og oh (hγ b hb t ht) x y
+  rw [csum.congr (Ms b) (fun t => Jm Φ (cmko.rmul Ns g (γs b t)) h x y) (fun t => Jm (ωs (γs b t) Φ) g h x y) e1]
+  rw [← csum.scale_left]
+  have ps : ∀ t < Ms b, P (ωs (γs b t) Φ)
+    intro t ht
+    exact hPs Φ hΦ (γs b t) (hγ b hb t ht)
+  have l1 := hlin (Ms b) (fun _ => ss b) (fun t => ωs (γs b t) Φ) ps g h og oh x y
+  rw [← l1]
+  have ef : (fun p => csum (Ms b) (fun t => complex.mul (ss b) (ωs (γs b t) Φ p))) = (fun p => complex.mul (chtr.th q ν2 (rs p) b) (Φ p))
+    funext p
+    rw [csum.scale_left, hvacs b hb p]
+  rw [ef]
+  unfold cshv.js
+  trivial
+
+-- (ADJ) with side conditions (cf. `cshv.adj`): admissible representatives (Og at the source stage, Oh at the target stage) and
+-- source cosets.
++ ccjd.adj_r (P : (α → ℂ) → Prop) (Og Oh : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → Prop) (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (e : ℕ)
+    (hRs : ∀ k < C e, Og (R e k)) (hRt : ∀ l < C (e + 1), Oh (R (e + 1) l))
+    (Jm : (α → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (hlin : ∀ n : ℕ, ∀ c : ℕ → ℂ, ∀ F : ℕ → α → ℂ, (∀ b < n, P (F b)) → ∀ g h : (ℂ → ℝ) → ℕ → ℕ → ℂ, Og g → Oh h → ∀ x y : ℕ,
+      Jm (fun p => csum n (fun b => complex.mul (c b) (F b p))) g h x y = csum n (fun b => complex.mul (c b) (Jm (F b) g h x y)))
+    (Ns : ℕ) (ωs : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (α → ℂ) → α → ℂ)
+    (hgrps : ∀ F : α → ℂ, P F → ∀ g h γ : (ℂ → ℝ) → ℕ → ℕ → ℂ, Og g → Oh h → Og γ → ∀ x y : ℕ, Jm F (cmko.rmul Ns g γ) h x y = Jm (ωs γ F) g h x y)
+    (hPs : ∀ F : α → ℂ, P F → ∀ γ : (ℂ → ℝ) → ℕ → ℕ → ℂ, Og γ → P (ωs γ F))
+    (Φ : α → ℂ) (hΦ : P Φ) (q ν2 : ℂ) (rs : α → ℕ) (K : ℕ) (Ms : ℕ → ℕ) (γs : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ss : ℕ → ℂ)
+    (hγ : ∀ b < K, ∀ t < Ms b, Og (γs b t))
+    (hvacs : ∀ b < K, ∀ p : α, complex.mul (ss b) (csum (Ms b) (fun t => ωs (γs b t) Φ p)) = complex.mul (chtr.th q ν2 (rs p) b) (Φ p))
+    (hJ : J e = Jm Φ) (σs : ℕ → ℕ → ℕ → ℕ) (Ws : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (hAs : ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ k < C e, ∀ y < D e, A e b F k y = complex.mul (ss b) (cmko.hk (D e) 1 (fun _ => Ms b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y))
+    (σ2 τ ik it : ℕ → ℕ → ℕ → ℕ) (W2 : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (hseq : ∀ b < K, ∀ l < C (e + 1), ∀ a < D (e + 1), ∀ k < C e, ∀ t < Ms b, ∀ z < D e,
+      Jm Φ (cmko.rmul Ns (R e k) (γs b t)) (R (e + 1) l) a z = cmat.mul (D e) (Jm Φ (R e (σ2 b k t)) (R (e + 1) l)) (W2 b k t) a z)
+    (hp : ∀ b < K, ∀ k < C e, ∀ t < Ms b, σ2 b k t < C e ∧ τ b k t < Ms b) (hi : ∀ b < K, ∀ k < C e, ∀ t < Ms b, ik b k t < C e ∧ it b k t < Ms b)
+    (hl : ∀ b < K, ∀ k < C e, ∀ t < Ms b, ik b (σ2 b k t) (τ b k t) = k ∧ it b (σ2 b k t) (τ b k t) = t)
+    (hr : ∀ b < K, ∀ k < C e, ∀ t < Ms b, σ2 b (ik b k t) (it b k t) = k ∧ τ b (ik b k t) (it b k t) = t)
+    (hback : ∀ b < K, ∀ k < C e, ∀ t < Ms b, σs b (σ2 b k t) (τ b k t) = k)
+    (hwt : ∀ b < K, ∀ k < C e, ∀ t < Ms b, ∀ y < D e, ∀ z < D e,
+      complex.mul (ctch.wt (aut e k)) (W2 b k t y z) = complex.mul (ctch.wt (aut e (σ2 b k t))) (Ws b (σ2 b k t) (τ b k t) y z)) :
+    ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1),
+      ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (cshv.js Jm q ν2 rs Φ b) F l a = ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (J e) (A e b F) l a
+  intro b hb F l hl2 a ha
+  have m := ccjd.js_moved_r P Og Oh Jm hlin Ns ωs hgrps hPs Φ hΦ q ν2 rs K Ms γs ss hγ hvacs b hb
+  have c1 : ∀ k < C e, ∀ y < D e, cshv.js Jm q ν2 rs Φ b (R e k) (R (e + 1) l) a y =
+      (fun g h x y2 => csum 1 (fun c => complex.mul ((fun _ => ss b) c) ((fun _ g2 h2 x2 y3 => csum (Ms b) (fun t => Jm Φ (cmko.rmul Ns g2 (γs b t)) h2 x2 y3)) c g h x y2))) (R e k) (R (e + 1) l) a y
+    intro k hk y hy
+    rw [ctch.csum_one]
+    exact (m (R e k) (R (e + 1) l) (hRs k hk) (hRt l hl2) a y).symm
+  rw [chtr.lift_congr_datum (D e) (C e) (aut e) (R e) (R (e + 1)) (cshv.js Jm q ν2 rs Φ b) (fun g h x y2 => csum 1 (fun c => complex.mul ((fun _ => ss b) c) ((fun _ g2 h2 x2 y3 => csum (Ms b) (fun t => Jm Φ (cmko.rmul Ns g2 (γs b t)) h2 x2 y3)) c g h x y2))) F l a c1]
+  rw [chtr.lift_datum_csum (D e) (C e) (aut e) (R e) (R (e + 1)) 1 (fun _ => ss b) (fun _ g2 h2 x2 y3 => csum (Ms b) (fun t => Jm Φ (cmko.rmul Ns g2 (γs b t)) h2 x2 y3)) F l a, ctch.csum_one]
+  have c2 : ∀ k < C e, ∀ y < D e, A e b F k y = complex.mul (ss b) (cmko.hk (D e) 1 (fun _ => Ms b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y)
+    intro k hk y hy
+    exact hAs b hb F k hk y hy
+  rw [hJ, ctch.lift_congr (D e) (C e) (aut e) (R e) (R (e + 1)) (Jm Φ) (A e b F) (fun k y => complex.mul (ss b) (cmko.hk (D e) 1 (fun _ => Ms b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y)) c2 l a]
+  rw [ctch.lift_smul (D e) (C e) (aut e) (R e) (R (e + 1)) (Jm Φ) (ss b) (fun k y => cmko.hk (D e) 1 (fun _ => Ms b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y) l a]
+  have pa := cshv.adj_of_pairing (D e) (C e) (aut e) (R e) (R (e + 1)) (Jm Φ) Ns (Ms b) (γs b) (σ2 b) (τ b) (ik b) (it b) (W2 b) (σs b) (Ws b) l a
+      (hseq b hb l hl2 a ha) (hp b hb) (hi b hb) (hl b hb) (hr b hb) (hback b hb) (hwt b hb) F
+  rw [pa]
+
+-- ONE LIFT WITH SIDE CONDITIONS (cf. `cshv.stage_full`): `chtr.stage` from the restricted kernel axioms (hlin, hgrp, hgrps on the
+-- class P and admissible points; P stable under ωt, ωs and finite combinations), admissible representatives and cosets, Φ ∈ P,
+-- and the (R), (P), (C) inputs of `cshv.stage_full` unchanged.
++ ccjd.stage_full_r (P : (α → ℂ) → Prop) (Og Oh : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → Prop) (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv) (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (lam : ℕ → ℂ) (K e Nt : ℕ)
+    (hRs : ∀ k < C e, Og (R e k)) (hRt : ∀ l < C (e + 1), Oh (R (e + 1) l))
+    (Mt : ℕ → ℕ) (σt : ℕ → ℕ → ℕ → ℕ) (Wt : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (βt : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (st : ℕ → ℂ)
+    (hβ : ∀ i < K, ∀ t < Mt i, Oh (βt i t))
+    (hA : ∀ i < K, ∀ ψ : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1), A (e + 1) i ψ l a = complex.mul (st i) (cmko.hk (D (e + 1)) 1 (fun _ => Mt i) (fun _ => complex.one) (fun _ => σt i) (fun _ => Wt i) ψ l a))
+    (heq : ∀ i < K, cmko.exact_eq (D e) (D (e + 1)) (C e) (C (e + 1)) Nt 1 (fun _ => Mt i) (fun _ => σt i) (fun _ => Wt i) (fun _ => βt i) (R e) (R (e + 1)) (J e))
+    (Jm : (α → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (hlin : ∀ n : ℕ, ∀ c : ℕ → ℂ, ∀ F : ℕ → α → ℂ, (∀ b < n, P (F b)) → ∀ g h : (ℂ → ℝ) → ℕ → ℕ → ℂ, Og g → Oh h → ∀ x y : ℕ,
+      Jm (fun p => csum n (fun b => complex.mul (c b) (F b p))) g h x y = csum n (fun b => complex.mul (c b) (Jm (F b) g h x y)))
+    (ωt : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (α → ℂ) → α → ℂ)
+    (hgrp : ∀ F : α → ℂ, P F → ∀ g h β : (ℂ → ℝ) → ℕ → ℕ → ℂ, Og g → Oh h → Oh β → ∀ x y : ℕ, Jm F g (cmko.rmul Nt h β) x y = Jm (ωt β F) g h x y)
+    (Ns : ℕ) (ωs : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (α → ℂ) → α → ℂ)
+    (hgrps : ∀ F : α → ℂ, P F → ∀ g h γ : (ℂ → ℝ) → ℕ → ℕ → ℂ, Og g → Oh h → Og γ → ∀ x y : ℕ, Jm F (cmko.rmul Ns g γ) h x y = Jm (ωs γ F) g h x y)
+    (hPt : ∀ F : α → ℂ, P F → ∀ β : (ℂ → ℝ) → ℕ → ℕ → ℂ, Oh β → P (ωt β F))
+    (hPs : ∀ F : α → ℂ, P F → ∀ γ : (ℂ → ℝ) → ℕ → ℕ → ℂ, Og γ → P (ωs γ F))
+    (hPc : ∀ n : ℕ, ∀ c : ℕ → ℂ, ∀ F : ℕ → α → ℂ, (∀ b < n, P (F b)) → P (fun p => csum n (fun b => complex.mul (c b) (F b p))))
+    (Φ : α → ℂ) (hΦ : P Φ) (ν ν2 : ℂ) (kk : ℕ) (rs : α → ℕ) (hJ : J e = Jm Φ) (hQ : Q e = chtr.th (complex.of_real (q : ℝ)) ν kk)
+    (hl : complex.mul (lam e) ν2 = complex.mul (cpow_nat (complex.of_real (q : ℝ)) kk) ν)
+    (hst : ∀ i < K, st i = cshv.sg (complex.of_real (q : ℝ)) complex.one i) (d : ℕ) (enc uenc : ℕ → ℕ → ℕ)
+    (henc : ∀ i < K, (∀ t < Mt i, enc i t < q ^ (d * d) ∧ cshv.sc q d i (enc i t)) ∧ (∀ c < q ^ (d * d), cshv.sc q d i c → uenc i c < Mt i ∧ enc i (uenc i c) = c) ∧ (∀ t < Mt i, uenc i (enc i t) = t))
+    (Vp : α → ℕ → ℕ → ℕ) (hVp : ∀ p : α, fsub.is_canon q d (Vp p)) (hdim : ∀ p : α, fsub.dim d (Vp p) = kk + rs p)
+    (hcrit : ∀ i < K, ∀ t < Mt i, ∀ p : α, ωt (βt i t) Φ p = (if cshv.inside q fadd fmul d (Vp p) (fmat.decode q d (enc i t)) then complex.mul (cpow_nat ν i) (Φ p) else complex.zero))
+    (Ms : ℕ → ℕ) (γs : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ss : ℕ → ℂ) (hγ : ∀ b < K, ∀ t < Ms b, Og (γs b t))
+    (hss : ∀ b < K, ss b = cshv.sg (complex.of_real (q : ℝ)) complex.one b)
+    (ds : ℕ) (encs uencs : ℕ → ℕ → ℕ)
+    (hencs : ∀ b < K, (∀ t < Ms b, encs b t < q ^ (ds * ds) ∧ cshv.sc q ds b (encs b t)) ∧ (∀ c < q ^ (ds * ds), cshv.sc q ds b c → uencs b c < Ms b ∧ encs b (uencs b c) = c) ∧ (∀ t < Ms b, uencs b (encs b t) = t))
+    (Vs : α → ℕ → ℕ → ℕ) (hVs : ∀ p : α, fsub.is_canon q ds (Vs p)) (hdims : ∀ p : α, fsub.dim ds (Vs p) = rs p)
+    (hcrits : ∀ b < K, ∀ t < Ms b, ∀ p : α, ωs (γs b t) Φ p = (if cshv.inside q fadd fmul ds (Vs p) (fmat.decode q ds (encs b t)) then complex.mul (cpow_nat ν2 b) (Φ p) else complex.zero))
+    (σs : ℕ → ℕ → ℕ → ℕ) (Ws : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (hAs : ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ k < C e, ∀ y < D e, A e b F k y = complex.mul (ss b) (cmko.hk (D e) 1 (fun _ => Ms b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y))
+    (σ2 τ ik it : ℕ → ℕ → ℕ → ℕ) (W2 : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (hseq : ∀ b < K, ∀ l < C (e + 1), ∀ a < D (e + 1), ∀ k < C e, ∀ t < Ms b, ∀ z < D e,
+      Jm Φ (cmko.rmul Ns (R e k) (γs b t)) (R (e + 1) l) a z = cmat.mul (D e) (Jm Φ (R e (σ2 b k t)) (R (e + 1) l)) (W2 b k t) a z)
+    (hp : ∀ b < K, ∀ k < C e, ∀ t < Ms b, σ2 b k t < C e ∧ τ b k t < Ms b) (hi : ∀ b < K, ∀ k < C e, ∀ t < Ms b, ik b k t < C e ∧ it b k t < Ms b)
+    (hlr : ∀ b < K, ∀ k < C e, ∀ t < Ms b, ik b (σ2 b k t) (τ b k t) = k ∧ it b (σ2 b k t) (τ b k t) = t)
+    (hr : ∀ b < K, ∀ k < C e, ∀ t < Ms b, σ2 b (ik b k t) (it b k t) = k ∧ τ b (ik b k t) (it b k t) = t)
+    (hback : ∀ b < K, ∀ k < C e, ∀ t < Ms b, σs b (σ2 b k t) (τ b k t) = k)
+    (hwt : ∀ b < K, ∀ k < C e, ∀ t < Ms b, ∀ y < D e, ∀ z < D e,
+      complex.mul (ctch.wt (aut e k)) (W2 b k t y z) = complex.mul (ctch.wt (aut e (σ2 b k t))) (Ws b (σ2 b k t) (τ b k t) y z)) :
+    chtr.stage D C aut R J A Q lam K e
+  have hdims0 : ∀ p : α, fsub.dim ds (Vs p) = 0 + rs p
+    intro p
+    rw [hdims p]
+    omega
+  have hv0 := cshv.vac_of_residue q fadd fneg fmul finv hf ds ωs Φ ν2 0 rs K Ms γs ss hss encs uencs hencs Vs hVs hdims0 hcrits
+  have hvacs : ∀ b < K, ∀ p : α, complex.mul (ss b) (csum (Ms b) (fun t => ωs (γs b t) Φ p)) = complex.mul (chtr.th (complex.of_real (q : ℝ)) ν2 (rs p) b) (Φ p)
+    intro b hb p
+    have e0 : 0 + rs p = rs p := by omega
+    have v := hv0 b hb p
+    rw [e0] at v
+    exact v
+  have hjs := ccjd.js_in P Og ωs hPs hPc Φ hΦ (complex.of_real (q : ℝ)) ν2 rs K Ms γs ss hγ hvacs
+  have hadj := ccjd.adj_r P Og Oh D C aut R J A e hRs hRt Jm hlin Ns ωs hgrps hPs Φ hΦ (complex.of_real (q : ℝ)) ν2 rs K Ms γs ss hγ hvacs hJ σs Ws hAs σ2 τ ik it W2 hseq hp hi hlr hr hback hwt
+  have hvac := cshv.vac_of_residue q fadd fneg fmul finv hf d ωt Φ ν kk rs K Mt βt st hst enc uenc henc Vp hVp hdim hcrit
+  have lc := ccjd.loc_r P Og Oh Jm hlin Nt ωt hgrp hPt Φ hΦ (complex.of_real (q : ℝ)) ν ν2 (lam e) kk rs hl K Mt βt st hβ hjs hvac
+  have hloc : ∀ i < K, ∀ k < C e, ∀ l < C (e + 1), ∀ x < D (e + 1), ∀ y < D e,
+      complex.mul (st i) (csum (Mt i) (fun t => J e (R e k) (cmko.rmul Nt (R (e + 1) l) (βt i t)) x y)) =
+        csum K (fun b => complex.mul (complex.mul (chtr.cv (Q e) i b) (cpow_nat (lam e) b)) (cshv.js Jm (complex.of_real (q : ℝ)) ν2 rs Φ b (R e k) (R (e + 1) l) x y))
+    intro i hi2 k hk l hl2 x hx y hy
+    rw [hJ, hQ]
+    exact lc i hi2 (R e k) (R (e + 1) l) (hRs k hk) (hRt l hl2) x y
+  exact chtr.stage_of_local D C aut R J A Q lam K e Nt Mt σt Wt βt st hA heq (fun b => cshv.js Jm (complex.of_real (q : ℝ)) ν2 rs Φ b) hloc hadj
+
+-- ====================================================================================
+-- SECTION 2: THE CONCRETE DATUM (the jet of the two-sided Weil operator chwp.om) AND ITS KERNEL AXIOMS
+-- ====================================================================================
+
+-- The test map (g, h) ↦ ω(g, h)Φ (Lean `ω (g, h) Φ`, `chwp.om`), g of rank n (source), h of rank N (target).
+-> ccjd.T (N0 d s N n : ℕ) (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  chwp.om N0 d s N n g h Φ z
+
+-- THE CONCRETE DATUM: Φ ↦ the jet matrix of ω(g, h)Φ at scale c (`ctch.jet` of the test map `ccjd.T`), Lean
+-- `Kernel.jetMatrix (ω (g, h) Φ)`.  This is the datum J of chtr./cmko./ctch. with T = ccjd.T Φ.
+-> ccjd.Jm (N0 d s N n : ℕ) (κ : ℕ → ℕ → ℕ) (c : ℂ) (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x y : ℕ) : ℂ :=
+  ctch.jet d (cm_N1 N0 s) N n κ c (ccjd.T N0 d s N n Φ) g h x y
+
+-- The target action β ↦ ω(1, β) and the source action γ ↦ ω(γ, 1) on test functions.
+-> ccjd.wt (N0 d s N n : ℕ) (β : (ℂ → ℝ) → ℕ → ℕ → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  chwp.om N0 d s N n (fun _ => cmat.id) β F z
+
+-> ccjd.ws (N0 d s N n : ℕ) (γ : (ℂ → ℝ) → ℕ → ℕ → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  chwp.om N0 d s N n γ (fun _ => cmat.id) F z
+
++ ccjd.T_eq (N0 d s N n : ℕ) (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ccjd.T N0 d s N n Φ g h = chwp.om N0 d s N n g h Φ
+  funext z
+  unfold ccjd.T
+  trivial
+
++ ccjd.wt_eq (N0 d s N n : ℕ) (β : (ℂ → ℝ) → ℕ → ℕ → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : ccjd.wt N0 d s N n β F = chwp.om N0 d s N n (fun _ => cmat.id) β F
+  funext z
+  unfold ccjd.wt
+  trivial
+
++ ccjd.ws_eq (N0 d s N n : ℕ) (γ : (ℂ → ℝ) → ℕ → ℕ → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : ccjd.ws N0 d s N n γ F = chwp.om N0 d s N n γ (fun _ => cmat.id) F
+  funext z
+  unfold ccjd.ws
+  trivial
+
++ ccjd.Jm_eq (N0 d s N n : ℕ) (κ : ℕ → ℕ → ℕ) (c : ℂ) (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x y : ℕ) :
+    ccjd.Jm N0 d s N n κ c Φ g h x y = ckg.jet_mat (euler_totient (cm_N1 N0 s)) N n κ (csd.jet_series d (cm_N1 N0 s) (N * n) c (chwp.om N0 d s N n g h Φ)) x y
+  unfold ccjd.Jm ctch.jet
+  rw [ccjd.T_eq]
+
+-- The datum reads ω(g, h)Φ only at represented points (the jet series reads the test at the diagonal images of rational vectors).
++ ccjd.Jm_congr (N0 d s N n : ℕ) (hP : cm_params N0 d) (κ : ℕ → ℕ → ℕ) (c : ℂ) (F1 F2 : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (g h g2 h2 : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (H : ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) z → chwp.om N0 d s N n g h F1 z = chwp.om N0 d s N n g2 h2 F2 z) (x y : ℕ) :
+    ccjd.Jm N0 d s N n κ c F1 g h x y = ccjd.Jm N0 d s N n κ c F2 g2 h2 x y
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have fin : ∀ r : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) (N * n) r → chwp.om N0 d s N n g h F1 (cm_adelic.diagonal d (cm_N1 N0 s) r) = chwp.om N0 d s N n g2 h2 F2 (cm_adelic.diagonal d (cm_N1 N0 s) r)
+    intro r hr
+    exact H (cm_adelic.diagonal d (cm_N1 N0 s) r) (csdr.rep_pt_diag d (cm_N1 N0 s) (N * n) hF r hr)
+  have js := cthj.jet_series_congr (euler_totient (cm_N1 N0 s) * (N * n)) (cthj.rat_vec d (cm_N1 N0 s) (N * n)) (ctd.real_image d (cm_N1 N0 s) (N * n)) (cm_adelic.diagonal d (cm_N1 N0 s)) c (chwp.om N0 d s N n g h F1) (chwp.om N0 d s N n g2 h2 F2) fin
+  rw [ccjd.Jm_eq, ccjd.Jm_eq, csdd.jet_series_eq, csdd.jet_series_eq, js]
+
+-- ω(g, h) is linear on the class cwfc.fin at represented points (`cwfc.Om_lin` at the Hom point).
++ ccjd.om_lin (N0 d s N n : ℕ) (hP : cm_params N0 d) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (og : cwct.ok d (cm_N1 N0 s) n g) (oh : cwct.ok d (cm_N1 N0 s) N h)
+    (K : ℕ) (c : ℕ → ℂ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hF : ∀ b < K, cwfc.fin d (cm_N1 N0 s) (N * n) (F b))
+    (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) (N * n) z) :
+    chwp.om N0 d s N n g h (fun p => csum K (fun b => complex.mul (c b) (F b p))) z = csum K (fun b => complex.mul (c b) (chwp.om N0 d s N n g h (F b) z))
+  have u := chwp.pt_ok N0 d s N n hP g h og oh
+  unfold chwp.om
+  exact cwfc.Om_lin N0 d s (N * n) hP (chwp.pt n g h) u.1 u.2 (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h)) K c F hF z hz
+
+-- ω(g, h)F is charted (so its theta sums converge) for F in the class.
++ ccjd.om_charted (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (og : cwct.ok d (cm_N1 N0 s) n g) (oh : cwct.ok d (cm_N1 N0 s) N h)
+    (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hF : cwfc.fin d (cm_N1 N0 s) (N * n) F) : crp.charted d (cm_N1 N0 s) (N * n) (chwp.om N0 d s N n g h F)
+  have u := chwp.pt_ok N0 d s N n hP g h og oh
+  have sp := cwfc.src_spec N0 d s (N * n) hP (chwp.pt n g h) u.1 u.2 F hF
+  have ch := cwop.omega.charted N0 d s (N * n) hP hNn (chwp.pt n g h) (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h)) (cwfc.src d (cm_N1 N0 s) (N * n) (chwp.pt n g h) F).1 (cwfc.src d (cm_N1 N0 s) (N * n) (chwp.pt n g h) F).2 F sp.rep
+  have e : chwp.om N0 d s N n g h F = cwop.omega d (cm_N1 N0 s) (N * n) (chwp.pt n g h) (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h)) (cwfc.src d (cm_N1 N0 s) (N * n) (chwp.pt n g h) F).1 (cwfc.src d (cm_N1 N0 s) (N * n) (chwp.pt n g h) F).2 F
+    funext z
+    unfold chwp.om cwfc.Om
+    trivial
+  rw [e]
+  exact ch
+
+-- The Schur jets are linear over finite sums of series.
++ ccjd.schur_jet_csum (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (i' i : ℕ → ℕ) (G : ℕ → (ℕ → ℕ) → ℂ) :
+    ∀ K : ℕ, schur_jet nP N n κ (fun e => csum K (fun b => G b e)) i' i = csum K (fun b => schur_jet nP N n κ (G b) i' i)
+  intro K
+  induction K with r ih
+  · have e0 : (fun (e : ℕ → ℕ) => csum 0 (fun b => G b e)) = sernau.mvps_smul complex.zero sernau.mvps_zero
+      funext e
+      rw [csum.zero, cms2.smul_def, complex.zero_mul]
+    rw [e0, ckg.schur_jet_smul, complex.zero_mul, csum.zero]
+  · rw [succ_eq_add_one.nat]
+    have e1 : (fun (e : ℕ → ℕ) => csum (r + 1) (fun b => G b e)) = sernau.mvps_add (fun e => csum r (fun b => G b e)) (G r)
+      funext e
+      rw [csum.succ]
+      unfold sernau.mvps_add
+      trivial
+    rw [e1, ckg.schur_jet_add, ih, csum.succ]
+
+-- (K1) LINEARITY of the concrete datum in the test function (cshv's hlin, on the class cwfc.fin and at admissible points):
+-- ω(g, h) is linear on the class at represented points (`cwfc.Om_lin`), the jet series reads only represented points and is
+-- additive on charted tests (`cthj.jet_series_congr`, `csdr.jet_series_csum`), and the Schur jets are linear.
++ ccjd.hlin (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (κ : ℕ → ℕ → ℕ) (c : ℂ) :
+    ∀ K : ℕ, ∀ a : ℕ → ℂ, ∀ F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ, (∀ b < K, cwfc.fin d (cm_N1 N0 s) (N * n) (F b)) →
+      ∀ g h : (ℂ → ℝ) → ℕ → ℕ → ℂ, cwct.ok d (cm_N1 N0 s) n g → cwct.ok d (cm_N1 N0 s) N h → ∀ x y : ℕ,
+        ccjd.Jm N0 d s N n κ c (fun p => csum K (fun b => complex.mul (a b) (F b p))) g h x y = csum K (fun b => complex.mul (a b) (ccjd.Jm N0 d s N n κ c (F b) g h x y))
+  intro K a F hF g h og oh x y
+  have hF0 := ctf.field_ok_of_params N0 d s hP
+  have fin1 : ∀ r : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) (N * n) r → chwp.om N0 d s N n g h (fun p => csum K (fun b => complex.mul (a b) (F b p))) (cm_adelic.diagonal d (cm_N1 N0 s) r) = csum K (fun b => complex.mul (a b) (chwp.om N0 d s N n g h (F b) (cm_adelic.diagonal d (cm_N1 N0 s) r)))
+    intro r hr
+    exact ccjd.om_lin N0 d s N n hP g h og oh K a F hF (cm_adelic.diagonal d (cm_N1 N0 s) r) (csdr.rep_pt_diag d (cm_N1 N0 s) (N * n) hF0 r hr)
+  have js := cthj.jet_series_congr (euler_totient (cm_N1 N0 s) * (N * n)) (cthj.rat_vec d (cm_N1 N0 s) (N * n)) (ctd.real_image d (cm_N1 N0 s) (N * n)) (cm_adelic.diagonal d (cm_N1 N0 s)) c (chwp.om N0 d s N n g h (fun p => csum K (fun b => complex.mul (a b) (F b p)))) (fun z => csum K (fun b => complex.mul (a b) (chwp.om N0 d s N n g h (F b) z))) fin1
+  have hs : ∀ b < K, cthj.jet_summable (euler_totient (cm_N1 N0 s) * (N * n)) (cthj.rat_vec d (cm_N1 N0 s) (N * n)) (ctd.real_image d (cm_N1 N0 s) (N * n)) (cm_adelic.diagonal d (cm_N1 N0 s)) (fun z => complex.mul (a b) (chwp.om N0 d s N n g h (F b) z))
+    intro b hb
+    have ch := ccjd.om_charted N0 d s N n hP hNn g h og oh (F b) (hF b hb)
+    have chs := csdp.charted_smul d (cm_N1 N0 s) (N * n) (a b) (chwp.om N0 d s N n g h (F b)) ch
+    exact ckg.summable_of_charted d (cm_N1 N0 s) (N * n) (fun z => complex.mul (a b) (chwp.om N0 d s N n g h (F b) z)) chs
+  have lin := csdr.jet_series_csum (euler_totient (cm_N1 N0 s) * (N * n)) (cthj.rat_vec d (cm_N1 N0 s) (N * n)) (ctd.real_image d (cm_N1 N0 s) (N * n)) (cm_adelic.diagonal d (cm_N1 N0 s)) c K (fun b z => complex.mul (a b) (chwp.om N0 d s N n g h (F b) z)) hs
+  have sc := ccjd.schur_jet_csum (euler_totient (cm_N1 N0 s)) N n κ (schur.fam_index (euler_totient (cm_N1 N0 s)) N κ x) (schur.fam_index (euler_totient (cm_N1 N0 s)) n κ y) (fun b => cthj.jet_series (euler_totient (cm_N1 N0 s) * (N * n)) (cthj.rat_vec d (cm_N1 N0 s) (N * n)) (ctd.real_image d (cm_N1 N0 s) (N * n)) (cm_adelic.diagonal d (cm_N1 N0 s)) c (fun z => complex.mul (a b) (chwp.om N0 d s N n g h (F b) z))) K
+  rw [ccjd.Jm_eq, csdd.jet_series_eq, js]
+  unfold ckg.jet_mat
+  rw [ckg.schur_jet_congr (euler_totient (cm_N1 N0 s)) N n κ _ _ lin, sc]
+  apply csum.congr
+  intro b hb
+  rw [ccjd.Jm_eq, csdd.jet_series_eq, cthj.jet_series_smul_test]
+  unfold ckg.jet_mat
+  rw [ckg.schur_jet_smul]
+
+-- (K2) THE TARGET GROUP LAW (cshv's hgrp, Lean `Kernel.ω_ω` read on jets): ω(g, h β)Φ = ω(g, h) ω(1, β)Φ at represented points
+-- (`chwp.om_mul`, `chwp.om_agree`), for Φ in the class and admissible g, h, β.
++ ccjd.hgrp (N0 d s N n : ℕ) (hP : cm_params N0 d) (hn : 0 < n) (κ : ℕ → ℕ → ℕ) (c : ℂ) :
+    ∀ F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, cwfc.fin d (cm_N1 N0 s) (N * n) F → ∀ g h β : (ℂ → ℝ) → ℕ → ℕ → ℂ,
+      cwct.ok d (cm_N1 N0 s) n g → cwct.ok d (cm_N1 N0 s) N h → cwct.ok d (cm_N1 N0 s) N β → ∀ x y : ℕ,
+        ccjd.Jm N0 d s N n κ c F g (cmko.rmul N h β) x y = ccjd.Jm N0 d s N n κ c (ccjd.wt N0 d s N n β F) g h x y
+  intro F hF g h β og oh ob x y
+  have i1 := chwp.one_ok N0 d s n hP
+  have o1 := cwct.ok_mul N0 d s n hP g (fun _ => cmat.id) og i1
+  have o2 := cwct.ok_mul N0 d s N hP h β oh ob
+  have er : cmko.rmul N h β = (fun w => cmat.mul N (h w) (β w))
+    funext w
+    unfold cmko.rmul
+    trivial
+  have e1 : ∀ w : ℂ → ℝ, cmat.eq_on n (g w) (cmat.mul n (g w) cmat.id)
+    intro w i hi j hj
+    exact (cmat.mul_id_right n (g w) i j hj).symm
+  have e2 : ∀ w : ℂ → ℝ, cmat.eq_on N (cmat.mul N (h w) (β w)) (cmat.mul N (h w) (β w))
+    intro w i hi j hj
+    rfl
+  have H : ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) z → chwp.om N0 d s N n g (cmko.rmul N h β) F z = chwp.om N0 d s N n g h (ccjd.wt N0 d s N n β F) z
+    intro z hz
+    have m := chwp.om_mul N0 d s N n hP hn g (fun _ => cmat.id) h β og i1 oh ob F hF z hz
+    rw [ccjd.wt_eq, m, er]
+    exact chwp.om_agree N0 d s N n hP g (fun w => cmat.mul n (g w) cmat.id) (fun w => cmat.mul N (h w) (β w)) (fun w => cmat.mul N (h w) (β w)) og o1 o2 o2 e1 e2 F hF z hz
+  have key := ccjd.Jm_congr N0 d s N n hP κ c F (ccjd.wt N0 d s N n β F) g (cmko.rmul N h β) g h H x y
+  exact key
+
+-- (K3) THE SOURCE GROUP LAW (cshv's hgrps): ω(g γ, h)Φ = ω(g, h) ω(γ, 1)Φ at represented points.
++ ccjd.hgrps (N0 d s N n : ℕ) (hP : cm_params N0 d) (hn : 0 < n) (κ : ℕ → ℕ → ℕ) (c : ℂ) :
+    ∀ F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, cwfc.fin d (cm_N1 N0 s) (N * n) F → ∀ g h γ : (ℂ → ℝ) → ℕ → ℕ → ℂ,
+      cwct.ok d (cm_N1 N0 s) n g → cwct.ok d (cm_N1 N0 s) N h → cwct.ok d (cm_N1 N0 s) n γ → ∀ x y : ℕ,
+        ccjd.Jm N0 d s N n κ c F (cmko.rmul n g γ) h x y = ccjd.Jm N0 d s N n κ c (ccjd.ws N0 d s N n γ F) g h x y
+  intro F hF g h γ og oh oc x y
+  have iN := chwp.one_ok N0 d s N hP
+  have o1 := cwct.ok_mul N0 d s n hP g γ og oc
+  have o2 := cwct.ok_mul N0 d s N hP h (fun _ => cmat.id) oh iN
+  have er : cmko.rmul n g γ = (fun w => cmat.mul n (g w) (γ w))
+    funext w
+    unfold cmko.rmul
+    trivial
+  have e1 : ∀ w : ℂ → ℝ, cmat.eq_on n (cmat.mul n (g w) (γ w)) (cmat.mul n (g w) (γ w))
+    intro w i hi j hj
+    rfl
+  have e2 : ∀ w : ℂ → ℝ, cmat.eq_on N (h w) (cmat.mul N (h w) cmat.id)
+    intro w i hi j hj
+    exact (cmat.mul_id_right N (h w) i j hj).symm
+  have H : ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) z → chwp.om N0 d s N n (cmko.rmul n g γ) h F z = chwp.om N0 d s N n g h (ccjd.ws N0 d s N n γ F) z
+    intro z hz
+    have m := chwp.om_mul N0 d s N n hP hn g γ h (fun _ => cmat.id) og oc oh iN F hF z hz
+    rw [ccjd.ws_eq, m, er]
+    exact chwp.om_agree N0 d s N n hP (fun w => cmat.mul n (g w) (γ w)) (fun w => cmat.mul n (g w) (γ w)) h (fun w => cmat.mul N (h w) cmat.id) o1 o1 oh o2 e1 e2 F hF z hz
+  have key := ccjd.Jm_congr N0 d s N n hP κ c F (ccjd.ws N0 d s N n γ F) (cmko.rmul n g γ) h g h H x y
+  exact key
+
+-- The class cwfc.fin is stable under the target and source actions (`cwfc.Om_fin` at the Hom points (1, β), (γ, 1)).
++ ccjd.wt_fin (N0 d s N n : ℕ) (hP : cm_params N0 d) :
+    ∀ F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, cwfc.fin d (cm_N1 N0 s) (N * n) F → ∀ β : (ℂ → ℝ) → ℕ → ℕ → ℂ, cwct.ok d (cm_N1 N0 s) N β → cwfc.fin d (cm_N1 N0 s) (N * n) (ccjd.wt N0 d s N n β F)
+  intro F hF β ob
+  have u := chwp.pt_ok N0 d s N n hP (fun _ => cmat.id) β (chwp.one_ok N0 d s n hP) ob
+  rw [ccjd.wt_eq, chwp.om_fun]
+  exact cwfc.Om_fin N0 d s (N * n) hP (chwp.pt n (fun _ => cmat.id) β) u.1 u.2 (cwop.act_scalar N0 d s (N * n) (chwp.pt n (fun _ => cmat.id) β)) F hF
+
++ ccjd.ws_fin (N0 d s N n : ℕ) (hP : cm_params N0 d) :
+    ∀ F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, cwfc.fin d (cm_N1 N0 s) (N * n) F → ∀ γ : (ℂ → ℝ) → ℕ → ℕ → ℂ, cwct.ok d (cm_N1 N0 s) n γ → cwfc.fin d (cm_N1 N0 s) (N * n) (ccjd.ws N0 d s N n γ F)
+  intro F hF γ oc
+  have u := chwp.pt_ok N0 d s N n hP γ (fun _ => cmat.id) oc (chwp.one_ok N0 d s N hP)
+  rw [ccjd.ws_eq, chwp.om_fun]
+  exact cwfc.Om_fin N0 d s (N * n) hP (chwp.pt n γ (fun _ => cmat.id)) u.1 u.2 (cwop.act_scalar N0 d s (N * n) (chwp.pt n γ (fun _ => cmat.id))) F hF
+
++ ccjd.comb_fin (d N1 m : ℕ) :
+    ∀ K : ℕ, ∀ a : ℕ → ℂ, ∀ F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ, (∀ b < K, cwfc.fin d N1 m (F b)) → cwfc.fin d N1 m (fun p => csum K (fun b => complex.mul (a b) (F b p)))
+  intro K a F hF
+  exact cwfc.fin_csum d N1 m K a F hF
+
+-- ====================================================================================
+-- SECTION 3: (LOC) AND ONE LIFT FOR THE CONCRETE DATUM, WITH (K) DISCHARGED
+-- ====================================================================================
+
+-- (LOC) for the concrete datum (cshv.loc with (K) proved): Js = `cshv.js` of `ccjd.Jm`, for Φ in the class cwfc.fin, admissible
+-- (g, h) and admissible target cosets; the source-moved tests p ↦ th(q, ν2, rs p)_b Φ(p) in the class (hjs).
++ ccjd.loc (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (κ : ℕ → ℕ → ℕ) (c : ℂ)
+    (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hΦ : cwfc.fin d (cm_N1 N0 s) (N * n) Φ) (q ν ν2 lam : ℂ) (kk : ℕ) (rs : ((ℂ → ℝ) → ℕ → ℂ) → ℕ)
+    (hl : complex.mul lam ν2 = complex.mul (cpow_nat q kk) ν)
+    (K : ℕ) (Mt : ℕ → ℕ) (βt : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (st : ℕ → ℂ) (hβ : ∀ i < K, ∀ t < Mt i, cwct.ok d (cm_N1 N0 s) N (βt i t))
+    (hjs : ∀ b < K, cwfc.fin d (cm_N1 N0 s) (N * n) (fun p => complex.mul (chtr.th q ν2 (rs p) b) (Φ p)))
+    (hvac : ∀ i < K, ∀ p : (ℂ → ℝ) → ℕ → ℂ, complex.mul (st i) (csum (Mt i) (fun t => ccjd.wt N0 d s N n (βt i t) Φ p)) = complex.mul (chtr.th q ν (kk + rs p) i) (Φ p)) :
+    ∀ i < K, ∀ g h : (ℂ → ℝ) → ℕ → ℕ → ℂ, cwct.ok d (cm_N1 N0 s) n g → cwct.ok d (cm_N1 N0 s) N h → ∀ x y : ℕ,
+      complex.mul (st i) (csum (Mt i) (fun t => ccjd.Jm N0 d s N n κ c Φ g (cmko.rmul N h (βt i t)) x y)) =
+        csum K (fun b => complex.mul (complex.mul (chtr.cv (chtr.th q ν kk) i b) (cpow_nat lam b)) (cshv.js (ccjd.Jm N0 d s N n κ c) q ν2 rs Φ b g h x y))
+  have hn : 0 < n
+    by_contra no
+    have z : n = 0 := by omega
+    rw [z, mul_zero.nat] at hNn
+    omega
+  have L := ccjd.hlin N0 d s N n hP hNn κ c
+  have G1 := ccjd.hgrp N0 d s N n hP hn κ c
+  have Pt := ccjd.wt_fin N0 d s N n hP
+  have key := ccjd.loc_r (P := cwfc.fin d (cm_N1 N0 s) (N * n)) (Og := cwct.ok d (cm_N1 N0 s) n) (Oh := cwct.ok d (cm_N1 N0 s) N) (Jm := ccjd.Jm N0 d s N n κ c) (hlin := L) (Nt := N) (ωt := ccjd.wt N0 d s N n) (hgrp := G1) (hPt := Pt) (Φ := Φ) (hΦ := hΦ) (q := q) (ν := ν) (ν2 := ν2) (lam := lam) (kk := kk) (rs := rs) (hl := hl) (K := K) (Mt := Mt) (βt := βt) (st := st) (hβ := hβ) (hjs := hjs) (hvac := hvac)
+  exact key
+
+-- HEADLINE: ONE LIFT FOR THE CONCRETE DATUM WITH (K) DISCHARGED.  `chtr.stage` for the jet J_e = `ccjd.Jm` Φ of ω(g, h)Φ (rank n
+-- source, rank N target, N n ≥ 1) from: Φ in the class cwfc.fin, admissible (cwct.ok) class representatives, target cosets β and
+-- source cosets γ (the side conditions of `chwp.om_mul`); cmko's (C) inputs hA, heq (with Nt = N); the residue data (R) at the split
+-- place (henc, Vp, hcrit, hencs, Vs, hcrits, Hecke normalisations hst, hss, Q_e, λ_e) with ωt = ω(1, ·), ωs = ω(·, 1); and the
+-- pairing (P) of the source cosets (hAs, hseq, hp, hi, hlr, hr, hback, hwt).  No hypothesis on the datum itself remains.
++ ccjd.stage_full (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (κ : ℕ → ℕ → ℕ) (c : ℂ)
+    (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv) (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (lam : ℕ → ℂ) (K e : ℕ)
+    (hRs : ∀ k < C e, cwct.ok d (cm_N1 N0 s) n (R e k)) (hRt : ∀ l < C (e + 1), cwct.ok d (cm_N1 N0 s) N (R (e + 1) l))
+    (Mt : ℕ → ℕ) (σt : ℕ → ℕ → ℕ → ℕ) (Wt : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (βt : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (st : ℕ → ℂ)
+    (hβ : ∀ i < K, ∀ t < Mt i, cwct.ok d (cm_N1 N0 s) N (βt i t))
+    (hA : ∀ i < K, ∀ ψ : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1), A (e + 1) i ψ l a = complex.mul (st i) (cmko.hk (D (e + 1)) 1 (fun _ => Mt i) (fun _ => complex.one) (fun _ => σt i) (fun _ => Wt i) ψ l a))
+    (heq : ∀ i < K, cmko.exact_eq (D e) (D (e + 1)) (C e) (C (e + 1)) N 1 (fun _ => Mt i) (fun _ => σt i) (fun _ => Wt i) (fun _ => βt i) (R e) (R (e + 1)) (J e))
+    (Φ : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hΦ : cwfc.fin d (cm_N1 N0 s) (N * n) Φ) (ν ν2 : ℂ) (kk : ℕ) (rs : ((ℂ → ℝ) → ℕ → ℂ) → ℕ)
+    (hJ : J e = ccjd.Jm N0 d s N n κ c Φ) (hQ : Q e = chtr.th (complex.of_real (q : ℝ)) ν kk)
+    (hl : complex.mul (lam e) ν2 = complex.mul (cpow_nat (complex.of_real (q : ℝ)) kk) ν)
+    (hst : ∀ i < K, st i = cshv.sg (complex.of_real (q : ℝ)) complex.one i) (dt : ℕ) (enc uenc : ℕ → ℕ → ℕ)
+    (henc : ∀ i < K, (∀ t < Mt i, enc i t < q ^ (dt * dt) ∧ cshv.sc q dt i (enc i t)) ∧ (∀ c2 < q ^ (dt * dt), cshv.sc q dt i c2 → uenc i c2 < Mt i ∧ enc i (uenc i c2) = c2) ∧ (∀ t < Mt i, uenc i (enc i t) = t))
+    (Vp : ((ℂ → ℝ) → ℕ → ℂ) → ℕ → ℕ → ℕ) (hVp : ∀ p : (ℂ → ℝ) → ℕ → ℂ, fsub.is_canon q dt (Vp p)) (hdim : ∀ p : (ℂ → ℝ) → ℕ → ℂ, fsub.dim dt (Vp p) = kk + rs p)
+    (hcrit : ∀ i < K, ∀ t < Mt i, ∀ p : (ℂ → ℝ) → ℕ → ℂ, ccjd.wt N0 d s N n (βt i t) Φ p = (if cshv.inside q fadd fmul dt (Vp p) (fmat.decode q dt (enc i t)) then complex.mul (cpow_nat ν i) (Φ p) else complex.zero))
+    (Ms : ℕ → ℕ) (γs : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ss : ℕ → ℂ) (hγ : ∀ b < K, ∀ t < Ms b, cwct.ok d (cm_N1 N0 s) n (γs b t))
+    (hss : ∀ b < K, ss b = cshv.sg (complex.of_real (q : ℝ)) complex.one b)
+    (ds : ℕ) (encs uencs : ℕ → ℕ → ℕ)
+    (hencs : ∀ b < K, (∀ t < Ms b, encs b t < q ^ (ds * ds) ∧ cshv.sc q ds b (encs b t)) ∧ (∀ c2 < q ^ (ds * ds), cshv.sc q ds b c2 → uencs b c2 < Ms b ∧ encs b (uencs b c2) = c2) ∧ (∀ t < Ms b, uencs b (encs b t) = t))
+    (Vs : ((ℂ → ℝ) → ℕ → ℂ) → ℕ → ℕ → ℕ) (hVs : ∀ p : (ℂ → ℝ) → ℕ → ℂ, fsub.is_canon q ds (Vs p)) (hdims : ∀ p : (ℂ → ℝ) → ℕ → ℂ, fsub.dim ds (Vs p) = rs p)
+    (hcrits : ∀ b < K, ∀ t < Ms b, ∀ p : (ℂ → ℝ) → ℕ → ℂ, ccjd.ws N0 d s N n (γs b t) Φ p = (if cshv.inside q fadd fmul ds (Vs p) (fmat.decode q ds (encs b t)) then complex.mul (cpow_nat ν2 b) (Φ p) else complex.zero))
+    (σs : ℕ → ℕ → ℕ → ℕ) (Ws : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (hAs : ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ k < C e, ∀ y < D e, A e b F k y = complex.mul (ss b) (cmko.hk (D e) 1 (fun _ => Ms b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y))
+    (σ2 τ ik it : ℕ → ℕ → ℕ → ℕ) (W2 : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (hseq : ∀ b < K, ∀ l < C (e + 1), ∀ a < D (e + 1), ∀ k < C e, ∀ t < Ms b, ∀ z < D e,
+      ccjd.Jm N0 d s N n κ c Φ (cmko.rmul n (R e k) (γs b t)) (R (e + 1) l) a z = cmat.mul (D e) (ccjd.Jm N0 d s N n κ c Φ (R e (σ2 b k t)) (R (e + 1) l)) (W2 b k t) a z)
+    (hp : ∀ b < K, ∀ k < C e, ∀ t < Ms b, σ2 b k t < C e ∧ τ b k t < Ms b) (hi : ∀ b < K, ∀ k < C e, ∀ t < Ms b, ik b k t < C e ∧ it b k t < Ms b)
+    (hlr : ∀ b < K, ∀ k < C e, ∀ t < Ms b, ik b (σ2 b k t) (τ b k t) = k ∧ it b (σ2 b k t) (τ b k t) = t)
+    (hr : ∀ b < K, ∀ k < C e, ∀ t < Ms b, σ2 b (ik b k t) (it b k t) = k ∧ τ b (ik b k t) (it b k t) = t)
+    (hback : ∀ b < K, ∀ k < C e, ∀ t < Ms b, σs b (σ2 b k t) (τ b k t) = k)
+    (hwt : ∀ b < K, ∀ k < C e, ∀ t < Ms b, ∀ y < D e, ∀ z < D e,
+      complex.mul (ctch.wt (aut e k)) (W2 b k t y z) = complex.mul (ctch.wt (aut e (σ2 b k t))) (Ws b (σ2 b k t) (τ b k t) y z)) :
+    chtr.stage D C aut R J A Q lam K e
+  have hn : 0 < n
+    by_contra no
+    have z : n = 0 := by omega
+    rw [z, mul_zero.nat] at hNn
+    omega
+  have L := ccjd.hlin N0 d s N n hP hNn κ c
+  have G1 := ccjd.hgrp N0 d s N n hP hn κ c
+  have G2 := ccjd.hgrps N0 d s N n hP hn κ c
+  have Pt := ccjd.wt_fin N0 d s N n hP
+  have Ps := ccjd.ws_fin N0 d s N n hP
+  have Pc := ccjd.comb_fin d (cm_N1 N0 s) (N * n)
+  have key := ccjd.stage_full_r (P := cwfc.fin d (cm_N1 N0 s) (N * n)) (Og := cwct.ok d (cm_N1 N0 s) n) (Oh := cwct.ok d (cm_N1 N0 s) N) (q := q) (fadd := fadd) (fneg := fneg) (fmul := fmul) (finv := finv) (hf := hf)
+      (D := D) (C := C) (aut := aut) (R := R) (J := J) (A := A) (Q := Q) (lam := lam) (K := K) (e := e) (Nt := N) (hRs := hRs) (hRt := hRt)
+      (Mt := Mt) (σt := σt) (Wt := Wt) (βt := βt) (st := st) (hβ := hβ) (hA := hA) (heq := heq) (Jm := ccjd.Jm N0 d s N n κ c) (hlin := L)
+      (ωt := ccjd.wt N0 d s N n) (hgrp := G1) (Ns := n) (ωs := ccjd.ws N0 d s N n) (hgrps := G2) (hPt := Pt) (hPs := Ps) (hPc := Pc)
+      (Φ := Φ) (hΦ := hΦ) (ν := ν) (ν2 := ν2) (kk := kk) (rs := rs) (hJ := hJ) (hQ := hQ) (hl := hl) (hst := hst) (d := dt) (enc := enc) (uenc := uenc) (henc := henc)
+      (Vp := Vp) (hVp := hVp) (hdim := hdim) (hcrit := hcrit) (Ms := Ms) (γs := γs) (ss := ss) (hγ := hγ) (hss := hss) (ds := ds) (encs := encs) (uencs := uencs) (hencs := hencs)
+      (Vs := Vs) (hVs := hVs) (hdims := hdims) (hcrits := hcrits) (σs := σs) (Ws := Ws) (hAs := hAs) (σ2 := σ2) (τ := τ) (ik := ik) (it := it) (W2 := W2)
+      (hseq := hseq) (hp := hp) (hi := hi) (hlr := hlr) (hr := hr) (hback := hback) (hwt := hwt)
+  exact key
+
+-- The chain's jet family `ctch.jets` with test maps T j = ccjd.T Φ_j IS the concrete datum at each stage (so hJ of
+-- `ccjd.stage_full` holds for J = ctch.jets … with N = rk (e + 1), n = rk e).
++ ccjd.jets_eq (N0 d s : ℕ) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (c : ℕ → ℂ) (Φ : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (j : ℕ) :
+    ctch.jets d (cm_N1 N0 s) rk κ c (fun i => ccjd.T N0 d s (rk (i + 1)) (rk i) (Φ i)) j = ccjd.Jm N0 d s (rk (j + 1)) (rk j) κ (c j) (Φ j)
+  funext g
+  funext h
+  funext x
+  funext y
+  unfold ctch.jets ccjd.Jm
+  trivial
+
+#axioms ccjd.js_in
+#axioms ccjd.loc_r
+#axioms ccjd.js_moved_r
+#axioms ccjd.adj_r
+#axioms ccjd.stage_full_r
+#axioms ccjd.Jm_congr
+#axioms ccjd.om_lin
+#axioms ccjd.om_charted
+#axioms ccjd.hlin
+#axioms ccjd.hgrp
+#axioms ccjd.hgrps
+#axioms ccjd.wt_fin
+#axioms ccjd.ws_fin
+#axioms ccjd.loc
+#axioms ccjd.stage_full
+#axioms ccjd.jets_eq

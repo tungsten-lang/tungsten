@@ -1,0 +1,266 @@
+-- Constant coefficients of uniformly approximable Fourier sums.
+-- A mode is any function killed by a nonempty finite sum of translates.
+-- The translating family may depend on the mode.
+import analysis.family_sum_support
+import analysis.power_series
+import determinant
+
+prop_structure tmean.domain (P : α → Prop) (add : α → α → α) :=
+  nonempty : ∃ x, P x
+  closed : ∀ x y, P x → P y → P (add x y)
+  commute : ∀ x y z, P x → P y → P z → add (add x y) z=add (add x z) y
+
+-> tmean.mode (P : α → Prop) (add : α → α → α) (f : α → ℂ) : Prop :=
+  ∃ l : ℕ, 1≤l ∧ ∃ v : ℕ → α, (∀ i<l, P (v i)) ∧
+    ∀ x, P x → csum l (fun i => f (add x (v i)))=complex.zero
+
++ tmean.zero (n : ℕ) (f : ℕ → ℂ) (h : ∀ i<n, f i=complex.zero) : csum n f=complex.zero
+  rw [csum.congr n _ (fun _ => complex.zero) h,csum.const]
+  apply complex.ext <;> simp <;> ring
+
++ tmean.translate (P : α → Prop) (add : α → α → α) (space : tmean.domain P add) (f : α → ℂ) (hf : tmean.mode P add f)
+    (r : ℕ) (u : ℕ → α) (hu : ∀ i<r, P (u i)) :
+    tmean.mode P add (fun x => csum r (fun j => f (add x (u j))))
+  obtain ⟨l,pos,v,hv,zero⟩ := hf
+  refine ⟨l,pos,v,hv,?_⟩; intro x hx
+  rw [csum.swap l r (fun i j => f (add (add x (v i)) (u j)))]
+  apply tmean.zero; intro j hj
+  rw [←zero (add x (u j)) (space.closed x _ hx (hu j hj))]
+  apply csum.congr; intro i hi; rw [space.commute _ _ _ hx (hv i hi) (hu j hj)]
+
++ tmean.bound_sum (l : ℕ) (f : ℕ → ℂ) (B : ℝ) (h : ∀ i<l, complex.abs (f i)≤B) :
+    complex.abs (csum l f)≤(l:ℝ)*B
+  have a := cfs.csum_abs_le l f
+  have b := sum_le.real (fun i => complex.abs (f i)) (fun i => B) l h
+  rw [sum_const.real] at b; linarith
+
++ tmean.cancel (l : ℕ) (pos : 1≤l) (c : ℂ) (B : ℝ)
+    (h : complex.abs (complex.smul (l:ℝ) c)≤(l:ℝ)*B) : complex.abs c≤B
+  have hp : 0<(l:ℝ) := (cast_pos.real l).mpr (by omega)
+  rw [complex.abs_smul,abs_of_nonneg.real _ (cast_nonneg.real l)] at h
+  by_contra bad
+  have t := mul_pos.real (l:ℝ) (complex.abs c-B) hp (by linarith)
+  nlinarith
+
++ tmean.bound (P : α → Prop) (add : α → α → α) (space : tmean.domain P add) (r : ℕ) :
+    ∀ (g : ℕ → α → ℂ) (c : ℂ) (B : ℝ), (∀ i<r, tmean.mode P add (g i)) →
+    (∀ x, P x → complex.abs (complex.add c (csum r (fun i => g i x)))≤B) → complex.abs c≤B
+  induction r with g c B mode h k ih g c B mode h
+  · obtain ⟨x,hx⟩ := space.nonempty
+    have q := h x hx; rw [csum.zero,complex.add_zero] at q; exact q
+  · rw [succ_eq_add_one.nat] at mode h
+    obtain ⟨l,pos,v,hv,zero⟩ := mode k (by omega)
+    apply tmean.cancel l pos c B
+    apply ih (fun i x => csum l (fun j => g i (add x (v j)))) (complex.smul (l:ℝ) c) ((l:ℝ)*B)
+    · intro i hi; exact tmean.translate P add space _ (mode i (by omega)) l v hv
+    · intro x hx
+      have y := tmean.bound_sum l (fun j => complex.add c (csum (k+1) (fun i => g i (add x (v j))))) B (by intro j hj; exact h _ (space.closed _ _ hx (hv j hj)))
+      rw [csum.add,csum.const,csum.swap l (k+1) (fun j i => g i (add x (v j))),csum.succ,zero x hx,complex.add_zero] at y
+      exact y
+
+-- Uniform approximation is only required on the translating domain.
+-> tmean.has (P : α → Prop) (add : α → α → α) (F : α → ℂ) (c : ℂ) : Prop :=
+  ∀ ε : ℝ, 0<ε → ∃ r : ℕ, ∃ g : ℕ → α → ℂ, (∀ i<r, tmean.mode P add (g i)) ∧
+    ∀ x, P x → complex.abs (complex.sub (complex.add c (csum r (fun i => g i x))) (F x))≤ε
+
++ tmean.detect (P : α → Prop) (add : α → α → α) (space : tmean.domain P add) (F : α → ℂ) (c : ℂ) (mean : tmean.has P add F c)
+    (l : ℕ) (pos : 1≤l) (v : ℕ → α) (hv : ∀ j<l, P (v j))
+    (zero : ∀ x, P x → csum l (fun j => F (add x (v j)))=complex.zero) :
+    c=complex.zero
+  apply cfs.eq_of_abs_sub_lt; intro ε hp
+  obtain ⟨r,g,mode,h⟩ := mean (ε/2) (by linarith)
+  have small : complex.abs c≤ε/2
+    apply tmean.cancel l pos c (ε/2)
+    apply tmean.bound P add space r (fun i x => csum l (fun j => g i (add x (v j))))
+    · intro i hi; exact tmean.translate P add space _ (mode i hi) l v hv
+    · intro x hx
+      have a := tmean.bound_sum l (fun j => complex.sub (complex.add c (csum r (fun i => g i (add x (v j))))) (F (add x (v j)))) (ε/2) (by intro j hj; exact h _ (space.closed _ _ hx (hv j hj)))
+      have sub : ∀ z, complex.sub z complex.zero=z := by intro z; ring
+      rw [csum.sub,zero x hx,sub,csum.add,csum.const,csum.swap l r (fun j i => g i (add x (v j)))] at a
+      exact a
+  have e : complex.sub c complex.zero=c := by ring
+  rw [e]; linarith
+
++ tmean.unique (P : α → Prop) (add : α → α → α) (space : tmean.domain P add) (F : α → ℂ) (c d : ℂ)
+    (hc : tmean.has P add F c) (hd : tmean.has P add F d) :
+    c=d
+  apply cfs.eq_of_abs_sub_lt; intro ε hp
+  obtain ⟨r,g,gm,ge⟩ := hc (ε/3) (by linarith)
+  obtain ⟨s,h,hm,he⟩ := hd (ε/3) (by linarith)
+  set a := fun i x => if i<r then g i x else complex.neg (h (i-r) x) with ha
+  have mode : ∀ i<r+s, tmean.mode P add (a i)
+    intro i hi; by_cases e : i<r
+    · have q : a i=g i := by funext x; rw [ha,if_pos e]
+      rw [q]; exact gm i e
+    obtain ⟨l,pos,v,hv,zero⟩ := hm (i-r) (by omega)
+    refine ⟨l,pos,v,hv,?_⟩; intro x hx
+    have q : a i=(fun z => complex.neg (h (i-r) z)) := by funext z; rw [ha,if_neg e]
+    rw [q,cfs.csum_neg,zero x hx]; ring
+  have b : ∀ x, P x → complex.abs (complex.add (complex.sub c d) (csum (r+s) (fun i => a i x)))≤ε/3+ε/3
+    intro x hx
+    have l : csum r (fun i => a i x)=csum r (fun i => g i x)
+      apply csum.congr; intro i hi; rw [ha,if_pos hi]
+    have u : csum s (fun i => a (r+i) x)=complex.neg (csum s (fun i => h i x))
+      rw [←cfs.csum_neg]; apply csum.congr; intro i hi
+      have e : r+i-r=i := by omega
+      rw [ha,if_neg (by omega),e]
+    rw [csum.split_add,l,u]
+    have eq : complex.add (complex.sub c d) (complex.add (csum r (fun i => g i x)) (complex.neg (csum s (fun i => h i x))))=
+        complex.sub (complex.sub (complex.add c (csum r (fun i => g i x))) (F x)) (complex.sub (complex.add d (csum s (fun i => h i x))) (F x)) := by ring
+    rw [eq]
+    have hsub : ∀ uu vv, complex.abs (complex.sub uu vv)≤complex.abs uu+complex.abs vv
+      intro uu vv; have rr := complex.abs_add_le uu (complex.neg vv); rw [complex.abs_neg] at rr
+      have e : complex.sub uu vv=complex.add uu (complex.neg vv) := by ring
+      rw [e]; exact rr
+    have t := hsub (complex.sub (complex.add c (csum r (fun i => g i x))) (F x)) (complex.sub (complex.add d (csum s (fun i => h i x))) (F x))
+    linarith [ge x hx,he x hx]
+  linarith [tmean.bound P add space (r+s) a (complex.sub c d) (ε/3+ε/3) mode b]
+
+-- An absolutely summable majorant gives one finite partial sum for
+-- all arguments, even when the index type has no enumeration.
++ tmean.series (P : α → Prop) (add : α → α → α) (F : α → ℂ) (c : ℂ)
+    (Q : β → Prop) (g : β → α → ℂ) (a : β → ℂ) (B : ℝ)
+    (abs : cfam_abs Q a B)
+    (mode : ∀ b, Q b → tmean.mode P add (g b))
+    (bound : ∀ b, Q b → ∀ x, P x → complex.abs (g b x)≤complex.abs (a b))
+    (expansion : ∀ x, P x → cfam_sum Q (fun b => g b x) (complex.sub (F x) c)) :
+    tmean.has P add F c
+  intro ε pos
+  obtain ⟨r,v,hv,tail⟩ := cfs.tail Q a B abs (ε/2) (by linarith)
+  refine ⟨r,fun i => g (v i),fun i hi => mode _ (hv.1 i hi),?_⟩
+  intro x hx
+  obtain ⟨s,w,hw,close⟩ := expansion x hx (ε/2) (by linarith)
+  obtain ⟨n,y,hy,q,t⟩ := cfs.merge Q r v hv s w hw
+  obtain ⟨l,u,hu,disj,part,split,rest⟩ := cfs.diff Q r v hv n y hy q
+  have h := close n y hy t
+  have f := split (fun b => g b x)
+  have j := tail l u hu disj
+  have b := sum_le.real (fun i => complex.abs (g (u i) x)) (fun i => complex.abs (a (u i))) l (fun i hi => bound _ (hu.1 i hi) x hx)
+  have e : complex.sub (complex.add c (csum r (fun i => g (v i) x))) (F x)=
+      complex.add (complex.sub (csum n (fun i => g (y i) x)) (complex.sub (F x) c)) (complex.neg (csum l (fun i => g (u i) x)))
+    rw [f]; ring
+  rw [e]
+  have r0 := complex.abs_add_le (complex.sub (csum n (fun i => g (y i) x)) (complex.sub (F x) c)) (complex.neg (csum l (fun i => g (u i) x)))
+  rw [complex.abs_neg] at r0
+  linarith [cfs.csum_abs_le l (fun i => g (u i) x)]
+
++ tmean.eigen (P : α → Prop) (add : α → α → α) (f : α → ℂ)
+    (v : ℕ → α) (hv : ∀ i, P (v i)) (c : ℂ) (ne : c≠complex.one)
+    (l : ℕ) (pos : 1≤l) (root : cpow_nat c l=complex.one)
+    (ev : ∀ x, P x → ∀ i, f (add x (v i))=complex.mul (cpow_nat c i) (f x)) :
+    tmean.mode P add f
+  refine ⟨l,pos,v,fun i hi => hv i,?_⟩; intro x hx
+  have q := csum.geom_series l c
+  rw [root,complex.sub_self] at q
+  have e : csum l (fun i => cpow_nat c i)=complex.zero
+    by_contra bad
+    have a : complex.sub c complex.one≠complex.zero := by intro h; exact ne (cfs.eq_of_sub_eq_zero _ _ h)
+    exact complex.mul_ne_zero _ _ a bad q
+  rw [csum.congr l (fun i => f (add x (v i))) (fun i => complex.mul (cpow_nat c i) (f x)) (by intro i hi; exact ev x hx i),csum.scale_right,e,complex.zero_mul]
+
+-- Total convention shared with unordered theta sums. Nonzero values
+-- always certify the existence of the mean.
+-> tmean.value (P : α → Prop) (add : α → α → α) (F : α → ℂ) : ℂ :=
+  if ∃ c, tmean.has P add F c then choice (tmean.has P add F) else complex.zero
+
++ tmean.spec (P : α → Prop) (add : α → α → α) (F : α → ℂ) (nz : tmean.value P add F≠complex.zero) :
+    tmean.has P add F (tmean.value P add F)
+  by_cases e : ∃ c, tmean.has P add F c
+  · unfold tmean.value; rw [if_pos e]; exact choice.spec (tmean.has P add F) e
+  · unfold tmean.value at nz; rw [if_neg e] at nz; exfalso; exact nz (by rfl)
+
++ tmean.eq (P : α → Prop) (add : α → α → α) (space : tmean.domain P add) (F : α → ℂ) (c : ℂ)
+    (h : tmean.has P add F c) : tmean.value P add F=c
+  have e : ∃ z, tmean.has P add F z := ⟨c,h⟩
+  unfold tmean.value; rw [if_pos e]
+  exact tmean.unique P add space F _ _ (choice.spec (tmean.has P add F) e) h
+
+-- Several indices may contribute to the same constant coefficient.
++ tmean.extract (P : α → Prop) (add : α → α → α) (F : α → ℂ) (c : ℂ)
+    (Q Z : β → Prop) (g : β → α → ℂ) (a : β → ℂ) (B : ℝ)
+    (abs : cfam_abs Q a B)
+    (mode : ∀ b, Q b → ¬Z b → tmean.mode P add (g b))
+    (bound : ∀ b, Q b → ∀ x, P x → complex.abs (g b x)≤complex.abs (a b))
+    (expansion : ∀ x, P x → cfam_sum Q (fun b => g b x) (F x))
+    (constant : ∀ x, P x → cfam_sum (fun b => Q b ∧ Z b) (fun b => g b x) c) :
+    tmean.has P add F c
+  apply tmean.series P add F c (fun b => Q b ∧ ¬Z b) g a B
+  · exact cfam_abs.subset Q (fun b => Q b ∧ ¬Z b) a B (fun b hb => hb.1) abs
+  · intro b hb; exact mode b hb.1 hb.2
+  · intro b hb; exact bound b hb.1
+  intro x hx
+  set v := fun b => if Z b then g b x else complex.zero with hv
+  have co : cfam_sum Q v c
+    apply (cfam_sum.restrict_zero_terms Q Z v c (by intro b hb nb; rw [hv,if_neg nb])).mpr
+    apply cfam_sum.congr (fun b => Q b ∧ Z b) (fun b => Q b ∧ Z b) (fun b => g b x) v c (by intro b; constructor <;> intro t <;> exact t) _ (constant x hx)
+    intro b hb; rw [hv,if_pos hb.2]
+  have h := cfam_sum.sub Q _ v _ c (expansion x hx) co
+  set r := fun b => complex.sub (g b x) (v b) with hr
+  have off : ∀ b, Q b → ¬(¬Z b) → r b=complex.zero
+    intro b hb no; have z : Z b := by by_contra bad; exact no bad
+    rw [hr,hv,if_pos z,complex.sub_self]
+  have u : cfam_sum Q r (complex.sub (F x) c) := by rw [hr]; exact h
+  have sub := (cfam_sum.restrict_zero_terms Q (fun b => ¬Z b) r (complex.sub (F x) c) off).mp u
+  apply cfam_sum.congr (fun b => Q b ∧ ¬Z b) (fun b => Q b ∧ ¬Z b) r (fun b => g b x) (complex.sub (F x) c) (by intro b; constructor <;> intro t <;> exact t) _ sub
+  intro b hb; rw [hr,hv,if_neg hb.2]; ring
+
++ tmean.shift (P : α → Prop) (add : α → α → α) (space : tmean.domain P add)
+    (F G : α → ℂ) (u : α) (hu : P u) (e : ∀ x, P x → G x=F (add x u))
+    (c : ℂ) (mean : tmean.has P add F c) : tmean.has P add G c
+  intro ε pos
+  obtain ⟨r,g,mode,b⟩ := mean ε pos
+  refine ⟨r,fun i x => g i (add x u),?_,?_⟩
+  · intro i hi; obtain ⟨l,lp,v,hv,zero⟩ := mode i hi
+    refine ⟨l,lp,v,hv,?_⟩
+    intro x hx; rw [←zero (add x u) (space.closed _ _ hx hu)]
+    apply csum.congr; intro j hj
+    rw [space.commute x (v j) u hx (hv j hj) hu]
+  · intro x hx; rw [e x hx]; exact b _ (space.closed _ _ hx hu)
+
++ tmean.invariant (P : α → Prop) (add : α → α → α) (space : tmean.domain P add)
+    (F G : α → ℂ) (u v : α) (hu : P u) (hv : P v)
+    (e : ∀ x, P x → G x=F (add x u)) (back : ∀ x, P x → add (add x v) u=x) :
+    tmean.value P add G=tmean.value P add F
+  by_cases a : tmean.value P add F=complex.zero
+  · by_cases b : tmean.value P add G=complex.zero
+    · rw [a,b]
+    have r : ∀ x, P x → F x=G (add x v)
+      intro x hx; rw [e _ (space.closed _ _ hx hv),back x hx]
+    exact (tmean.eq P add space F _ (tmean.shift P add space G F v hv r _ (tmean.spec P add G b))).symm
+  · exact tmean.eq P add space G _ (tmean.shift P add space F G u hu e _ (tmean.spec P add F a))
+
++ tmean.add (P : α → Prop) (op : α → α → α) (F G : α → ℂ) (a b : ℂ)
+    (h : tmean.has P op F a) (k : tmean.has P op G b) :
+    tmean.has P op (fun x => complex.add (F x) (G x)) (complex.add a b)
+  intro ε pos
+  obtain ⟨r,g,gm,ge⟩ := h (ε/2) (by linarith)
+  obtain ⟨s,v,vm,ve⟩ := k (ε/2) (by linarith)
+  set u := fun i x => if i<r then g i x else v (i-r) x with hu
+  have first : ∀ i<r, u i=g i := by intro i hi; funext x; rw [hu,if_pos hi]
+  have second : ∀ i, u (r+i)=v i
+    intro i; have d : r+i-r=i := by omega
+    funext x; rw [hu,if_neg (by omega),d]
+  refine ⟨r+s,u,?_,?_⟩
+  · intro i hi; by_cases e : i<r
+    · rw [first i e]; exact gm i e
+    have d : u i=v (i-r) := by have eq : r+(i-r)=i := by omega; have t := second (i-r); rw [eq] at t; exact t
+    rw [d]; exact vm (i-r) (by omega)
+  · intro x hx
+    have l : csum r (fun i => u i x)=csum r (fun i => g i x) := by apply csum.congr; intro i hi; rw [first i hi]
+    have q : csum s (fun i => u (r+i) x)=csum s (fun i => v i x) := by apply csum.congr; intro i hi; rw [second i]
+    rw [csum.split_add,l,q]
+    have e : complex.sub (complex.add (complex.add a b) (complex.add (csum r (fun i => g i x)) (csum s (fun i => v i x)))) (complex.add (F x) (G x))=
+        complex.add (complex.sub (complex.add a (csum r (fun i => g i x))) (F x)) (complex.sub (complex.add b (csum s (fun i => v i x))) (G x)) := by ring
+    rw [e]
+    have t := complex.abs_add_le (complex.sub (complex.add a (csum r (fun i => g i x))) (F x)) (complex.sub (complex.add b (csum s (fun i => v i x))) (G x))
+    linarith [ge x hx,ve x hx]
+
++ tmean.sum (P : α → Prop) (op : α → α → α) (r : ℕ) (g : ℕ → α → ℂ) (a : ℕ → ℂ)
+    (means : ∀ i<r, tmean.has P op (g i) (a i)) :
+    tmean.has P op (fun x => csum r (fun i => g i x)) (csum r a)
+  induction r with r ih
+  · intro ε pos; refine ⟨0,g,by intro i hi; omega,?_⟩
+    intro x hx; simp only [csum.zero,complex.zero_add,complex.sub_self,complex.abs_zero]; linarith
+  · rw [succ_eq_add_one.nat] at means ⊢
+    simp only [csum.succ]
+    exact tmean.add P op _ _ _ _ (ih (by intro i hi; exact means i (by omega))) (means r (by omega))

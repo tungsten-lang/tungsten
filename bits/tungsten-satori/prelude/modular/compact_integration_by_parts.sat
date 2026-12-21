@@ -1,0 +1,25 @@
+-- Apply right invariance to the product of the test with a
+-- matrix entry and evaluate the bracket on a matrix unit.
+import modular.matrix_unit_variation
+
+-> cmat.parts_term (n : ℕ) (D : Mat n n → Mat n n → Mat n n → ℂ) (f : Mat n n → ℂ)
+    (B : Mat n n) (i j : ℕ) (x : Mat n n) : ℂ :=
+  complex.add (complex.mul (D x (cmat.matrix_unit i j) (cmat.minus (cmat.matrix_unit i j))) (cmat.orbit_value n B x i j))
+    (complex.mul (f x) (complex.sub (cmat.orbit_value n B x i i) (cmat.orbit_value n B x j j)))
+
++ pair_diff.has.parts (n : ℕ) (s : ℕ → ℝ) (F D : Mat n n → Mat n n → Mat n n → ℂ) (f : Mat n n → ℂ)
+    (p : pair_diff.has (cmat.in_max_compact n s) n F f D) (test : ctest (cmat.in_max_compact n s) (cmat.dist n) f)
+    (e : ∀ x U, cmat.in_max_compact n s x → cmat.in_max_compact n s U → F x U (cmat.adj U)=f (cmat.mul n x U))
+    (B : Mat n n) (i j : ℕ) (hi : i<n) (hj : j<n) (same : s i=s j) :
+    ctends_to (fun t => (cmat.compact.rule n s t).sum (cmat.parts_term n D f B i j)) complex.zero
+  have d := pair_diff.has.mul _ n _ _ _ _ _ _ p (cmat.orbit_pair.has n s B i j hi hj)
+  have r : ctest (cmat.in_max_compact n s) (cmat.dist n) (fun x => complex.mul (f x) (cmat.orbit_value n B x i j))
+    exact ctest.mul _ _ _ _ test (cmat.orbit_pair.test n s B i hi j hj)
+  have z : ∀ x U, cmat.in_max_compact n s x → cmat.in_max_compact n s U →
+      complex.mul (F x U (cmat.adj U)) (cmat.orbit_pair n B x U (cmat.adj U) i j)=
+      complex.mul (f (cmat.mul n x U)) (cmat.orbit_value n B (cmat.mul n x U) i j)
+    intro x U k u; rw [e x U k u,cmat.orbit_pair.translate]
+  have a := pair_diff.has.stationary n s _ _ _ d r z _ (cmat.matrix_unit.block n s i j same)
+  have y : cmat.parts_term n D f B i j=(fun x => complex.add (complex.mul (D x (cmat.matrix_unit i j) (cmat.minus (cmat.matrix_unit i j))) (cmat.orbit_value n B x i j)) (complex.mul (f x) (complex.add (cmat.mul n (cmat.minus (cmat.matrix_unit i j)) (cmat.orbit_value n B x) i j) (cmat.mul n (cmat.orbit_value n B x) (cmat.matrix_unit i j) i j))))
+    funext x; unfold cmat.parts_term; rw [cmat.matrix_unit.bracket n (cmat.orbit_value n B x) i j hi hj]
+  rw [y]; exact a

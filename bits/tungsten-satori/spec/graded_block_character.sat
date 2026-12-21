@@ -1,0 +1,6 @@
+import modular.graded_block_character
+
+#axioms fprec.adjacent.add
+#axioms fprec.adjacent.rep
+#axioms fprec.character.mul
+#axioms fprec.character.trivial

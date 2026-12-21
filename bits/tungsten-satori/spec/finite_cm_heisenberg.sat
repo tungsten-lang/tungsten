@@ -1,0 +1,8 @@
+import modular.finite_cm_heisenberg
+
+#axioms finlim.translate
+#axioms finlim.distribute
+#axioms finlim.heisenberg
+#axioms finlim.join
+#axioms finlim.interleave
+#axioms finlim.independent

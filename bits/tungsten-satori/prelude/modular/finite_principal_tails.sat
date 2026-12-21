@@ -1,0 +1,46 @@
+-- A Cauchy unitary name eventually has a single coset modulo the
+-- prescribed local principal groups, also after a change of frame.
+import modular.finite_principal_limits
+import modular.finite_compact_selection
+import algebra.finite_triangular_limits
+
++ finlim.diagonal_tail (P : ℕ → ℕ → Prop)
+    (sample : ∀ v : ℕ → ℕ, (∀ n, n≤v n) → ∃ M : ℕ, ∀ n : ℕ, M<n → P n (v n)) :
+    ∃ n : ℕ, ∀ m : ℕ, n<m → P n m
+  by_contra no
+  set R := fun (n m : ℕ) => n<m ∧ ¬P n m with hR
+  have ex : ∀ n : ℕ, ∃ m : ℕ, R n m
+    intro n; by_contra bad
+    apply no; refine ⟨n,?_⟩; intro m hm; by_contra fail
+    apply bad; refine ⟨m,?_⟩; rw [hR]; exact ⟨hm,fail⟩
+  set v := fun n => choice (R n) with hv
+  have a : ∀ n, n<v n ∧ ¬P n (v n)
+    intro n; have h : R n (v n) := by rw [hv]; exact choice.spec _ (ex n)
+    rw [hR] at h; exact h
+  obtain ⟨M,g⟩ := sample v (by intro n; have t := (a n).1; omega)
+  exact (a (M+1)).2 (g (M+1) (by omega))
+
++ finlim.principal_tail (d N B r : ℕ) (field : ctp.field_ok d N)
+    (G : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (g : finlim.adele (cm_field d N) r r G)
+    (unit : ∀ n, cm_adelic.left_unitary r (G n)) (x : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (xo : cwct.ok d N r x) :
+    let K := fun n m => frame_ring.prod r (ccpa.ginv (G n)) (G m) in
+    ∃ n : ℕ, ∀ m : ℕ, n<m → ∀ p≤B, ∀ w, cpadic_place p w →
+      finlim.half w r (K n m w) ∧ finlim.half w r (finlim.by_frame r x (K n m) w)
+  apply finlim.diagonal_tail (fun n m => ∀ p≤B, ∀ w, cpadic_place p w → finlim.half w r (frame_ring.prod r (ccpa.ginv (G n)) (G m) w) ∧ finlim.half w r (finlim.by_frame r x (frame_ring.prod r (ccpa.ginv (G n)) (G m)) w))
+  intro v grow
+  have lim : ∀ w, cfin_place w → True → finlim.matrix w r r (fun n => G (v n) w) (fun n => G n w)
+    intro w fw h; obtain ⟨p,pw⟩ := fw
+    have m := finlim.sample w r r _ (g.at_place p w pw) v grow
+    intro i hi j hj; exact finlim.symm p w pw _ _ (m i hi j hj)
+  obtain ⟨M,u⟩ := finlim.half.simultaneous d N B r field (fun w => True) (by intro a b fa fb same yes; exact yes) G (fun n => G (v n)) g unit (fun n => g.rep (v n)) lim x xo
+  refine ⟨M,?_⟩; intro n hn p hp w pw; exact u n hn p hp w pw (by trivial)
+
++ finlim.columns.product (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (r b h : ℕ) (X Y : ℕ → ℕ → ℕ → ℂ)
+    (x : finlim.mat w r r X) (y : finlim.mat w r r Y)
+    (le : b+h≤r) (a : finlim.columns w r b h X) (c : finlim.columns w r b h Y) :
+    finlim.columns w r b h (fun n => cmat.mul r (X n) (Y n))
+  intro j hj i hi off
+  have prev : finlim.columns w r b j X := by intro k hk; exact a k (by omega)
+  have t := finlim.columns.step p w pw r b j (by omega) Y X y x (c j hj) prev i hi off
+  exact finlim.trans p w pw _ _ _ t (a j hj i hi off)

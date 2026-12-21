@@ -1,0 +1,60 @@
+-- Concatenation multiplies the previous point by B, then adds
+-- the next digit. Separation at every depth gives a sharp bound.
+import modular.word_packing_box
+
+prop_structure word_space (n d : ℕ) (B L : ℝ) (start : α) (push : ℕ → α → α) (coord : α → ℕ → ℝ) (sep : α → α → Prop) :=
+  scale : 2≤B
+  bound : 0≤L
+  zero : ∀ i<d, coord start i=0
+  step : ∀ a<n, ∀ x, ∀ i<d, |coord (push a x) i|≤B*|coord x i|+L
+  split : ∀ a<n, ∀ b<n, a≠b → ∀ x, sep (push a x) (push b x)
+  keep : ∀ a<n, ∀ b<n, ∀ x y, sep x y → sep (push a x) (push b y)
+  detect : ∀ x y, sep x y → ¬(∀ i<d, |coord x i-coord y i|<1)
+
++ word_space.expand (n d : ℕ) (B L : ℝ) (start : α) (push : ℕ → α → α) (coord : α → ℕ → ℝ)
+    (sep : α → α → Prop) (s : word_space n d B L start push coord sep) (np : 0<n) (t : ℕ) :
+    ∃ f : ℕ → α, (∀ a<n^t, ∀ i<d, |coord (f a) i|≤L*(B^t-1)) ∧
+      ∀ a<n^t, ∀ b<n^t, a≠b → sep (f a) (f b)
+  induction t with k ih
+  · rw [pow_zero.nat,pow_zero.real]; refine ⟨fun _ => start,?_,?_⟩
+    · intro a ha i hi; rw [s.zero i hi,abs_of_nonneg.real 0 (by linarith)]; linarith
+    intro a ha b hb ne; omega
+  obtain ⟨f,small,apart⟩ := ih
+  rw [succ_eq_add_one.nat,pow_succ.nat,pow_succ.real]
+  have div : ∀ a<n^k*n, a/n<n^k
+    intro a ha; exact (div_lt_iff_lt_mul.nat _ _ _ np).mpr ha
+  refine ⟨fun a => push (a%n) (f (a/n)),?_,?_⟩
+  · intro a ha i hi
+    have step := s.step _ (mod_lt.nat a n np) (f (a/n)) i hi
+    have up := mul_le_mul_of_nonneg_left.real _ _ B (small _ (div a ha) i hi) (by linarith [s.scale])
+    have lo := mul_le_mul_of_nonneg_left.real _ _ L s.scale s.bound
+    linarith
+  intro a ha b hb ne
+  by_cases eq : a/n=b/n
+  · have different : a%n≠b%n
+      intro h; have u := div_add_mod.nat a n; rw [eq,h,div_add_mod.nat] at u; omega
+    rw [eq]; exact s.split _ (mod_lt.nat a n np) _ (mod_lt.nat b n np) different _
+  exact s.keep _ (mod_lt.nat a n np) _ (mod_lt.nat b n np) _ _ (apart _ (div a ha) _ (div b hb) eq)
+
++ word_space.card (n d : ℕ) (B L : ℝ) (start : α) (push : ℕ → α → α) (coord : α → ℕ → ℝ)
+    (sep : α → α → Prop) (s : word_space n d B L start push coord sep) : (n : ℝ)≤B^d
+  have bp : 0<B := by linarith [s.scale]
+  have p := pow_pos.real B d bp
+  by_cases nz : n=0
+  · rw [nz,cast_zero.real]; linarith
+  apply word_box.rate (n : ℝ) (B^d) ((2*L+1)^d) p
+  intro t
+  obtain ⟨f,small,apart⟩ := word_space.expand n d B L start push coord sep s (by omega) t
+  have one := one_le_pow.real B t (by linarith [s.scale])
+  have pos := mul_nonneg.real L (B^t-1) s.bound (by linarith)
+  have fine : ∀ a<n^t, ∀ b<n^t, a≠b → ¬(∀ i<d, |coord (f a) i-coord (f b) i|<1)
+    intro a ha b hb ne; exact s.detect _ _ (apart a ha b hb ne)
+  have upper := word_box.card d (n^t) (fun a => coord (f a)) (L*(B^t-1)) pos small fine
+  rw [cast_pow.real] at upper
+  have box : 2*(L*(B^t-1))+1≤(2*L+1)*B^t := by linarith [s.bound]
+  have le := pow_le_pow_left.real (2*(L*(B^t-1))+1) ((2*L+1)*B^t) d (by linarith) box
+  have eq : (B^t)^d=(B^d)^t
+    have e : t*d=d*t := by ring
+    rw [←pow_mul.real,e,pow_mul.real]
+  rw [mul_pow.real,eq] at le
+  exact le_trans.real _ _ _ upper le

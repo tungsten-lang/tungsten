@@ -1,0 +1,8 @@
+import modular.finite_target_products
+
+#axioms cwct.blocks.product
+#axioms cwct.rows.product
+#axioms cwct.ident.product
+#axioms cmat.intertwine.product
+#axioms cwct.rows.congr
+#axioms cwct.ident.blocks

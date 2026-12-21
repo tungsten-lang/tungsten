@@ -1,0 +1,102 @@
+-- A finite alphabet for integral matrices at degree-one places. No
+-- choice of local uniformizer, global lift or matrix inverse is needed.
+import modular.cm_split_residue
+import algebra.vandermonde_siegel
+import algebra.smith_hecke
+
+-> cmat.residue_close (v : ℂ → ℝ) (n : ℕ) (A B : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, ∀ j<n, nfres.cong v (A i j) (B i j)
+
++ cmat.residue_close.symm (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (n : ℕ)
+    (A B : ℕ → ℕ → ℂ) (h : cmat.residue_close v n A B) :
+    cmat.residue_close v n B A
+  intro i hi j hj
+  exact nfres.cong.symm p v pv _ _ (h i hi j hj)
+
++ cmat.residue_close.left (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (n : ℕ)
+    (U A B : ℕ → ℕ → ℂ) (u : cmat.is_val_int v n U) (a : cmat.is_val_int v n A)
+    (h : cmat.residue_close v n A B) :
+    cmat.residue_close v n (cmat.mul n U A) (cmat.mul n U B)
+  intro i hi j hj
+  unfold cmat.mul
+  apply nfres.cong.csum p v pv n
+  intro k hk
+  exact nfres.cong.mul p v pv _ _ _ _ (nfres.cong.refl p v pv (U i k)) (h k hk j hj) (a k hk j hj) (u i hi k hk)
+
++ cmat.residue_close.quotient (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (n : ℕ)
+    (U A B : ℕ → ℕ → ℂ) (u : cmat.is_val_int v n U) (a : cmat.is_val_int v n A)
+    (inv : cmat.eq_on n (cmat.mul n U A) cmat.id) (h : cmat.residue_close v n A B) :
+    cmat.residue_close v n (cmat.mul n U B) cmat.id
+  have c := cmat.residue_close.left p v pv n U A B u a h
+  intro i hi j hj
+  rw [←inv i hi j hj]
+  exact nfres.cong.symm p v pv _ _ (c i hi j hj)
+
++ cmat.residue_close.common (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (n : ℕ)
+    (A B : ℕ → ℕ → ℂ) (a : cmat.residue_close v n A cmat.id) (b : cmat.residue_close v n B cmat.id) :
+    cmat.residue_close v n A B
+  intro i hi j hj
+  exact nfres.cong.trans p v pv _ _ _ (a i hi j hj) (nfres.cong.symm p v pv _ _ (b i hi j hj))
+
+-> cmat.split_digit (p n : ℕ) (q : ℕ → ℕ) (W : ℕ → ℂ → ℝ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (t : ℕ) : ℕ :=
+  cspr.red (q ((t/n)/n)) (W ((t/n)/n)) (A (W ((t/n)/n)) ((t/n)%n) (t%n)) % p
+
+-> cmat.split_label (p f n : ℕ) (q : ℕ → ℕ) (W : ℕ → ℂ → ℝ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℕ :=
+  encode_vec p (f*n*n) (cmat.split_digit p n q W A)
+
++ cmat.split_digit.lt (p n : ℕ) (hp : 1≤p) (q : ℕ → ℕ) (W : ℕ → ℂ → ℝ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (t : ℕ) :
+    cmat.split_digit p n q W A t<p
+  unfold cmat.split_digit; exact mod_lt.nat _ p (by omega)
+
++ cmat.split_label.lt (p f n : ℕ) (hp : 1≤p) (q : ℕ → ℕ) (W : ℕ → ℂ → ℝ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    cmat.split_label p f n q W A<p^(f*n*n)
+  unfold cmat.split_label
+  exact encode_vec.lt p (f*n*n) hp (cmat.split_digit p n q W A) (fun t ht => cmat.split_digit.lt p n hp q W A t)
+
++ cmat.split_label.close (E : ℂ → Prop) (p f n : ℕ) (q : ℕ → ℕ) (W : ℕ → ℂ → ℝ)
+    (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (lab : cmat.split_label p f n q W A=cmat.split_label p f n q W B)
+    (s : ℕ) (hs : s<f) (bound : q s≤p) (deg : cspr.deg1 E (q s) (W s))
+    (a : ∀ i<n, ∀ j<n, E (A (W s) i j)) (b : ∀ i<n, ∀ j<n, E (B (W s) i j))
+    (ua : cmat.is_val_int (W s) n (A (W s))) (ub : cmat.is_val_int (W s) n (B (W s))) :
+    cmat.residue_close (W s) n (A (W s)) (B (W s))
+  have pv : cpadic_place (q s) (W s) := deg.1
+  have hp2 : 2≤q s := pv.1.1
+  have hp : 1≤p := by omega
+  unfold cmat.split_label at lab
+  have dig := encode_vec.inj p (f*n*n) hp (cmat.split_digit p n q W A) (cmat.split_digit p n q W B)
+    (fun t ht => cmat.split_digit.lt p n hp q W A t) (fun t ht => cmat.split_digit.lt p n hp q W B t) lab
+  intro i hi j hj
+  have row : s*n+i<f*n := by nlinarith
+  have col : (s*n+i)*n+j<f*n*n := by nlinarith
+  have e := dig _ col
+  have x := div_mod_unique.nat ((s*n+i)*n+j) n (s*n+i) j (by ring) hj
+  have y := div_mod_unique.nat (s*n+i) n s i (by ring) hi
+  have ra := cspr.red_spec E (q s) (W s) deg _ (a i hi j hj) (ua i hi j hj)
+  have rb := cspr.red_spec E (q s) (W s) deg _ (b i hi j hj) (ub i hi j hj)
+  have la : cspr.red (q s) (W s) (A (W s) i j)<p := by omega
+  have lb : cspr.red (q s) (W s) (B (W s) i j)<p := by omega
+  unfold cmat.split_digit at e
+  rw [←x.1,←x.2,←y.1,←y.2,cspr.small_mod _ _ la,cspr.small_mod _ _ lb] at e
+  have ar := ra.2
+  rw [e] at ar
+  exact nfres.cong.trans (q s) (W s) pv _ _ _ ar (nfres.cong.symm (q s) (W s) pv _ _ rb.2)
+
+-- Right stabilizer of the rows indexed by b,...,n-1. For b=0 this
+-- gives principal level. With b=n-1 only the last row is fixed.
+-> cmat.fixes_rows (v : ℂ → ℝ) (n b : ℕ) (A : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, b≤i → ∀ j<n, nfres.cong v (A i j) (cmat.id i j)
+
++ cmat.fixes_rows.quotient (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (n b : ℕ)
+    (U A B : ℕ → ℕ → ℂ) (prod : cmat.is_val_int v n (cmat.mul n U B))
+    (inv : cmat.eq_on n (cmat.mul n A U) cmat.id)
+    (a : cmat.fixes_rows v n b A) (d : cmat.fixes_rows v n b B) :
+    cmat.fixes_rows v n b (cmat.mul n U B)
+  intro i hi bi j hj
+  have cmp : nfres.cong v (cmat.mul n A (cmat.mul n U B) i j) (cmat.mul n cmat.id (cmat.mul n U B) i j)
+    unfold cmat.mul
+    apply nfres.cong.csum p v pv n
+    intro k hk
+    have id := cmat.is_val_int_id v (cpadic_place.ultrametric p v pv) n
+    exact nfres.cong.mul p v pv _ _ _ _ (a i hi bi k hk) (nfres.cong.refl p v pv (cmat.mul n U B k j)) (prod k hk j hj) (id i hi k hk)
+  rw [cmat.mul_id_left n (cmat.mul n U B) i j hi,←cmat.mul_assoc,cmat.mul_congr_left n (cmat.mul n A U) cmat.id B i j (inv i hi),cmat.mul_id_left n B i j hi] at cmp
+  exact nfres.cong.trans p v pv _ _ _ (nfres.cong.symm p v pv _ _ cmp) (d i hi bi j hj)

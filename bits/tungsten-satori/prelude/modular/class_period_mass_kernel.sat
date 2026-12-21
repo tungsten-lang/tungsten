@@ -1,0 +1,26 @@
+-- Evaluate the kernel of a stabilizer-averaged period using its occupied class row.
+import modular.class_theta_point_value
+import modular.cartan_class_period_space
+
++ ClassThetaKernel.point_period_mass (W : ClassValueFrame) (rho : ℕ → ℕ → Mat W.fiber W.fiber)
+    (density : α → ℕ → ℕ → ℂ) (D : α → Prop) (c : ℕ) (u : Vec W.fiber) (row : Mat W.classes W.fiber)
+    (pd : cmat.is_pd (W.classes*W.fiber) W.space.metric) (occ : c<W.classes) (x : α) (dx : D x)
+    (match_row : ∀ i<W.fiber, density x c i=row c i) :
+    let K := ClassThetaKernel.mk (W.stabilizer_frame rho) density in
+    K.point_value D rho c u x=W.period_mass rho c u row
+  have mass := (ClassValueFrame.period_mass_rows W rho c u row pd occ).1
+  rw [ClassThetaKernel.point_value_at W rho density D c u pd occ x dx,mass]
+  unfold ClassValueFrame.stabilizer_pair ClassValueFrame.mean_input csum.mean
+  rw [csum.swap (W.aut c) W.fiber,←csum.scale_left]; apply csum.congr; intro i hi; rw [match_row i hi,csum.scale_left]; ring
+
++ ClassThetaKernel.normalized_period_mass (W : ClassValueFrame) (rho : ℕ → ℕ → Mat W.fiber W.fiber)
+    (density : α → ℕ → ℕ → ℂ) (D : α → Prop) (scale : ℕ → ℂ) (c : ℕ) (u : Vec W.fiber) (row : Mat W.classes W.fiber)
+    (pd : cmat.is_pd (W.classes*W.fiber) W.space.metric) (occ : c<W.classes) (nz : scale c≠complex.zero)
+    (x : α) (dx : D x) (match_row : ∀ i<W.fiber, density x c i=row c i) :
+    let K := ClassThetaKernel.mk (W.stabilizer_frame rho) density in
+    (K.normalize_rows scale).point_value D rho c (fun i => complex.mul (scale c) (u i)) x=W.period_mass rho c u row
+  rw [ClassThetaKernel.normalize_rows_point W rho density D scale c u pd occ nz x dx]
+  exact ClassThetaKernel.point_period_mass W rho density D c u row pd occ x dx match_row
+
+#axioms ClassThetaKernel.point_period_mass
+#axioms ClassThetaKernel.normalized_period_mass

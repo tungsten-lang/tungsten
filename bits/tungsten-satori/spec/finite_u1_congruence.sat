@@ -1,0 +1,4 @@
+import modular.finite_u1_congruence
+
+#axioms cu1_finite.eval.congr
+#axioms cu1_finite.eval.det_congr

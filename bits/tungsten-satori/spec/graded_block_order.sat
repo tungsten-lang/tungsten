@@ -1,0 +1,9 @@
+import modular.graded_block_order
+
+#axioms cmat.supports_order.path
+#axioms cmat.supports_order.mul
+#axioms cuwa.block_order.trans
+#axioms cuwa.block_order.step
+#axioms cuwa.string_block.mul
+#axioms cuwa.string_block.step
+#axioms cuwa.string_block.project

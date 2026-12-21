@@ -1,0 +1,3 @@
+import algebra.finite_nested_sums
+
+#axioms csum.flatten

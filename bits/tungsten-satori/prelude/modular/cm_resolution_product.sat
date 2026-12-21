@@ -1,0 +1,1050 @@
+-- Resolution products along a tight frame and theta products (Lean: New/Derivatives/Vacuum/TightFrames.lean, section
+-- FrameProduct and exists_isResolutionProduct_of_isTightFrame; New/Derivatives/Vacuum/IntegralVacuum.lean, IsThetaProduct).
+--
+-- Model.  As in modular/cm_theta_dictionary.sat (Lean's coordinates): E = cm_field d N1 (N1 = q₁ = cm_N1 N0 s with
+-- cm_params N0 d), X = φ(N1) n coordinates p = s n + k, the entire theta function of a test F is `ctd.theta d N1 n F`, the
+-- finite translate ϱ(α⁻¹γ) is `ctd.rho d N1 n γ`, the lattice δ̄ 𝔞₀ⁿ is `ctd.star_lattice d N1 n δ`.  A CM lattice C is a
+-- datum `cm_lat d w1 w2 t a1` with area A = `cth_area w1 w2` = Im(w2 conj w1), sections of degree m are `cm_sections`, the
+-- monomial θ^a (σ̃²)^b G^c is `cm_mono w1 w2 t a1 a b c`, the twisted translate is `ctf.twisted_translate A m l g`.  Frame
+-- factors i = (j, k), j < J, k < n are flattened to i = j n + k.  The linear form A_i (Lean `resolutionLinearForm (b/κ) w i`,
+-- κ = areaScale = √(2π/√d)) is `crp.form d N1 n (crp.sc d b) w i`, the pulled-back product ∏_i f_i ∘ A_i is
+-- `crp.prod_fun d N1 n J b w f`, the shift of factor i is `crp.shift d N1 n b w γ i` = b ⟨γ_k, w_j⟩.
+--
+-- This module proves:
+--   1. `crp.sum_pull_form` (Lean `sum_pullForm_resolutionLinearForm_apply`): for a tight frame of length M and
+--      A = |b|² M √d/2, ∑_i m_j (π/A) conj(A_i u) A_i v = ⟨u, v⟩; `crp.form_real_image` (Lean
+--      `resolutionLinearForm_realImage`).
+--   2. `crp.rat_shift_prod` (Lean `entireTheta_translate_finiteImage` + `thetaShift_prod`): T_γ S = ∏_i (twisted
+--      translate of f_i by b ⟨γ_k, w_j⟩) ∘ A_i, for every rational γ.
+--   3. `crp.is_resolution_product` (Lean `IsResolutionProduct`, restated with `ctd.theta`: TD1 showed that
+--      `ctf.is_resolution_product`, written with the κ = 1 `cthl.std_entire_theta`, is not the one the dictionary supports)
+--      and `.theta_translate`, `.jet_series_translate`, `.norm_iota_apply_le_one`.
+--   4. `crp.is_theta_function_prod` (the `hS_theta` step, with Lean's `normalizedShift_prod_comp_of_mem_lattice`,
+--      `thetaShift_of_mem` = `crp.tw_section`, `h_period` = `crp.shift_mem_star`): S is a theta function for δ̄ 𝔞₀ⁿ.  The
+--      multipliers of the factors multiply to exp(iπ ⟨τγ, τγ⟩) (`crp.mult_prod`, from `cm_mult.canonical`), which the
+--      semicharacter exp(−iπ ⟨τγ, τγ⟩) of α⁻¹γ cancels (`crp.semichar_mult`).
+--   5. `crp.resolution_product_of_theta_eq` (Lean `exists_isResolutionProduct_of_isTightFrame` for a GIVEN test F, for all
+--      monomial sections and all multiplicities): if F is charted at every rational translate and Θ_F = S, then F is the
+--      resolution product, integral, with Θ_F a theta function for δ̄ 𝔞₀ⁿ (no Fourier inversion); the existence form
+--      `crp.exists_is_resolution_product_of_theta_eq`; and, as a corollary, `crp.exists_is_resolution_product_of_is_tight_frame`
+--      FROM THE HYPOTHESIS `crp.fourier_inversion d N1 n δ` (Lean `Space.exists_entireTheta_eq_of_isThetaFunction`).
+--   6. Theta products (IntegralVacuum): `crp.zeta_coord`, `crp.is_theta_product`, `.theta_translate` (Lean's product form
+--      ∏_k ∏_j (U¹θ)^q₁), `.theta_eq_one`, `crp.exists_is_theta_product`, `crp.cm_curve_area`,
+--      `crp.exists_is_theta_product_cm_curve` (the last two existence statements also from `crp.fourier_inversion`), and the
+--      Fourier-inversion-free forms for a given charted test with Θ_F = S: `crp.theta_product_of_theta_eq`,
+--      `crp.theta_product_cm_curve_of_theta_eq` (existence forms `crp.exists_is_theta_product_of_theta_eq`,
+--      `crp.exists_is_theta_product_cm_curve_of_theta_eq`).
+--
+-- NOT PROVED HERE: Fourier inversion `crp.fourier_inversion` (every theta function for δ̄ 𝔞₀ⁿ is Θ of a finite-part test) is
+-- a hypothesis of the three `crp.exists_*` theorems without `_of_theta_eq`; it needs the finite Stone–von Neumann theorem /
+-- a dimension count.  The `_of_theta_eq` theorems replace it by a test F with Θ_F = S; modular/cm_explicit_test.sat
+-- constructs such a test explicitly from the Fock expansions of the factors (`cxt.prod_fun_eq_theta`).  Everything else in
+-- the Lean proof (the theta property of S, the product formula, integrality) is proved here.
+--
+-- Deviations from Lean.  (a) Index types are bounds (I × n ↦ i = j n + k < J n, places ↦ s < φ(N1)); exponents x i =
+-- (r, t, u) are three functions xa xb xc.  (b) Satori's ϱ translates the other way (modular.cm_theta_dictionary), so the
+-- shift is +b ⟨γ_k, w_j⟩ (Lean `resolutionShift` = −b ⟨γ_k, w_j⟩) and `crp.zeta_coord` = +⟨y, ζ^k⟩/q₁.  (c) Lean's
+-- `F ∈ V.finitePart` is a lattice chart with a bound for every rational translate (`crp.charted`, as in
+-- modular.cm_tight_frames).  (d) Lean's ‖ιₚ (F (finVec y))‖ ≤ 1 for all finite adelic y is stated for the values
+-- θ(vac ⊗ ϱ(α⁻¹γ) F) at rational γ (Satori lacks `exists_finiteImage_approx`); `theta_eq_one` is stated for ϱ(α⁻¹0) F.
+-- (e) δ ∈ 𝓞_K is `quad_int d δ`; the scale a/δ̄ is a · (conj δ)⁻¹.  (f) Theta products use the frame of the ζ^k (k < q₁)
+-- with multiplicity q₁ carrying θ^q₁ (= q₁ copies carrying θ, Lean's `repeat_vectors`), and the jet-series field of
+-- Lean's IsThetaProduct is the one of the `resolution` field (`crp.is_resolution_product.jet_series_translate`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_theta_dictionary
+import analysis.cm_torsion_values
+import analysis.cm_sections
+import analysis.holomorphic_analytic
+
+-- ====================================================================================
+-- SECTION 0: DEFINITIONS
+-- ====================================================================================
+
+-- Lean `resolutionLinearForm a w (j, k)`: z ↦ a ∑_τ conj(Φ_τ(w_j)) z_(τ, k), on X = φ(N1) n coordinates.
+-> crp.form (d N1 n : ℕ) (a : ℂ) (w : ℕ → ℂ) (i : ℕ) (z : ℕ → ℂ) : ℂ :=
+  csum (euler_totient N1 * n) (fun y => complex.mul (ctf.resolution_form_coeff d N1 n a w i y) (z y))
+
+-- The scale b / areaScale of the linear forms, areaScale = κ = √(2π/√d).
+-> crp.sc (d : ℕ) (b : ℂ) : ℂ := complex.mul b (complex.inv (ctd.kap d))
+
+-- The twisted shift of the factor i = (j, k) under the translate ϱ(α⁻¹γ): b ⟨γ_k, w_j⟩ (Lean `resolutionShift b w γ i`
+-- is −b ⟨γ_k, w_j⟩; Satori's ϱ translates the other way, see modular.cm_theta_dictionary).
+-> crp.shift (d N1 n : ℕ) (b : ℂ) (w g : ℕ → ℂ) (i : ℕ) : ℂ := complex.mul b (ctf.herm d N1 (g (i % n)) (w (i / n)))
+
+-- ====================================================================================
+-- SECTION 1: THE LINEAR FORMS
+-- ====================================================================================
+
++ crp.form_eq (d N1 n : ℕ) (a : ℂ) (w : ℕ → ℂ) (i : ℕ) (z : ℕ → ℂ) (hn : 0 < n) :
+    crp.form d N1 n a w i z = csum (euler_totient N1) (fun s => complex.mul (complex.mul a (complex.conj (ctp.emb d N1 s (w (i / n))))) (z (s * n + i % n)))
+  unfold crp.form
+  rw [csum.rectangular_table (euler_totient N1) n]
+  apply csum.congr; intro s hs
+  have hk : i % n < n := mod_lt.nat i n hn
+  have e : csum n (fun k => complex.mul (ctf.resolution_form_coeff d N1 n a w i (s * n + k)) (z (s * n + k))) =
+      csum n (fun k => if k = i % n then complex.mul (complex.mul a (complex.conj (ctp.emb d N1 s (w (i / n))))) (z (s * n + k)) else complex.zero)
+    apply csum.congr; intro k hkn
+    have dm := ctd.div_mod s k n hkn
+    unfold ctf.resolution_form_coeff
+    rw [dm.1, dm.2]
+    by_cases c : k = i % n
+    · rw [if_pos c, if_pos c]
+    · rw [if_neg c, if_neg c, complex.zero_mul]
+  rw [e, csum.single n (i % n) (fun k => complex.mul (complex.mul a (complex.conj (ctp.emb d N1 s (w (i / n))))) (z (s * n + k))) hk]
+
++ crp.conj_form (d N1 n : ℕ) (a : ℂ) (w : ℕ → ℂ) (i : ℕ) (z : ℕ → ℂ) (hn : 0 < n) :
+    complex.conj (crp.form d N1 n a w i z) = csum (euler_totient N1) (fun s => complex.mul (complex.mul (complex.conj a) (ctp.emb d N1 s (w (i / n)))) (complex.conj (z (s * n + i % n))))
+  rw [crp.form_eq d N1 n a w i z hn, csum.conj]
+  apply csum.congr; intro s hs
+  rw [complex.conj_mul, complex.conj_mul, complex.conj_conj]
+
+-- The product of two finite sums is the double sum.
++ crp.mul_csum (A B : ℕ) (f g : ℕ → ℂ) :
+    complex.mul (csum A f) (csum B g) = csum A (fun s => csum B (fun t => complex.mul (f s) (g t)))
+  rw [← csum.scale_right A (csum B g) f]
+  apply csum.congr; intro s hs
+  rw [← csum.scale_left B (f s) g]
+
+-- |b / κ|² π M / area = 1 when area = |b|² M √d / 2 ≠ 0.
++ crp.scale_const (d M : ℕ) (b : ℂ) (area : ℝ) (h_area : area = complex.norm_sq b * (M : ℝ) * sqrt (d : ℝ) / 2) (hpos : area ≠ 0) :
+    complex.mul (complex.of_real (pi / area)) (complex.mul (complex.mul (complex.conj (crp.sc d b)) (crp.sc d b)) (complex.of_real (M : ℝ))) = complex.one
+  have sd : sqrt (d : ℝ) ≠ 0
+    intro h0; apply hpos; rw [h_area, h0]; ring
+  have sd0 : 0 ≤ sqrt (d : ℝ) := sqrt_nonneg (d : ℝ)
+  have sdp : 0 < sqrt (d : ℝ) := by
+    by_contra hc; apply sd; linarith
+  have q0 : 0 < 2 * pi / sqrt (d : ℝ)
+    have p := pi_pos
+    apply div_pos.real; linarith; exact sdp
+  have kq := sqrt_spec (2 * pi / sqrt (d : ℝ)) (by linarith)
+  have kp0 : 0 < sqrt (2 * pi / sqrt (d : ℝ)) := sqrt_pos (2 * pi / sqrt (d : ℝ)) q0
+  set k := sqrt (2 * pi / sqrt (d : ℝ)) with hk
+  have kp : 0 < k := kp0
+  have kne : k ≠ 0 := by linarith
+  have hkap : ctd.kap d = complex.of_real k := by unfold ctd.kap; rw [hk]
+  have hinv : complex.inv (complex.of_real k) = complex.of_real (1 / k)
+    apply complex.ext
+    · unfold complex.inv complex.of_real complex.norm_sq; simp; field_simp
+    · unfold complex.inv complex.of_real complex.norm_sq; simp
+  unfold crp.sc
+  rw [hkap, hinv, complex.conj_mul, complex.conj_of_real]
+  have e : complex.mul (complex.mul (complex.conj b) (complex.of_real (1 / k))) (complex.mul b (complex.of_real (1 / k))) =
+      complex.mul (complex.mul (complex.conj b) b) (complex.mul (complex.of_real (1 / k)) (complex.of_real (1 / k))) := by ring
+  rw [e, complex.conj_mul_self_eq, ← complex.of_real_mul, ← complex.of_real_mul, ← complex.of_real_mul, ← complex.of_real_mul, ← complex.of_real_one]
+  have pp : pi ≠ 0 := by linarith [pi_pos]
+  have kk : k * k = 2 * pi / sqrt (d : ℝ) := kq.2
+  have kk2 : k * k * sqrt (d : ℝ) = 2 * pi
+    rw [kk]; field_simp
+  have hr : pi / area * (complex.norm_sq b * (1 / k * (1 / k)) * (M : ℝ)) = 1
+    have ha2 : 2 * area = complex.norm_sq b * (M : ℝ) * sqrt (d : ℝ) := by rw [h_area]; ring
+    field_simp
+    have e1 : area * (k * k) = complex.norm_sq b * (M : ℝ) * (k * k * sqrt (d : ℝ)) / 2 := by rw [h_area]; ring
+    rw [e1, kk2]; ring
+  rw [hr]
+
+-- ====================================================================================
+-- SECTION 2: TIGHTNESS MAKES THE FORMS AN ISOMETRY (Lean `sum_pullForm_resolutionLinearForm_apply`)
+-- ====================================================================================
+
+-> crp.pf_C (d N1 : ℕ) (c : ℂ) (w : ℕ → ℂ) (m : ℕ → ℕ) (j s t : ℕ) : ℂ :=
+  complex.mul c (complex.mul (complex.of_real (m j : ℝ)) (complex.mul (ctp.emb d N1 s (w j)) (complex.conj (ctp.emb d N1 t (w j)))))
+
+-> crp.pf_Q (n : ℕ) (u v : ℕ → ℂ) (k s t : ℕ) : ℂ := complex.mul (complex.conj (u (s * n + k))) (v (t * n + k))
+
++ crp.rearr (p mj ca a x y U V : ℂ) :
+    complex.mul (complex.mul p mj) (complex.mul (complex.mul (complex.mul ca x) U) (complex.mul (complex.mul a y) V)) =
+      complex.mul (complex.mul (complex.mul p (complex.mul ca a)) (complex.mul mj (complex.mul x y))) (complex.mul U V) := by ring
+
++ crp.pf_term (d N1 n : ℕ) (a : ℂ) (w : ℕ → ℂ) (m : ℕ → ℕ) (area : ℝ) (hn : 0 < n) (u v : ℕ → ℂ) (j k : ℕ) (hk : k < n) :
+    complex.mul (complex.of_real ((m ((j * n + k) / n) : ℝ) * pi / area)) (complex.mul (complex.conj (crp.form d N1 n a w (j * n + k) u)) (crp.form d N1 n a w (j * n + k) v)) =
+      csum (euler_totient N1) (fun s => csum (euler_totient N1) (fun t => complex.mul (crp.pf_C d N1 (complex.mul (complex.of_real (pi / area)) (complex.mul (complex.conj a) a)) w m j s t) (crp.pf_Q n u v k s t)))
+  have dm := ctd.div_mod j k n hk
+  rw [crp.conj_form d N1 n a w (j * n + k) u hn, crp.form_eq d N1 n a w (j * n + k) v hn, dm.1, dm.2, crp.mul_csum]
+  have e0 : (m j : ℝ) * pi / area = pi / area * (m j : ℝ) := by rw [mul_div_assoc.real]; ring
+  rw [e0, complex.of_real_mul, ← csum.scale_left]
+  apply csum.congr; intro s hs
+  rw [← csum.scale_left]
+  apply csum.congr; intro t ht
+  unfold crp.pf_C crp.pf_Q
+  exact crp.rearr (complex.of_real (pi / area)) (complex.of_real (m j : ℝ)) (complex.conj a) a (ctp.emb d N1 s (w j)) (complex.conj (ctp.emb d N1 t (w j))) (complex.conj (u (s * n + k))) (v (t * n + k))
+
+-- The frame sum ∑_j C_j(s, t) collapses by tightness.
++ crp.pf_frame (d N1 J M : ℕ) (w : ℕ → ℂ) (m : ℕ → ℕ) (hw : ctf.is_tight_frame d N1 J w m M) (c : ℂ) (s t : ℕ) (hs : s < euler_totient N1) (ht : t < euler_totient N1) :
+    csum J (fun j => crp.pf_C d N1 c w m j s t) = complex.mul c (if s = t then complex.of_real (M : ℝ) else complex.zero)
+  unfold crp.pf_C
+  rw [csum.scale_left, hw.sum_mul_conj s hs t ht]
+
+-- Lean `sum_pullForm_resolutionLinearForm_apply`: for a tight frame of length M with multiplicities m and
+-- area = |b|² M √d / 2, the forms m_j (π/area) conj(A_i u) A_i v, A_i = `crp.form` at scale b/κ, sum to ⟨u, v⟩.
++ crp.sum_pull_form (d N1 n J M : ℕ) (w : ℕ → ℂ) (m : ℕ → ℕ) (hw : ctf.is_tight_frame d N1 J w m M) (b : ℂ) (area : ℝ)
+    (h_area : area = complex.norm_sq b * (M : ℝ) * sqrt (d : ℝ) / 2) (hpos : area ≠ 0) (hn : 0 < n) (u v : ℕ → ℂ) :
+    csum (J * n) (fun i => complex.mul (complex.of_real ((m (i / n) : ℝ) * pi / area)) (complex.mul (complex.conj (crp.form d N1 n (crp.sc d b) w i u)) (crp.form d N1 n (crp.sc d b) w i v))) = cdot (euler_totient N1 * n) u v
+  set c := complex.mul (complex.of_real (pi / area)) (complex.mul (complex.conj (crp.sc d b)) (crp.sc d b)) with hc
+  have one : complex.mul c (complex.of_real (M : ℝ)) = complex.one
+    rw [hc, complex.mul_assoc]; exact crp.scale_const d M b area h_area hpos
+  rw [csum.rectangular_table J n]
+  have s1 : csum J (fun j => csum n (fun k => complex.mul (complex.of_real ((m ((j * n + k) / n) : ℝ) * pi / area)) (complex.mul (complex.conj (crp.form d N1 n (crp.sc d b) w (j * n + k) u)) (crp.form d N1 n (crp.sc d b) w (j * n + k) v)))) =
+      csum J (fun j => csum n (fun k => csum (euler_totient N1) (fun s => csum (euler_totient N1) (fun t => complex.mul (crp.pf_C d N1 c w m j s t) (crp.pf_Q n u v k s t)))))
+    apply csum.congr; intro j hj; apply csum.congr; intro k hk
+    rw [hc]; exact crp.pf_term d N1 n (crp.sc d b) w m area hn u v j k hk
+  rw [s1, csum.swap J n]
+  have s2 : csum n (fun k => csum J (fun j => csum (euler_totient N1) (fun s => csum (euler_totient N1) (fun t => complex.mul (crp.pf_C d N1 c w m j s t) (crp.pf_Q n u v k s t))))) =
+      csum n (fun k => csum (euler_totient N1) (fun s => crp.pf_Q n u v k s s))
+    apply csum.congr; intro k hk
+    rw [csum.swap J (euler_totient N1)]
+    apply csum.congr; intro s hs
+    rw [csum.swap J (euler_totient N1)]
+    have s3 : csum (euler_totient N1) (fun t => csum J (fun j => complex.mul (crp.pf_C d N1 c w m j s t) (crp.pf_Q n u v k s t))) =
+        csum (euler_totient N1) (fun t => if t = s then crp.pf_Q n u v k s t else complex.zero)
+      apply csum.congr; intro t ht
+      rw [csum.scale_right, crp.pf_frame d N1 J M w m hw c s t hs ht]
+      by_cases e : t = s
+      · rw [if_pos e, if_pos e.symm, one, complex.one_mul]
+      · have ne : ¬ (s = t) := by intro h0; exact e h0.symm
+        rw [if_neg e, if_neg ne, complex.mul_zero, complex.zero_mul]
+    rw [s3, csum.single (euler_totient N1) s (fun t => crp.pf_Q n u v k s t) hs]
+  rw [s2]
+  unfold cdot
+  rw [csum.rectangular_table (euler_totient N1) n, csum.swap (euler_totient N1) n]
+  apply csum.congr; intro k hk; apply csum.congr; intro s hs
+  unfold crp.pf_Q; trivial
+
+#axioms crp.sum_pull_form
+
+-- ====================================================================================
+-- SECTION 3: THE PRODUCT OF THE PULLED-BACK FACTORS AND ITS RATIONAL TRANSLATES
+-- ====================================================================================
+
++ crp.kap_ne_zero (d : ℕ) (hd : 1 ≤ d) : ctd.kap d ≠ complex.zero
+  have e : ctd.kap d = ctf.area_scale d := by rfl
+  rw [e]; exact ctf.area_scale_ne_zero d hd
+
++ crp.form_add (d N1 n : ℕ) (a : ℂ) (w : ℕ → ℂ) (i : ℕ) (z y : ℕ → ℂ) :
+    crp.form d N1 n a w i (fun p => complex.add (z p) (y p)) = complex.add (crp.form d N1 n a w i z) (crp.form d N1 n a w i y)
+  unfold crp.form
+  rw [← csum.add]
+  apply csum.congr; intro p hp; ring
+
+-- Lean `resolutionLinearForm_realImage`: the form at scale b/κ takes the real image of γ to b ⟨γ_k, w_j⟩.
++ crp.form_real_image (d N1 n : ℕ) (hd : 1 ≤ d) (hn : 0 < n) (b : ℂ) (w g : ℕ → ℂ) (i : ℕ) :
+    crp.form d N1 n (crp.sc d b) w i (ctd.real_image d N1 n g) = crp.shift d N1 n b w g i
+  rw [crp.form_eq d N1 n (crp.sc d b) w i (ctd.real_image d N1 n g) hn]
+  unfold crp.shift ctf.herm
+  rw [← csum.scale_left]
+  apply csum.congr; intro s hs
+  have hk : i % n < n := mod_lt.nat i n hn
+  have lt : s * n + i % n < euler_totient N1 * n
+    have h1 : s * n + i % n < s * n + n := by omega
+    have h2 : s * n + n = (s + 1) * n := by ring
+    have h3 : (s + 1) * n ≤ euler_totient N1 * n := mul_le_mul_right.nat n (s + 1) (euler_totient N1) (by omega)
+    omega
+  have dm := ctd.div_mod s (i % n) n hk
+  unfold ctd.real_image ctp.coord
+  rw [if_pos lt, dm.1, dm.2]
+  unfold crp.sc
+  have k0 := crp.kap_ne_zero d hd
+  have ik := complex.inv_mul_cancel (ctd.kap d) k0
+  set K := ctd.kap d with hK
+  set P := ctp.emb d N1 s (g (i % n)) with hP
+  set Q := complex.conj (ctp.emb d N1 s (w (i / n))) with hQ
+  calc complex.mul (complex.mul (complex.mul b (complex.inv K)) Q) (complex.mul K P)
+        = complex.mul b (complex.mul (complex.mul (complex.inv K) K) (complex.mul P Q)) := by ring
+    _ = complex.mul b (complex.mul P Q) := by rw [ik, complex.one_mul]
+
+-- The pulled-back product S(z) = ∏_i f_i(A_i z) (Lean `∏ i, f i ∘ A i`).
+-> crp.prod_fun (d N1 n J : ℕ) (b : ℂ) (w : ℕ → ℂ) (f : ℕ → ℂ → ℂ) (z : ℕ → ℂ) : ℂ :=
+  cprod_c (J * n) (fun i => f i (crp.form d N1 n (crp.sc d b) w i z))
+
++ crp.cprod_exp (I : ℕ) (x : ℕ → ℂ) : cprod_c I (fun i => complex.exp (x i)) = complex.exp (csum I x)
+  induction I with r ih
+  · rw [cprod_c.zero_eq, csum.zero, complex.exp_zero]
+  · rw [succ_eq_add_one.nat, cprod_c.succ_eq, csum.succ, ih, complex.exp_add]
+
++ crp.half_lit : (1 / 2 : ℝ) = 1/2 := by norm_num
+
++ crp.x_term (c Lz l : ℂ) :
+    complex.neg (complex.mul c (complex.add (complex.mul Lz (complex.conj l)) (complex.mul (complex.of_real (complex.norm_sq l)) (complex.of_real (1 / 2))))) =
+      complex.neg (complex.add (complex.mul c (complex.mul (complex.conj l) Lz)) (complex.mul (complex.of_real (1/2)) (complex.mul c (complex.mul (complex.conj l) l))))
+  rw [← complex.conj_mul_self_eq, crp.half_lit]; ring
+
+-- Lean `entireTheta_translate_finiteImage` + `thetaShift_prod`, for the pulled-back product: the rational translate T_γ S
+-- is the product of the twisted translates of the factors by b ⟨γ_k, w_j⟩, at the same linear forms.
++ crp.rat_shift_prod (d N1 n J M : ℕ) (hd : 1 ≤ d) (hn : 0 < n) (w : ℕ → ℂ) (m : ℕ → ℕ) (hw : ctf.is_tight_frame d N1 J w m M) (b : ℂ) (area : ℝ)
+    (h_area : area = complex.norm_sq b * (M : ℝ) * sqrt (d : ℝ) / 2) (hpos : area ≠ 0) (f : ℕ → ℂ → ℂ) (g z : ℕ → ℂ) :
+    ctd.rat_shift d N1 n g (crp.prod_fun d N1 n J b w f) z = cprod_c (J * n) (fun i => ctf.twisted_translate area (m (i / n)) (crp.shift d N1 n b w g i) (f i) (crp.form d N1 n (crp.sc d b) w i z))
+  unfold ctd.rat_shift
+  rw [ctd.shift_def]
+  unfold crp.prod_fun
+  have e1 : cprod_c (J * n) (fun i => f i (crp.form d N1 n (crp.sc d b) w i (fun p => complex.add (z p) (ctd.real_image d N1 n g p)))) =
+      cprod_c (J * n) (fun i => f i (complex.add (crp.form d N1 n (crp.sc d b) w i z) (crp.shift d N1 n b w g i)))
+    apply cprod_c.congr; intro i hi
+    rw [crp.form_add, crp.form_real_image d N1 n hd hn b w g i]
+  have e2 : cprod_c (J * n) (fun i => ctf.twisted_translate area (m (i / n)) (crp.shift d N1 n b w g i) (f i) (crp.form d N1 n (crp.sc d b) w i z)) =
+      cprod_c (J * n) (fun i => complex.mul (complex.exp (complex.neg (complex.add (complex.mul (complex.of_real ((m (i / n) : ℝ) * pi / area)) (complex.mul (complex.conj (crp.form d N1 n (crp.sc d b) w i (ctd.real_image d N1 n g))) (crp.form d N1 n (crp.sc d b) w i z))) (complex.mul (complex.of_real (1/2)) (complex.mul (complex.of_real ((m (i / n) : ℝ) * pi / area)) (complex.mul (complex.conj (crp.form d N1 n (crp.sc d b) w i (ctd.real_image d N1 n g))) (crp.form d N1 n (crp.sc d b) w i (ctd.real_image d N1 n g)))))))) (f i (complex.add (crp.form d N1 n (crp.sc d b) w i z) (crp.shift d N1 n b w g i))))
+    apply cprod_c.congr; intro i hi
+    rw [ctf.twisted_def, crp.x_term, crp.form_real_image d N1 n hd hn b w g i]
+  rw [e1, e2, cprod_c.mul, crp.cprod_exp, csum.neg, csum.add, csum.scale_left]
+  rw [crp.sum_pull_form d N1 n J M w m hw b area h_area hpos hn (ctd.real_image d N1 n g) z, crp.sum_pull_form d N1 n J M w m hw b area h_area hpos hn (ctd.real_image d N1 n g) (ctd.real_image d N1 n g)]
+
+#axioms crp.rat_shift_prod
+
+-- ====================================================================================
+-- SECTION 4: RESOLUTION PRODUCTS IN LEAN'S COORDINATES (Lean `IsResolutionProduct`, `.theta_translate`,
+-- `.jetSeries_translate`)
+-- ====================================================================================
+
+-- A lattice chart of the support of a test, with a bound along it, in Lean's coordinates (ctd.real_image,
+-- cm_adelic.diagonal); this is what replaces Lean's `F ∈ V.finitePart` (as `ctf.charted` does for the κ = 1 coordinates).
+-> crp.charted (d N1 n : ℕ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : Prop :=
+  ∃ (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (gm : ℕ → ℕ → ℂ) (M : ℝ), cthj.lattice_enum Fr u (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) F gm ∧ ∀ k : ℕ, complex.abs (F (cm_adelic.diagonal d N1 (gm k))) ≤ M
+
+-- Lean `IsResolutionProduct V C b w m f F`, restated with the entire theta function `ctd.theta` (Lean's coordinates; the
+-- κ = 1 version `ctf.is_resolution_product` is not the one the dictionary supports).  Factors i = (j, k) are flattened to
+-- i = j n + k < J n; the area of C is the parameter `area`; ϱ(α⁻¹γ) is `ctd.rho`, so the shift is +b ⟨γ_k, w_j⟩.
+prop_structure crp.is_resolution_product (d N1 n J : ℕ) (area : ℝ) (b : ℂ) (w : ℕ → ℂ) (m : ℕ → ℕ) (f : ℕ → ℂ → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :=
+  finite_part : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → crp.charted d N1 n (ctd.rho d N1 n g F)
+  entire : ∀ i < J * n, ∀ z : ℂ, is_canalytic_at (f i) z
+  entire_theta_translate : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → ∀ z : ℕ → ℂ, ctd.theta d N1 n (ctd.rho d N1 n g F) z = cprod_c (J * n) (fun i => ctf.twisted_translate area (m (i / n)) (crp.shift d N1 n b w g i) (f i) (crp.form d N1 n (crp.sc d b) w i z))
+
+-- Lean `IsResolutionProduct.theta_translate`: θ(vac ⊗ ϱ(α⁻¹γ) F) = ∏_i (twisted translate of f_i)(0).
++ crp.is_resolution_product.theta_translate (d N1 n J : ℕ) (area : ℝ) (b : ℂ) (w : ℕ → ℂ) (m : ℕ → ℕ) (f : ℕ → ℂ → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hF : crp.is_resolution_product d N1 n J area b w m f F) (g : ℕ → ℂ) (hg : cthj.rat_vec d N1 n g) :
+    cthj.theta (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) (fock.vacuum (euler_totient N1 * n)) (ctd.rho d N1 n g F) =
+      cprod_c (J * n) (fun i => ctf.twisted_translate area (m (i / n)) (crp.shift d N1 n b w g i) (f i) complex.zero)
+  apply ctf.theta_eq_prod_of_entire_theta_smul (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) (ctd.rho d N1 n g F) (J * n)
+      (fun i => ctf.twisted_translate area (m (i / n)) (crp.shift d N1 n b w g i) (f i)) complex.one
+      (fun i y => ctf.resolution_form_coeff d N1 n (crp.sc d b) w i y)
+  intro z
+  have e1 : (fun p => complex.mul complex.one (z p)) = z := by funext p; rw [complex.one_mul]
+  rw [e1]
+  have h := hF.entire_theta_translate g hg z
+  unfold ctd.theta at h
+  unfold crp.form at h
+  exact h
+
+-- Lean `IsResolutionProduct.jetSeries_translate`: the jet series at scale c of ϱ(α⁻¹γ) F is the product of the Taylor
+-- series of the twisted translates of the f_i at the linear forms with coefficients (b/κ · c) conj(Φ_τ(w_j)) on the
+-- variables (τ, k), coefficientwise on multi-indices.
++ crp.is_resolution_product.jet_series_translate (d N1 n J : ℕ) (area : ℝ) (b : ℂ) (w : ℕ → ℂ) (m : ℕ → ℕ) (f : ℕ → ℂ → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hF : crp.is_resolution_product d N1 n J area b w m f F) (g : ℕ → ℂ) (hg : cthj.rat_vec d N1 n g) (c : ℂ) :
+    ∀ e : ℕ → ℕ, sernau.is_midx (euler_totient N1 * n) e →
+      cthj.jet_series (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) c (ctd.rho d N1 n g F) e =
+        sernau.mvps_prod (euler_totient N1 * n) (J * n) (fun i => sernau.mvps_subst_linear (euler_totient N1 * n)
+            (fun y => ctf.resolution_form_coeff d N1 n (complex.mul (crp.sc d b) c) w i y)
+            (ctaylor (ctf.twisted_translate area (m (i / n)) (crp.shift d N1 n b w g i) (f i)))) e
+  obtain ⟨Fr, u, gm, M, ch, bd⟩ := hF.finite_part g hg
+  have hG : ∀ i < J * n, is_canalytic_at ((fun i => ctf.twisted_translate area (m (i / n)) (crp.shift d N1 n b w g i) (f i)) i) complex.zero
+    intro i hi
+    have en : ∀ z : ℂ, is_canalytic_at (f i) z := hF.entire i hi
+    exact ctf.twisted_translate_an area (m (i / n)) (crp.shift d N1 n b w g i) (f i) en
+  apply ctf.jet_series_eq_prod_of_entire_theta_smul Fr u (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) (ctd.rho d N1 n g F) gm ch M bd (J * n)
+      (fun i => ctf.twisted_translate area (m (i / n)) (crp.shift d N1 n b w g i) (f i)) c
+      (fun i y => ctf.resolution_form_coeff d N1 n (complex.mul (crp.sc d b) c) w i y) hG
+  intro z
+  have h := hF.entire_theta_translate g hg (fun p => complex.mul c (z p))
+  unfold ctd.theta at h
+  rw [h]
+  apply cprod_c.congr; intro i hi
+  unfold crp.form
+  have e : csum (euler_totient N1 * n) (fun y => complex.mul (ctf.resolution_form_coeff d N1 n (crp.sc d b) w i y) (complex.mul c (z y))) =
+      csum (euler_totient N1 * n) (fun y => complex.mul (ctf.resolution_form_coeff d N1 n (complex.mul (crp.sc d b) c) w i y) (z y))
+    apply csum.congr; intro y hy
+    unfold ctf.resolution_form_coeff
+    by_cases cc : y % n = i % n
+    · rw [if_pos cc, if_pos cc]; ring
+    · rw [if_neg cc, if_neg cc]; ring
+  rw [e]
+
+#axioms crp.is_resolution_product.theta_translate
+#axioms crp.is_resolution_product.jet_series_translate
+
+-- ====================================================================================
+-- SECTION 5: INTEGRALITY OF THE VALUES (Lean `IsResolutionProduct.norm_iota_apply_le_one`, at rational translates)
+-- ====================================================================================
+
+-- The twisted translate at 0 is the torsion value of `analysis.cm_torsion_values` (area = A = Im(w2 conj w1)).
++ crp.twisted_zero (w1 w2 : ℂ) (m : ℕ) (l : ℂ) (g : ℂ → ℂ) :
+    ctf.twisted_translate (cth_area w1 w2) m l g complex.zero = cm_tval w1 w2 m g l
+  unfold cm_tval cm_tw
+  rw [ctf.twisted_def]
+  have e0 : (m : ℝ) * pi / cth_area w1 w2 = (m : ℝ) * (pi / complex.im (complex.mul w2 (complex.conj w1))) := by unfold cth_area; rw [mul_div_assoc.real]
+  rw [e0, complex.of_real_mul, ← complex.mul_conj l]
+  have e1 : complex.neg (complex.mul (complex.mul (complex.of_real (m : ℝ)) (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))) (complex.add (complex.mul complex.zero (complex.conj l)) (complex.mul (complex.mul l (complex.conj l)) (complex.of_real (1 / 2))))) =
+      complex.neg (complex.mul (complex.mul (complex.of_real (m : ℝ)) (complex.of_real (pi / complex.im (complex.mul w2 (complex.conj w1))))) (complex.add (complex.mul complex.zero (complex.conj l)) (complex.mul (complex.of_real (1 / 2)) (complex.mul l (complex.conj l))))) := by ring
+  rw [e1, crp.half_lit]
+
+-- Rational multiples commute with the embeddings of the CM type.
++ crp.emb_nat_mul (d N1 : ℕ) (hF : ctp.field_ok d N1) (s : ℕ) (hs : s < euler_totient N1) (L : ℕ) (y : ℂ) (hy : cm_field d N1 y) :
+    ctp.emb d N1 s (complex.mul (complex.of_real (L : ℝ)) y) = complex.mul (complex.of_real (L : ℝ)) (ctp.emb d N1 s y)
+  have hE := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have hL : cm_field d N1 (complex.of_real (L : ℝ)) := csubfield.of_nat_mem (cm_field d N1) hE L
+  have pa := (ctp.place_spec N1 s hs).2.1
+  unfold ctp.emb
+  rw [cm_gal.map_mul d N1 (ctp.place N1 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd pa _ _ hL hy]
+  rw [cm_gal.fix_quad d N1 (ctp.place N1 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd pa (complex.of_real (L : ℝ)) (quad_field.of_crat d _ (crat.of_nat L))]
+
+-- Lean `exists_forall_mul_mem_Ô` for one entry: a positive integer multiple of an element of E lies in 𝔞₀.
++ crp.exists_lattice_mul (N0 d s : ℕ) (hP : cm_params N0 d) (y : ℂ) (hy : cm_field d (cm_N1 N0 s) y) :
+    ∃ L : ℕ, 1 ≤ L ∧ ctf.in_lattice d (cm_N1 N0 s) (complex.mul (complex.of_real (L : ℝ)) y)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hE := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have nf := cm_field.cnf d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have ex := cnf.exists_int_mult (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) nf y hy
+  obtain ⟨L, hL, hv⟩ := ex
+  refine ⟨L, hL, ?_⟩
+  have hLE : cm_field d (cm_N1 N0 s) (complex.of_real (L : ℝ)) := csubfield.of_nat_mem (cm_field d (cm_N1 N0 s)) hE L
+  apply ctf.in_lattice.of_at d (cm_N1 N0 s) _ (hE.1.2.2.2.2 _ _ hLE hy)
+  intro l w hw
+  rw [cpadic_place.mul l w hw]
+  have a1 := (cm_weil_alpha_at.spec N0 d s l w hP hw).1
+  have a2 := hv l w hw
+  have n1 := cpadic_place.nonneg l w hw (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w))
+  have n2 := cpadic_place.nonneg l w hw (complex.mul (complex.of_real (L : ℝ)) y)
+  nlinarith
+
+-- In the proof of Lean's norm_iota_apply_le_one: the shift b ⟨γ_k, w_j⟩ is a torsion point of C when b δ̄ ∈ Λ, δ δ̄ = N ≠ 0,
+-- w_j ∈ 𝔞₀ and γ_k ∈ E (N L times it is a period, L a denominator of γ_k).
++ crp.shift_torsion (N0 d s n N : ℕ) (hP : cm_params N0 d) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (b δ : ℂ) (hδ : quad_int d δ) (hN_ne : N ≠ 0)
+    (hN : complex.mul δ (complex.conj δ) = complex.of_real (N : ℝ)) (hbδ : clattice w1 w2 (complex.mul b (complex.conj δ)))
+    (w g : ℕ → ℂ) (i : ℕ) (hwi : ctf.in_lattice d (cm_N1 N0 s) (w (i / n))) (hgi : cm_field d (cm_N1 N0 s) (g (i % n))) :
+    cm_torsion w1 w2 (crp.shift d (cm_N1 N0 s) n b w g i)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have ex := crp.exists_lattice_mul N0 d s hP (g (i % n)) hgi
+  obtain ⟨L, hL, hlat⟩ := ex
+  have per := ctf.mul_sum_mul_conj_mem_lattice N0 d s hP w1 w2 t a1 hC (complex.mul b (complex.conj δ)) hbδ (w (i / n)) (complex.mul (complex.of_real (L : ℝ)) (g (i % n))) hlat hwi
+  have hs : csum (euler_totient (cm_N1 N0 s)) (fun c => complex.mul (ctp.emb d (cm_N1 N0 s) c (complex.mul (complex.of_real (L : ℝ)) (g (i % n)))) (complex.conj (ctp.emb d (cm_N1 N0 s) c (w (i / n))))) =
+      complex.mul (complex.of_real (L : ℝ)) (ctf.herm d (cm_N1 N0 s) (g (i % n)) (w (i / n)))
+    unfold ctf.herm
+    rw [← csum.scale_left]
+    apply csum.congr; intro c hc
+    rw [crp.emb_nat_mul d (cm_N1 N0 s) hF c hc L (g (i % n)) hgi]; ring
+  rw [hs] at per
+  have qo := (qok.iff_quad_int d δ).mpr hδ
+  have mm := qmodule.ok_mul d (clattice w1 w2) (cil.lattice_module d w1 w2 t a1 hC) δ _ qo per
+  have h1 : 1 ≤ N := by omega
+  have h2 := mul_le_mul.nat 1 N 1 L h1 hL (by omega) (by omega)
+  refine ⟨N * L, by omega, ?_⟩
+  have e : complex.mul (complex.of_real ((N * L : ℕ) : ℝ)) (crp.shift d (cm_N1 N0 s) n b w g i) =
+      complex.mul δ (complex.mul (complex.mul b (complex.conj δ)) (complex.mul (complex.of_real (L : ℝ)) (ctf.herm d (cm_N1 N0 s) (g (i % n)) (w (i / n)))))
+    unfold crp.shift
+    rw [cast_mul.real, complex.of_real_mul, ← hN]; ring
+  rw [e]; exact mm
+
++ crp.v_cprod_le (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (I : ℕ) (f : ℕ → ℂ) (h : ∀ i < I, v (f i) ≤ 1) : v (cprod_c I f) ≤ 1
+  have hrec : ∀ r : ℕ, r ≤ I → v (cprod_c r f) ≤ 1
+    intro r
+    induction r with hq0 q ih hq
+    · rw [cprod_c.zero_eq, cpadic_place.one l v hv]; linarith
+    · rw [succ_eq_add_one.nat] at hq ⊢
+      rw [cprod_c.succ_eq]
+      exact cdb.v_mul_le l v hv _ _ (ih (by omega)) (h q (by omega))
+  exact hrec I (by omega)
+
+-- Lean `IsResolutionProduct.norm_iota_apply_le_one`, at the rational translates: if F is the resolution product of the
+-- monomial sections θ^a (σ̃²)^b G^c (`cm_mono`) of degree a + 2b + 3c = m_j along w at scale b, with b δ̄ ∈ Λ,
+-- δ δ̄ = N ≠ 0 and w_j ∈ 𝔞₀, then the value θ(vac ⊗ ϱ(α⁻¹γ) F) is integral at every p-adic place of ℂ.
++ crp.is_resolution_product.norm_iota_apply_le_one (N0 d s n J N : ℕ) (hP : cm_params N0 d) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (b δ : ℂ) (w : ℕ → ℂ)
+    (m : ℕ → ℕ) (xa xb xc : ℕ → ℕ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hF : crp.is_resolution_product d (cm_N1 N0 s) n J (cth_area w1 w2) b w m (fun i => cm_mono w1 w2 t a1 (xa i) (xb i) (xc i)) F)
+    (hN_ne : N ≠ 0) (hδ : quad_int d δ) (hN : complex.mul δ (complex.conj δ) = complex.of_real (N : ℝ))
+    (hw : ∀ j < J, ctf.in_lattice d (cm_N1 N0 s) (w j)) (hx : ∀ i < J * n, xa i + 2 * xb i + 3 * xc i = m (i / n))
+    (hbδ : clattice w1 w2 (complex.mul b (complex.conj δ))) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (g : ℕ → ℂ) (hg : cthj.rat_vec d (cm_N1 N0 s) n g) :
+    v (cthj.theta (cthj.rat_vec d (cm_N1 N0 s) n) (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (fock.vacuum (euler_totient (cm_N1 N0 s) * n)) (ctd.rho d (cm_N1 N0 s) n g F)) ≤ 1
+  rw [crp.is_resolution_product.theta_translate d (cm_N1 N0 s) n J (cth_area w1 w2) b w m (fun i => cm_mono w1 w2 t a1 (xa i) (xb i) (xc i)) F hF g hg]
+  apply crp.v_cprod_le l v hv (J * n)
+  intro i hi
+  have n0 : 0 < n
+    by_contra hc
+    have z : n = 0 := by omega
+    rw [z, mul_zero.nat] at hi; omega
+  have hj : i / n < J := (div_lt_iff_lt_mul.nat i J n n0).mpr hi
+  have hk : i % n < n := mod_lt.nat i n n0
+  rw [crp.twisted_zero, ← hx i hi]
+  have tor := crp.shift_torsion N0 d s n N hP w1 w2 t a1 hC b δ hδ hN_ne hN hbδ w g i (hw (i / n) hj) (hg.1 (i % n) hk)
+  exact ctv.int_mono d (cm_params.d_mod8 N0 d hP) w1 w2 t a1 hC (xa i) (xb i) (xc i) l v (crp.shift d (cm_N1 N0 s) n b w g i) hv tor
+
+#axioms crp.is_resolution_product.norm_iota_apply_le_one
+
+-- ====================================================================================
+-- SECTION 6: THE PULLED-BACK PRODUCT IS A THETA FUNCTION FOR δ̄ 𝔞₀ⁿ (Lean `normalizedShift_prod_comp_of_mem_lattice`,
+-- `thetaShift_of_mem`, and the `hS_theta` step of `exists_isResolutionProduct_of_isTightFrame`)
+-- ====================================================================================
+
++ crp.exp_cancel (u C F : ℂ) : complex.mul (complex.exp (complex.neg u)) (complex.mul (complex.mul C (complex.exp u)) F) = complex.mul C F
+  have e : complex.mul (complex.exp (complex.neg u)) (complex.mul (complex.mul C (complex.exp u)) F) = complex.mul (complex.mul (complex.exp (complex.neg u)) (complex.exp u)) (complex.mul C F) := by ring
+  rw [e, ← complex.exp_add]
+  have z : complex.add (complex.neg u) u = complex.zero := by ring
+  rw [z, complex.exp_zero, complex.one_mul]
+
+-- Lean `thetaShift_of_mem`: twisted translation of a section of degree m by a period l multiplies it by χ(l)^m.
++ crp.tw_section (w1 w2 t : ℂ) (m : ℕ) (f : ℂ → ℂ) (hf : cm_sections w1 w2 t m f) (l : ℂ) (hl : clattice w1 w2 l) (z : ℂ) :
+    ctf.twisted_translate (cth_area w1 w2) m l f z = complex.mul (cpow_nat (cm_mult w1 w2 t l) m) (f z)
+  have hf' : cth_space w1 w2 m (fun l => cpow_nat (cm_mult w1 w2 t l) m) f := hf
+  have tr : f (complex.add z l) = complex.mul (complex.mul (cpow_nat (cm_mult w1 w2 t l) m) (cth_factor w1 w2 m l z)) (f z) := hf'.2 l hl z
+  rw [ctf.twisted_def, tr]
+  unfold cth_factor
+  have r1 : pi * (m : ℝ) = (m : ℝ) * pi := by ring
+  have r2 : complex.norm_sq l / 2 = complex.norm_sq l * (1 / 2) := by ring
+  rw [r1, r2, complex.of_real_mul (complex.norm_sq l) (1 / 2)]
+  exact crp.exp_cancel (complex.mul (complex.of_real ((m : ℝ) * pi / cth_area w1 w2)) (complex.add (complex.mul z (complex.conj l)) (complex.mul (complex.of_real (complex.norm_sq l)) (complex.of_real (1 / 2))))) (cpow_nat (cm_mult w1 w2 t l) m) (f z)
+
+-- Lean `normalizedShift_prod_comp_of_mem_lattice` (the multiplier part): when every shift is a period, the rational translate
+-- of the product of sections is the product of the multipliers times the product.
++ crp.rat_shift_lattice (d N1 n J M : ℕ) (hd : 1 ≤ d) (hn : 0 < n) (w : ℕ → ℂ) (m : ℕ → ℕ) (hw : ctf.is_tight_frame d N1 J w m M) (b : ℂ)
+    (w1 w2 t : ℂ) (h_area : cth_area w1 w2 = complex.norm_sq b * (M : ℝ) * sqrt (d : ℝ) / 2) (hpos : cth_area w1 w2 ≠ 0) (f : ℕ → ℂ → ℂ)
+    (hf : ∀ i < J * n, cm_sections w1 w2 t (m (i / n)) (f i)) (g : ℕ → ℂ) (hl : ∀ i < J * n, clattice w1 w2 (crp.shift d N1 n b w g i)) (z : ℕ → ℂ) :
+    ctd.rat_shift d N1 n g (crp.prod_fun d N1 n J b w f) z = complex.mul (cprod_c (J * n) (fun i => cpow_nat (cm_mult w1 w2 t (crp.shift d N1 n b w g i)) (m (i / n)))) (crp.prod_fun d N1 n J b w f z)
+  rw [crp.rat_shift_prod d N1 n J M hd hn w m hw b (cth_area w1 w2) h_area hpos f g z]
+  unfold crp.prod_fun
+  rw [← cprod_c.mul]
+  apply cprod_c.congr; intro i hi
+  exact crp.tw_section w1 w2 t (m (i / n)) (f i) (hf i hi) (crp.shift d N1 n b w g i) (hl i hi) (crp.form d N1 n (crp.sc d b) w i z)
+
+-- χ(l)^m for a period l, from the canonical multiplier `cm_mult.canonical` (d ≡ 7 mod 8): exp(i (√d/2) (mπ/A) |l|²).
++ crp.mult_pow (d : ℕ) (hd8 : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (l : ℂ) (hl : clattice w1 w2 l) (m : ℕ) :
+    cpow_nat (cm_mult w1 w2 t l) m = complex.exp (complex.mul (complex.mk 0 (sqrt (d : ℝ) / 2)) (complex.mul (complex.of_real ((m : ℝ) * pi / cth_area w1 w2)) (complex.mul (complex.conj l) l)))
+  rw [cm_mult.canonical d hd8 w1 w2 t a1 hC l hl, cms.exp_pow]
+  have hA := hC.pos
+  have hA0 : complex.im (complex.mul w2 (complex.conj w1)) ≠ 0 := by linarith
+  have e : complex.mul (complex.of_real (m : ℝ)) (complex.mk 0 (pi * complex.im (complex.mul (complex.conj (complex.mul (complex.conj (quad_c0 d)) l)) l) / complex.im (complex.mul w2 (complex.conj w1)))) =
+      complex.mul (complex.mk 0 (sqrt (d : ℝ) / 2)) (complex.mul (complex.of_real ((m : ℝ) * pi / cth_area w1 w2)) (complex.mul (complex.conj l) l))
+    unfold cth_area quad_c0
+    set A := complex.im (complex.mul w2 (complex.conj w1)) with hAd
+    apply complex.ext
+    · simp; ring
+    · simp; field_simp
+  rw [e]
+
+-- The product of the multipliers along the frame is exp(iπ ⟨τγ, τγ⟩) (tightness turns ∑ m_j (π/A) |A_i a|² into ⟨a, a⟩).
++ crp.mult_prod (d N1 n J M : ℕ) (hd8 : d % 8 = 7) (hn : 0 < n) (w : ℕ → ℂ) (m : ℕ → ℕ) (hw : ctf.is_tight_frame d N1 J w m M) (b : ℂ)
+    (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (h_area : cth_area w1 w2 = complex.norm_sq b * (M : ℝ) * sqrt (d : ℝ) / 2) (g : ℕ → ℂ)
+    (hl : ∀ i < J * n, clattice w1 w2 (crp.shift d N1 n b w g i)) :
+    cprod_c (J * n) (fun i => cpow_nat (cm_mult w1 w2 t (crp.shift d N1 n b w g i)) (m (i / n))) = complex.exp (complex.mul (complex.mk 0 pi) (cdot (euler_totient N1 * n) (ctp.coord d N1 n g) (ctp.coord d N1 n g)))
+  have hd : 1 ≤ d := by omega
+  have hA := hC.pos
+  have hpos : cth_area w1 w2 ≠ 0 := by unfold cth_area; linarith
+  have e1 : cprod_c (J * n) (fun i => cpow_nat (cm_mult w1 w2 t (crp.shift d N1 n b w g i)) (m (i / n))) =
+      cprod_c (J * n) (fun i => complex.exp (complex.mul (complex.mk 0 (sqrt (d : ℝ) / 2)) (complex.mul (complex.of_real ((m (i / n) : ℝ) * pi / cth_area w1 w2)) (complex.mul (complex.conj (crp.form d N1 n (crp.sc d b) w i (ctd.real_image d N1 n g))) (crp.form d N1 n (crp.sc d b) w i (ctd.real_image d N1 n g))))))
+    apply cprod_c.congr; intro i hi
+    rw [crp.mult_pow d hd8 w1 w2 t a1 hC (crp.shift d N1 n b w g i) (hl i hi) (m (i / n)), crp.form_real_image d N1 n hd hn b w g i]
+  rw [e1, crp.cprod_exp, csum.scale_left, crp.sum_pull_form d N1 n J M w m hw b (cth_area w1 w2) h_area hpos hn (ctd.real_image d N1 n g) (ctd.real_image d N1 n g), ctd.real_image_cdot d N1 n g g]
+  have dp : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by omega)
+  have s0 : 0 < sqrt (d : ℝ) := sqrt_pos (d : ℝ) dp
+  have sne : sqrt (d : ℝ) ≠ 0 := by linarith
+  have k : complex.mul (complex.mk 0 (sqrt (d : ℝ) / 2)) (complex.of_real (2 * pi / sqrt (d : ℝ))) = complex.mk 0 pi
+    apply complex.ext
+    · simp
+    · simp; field_simp
+  rw [← complex.mul_assoc, k]
+
+-- The semicharacter of α⁻¹γ is exp(−iπ ⟨τγ, τγ⟩): it cancels the multipliers (the product formula at c₀ γ*γ/2).
++ crp.semichar_mult (d N1 n : ℕ) (hF : ctp.field_ok d N1) (g : ℕ → ℂ) (hg : cthj.rat_vec d N1 n g) :
+    complex.mul (ctd.semichar d N1 n (cm_adelic.diagonal d N1 g)) (complex.exp (complex.mul (complex.mk 0 pi) (cdot (euler_totient N1 * n) (ctp.coord d N1 n g) (ctp.coord d N1 n g)))) = complex.one
+  have hd : 1 ≤ d := by have h := hF.prime.1; omega
+  have qc0 := quad_int.to_quad_field d (quad_c0 d) (quad_int.c0_mem d)
+  rw [ctd.semichar_diag d N1 n hF g hg.1, ctd.trace_abs_rp d N1 n hF (quad_c0 d) qc0 g g hg.1 hg.1, ctd.j_val d hd]
+  have hH := cdot.self_im (euler_totient N1 * n) (ctp.coord d N1 n g)
+  have dp : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by omega)
+  have s0 : 0 < sqrt (d : ℝ) := sqrt_pos (d : ℝ) dp
+  have sne : sqrt (d : ℝ) ≠ 0 := by linarith
+  set H := cdot (euler_totient N1 * n) (ctp.coord d N1 n g) (ctp.coord d N1 n g) with hHdef
+  unfold pfr.e
+  rw [← complex.exp_add]
+  have z : complex.add (complex.mul (complex.mk 0 (2 * pi)) (complex.add (complex.mul (complex.mul (complex.mk 0 (1 / sqrt (d : ℝ))) (complex.mul (quad_c0 d) (complex.of_real (1/2)))) H) (complex.conj (complex.mul (complex.mul (complex.mk 0 (1 / sqrt (d : ℝ))) (complex.mul (quad_c0 d) (complex.of_real (1/2)))) H)))) (complex.mul (complex.mk 0 pi) H) = complex.zero
+    unfold quad_c0
+    apply complex.ext
+    · simp [hH]; field_simp
+    · simp [hH]; field_simp
+  rw [z, complex.exp_zero]
+
+-- Multiplication by an element of K commutes with the embeddings of the CM type.
++ crp.emb_quad_mul (d N1 : ℕ) (hF : ctp.field_ok d N1) (s : ℕ) (hs : s < euler_totient N1) (c y : ℂ) (hc : quad_field d c) (hy : cm_field d N1 y) :
+    ctp.emb d N1 s (complex.mul c y) = complex.mul c (ctp.emb d N1 s y)
+  have hcE := cm_field.of_quad d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd c hc
+  have pa := (ctp.place_spec N1 s hs).2.1
+  unfold ctp.emb
+  rw [cm_gal.map_mul d N1 (ctp.place N1 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd pa _ _ hcE hy]
+  rw [cm_gal.fix_quad d N1 (ctp.place N1 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd pa c hc]
+
+-- Lean `h_period`: for γ ∈ δ̄ 𝔞₀ⁿ the shifts (a/δ̄) ⟨γ_k, w_j⟩ = a ⟨δ̄⁻¹γ_k, w_j⟩ are periods of C (a ∈ Λ, w_j ∈ 𝔞₀).
++ crp.shift_mem_star (N0 d s n : ℕ) (hP : cm_params N0 d) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (a δ : ℂ) (ha : clattice w1 w2 a)
+    (hδ : quad_int d δ) (hδ0 : δ ≠ complex.zero) (w g : ℕ → ℂ) (hg : ctd.star_lattice d (cm_N1 N0 s) n δ g) (i : ℕ)
+    (hwi : ctf.in_lattice d (cm_N1 N0 s) (w (i / n))) (hk : i % n < n) :
+    clattice w1 w2 (crp.shift d (cm_N1 N0 s) n (complex.mul a (complex.inv (complex.conj δ))) w g i)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hd : 1 ≤ d := by have h := hF.prime.1; omega
+  have qK := quad_field.subfield d hd
+  have qc : quad_field d (complex.conj δ) := quad_field.conj_closed d δ (quad_int.to_quad_field d δ hδ)
+  have qi : quad_field d (complex.inv (complex.conj δ)) := qK.2 (complex.conj δ) qc (complex.conj_ne_zero δ hδ0)
+  have hlat : ctf.in_lattice d (cm_N1 N0 s) (complex.mul (complex.inv (complex.conj δ)) (g (i % n))) := hg.2.2 (i % n) hk
+  have per := ctf.mul_sum_mul_conj_mem_lattice N0 d s hP w1 w2 t a1 hC a ha (w (i / n)) (complex.mul (complex.inv (complex.conj δ)) (g (i % n))) hlat hwi
+  have hgE : cm_field d (cm_N1 N0 s) (g (i % n)) := hg.1.1 (i % n) hk
+  have hs : csum (euler_totient (cm_N1 N0 s)) (fun c => complex.mul (ctp.emb d (cm_N1 N0 s) c (complex.mul (complex.inv (complex.conj δ)) (g (i % n)))) (complex.conj (ctp.emb d (cm_N1 N0 s) c (w (i / n))))) =
+      complex.mul (complex.inv (complex.conj δ)) (ctf.herm d (cm_N1 N0 s) (g (i % n)) (w (i / n)))
+    unfold ctf.herm
+    rw [← csum.scale_left]
+    apply csum.congr; intro c hc
+    rw [crp.emb_quad_mul d (cm_N1 N0 s) hF c hc (complex.inv (complex.conj δ)) (g (i % n)) qi hgE]; ring
+  rw [hs] at per
+  have e : crp.shift d (cm_N1 N0 s) n (complex.mul a (complex.inv (complex.conj δ))) w g i = complex.mul a (complex.mul (complex.inv (complex.conj δ)) (ctf.herm d (cm_N1 N0 s) (g (i % n)) (w (i / n))))
+    unfold crp.shift; ring
+  rw [e]; exact per
+
+-- The linear forms are linear along lines through 0.
++ crp.form_line (d N1 n : ℕ) (a : ℂ) (w : ℕ → ℂ) (i : ℕ) (c t : ℂ) (v : ℕ → ℂ) :
+    crp.form d N1 n a w i (cthl.line c t v) = complex.mul (complex.mul c (crp.form d N1 n a w i v)) t
+  unfold crp.form cthl.line
+  rw [← csum.scale_left, ← csum.scale_right]
+  apply csum.congr; intro y hy; ring
+
++ crp.an_cprod (K : ℕ) (F : ℕ → ℂ → ℂ) (z0 : ℂ) (h : ∀ k < K, is_canalytic_at (F k) z0) :
+    is_canalytic_at (fun z => cprod_c K (fun k => F k z)) z0
+  have hrec : ∀ r : ℕ, r ≤ K → is_canalytic_at (fun z => cprod_c r (fun k => F k z)) z0
+    intro r
+    induction r with hq0 q ih hq
+    · have e : (fun z => cprod_c 0 (fun k => F k z)) = (fun _ => complex.one) := by funext z; rfl
+      rw [e]; exact is_canalytic_at.const complex.one z0
+    · rw [succ_eq_add_one.nat] at hq ⊢
+      have e : (fun z => cprod_c (q + 1) (fun k => F k z)) = (fun z => complex.mul (cprod_c q (fun k => F k z)) (F q z)) := by funext z; rw [cprod_c.succ_eq]
+      rw [e]
+      exact is_canalytic_at.mul (fun z => cprod_c q (fun k => F k z)) (F q) z0 (ih (by omega)) (h q (by omega))
+  exact hrec K (by omega)
+
+-- Lean `hS_diff`: the pulled-back product of entire functions is entire (in the sense `ctd.entire`: a power series along
+-- every line through 0, converging on every disc).
++ crp.prod_fun_entire (d N1 n J : ℕ) (b : ℂ) (w : ℕ → ℂ) (f : ℕ → ℂ → ℂ) (hf : ∀ i < J * n, ∀ z : ℂ, is_canalytic_at (f i) z) :
+    ctd.entire (euler_totient N1 * n) (crp.prod_fun d N1 n J b w f)
+  unfold ctd.entire
+  intro c v r hr
+  set F := (fun (i : ℕ) (t : ℂ) => f i (complex.mul (complex.mul c (crp.form d N1 n (crp.sc d b) w i v)) t)) with hFd
+  have fe : (fun t => crp.prod_fun d N1 n J b w f (cthl.line c t v)) = (fun t => cprod_c (J * n) (fun i => F i t))
+    funext t
+    unfold crp.prod_fun
+    apply cprod_c.congr; intro i hi
+    rw [crp.form_line, hFd]
+  rw [fe]
+  have an : ∀ z : ℂ, is_canalytic_at (fun t => cprod_c (J * n) (fun i => F i t)) z
+    intro z
+    apply crp.an_cprod (J * n) F z
+    intro k hk
+    rw [hFd]
+    exact wlg.an_scale (f k) (complex.mul c (crp.form d N1 n (crp.sc d b) w k v)) z (hf k hk (complex.mul (complex.mul c (crp.form d N1 n (crp.sc d b) w k v)) z))
+  have der : ∀ z : ℂ, complex.abs (complex.sub z complex.zero) < r + 1 → ∃ u : ℂ, has_cderiv_at (fun t => cprod_c (J * n) (fun i => F i t)) z u
+    intro z hz
+    exact ⟨cderiv_at (fun t => cprod_c (J * n) (fun i => F i t)) z, (is_canalytic_at.cderiv_at (fun t => cprod_c (J * n) (fun i => F i t)) z (an z)).1⟩
+  have r1 : 0 < r + 1 := by linarith
+  have r2 : r < r + 1 := by linarith
+  exact ⟨hol.coeff (fun t => cprod_c (J * n) (fun i => F i t)) complex.zero r, hol.power_series (fun t => cprod_c (J * n) (fun i => F i t)) complex.zero (r + 1) r1 der r hr r2⟩
+
+-- THE THETA PROPERTY (Lean `hS_theta`): for a tight frame w of length M (vectors in 𝔞₀), a ∈ Λ, δ ∈ 𝓞_K nonzero,
+-- area(C) = |a/δ̄|² M √d / 2 and sections f_i of degree m_j, the pulled-back product S at scale a/δ̄ is a theta function
+-- for δ̄ 𝔞₀ⁿ: entire, and fixed by every signed translation S_γ, γ ∈ δ̄ 𝔞₀ⁿ.
++ crp.is_theta_function_prod (N0 d s n J M : ℕ) (hP : cm_params N0 d) (hn : 0 < n) (w : ℕ → ℂ) (m : ℕ → ℕ) (hw : ctf.is_tight_frame d (cm_N1 N0 s) J w m M)
+    (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (a δ : ℂ) (ha : clattice w1 w2 a) (hδ : quad_int d δ) (hδ0 : δ ≠ complex.zero)
+    (h_area : cth_area w1 w2 = complex.norm_sq (complex.mul a (complex.inv (complex.conj δ))) * (M : ℝ) * sqrt (d : ℝ) / 2)
+    (f : ℕ → ℂ → ℂ) (hf : ∀ i < J * n, cm_sections w1 w2 t (m (i / n)) (f i)) :
+    ctd.is_theta_function d (cm_N1 N0 s) n (ctd.star_lattice d (cm_N1 N0 s) n δ) (crp.prod_fun d (cm_N1 N0 s) n J (complex.mul a (complex.inv (complex.conj δ))) w f)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hd8 := cm_params.d_mod8 N0 d hP
+  have hd : 1 ≤ d := by omega
+  have hA := hC.pos
+  have hpos : cth_area w1 w2 ≠ 0 := by unfold cth_area; linarith
+  have hfe : ∀ i < J * n, ∀ z : ℂ, is_canalytic_at (f i) z
+    intro i hi z
+    have hs : cth_space w1 w2 (m (i / n)) (fun l => cpow_nat (cm_mult w1 w2 t l) (m (i / n))) (f i) := hf i hi
+    exact hs.1 z
+  refine ⟨crp.prod_fun_entire d (cm_N1 N0 s) n J (complex.mul a (complex.inv (complex.conj δ))) w f hfe, ?_⟩
+  intro g hg y
+  have hl : ∀ i < J * n, clattice w1 w2 (crp.shift d (cm_N1 N0 s) n (complex.mul a (complex.inv (complex.conj δ))) w g i)
+    intro i hi
+    have hj : i / n < J := (div_lt_iff_lt_mul.nat i J n hn).mpr hi
+    have hk : i % n < n := mod_lt.nat i n hn
+    exact crp.shift_mem_star N0 d s n hP w1 w2 t a1 hC a δ ha hδ hδ0 w g hg i (ctf.is_tight_frame.mem d (cm_N1 N0 s) J w m M hw (i / n) hj) hk
+  unfold ctd.signed_shift
+  rw [crp.rat_shift_lattice d (cm_N1 N0 s) n J M hd hn w m hw (complex.mul a (complex.inv (complex.conj δ))) w1 w2 t h_area hpos f hf g hl y]
+  rw [crp.mult_prod d (cm_N1 N0 s) n J M hd8 hn w m hw (complex.mul a (complex.inv (complex.conj δ))) w1 w2 t a1 hC h_area g hl]
+  rw [← complex.mul_assoc, crp.semichar_mult d (cm_N1 N0 s) n hF g hg.1, complex.one_mul]
+
+#axioms crp.is_theta_function_prod
+
+-- ====================================================================================
+-- SECTION 7: EXISTENCE OF THE RESOLUTION PRODUCT (Lean `exists_isResolutionProduct_of_isTightFrame`)
+-- ====================================================================================
+
+-- Lean `Space.exists_entireTheta_eq_of_isThetaFunction` (Fourier inversion with Frobenius' dimension count) for the
+-- lattice δ̄ 𝔞₀ⁿ, in Satori's model: every theta function for δ̄ 𝔞₀ⁿ is the entire theta function of a test whose rational
+-- translates all have lattice charts (the finite part).  NOT PROVED in Satori's prelude (it needs the finite
+-- Stone–von Neumann theorem); it is the one hypothesis of the existence theorem below.
+-> crp.fourier_inversion (d N1 n : ℕ) (δ : ℂ) : Prop :=
+  ∀ S : (ℕ → ℂ) → ℂ, ctd.is_theta_function d N1 n (ctd.star_lattice d N1 n δ) S → ∃ F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, (∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → crp.charted d N1 n (ctd.rho d N1 n g F)) ∧ ∀ y : ℕ → ℂ, ctd.theta d N1 n F y = S y
+
+-- area(C) = |a|²/N · M √d/2 with δ δ̄ = N is area(C) = |a/δ̄|² M √d/2.
++ crp.area_eq (d M N : ℕ) (a δ : ℂ) (area : ℝ) (hN_ne : N ≠ 0) (hN : complex.mul δ (complex.conj δ) = complex.of_real (N : ℝ))
+    (h_area : area = complex.norm_sq a / (N : ℝ) * (M : ℝ) * sqrt (d : ℝ) / 2) :
+    area = complex.norm_sq (complex.mul a (complex.inv (complex.conj δ))) * (M : ℝ) * sqrt (d : ℝ) / 2
+  have hNr : (N : ℝ) ≠ 0
+    have p : (0 : ℝ) < (N : ℝ) := (cast_pos.real N).mpr (by omega)
+    linarith
+  have nδ : complex.norm_sq δ = (N : ℝ)
+    rw [complex.mul_conj] at hN; exact complex.of_real_inj _ _ hN
+  have hδ0 : δ ≠ complex.zero
+    intro h0; rw [h0] at nδ
+    have z : complex.norm_sq complex.zero = 0 := by unfold complex.norm_sq; simp
+    rw [z] at nδ; exact hNr nδ.symm
+  have hc0 := complex.conj_ne_zero δ hδ0
+  have n1 : complex.norm_sq complex.one = 1 := by unfold complex.norm_sq; simp
+  have ni := complex.norm_sq_mul (complex.inv (complex.conj δ)) (complex.conj δ)
+  rw [complex.inv_mul_cancel (complex.conj δ) hc0, n1, complex.norm_sq_conj, nδ] at ni
+  rw [complex.norm_sq_mul, h_area]
+  field_simp
+  have e : complex.norm_sq a * (M : ℝ) * sqrt (d : ℝ) = complex.norm_sq a * (complex.norm_sq (complex.inv (complex.conj δ)) * (N : ℝ)) * (M : ℝ) * sqrt (d : ℝ) := by rw [← ni]; ring
+  linear_combination 2 * e
+
+-- Lean `exists_isResolutionProduct_of_isTightFrame`, for a GIVEN test F: let δ ∈ 𝓞_K with δ δ̄ = N ≠ 0, w a tight frame of
+-- length M with multiplicities m (vectors in 𝔞₀), x_i = (a_i, b_i, c_i) exponents of degree a_i + 2 b_i + 3 c_i = m_j, and
+-- C a CM lattice with a ∈ Λ and area |a|²/N · M √d/2.  If F has a lattice chart at every rational translate and its entire
+-- theta function is the pulled-back product of the monomial sections θ^a (σ̃²)^b G^c along w at scale a/δ̄, then F is the
+-- resolution product, its values θ(vac ⊗ ϱ(α⁻¹γ) F) at rational translates are integral at every p-adic place of ℂ, and
+-- its entire theta function is a theta function for δ̄ 𝔞₀ⁿ.  (No Fourier inversion is used.)
++ crp.resolution_product_of_theta_eq (N0 d s n J M N : ℕ) (hP : cm_params N0 d) (hn : 0 < n) (w : ℕ → ℂ) (m : ℕ → ℕ)
+    (δ : ℂ) (hδ : quad_int d δ) (hN_ne : N ≠ 0) (hN : complex.mul δ (complex.conj δ) = complex.of_real (N : ℝ)) (hw : ctf.is_tight_frame d (cm_N1 N0 s) J w m M)
+    (xa xb xc : ℕ → ℕ) (hx : ∀ i < J * n, xa i + 2 * xb i + 3 * xc i = m (i / n)) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (a : ℂ) (ha : clattice w1 w2 a)
+    (h_area : cth_area w1 w2 = complex.norm_sq a / (N : ℝ) * (M : ℝ) * sqrt (d : ℝ) / 2) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hch : ∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g → crp.charted d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n g F))
+    (hΘ : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n F y = crp.prod_fun d (cm_N1 N0 s) n J (complex.mul a (complex.inv (complex.conj δ))) w (fun i => cm_mono w1 w2 t a1 (xa i) (xb i) (xc i)) y) :
+    crp.is_resolution_product d (cm_N1 N0 s) n J (cth_area w1 w2) (complex.mul a (complex.inv (complex.conj δ))) w m (fun i => cm_mono w1 w2 t a1 (xa i) (xb i) (xc i)) F ∧
+      (∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → ∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g →
+        v (cthj.theta (cthj.rat_vec d (cm_N1 N0 s) n) (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (fock.vacuum (euler_totient (cm_N1 N0 s) * n)) (ctd.rho d (cm_N1 N0 s) n g F)) ≤ 1) ∧
+      ctd.is_theta_function d (cm_N1 N0 s) n (ctd.star_lattice d (cm_N1 N0 s) n δ) (ctd.theta d (cm_N1 N0 s) n F)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hd8 := cm_params.d_mod8 N0 d hP
+  have hd : 1 ≤ d := by omega
+  have hA := hC.pos
+  have hpos : cth_area w1 w2 ≠ 0 := by unfold cth_area; linarith
+  have hδ0 : δ ≠ complex.zero
+    intro h0
+    rw [h0, complex.zero_mul] at hN
+    have z := complex.of_real_inj 0 (N : ℝ) (by rw [complex.of_real_zero]; exact hN)
+    have p : (0 : ℝ) < (N : ℝ) := (cast_pos.real N).mpr (by omega)
+    linarith
+  have h_area' := crp.area_eq d M N a δ (cth_area w1 w2) hN_ne hN h_area
+  have hf : ∀ i < J * n, cm_sections w1 w2 t (m (i / n)) ((fun i => cm_mono w1 w2 t a1 (xa i) (xb i) (xc i)) i)
+    intro i hi
+    rw [← hx i hi]
+    exact cm_mono.mem w1 w2 t a1 (cm_lat.to0 d w1 w2 t a1 hC) (xa i) (xb i) (xc i)
+  have hS := crp.is_theta_function_prod N0 d s n J M hP hn w m hw w1 w2 t a1 hC a δ ha hδ hδ0 h_area' (fun i => cm_mono w1 w2 t a1 (xa i) (xb i) (xc i)) hf
+  have hΘf : ctd.theta d (cm_N1 N0 s) n F = crp.prod_fun d (cm_N1 N0 s) n J (complex.mul a (complex.inv (complex.conj δ))) w (fun i => cm_mono w1 w2 t a1 (xa i) (xb i) (xc i))
+    funext y; exact hΘ y
+  have hprod : crp.is_resolution_product d (cm_N1 N0 s) n J (cth_area w1 w2) (complex.mul a (complex.inv (complex.conj δ))) w m (fun i => cm_mono w1 w2 t a1 (xa i) (xb i) (xc i)) F
+    refine ⟨hch, ?_, ?_⟩
+    · intro i hi z
+      have hs : cth_space w1 w2 (m (i / n)) (fun l => cpow_nat (cm_mult w1 w2 t l) (m (i / n))) ((fun i => cm_mono w1 w2 t a1 (xa i) (xb i) (xc i)) i) := hf i hi
+      exact hs.1 z
+    · intro g hg z
+      rw [ctd.entire_theta_rho d (cm_N1 N0 s) n hF g hg F z, hΘf]
+      exact crp.rat_shift_prod d (cm_N1 N0 s) n J M hd hn w m hw (complex.mul a (complex.inv (complex.conj δ))) (cth_area w1 w2) h_area' hpos (fun i => cm_mono w1 w2 t a1 (xa i) (xb i) (xc i)) g z
+  have hbδ : clattice w1 w2 (complex.mul (complex.mul a (complex.inv (complex.conj δ))) (complex.conj δ))
+    have e : complex.mul (complex.mul a (complex.inv (complex.conj δ))) (complex.conj δ) = complex.mul a (complex.mul (complex.inv (complex.conj δ)) (complex.conj δ)) := by ring
+    rw [e, complex.inv_mul_cancel (complex.conj δ) (complex.conj_ne_zero δ hδ0), complex.mul_one]
+    exact ha
+  refine ⟨hprod, ?_, ?_⟩
+  · intro l v hv g hg
+    have hwm : ∀ j < J, ctf.in_lattice d (cm_N1 N0 s) (w j)
+      intro j hj; exact ctf.is_tight_frame.mem d (cm_N1 N0 s) J w m M hw j hj
+    exact crp.is_resolution_product.norm_iota_apply_le_one N0 d s n J N hP w1 w2 t a1 hC (complex.mul a (complex.inv (complex.conj δ))) δ w m xa xb xc F hprod hN_ne hδ hN hwm hx hbδ l v hv g hg
+  · rw [hΘf]; exact hS
+
+-- The existence form: if SOME test is charted at every rational translate with entire theta function equal to the
+-- pulled-back product, a resolution product exists (this replaces the hypothesis `crp.fourier_inversion`).
++ crp.exists_is_resolution_product_of_theta_eq (N0 d s n J M N : ℕ) (hP : cm_params N0 d) (hn : 0 < n) (w : ℕ → ℂ) (m : ℕ → ℕ)
+    (δ : ℂ) (hδ : quad_int d δ) (hN_ne : N ≠ 0) (hN : complex.mul δ (complex.conj δ) = complex.of_real (N : ℝ)) (hw : ctf.is_tight_frame d (cm_N1 N0 s) J w m M)
+    (xa xb xc : ℕ → ℕ) (hx : ∀ i < J * n, xa i + 2 * xb i + 3 * xc i = m (i / n)) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (a : ℂ) (ha : clattice w1 w2 a)
+    (h_area : cth_area w1 w2 = complex.norm_sq a / (N : ℝ) * (M : ℝ) * sqrt (d : ℝ) / 2)
+    (hex : ∃ F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, (∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g → crp.charted d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n g F)) ∧ ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n F y = crp.prod_fun d (cm_N1 N0 s) n J (complex.mul a (complex.inv (complex.conj δ))) w (fun i => cm_mono w1 w2 t a1 (xa i) (xb i) (xc i)) y) :
+    ∃ F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ,
+      crp.is_resolution_product d (cm_N1 N0 s) n J (cth_area w1 w2) (complex.mul a (complex.inv (complex.conj δ))) w m (fun i => cm_mono w1 w2 t a1 (xa i) (xb i) (xc i)) F ∧
+      (∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → ∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g →
+        v (cthj.theta (cthj.rat_vec d (cm_N1 N0 s) n) (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (fock.vacuum (euler_totient (cm_N1 N0 s) * n)) (ctd.rho d (cm_N1 N0 s) n g F)) ≤ 1) ∧
+      ctd.is_theta_function d (cm_N1 N0 s) n (ctd.star_lattice d (cm_N1 N0 s) n δ) (ctd.theta d (cm_N1 N0 s) n F)
+  obtain ⟨F, hch, hΘ⟩ := hex
+  exact ⟨F, crp.resolution_product_of_theta_eq N0 d s n J M N hP hn w m δ hδ hN_ne hN hw xa xb xc hx w1 w2 t a1 hC a ha h_area F hch hΘ⟩
+
+-- Lean `exists_isResolutionProduct_of_isTightFrame`, from Fourier inversion (`crp.fourier_inversion`, the hypothesis
+-- hinv): the corollary of `crp.exists_is_resolution_product_of_theta_eq` applied to S = the pulled-back product, which is a
+-- theta function for δ̄ 𝔞₀ⁿ by `crp.is_theta_function_prod`.
++ crp.exists_is_resolution_product_of_is_tight_frame (N0 d s n J M N : ℕ) (hP : cm_params N0 d) (hn : 0 < n) (w : ℕ → ℂ) (m : ℕ → ℕ)
+    (δ : ℂ) (hδ : quad_int d δ) (hN_ne : N ≠ 0) (hN : complex.mul δ (complex.conj δ) = complex.of_real (N : ℝ)) (hw : ctf.is_tight_frame d (cm_N1 N0 s) J w m M)
+    (xa xb xc : ℕ → ℕ) (hx : ∀ i < J * n, xa i + 2 * xb i + 3 * xc i = m (i / n)) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (a : ℂ) (ha : clattice w1 w2 a)
+    (h_area : cth_area w1 w2 = complex.norm_sq a / (N : ℝ) * (M : ℝ) * sqrt (d : ℝ) / 2) (hinv : crp.fourier_inversion d (cm_N1 N0 s) n δ) :
+    ∃ F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ,
+      crp.is_resolution_product d (cm_N1 N0 s) n J (cth_area w1 w2) (complex.mul a (complex.inv (complex.conj δ))) w m (fun i => cm_mono w1 w2 t a1 (xa i) (xb i) (xc i)) F ∧
+      (∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → ∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g →
+        v (cthj.theta (cthj.rat_vec d (cm_N1 N0 s) n) (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (fock.vacuum (euler_totient (cm_N1 N0 s) * n)) (ctd.rho d (cm_N1 N0 s) n g F)) ≤ 1) ∧
+      ctd.is_theta_function d (cm_N1 N0 s) n (ctd.star_lattice d (cm_N1 N0 s) n δ) (ctd.theta d (cm_N1 N0 s) n F)
+  have hA := hC.pos
+  have hδ0 : δ ≠ complex.zero
+    intro h0
+    rw [h0, complex.zero_mul] at hN
+    have z := complex.of_real_inj 0 (N : ℝ) (by rw [complex.of_real_zero]; exact hN)
+    have p : (0 : ℝ) < (N : ℝ) := (cast_pos.real N).mpr (by omega)
+    linarith
+  have h_area' := crp.area_eq d M N a δ (cth_area w1 w2) hN_ne hN h_area
+  have hf : ∀ i < J * n, cm_sections w1 w2 t (m (i / n)) ((fun i => cm_mono w1 w2 t a1 (xa i) (xb i) (xc i)) i)
+    intro i hi
+    rw [← hx i hi]
+    exact cm_mono.mem w1 w2 t a1 (cm_lat.to0 d w1 w2 t a1 hC) (xa i) (xb i) (xc i)
+  have hS := crp.is_theta_function_prod N0 d s n J M hP hn w m hw w1 w2 t a1 hC a δ ha hδ hδ0 h_area' (fun i => cm_mono w1 w2 t a1 (xa i) (xb i) (xc i)) hf
+  have ex := hinv (crp.prod_fun d (cm_N1 N0 s) n J (complex.mul a (complex.inv (complex.conj δ))) w (fun i => cm_mono w1 w2 t a1 (xa i) (xb i) (xc i))) hS
+  exact crp.exists_is_resolution_product_of_theta_eq N0 d s n J M N hP hn w m δ hδ hN_ne hN hw xa xb xc hx w1 w2 t a1 hC a ha h_area ex
+
+#axioms crp.resolution_product_of_theta_eq
+#axioms crp.exists_is_resolution_product_of_theta_eq
+#axioms crp.exists_is_resolution_product_of_is_tight_frame
+
+-- ====================================================================================
+-- SECTION 8: THETA PRODUCTS ALONG THE FRAME OF POWERS OF ζ (Lean IntegralVacuum `zetaCoord`, `IsThetaProduct`,
+-- `IsThetaProduct.theta_eq_one`, `exists_isThetaProduct`)
+-- ====================================================================================
+
+-- Lean `zetaCoord s k y` = −Tr_(E/K)(y ζ̄^k)/q₁; with Satori's sign convention for ϱ the coordinate enters with +:
+-- ⟨y, ζ^k⟩/q₁, where ⟨y, ζ^k⟩ = ∑_τ Φ_τ(y) conj(Φ_τ(ζ^k)) = Tr_(E/K)(y ζ̄^k).
+-> crp.zeta_coord (d N1 k : ℕ) (y : ℂ) : ℂ := complex.mul (complex.inv (complex.of_real (N1 : ℝ))) (ctf.herm d N1 y (cpow_nat (zeta_q N1) k))
+
+-- Lean `IsThetaProduct V C Ω e F` (q₁ = cm_N1 N0 s): F is the resolution product of θ^q₁ along the frame of the powers ζ^k,
+-- k < q₁, each with multiplicity q₁, at scale Ω/q₁ (Lean: q₁ copies of ζ^k carrying θ; the same product); its values at
+-- rational translates are integral; its theta function is a theta function for (q₁ e) 𝔞₀ⁿ.  The theta values in Lean's
+-- product form are `crp.is_theta_product.theta_translate`; the jet series are those of the `resolution` field
+-- (`crp.is_resolution_product.jet_series_translate`).
+prop_structure crp.is_theta_product (N0 d s n : ℕ) (w1 w2 t a1 Om : ℂ) (e : ℕ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :=
+  resolution : crp.is_resolution_product d (cm_N1 N0 s) n (cm_N1 N0 s) (cth_area w1 w2) (complex.mul Om (complex.inv (complex.of_real (cm_N1 N0 s : ℝ)))) (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) (fun _ => cm_N1 N0 s) (fun i => cm_mono w1 w2 t a1 (cm_N1 N0 s) 0 0) F
+  norm_le_one : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → ∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g → v (cthj.theta (cthj.rat_vec d (cm_N1 N0 s) n) (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (fock.vacuum (euler_totient (cm_N1 N0 s) * n)) (ctd.rho d (cm_N1 N0 s) n g F)) ≤ 1
+  is_theta_function : ctd.is_theta_function d (cm_N1 N0 s) n (ctd.star_lattice d (cm_N1 N0 s) n (complex.of_real ((cm_N1 N0 s * e : ℕ) : ℝ))) (ctd.theta d (cm_N1 N0 s) n F)
+
++ crp.cprod_rect (A B : ℕ) (f : ℕ → ℕ → ℂ) :
+    cprod_c (A * B) (fun i => f (i / B) (i % B)) = cprod_c A (fun k => cprod_c B (fun j => f k j))
+  induction A with a ih
+  · rw [zero_mul.nat, cprod_c.zero_eq, cprod_c.zero_eq]
+  · rw [succ_eq_add_one.nat]
+    have dim : (a + 1) * B = a * B + B := by ring
+    rw [dim, cmh.cprod_split, ih, cprod_c.succ_eq]
+    have e : cprod_c B (fun j => f ((a * B + j) / B) ((a * B + j) % B)) = cprod_c B (fun j => f a j)
+      apply cprod_c.congr; intro j hj
+      have dm := ctd.div_mod a j B hj
+      rw [dm.1, dm.2]
+    rw [e]
+
++ crp.mono_theta_pow (w1 w2 t a1 : ℂ) (q : ℕ) : cm_mono w1 w2 t a1 q 0 0 = (fun z => cpow_nat (cm_theta w1 w2 t z) q)
+  funext z
+  unfold cm_mono
+  rw [ctf.pow_zero, ctf.pow_zero, complex.mul_one, complex.mul_one]
+
+-- Twisted translation in degree q of h^q at 0 is the q-th power of the degree-one twisted translate of h at 0.
++ crp.tw_pow (area : ℝ) (q : ℕ) (l : ℂ) (h : ℂ → ℂ) :
+    ctf.twisted_translate area q l (fun z => cpow_nat (h z) q) complex.zero = cpow_nat (ctf.twisted_translate area 1 l h complex.zero) q
+  rw [ctf.twisted_def, ctf.twisted_def, cpow_nat.mul_dist, cms.exp_pow]
+  have r : (q : ℝ) * pi / area = (q : ℝ) * (((1 : ℕ) : ℝ) * pi / area)
+    rw [cast_one.real, mul_div_assoc.real 1 pi area, mul_div_assoc.real (q : ℝ) pi area]; ring
+  rw [r, complex.of_real_mul (q : ℝ) (((1 : ℕ) : ℝ) * pi / area)]
+  have e : complex.neg (complex.mul (complex.mul (complex.of_real (q : ℝ)) (complex.of_real (((1 : ℕ) : ℝ) * pi / area))) (complex.add (complex.mul complex.zero (complex.conj l)) (complex.mul (complex.of_real (complex.norm_sq l)) (complex.of_real (1 / 2))))) =
+      complex.mul (complex.of_real (q : ℝ)) (complex.neg (complex.mul (complex.of_real (((1 : ℕ) : ℝ) * pi / area)) (complex.add (complex.mul complex.zero (complex.conj l)) (complex.mul (complex.of_real (complex.norm_sq l)) (complex.of_real (1 / 2)))))) := by ring
+  rw [e]
+
+-- Lean `IsThetaProduct.theta_translate`: θ(vac ⊗ ϱ(α⁻¹γ) F) = ∏_(k < q₁) ∏_(j < n) (U¹ θ at the shift ζ-coord_k(γ_j) Ω, at 0)^q₁.
++ crp.is_theta_product.theta_translate (N0 d s n : ℕ) (w1 w2 t a1 Om : ℂ) (e : ℕ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hT : crp.is_theta_product N0 d s n w1 w2 t a1 Om e F)
+    (g : ℕ → ℂ) (hg : cthj.rat_vec d (cm_N1 N0 s) n g) :
+    cthj.theta (cthj.rat_vec d (cm_N1 N0 s) n) (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (fock.vacuum (euler_totient (cm_N1 N0 s) * n)) (ctd.rho d (cm_N1 N0 s) n g F) =
+      cprod_c (cm_N1 N0 s) (fun k => cprod_c n (fun j => cpow_nat (ctf.twisted_translate (cth_area w1 w2) 1 (complex.mul (crp.zeta_coord d (cm_N1 N0 s) k (g j)) Om) (cm_theta w1 w2 t) complex.zero) (cm_N1 N0 s)))
+  rw [crp.is_resolution_product.theta_translate d (cm_N1 N0 s) n (cm_N1 N0 s) (cth_area w1 w2) (complex.mul Om (complex.inv (complex.of_real (cm_N1 N0 s : ℝ)))) (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) (fun _ => cm_N1 N0 s) (fun i => cm_mono w1 w2 t a1 (cm_N1 N0 s) 0 0) F hT.resolution g hg]
+  rw [← crp.cprod_rect (cm_N1 N0 s) n (fun k j => cpow_nat (ctf.twisted_translate (cth_area w1 w2) 1 (complex.mul (crp.zeta_coord d (cm_N1 N0 s) k (g j)) Om) (cm_theta w1 w2 t) complex.zero) (cm_N1 N0 s))]
+  apply cprod_c.congr; intro i hi
+  have es : crp.shift d (cm_N1 N0 s) n (complex.mul Om (complex.inv (complex.of_real (cm_N1 N0 s : ℝ)))) (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) g i = complex.mul (crp.zeta_coord d (cm_N1 N0 s) (i / n) (g (i % n))) Om
+    unfold crp.shift crp.zeta_coord; ring
+  rw [es, crp.mono_theta_pow, crp.tw_pow]
+
+-- Lean `IsThetaProduct.theta_eq_one` (at the translate by γ = 0): the theta value is 1.
++ crp.is_theta_product.theta_eq_one (N0 d s n : ℕ) (hP : cm_params N0 d) (w1 w2 t a1 Om : ℂ) (hC : cm_lat0 w1 w2 t a1) (e : ℕ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hT : crp.is_theta_product N0 d s n w1 w2 t a1 Om e F) :
+    cthj.theta (cthj.rat_vec d (cm_N1 N0 s) n) (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (fock.vacuum (euler_totient (cm_N1 N0 s) * n)) (ctd.rho d (cm_N1 N0 s) n (fun _ => complex.zero) F) = complex.one
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have z0 : cm_field d (cm_N1 N0 s) complex.zero := (cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd).1.1
+  have hg : cthj.rat_vec d (cm_N1 N0 s) n (fun _ => complex.zero)
+    constructor
+    · intro i hi; exact z0
+    · intro i hi; trivial
+  rw [crp.is_theta_product.theta_translate N0 d s n w1 w2 t a1 Om e F hT (fun _ => complex.zero) hg]
+  apply cprod_c.ones; intro k hk
+  apply cprod_c.ones; intro j hj
+  have hc : crp.zeta_coord d (cm_N1 N0 s) k complex.zero = complex.zero
+    unfold crp.zeta_coord ctf.herm
+    have hs : csum (euler_totient (cm_N1 N0 s)) (fun c => complex.mul (ctp.emb d (cm_N1 N0 s) c complex.zero) (complex.conj (ctp.emb d (cm_N1 N0 s) c (cpow_nat (zeta_q (cm_N1 N0 s)) k)))) = complex.zero
+      apply csum.zero_of_all_zero; intro c hc
+      have pa := (ctp.place_spec (cm_N1 N0 s) c hc).2.1
+      unfold ctp.emb
+      rw [cm_gal.map_zero d (cm_N1 N0 s) (ctp.place (cm_N1 N0 s) c) hF.prime hF.d4 hF.N1_pos hF.not_dvd pa, complex.zero_mul]
+    rw [hs, complex.mul_zero]
+  rw [hc, complex.zero_mul, ctf.twisted_def]
+  have z1 : complex.add complex.zero complex.zero = complex.zero := by ring
+  have nz : complex.norm_sq complex.zero = 0 := by unfold complex.norm_sq; simp
+  rw [z1, cm_theta.zero w1 w2 t a1 hC, nz, complex.of_real_zero]
+  have z2 : complex.neg (complex.mul (complex.of_real (((1 : ℕ) : ℝ) * pi / cth_area w1 w2)) (complex.add (complex.mul complex.zero (complex.conj complex.zero)) (complex.mul complex.zero (complex.of_real (1 / 2))))) = complex.zero := by ring
+  rw [z2, complex.exp_zero, complex.mul_one, cpow_nat.one]
+
++ crp.scale_cancel (Om E Q : ℂ) (hE : E ≠ complex.zero) (hQ : Q ≠ complex.zero) :
+    complex.mul (complex.mul Om E) (complex.inv (complex.mul Q E)) = complex.mul Om (complex.inv Q)
+  have hQE : complex.mul Q E ≠ complex.zero
+    intro h0
+    have h1 := complex.inv_mul_cancel Q hQ
+    have h2 : complex.mul (complex.mul (complex.inv Q) (complex.mul Q E)) (complex.inv E) = complex.one
+      calc complex.mul (complex.mul (complex.inv Q) (complex.mul Q E)) (complex.inv E) = complex.mul (complex.mul (complex.inv Q) Q) (complex.mul E (complex.inv E)) := by ring
+        _ = complex.one := by rw [h1, complex.mul_inv_cancel E hE, complex.mul_one]
+    rw [h0, complex.mul_zero, complex.zero_mul] at h2
+    have h3 : complex.re complex.zero = complex.re complex.one := by rw [h2]
+    simp at h3
+  calc complex.mul (complex.mul Om E) (complex.inv (complex.mul Q E)) = complex.mul (complex.mul (complex.mul Om E) (complex.inv (complex.mul Q E))) (complex.mul (complex.inv Q) Q) := by rw [complex.inv_mul_cancel Q hQ, complex.mul_one]
+    _ = complex.mul (complex.mul Om (complex.inv Q)) (complex.mul (complex.mul Q E) (complex.inv (complex.mul Q E))) := by ring
+    _ = complex.mul Om (complex.inv Q) := by rw [complex.mul_inv_cancel (complex.mul Q E) hQE, complex.mul_one]
+
+-- Lean `exists_isThetaProduct`, from Fourier inversion for (q₁ e) 𝔞₀ⁿ: if C is a CM lattice of area |Ω|² √d / 2 with
+-- Ω e ∈ Λ (e ≥ 1), there is a theta product for C, Ω and e (δ = q₁ e, the frame of the ζ^k with multiplicity q₁, θ^q₁).
++ crp.exists_is_theta_product (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 0 < n) (w1 w2 t a1 Om : ℂ) (hC : cm_lat d w1 w2 t a1) (e : ℕ) (he1 : 1 ≤ e)
+    (he : clattice w1 w2 (complex.mul Om (complex.of_real (e : ℝ)))) (h_area : cth_area w1 w2 = complex.norm_sq Om * sqrt (d : ℝ) / 2)
+    (hinv : crp.fourier_inversion d (cm_N1 N0 s) n (complex.of_real ((cm_N1 N0 s * e : ℕ) : ℝ))) :
+    ∃ F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, crp.is_theta_product N0 d s n w1 w2 t a1 Om e F
+  have hq := cm_params.N1_pos N0 d s hP
+  have hqe : 1 ≤ cm_N1 N0 s * e
+    have h := mul_le_mul.nat 1 (cm_N1 N0 s) 1 e hq he1 (by omega) (by omega)
+    omega
+  have hNne : (cm_N1 N0 s * e) * (cm_N1 N0 s * e) ≠ 0
+    have h := mul_le_mul.nat 1 (cm_N1 N0 s * e) 1 (cm_N1 N0 s * e) hqe hqe (by omega) (by omega)
+    omega
+  have hδ : quad_int d (complex.of_real ((cm_N1 N0 s * e : ℕ) : ℝ))
+    refine ⟨((cm_N1 N0 s * e : ℕ) : ℤ), 0, ?_⟩
+    have hc : (((cm_N1 N0 s * e : ℕ) : ℤ) : ℝ) = ((cm_N1 N0 s * e : ℕ) : ℝ) := by norm_num
+    unfold c_of_int
+    apply complex.ext <;> simp [hc]
+  have hN : complex.mul (complex.of_real ((cm_N1 N0 s * e : ℕ) : ℝ)) (complex.conj (complex.of_real ((cm_N1 N0 s * e : ℕ) : ℝ))) = complex.of_real (((cm_N1 N0 s * e) * (cm_N1 N0 s * e) : ℕ) : ℝ)
+    rw [complex.conj_of_real, ← complex.of_real_mul, cast_mul.real (cm_N1 N0 s * e) (cm_N1 N0 s * e)]
+  have hw := ctf.is_tight_frame_zeta_pow N0 d s hP (cm_N1 N0 s)
+  have hx : ∀ i < cm_N1 N0 s * n, (fun (_ : ℕ) => cm_N1 N0 s) i + 2 * (fun (_ : ℕ) => 0) i + 3 * (fun (_ : ℕ) => 0) i = (fun (_ : ℕ) => cm_N1 N0 s) (i / n)
+    intro i hi; ring
+  have qr : (0 : ℝ) < (cm_N1 N0 s : ℝ) := (cast_pos.real (cm_N1 N0 s)).mpr (by omega)
+  have er : (0 : ℝ) < (e : ℝ) := (cast_pos.real e).mpr (by omega)
+  have h_area' : cth_area w1 w2 = complex.norm_sq (complex.mul Om (complex.of_real (e : ℝ))) / ((((cm_N1 N0 s * e) * (cm_N1 N0 s * e) : ℕ) : ℝ)) * ((cm_N1 N0 s * cm_N1 N0 s : ℕ) : ℝ) * sqrt (d : ℝ) / 2
+    have ne : complex.norm_sq (complex.of_real (e : ℝ)) = (e : ℝ) * (e : ℝ) := by unfold complex.norm_sq complex.of_real; simp
+    rw [complex.norm_sq_mul, ne, cast_mul.real (cm_N1 N0 s * e) (cm_N1 N0 s * e), cast_mul.real (cm_N1 N0 s) e, cast_mul.real (cm_N1 N0 s) (cm_N1 N0 s), h_area]
+    field_simp
+  have ex := crp.exists_is_resolution_product_of_is_tight_frame N0 d s n (cm_N1 N0 s) (cm_N1 N0 s * cm_N1 N0 s) ((cm_N1 N0 s * e) * (cm_N1 N0 s * e)) hP hn (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) (fun _ => cm_N1 N0 s) (complex.of_real ((cm_N1 N0 s * e : ℕ) : ℝ)) hδ hNne hN hw (fun _ => cm_N1 N0 s) (fun _ => 0) (fun _ => 0) hx w1 w2 t a1 hC (complex.mul Om (complex.of_real (e : ℝ))) he h_area' hinv
+  obtain ⟨F, hprod, hint, hth⟩ := ex
+  have hE : complex.of_real (e : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero e (by omega)
+  have hQ : complex.of_real (cm_N1 N0 s : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero (cm_N1 N0 s) (by omega)
+  have escale : complex.mul (complex.mul Om (complex.of_real (e : ℝ))) (complex.inv (complex.conj (complex.of_real ((cm_N1 N0 s * e : ℕ) : ℝ)))) = complex.mul Om (complex.inv (complex.of_real (cm_N1 N0 s : ℝ)))
+    rw [complex.conj_of_real, cast_mul.real (cm_N1 N0 s) e, complex.of_real_mul]
+    exact crp.scale_cancel Om (complex.of_real (e : ℝ)) (complex.of_real (cm_N1 N0 s : ℝ)) hE hQ
+  rw [escale] at hprod
+  exact ⟨F, ⟨hprod, hint, hth⟩⟩
+
+#axioms crp.is_theta_product.theta_translate
+#axioms crp.is_theta_product.theta_eq_one
+#axioms crp.exists_is_theta_product
+
+-- Lean `exists_isThetaProduct` for a GIVEN test (no Fourier inversion): if C is a CM lattice of area |Ω|² √d / 2 with
+-- Ω e ∈ Λ (e ≥ 1) and F is charted at every rational translate with entire theta function the pulled-back product of
+-- θ^q₁ along the frame of the ζ^k (multiplicity q₁) at scale Ω/q₁, then F is a theta product for C, Ω and e.
++ crp.theta_product_of_theta_eq (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 0 < n) (w1 w2 t a1 Om : ℂ) (hC : cm_lat d w1 w2 t a1) (e : ℕ) (he1 : 1 ≤ e)
+    (he : clattice w1 w2 (complex.mul Om (complex.of_real (e : ℝ)))) (h_area : cth_area w1 w2 = complex.norm_sq Om * sqrt (d : ℝ) / 2) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hch : ∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g → crp.charted d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n g F))
+    (hΘ : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n F y = crp.prod_fun d (cm_N1 N0 s) n (cm_N1 N0 s) (complex.mul Om (complex.inv (complex.of_real (cm_N1 N0 s : ℝ)))) (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) (fun i => cm_mono w1 w2 t a1 (cm_N1 N0 s) 0 0) y) :
+    crp.is_theta_product N0 d s n w1 w2 t a1 Om e F
+  have hq := cm_params.N1_pos N0 d s hP
+  have hqe : 1 ≤ cm_N1 N0 s * e
+    have h := mul_le_mul.nat 1 (cm_N1 N0 s) 1 e hq he1 (by omega) (by omega)
+    omega
+  have hNne : (cm_N1 N0 s * e) * (cm_N1 N0 s * e) ≠ 0
+    have h := mul_le_mul.nat 1 (cm_N1 N0 s * e) 1 (cm_N1 N0 s * e) hqe hqe (by omega) (by omega)
+    omega
+  have hδ : quad_int d (complex.of_real ((cm_N1 N0 s * e : ℕ) : ℝ))
+    refine ⟨((cm_N1 N0 s * e : ℕ) : ℤ), 0, ?_⟩
+    have hc : (((cm_N1 N0 s * e : ℕ) : ℤ) : ℝ) = ((cm_N1 N0 s * e : ℕ) : ℝ) := by norm_num
+    unfold c_of_int
+    apply complex.ext <;> simp [hc]
+  have hN : complex.mul (complex.of_real ((cm_N1 N0 s * e : ℕ) : ℝ)) (complex.conj (complex.of_real ((cm_N1 N0 s * e : ℕ) : ℝ))) = complex.of_real (((cm_N1 N0 s * e) * (cm_N1 N0 s * e) : ℕ) : ℝ)
+    rw [complex.conj_of_real, ← complex.of_real_mul, cast_mul.real (cm_N1 N0 s * e) (cm_N1 N0 s * e)]
+  have hw := ctf.is_tight_frame_zeta_pow N0 d s hP (cm_N1 N0 s)
+  have hx : ∀ i < cm_N1 N0 s * n, (fun (_ : ℕ) => cm_N1 N0 s) i + 2 * (fun (_ : ℕ) => 0) i + 3 * (fun (_ : ℕ) => 0) i = (fun (_ : ℕ) => cm_N1 N0 s) (i / n)
+    intro i hi; ring
+  have qr : (0 : ℝ) < (cm_N1 N0 s : ℝ) := (cast_pos.real (cm_N1 N0 s)).mpr (by omega)
+  have er : (0 : ℝ) < (e : ℝ) := (cast_pos.real e).mpr (by omega)
+  have h_area' : cth_area w1 w2 = complex.norm_sq (complex.mul Om (complex.of_real (e : ℝ))) / ((((cm_N1 N0 s * e) * (cm_N1 N0 s * e) : ℕ) : ℝ)) * ((cm_N1 N0 s * cm_N1 N0 s : ℕ) : ℝ) * sqrt (d : ℝ) / 2
+    have ne : complex.norm_sq (complex.of_real (e : ℝ)) = (e : ℝ) * (e : ℝ) := by unfold complex.norm_sq complex.of_real; simp
+    rw [complex.norm_sq_mul, ne, cast_mul.real (cm_N1 N0 s * e) (cm_N1 N0 s * e), cast_mul.real (cm_N1 N0 s) e, cast_mul.real (cm_N1 N0 s) (cm_N1 N0 s), h_area]
+    field_simp
+  have hE : complex.of_real (e : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero e (by omega)
+  have hQ : complex.of_real (cm_N1 N0 s : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero (cm_N1 N0 s) (by omega)
+  have escale : complex.mul (complex.mul Om (complex.of_real (e : ℝ))) (complex.inv (complex.conj (complex.of_real ((cm_N1 N0 s * e : ℕ) : ℝ)))) = complex.mul Om (complex.inv (complex.of_real (cm_N1 N0 s : ℝ)))
+    rw [complex.conj_of_real, cast_mul.real (cm_N1 N0 s) e, complex.of_real_mul]
+    exact crp.scale_cancel Om (complex.of_real (e : ℝ)) (complex.of_real (cm_N1 N0 s : ℝ)) hE hQ
+  have hΘ' : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n F y = crp.prod_fun d (cm_N1 N0 s) n (cm_N1 N0 s) (complex.mul (complex.mul Om (complex.of_real (e : ℝ))) (complex.inv (complex.conj (complex.of_real ((cm_N1 N0 s * e : ℕ) : ℝ))))) (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) (fun i => cm_mono w1 w2 t a1 ((fun (_ : ℕ) => cm_N1 N0 s) i) ((fun (_ : ℕ) => 0) i) ((fun (_ : ℕ) => 0) i)) y
+    intro y; rw [escale]; exact hΘ y
+  have res := crp.resolution_product_of_theta_eq N0 d s n (cm_N1 N0 s) (cm_N1 N0 s * cm_N1 N0 s) ((cm_N1 N0 s * e) * (cm_N1 N0 s * e)) hP hn (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) (fun _ => cm_N1 N0 s) (complex.of_real ((cm_N1 N0 s * e : ℕ) : ℝ)) hδ hNne hN hw (fun _ => cm_N1 N0 s) (fun _ => 0) (fun _ => 0) hx w1 w2 t a1 hC (complex.mul Om (complex.of_real (e : ℝ))) he h_area' F hch hΘ'
+  obtain ⟨hprod, hint, hth⟩ := res
+  rw [escale] at hprod
+  exact ⟨hprod, hint, hth⟩
+
+-- The existence form of `crp.theta_product_of_theta_eq` (in place of `crp.fourier_inversion`).
++ crp.exists_is_theta_product_of_theta_eq (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 0 < n) (w1 w2 t a1 Om : ℂ) (hC : cm_lat d w1 w2 t a1) (e : ℕ) (he1 : 1 ≤ e)
+    (he : clattice w1 w2 (complex.mul Om (complex.of_real (e : ℝ)))) (h_area : cth_area w1 w2 = complex.norm_sq Om * sqrt (d : ℝ) / 2)
+    (hex : ∃ F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, (∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g → crp.charted d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n g F)) ∧ ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n F y = crp.prod_fun d (cm_N1 N0 s) n (cm_N1 N0 s) (complex.mul Om (complex.inv (complex.of_real (cm_N1 N0 s : ℝ)))) (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) (fun i => cm_mono w1 w2 t a1 (cm_N1 N0 s) 0 0) y) :
+    ∃ F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, crp.is_theta_product N0 d s n w1 w2 t a1 Om e F
+  obtain ⟨F, hch, hΘ⟩ := hex
+  exact ⟨F, crp.theta_product_of_theta_eq N0 d s n hP hn w1 w2 t a1 Om hC e he1 he h_area F hch hΘ⟩
+
+#axioms crp.theta_product_of_theta_eq
+#axioms crp.exists_is_theta_product_of_theta_eq
+
+-- The area of the lattice Ω₀ 𝓞_K of `ctf.cm_curve` is |Ω₀|² √d / 2 (Lean `QuadField.area_eq_of_eq_scaledIdeal`).
++ crp.cm_curve_area (d : ℕ) (hd4 : d % 4 = 3) :
+    cth_area (ctf.cm_curve d 0) (ctf.cm_curve d 1) = complex.norm_sq (ctf.cm_period d) * sqrt (d : ℝ) / 2
+  have hd : 1 ≤ d := by omega
+  have hC := ctf.cm_curve_is_cm d hd4
+  unfold cth_area
+  rw [qid.area d hd4 (ctf.cm_curve d 0) (ctf.cm_curve d 1) (ctf.cm_period d) (qok d) (qlat.ok d hd4) hC.pos (ctf.lattice_cm_curve d hd4), qnorm.ok d hd]
+  have habs : complex.abs (ctf.cm_period d) ^ 2 = complex.norm_sq (ctf.cm_period d) := by rw [← complex.abs_sq]; ring
+  rw [habs]; ring
+
+-- Lean `exists_isThetaProduct_cmCurve`, from Fourier inversion for q₁ 𝔞₀ⁿ: a theta product of level one exists for the
+-- lattice Ω₀ 𝓞_K of `ctf.cm_curve`.
++ crp.exists_is_theta_product_cm_curve (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 0 < n)
+    (hinv : crp.fourier_inversion d (cm_N1 N0 s) n (complex.of_real ((cm_N1 N0 s * 1 : ℕ) : ℝ))) :
+    ∃ F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, crp.is_theta_product N0 d s n (ctf.cm_curve d 0) (ctf.cm_curve d 1) (ctf.cm_curve d 2) (ctf.cm_curve d 3) (ctf.cm_period d) 1 F
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have he : clattice (ctf.cm_curve d 0) (ctf.cm_curve d 1) (complex.mul (ctf.cm_period d) (complex.of_real ((1 : ℕ) : ℝ)))
+    rw [cast_one.real, complex.of_real_one, complex.mul_one]
+    exact ctf.cm_period_mem_lattice d hd4
+  exact crp.exists_is_theta_product N0 d s n hP hn (ctf.cm_curve d 0) (ctf.cm_curve d 1) (ctf.cm_curve d 2) (ctf.cm_curve d 3) (ctf.cm_period d) (ctf.cm_curve_is_cm d hd4) 1 (by omega) he (crp.cm_curve_area d hd4) hinv
+
+#axioms crp.exists_is_theta_product_cm_curve
+
+-- Lean `exists_isThetaProduct_cmCurve` for a GIVEN test (no Fourier inversion): a test for the lattice Ω₀ 𝓞_K of
+-- `ctf.cm_curve`, charted at every rational translate, whose entire theta function is the pulled-back product of θ^q₁
+-- along the ζ^k at scale Ω₀/q₁, is a theta product of level one.
++ crp.theta_product_cm_curve_of_theta_eq (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 0 < n) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hch : ∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g → crp.charted d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n g F))
+    (hΘ : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n F y = crp.prod_fun d (cm_N1 N0 s) n (cm_N1 N0 s) (complex.mul (ctf.cm_period d) (complex.inv (complex.of_real (cm_N1 N0 s : ℝ)))) (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) (fun i => cm_mono (ctf.cm_curve d 0) (ctf.cm_curve d 1) (ctf.cm_curve d 2) (ctf.cm_curve d 3) (cm_N1 N0 s) 0 0) y) :
+    crp.is_theta_product N0 d s n (ctf.cm_curve d 0) (ctf.cm_curve d 1) (ctf.cm_curve d 2) (ctf.cm_curve d 3) (ctf.cm_period d) 1 F
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have he : clattice (ctf.cm_curve d 0) (ctf.cm_curve d 1) (complex.mul (ctf.cm_period d) (complex.of_real ((1 : ℕ) : ℝ)))
+    rw [cast_one.real, complex.of_real_one, complex.mul_one]
+    exact ctf.cm_period_mem_lattice d hd4
+  exact crp.theta_product_of_theta_eq N0 d s n hP hn (ctf.cm_curve d 0) (ctf.cm_curve d 1) (ctf.cm_curve d 2) (ctf.cm_curve d 3) (ctf.cm_period d) (ctf.cm_curve_is_cm d hd4) 1 (by omega) he (crp.cm_curve_area d hd4) F hch hΘ
+
+-- The existence form (in place of `crp.fourier_inversion`).
++ crp.exists_is_theta_product_cm_curve_of_theta_eq (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 0 < n)
+    (hex : ∃ F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, (∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g → crp.charted d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n g F)) ∧ ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n F y = crp.prod_fun d (cm_N1 N0 s) n (cm_N1 N0 s) (complex.mul (ctf.cm_period d) (complex.inv (complex.of_real (cm_N1 N0 s : ℝ)))) (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) (fun i => cm_mono (ctf.cm_curve d 0) (ctf.cm_curve d 1) (ctf.cm_curve d 2) (ctf.cm_curve d 3) (cm_N1 N0 s) 0 0) y) :
+    ∃ F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, crp.is_theta_product N0 d s n (ctf.cm_curve d 0) (ctf.cm_curve d 1) (ctf.cm_curve d 2) (ctf.cm_curve d 3) (ctf.cm_period d) 1 F
+  obtain ⟨F, hch, hΘ⟩ := hex
+  exact ⟨F, crp.theta_product_cm_curve_of_theta_eq N0 d s n hP hn F hch hΘ⟩
+
+#axioms crp.theta_product_cm_curve_of_theta_eq
+#axioms crp.exists_is_theta_product_cm_curve_of_theta_eq

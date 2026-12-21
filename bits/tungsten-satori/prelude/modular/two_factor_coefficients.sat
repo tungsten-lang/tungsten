@@ -1,0 +1,100 @@
+-- Separate local estimates for factors with opposite phases.
+import modular.opposite_local_estimate
+import modular.two_factor_laplace
+
+-> dsnear.block (n : ℕ) (s : ℕ → ℝ) (g : ℕ → ℕ → ℂ) (gap : ℕ) : ℝ :=
+  complex.norm_sq (cmat.det n (cmat.block_diag_part s g))^gap
+
+prop_structure dsnear.coefficient (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (gap : ℕ) (ψ : (ℕ → ℕ → ℂ) → ℂ) :=
+  invariant : ∀ A X Y, cmat.in_max_compact n s A → cmat.is_indef_unitary n s X → cmat.is_indef_unitary n s Y → (∀ x, cmat.det n x≠complex.zero → hmat.weight_minors n w (cmat.mul n A x)=hmat.weight_minors n w x) → cmat.eq_on n Y (cmat.mul n A X) → ψ Y=ψ X
+  off : ∀ g, cmat.is_indef_unitary n s g → complex.abs (ψ g)^4*dsnear.block n s g gap≤1
+
++ dsnear.block.nonneg (n : ℕ) (s : ℕ → ℝ) (g : ℕ → ℕ → ℂ) (gap : ℕ) : 0≤dsnear.block n s g gap
+  exact pow_nonneg.real _ gap (complex.norm_sq_nonneg (cmat.det n (cmat.block_diag_part s g)))
+
+prop_structure LaplacePair.factors (P : LaplacePair α) (l l2 : ℕ → ℤ) :=
+  H : btwo.is_two_factor P.one P.mul P.d P.r P.m P.sign P.sign2 P.w P.w2 P.j P.j2 P.tau P.B P.phase
+  hB : 1≤P.B
+  hβ : 1≤P.beta
+  hT : 1≤P.T
+  hg : ∀ a, 0≤P.decay a
+  hE : exp (-(100*P.T))≤(1/P.beta)^(100*P.N)
+  hh : (10 : ℝ)^30*(P.T*P.T*P.T)≤(P.gap : ℝ)
+  left : dsnear.coefficient (P.d+P.r) P.sign P.w P.gap P.psi
+  right : dsnear.coefficient P.m P.sign2 P.w2 P.gap P.psi2
+  decay : ∀ a, complex.abs (P.psi (P.j a))≤P.decay a^(18*P.N)
+  bounded : ∀ a, complex.abs (P.psi2 (P.j2 a))≤1
+  average : ∃ R H0, dsnear.average (P.d+P.r) P.sign l P.T P.psi R H0 ∧ ∀ i<P.d+P.r, dsnear.lowest_k_type (P.d+P.r) P.sign l i=P.w i
+  opposite : dsnear.opposite P.m P.sign2 P.w2 l2 P.T P.psi2
+
++ LaplacePair.factors.abs (P : LaplacePair α) (l l2 : ℕ → ℤ) (h : P.factors l l2) (a : α) :
+    complex.abs (P.value a)=complex.abs (P.psi (P.j a))*complex.abs (P.psi2 (P.j2 a))
+  have z := h.H.2.2.2.2.2.2.2.2.2.2.1 a
+  unfold LaplacePair.value
+  rw [complex.abs_mul,complex.abs_mul,complex.abs_exp]; simp [z,exp_zero]; ring
+
++ LaplacePair.factors.off (P : LaplacePair α) (l l2 : ℕ → ℤ) (h : P.factors l l2) (a : α) :
+    complex.abs (P.value a)^4*((complex.norm_sq (cmat.det (P.d+P.r) (cmat.block_diag_part P.sign (P.j a)))*complex.norm_sq (cmat.det P.m (cmat.block_diag_part P.sign2 (P.j2 a))))^P.gap)≤1
+  have u := h.left.off (P.j a) (h.H.2.1 a)
+  have r := h.right.off (P.j2 a) (h.H.2.2.1 a)
+  have rp := mul_nonneg.real _ _ (pow_nonneg.real _ 4 (complex.abs_nonneg (P.psi2 (P.j2 a)))) (dsnear.block.nonneg P.m P.sign2 (P.j2 a) P.gap)
+  have both := mul_le_mul_of_nonneg_left.real _ _ _ u rp
+  unfold dsnear.block at both r
+  rw [LaplacePair.factors.abs P l l2 h a,mul_pow.real,mul_pow.real]; linarith
+
++ LaplacePair.factors.bounds (P : LaplacePair α) (l l2 : ℕ → ℤ) (h : P.factors l l2) : P.bounds
+  obtain ⟨R,A,avg,w⟩ := h.average
+  refine ⟨avg.sign,h.opposite.sign,h.H,h.hB,h.hβ,h.hT,h.hg,h.hE,h.hh,?_,?_,?_,?_,LaplacePair.factors.off P l l2 h⟩
+  · intro a; rw [LaplacePair.factors.abs P l l2 h a]
+    have le := mul_le_mul_of_nonneg_left.real _ _ _ (h.bounded a) (complex.abs_nonneg (P.psi (P.j a)))
+    linarith [h.decay a]
+  · intro a b unit unit2 eq eq2
+    constructor
+    · exact h.left.invariant (P.j b) (P.j a) (P.j (P.mul b a)) unit (h.H.2.1 a) (h.H.2.1 (P.mul b a)) eq (h.H.2.2.2.2.2.1 b a)
+    exact h.right.invariant (P.j2 b) (P.j2 a) (P.j2 (P.mul b a)) unit2 (h.H.2.2.1 a) (h.H.2.2.1 (P.mul b a)) eq2 (h.H.2.2.2.2.2.2.1 b a)
+  · intro a near
+    have g := dsnear.average.gaussian (P.d+P.r) P.sign l P.T P.psi R A avg h.hT (P.j a) (h.H.2.1 a) near
+    have lin := dsnear.linear.eq (P.d+P.r) (dsnear.lowest_k_type (P.d+P.r) P.sign l) P.w w (P.j a)
+    rw [lin] at g; unfold dsnear.linear at g
+    have k := dsnear.kappa.bounds (P.d+P.r) l (P.j a)
+    exact ⟨dsnear.kappa (P.d+P.r) l (P.j a),k.1,k.2,g⟩
+  intro a near
+  obtain ⟨k,lo,hi,g⟩ := h.opposite.gaussian h.hT (P.j2 a) (h.H.2.2.1 a) near
+  unfold dsnear.linear at g
+  exact ⟨k,lo,hi,g⟩
+
+-> LaplacePair.small (P : LaplacePair α) (l l2 : ℕ → ℤ) (a : α) : Prop :=
+  dsnear.small (P.d+P.r) P.sign l P.T (P.j a) ∧ dsnear.small P.m P.sign2 l2 P.T (P.j2 a)
+
++ LaplacePair.factors.core (P : LaplacePair α) (l l2 : ℕ → ℤ) (h : P.factors l l2) (a : α)
+    (small : P.small l l2 a) : P.core a
+  obtain ⟨R,A,avg,w⟩ := h.average
+  constructor
+  · exact dsnear.average.half (P.d+P.r) P.sign l P.T P.psi R A avg h.hT (P.j a) (h.H.2.1 a) small.1
+  exact h.opposite.half h.hT (P.j2 a) (h.H.2.2.1 a) small.2
+
++ AmpRule.mass.mono (R : AmpRule α) (C D E : α → Prop) (p : R.positive C) (sub : ∀ x, C x → D x → E x) :
+    R.mass D≤R.mass E
+  unfold AmpRule.mass
+  apply sum_le_sum_real_m50; intro i hi
+  obtain ⟨mem,r,rp,w⟩ := p.2 i hi
+  by_cases h : D (R.point i)
+  · rw [if_pos h,if_pos (sub _ mem h)]; linarith
+  rw [if_neg h]; by_cases k : E (R.point i)
+  · rw [if_pos k,w]; simp; linarith
+  rw [if_neg k]; linarith
+
+-> BesselGraphSum.small_mass (G : BesselGraphSum) (P : LaplacePair α) (l l2 : ℕ → ℤ) (j : (ℕ → ℕ → ℂ) → α) : Prop :=
+  ∃ A : ℝ, 0<A ∧ ∀ N : ℕ, ∃ t, N≤t ∧
+    A/P.beta^(20*P.N)≤(G.sample t).mass (fun S => P.small l l2 (j S)) ∧
+    (G.sample t).mean (fun S => P.majorant (j S))≤2*16^(8*P.N)*A
+
++ BesselGraphSum.mass.of_small (G : BesselGraphSum) (P : LaplacePair α) (l l2 : ℕ → ℤ)
+    (C : (ℕ → ℕ → ℂ) → Prop) (j : (ℕ → ℕ → ℂ) → α)
+    (p : ∀ t, (G.sample t).positive C) (h : P.factors l l2) (mass : G.small_mass P l l2 j) :
+    G.mass P j
+  obtain ⟨A,pos,cofinal⟩ := mass
+  refine ⟨A,pos,?_⟩; intro N
+  obtain ⟨t,ht,lo,hi⟩ := cofinal N
+  have sub := AmpRule.mass.mono (G.sample t) C (fun S => P.small l l2 (j S)) (fun S => P.core (j S)) (p t) (fun S hs => LaplacePair.factors.core P l l2 h (j S))
+  exact ⟨t,ht,le_trans.real _ _ _ lo sub,hi⟩

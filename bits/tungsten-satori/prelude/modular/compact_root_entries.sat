@@ -1,0 +1,68 @@
+-- The two triangular laws determine all required entries
+-- of the differential except for the positive-root terms.
+import modular.compact_root_count
+
+-> dsnear.entry_rule (n : ℕ) (s : ℕ → ℝ) (l w μ : ℕ → ℤ) (d : Mat n n → Mat n n → ℂ) (f : ℂ) : Prop :=
+  ∀ i<n, ∀ j<n, s i=s j →
+    (l i<l j → d (cmat.matrix_unit i j) (cmat.minus (cmat.matrix_unit i j))=d (cmat.matrix_unit i j) cmat.null_matrix) ∧
+    (l j≤l i → d (cmat.matrix_unit i j) cmat.null_matrix=
+      complex.mul f (complex.of_real ((if i=j then w i-μ i else (0 : ℤ)) : ℝ)))
+
++ dsnear.ordered.entries (n : ℕ) (s : ℕ → ℝ) (l w μ : ℕ → ℤ) (A X x : Mat n n) (D : Mat n n → Mat n n → Mat n n → ℂ)
+    (p : dsnear.ordered n s l w μ) (a : cmat.det n A≠complex.zero) (h : cmat.is_accretive n X) (k : cmat.in_max_compact n s x)
+    (d : pair_diff.has (cmat.in_max_compact n s) n (dsnear.paired.term n w μ A X) (dsnear.polar.term n w (fun i => -μ i) A X) D) :
+    dsnear.entry_rule n s l w μ (D x) (dsnear.polar.term n w (fun i => -μ i) A X x)
+  intro i hi j hj same; constructor
+  · intro lt; apply pair_diff.has.left_fixed _ n _ D _ i j x d k
+    intro t ht; exact dsnear.ordered.upper n s l w μ A X x i j t p h k hi hj same lt ht
+  intro le; apply pair_diff.has.power _ n _ D _ i j x _ d k
+  intro t ht; exact dsnear.ordered.lower n s l w μ A X x i j t p a h k hi hj same le ht
+
+-> dsnear.root_part (s : ℕ → ℝ) (l : ℕ → ℤ) (d : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ) → ℂ) (Y : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if dsnear.positive s l i j then complex.mul (d (cmat.matrix_unit i j) (cmat.minus (cmat.matrix_unit i j))) (Y i j) else complex.zero
+
++ dsnear.entry_rule.split (n : ℕ) (s : ℕ → ℝ) (l w μ : ℕ → ℤ) (d : Mat n n → Mat n n → ℂ) (f : ℂ) (Y : Mat n n)
+    (a : dsnear.entry_rule n s l w μ d f) (b : cmat.in_block_diag_alg n s Y) (i j : ℕ) (hi : i<n) (hj : j<n) :
+    complex.mul (d (cmat.matrix_unit i j) cmat.null_matrix) (Y i j)=
+      complex.add (dsnear.root_part s l d Y i j) (if j=i then dsnear.diagonal w μ Y f j else complex.zero)
+  unfold dsnear.root_part dsnear.positive
+  by_cases u : s i=s j ∧ l i<l j
+  · have e : j≠i := by intro v; have t := u.2; rw [v] at t; omega
+    rw [if_pos u,if_neg e,(a i hi j hj u.1).1 u.2]; ring
+  rw [if_neg u]
+  by_cases e : j=i
+  · rw [if_pos e,e]
+    have r := (a i hi i hi (by rfl)).2 (by omega)
+    have v : i=i := by rfl
+    rw [if_pos v] at r; rw [r]; unfold dsnear.diagonal; ring
+  rw [if_neg e]; by_cases same : s i=s j
+  · have le : l j≤l i
+      by_contra bad; apply u; exact ⟨same,by omega⟩
+    have r := (a i hi j hj same).2 le
+    have v : i≠j := by omega
+    rw [if_neg v,int_cast_zero.real,complex.of_real_zero] at r; rw [r]; ring
+  rw [b i hi j hj same]; ring
+
++ dsnear.entry_rule.sum (n : ℕ) (s : ℕ → ℝ) (l w μ : ℕ → ℤ) (d : Mat n n → Mat n n → ℂ) (f : ℂ) (Y : Mat n n)
+    (a : dsnear.entry_rule n s l w μ d f) (b : cmat.in_block_diag_alg n s Y) (p : pair_diff.linear n d) :
+    d Y cmat.null_matrix=complex.add (csum n (fun i => csum n (dsnear.root_part s l d Y i))) (csum n (dsnear.diagonal w μ Y f))
+  have z := pair_diff.linear.units
+  have y := z n d Y p
+  rw [y,←csum.add]
+  apply csum.congr; intro i hi
+  have u := csum.single n i (dsnear.diagonal w μ Y f) hi
+  rw [←u,←csum.add]; apply csum.congr; intro j hj
+  have t := dsnear.entry_rule.split
+  exact t n s l w μ d f Y i j a b hi hj
+
++ cmat.divergence.split (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (D : Mat n n → Mat n n → Mat n n → ℂ)
+    (f : Mat n n → ℂ) (B x : Mat n n) :
+    cmat.divergence n s l D f B x=
+      complex.add (csum n (fun i => csum n (dsnear.root_part s l (D x) (cmat.orbit_value n B x) i)))
+        (csum n (dsnear.diagonal (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) (cmat.orbit_value n B x) (f x)))
+  rw [←dsnear.correction.sum,←csum.add]
+  unfold cmat.divergence; apply csum.congr; intro i hi; rw [←csum.add]; apply csum.congr; intro j hj
+  unfold dsnear.root_part dsnear.correction dsnear.positive
+  by_cases u : s i=s j ∧ l i<l j
+  · simp only [if_pos u]; unfold cmat.parts_term; trivial
+  simp only [if_neg u]; ring

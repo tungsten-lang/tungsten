@@ -1,0 +1,227 @@
+-- Normal equations on the lift and on the additional test directions.
+import algebra.frame_periods
+import algebra.embedded_operator_bound
+
++ MetricFrame.adjoint_entry (F : MetricFrame) (x : ℕ → ℂ) (a : ℕ) :
+    F.table_adjoint F.basis x a=cmat.pairing F.ambient F.metric (fun i => F.basis i a) x
+  unfold MetricFrame.table_adjoint cmat.pairing cdot cmat.apply cmat.adj; trivial
+
++ MetricFrame.normal_left (F : MetricFrame) (reg : F.regular) (x y : ℕ → ℂ) :
+    cmat.pairing F.ambient F.metric (F.project x) (F.project y)=cmat.pairing F.ambient F.metric (F.project x) y
+  have e : ∀ z : ℕ → ℂ, cmat.pairing F.ambient F.metric (F.project x) z=cdot F.dim (F.coordinates x) (F.table_adjoint F.basis z)
+    intro z; unfold MetricFrame.project MetricFrame.synthesize cmat.pairing MetricFrame.table_adjoint
+    rw [cmat.adjoint_pairing_rect]
+  rw [e,e]; unfold cdot; apply csum.congr; intro a ha
+  rw [MetricFrame.adjoint_entry,MetricFrame.adjoint_entry,MetricFrame.project_normal F reg y a ha]
+
++ MetricFrame.normal_right (F : MetricFrame) (reg : F.regular) (herm : cmat.is_hermitian F.ambient F.metric) (x y : ℕ → ℂ) :
+    cmat.pairing F.ambient F.metric (F.project x) (F.project y)=cmat.pairing F.ambient F.metric x (F.project y)
+  have e : ∀ z : ℕ → ℂ, cmat.pairing F.ambient F.metric z (F.project y)=cdot F.dim (F.table_adjoint F.basis z) (F.coordinates y)
+    intro z; exact MetricFrame.table_pairing F F.dim F.basis herm z (F.coordinates y)
+  rw [e,e]; unfold cdot; apply csum.congr; intro a ha
+  rw [MetricFrame.adjoint_entry,MetricFrame.adjoint_entry,MetricFrame.project_normal F reg x a ha]
+
+-> MetricFrame.remainder (F : MetricFrame) (x : ℕ → ℂ) (i : ℕ) : ℂ :=
+  complex.sub (x i) (F.project x i)
+
++ MetricFrame.remainder_orthogonal (F : MetricFrame) (reg : F.regular) (x : ℕ → ℂ) (a : ℕ) (ha : a<F.dim) :
+    cmat.pairing F.ambient F.metric (fun i => F.basis i a) (F.remainder x)=complex.zero
+  have e : cmat.pairing F.ambient F.metric (fun i => F.basis i a) (F.remainder x)=complex.sub (cmat.pairing F.ambient F.metric (fun i => F.basis i a) x) (cmat.pairing F.ambient F.metric (fun i => F.basis i a) (F.project x))
+    unfold cmat.pairing cdot cmat.apply MetricFrame.remainder; rw [←csum.sub]
+    apply csum.congr; intro i hi
+    rw [←csum.scale_left,←csum.scale_left,←csum.scale_left,←csum.sub]
+    apply csum.congr; intro j hj; ring
+  rw [e,MetricFrame.project_normal F reg x a ha,complex.sub_self]
+
++ MetricFrame.remainder_pairing (F : MetricFrame) (x y : ℕ → ℂ)
+    (h : cmat.pairing F.ambient F.metric (F.remainder x) y=complex.zero) :
+    cmat.pairing F.ambient F.metric x y=cmat.pairing F.ambient F.metric (F.project x) y
+  have e : cmat.pairing F.ambient F.metric x y=complex.add (cmat.pairing F.ambient F.metric (F.remainder x) y) (cmat.pairing F.ambient F.metric (F.project x) y)
+    unfold cmat.pairing cdot MetricFrame.remainder; rw [←csum.add]
+    apply csum.congr; intro i hi; rw [complex.conj_sub]; ring
+  rw [e,h,complex.zero_add]
+
+-- A conjugate of a lift vector need only lie in the span of the lift
+-- and the kernel directions already used for the finite-place tests.
+-> MetricFrame.test_span (F : MetricFrame) (E : (ℕ → ℕ → ℂ)) (eligible : α → Prop) (op : α → (ℕ → ℕ → ℂ)) : Prop :=
+  ∀ σ : ℂ → ℂ, cfield_aut σ → ∀ c : ℕ → ℂ, ∃ x : ℕ → ℂ,
+    (∀ i < F.ambient, σ (complex.conj (x i))=complex.conj (σ (F.synthesize c i))) ∧
+    (F.contains x ∨
+      ∃ w : α, eligible w ∧ (∃ u : ℕ → ℂ, ∀ i < F.ambient, F.remainder x i=cmat.apply F.ambient E u i) ∧
+        (∀ i < F.ambient, cmat.apply F.ambient (op w) (F.remainder x) i=complex.zero))
+
++ MetricFrame.test_span.normal (F : MetricFrame) (reg : F.regular) (herm : cmat.is_hermitian F.ambient F.metric)
+    (E : (ℕ → ℕ → ℂ)) (eligible : α → Prop) (op : α → (ℕ → ℕ → ℂ)) (span : F.test_span E eligible op)
+    (y : ℕ → ℂ) (test : cmat.passes_kernel_tests F.ambient F.dim F.metric F.basis E eligible op y)
+    (σ : ℂ → ℂ) (aut : cfield_aut σ) :
+    ∃ x : ℕ → ℂ, (∀ i < F.ambient, σ (complex.conj (x i))=complex.conj (σ (F.project y i))) ∧
+      cmat.pairing F.ambient F.metric x (F.project y)=cmat.pairing F.ambient F.metric x y
+  obtain ⟨x,eq,h⟩ := span σ aut (F.coordinates y)
+  refine ⟨x,eq,?_⟩
+  have zero : cmat.pairing F.ambient F.metric (F.remainder x) y=complex.zero
+    obtain z | k := h
+    · have e := (MetricFrame.mem_iff_project_eq F reg x).mp z
+      unfold cmat.pairing cdot; apply csum.zero_of_all_zero; intro i hi
+      unfold MetricFrame.remainder; rw [e i hi,complex.sub_self]; apply complex.ext <;> simp
+    obtain ⟨w,hw,mem,ker⟩ := k
+    exact test w hw (F.remainder x) mem ker (MetricFrame.remainder_orthogonal F reg x)
+  rw [←MetricFrame.normal_right F reg herm x y,MetricFrame.normal_left F reg x y,MetricFrame.remainder_pairing F x y zero]
+
+-> cmat.map_vector (σ : ℂ → ℂ) (x : ℕ → ℂ) (i : ℕ) : ℂ := σ (x i)
+
++ cmat.map_vector.apply (σ : ℂ → ℂ) (aut : cfield_aut σ) (n : ℕ) (A : (ℕ → ℕ → ℂ)) (x : ℕ → ℂ) :
+    cmat.apply n (cmat.map σ A) (cmat.map_vector σ x)=cmat.map_vector σ (cmat.apply n A x)
+  funext i; unfold cmat.apply cmat.map_vector cmat.map
+  rw [cfield_aut.csum σ aut]; apply csum.congr; intro j hj; rw [aut.2.2.1]
+
++ cmat.map_vector.pairing (σ : ℂ → ℂ) (aut : cfield_aut σ) (n : ℕ) (H : (ℕ → ℕ → ℂ)) (x t y : ℕ → ℂ)
+    (eq : ∀ i < n, σ (complex.conj (x i))=complex.conj (σ (t i))) :
+    cmat.pairing n (cmat.map σ H) (cmat.map_vector σ t) (cmat.map_vector σ y)=σ (cmat.pairing n H x y)
+  unfold cmat.pairing; rw [cmat.map_vector.apply σ aut]
+  unfold cdot cmat.map_vector; rw [cfield_aut.csum σ aut]; apply csum.congr; intro i hi; rw [aut.2.2.1,eq i hi]
+
++ cmat.energy.of_normal (n : ℕ) (H : (ℕ → ℕ → ℂ)) (pos : cmat.is_psd n H) (t y : ℕ → ℂ)
+    (eq : cmat.pairing n H t t=cmat.pairing n H t y) : cmat.energy n H t≤cmat.energy n H y
+  have cs := cmat.psd_pairing_cauchy_schwarz n H pos t y
+  rw [←eq] at cs; unfold complex.norm_sq at cs; unfold cmat.energy
+  by_contra h; nlinarith [pos.2 t,pos.2 y]
+
++ MetricFrame.test_span.contracts (F : MetricFrame) (reg : F.regular) (herm : cmat.is_hermitian F.ambient F.metric)
+    (E : (ℕ → ℕ → ℂ)) (eligible : α → Prop) (op : α → (ℕ → ℕ → ℂ)) (span : F.test_span E eligible op)
+    (y : ℕ → ℂ) (test : cmat.passes_kernel_tests F.ambient F.dim F.metric F.basis E eligible op y)
+    (σ : ℂ → ℂ) (aut : cfield_aut σ) (pos : cmat.is_psd F.ambient (cmat.map σ F.metric)) :
+    cmat.energy F.ambient (cmat.map σ F.metric) (cmat.map_vector σ (F.project y))≤cmat.energy F.ambient (cmat.map σ F.metric) (cmat.map_vector σ y)
+  obtain ⟨x,eq,norm⟩ := MetricFrame.test_span.normal F reg herm E eligible op span y test σ aut
+  apply cmat.energy.of_normal F.ambient _ pos
+  rw [cmat.map_vector.pairing σ aut F.ambient F.metric x (F.project y) _ eq,cmat.map_vector.pairing σ aut F.ambient F.metric x (F.project y) _ eq,norm]
+
++ cmat.apply_scaled_vector (n : ℕ) (A : (ℕ → ℕ → ℂ)) (c : ℂ) (x : ℕ → ℂ) :
+    cmat.apply n A (fun i => complex.mul c (x i))=(fun i => complex.mul c (cmat.apply n A x i))
+  funext i; unfold cmat.apply; rw [←csum.scale_left]; apply csum.congr; intro j hj; ring
+
++ cmat.energy.scaled (n : ℕ) (H : (ℕ → ℕ → ℂ)) (r : ℝ) (y : ℕ → ℂ) :
+    cmat.energy n H (fun i => complex.mul (complex.of_real r) (y i))=(r*r)*cmat.energy n H y
+  unfold cmat.energy cmat.pairing; rw [cmat.apply_scaled_vector,cdot.scale_left,cdot.scale_right]
+  simp; ring
+
++ MetricFrame.project_apply (F : MetricFrame) (m : ℕ) (Y : (ℕ → ℕ → ℂ)) (v : ℕ → ℂ) :
+    F.synthesize (cmat.apply m (F.compress Y) v)=F.project (cmat.apply m Y v)
+  have e : cmat.apply m (F.compress Y) v=F.coordinates (cmat.apply m Y v)
+    funext a; unfold MetricFrame.coordinates; unfold MetricFrame.compress
+    unfold cmat.frame_compression cmat.cross_gram
+    rw [cmat.apply_mul_fun F.dim m,cmat.apply_mul_fun F.ambient m]
+    unfold cmat.apply cmat.mul; trivial
+  rw [e]; rfl
+
+-> MetricFrame.comparison_vector (F : MetricFrame) (m : ℕ) (G : (ℕ → ℕ → ℂ)) (v : ℕ → ℂ) : ℕ → ℂ :=
+  cmat.apply m G (cmat.apply F.dim (cmat.adj (cmat.cross_gram F.ambient F.metric F.basis G)) v)
+
++ MetricFrame.compressed_image_apply (F : MetricFrame) (m : ℕ) (G : (ℕ → ℕ → ℂ)) (r : ℝ)
+    (herm : cmat.is_hermitian F.ambient F.metric) (v : ℕ → ℂ) :
+    cmat.apply F.dim (cmat.compressed_image F.ambient m r F.metric F.basis G) v=
+      F.comparison_vector m G (fun i => complex.mul (complex.of_real r) (v i))
+  have a : cmat.adj (cmat.cross_gram F.ambient F.metric F.basis G)=cmat.mul F.ambient (cmat.adj G) (cmat.mul F.ambient F.metric F.basis)
+    funext i; funext j; exact cmat.adj_cross_gram F.ambient F.metric F.basis G herm i j
+  unfold MetricFrame.comparison_vector
+  rw [←cmat.apply_mul_fun m F.dim,a]; funext i
+  unfold cmat.compressed_image cmat.apply
+  apply csum.congr; intro j hj; ring
+
++ MetricFrame.comparison_vector.energy (F : MetricFrame) (m h : ℕ) (G : (ℕ → ℕ → ℂ)) (σ : ℂ → ℂ) (aut : cfield_aut σ) (v : ℕ → ℂ) :
+    cmat.energy F.ambient (cmat.map σ F.metric) (cmat.map_vector σ (F.comparison_vector m G (fun i => complex.mul (complex.of_real (h : ℝ)) (v i))))=
+      ((h : ℝ)*(h : ℝ))*cmat.energy F.ambient (cmat.map σ F.metric) (cmat.map_vector σ (F.comparison_vector m G v))
+  have e : cmat.map_vector σ (F.comparison_vector m G (fun i => complex.mul (complex.of_real (h : ℝ)) (v i)))=(fun i => complex.mul (complex.of_real (h : ℝ)) (cmat.map_vector σ (F.comparison_vector m G v) i))
+    unfold MetricFrame.comparison_vector
+    rw [cmat.apply_scaled_vector,cmat.apply_scaled_vector]; funext i
+    unfold cmat.map_vector; rw [aut.2.2.1,cfield_aut.of_nat σ aut]
+  rw [e,cmat.energy.scaled]
+
++ MetricFrame.test_span.bound (F : MetricFrame) (m h : ℕ) (G : (ℕ → ℕ → ℂ))
+    (reg : F.regular) (pos : cmat.is_psd F.ambient F.metric)
+    (E : (ℕ → ℕ → ℂ)) (eligible : α → Prop) (op : α → (ℕ → ℕ → ℂ)) (span : F.test_span E eligible op)
+    (tests : ∀ y : ℕ → ℂ, cmat.passes_kernel_tests F.ambient F.dim F.metric F.basis E eligible op (F.comparison_vector m G y))
+    (σ : ℂ → ℂ) (aut : cfield_aut σ) (ps : cmat.is_psd F.ambient (cmat.map σ F.metric)) :
+    cmat.contraction.at F.ambient m F.dim F.metric F.basis G (F.compress (cmat.compressed_image F.ambient m (h : ℝ) F.metric F.basis G)) (h : ℝ) σ
+  intro x
+  obtain ⟨g,hg⟩ := aut.2.2.2
+  set v := fun i => g (x i) with hv
+  have e : x=cmat.map_vector σ v
+    funext i; rw [hv]; exact (hg (x i)).1.symm
+  rw [e,cmat.map_vector.apply σ aut,cmat.map_vector.apply σ aut,cmat.map_vector.apply σ aut,cmat.map_vector.apply σ aut]
+  have q := MetricFrame.project_apply F F.dim (cmat.compressed_image F.ambient m (h : ℝ) F.metric F.basis G) v
+  rw [MetricFrame.compressed_image_apply F m G (h : ℝ) pos.1 v] at q
+  unfold MetricFrame.synthesize at q
+  rw [q]
+  have b := MetricFrame.test_span.contracts F reg pos.1 E eligible op span _ (tests (fun i => complex.mul (complex.of_real (h : ℝ)) (v i))) σ aut ps
+  rw [MetricFrame.comparison_vector.energy F m h G σ aut v] at b; exact b
+
++ MetricFrame.synthesize_change (F : MetricFrame) (T : (ℕ → ℕ → ℂ)) (nz : cmat.det F.dim T≠complex.zero) (c : ℕ → ℂ) :
+    ∃ v : ℕ → ℂ, F.synthesize c=cmat.apply F.dim (cmat.mul F.dim F.basis T) v
+  use cmat.apply F.dim (cmat.inv F.dim T) c
+  rw [cmat.apply_mul_fun F.dim F.dim,←cmat.apply_mul_fun F.dim F.dim T]
+  have e : ∀ i < F.dim, cmat.apply F.dim (cmat.mul F.dim T (cmat.inv F.dim T)) c i=c i
+    intro i hi; rw [←cmat.apply_id_m50 F.dim c i hi]
+    unfold cmat.apply; apply csum.congr; intro j hj; rw [cmat.mul_inv_eq_id F.dim T nz i hi j hj]
+  unfold MetricFrame.synthesize; funext i; unfold cmat.apply; apply csum.congr; intro j hj
+  have eq := e j hj; unfold cmat.apply at eq; rw [eq]
+
++ MetricFrame.test_span.of_basis (F : MetricFrame) (E : (ℕ → ℕ → ℂ)) (eligible : α → Prop) (op : α → (ℕ → ℕ → ℂ))
+    (T : (ℕ → ℕ → ℂ)) (nz : cmat.det F.dim T≠complex.zero)
+    (basis : ∀ i < F.ambient, ∀ j < F.dim, ∀ σ : ℂ → ℂ, cfield_aut σ →
+      σ (complex.conj (cmat.mul F.dim F.basis T i j))=complex.conj (σ (cmat.mul F.dim F.basis T i j))) :
+    F.test_span E eligible op
+  intro σ aut c
+  obtain ⟨v,hv⟩ := MetricFrame.synthesize_change F T nz c
+  obtain ⟨g,hg⟩ := aut.2.2.2
+  set w := fun j => complex.conj (g (complex.conj (σ (v j)))) with hw
+  have mem : F.contains (F.synthesize (cmat.apply F.dim T w))
+    use cmat.apply F.dim T w; intro i hi; rfl
+  refine ⟨F.synthesize (cmat.apply F.dim T w),?_,by left; exact mem⟩
+  intro i hi; rw [hv]; unfold MetricFrame.synthesize
+  rw [←cmat.apply_mul_fun F.dim F.dim F.basis T w]
+  unfold cmat.apply; rw [csum.conj,cfield_aut.csum σ aut,cfield_aut.csum σ aut,csum.conj]
+  apply csum.congr; intro j hj
+  rw [complex.conj_mul,aut.2.2.1,aut.2.2.1,complex.conj_mul,basis i hi j hj σ aut,hw,complex.conj_conj,(hg _).1]
+
+-- It suffices that one eligible kernel contains the lift and that its
+-- defining operators, in the ambient coordinates, admit conjugation.
++ cmat.map_vector.transport (N : ℕ) (A : (ℕ → ℕ → ℂ))
+    (σ τ : ℂ → ℂ) (s : cfield_aut σ) (t : cfield_aut τ)
+    (same : ∀ i < N, ∀ j < N, σ (A i j)=τ (A i j))
+    (x v : ℕ → ℂ) (e : ∀ i : ℕ, τ (x i)=σ (v i)) (i : ℕ) (hi : i<N) :
+    τ (cmat.apply N A x i)=σ (cmat.apply N A v i)
+  unfold cmat.apply; rw [cfield_aut.csum τ t,cfield_aut.csum σ s]
+  apply csum.congr; intro j hj; rw [t.2.2.1,s.2.2.1,e,same i hi j hj]
+
++ cmat.apply_difference (N : ℕ) (A : (ℕ → ℕ → ℂ)) (x y : ℕ → ℂ) (i : ℕ) :
+    cmat.apply N A (fun j => complex.sub (x j) (y j)) i=complex.sub (cmat.apply N A x i) (cmat.apply N A y i)
+  unfold cmat.apply; rw [←csum.sub]; apply csum.congr; intro j hj; ring
+
++ MetricFrame.test_span.of_kernel (F : MetricFrame) (E : (ℕ → ℕ → ℂ)) (eligible : α → Prop) (op : α → (ℕ → ℕ → ℂ))
+    (w : α) (hw : eligible w)
+    (fix : ∀ c : ℕ → ℂ, ∀ i < F.ambient, cmat.apply F.ambient E (F.synthesize c) i=F.synthesize c i)
+    (kill : ∀ c : ℕ → ℂ, ∀ i < F.ambient, cmat.apply F.ambient (op w) (F.synthesize c) i=complex.zero)
+    (stable : ∀ σ : ℂ → ℂ, cfield_aut σ → ∀ i < F.ambient, ∀ j < F.ambient,
+      σ (E i j)=def_forms.conj_aut σ (E i j) ∧ σ (op w i j)=def_forms.conj_aut σ (op w i j)) :
+    F.test_span E eligible op
+  intro σ aut c
+  have tau := def_forms.conj_aut_is_aut σ aut
+  obtain ⟨g,hg⟩ := tau.2.2.2
+  set x := fun i => g (σ (F.synthesize c i)) with hx
+  have eq : ∀ i : ℕ, def_forms.conj_aut σ (x i)=σ (F.synthesize c i)
+    intro i; rw [hx]; exact (hg _).1
+  refine ⟨x,?_,?_⟩
+  · intro i hi; rw [←eq i]; unfold def_forms.conj_aut; rw [complex.conj_conj]
+  have difference : F.remainder x=(fun j => complex.sub (x j) (F.synthesize (F.coordinates x) j))
+    funext j; rfl
+  right; refine ⟨w,hw,?_,?_⟩
+  · use F.remainder x; intro i hi
+    have a := cmat.map_vector.transport F.ambient E σ _ aut tau (by intro r hr j hj; exact (stable σ aut r hr j hj).1) x (F.synthesize c) eq i hi
+    rw [fix c i hi,←eq i] at a
+    have b := cfield_aut.injective _ tau _ _ a
+    rw [difference,cmat.apply_difference,b,fix (F.coordinates x) i hi]
+  intro i hi
+  have a := cmat.map_vector.transport F.ambient (op w) σ _ aut tau (by intro r hr j hj; exact (stable σ aut r hr j hj).2) x (F.synthesize c) eq i hi
+  rw [kill c i hi,cfield_aut.zero σ aut,←cfield_aut.zero _ tau] at a
+  have b := cfield_aut.injective _ tau _ _ a
+  rw [difference,cmat.apply_difference,b,kill (F.coordinates x) i hi,complex.sub_self]

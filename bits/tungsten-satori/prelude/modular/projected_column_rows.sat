@@ -1,0 +1,217 @@
+-- The orthogonal projection of masked coefficient samples onto a unit-modulus line.
+import modular.prime_kernel_moments
+
+-> MetricFrame.phase_line (n : ℕ) (u : Vec n) : MetricFrame :=
+  MetricFrame.mk n 1 cmat.id (fun b _ => u b)
+
++ MetricFrame.phase_line_projection (n : ℕ) (u : Vec n) (pos : 0<n) (unit : ∀ b<n, complex.abs (u b)=1) :
+    let F := MetricFrame.phase_line n u in F.regular ∧
+    ∀ (k : ℕ) (H : ℕ → Prop) (c : ℂ), k*ccm_count n H=n →
+    ∀ b<n, F.project (fun v => if H v then complex.mul (cmat.nat_entry k) (complex.mul (u v) c) else complex.zero) b=complex.mul (u b) c
+  set F := MetricFrame.phase_line n u with hF
+  have dot : ∀ f g : Vec n, cmat.pairing n cmat.id f g=cdot n f g := by intro f g; exact MetricFrame.sample_pairing_counting (MetricFrame.phase_line n u) (by rfl) f g
+  have norm : ∀ b<n, complex.mul (complex.conj (u b)) (u b)=complex.one
+    intro b bb; have h := complex.abs_sq (u b); rw [unit b bb] at h; apply complex.conj_mul_self_of_unit; linarith
+  have constants : ∀ c : ℂ, csum n (fun _ => c)=complex.mul (cmat.nat_entry n) c
+    intro c; rw [csum.const]; unfold cmat.nat_entry; apply complex.ext <;> simp [complex.smul] <;> ring
+  have gram : F.gram 0 0=cmat.nat_entry n
+    rw [hF]; unfold MetricFrame.gram MetricFrame.phase_line; rw [cmat.cross_gram_entry]; change cmat.pairing n cmat.id u u=cmat.nat_entry n
+    rw [dot]; unfold cdot; rw [csum.congr n _ (fun _ => complex.one) norm,constants,complex.mul_one]
+  have reg : F.regular
+    unfold MetricFrame.regular; have dim : F.dim=1 := by rw [hF]; rfl
+    rw [dim,cmat.det_rank_one_entry,gram]; exact complex.of_real_nat_ne_zero n pos
+  refine ⟨reg,?_⟩; intro k H c count
+  set raw := fun v => if H v then complex.mul (cmat.nat_entry k) (complex.mul (u v) c) else complex.zero with hr
+  set target := fun v => complex.mul (u v) c with ht
+  have mem : F.contains target
+    use fun _ => c; intro b bb; rw [hF,ht]; change complex.mul (u b) c=csum 1 (fun _ => complex.mul (u b) c); rw [cpoly_eval.csum_one]
+  have total : cdot n u raw=cdot n u target
+    unfold cdot
+    have left : ∀ b<n, complex.mul (complex.conj (u b)) (raw b)=(if H b then complex.mul (cmat.nat_entry k) c else complex.zero)
+      intro b bb; rw [hr]; by_cases hit : H b
+      · rw [if_pos hit,if_pos hit]; have e : ∀ a x y z : ℂ, complex.mul a (complex.mul x (complex.mul y z))=complex.mul (complex.mul a y) (complex.mul x z) := by intro a x y z; ring
+        rw [e,norm b bb,complex.one_mul]
+      · rw [if_neg hit,if_neg hit,complex.mul_zero]
+    have right : ∀ b<n, complex.mul (complex.conj (u b)) (target b)=c := by intro b bb; rw [ht,←complex.mul_assoc,norm b bb,complex.one_mul]
+    rw [csum.congr n _ _ left,ccm_count.scalar_sum,csum.congr n _ _ right,constants,←complex.mul_assoc]
+    have cast : complex.mul (cmat.nat_entry (ccm_count n H)) (cmat.nat_entry k)=cmat.nat_entry n
+      unfold cmat.nat_entry; rw [←complex.of_real_mul,←cast_mul.real,mul_comm.nat _ k,count]
+    change complex.mul (complex.mul (cmat.nat_entry (ccm_count n H)) (cmat.nat_entry k)) c=complex.mul (cmat.nat_entry n) c
+    rw [cast]
+  have projected := MetricFrame.project_unique F reg raw target mem (by intro a aa; rw [hF]; change cmat.pairing n cmat.id u raw=cmat.pairing n cmat.id u target; rw [dot,dot]; exact total)
+  intro b bb; have out := projected b (by rw [hF]; exact bb); rw [ht] at out; exact out
+
+#axioms MetricFrame.phase_line_projection
+
+-- The projection is the normalized sum of the samples with the conjugate phase.
++ MetricFrame.phase_line_average (n : ℕ) (u f : Vec n) (pos : 0<n) (unit : ∀ a<n, complex.abs (u a)=1) :
+    let F := MetricFrame.phase_line n u in let c := complex.mul (complex.inv (cmat.nat_entry n)) (cdot n u f) in
+    ∀ b<n, F.project f b=complex.mul (u b) c
+  set F := MetricFrame.phase_line n u with hF; set c := complex.mul (complex.inv (cmat.nat_entry n)) (cdot n u f) with hc
+  set v := fun b => complex.mul (u b) c with hv
+  have norm : ∀ b<n, complex.mul (complex.conj (u b)) (u b)=complex.one
+    intro b bb; have eq := complex.abs_sq (u b); rw [unit b bb] at eq; apply complex.conj_mul_self_of_unit; linarith
+  have dot : ∀ x y : Vec n, cmat.pairing n cmat.id x y=cdot n x y := by intro x y; exact MetricFrame.sample_pairing_counting (MetricFrame.phase_line n u) (by rfl) x y
+  have terms : ∀ b<n, complex.mul (complex.conj (u b)) (v b)=c := by intro b bb; rw [hv,←complex.mul_assoc,norm b bb,complex.one_mul]
+  have val : cdot n u v=cdot n u f
+    have constant : csum n (fun _ => c)=complex.mul (cmat.nat_entry n) c := by rw [csum.const]; unfold cmat.nat_entry; apply complex.ext <;> simp [complex.smul] <;> ring
+    change csum n (fun b => complex.mul (complex.conj (u b)) (v b))=cdot n u f
+    have nz : cmat.nat_entry n≠complex.zero := complex.of_real_nat_ne_zero n pos
+    rw [csum.congr n _ _ terms,constant,hc,←complex.mul_assoc,complex.mul_inv_cancel _ nz,complex.one_mul]
+  have reg := (MetricFrame.phase_line_projection n u pos unit).1; rw [←hF] at reg
+  have mem : F.contains v
+    use fun _ => c; intro b bb; rw [hF,hv]; change complex.mul (u b) c=csum 1 (fun _ => complex.mul (u b) c); rw [cpoly_eval.csum_one]
+  have proj := MetricFrame.project_unique F reg f v mem (by intro a aa; rw [hF]; change cmat.pairing n cmat.id u f=cmat.pairing n cmat.id u v; rw [dot,dot,val])
+  intro b bb; have out := proj b (by rw [hF]; exact bb); rw [hv] at out; exact out
+
+#axioms MetricFrame.phase_line_average
+
+-- Chosen columns are unchanged by a local scalar unit. On the half-input chart
+-- the raw cutoff and the Fourier phase can therefore use the same residue label.
++ DividedBlock.source_column_unit (B : DividedBlock) (e p : ℕ) (piG c : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (X : ℕ → ℕ → ℂ) (w : ℂ → ℝ) (j : ℕ)
+    (pw : cpadic_place p w) (chosen : cm_split.divided_support piG w) (unit : w c=1) :
+    B.source_column e (complex.conj piG) (s w) X w j ↔ B.source_column e (complex.conj piG) (s w) (cmat.scalar_multiple c X) w j
+  rw [←DividedBlock.inverse_source_column B e p piG s X w pw chosen j,←DividedBlock.inverse_source_column B e p piG s (cmat.scalar_multiple c X) w pw chosen j]
+  simp only [cmat.mul_scalar_multiple,cpadic_place.mul p w pw,unit,one_mul.real]; exact iff_refl _
+
++ SplitPrincipalPlaces.half_grid_columns (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t e : ℕ) (piG : ℂ) (s Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (par : cm_params N0 d) :
+    let N := cm_N1 N0 t in let n := B.large+B.small in let r := B.columns in let J := V.sample_frame B in
+    let Y := fun l => cm_adelic.half_matrix Z (V.place l) in let b := V.square_point n r Y in
+    V.at_split d N piG → cm_field d N (complex.conj piG) →
+    (∀ k<V.count, ∀ i<e, ∀ j<B.large, cm_field d N (s (V.place k) i j)) →
+    (∀ v : ℂ → ℝ, cm_split.divided_support piG v → ∀ i<e, ∀ l<B.large, v (s v i l)≤1) →
+    (∀ l<V.count, ∀ i<n, ∀ j<r, cm_field d N (Z (V.place l) i j)) →
+    (∀ l<V.count, ∀ i<n, ∀ j<r, V.place l (Z (V.place l) i j)≤1) →
+    b<J.ambient ∧ (V.source_columns B e piG s Z ↔ V.column_cut B e piG s b)
+  intro split ep entries integer mem integ
+  set N := cm_N1 N0 t with hN; set n := B.large+B.small with hn; set r := B.columns with hr; set J := V.sample_frame B with hJ
+  set Y := fun l => cm_adelic.half_matrix Z (V.place l) with hY; set b := V.square_point n r Y with hb
+  set c := complex.of_real (1/2) with hc
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d t par; have nd := cm_params.not_dvd_N1_d N0 d t par; rw [←hN] at np nd
+  have field := cm_field.subfield d N par.d_prime d4 np nd
+  have rat : crat c := by rw [hc]; refine ⟨1,2,by decide,?_⟩; left; norm_num
+  have member := csubfield.contains_crat (cm_field d N) field c rat
+  have half := SplitPrincipalPlaces.chosen_half_integral V N0 d t piG par (by rw [←hN]; exact split); rw [←hc] at half
+  have unit : ∀ k<V.count, V.place k c=1
+    intro k kk; set w := V.place k with hw; have pw := split.valid k kk; rw [←hw] at pw
+    have le := half k kk; rw [←hw] at le
+    have two := cpadic_place.nat_le_one (V.prime k) w pw 2
+    have eq : complex.mul (cmat.nat_entry 2) c=complex.one := by rw [hc]; unfold cmat.nat_entry; apply complex.ext <;> simp <;> norm_num
+    have mul := cpadic_place.mul (V.prime k) w pw (cmat.nat_entry 2) c; rw [eq,cpadic_place.one _ _ pw] at mul
+    have pos := cpadic_place.nonneg _ _ pw c; change w (cmat.nat_entry 2)≤1 at two; nlinarith
+  have val : ∀ k i j : ℕ, Y k i j=complex.mul c (Z (V.place k) i j) := by intro k i j; rw [hY,hc]; rfl
+  have fy : ∀ k<V.count, ∀ i<n, ∀ j<r, cm_field d N (Y k i j) := by intro k kk i ii j jj; rw [val]; exact field.1.2.2.2.2 _ _ member (mem k kk i ii j jj)
+  have iy : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (Y k i j)≤1 := by intro k kk i ii j jj; rw [val,cpadic_place.mul _ _ (split.valid k kk),unit k kk,one_mul.real]; exact integ k kk i ii j jj
+  have bb := (SplitPrincipalPlaces.square_point_spec V d N n r piG par.d_prime d4 np nd split Y fy iy).1
+  have same : V.square_frame n r=J := by rw [hn,hr,hJ]; rfl
+  rw [same,←hb] at bb
+  have im := SplitPrincipalPlaces.sample_columns_image V B d N e piG s par.d_prime d4 np nd split ep entries integer Y; simp only [←hn,←hr,←hJ,←hb] at im
+  have eq := (im fy)
+  have spec := SplitPrincipalPlaces.column_cut_spectrum V B d N e piG s par.d_prime d4 np nd split ep entries integer; rw [←hJ] at spec
+  have both : V.source_columns B e piG s Z ↔ V.sample_columns B e piG s Y
+    have local : ∀ k<V.count, ∀ j<r, B.source_column e (complex.conj piG) (s (V.place k)) (Z (V.place k)) (V.place k) j ↔ B.source_column e (complex.conj piG) (s (V.place k)) (Y k) (V.place k) j
+      intro k kk j jj; rw [hY]; unfold cm_adelic.half_matrix; rw [←hc]
+      exact DividedBlock.source_column_unit B e (V.prime k) piG c s (Z (V.place k)) (V.place k) j (split.valid k kk) (split.chosen k kk) (unit k kk)
+    constructor
+    · intro h k kk j jj; exact (local k kk j (by rw [hr]; exact jj)).mp (h k kk j jj)
+    · intro h k kk j jj; exact (local k kk j (by rw [hr]; exact jj)).mpr (h k kk j jj)
+  refine ⟨bb,?_⟩; rw [both,spec.1 b bb]; constructor
+  · intro hit; exact (eq.mp hit).2
+  · intro hit; exact eq.mpr ⟨iy,hit⟩
+
+#axioms DividedBlock.source_column_unit
+#axioms SplitPrincipalPlaces.half_grid_columns
+
+-> SplitPrincipalPlaces.half_column_sample (V : SplitPrincipalPlaces) (B : DividedBlock) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℕ :=
+  V.square_point (B.large+B.small) B.columns (fun l => cm_adelic.half_matrix Z (V.place l))
+
+-> SplitPrincipalPlaces.coefficient_line (V : SplitPrincipalPlaces) (B : DividedBlock) (h : ℕ) : MetricFrame :=
+  let J := V.sample_frame B in MetricFrame.phase_line J.ambient (fun b => J.basis b h)
+
+-> SplitPrincipalPlaces.column_coefficient (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (T : FiniteVacuumPacket) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (phi : ℂ) : ℂ :=
+  let J := V.sample_frame B in let h := V.pair_frequency B d N Z in let r := B.columns in let m := (B.large+B.small)*r in
+  let scale := complex.mul (V.gluing_mass B e s) (complex.inv (cmat.nat_entry J.dim)) in
+  if V.block_character_domain B d N e s Z then complex.mul (complex.mul scale (complex.conj (J.basis (V.inclusion_sample B) h)))
+    (complex.mul (V.complement_value T d N m (cm_adelic.flatten r Z)) phi) else complex.zero
+
+-> SplitPrincipalPlaces.cut_coefficient_row (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (h : ℕ) (c : ℂ) (b : ℕ) : ℂ :=
+  let J := V.sample_frame B in let k := V.residue_index B (V.gamma_digits B e piG s) in
+  if V.column_cut B e piG s b then complex.mul (cmat.nat_entry k) (complex.mul (J.basis b h) c) else complex.zero
+
++ SplitPrincipalPlaces.project_column_coefficient (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (par : cm_params N0 d)
+    (T : FiniteVacuumPacket) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (phi : ℂ) :
+    let N := cm_N1 N0 t in let n := B.large+B.small in let r := B.columns in let J := V.sample_frame B in let h := V.pair_frequency B d N Z in
+    let k := V.residue_index B (V.gamma_digits B e piG s) in let b := V.half_column_sample B Z in let F := V.coefficient_line B h in
+    let row := V.cut_coefficient_row B e piG s h (V.column_coefficient B d N e s T Z phi) in let w := V.block_test_value B d N e s T Z phi in
+    V.at_split d N piG → cm_field d N (complex.conj piG) → (∀ k<V.count, ∀ i<e, ∀ j<B.large, cm_field d N (s (V.place k) i j)) →
+    (∀ v : ℂ → ℝ, cm_split.divided_support piG v → ∀ i<e, ∀ l<B.large, v (s v i l)≤1) →
+    (∀ l<V.count, ∀ i<n, ∀ j<r, cm_field d N (Z (V.place l) i j)) →
+    F.regular ∧ row b=(if V.source_columns B e piG s Z then complex.mul (cmat.nat_entry k) w else complex.zero) ∧
+      F.project row b=w ∧ complex.sub (row b) (F.project row b)=V.nonzero_kernel_term B d N e piG s T Z phi
+  intro split ep entries integer mem
+  set N := cm_N1 N0 t with hN; set n := B.large+B.small with hn; set r := B.columns with hr; set J := V.sample_frame B with hJ
+  set h := V.pair_frequency B d N Z with hh; set k := V.residue_index B (V.gamma_digits B e piG s) with hk; set b := V.half_column_sample B Z with hb
+  set F := V.coefficient_line B h with hF; set c := V.column_coefficient B d N e s T Z phi with hc; set row := V.cut_coefficient_row B e piG s h c with hrow
+  set w := V.block_test_value B d N e s T Z phi with hw; set H := V.column_cut B e piG s with hH; set z := V.block_character_value B d N e s Z with hz
+  set rest := complex.mul (V.complement_value T d N (n*r) (cm_adelic.flatten r Z)) phi with hrest
+  have points : ∀ v : ℕ, row v=(if H v then complex.mul (cmat.nat_entry k) (complex.mul (J.basis v h) c) else complex.zero) := by intro v; rw [hrow,hH,hk,hJ]; rfl
+  have phase : complex.mul (J.basis b h) c=w
+    rw [hc,hw]; unfold SplitPrincipalPlaces.column_coefficient SplitPrincipalPlaces.block_test_value SplitPrincipalPlaces.block_character_value
+    simp only [←hn,←hr,←hh,←hJ,←hrest]; unfold SplitPrincipalPlaces.half_column_sample at hb; simp only [←hn,←hr] at hb; rw [←hb]
+    by_cases hit : V.block_character_domain B d N e s Z
+    · rw [if_pos hit,if_pos hit]; ring
+    · rw [if_neg hit,if_neg hit]; ring
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d t par; have nd := cm_params.not_dvd_N1_d N0 d t par; rw [←hN] at np nd
+  have count := (SplitPrincipalPlaces.column_cut_spectrum V B d N e piG s par.d_prime d4 np nd split ep entries integer).2.1; simp only [←hJ,←hk,←hH] at count
+  have pos : ∀ l<V.count, 0<V.prime l := by intro l ll; have p := (split.valid l ll).1.1; omega
+  have square : J.ambient=J.dim := by rw [hJ]; rfl
+  have dim := SplitPrincipalPlaces.sample_frame_dim_pos V B split.valid; rw [←hJ] at dim
+  have unit : ∀ v<J.ambient, complex.abs (J.basis v h)=1 := by intro v vv; rw [hJ]; unfold SplitPrincipalPlaces.sample_frame; exact nfmk.fourier_basis_abs _ _ _ _
+  have line : MetricFrame.phase_line J.ambient (fun v => J.basis v h)=F := by rw [hF,hJ]; rfl
+  have proj := MetricFrame.phase_line_projection J.ambient (fun v => J.basis v h) (by rw [square]; exact dim) unit; rw [line] at proj
+  have re : row=(fun v => if H v then complex.mul (cmat.nat_entry k) (complex.mul (J.basis v h) c) else complex.zero) := by funext v; exact points v
+  have frame : J.ambient=(V.square_frame (B.large+B.small) B.columns).ambient := by rw [hJ]; rfl
+  have bb : b<J.ambient := by rw [hb,frame]; unfold SplitPrincipalPlaces.half_column_sample SplitPrincipalPlaces.square_point; exact SplitPrincipalPlaces.square_encode_lt V _ _ _ pos
+  have projected := proj.2 k H c count b bb; rw [←re,phase] at projected
+  have diag : row b=(if V.source_columns B e piG s Z then complex.mul (cmat.nat_entry k) w else complex.zero)
+    rw [points,phase]; by_cases dom : V.block_character_domain B d N e s Z
+    · have iy : ∀ l<V.count, ∀ i<n, ∀ j<r, V.place l (Z (V.place l) i j)≤1 := by intro l ll i ii j jj; exact (dom.1 l ll i (by rw [←hn]; exact ii) j (by rw [←hr]; exact jj)).1
+      have grid := SplitPrincipalPlaces.half_grid_columns V B N0 d t e piG s Z par; simp only [←hN,←hn,←hr,←hJ] at grid
+      have here := (grid split ep entries integer mem iy).2
+      have atb : b=V.square_point n r (fun l => cm_adelic.half_matrix Z (V.place l)) := by rw [hb,hn,hr]; rfl
+      rw [←atb,←hH] at here
+      rw [here]
+    · have zw : w=complex.zero := by rw [hw]; unfold SplitPrincipalPlaces.block_test_value SplitPrincipalPlaces.block_character_value; rw [if_neg dom]; ring
+      rw [zw,complex.mul_zero]; have zero : ∀ P : Prop, (if P then complex.zero else complex.zero)=complex.zero := by intro P; by_cases yes : P; (rw [if_pos yes]); (rw [if_neg yes])
+      rw [zero,zero]
+  refine ⟨proj.1,diag,projected,?_⟩
+  have modes := SplitPrincipalPlaces.source_column_modes V B d N e piG s par.d_prime d4 np nd split ep entries integer Z; simp only [←hn,←hr,←hJ,←hk,←hz] at modes
+  have diff := modes mem
+  have weight : w=complex.mul z rest := by rw [hw,hz,hrest,hn,hr]; rfl
+  rw [diag,projected,weight]; unfold SplitPrincipalPlaces.nonzero_kernel_term; simp only [←hn,←hr,←hJ,←hz,←hrest]
+  by_cases hit : V.source_columns B e piG s Z
+  · rw [if_pos hit] at diff ⊢; rw [←diff]; ring
+  · rw [if_neg hit] at diff ⊢; rw [←diff]; ring
+
+#axioms SplitPrincipalPlaces.project_column_coefficient
+
++ SplitPrincipalPlaces.coefficient_line_fourier (V : SplitPrincipalPlaces) (B : DividedBlock) (valid : ∀ l<V.count, cpadic_place (V.prime l) (V.place l)) :
+    let J := V.sample_frame B in ∀ h<J.dim, ∀ f : Vec J.ambient, ∀ b<J.ambient,
+    (V.coefficient_line B h).project f b=complex.mul (J.basis b h) (J.coordinates f h)
+  set J := V.sample_frame B with hJ; intro h hh f b bb
+  set n := V.count*((B.large+B.small)*B.columns) with hn; set R := nfmk.square_radix (V.frequency_radix ((B.large+B.small)*B.columns)) with hR
+  have repr : J=nfmk.fourier_frame n R := by rw [hJ,hn,hR]; rfl
+  have sq : J.dim=J.ambient := by rw [repr]; rfl
+  have size := SplitPrincipalPlaces.sample_frame_dim_pos V B valid; rw [←hJ,sq] at size
+  have pos : ∀ l<V.count, 0<V.prime l := by intro l ll; have p := (valid l ll).1.1; omega
+  have unit : ∀ v<J.ambient, complex.abs (J.basis v h)=1 := by intro v vv; rw [repr]; exact nfmk.fourier_basis_abs n R v h
+  have rad : ∀ t<n, 0<R t := by rw [hR,hn]; exact SplitPrincipalPlaces.square_radices V _ pos
+  have co := nfmk.fourier_coordinates n R rad f h; rw [←repr] at co
+  have eval := co hh; rw [sq] at eval
+  have avg := MetricFrame.phase_line_average J.ambient (fun v => J.basis v h) f size unit b bb
+  have line : MetricFrame.phase_line J.ambient (fun v => J.basis v h)=V.coefficient_line B h := by rw [hJ]; rfl
+  rw [line] at avg; unfold cdot at avg; rw [←eval] at avg; exact avg
+
+#axioms SplitPrincipalPlaces.coefficient_line_fourier

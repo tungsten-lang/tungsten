@@ -1,0 +1,6 @@
+import modular.translated_kernel_continuity
+
+#axioms cmat.tends.radius_bound
+#axioms complex.abs_sub_le_sum
+#axioms bframe.ambient.nearby
+#axioms bframe.ambient.uniform_limit

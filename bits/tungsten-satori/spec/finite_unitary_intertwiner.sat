@@ -1,0 +1,9 @@
+import modular.finite_unitary_intertwiner
+
+#axioms cmat.inverse_intertwine
+#axioms cmat.intertwine_inverses
+#axioms cwct.dual_frame
+#axioms cwct.rows.head
+#axioms cwct.rows.inverse
+#axioms cwct.blocks.inverse
+#axioms cwct.blocks.fixed_tail

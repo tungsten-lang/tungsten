@@ -1,0 +1,52 @@
+-- At full level keep all residues. At partial level require that
+-- the indicated rows of the identity are fixed.
+import modular.split_matrix_labels
+
+-> cmat.row_label (v : ℂ → ℝ) (n b : ℕ) (A X : ℕ → ℕ → ℂ) : Prop :=
+  (b=0 → cmat.residue_close v n A X) ∧ (b≠0 → cmat.fixes_rows v n b A)
+
++ cmat.row_label.base (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (n b : ℕ)
+    (A : ℕ → ℕ → ℂ) (h : cmat.fixes_rows v n b A) : cmat.row_label v n b A cmat.id
+  constructor
+  · intro z i hi j hj; exact h i hi (by omega) j hj
+  intro _; exact h
+
++ cmat.row_label.product (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (n b : ℕ)
+    (A B X Y Z : ℕ → ℕ → ℂ) (a : cmat.row_label v n b A X) (d : cmat.row_label v n b B Y)
+    (int : cmat.is_val_int v n B) (target : b=0 → cmat.is_val_int v n X)
+    (eq : b=0 → cmat.residue_close v n (cmat.mul n X Y) Z) :
+    cmat.row_label v n b (cmat.mul n A B) Z
+  constructor
+  · intro z i hi j hj
+    apply nfres.cong.trans p v pv _ (cmat.mul n X Y i j) _ _ (eq z i hi j hj)
+    unfold cmat.mul; apply nfres.cong.csum p v pv n; intro k hk
+    exact nfres.cong.mul p v pv _ _ _ _ (a.1 z i hi k hk) (d.1 z k hk j hj) (int k hk j hj) (target z i hi k hk)
+  intro nz i hi bi j hj
+  have cmp : nfres.cong v (cmat.mul n A B i j) (cmat.mul n cmat.id B i j)
+    unfold cmat.mul; apply nfres.cong.csum p v pv n; intro k hk
+    have id := cmat.is_val_int_id v (cpadic_place.ultrametric p v pv) n
+    exact nfres.cong.mul p v pv _ _ _ _ (a.2 nz i hi bi k hk) (nfres.cong.refl p v pv (B k j)) (int k hk j hj) (id i hi k hk)
+  rw [cmat.mul_id_left n _ i j hi] at cmp
+  exact nfres.cong.trans p v pv _ _ _ cmp (d.2 nz i hi bi j hj)
+
++ cmat.row_label.quotient (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (n b : ℕ)
+    (A B X U : ℕ → ℕ → ℂ) (a : cmat.row_label v n b A X) (d : cmat.row_label v n b B X)
+    (int : cmat.is_val_int v n A) (ui : cmat.is_val_int v n U) (prod : cmat.is_val_int v n (cmat.mul n U B))
+    (left : cmat.eq_on n (cmat.mul n U A) cmat.id) (right : cmat.eq_on n (cmat.mul n A U) cmat.id) :
+    cmat.fixes_rows v n b (cmat.mul n U B)
+  by_cases z : b=0
+  · have h : cmat.residue_close v n A B
+      intro i hi j hj
+      exact nfres.cong.trans p v pv _ _ _ (a.1 z i hi j hj) (nfres.cong.symm p v pv _ _ (d.1 z i hi j hj))
+    intro i hi bi j hj; exact cmat.residue_close.quotient p v pv n U A B ui int left h i hi j hj
+  exact cmat.fixes_rows.quotient p v pv n b U A B prod right (a.2 z) (d.2 z)
+
++ cmat.row_label.tail (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (n b : ℕ)
+    (X A : ℕ → ℕ → ℂ) (tx : cmat.is_val_int v n X) (int : cmat.is_val_int v n A)
+    (front : b≠0 → cmat.fixes_rows v n b X) (back : cmat.fixes_rows v n b A) :
+    cmat.row_label v n b (cmat.mul n X A) X
+  have a : cmat.row_label v n b X X
+    refine ⟨?_,front⟩; intro z i hi j hj; exact nfres.cong.refl p v pv (X i j)
+  have d := cmat.row_label.base p v pv n b A back
+  apply cmat.row_label.product p v pv n b X A X cmat.id X a d int (by intro _; exact tx)
+  intro _ i hi j hj; rw [cmat.mul_id_right n _ i j hj]; exact nfres.cong.refl p v pv (X i j)

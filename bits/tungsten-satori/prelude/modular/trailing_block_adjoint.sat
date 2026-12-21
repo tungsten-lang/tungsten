@@ -1,0 +1,66 @@
+-- A block diagonal metric makes the trailing blocks of
+-- adjoint operators adjoint for the trailing metric.
+import modular.transport_diagonal_adjoint
+import modular.unitary_commutator_estimate
+
++ cmat.trailing.left (d n : ℕ) (S H X : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul (d+n) (cmat.block_diag d S H) X (d+i) (d+j)=
+    cmat.mul n H (cmat.trailing d X) i j
+  unfold cmat.mul; rw [csum.split_add]
+  have z : csum d (fun k => complex.mul (cmat.block_diag d S H (d+i) k) (X k (d+j)))=complex.zero
+    apply csum.zero_of_all_zero; intro k hk
+    unfold cmat.block_diag; rw [if_neg (by omega),if_pos hk]; ring
+  rw [z,complex.zero_add]; apply csum.congr; intro k hk
+  have a : d+i-d=i := by omega
+  have b : d+k-d=k := by omega
+  unfold cmat.block_diag cmat.trailing; rw [if_neg (by omega),if_neg (by omega),a,b]
+
++ cmat.trailing.right (d n : ℕ) (S H X : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul (d+n) X (cmat.block_diag d S H) (d+i) (d+j)=
+    cmat.mul n (cmat.trailing d X) H i j
+  unfold cmat.mul; rw [csum.split_add]
+  have z : csum d (fun k => complex.mul (X (d+i) k) (cmat.block_diag d S H k (d+j)))=complex.zero
+    apply csum.zero_of_all_zero; intro k hk
+    unfold cmat.block_diag; rw [if_pos hk,if_neg (by omega)]; ring
+  rw [z,complex.zero_add]; apply csum.congr; intro k hk
+  have a : d+j-d=j := by omega
+  have b : d+k-d=k := by omega
+  unfold cmat.block_diag cmat.trailing; rw [if_neg (by omega),if_neg (by omega),a,b]
+
++ cmat.trailing.adjoint (d n : ℕ) (S H X Y : ℕ → ℕ → ℂ)
+    (e : cmat.eq_on (d+n) (cmat.mul (d+n) (cmat.block_diag d S H) X)
+       (cmat.mul (d+n) (cmat.adj Y) (cmat.block_diag d S H))) :
+    cmat.eq_on n (cmat.mul n H (cmat.trailing d X)) (cmat.mul n (cmat.adj (cmat.trailing d Y)) H)
+  have a : cmat.trailing d (cmat.adj Y)=cmat.adj (cmat.trailing d Y)
+    funext i; funext j; unfold cmat.trailing cmat.adj; trivial
+  intro i hi j hj
+  have u := e (d+i) (by omega) (d+j) (by omega)
+  rw [cmat.trailing.left,cmat.trailing.right,a] at u; exact u
+
++ cmat.unitary.shift_adjoint (n : ℕ) (H g r : ℕ → ℕ → ℂ)
+    (u : cmat.is_unitary n H r) (e : cmat.eq_on n (cmat.mul n r g) cmat.id) :
+    cmat.eq_on n (cmat.mul n H (dsnear.mat_sub g cmat.id))
+      (cmat.mul n (cmat.adj (dsnear.mat_sub r cmat.id)) H)
+  have id : cmat.adj cmat.id=cmat.id := by funext i; funext j; exact cmat.adj_id i j
+  have h := cmat.mul_eq_on n (cmat.mul n (cmat.mul n (cmat.adj r) H) r) H g g u (cmat.eq_on_refl n g)
+  intro i hi j hj; rw [dsnear.adj_sub,id,dsnear.sub_mul,dsnear.mul_sub,cmat.mul_id_left n H i j hi,cmat.mul_id_right n H i j hj]
+  rw [←h i hi j hj,cmat.mul_assoc n _ r g,cmat.mul_congr_right n (cmat.mul n (cmat.adj r) H) (cmat.mul n r g) cmat.id i j (fun t ht => e t ht j hj),cmat.mul_id_right n _ i j hj]
++ bframe.shift.adjoint (d k : ℕ) (N : ℂ) (g r : ℕ → ℕ → ℂ)
+    (u : cmat.is_unitary (d+(2*k+2)) (cmat.block_diag d cmat.id (bframe.form k N)) r)
+    (e : cmat.eq_on (d+(2*k+2)) (cmat.mul (d+(2*k+2)) r g) cmat.id) :
+    bframe.adjoint k N (bframe.shift d g) (bframe.shift d r)
+  have h := cmat.unitary.shift_adjoint (d+(2*k+2)) (cmat.block_diag d cmat.id (bframe.form k N)) g r u e
+  exact cmat.trailing.adjoint d (2*k+2) cmat.id (bframe.form k N) (dsnear.mat_sub g cmat.id) (dsnear.mat_sub r cmat.id) h
+
++ bframe.basis.trace (d k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ) (U g r : ℕ → ℕ → ℂ)
+    (h : bframe.basis k w a N p U) (nz : complex.of_real N≠complex.zero)
+    (u : cmat.is_unitary (d+(2*k+2)) (cmat.block_diag d cmat.id (bframe.form k (complex.of_real N))) r)
+    (v : cuwa.string_block (d+(2*k+2)) (d+1) k g) (t : cuwa.string_block (d+(2*k+2)) (d+1) k r)
+    (e : cmat.eq_on (d+(2*k+2)) (cmat.mul (d+(2*k+2)) g r) cmat.id)
+    (f : cmat.eq_on (d+(2*k+2)) (cmat.mul (d+(2*k+2)) r g) cmat.id) :
+    cmat.trace (2*k+2) (cmat.mul (2*k+2) (bframe.operator k w U) (bframe.shift d g))=
+    complex.add (complex.mul (complex.of_real (a : ℝ)) (dsnear.mat_sub g cmat.id d d)) (bframe.imag (complex.mul p (fprec.adjacent (d+1) k g)))
+  have x := bframe.basis.self_adjoint k w a N p U h
+  have y := bframe.shift.adjoint d k (complex.of_real N) g r u f
+  have z := bframe.basis.band k w a N p U h
+  exact bframe.band.shift d k (complex.of_real N) (complex.of_real (a : ℝ)) p (bframe.operator k w U) g r nz x y z v t e

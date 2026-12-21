@@ -1,0 +1,17 @@
+-- A finite expansion on represented vectors determines the average.
+-- No separate finiteness proof is needed for the individual summands.
+import modular.finite_symplectic_kernel
+
++ cwfc.average.expansion (d N m : ℕ) (field : ctp.field_ok d N)
+    (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (g : cwfc.symplectic d N m G) (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x)
+    (F : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (c : ℂ) (p : ℕ) (a : ℕ → ℂ) (T : ℕ → (((ℂ → ℝ) → ℕ → ℂ) → ℂ))
+    (eq : ∀ y, csdr.rep_pt d N m y → F y=complex.mul c (csum p (fun j => complex.mul (a j) (T j y)))) :
+    cwfc.average d N m G F x=complex.mul c (csum p (fun j => complex.mul (a j) (cwfc.average d N m G (T j) x)))
+  have tab := cwfc.disk.valid d N m field G g x rx
+  set L := cwfc.disk.size d N m G x with hL
+  set Z := cwfc.disk.reps d N m G x with hZ
+  have h := cwfc.kernel_sum L p a (fun j i => T j (G (Z i))) (fun i => cwop.ker d N m x (Z i))
+  unfold cwfc.average cwfc.summand
+  rw [←hL,←hZ,←h,←csum.scale_left]
+  apply csum.congr; intro i hi
+  rw [eq _ (g.rep _ (tab.1 i hi).1),complex.mul_assoc]

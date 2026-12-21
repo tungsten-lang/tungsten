@@ -1,0 +1,7 @@
+import modular.finite_oscillator_tensor
+
+#axioms cwfc.fin.coordinates
+#axioms cwfc.fin.box_atom
+#axioms cwfc.fin.box
+#axioms finlim.linear.box_left
+#axioms finlim.linear.box_right

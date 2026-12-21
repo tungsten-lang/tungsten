@@ -1,0 +1,175 @@
+-- On matrices of size b by a, the source acts on the right by
+-- the inverse. The target acts on the left.
+import modular.finite_relative_representations
+import modular.cm_weil_unitarity
+
+-> cwct.columns (a : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : ((ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  cm_adelic.hom_action a (fun _ => cmat.id) (ccpa.ginv g)
+
++ cwct.columns.action (a : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) :
+    cwct.columns a (ccpa.ginv g)=chwp.pt a g (fun _ => cmat.id)
+  have e : ccpa.ginv (fun _ => cmat.id)=(fun _ => cmat.id)
+    funext w; funext i; funext j
+    rw [ccpa.ginv_eq]; exact cmat.adj_id i j
+  unfold cwct.columns chwp.pt
+  rw [cwun.ginv_ginv,e]
+
++ cwct.columns.ok (d N a b : ℕ) (field : ctp.field_ok d N)
+    (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (go : cwct.ok d N a g) : cwct.ok d N (b*a) (cwct.columns a g)
+  have inv := cwct.ok.inverse d N a field g go
+  have id := cwct.ident d N b field
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  unfold cwct.columns
+  exact ⟨cm_adelic.hom_action.unitary b a _ _ id.1 (cm_adelic.left_unitary.right a _ inv.1),cm_adelic.hom_action.represented _ nf.1 b a _ _ id.2 inv.2⟩
+
++ cwct.columns.compact (a b : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (unit : cm_adelic.left_unitary a g)
+    (w : ℂ → ℝ) (fw : cfin_place w) (kg : cmat.is_val_gl w a (g w)) :
+    cmat.is_val_gl w (b*a) (cwct.columns a g w)
+  obtain ⟨p,pw⟩ := fw
+  have v := cpadic_place.ultrametric p w pw
+  unfold cwct.columns cm_adelic.hom_action
+  exact cmat.kronecker_val_gl w v b a cmat.id (cmat.transpose (ccpa.ginv g w)) (cmat.is_val_gl_id w v b) (cmat.is_val_gl_transpose w a _ (chwp.ginv_gl a g unit w kg))
+
++ cwct.hom.columns (d N a b : ℕ) (field : ctp.field_ok d N) (ap : 0<a) :
+    cwct.hom d N a (b*a) (cwct.columns a)
+  refine ⟨?_,?_,?_⟩
+  · intro g go; exact cwct.columns.ok d N a b field g go
+  · intro g h go ho eq w fw i hi j hj
+    unfold cwct.columns cm_adelic.hom_action cmat.kronecker cmat.transpose
+    rw [ccpa.ginv_eq,ccpa.ginv_eq]; unfold cmat.adj
+    rw [eq (cm_conj_place w) (frame_ring.at_conj w fw) _ (mod_lt.nat i a ap) _ (mod_lt.nat j a ap)]
+  intro g h go ho w fw
+  have inv : ccpa.ginv (frame_ring.prod a g h)=(fun w => cmat.mul a (ccpa.ginv h w) (ccpa.ginv g w)) := cwun.ginv_mul a h g
+  unfold cwct.columns; rw [inv]
+  exact cm_adelic.hom_action.source_mul b a ap (fun _ => cmat.id) (ccpa.ginv h) (ccpa.ginv g) w
+
++ cwct.hom.rows (d N a b : ℕ) (field : ctp.field_ok d N) (ap : 0<a) :
+    cwct.hom d N b (b*a) (cwct.rows a)
+  refine ⟨?_,?_,?_⟩
+  · intro h ho; exact cwct.rows.ok d N b a field h ho
+  · intro g h go ho eq w fw; exact cwct.rows.congr b a ap g h w (eq w fw)
+  intro g h go ho w fw; exact cwct.rows.product b a ap g h (frame_ring.prod b g h) w (cmat.eq_on_refl b (frame_ring.prod b g h w))
+
++ cwct.hom.trivial (d N n m : ℕ) (field : ctp.field_ok d N) :
+    cwct.hom d N n m (fun _ _ => cmat.id)
+  refine ⟨?_,?_,?_⟩
+  · intro g go; exact cwct.ident d N m field
+  · intro g h go ho eq w fw; exact cmat.eq_on_refl m _
+  intro g h go ho w fw; exact cwct.ident.product m w
+
++ cwct.hom.blocks (d N n p q : ℕ) (field : ctp.field_ok d N) (R S : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (r : cwct.hom d N n p R) (s : cwct.hom d N n q S) :
+    cwct.hom d N n (p+q) (fun g => cwct.blocks p (R g) (S g))
+  refine ⟨?_,?_,?_⟩
+  · intro g a; exact cwct.blocks.ok d N p q field _ _ (r.ok g a) (s.ok g a)
+  · intro g h a b eq w fw
+    unfold cwct.blocks
+    exact cmat.block_diag_eq_on p q _ _ _ _ (r.same g h a b eq w fw) (s.same g h a b eq w fw)
+  intro g h a b w fw
+  exact cwct.blocks.product p q _ _ _ _ _ _ w (r.mul g h a b w fw) (s.mul g h a b w fw)
+
++ cwct.blocks.compact (p q : ℕ) (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) (fw : cfin_place w)
+    (a : cmat.is_val_gl w p (A w)) (b : cmat.is_val_gl w q (B w)) :
+    cmat.is_val_gl w (p+q) (cwct.blocks p A B w)
+  obtain ⟨l,pw⟩ := fw
+  unfold cwct.blocks
+  exact cmat.is_val_gl_block_diag w (cpadic_place.ultrametric l w pw) p q _ _ a b
+
+-- Adjacent arrows a → b → c have dimensions b*a and c*b.
+-- The final rank is used by the proofs but not by the block matrices.
+-> cwct.source (a b : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : ((ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  cwct.blocks (b*a) (cwct.columns a g) (fun _ => cmat.id)
+
+-> cwct.middle (a b : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : ((ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  cwct.blocks (b*a) (cwct.rows a g) (cwct.columns b g)
+
++ cwct.source.hom (d N a b c : ℕ) (field : ctp.field_ok d N) (ap : 0<a) :
+    cwct.hom d N a (b*a+c*b) (cwct.source a b)
+  have e : cwct.source a b=(fun g => cwct.blocks (b*a) (cwct.columns a g) (fun _ => cmat.id))
+    funext g; rfl
+  rw [e]
+  exact cwct.hom.blocks d N a (b*a) (c*b) field (cwct.columns a) (fun _ _ => cmat.id) (cwct.hom.columns d N a b field ap) (cwct.hom.trivial d N a (c*b) field)
+
++ cwct.middle.hom (d N a b c : ℕ) (field : ctp.field_ok d N) (ap : 0<a) (bp : 0<b) :
+    cwct.hom d N b (b*a+c*b) (cwct.middle a b)
+  have e : cwct.middle a b=(fun g => cwct.blocks (b*a) (cwct.rows a g) (cwct.columns b g))
+    funext g; rfl
+  rw [e]
+  exact cwct.hom.blocks d N b (b*a) (c*b) field (cwct.rows a) (cwct.columns b) (cwct.hom.rows d N a b field ap) (cwct.hom.columns d N b c field bp)
+
++ cwct.source.compact (a b c : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (unit : cm_adelic.left_unitary a g)
+    (w : ℂ → ℝ) (fw : cfin_place w) (kg : cmat.is_val_gl w a (g w)) :
+    cmat.is_val_gl w (b*a+c*b) (cwct.source a b g w)
+  unfold cwct.source
+  apply cwct.blocks.compact (b*a) (c*b) (cwct.columns a g) (fun _ => cmat.id) w fw (cwct.columns.compact a b g unit w fw kg)
+  obtain ⟨p,pw⟩ := fw; exact cmat.is_val_gl_id w (cpadic_place.ultrametric p w pw) (c*b)
+
++ cwct.middle.compact (a b c : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (unit : cm_adelic.left_unitary b g)
+    (w : ℂ → ℝ) (fw : cfin_place w) (kg : cmat.is_val_gl w b (g w)) :
+    cmat.is_val_gl w (b*a+c*b) (cwct.middle a b g w)
+  unfold cwct.middle
+  exact cwct.blocks.compact (b*a) (c*b) (cwct.rows a g) (cwct.columns b g) w fw (cwct.rows.compact b a g w fw kg) (cwct.columns.compact b c g unit w fw kg)
+
++ cwct.columns.rows (a b : ℕ) (ap : 0<a) (g h : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) :
+    cmat.eq_on (b*a) (frame_ring.prod (b*a) (cwct.columns a (ccpa.ginv g)) (cwct.rows a (ccpa.ginv h)) w)
+      (chwp.pt a g h w)
+  intro i hi j hj
+  have r : cwct.rows a (ccpa.ginv h) w=cmat.kronecker a (ccpa.ginv h w) cmat.id
+    funext k; funext l; rfl
+  unfold frame_ring.prod
+  rw [chwp.pt_w,r]
+  unfold cwct.columns cm_adelic.hom_action
+  rw [cwun.ginv_ginv,cmat.kronecker_mul b a ap]
+  unfold cmat.kronecker
+  rw [cmat.mul_id_left b _ _ _ ((div_lt_iff_lt_mul.nat i b a ap).mpr hi),cmat.mul_id_right a _ _ _ (mod_lt.nat j a ap)]
+
++ cwct.columns.scalar (a b : ℕ) (ap : 0<a) (g h : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) (u : ℂ)
+    (left : ∀ i<a, ∀ j<a, g w i j=complex.mul u (cmat.id i j))
+    (right : ∀ i<b, ∀ j<b, h w i j=complex.mul u (cmat.id i j)) :
+    cmat.eq_on (b*a) (cwct.columns a (ccpa.ginv g) w) (cwct.rows a h w)
+  intro i hi j hj
+  unfold cwct.columns cm_adelic.hom_action cwct.rows
+  rw [cwun.ginv_ginv]
+  unfold cmat.kronecker cmat.kron_rect cmat.transpose
+  rw [left _ (mod_lt.nat j a ap) _ (mod_lt.nat i a ap),right _ ((div_lt_iff_lt_mul.nat i b a ap).mpr hi) _ ((div_lt_iff_lt_mul.nat j b a ap).mpr hj)]
+  have eq : cmat.id (j%a) (i%a)=cmat.id (i%a) (j%a)
+    rw [←cmat.transpose_id]; rfl
+  rw [eq]; ring
+
+-- Equal scalars on the first two vertices cancel on the first
+-- arrow. On the second they agree with the inverse target action.
++ cwct.source.middle (a b c : ℕ) (ap : 0<a) (bp : 0<b) (g h k : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (unit : cm_adelic.left_unitary b h) (w : ℂ → ℝ) (u : ℂ)
+    (x : ∀ i<a, ∀ j<a, g w i j=complex.mul u (cmat.id i j))
+    (y : ∀ i<b, ∀ j<b, h w i j=complex.mul u (cmat.id i j))
+    (z : ∀ i<c, ∀ j<c, k w i j=complex.mul u (cmat.id i j)) :
+    cmat.eq_on (b*a+c*b)
+      (frame_ring.prod (b*a+c*b) (cwct.source a b (ccpa.ginv g)) (cwct.middle a b (ccpa.ginv h)) w)
+      (cwct.blocks (b*a) (fun _ => cmat.id) (cwct.rows b k) w)
+  have first := cwct.columns.scalar a b ap g h w u x y
+  have last := cwct.columns.scalar b c bp h k w u y z
+  have inv := cwct.rows.product b a ap h (ccpa.ginv h) (fun _ => cmat.id) w (cwfc.ginv_right b h unit w)
+  rw [cwct.rows.identity a ap] at inv
+  unfold cwct.source cwct.middle
+  apply cwct.blocks.product (b*a) (c*b) (cwct.columns a (ccpa.ginv g)) (cwct.rows a (ccpa.ginv h)) (fun _ => cmat.id) (fun _ => cmat.id) (cwct.columns b (ccpa.ginv h)) (cwct.rows b k) w
+  · intro i hi j hj; unfold frame_ring.prod at inv ⊢
+    rw [cmat.mul_congr_left _ _ _ _ i j (first i hi),inv i hi j hj]
+  intro i hi j hj; unfold frame_ring.prod
+  rw [cmat.mul_id_left _ _ i j hi,last i hi j hj]
+
++ cwfc.fin.eval_congr (d N n : ℕ) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d N n f)
+    (x y : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N n x) (ry : csdr.rep_pt d N n y)
+    (eq : ∀ w, cfin_place w → ∀ i<n, x w i=y w i) : f x=f y
+  obtain ⟨p,a,t,rt,e⟩ := fin
+  rw [e x rx,e y ry,cwfc.comb_def,cwfc.comb_def]
+  apply csum.congr; intro i hi; rw [cm_adelic.vacuum_translate.congr_finite d N n (t i) x y eq]
+
++ cwfc.fin.mv_product (d N n : ℕ) (field : ctp.field_ok d N)
+    (A B C : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d N n A) (b : cwct.ok d N n B) (c : cwct.ok d N n C)
+    (eq : ∀ w, cfin_place w → cmat.eq_on n (frame_ring.prod n A B w) (C w))
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d N n f) (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N n x) :
+    f (clus.mv n A (clus.mv n B x))=f (clus.mv n C x)
+  have rb := ccpa.rep_mv d N n field B b.2 x rx
+  apply cwfc.fin.eval_congr d N n f fin _ _ (ccpa.rep_mv d N n field A a.2 _ rb) (ccpa.rep_mv d N n field C c.2 x rx)
+  rw [cwop.mv_mul]
+  exact cwop.mv_matrix_congr n (frame_ring.prod n A B) C eq x

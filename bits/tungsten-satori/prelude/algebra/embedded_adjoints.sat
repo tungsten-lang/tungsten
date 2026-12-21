@@ -1,0 +1,48 @@
+-- If a single adjoint works at all embeddings of a nondegenerate
+-- metric, the two conjugate embeddings agree on the operator.
+import algebra.tested_projection
+
++ cmat.mul_cancel_regular (n : ℕ) (A B H : (ℕ → ℕ → ℂ)) (reg : cmat.det n H≠complex.zero)
+    (eq : ∀ i < n, ∀ j < n, cmat.mul n A H i j=cmat.mul n B H i j)
+    (i : ℕ) (hi : i<n) (j : ℕ) (hj : j<n) : A i j=B i j
+  have cancel : ∀ C : (ℕ → ℕ → ℂ), cmat.mul n (cmat.mul n C H) (cmat.inv n H) i j=C i j
+    intro C; rw [cmat.mul_assoc]
+    have e := cmat.mul_congr_right n C (cmat.mul n H (cmat.inv n H)) cmat.id i j (by intro k hk; exact cmat.mul_inv_eq_id n H reg k hk j hj)
+    rw [e,cmat.mul_id_right n C i j hj]
+  rw [←cancel A,←cancel B]
+  apply cmat.mul_congr_left; intro k hk; exact eq i hi k hk
+
+-> cmat.common_adjoint (n : ℕ) (H A B : (ℕ → ℕ → ℂ)) : Prop :=
+  ∀ σ : ℂ → ℂ, cfield_aut σ → ∀ i < n, ∀ j < n,
+    cmat.mul n (cmat.adj (cmat.map σ A)) (cmat.map σ H) i j=
+      cmat.mul n (cmat.map σ H) (cmat.map σ B) i j
+
++ cmat.common_adjoint.base (n : ℕ) (H A B : (ℕ → ℕ → ℂ)) (adj : cmat.common_adjoint n H A B) :
+    ∀ i < n, ∀ j < n, cmat.mul n (cmat.adj A) H i j=cmat.mul n H B i j
+  have id : cfield_aut (fun z : ℂ => z)
+    refine ⟨by rfl,by intro x y; rfl,by intro x y; rfl,?_⟩
+    use (fun z : ℂ => z); intro z; constructor <;> rfl
+  exact adj (fun z => z) id
+
++ cmat.common_adjoint.stable (n : ℕ) (H A B : (ℕ → ℕ → ℂ)) (reg : cmat.det n H≠complex.zero)
+    (adj : cmat.common_adjoint n H A B) (σ : ℂ → ℂ) (aut : cfield_aut σ) (i : ℕ) (hi : i<n) (j : ℕ) (hj : j<n) :
+    σ (A i j)=def_forms.conj_aut σ (A i j)
+  have nz := cfield_aut.ne_zero σ aut _ reg
+  rw [cfield_aut.det σ aut] at nz
+  have eq : ∀ k < n, ∀ l < n, cmat.mul n (cmat.adj (cmat.map σ A)) (cmat.map σ H) k l=cmat.mul n (cmat.map σ (cmat.adj A)) (cmat.map σ H) k l
+    intro k hk l hl
+    rw [adj σ aut k hk l hl,←cfield_aut.mul_entry σ aut,←cfield_aut.mul_entry σ aut,cmat.common_adjoint.base n H A B adj k hk l hl]
+  have e := cmat.mul_cancel_regular n _ _ (cmat.map σ H) nz eq j hj i hi
+  unfold cmat.map cmat.adj at e; unfold def_forms.conj_aut
+  rw [←e,complex.conj_conj]
+
++ MetricFrame.test_span.of_adjoints (F : MetricFrame) (reg : cmat.det F.ambient F.metric≠complex.zero)
+    (E : (ℕ → ℕ → ℂ)) (eligible : α → Prop) (op : α → (ℕ → ℕ → ℂ)) (w : α) (hw : eligible w)
+    (fix : ∀ c : ℕ → ℂ, ∀ i < F.ambient, cmat.apply F.ambient E (F.synthesize c) i=F.synthesize c i)
+    (kill : ∀ c : ℕ → ℂ, ∀ i < F.ambient, cmat.apply F.ambient (op w) (F.synthesize c) i=complex.zero)
+    (central : cmat.common_adjoint F.ambient F.metric E E)
+    (B : (ℕ → ℕ → ℂ)) (hecke : cmat.common_adjoint F.ambient F.metric (op w) B) :
+    F.test_span E eligible op
+  apply MetricFrame.test_span.of_kernel F E eligible op w hw fix kill
+  intro σ aut i hi j hj
+  exact ⟨cmat.common_adjoint.stable F.ambient F.metric E E reg central σ aut i hi j hj,cmat.common_adjoint.stable F.ambient F.metric (op w) B reg hecke σ aut i hi j hj⟩

@@ -1,0 +1,151 @@
+-- A local limit identity for matrices yields a single precision at
+-- which the finite characters agree on an entire denominator class.
+import modular.finite_interleaved_limits
+import modular.finite_translation_cover
+import modular.finite_sequence_bounds
+
++ finlim.close_scaled (d N m k : ℕ) (field : ctp.field_ok d N)
+    (A B : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : finlim.adele (cm_field d N) m k A) (b : finlim.adele (cm_field d N) m k B)
+    (same : ∀ p w, cpadic_place p w → finlim.matrix w m k (fun n => A n w) (fun n => B n w))
+    (u : ℂ) (mem : cm_field d N u) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ i<m, ∀ j<k, ∀ w, cfin_place w →
+      w (complex.mul u (complex.sub (B n w i j) (A n w i j)))≤1
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  have h := finlim.interleave.adele _ _ _ A B a b same
+  apply finlim.threshold m (fun i n => ∀ j<k, ∀ w, cfin_place w → w (complex.mul u (complex.sub (B n w i j) (A n w i j)))≤1)
+  intro i hi
+  apply finlim.threshold k (fun j n => ∀ w, cfin_place w → w (complex.mul u (complex.sub (B n w i j) (A n w i j)))≤1)
+  intro j hj
+  have r := finlim.scalar _ _ nf u mem _ (finlim.cell _ _ _ _ h i j hi hj)
+  obtain ⟨K,f⟩ := finlim.uniform d N field _ r
+  refine ⟨K,?_⟩; intro n hn w fw
+  have v := f (2*n) (by omega) 1 w fw
+  rw [finlim.interleave.odd,finlim.interleave.even] at v
+  have e : ∀ x y, complex.mul u (complex.sub x y)=complex.sub (complex.mul u x) (complex.mul u y) := by intro x y; ring
+  rw [e]; exact v
+
++ finlim.cleared.pairing (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (C D E : ℕ) (nz : ccm_box.den (C*(D*E))≠complex.zero) (t x : ℂ)
+    (ht : w (complex.mul (ccm_box.den C) t)≤1) (hx : w (complex.mul (ccm_box.den D) x)≤1)
+    (k : ℕ) (A B y : ℕ → ℂ)
+    (hy : ∀ j<k, w (complex.mul (ccm_box.den E) (y j))≤1)
+    (near : ∀ j<k, w (complex.mul (complex.inv (ccm_box.den (C*(D*E)))) (complex.sub (B j) (A j)))≤1) :
+    w (complex.mul t (complex.sub (complex.mul x (csum k (fun j => complex.mul (B j) (y j))))
+      (complex.mul x (csum k (fun j => complex.mul (A j) (y j))))))≤1
+  rw [←csum.scale_left,←csum.scale_left,←csum.sub,←csum.scale_left]
+  apply is_ultrametric_norm.csum_le w (cpadic_place.ultrametric p w pw) k _ 1 (by norm_num)
+  intro j hj
+  set b := ccm_box.den (C*(D*E)) with hb
+  have u := nfres.mul_le_one p w pw _ _ ht (nfres.mul_le_one p w pw _ _ hx (nfres.mul_le_one p w pw _ _ (hy j hj) (near j hj)))
+  have eq : complex.mul (complex.mul (ccm_box.den C) t) (complex.mul (complex.mul (ccm_box.den D) x)
+      (complex.mul (complex.mul (ccm_box.den E) (y j)) (complex.mul (complex.inv b) (complex.sub (B j) (A j)))))=
+      complex.mul (complex.mul b (complex.inv b)) (complex.mul t (complex.sub (complex.mul x (complex.mul (B j) (y j))) (complex.mul x (complex.mul (A j) (y j)))))
+    have e : b=complex.mul (ccm_box.den C) (complex.mul (ccm_box.den D) (ccm_box.den E)) := by rw [hb,cwop.den_mul,cwop.den_mul]
+    rw [e]; ring
+  rw [eq,complex.mul_inv_cancel b nz,complex.one_mul] at u; exact u
+
++ finlim.gram_phase (d N m k : ℕ) (field : ctp.field_ok d N)
+    (A B : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : finlim.adele (cm_field d N) m k A) (b : finlim.adele (cm_field d N) m k B)
+    (same : ∀ p w, cpadic_place p w → finlim.matrix w m k (fun n => A n w) (fun n => B n w))
+    (D E : ℕ) (dp : 1≤D) (ep : 1≤E) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ c, c=complex.one ∨ c=quad_c0 d →
+      ∀ x y, finlim.cleared m D x → finlim.cleared k E y →
+        cm_finite_phase.char d N (cm_adelic.phase_argument d N m c x (clus.mv k (A n) y))=
+        cm_finite_phase.char d N (cm_adelic.phase_argument d N m c x (clus.mv k (B n) y))
+  obtain ⟨C,cp,r,linear,quad⟩ := finlim.clear d N 0 field (fun _ _ => complex.zero) (by intro i hi; omega)
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  have pos : 1≤C*(D*E) := by nlinarith
+  have nz := ccm_box.den_ne_zero _ pos
+  have mem := csubfield.of_nat_mem _ nf.1 (C*(D*E))
+  obtain ⟨K,h⟩ := finlim.close_scaled d N m k field A B a b same _ (nf.1.2 _ mem nz)
+  refine ⟨K,?_⟩; intro n hn c hc x y hx hy
+  apply cm_adelic.phase_congr_integral; intro p w pw i hi
+  have t := hx i hi p (cm_conj_place w) (cm_conj_place.is_place p w pw)
+  have e : complex.conj (ccm_box.den D)=ccm_box.den D := by unfold ccm_box.den; rw [complex.conj_of_real]
+  unfold cm_conj_place at t; rw [complex.conj_mul,e] at t
+  have ct : w (complex.mul (ccm_box.den C) (cm_adelic.phase_scale d N c w))≤1
+    cases hc with l q
+    · rw [l]; exact linear p w pw
+    · rw [q]; exact quad p w pw
+  unfold clus.mv
+  exact finlim.cleared.pairing p w pw C D E nz _ _ ct t k (A n w i) (B n w i) (y w) (fun j hj => hy j hj p w pw) (fun j hj => h n hn i hi j hj w ⟨p,pw⟩)
+
++ finlim.vectors.clear (d N m : ℕ) (field : ctp.field_ok d N)
+    (X : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (l : ℕ) (h : ∀ i<l, finlim.vector d N m (X i)) :
+    ∃ D : ℕ, 1≤D ∧ ∀ i<l, ∀ n, finlim.cleared m D (X i n)
+  induction l with h0 k ih hk
+  · refine ⟨1,by omega,?_⟩; intro i hi; omega
+  · obtain ⟨D,dp,f⟩ := ih (by intro i hi; exact hk i (by omega))
+    obtain ⟨E,ep,g,l,q⟩ := finlim.vector.clear d N m field (X k) (hk k (by omega))
+    refine ⟨D*E,by nlinarith,?_⟩; intro i hi n j hj
+    by_cases e : i=k
+    · rw [e,mul_comm.nat D E]; exact cwop.clears_mul E D _ (g n j hj)
+    · exact cwop.clears_mul D E _ (f i (by omega) n j hj)
+
++ finlim.adele.clear (d N m k : ℕ) (field : ctp.field_ok d N)
+    (A : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : finlim.adele (cm_field d N) m k A) :
+    ∃ D : ℕ, 1≤D ∧ ∀ n, ∀ i<m, ∀ j<k, cm_adelic.clears D (fun w => A n w i j)
+  obtain ⟨D,dp,f⟩ := finlim.vectors.clear d N k field (fun i n w j => A n w i j) m (by intro i hi j hj; exact finlim.cell _ _ _ _ a i j hi hj)
+  exact ⟨D,dp,fun n i hi j hj => f i hi n j hj⟩
+
++ finlim.cleared.mv (m k D E : ℕ) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (h : ∀ i<m, ∀ j<k, cm_adelic.clears E (fun w => A w i j))
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (hx : finlim.cleared k D x) :
+    finlim.cleared m (D*E) (clus.mv k A x)
+  intro i hi p w pw
+  unfold clus.mv; rw [cwop.den_mul,←csum.scale_left]
+  apply is_ultrametric_norm.csum_le w (cpadic_place.ultrametric p w pw) k _ 1 (by norm_num)
+  intro j hj
+  have t := nfres.mul_le_one p w pw _ _ (h i hi j hj p w pw) (hx j hj p w pw)
+  have eq : ∀ a b c d, complex.mul (complex.mul a b) (complex.mul c d)=complex.mul (complex.mul b c) (complex.mul a d) := by intro a b c d; ring
+  rw [eq]; exact t
+
++ finlim.cleared.near (m D : ℕ) (x y : ((ℂ → ℝ) → ℕ → ℂ))
+    (h : finlim.cleared m D y) (near : cwop.near m x y) :
+    finlim.cleared m D x
+  apply finlim.propagate m D y x (cm_adelic.difference y x) h
+  · intro w fw i hi
+    have e : cm_adelic.difference y x w i=cm_adelic.shift x (fun u j => complex.neg (y u j)) w i
+      unfold cm_adelic.difference cm_adelic.shift; ring
+    rw [e]; exact near w fw i hi
+  · intro w i hi; have e : ccm_box.den 1=complex.one := by unfold ccm_box.den; norm_num
+    rw [e,complex.one_mul,complex.one_mul]
+
++ finlim.cleared.pull (m k D E : ℕ) (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (left : ∀ w, cfin_place w → cmat.eq_on k (frame_ring.prod m B A w) cmat.id)
+    (h : ∀ i<k, ∀ j<m, cm_adelic.clears E (fun w => B w i j))
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (hx : finlim.cleared m D (clus.mv k A x)) :
+    finlim.cleared k (D*E) x
+  have t := finlim.cleared.mv k m D E B h _ hx
+  rw [fher.mv_mul] at t
+  intro i hi p w pw
+  have v := t i hi p w pw
+  rw [fher.mv_id k _ x w (left w ⟨p,pw⟩) i hi] at v; exact v
+
+-- The denominator is imposed on the images. Thus the threshold also
+-- works for moving parameters chosen only after the precision is fixed.
++ finlim.gram_output (d N m k : ℕ) (field : ctp.field_ok d N)
+    (A B J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (b : finlim.adele (cm_field d N) k m B)
+    (left : ∀ n w, cfin_place w → cmat.eq_on k (frame_ring.prod m (B n) (A n) w) cmat.id)
+    (g : finlim.adele (cm_field d N) k k (fun n => frame_ring.prod m (frame_ring.star_mat (A n)) (A n)))
+    (j : finlim.adele (cm_field d N) k k J)
+    (same : ∀ p w, cpadic_place p w → finlim.matrix w k k
+      (fun n => frame_ring.prod m (frame_ring.star_mat (A n)) (A n) w) (fun n => J n w))
+    (D : ℕ) (dp : 1≤D) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ c, c=complex.one ∨ c=quad_c0 d →
+      ∀ x y, finlim.cleared m D (clus.mv k (A n) x) → finlim.cleared m D (clus.mv k (A n) y) →
+        cm_finite_phase.char d N (cm_adelic.phase_argument d N m c (clus.mv k (A n) x) (clus.mv k (A n) y))=
+        cm_finite_phase.char d N (cm_adelic.phase_argument d N k c x (clus.mv k (J n) y))
+  obtain ⟨E,ep,h⟩ := finlim.adele.clear d N k m field B b
+  have pos : 1≤D*E := by nlinarith
+  obtain ⟨K,t⟩ := finlim.gram_phase d N k k field _ J g j same (D*E) (D*E) pos pos
+  refine ⟨K,?_⟩; intro n hn c hc x y hx hy
+  rw [fher.argument,fher.mv_mul]
+  exact t n hn c hc x y (finlim.cleared.pull m k D E _ _ (left n) (h n) x hx) (finlim.cleared.pull m k D E _ _ (left n) (h n) y hy)
+
++ finlim.cleared.sub (m D : ℕ) (x y : ((ℂ → ℝ) → ℕ → ℂ))
+    (hx : finlim.cleared m D x) (hy : finlim.cleared m D y) :
+    finlim.cleared m D (fun w i => complex.sub (x w i) (y w i))
+  intro i hi p w pw
+  have eq : ∀ a b c, complex.mul a (complex.sub b c)=complex.sub (complex.mul a b) (complex.mul a c) := by intro a b c; ring
+  rw [eq]; exact nfres.sub_le p w pw _ _ 1 (hx i hi p w pw) (hy i hi p w pw)

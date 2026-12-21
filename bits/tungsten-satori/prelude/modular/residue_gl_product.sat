@@ -1,0 +1,43 @@
+-- Multiplication of residue labels follows component by component.
+import modular.residue_gl_coordinates
+import algebra.level_coordinate
+
++ cspr.gl_component.action (p n f j : ℕ) (prime : is_prime_nat p) (hj : j<f) :
+    fmat.action p (zmod.add p) (zmod.mul p) (fg.pi_card (fun _ => cm_data.gl_card p n) f)
+      (fg.pi_one (fun _ => cm_data.gl_card p n) (fun _ => cm_data.gl_one p n) f)
+      (fg.pi_mul (fun _ => cm_data.gl_card p n) (fun _ => cm_data.gl_mul p n) f) n
+      (fun x => cspr.gl_component p n f x j)
+  have F := green.fp_is_field p prime
+  have G := fmat.gl_is_group p _ _ _ _ F n
+  have h := green.pi_coord.hom (fun _ => cm_data.gl_card p n) (fun _ => cm_data.gl_one p n) (fun _ => cm_data.gl_mul p n) (fun _ => cm_data.gl_inv p n) f (by intro i hi; exact G) j hj
+  unfold cm_data.gl_card cm_data.gl_one cm_data.gl_mul cm_data.gl_inv at h
+  unfold cspr.gl_component
+  exact fmat.action.of_gl p (zmod.add p) (zmod.neg p) (zmod.mul p) (green.fp_inv p) F n _ _ _ _ _ h
+
++ cspr.gl_label.one (p n f : ℕ) (prime : is_prime_nat p) (W : ℕ → ℂ → ℝ)
+    (places : ∀ j<f, cpadic_place p (W j)) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (eq : ∀ j<f, cmat.eq_on n (A (W j)) cmat.id) :
+    cspr.gl_label p n f W A=fg.pi_one (fun _ => cm_data.gl_card p n) (fun _ => cm_data.gl_one p n) f
+  have G := fmat.gl_is_group p _ _ _ _ (green.fp_is_field p prime) n
+  have g := FinGroup.pi_is_group (fun _ => cm_data.gl_card p n) (fun _ => cm_data.gl_one p n) (fun _ => cm_data.gl_mul p n) (fun _ => cm_data.gl_inv p n) f (by intro i hi; exact G)
+  apply cspr.gl_label.unique p n f prime W places A _ g.one_lt
+  intro j hj i hi k hk
+  have h := (cspr.gl_component.action p n f j prime hj).one
+  rw [eq j hj i hi k hk,h i hi k hk]; exact cmat.reduces.id p _ (places j hj) n i hi k hk
+
++ cspr.gl_label.product (p n f : ℕ) (prime : is_prime_nat p) (W : ℕ → ℂ → ℝ)
+    (places : ∀ j<f, cpadic_place p (W j)) (A B C : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (x y : ℕ) (hx : x<fg.pi_card (fun _ => cm_data.gl_card p n) f) (hy : y<fg.pi_card (fun _ => cm_data.gl_card p n) f)
+    (a : ∀ j<f, cmat.reduces (W j) n (A (W j)) (cspr.gl_component p n f x j))
+    (b : ∀ j<f, cmat.reduces (W j) n (B (W j)) (cspr.gl_component p n f y j))
+    (intg : ∀ j<f, cmat.is_val_int (W j) n (B (W j)))
+    (eq : ∀ j<f, cmat.eq_on n (C (W j)) (cmat.mul n (A (W j)) (B (W j)))) :
+    cspr.gl_label p n f W C=fg.pi_mul (fun _ => cm_data.gl_card p n) (fun _ => cm_data.gl_mul p n) f x y
+  have G := fmat.gl_is_group p _ _ _ _ (green.fp_is_field p prime) n
+  have g := FinGroup.pi_is_group (fun _ => cm_data.gl_card p n) (fun _ => cm_data.gl_one p n) (fun _ => cm_data.gl_mul p n) (fun _ => cm_data.gl_inv p n) f (by intro i hi; exact G)
+  apply cspr.gl_label.unique p n f prime W places C _ (g.mul_lt x hx y hy)
+  intro j hj
+  have h := (cspr.gl_component.action p n f j prime hj).product x hx y hy
+  have m := cmat.reduces.mul p _ (places j hj) n _ _ _ _ (a j hj) (b j hj) (intg j hj)
+  intro i hi k hk
+  rw [eq j hj i hi k hk,h i hi k hk]; exact m i hi k hk

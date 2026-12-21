@@ -1,0 +1,49 @@
+-- Counting by repeated coding. Fixed losses in the coordinate
+-- comparison disappear on taking arbitrarily long words.
+import finite_range
+import algebra.vandermonde_siegel
+import analysis.classical_landau_osc
+
++ word_box.card (d n : ℕ) (v : ℕ → ℕ → ℝ) (L : ℝ) (pos : 0≤L)
+    (bound : ∀ a<n, ∀ i<d, |v a i|≤L)
+    (apart : ∀ a<n, ∀ b<n, a≠b → ¬(∀ i<d, |v a i-v b i|<1)) :
+    (n : ℝ)≤(2*L+1)^d
+  set Q := nat_floor (2*L)+1 with hQ
+  have qp : 1≤Q := by rw [hQ]; omega
+  have lo : 2*L<(Q : ℝ) := by rw [hQ]; exact (nat_floor.spec (2*L) (by linarith)).2
+  have up : (Q : ℝ)≤2*L+1
+    rw [hQ,cast_succ.real]; linarith [(nat_floor.spec (2*L) (by linarith)).1]
+  set z := fun a i => nat_floor (v a i+L) with hz
+  have cell : ∀ a<n, ∀ i<d, (z a i : ℝ)≤v a i+L ∧ v a i+L<(z a i : ℝ)+1
+    intro a ha i hi
+    have p : 0≤v a i+L := by linarith [bound a ha i hi,neg_le_abs.real (v a i)]
+    have eq := nat_floor.spec (v a i+L) p
+    rw [cast_succ.real] at eq; rw [hz]; exact eq
+  have digits : ∀ a<n, ∀ i<d, z a i<Q
+    intro a ha i hi; apply (cast_lt.real _ _).mp
+    linarith [(cell a ha i hi).1,bound a ha i hi,le_abs_self.real (v a i)]
+  have size : n≤Q^d
+    by_contra no; have gt : Q^d<n := by omega
+    obtain ⟨a,ha,b,hb,lt,eq⟩ := nat.pigeonhole n (Q^d) (fun a => encode_vec Q d (z a)) gt (fun a ha => encode_vec.lt Q d qp (z a) (digits a ha))
+    have same := encode_vec.inj Q d qp (z a) (z b) (digits a ha) (digits b hb) eq
+    apply apart a ha b hb (by omega); intro i hi
+    have ra := cell a ha i hi; have rb := cell b hb i hi
+    rw [same i hi] at ra
+    rw [abs_lt.real]; constructor <;> linarith [ra.1,ra.2,rb.1,rb.2]
+  have le := (cast_le.real _ _).mpr size
+  rw [cast_pow.real] at le
+  exact le_trans.real _ _ _ le (pow_le_pow_left.real (Q : ℝ) (2*L+1) d (by linarith) up)
+
++ word_box.rate (x y C : ℝ) (hy : 0<y) (bound : ∀ t : ℕ, x^t≤C*y^t) : x≤y
+  by_contra no
+  have h : y<x := not_le.real _ _ no
+  have gap : 0<x/y-1
+    have k : 1<x/y := (lt_div_iff.real 1 x y hy).mpr (by linarith)
+    linarith
+  obtain ⟨t,ht⟩ := exists_nat_gt.real (C/(x/y-1))
+  have gt := (div_lt_iff.real C (t : ℝ) (x/y-1) gap).mp ht
+  have le := one_add_mul_le_pow.real (x/y-1) t (by linarith)
+  have cancel : 1+(x/y-1)=x/y := by ring
+  rw [cancel,div_pow.real] at le
+  have up := (div_le_iff.real (x^t) C (y^t) (pow_pos.real y t hy)).mpr (bound t)
+  linarith

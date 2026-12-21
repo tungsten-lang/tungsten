@@ -1,0 +1,50 @@
+-- Finite operations on matrix differentials.
+import modular.matrix_pair_differential
+
++ pair_diff.sum (C : α → Prop) (rnk : ℕ) (n : ℕ) (F : α → Mat rnk rnk → Mat rnk rnk → ℕ → ℂ) (G : α → ℕ → ℂ)
+    (h : ∀ i<n, pair_diff C rnk (fun x P Q => F x P Q i) (fun x => G x i)) :
+    pair_diff C rnk (fun x P Q => csum n (F x P Q)) (fun x => csum n (G x))
+  induction n with h m ih h
+  · have a : (fun x P Q => csum 0 (F x P Q))=(fun _ _ _ => complex.zero) := by funext x; funext P; funext Q; rw [csum.zero]
+    have b : (fun x => csum 0 (G x))=(fun _ => complex.zero) := by funext x; rw [csum.zero]
+    rw [a,b]; exact pair_diff.const C rnk _
+  rw [succ_eq_add_one.nat] at h ⊢
+  have a : (fun x P Q => csum (m+1) (F x P Q))=(fun x P Q => complex.add (csum m (F x P Q)) (F x P Q m)) := by funext x; funext P; funext Q; rw [csum.succ]
+  have b : (fun x => csum (m+1) (G x))=(fun x => complex.add (csum m (G x)) (G x m)) := by funext x; rw [csum.succ]
+  rw [a,b]; exact pair_diff.add C rnk _ _ _ _ (ih (by intro i hi; exact h i (by omega))) (h m (by omega))
+
++ pair_diff.prod (C : α → Prop) (rnk : ℕ) (n : ℕ) (F : α → Mat rnk rnk → Mat rnk rnk → ℕ → ℂ) (G : α → ℕ → ℂ)
+    (h : ∀ i<n, pair_diff C rnk (fun x P Q => F x P Q i) (fun x => G x i)) :
+    pair_diff C rnk (fun x P Q => cprod_c n (F x P Q)) (fun x => cprod_c n (G x))
+  induction n with h m ih h
+  · have a : (fun x P Q => cprod_c 0 (F x P Q))=(fun _ _ _ => complex.one) := by funext x; funext P; funext Q; rw [cprod_c.zero_eq]
+    have b : (fun x => cprod_c 0 (G x))=(fun _ => complex.one) := by funext x; rw [cprod_c.zero_eq]
+    rw [a,b]; exact pair_diff.const C rnk _
+  rw [succ_eq_add_one.nat] at h ⊢
+  have a : (fun x P Q => cprod_c (m+1) (F x P Q))=(fun x P Q => complex.mul (cprod_c m (F x P Q)) (F x P Q m)) := by funext x; funext P; funext Q; rw [cprod_c.succ_eq]
+  have b : (fun x => cprod_c (m+1) (G x))=(fun x => complex.mul (cprod_c m (G x)) (G x m)) := by funext x; rw [cprod_c.succ_eq]
+  rw [a,b]; exact pair_diff.mul C rnk _ _ _ _ (ih (by intro i hi; exact h i (by omega))) (h m (by omega))
+
++ pair_diff.pow (C : α → Prop) (rnk : ℕ) (F : α → Mat rnk rnk → Mat rnk rnk → ℂ) (a : α → ℂ) (p : pair_diff C rnk F a) (n : ℕ) :
+    pair_diff C rnk (fun x P Q => cpow_nat (F x P Q) n) (fun x => cpow_nat (a x) n)
+  induction n with m ih
+  · exact pair_diff.const C rnk complex.one
+  exact pair_diff.mul C rnk _ _ _ _ ih p
+
++ pair_diff.integer (C : α → Prop) (rnk : ℕ) (F : α → Mat rnk rnk → Mat rnk rnk → ℂ) (a : α → ℂ)
+    (p : pair_diff C rnk F a) (r : ℝ) (pos : 0<r) (lo : ∀ x, C x → r≤complex.abs (a x)) (i : ℤ) :
+    pair_diff C rnk (fun x P Q => hmat.czpow (F x P Q) i) (fun x => hmat.czpow (a x) i)
+  unfold hmat.czpow; by_cases e : 0≤i
+  · simp only [if_pos e]; exact pair_diff.pow C rnk F a p _
+  simp only [if_neg e]
+  apply pair_diff.inv C rnk _ _ (pair_diff.pow C rnk F a p (nat_of_int (-i))) (r^(nat_of_int (-i))) (pow_pos.real _ _ pos)
+  intro x k; rw [hmat.abs_cpow_nat]; exact pow_le_pow_left.real _ _ _ (by linarith) (lo x k)
+
+-> pair_diff.matrix (C : α → Prop) (rnk : ℕ) (n : ℕ) (F : α → Mat rnk rnk → Mat rnk rnk → ℕ → ℕ → ℂ) (A : α → ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, ∀ j<n, pair_diff C rnk (fun x P Q => F x P Q i j) (fun x => A x i j)
+
++ pair_diff.matrix.mul (C : α → Prop) (rnk : ℕ) (n : ℕ) (F G : α → Mat rnk rnk → Mat rnk rnk → ℕ → ℕ → ℂ) (A B : α → ℕ → ℕ → ℂ)
+    (p : pair_diff.matrix C rnk n F A) (q : pair_diff.matrix C rnk n G B) :
+    pair_diff.matrix C rnk n (fun x P Q => cmat.mul n (F x P Q) (G x P Q)) (fun x => cmat.mul n (A x) (B x))
+  intro i hi j hj; unfold cmat.mul; apply pair_diff.sum C rnk n (fun x P Q k => complex.mul (F x P Q i k) (G x P Q k j)) (fun x k => complex.mul (A x i k) (B x k j))
+  intro k hk; exact pair_diff.mul C rnk _ _ _ _ (p i hi k hk) (q k hk j hj)

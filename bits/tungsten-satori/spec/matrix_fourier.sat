@@ -1,0 +1,22 @@
+import algebra.matrix_fourier
+
+#axioms fmat.translate.valid
+#axioms fmat.translate.undo
+#axioms fmat.translate.sum
+#axioms fmat.trace_pair.lt
+#axioms fmat.trace_pair.add
+#axioms fmat.trace_pair.decode
+#axioms fmat.trace_pair.translate
+#axioms fmat.entry_test.valid
+#axioms fmat.entry_test.pair
+#axioms fmat.code_trace.lt
+#axioms fmat.trace_kernel.unit
+#axioms fmat.trace_kernel.shift
+#axioms fmat.trace_kernel.entry_shift
+#axioms cdot.same_eigenvalue
+#axioms fmat.trace_kernel.orthogonal
+#axioms ff.faithful_additive.of_root
+#axioms ff.canonical_phase.faithful
+#axioms fmat.trace_kernel.identity
+#axioms fmat.slice_phase.one
+#axioms fmat.slice_phase.budget

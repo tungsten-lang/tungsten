@@ -1,0 +1,46 @@
+-- A uniform neighbourhood for all left and right translates.
+-- At the first forbidden grade the unipotent coordinates drop out.
+import modular.graded_block_separation
+import modular.bessel_matrix_inverse
+import modular.integral_metric_action
+
++ cuwa.position.inverse_pair (n : ℕ) (A B X : Mat n n)
+    (a : cmat.det n A≠complex.zero) (b : cmat.det n B≠complex.zero) :
+    cmat.eq_on n (cuwa.position n (cmat.inv n A) (cmat.inv n B) (cuwa.position n A B X)) X
+  rw [←cuwa.position.compose]
+  have l : cmat.eq_on n (cmat.mul n (cmat.inv n A) A) cmat.id := cmat.inv_mul_eq_id n A a
+  have r : cmat.eq_on n (cmat.mul n B (cmat.inv n B)) cmat.id := cmat.mul_inv_eq_id n B b
+  have g := cmat.mul_eq_on n _ _ X X l (cmat.eq_on_refl n X)
+  have t := cmat.mul_eq_on n _ _ _ _ g r
+  intro i hi j hj; unfold cuwa.position
+  rw [t i hi j hj,cmat.mul_id_right n _ i j hj,cmat.mul_id_left n X i j hi]
+
++ bframe.member.bound_position (d k : ℕ) (N : ℝ) (A B X : ℕ → ℕ → ℂ)
+    (a : bframe.member d k N A) (b : bframe.member d k N B) (p : ℕ) (ε : ℝ) (pos : 0≤ε) :
+    let n := d+(2*k+2) in let g := cuwa.string_grade (d+1) k in
+    cmat.band n g p X →
+    (∀ i<n, ∀ j<n, complex.abs (complex.sub (cuwa.position n A B X i j) (cmat.id i j))≤ε) →
+    ∀ i<n, ∀ j<n, ¬cuwa.string_order (d+1) k i j → g i=g j+p →
+      complex.abs (complex.sub (X i j) (cmat.id i j))≤(n : ℝ)*((n : ℝ)*ε)
+  intro band near i hi j hj w e
+  have h := cuwa.string_block.band_position (d+(2*k+2)) (d+1) k p A B X a.shape b.shape band
+  have c := bframe.member.inv d k N A a
+  have f := bframe.member.inv d k N B b
+  have z := cuwa.string_block.bound_position (d+(2*k+2)) (d+1) k p _ _ _ c.shape f.shape c.head f.head h ε pos near i j hi hj w e
+  rw [cuwa.position.inverse_pair _ A B X a.regular b.regular i hi j hj] at z
+  exact z
++ bframe.member.separate (d k : ℕ) (N : ℝ) (m : ℕ) (σ : ℕ → ℂ → ℂ)
+    (zero : ∀ t<m, σ t complex.zero=complex.zero) (X : ℕ → ℕ → ℂ) (ε : ℝ) (pos : 0≤ε) :
+    let n := d+(2*k+2) in
+    (∀ i<n, ∀ j<n, (∀ t<m, complex.abs (complex.sub (σ t (X i j)) (cmat.id i j))≤(n : ℝ)*((n : ℝ)*ε)) → X i j=cmat.id i j) →
+    (∀ t<m, ∃ A B, bframe.member d k N A ∧ bframe.member d k N B ∧
+      ∀ i<n, ∀ j<n, complex.abs (complex.sub (cuwa.position n A B (cmat.map (σ t) X) i j) (cmat.id i j))≤ε) →
+    cuwa.string_block n (d+1) k X
+  intro disc near
+  by_contra no
+  obtain ⟨i,hi,j,hj,w,ne,p,e,band⟩ := cuwa.string_block.outside (d+(2*k+2)) (d+1) k X no
+  apply ne; apply disc i hi j hj; intro t ht
+  obtain ⟨A,B,a,b,g⟩ := near t ht
+  have x : cmat.band (d+(2*k+2)) (cuwa.string_grade (d+1) k) p (cmat.map (σ t) X)
+    intro l hl r hr lt; unfold cmat.map; rw [band l hl r hr lt,zero t ht]
+  exact bframe.member.bound_position d k N A B (cmat.map (σ t) X) a b p ε pos x g i hi j hj w e

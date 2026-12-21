@@ -1,0 +1,50 @@
+-- In a bounded window, moving between points of a shrinking
+-- patch preserves every subsequential limit of the first action.
+import modular.uniform_window_transport
+import modular.matrix_subsequence_criterion
+import modular.frobenius_midpoint
+
++ cmat.radius.ge_entry (n : ℕ) (A : Mat n n) (i : ℕ) (hi : i<n) (j : ℕ) (hj : j<n) :
+    complex.abs (A i j)≤cmat.radius n A
+  exact sqrt_le_sqrt _ _ (complex.norm_sq_nonneg (A i j)) (cmat.frob_ge_entry n A i hi j hj)
+
++ LaplacePair.first.select (P : LaplacePair α) (j : β → α) (X : ℕ → β) (B : ℝ)
+    (b : ∀ t, (P.both j).size (X t)≤B) :
+    ∃ A : ℕ → ℕ → ℂ, ∃ f : ℕ → ℕ, (∀ t, t≤f t) ∧
+      cmat.tends (P.d+P.r) (fun t => P.first j (X (f t))) A
+  apply select.matrix B (P.d+P.r) (fun t => P.first j (X t))
+  intro t i hi k hk
+  have h := b t; unfold LaplacePair.both at h; rw [fcoord.together.size] at h
+  linarith [cmat.radius.ge_entry (P.d+P.r) (P.first j (X t)) i hi k hk,cmat.radius.nn P.m (P.second j (X t))]
+
++ LaplacePair.patch.shrink (P : LaplacePair α) (b : 2400≤P.beta) (t u : ℕ) (h : t≤u) :
+    1/(200*(P.extent u)^5)≤1/((t : ℝ)+1)
+  obtain ⟨a,v,c⟩ := LaplacePair.extent.bounds P b u
+  have x := (cast_le.real _ _).mpr h
+  have w := pow_le_pow_right.real (P.extent u) 1 5 (by linarith) (by omega)
+  rw [pow_one.real] at w
+  apply (div_le_div_iff.real 1 1 (200*(P.extent u)^5) ((t : ℝ)+1) (by linarith) (by linarith [cast_nonneg.real t])).mpr
+  linarith
+
++ LaplacePair.patch.tends (P : LaplacePair α) (j : β → α) (b : 2400≤P.beta)
+    (f : ℕ → ℕ) (Z : ℕ → β) (h : ∀ t, t≤f t)
+    (u : ∀ t, P.patch j (200*(P.extent (f t))^5) (Z t)) :
+    cmat.tends (P.d+P.r) (fun t => P.first j (Z t)) cmat.id
+  intro i hi k hk ε p
+  obtain ⟨N,r⟩ := select.radius ε p
+  refine ⟨N,?_⟩; intro t ht
+  have a := cmat.radius.ge_entry (P.d+P.r) (dsnear.mat_sub (P.first j (Z t)) cmat.id) i hi k hk
+  unfold dsnear.mat_sub at a
+  linarith [(u t).1,LaplacePair.patch.shrink P b t (f t) (h t),r t ht]
++ LaplacePair.patch.transport (P : LaplacePair α) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (b : 2400≤P.beta) (act : fcoord.action (P.d+P.r) (P.first j) C move)
+    (f : ℕ → ℕ) (X Y : ℕ → β) (A : ℕ → ℕ → ℂ)
+    (h : ∀ t, t≤f t) (x : ∀ t, C (X t)) (y : ∀ t, C (Y t))
+    (u : ∀ t, P.patch j (200*(P.extent (f t))^5) (move (X t) (Y t)))
+    (a : cmat.tends (P.d+P.r) (fun t => P.first j (X t)) A) :
+    cmat.tends (P.d+P.r) (fun t => P.first j (Y t)) A
+  have c := LaplacePair.patch.tends P j b f (fun t => move (X t) (Y t)) h u
+  have d := cmat.tends.mul (P.d+P.r) _ _ _ _ c a
+  apply cmat.tends.congr (P.d+P.r) _ _ _ A d
+  · intro t; exact cmat.eq_on_symm _ _ _ (act _ _ (x t) (y t))
+  intro i hi k hk; exact cmat.mul_id_left (P.d+P.r) A i k hi

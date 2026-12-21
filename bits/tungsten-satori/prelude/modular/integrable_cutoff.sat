@@ -1,0 +1,46 @@
+-- Entrywise quadrature and one scalar absolute mass per column
+-- suffice for the change of cutoff.
+import modular.sampled_cutoff_change
+import modular.overlap_mass
+
+-> amp.integrable (n m x : ℕ) (D : α → Prop) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop) (B : Prop)
+    (e : ℕ) (one : α) (mul : α → α → α) (π : ℕ → ℕ) (A : ℕ → α)
+    (pull : α → β → β) (pick : ℕ → (β → Prop) → β) (W : β → ℕ → ℂ)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) : Prop :=
+  let P := amp.terms n O H B (x/m) e in
+  let C := amp.cells O H e one pull pick in let cut := fun i => amp.indicator (C i) in
+  ∀ y<n*m, cfam_sum.overlap.integrable P (amp.link P D H mul)
+    k (fun t l => amp.old_cut C pull (Y t l))
+      (fun t l => amp.new_cut C pull mul π A (Y t l))
+      (fun t l => amp.uncut m x W cut pull (Y t l) (q t l) y)
+
++ amp.integrable.overlaps (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (B : Prop) (m x : ℕ) (hx : x<n*m) (s : ℕ) (hs : s<N)
+    (σ π : ℕ → ℕ) (bound : ∀ j<n, σ j<n) (back : ∀ j<n, π j<n)
+    (right : ∀ j<n, σ (π j)=j)
+    (A : ℕ → α) (lift : ∀ j<n, O (σ j) s j (A j) ∧ H (A j))
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ℕ → (β → Prop) → β) (choose : ∀ j<n, ∀ S, (∃ z, S z) → S (pick j S))
+    (W : β → ℕ → ℂ)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ)
+    (free : ∀ t, ∀ l<k t, ∀ a b, D a → D b → pull a (Y t l)=pull b (Y t l) → a=b)
+    (lim : amp.integrable n m x D O H B e one mul π A pull pick W k Y q) :
+    amp.overlaps n m x D O H B e one mul π A pull pick W k Y q
+  have hi := (cmat.block_range n m x hx).1
+  have mv : ∀ a<n, O a s (π a) (A (π a)) ∧ H (A (π a))
+    intro a ha; have t := lift _ (back a ha); rw [right a ha] at t; exact t
+  unfold amp.integrable at lim
+  unfold amp.overlaps
+  intro y hy
+  have input := lim y hy
+  set C := amp.cells O H e one pull pick with hC
+  set P := amp.terms n O H B (x/m) e with hP
+  have sub : ∀ a b, amp.link P D H mul a b → P a ∧ P b
+    intro a b rel; exact ⟨rel.1,rel.2.1⟩
+  have new : ∀ t, ∀ l<k t, cfam_sum.section P (amp.link P D H mul) (amp.new_cut C pull mul π A (Y t l))
+    intro t l hl; rw [hC,hP]
+    exact amp.new_cut.section N e r v G n D H one mul inv g h O pos pull act pick choose _ (free t l hl) B (x/m) hi s hs π back A mv
+  exact cfam_sum.overlap.integrable.converges P (amp.link P D H mul) sub k (fun t l => amp.old_cut C pull (Y t l)) (fun t l => amp.new_cut C pull mul π A (Y t l)) _ new input

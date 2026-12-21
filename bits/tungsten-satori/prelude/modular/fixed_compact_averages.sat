@@ -1,0 +1,54 @@
+-- Choose one rule sequence per signature. Its integral of the
+-- squared weight minor fixes the normalization for every label.
+import modular.compact_integral_samples
+
+-> cmat.compact.rule (n : ℕ) (s : ℕ → ℝ) : ℕ → AmpRule (ℕ → ℕ → ℂ) :=
+  choice (fun R => packing.system (cmat.in_max_compact n s) (cmat.mul n) (cmat.close n) R)
+
++ cmat.compact.rule.spec (n : ℕ) (s : ℕ → ℝ) :
+    packing.system (cmat.in_max_compact n s) (cmat.mul n) (cmat.close n) (cmat.compact.rule n s)
+  unfold cmat.compact.rule; exact choice.spec _ (cmat.compact.samples n s)
+
+-> dsnear.compact.norm (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) : ℝ :=
+  choice (fun H => ∀ K, cmat.in_max_compact n s K →
+    tends_to (fun t => (cmat.compact.rule n s t).mean (fun x => dsnear.polar.mass n (dsnear.lowest_k_type n s l) (cmat.mul n K x))) H)
+
++ dsnear.compact.norm.spec (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (dim : 1≤n) :
+    ∀ K, cmat.in_max_compact n s K →
+    tends_to (fun t => (cmat.compact.rule n s t).mean (fun x => dsnear.polar.mass n (dsnear.lowest_k_type n s l) (cmat.mul n K x))) (dsnear.compact.norm n s l)
+  unfold dsnear.compact.norm
+  exact choice.spec _ (dsnear.polar.moment n s (dsnear.lowest_k_type n s l) dim _ (cmat.compact.rule.spec n s))
+
+prop_structure dsnear.fixed (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (gap : ℕ) (T : ℝ) (ψ : (ℕ → ℕ → ℂ) → ℂ) :=
+  dim : 1≤n
+  sign : cmat.is_sign_vec n s
+  regular : ∀ i<n, ∀ j<n, l i=l j → i=j
+  separated : ∀ i<n, ∀ j<n, s i≠s j → (gap : ℤ)≤dsnear.param_add_rho n l i-dsnear.param_add_rho n l j ∨ (gap : ℤ)≤dsnear.param_add_rho n l j-dsnear.param_add_rho n l i
+  equations : dsnear.identities n s l T ψ (cmat.compact.rule n s) (dsnear.compact.norm n s l)
+
++ dsnear.fixed.integrals (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (gap : ℕ) (T : ℝ) (ψ : (ℕ → ℕ → ℂ) → ℂ)
+    (h : dsnear.fixed n s l gap T ψ) :
+    dsnear.integrals n s l gap T ψ (cmat.compact.rule n s) (dsnear.compact.norm n s l)
+  have r := cmat.compact.rule.spec n s
+  exact ⟨h.dim,h.sign,h.regular,h.separated,r.pos,r.unit,dsnear.compact.norm.spec n s l h.dim,h.equations.polar,h.equations.near⟩
+
+prop_structure LaplacePair.fixed (P : LaplacePair α) (u a : ℕ) (l : ℕ → ℤ) :=
+  H : btwo.is_two_factor P.one P.mul P.d P.r P.m P.sign P.sign2 P.w P.w2 P.j P.j2 P.tau P.B P.phase
+  hB : 1≤P.B
+  hh : (10 : ℝ)^30*(P.T*P.T*P.T)≤(P.gap : ℝ)
+  left : P.w=dsnear.lowest_k_type (P.d+P.r) P.sign l
+  sign : P.sign2=(fun _ => 1)
+  index : u<P.m
+  weight : ∀ i<P.m, P.w2 i=if i=u then (a : ℤ) else 0
+  formula : ∀ g, cmat.is_indef_unitary P.m P.sign2 g → P.psi2 g=complex.conj (cpow_nat (g u u) a)
+  moments : dsnear.fixed (P.d+P.r) P.sign l P.gap P.T P.psi
+  count : P.N=(P.d+P.r+P.m)^2
+  big : (10 : ℝ)^12≤P.beta
+  time : P.T=(P.N : ℝ)*log P.beta
+  norm : ∀ a, P.decay a*cmat.radius (P.d+P.r) (P.j a)=2*sqrt ((P.d+P.r : ℕ) : ℝ)
+
++ LaplacePair.fixed.integrals (P : LaplacePair α) (u a : ℕ) (l : ℕ → ℤ) (h : P.fixed u a l) :
+    P.integrals u a l
+  have v := dsnear.fixed.integrals (P.d+P.r) P.sign l P.gap P.T P.psi h.moments
+  refine ⟨h.H,h.hB,h.hh,h.left,h.sign,h.index,h.weight,h.formula,?_,h.count,h.big,h.time,h.norm⟩
+  exact ⟨cmat.compact.rule (P.d+P.r) P.sign,dsnear.compact.norm (P.d+P.r) P.sign l,v⟩

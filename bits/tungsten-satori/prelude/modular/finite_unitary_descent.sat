@@ -1,0 +1,140 @@
+-- Remove one conjugate pair without changing any other component.
+import modular.finite_unitary_local
+
++ cwct.ok.inverse (d N n : ℕ) (field : ctp.field_ok d N) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d N n g) :
+    cwct.ok d N n (ccpa.ginv g)
+  exact ⟨cwfc.ginv_unitary n g a.1,ccpa.ginv_rep d N n field g a.2⟩
+
++ cwct.character.erase (N0 d s n : ℕ) (par : cm_params N0 d)
+    (v : ℂ → ℝ) (fv : cfin_place v) (split : ¬cnf_same (cm_field d (cm_N1 N0 s)) v (cm_conj_place v))
+    (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d (cm_N1 N0 s) n g) :
+    let E := cm_field d (cm_N1 N0 s) in
+    ∃ u, cwct.ok d (cm_N1 N0 s) n u ∧
+      (∀ χ, cwct.character d (cm_N1 N0 s) n χ → χ g=complex.mul (χ (fpatch.local E n v (cmat.dilate 0 (cmat.det n (g v))))) (χ u)) ∧
+      (∀ w, cfin_place w → cnf_same E w v → cmat.eq_on n (u w) cmat.id) ∧
+      ∀ w, cfin_place w → cmat.eq_on n (u w) cmat.id ∨ cmat.eq_on n (u w) (g w)
+  have F := frame_ring.cm N0 d s par
+  have f := ctf.field_ok_of_params N0 d s par
+  have gl := cwct.local_gl d _ n g a v fv
+  set L := fpatch.local (cm_field d (cm_N1 N0 s)) n v (g v) with hL
+  have l : cwct.ok d (cm_N1 N0 s) n L
+    rw [hL]; exact fpatch.local.ok d _ n F v fv split (g v) gl
+  have b := cwct.ok.inverse d _ n f L l
+  set u := frame_ring.prod n (ccpa.ginv L) g with hu
+  have ok : cwct.ok d (cm_N1 N0 s) n u
+    rw [hu]; unfold frame_ring.prod; exact cwct.ok_mul N0 d s n par (ccpa.ginv L) g b a
+  have front : ∀ w, cfin_place w → cnf_same (cm_field d (cm_N1 N0 s)) w v → cmat.eq_on n (u w) cmat.id
+    intro w fw same
+    have eq : cmat.eq_on n (L w) (g w)
+      have hit : fpatch.place (cm_field d (cm_N1 N0 s)) v w := ⟨fw,cnf_same.symm _ w v same⟩
+      intro i hi j hj; rw [hL,fpatch.local.at _ n v (g v) w hit i hi j hj]
+      exact ((cuwa.rep_facts _ _ (a.2 i hi j hj)).2 w v fw fv same).symm
+    rw [hu]; unfold frame_ring.prod
+    have e := cmat.mul_eq_on n (ccpa.ginv L w) (ccpa.ginv L w) (g w) (L w) (cmat.eq_on_refl _ _) (cmat.eq_on_symm n _ _ eq)
+    exact cmat.eq_on_trans n _ _ _ e (ccpa.ginv_left n L l.1 w)
+  refine ⟨u,ok,?_,front,?_⟩
+  · intro χ h; have eq := cwct.character.local_det N0 d s n par χ h v fv split (g v) gl
+    rw [←eq,←hL,hu,h.mul _ _ b a,cwct.character.inverse N0 d s n par χ h L l,←complex.mul_assoc,complex.mul_inv_cancel _ (h.nz L l),complex.one_mul]
+  intro w fw
+  by_cases m : fpatch.place (cm_field d (cm_N1 N0 s)) v w
+  · left; exact front w fw (cnf_same.symm _ _ _ m.2)
+  by_cases r : fpatch.place (cm_field d (cm_N1 N0 s)) v (cm_conj_place w)
+  · left
+    exact cwct.conj_back n u (fun _ => cmat.id) ok.1 (chwp.one_ok N0 d s n par).1 w (front _ r.1 (cnf_same.symm _ _ _ r.2))
+  right
+  have atL : L (cm_conj_place w)=cmat.id
+    rw [hL]; apply fpatch.local.off _ n v _ _ r
+    rw [cwfc.conj_twice]; exact m
+  intro i hi j hj
+  rw [hu]; unfold frame_ring.prod
+  have eq : cmat.adj cmat.id=cmat.id := by funext i; funext j; exact cmat.adj_id i j
+  rw [ccpa.ginv_eq,atL,eq,cmat.mul_id_left _ _ i j hi]
+
+-> cwct.clean (B n : ℕ) (w : ℂ → ℝ) (A : (ℕ → ℕ → ℂ)) : Prop :=
+  cmat.is_val_gl w n A ∧ ∀ p, p≤B → cpadic_place p w → cmat.eq_on n A cmat.id
+
++ cwct.clean.id (B n : ℕ) (w : ℂ → ℝ) (fw : cfin_place w) (A : (ℕ → ℕ → ℂ))
+    (eq : cmat.eq_on n A cmat.id) : cwct.clean B n w A
+  obtain ⟨p,pw⟩ := fw
+  exact ⟨cmat.is_val_gl_congr w n cmat.id A (cmat.eq_on_symm n _ _ eq) (cmat.is_val_gl_id w (cpadic_place.ultrametric p w pw) n),by intro q hq qw; exact eq⟩
+
++ cwct.character.list (N0 d s n B : ℕ) (par : cm_params N0 d)
+    (χ ψ : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ)) (a : cwct.character d (cm_N1 N0 s) n χ) (b : cwct.character d (cm_N1 N0 s) n ψ)
+    (P : (ℂ → ℝ) → ℂ → Prop) (one : ∀ w, P w complex.one)
+    (base : ∀ u, cwct.ok d (cm_N1 N0 s) n u →
+      (∀ w, cfin_place w → ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w) →
+        cwct.clean B n w (u w)) → χ u=ψ u)
+    (diag : ∀ v, cfin_place v → ¬cnf_same (cm_field d (cm_N1 N0 s)) v (cm_conj_place v) →
+      ∀ x, cm_field d (cm_N1 N0 s) x → x≠complex.zero → P v x →
+        χ (fpatch.local (cm_field d (cm_N1 N0 s)) n v (cmat.dilate 0 x))=ψ (fpatch.local (cm_field d (cm_N1 N0 s)) n v (cmat.dilate 0 x)))
+    (V : ℕ → ℂ → ℝ) (m : ℕ) :
+    (∀ i<m, cfin_place (V i)) → ∀ g, cwct.ok d (cm_N1 N0 s) n g →
+    (∀ w, cfin_place w → ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w) → P w (cmat.det n (g w))) →
+    (∀ w, cfin_place w → ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w) →
+      ¬cwct.clean B n w (g w) → ∃ i<m, cnf_same (cm_field d (cm_N1 N0 s)) w (V i)) → χ g=ψ g
+  induction m with fin g ok pass cover m ih fin g ok pass cover
+  · apply base g ok; intro w fw split; by_contra no
+    obtain ⟨i,hi,e⟩ := cover w fw split no; omega
+  · rw [succ_eq_add_one.nat] at fin cover
+    have fv := fin m (by omega)
+    have prev : ∀ i<m, cfin_place (V i) := by intro i hi; exact fin i (by omega)
+    by_cases sp : cnf_same (cm_field d (cm_N1 N0 s)) (V m) (cm_conj_place (V m))
+    · apply ih prev g ok pass
+      intro w fw sw no
+      obtain ⟨i,hi,e⟩ := cover w fw sw no
+      by_cases last : i=m
+      · rw [last] at e; exfalso; apply sw
+        have t : cnf_same (cm_field d (cm_N1 N0 s)) (cm_conj_place (V m)) (cm_conj_place w)
+          intro z hz; exact (e _ ((frame_ring.cm N0 d s par).closed z hz)).symm
+        exact cnf_same.trans _ _ _ _ (cnf_same.trans _ _ _ _ e sp) t
+      exact ⟨i,by omega,e⟩
+    obtain ⟨u,ou,mul,zero,same⟩ := cwct.character.erase N0 d s n par (V m) fv sp g ok
+    have mem := cwct.local_gl _ _ n g ok (V m) fv
+    have eq := diag (V m) fv sp _ (cmat.gl_over.det_mem _ (frame_ring.cm N0 d s par).field n _ mem.1) mem.2 (pass _ fv sp)
+    have sub : χ u=ψ u
+      apply ih prev u ou
+      · intro w fw sw
+        obtain z | e := same w fw
+        · rw [cmat.det_congr n (u w) cmat.id z,cmat.det_id]; exact one w
+        rw [cmat.det_congr n (u w) (g w) e]; exact pass w fw sw
+      intro w fw sw no
+      have bad : ¬cwct.clean B n w (g w)
+        intro good; apply no
+        obtain z | e := same w fw
+        · exact cwct.clean.id B n w fw _ z
+        refine ⟨cmat.is_val_gl_congr w n _ _ (cmat.eq_on_symm n _ _ e) good.1,?_⟩
+        intro p hp pw; exact cmat.eq_on_trans n _ _ _ e (good.2 p hp pw)
+      obtain ⟨i,hi,e⟩ := cover w fw sw bad
+      have ne : i≠m
+        intro t; rw [t] at e; exact no (cwct.clean.id B n w fw _ (zero w fw e))
+      exact ⟨i,by omega,e⟩
+    rw [mul χ a,mul ψ b,eq,sub]
+
++ cwct.character.reduction (N0 d s n B : ℕ) (par : cm_params N0 d)
+    (χ ψ : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ)) (a : cwct.character d (cm_N1 N0 s) n χ) (b : cwct.character d (cm_N1 N0 s) n ψ)
+    (P : (ℂ → ℝ) → ℂ → Prop) (one : ∀ w, P w complex.one)
+    (base : ∀ u, cwct.ok d (cm_N1 N0 s) n u →
+      (∀ w, cfin_place w → ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w) →
+        cwct.clean B n w (u w)) → χ u=ψ u)
+    (diag : ∀ v, cfin_place v → ¬cnf_same (cm_field d (cm_N1 N0 s)) v (cm_conj_place v) →
+      ∀ x, cm_field d (cm_N1 N0 s) x → x≠complex.zero → P v x →
+        χ (fpatch.local (cm_field d (cm_N1 N0 s)) n v (cmat.dilate 0 x))=ψ (fpatch.local (cm_field d (cm_N1 N0 s)) n v (cmat.dilate 0 x)))
+    (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) n g)
+    (pass : (∀ w, cfin_place w → ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w) → P w (cmat.det n (g w)))) : χ g=ψ g
+  have F := ctf.field_ok_of_params N0 d s par
+  have nf := cm_field.cnf d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  have G := cm_field.norm_data d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  have gl := cmat.represented_finite_gl.of_right_unitary _ (frame_ring.cm N0 d s par).closed n g ok.2 (cm_adelic.left_unitary.right n g ok.1)
+  obtain ⟨k,big⟩ := gl.restricted
+  obtain ⟨m,p,V,fin,cover⟩ := cnf.places_below _ _ nf _ _ _ G (B+k)
+  have fv : ∀ i<m, cfin_place (V i) := by intro i hi; exact ⟨p i,fin i hi⟩
+  apply cwct.character.list N0 d s n B par χ ψ a b P one base diag V m fv g ok pass
+  intro w fw sw no
+  obtain ⟨q,pw⟩ := fw
+  have bound : q≤B+k
+    by_contra lt; apply no
+    refine ⟨big q w pw (by omega),?_⟩
+    intro l hl pl
+    have e := cuwa.same_prime _ (frame_ring.cm N0 d s par).field q l w w pw pl (by intro z hz; rfl)
+    omega
+  exact cover q w bound pw

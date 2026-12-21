@@ -1,0 +1,524 @@
+-- Class representatives with small index (brief RC; Theorem A gap map satori-rh/THEOREM_A_CM_MAP.md §5, the M6-size remark
+-- "class representatives must have log index ≤ b; choose them by reduction theory, not p-neighbour walks").
+--
+-- Setting (as in modular/cm_lattice_index_count.sat, clic.): E = cm_field d N1, N1 = cm_N1 N0 s, Λ = 𝓞_E^n, points of the
+-- definite unitary group U_n over E at the finite places are represented left-unitary place families g (`cwct.ok`), and
+-- cwsc.index g = [Λ : Λ ∩ gΛ] = ∏_w N(w)^(k_w(g⁻¹)) (`clic.index_local_list`).  U_n(E) acts on the left by `ckgp.lmul`.
+--
+-- This module proves (0 custom axioms):
+--   1. LOCAL: if D·A is w-integral (D ≥ 1 a natural number), the saturation order of A is at most ord_w(D^n)
+--      (`csrp.order_le`, from `cmat.val_saturator.det_le_of_integral` with the scalar matrix D·1).
+--   2. DENOMINATORS BOUND THE INDEX: for a represented left-unitary g with D·g(w) w-integral at every finite place,
+--      [Λ : Λ ∩ gΛ] ≤ D^(2 φ(N1) n) = N_(E/ℚ)(D)^n (`csrp.index_le_of_den`; via the local–global index identity, item 1 at
+--      every place of a list covering the primes of D, and the norm formula `cnr.norm_formula_params` for D^n).
+--   3. THE REPRESENTATIVE: if γ ∈ U_n(E) (entries in E, γ†γ = 1) and D·γ·g is integral at every finite place, then γ·g is a
+--      represented left-unitary point of the same double coset U_n(E)·g·K with [Λ : Λ ∩ γgΛ] ≤ D^(2 φ(N1) n)
+--      (`csrp.small_rep_of_den`).  HEADLINE `csrp.exists_small_rep`: under the reduction-theory input
+--      `csrp.reduction_bound n D0` (every double coset has a rational unitary γ with denominator D ≤ D0 for γ·g), every
+--      double coset contains a represented left-unitary representative γ·g with index ≤ D0^(2 φ(N1) n), i.e.
+--      log index ≤ 2 φ(N1) n log D0 (`csrp.exists_small_rep_exp`: index ≤ exp(2 φ(N1) n · log D0)).
+--   4. THE CONVERSE: the index clears the denominators, I·g(w) is w-integral at every finite place for I = [Λ : Λ ∩ gΛ]
+--      (`csrp.den_of_index`; locally `csrp.int_of_order`: ord_w(c) ≥ k_w(A) ⇒ c·A integral, via det U · A = (A U) · adj U for a
+--      saturator U; the index is ≥ 1, `csrp.index_pos`, and divisible by N(w)^(k_w), which lies in the k_w-th power of the
+--      maximal ideal, `csrp.order_le_norm_pow`).
+--   5. THE EQUIVALENCE: `csrp.index_bound n B` (every double coset has a rational-unitary translate γ g with index ≤ B) and
+--      `csrp.reduction_bound n D0` (… with denominator ≤ D0) are equivalent up to the exponent:
+--      reduction_bound D0 ⇒ index_bound D0^(2 φ(N1) n) (`csrp.index_bound_of_reduction`), index_bound B ⇒ reduction_bound B
+--      (`csrp.reduction_of_index_bound`).
+--
+-- NOT PROVED (the reduction-theory input itself): `csrp.reduction_bound n D0` for an explicit D0 = D0(n, E).  Mathematically
+-- this is the finiteness of the genus of 𝓞_E^n with explicit representatives: (i) Minkowski/Hermite reduction for the
+-- positive definite trace form Tr_(E/ℚ) h on the 𝓞_E-lattice gΛ ⊂ E^n (n E-independent vectors x_1..x_n of trace norm
+-- ≤ γ_(2φn)·d_E^(1/(2φ)) — needs Minkowski's second theorem / Hermite's constant in rank 2 φ(N1) n; the prelude has
+-- Minkowski's first theorem for 𝓞_E itself, `ccm_lattice.minkowski`, and for ℤ-sublattices, `minkowski.sublattice_short_vector`,
+-- but no successive minima); and (ii) an EFFECTIVE Hasse principle (Landherr) for hermitian forms: the bounded Gram matrix
+-- H = (h(x_i, x_j)) must be written H = B†B with B ∈ M_n(E) of bounded denominator, which is what produces the unitary
+-- γ = B·(x_1 … x_n)⁻¹.  A short basis alone does not give γ: its matrix is in GL_n(E), not U_n(E), so it changes the double
+-- coset.  Neither (i) nor (ii) is in the prelude.  Rank one is the relative class group of E/E⁺ (a = b/b̄ for split ideals,
+-- Minkowski-bounded representatives b), but the prelude's divisor classes (`cdiv.class_reps`) exclude the places above N0,
+-- where g may also have denominators, so it is not done here either.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_cartan_double_coset
+import number_theory.cm_norm_formula_ramified
+import number_theory.nf_lattice_count
+import number_theory.cm_lattice_instance
+import number_theory.tame_place_support
+
+-- ====================================================================================
+-- SECTION 1: THE LOCAL BOUND  k_w(A) ≤ ord_w(D^n)  WHEN D·A IS w-INTEGRAL
+-- ====================================================================================
+
+-- det (D·1) = D^n.
++ csrp.det_scalar (n D : ℕ) : cmat.det n (cmat.diag (fun _ => complex.of_real (D : ℝ))) = complex.of_real ((D ^ n : ℕ) : ℝ)
+  have e : cmat.diag (fun _ => complex.of_real (D : ℝ)) = cmat.diag_real (fun _ => (D : ℝ))
+    funext i
+    funext j
+    unfold cmat.diag cmat.diag_real
+    trivial
+  rw [e, cmat.det_diag_real, ← real_prod.eq_prod_below, real_prod.const_eq_pow, cast_pow.real]
+
++ csrp.order_le (E : ℂ → Prop) (rank p : ℕ) (nf : cnf E rank) (w : ℂ → ℝ) (pw : cpadic_place p w) (n D : ℕ) (hD : 1 ≤ D)
+    (A : ℕ → ℕ → ℂ) (ent : ∀ i < n, ∀ j < n, E (A i j))
+    (hint : ∀ i < n, ∀ j < n, w (complex.mul (A i j) (complex.of_real (D : ℝ))) ≤ 1) :
+    cmat.saturation_order E w n A ≤ cnf_ord E w (complex.of_real ((D ^ n : ℕ) : ℝ))
+  have hv := cpadic_place.ultrametric p w pw
+  obtain ⟨U, I, sat, fu⟩ := cmat.val_saturator.exists_field E nf.1 w hv n A ent
+  rw [cmat.saturation_order.of_certificate E rank p nf w pw n A U I sat fu.inverse_entries]
+  have inside : cmat.is_val_int w n (cmat.diag (fun _ => complex.of_real (D : ℝ)))
+    intro i hi j hj
+    unfold cmat.diag
+    by_cases e : i = j
+    · rw [if_pos e]
+      exact cpadic_place.nat_le_one p w pw D
+    · rw [if_neg e, cpadic_place.zero p w pw]
+      linarith
+  have moved : cmat.is_val_int w n (cmat.mul n A (cmat.diag (fun _ => complex.of_real (D : ℝ))))
+    intro i hi j hj
+    rw [ccdc.mul_diag_r n A (fun _ => complex.of_real (D : ℝ)) i j hj]
+    exact hint i hi j hj
+  have le := cmat.val_saturator.det_le_of_integral w hv n A U I (cmat.diag (fun _ => complex.of_real (D : ℝ))) sat inside moved
+  rw [csrp.det_scalar n D] at le
+  have hx : E (complex.of_real ((D ^ n : ℕ) : ℝ)) := csubfield.of_nat_mem E nf.1 (D ^ n)
+  have hx0 : complex.of_real ((D ^ n : ℕ) : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero (D ^ n) (pow_pos.nat D n (by omega))
+  have hdetE : E (cmat.det n U) := csubring.det_bounded E nf.1.1 n U fu.inverse_entries
+  have inv := cmat.det_congr n (cmat.mul n U I) cmat.id sat.inverse
+  rw [cmat.det_mul, cmat.det_id] at inv
+  have hdet0 : cmat.det n U ≠ complex.zero
+    intro z
+    rw [z, complex.zero_mul] at inv
+    exact complex.one_ne_zero inv.symm
+  have zx := cnf_ord.spec E rank nf p w pw (complex.of_real ((D ^ n : ℕ) : ℝ)) hx hx0
+  have zu := cnf_ord.spec E rank nf p w pw (cmat.det n U) hdetE hdet0
+  have b := hexist.q.bounds E rank nf p w pw
+  exact (nfdv.zrel_le (hexist.q E w) (w (complex.of_real ((D ^ n : ℕ) : ℝ))) (w (cmat.det n U)) b.1 b.2 (cnf_ord E w (complex.of_real ((D ^ n : ℕ) : ℝ))) (cnf_ord E w (cmat.det n U)) zx zu).mp le
+
+#axioms csrp.order_le
+
+-- ====================================================================================
+-- SECTION 2: DENOMINATORS BOUND THE INDEX
+-- ====================================================================================
+
+-- D·g integral at every finite place ⇒ g⁻¹ = cwct.G g (w ↦ g(w̄)†) times D is integral at every finite place.
++ csrp.den_inv (n D : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (den : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, ∀ j < n, w (complex.mul (complex.of_real (D : ℝ)) (g w i j)) ≤ 1) :
+    ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, ∀ j < n, w (complex.mul (cwct.G g w i j) (complex.of_real (D : ℝ))) ≤ 1
+  intro w fw i hi j hj
+  obtain ⟨p, pw⟩ := fw
+  have e : complex.mul (cwct.G g w i j) (complex.of_real (D : ℝ)) = complex.conj (complex.mul (complex.of_real (D : ℝ)) (g (cm_conj_place w) j i))
+    unfold cwct.G cmat.adj
+    rw [complex.conj_mul, complex.conj_of_real]
+    ring
+  rw [e]
+  have b := den (cm_conj_place w) ⟨p, cm_conj_place.is_place p w pw⟩ j hj i hi
+  unfold cm_conj_place at b
+  exact b
+
+-- The powers of D are units where D is.
++ csrp.pow_unit (p : ℕ) (u : ℂ → ℝ) (pu : cpadic_place p u) (D : ℕ) (h1 : u (complex.of_real (D : ℝ)) = 1) :
+    ∀ k : ℕ, u (complex.of_real ((D ^ k : ℕ) : ℝ)) = 1
+  intro k
+  induction k with r ih
+  · rw [pow_zero.nat, cast_one.real, complex.of_real_one, cpadic_place.one p u pu]
+  · rw [succ_eq_add_one.nat, pow_succ.nat, cpadic_place.nat_mul p u pu, ih, h1]
+    norm_num
+
+-- [Λ : Λ ∩ gΛ] ≤ N_(E/ℚ)(D)^n = D^(2 φ(N1) n) when D·g is integral at every finite place.
++ csrp.index_le_of_den (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (gr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (D : ℕ) (hD : 1 ≤ D)
+    (den : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, ∀ j < n, w (complex.mul (complex.of_real (D : ℝ)) (g w i j)) ≤ 1) :
+    cwsc.index d (cm_N1 N0 s) n g ≤ D ^ (2 * euler_totient (cm_N1 N0 s) * n)
+  have F := ctf.field_ok_of_params N0 d s hP
+  have nf := cm_field.cnf d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  have Grep := cwct.G_rep N0 d s n hP g ⟨unit, gr⟩
+  have denG := csrp.den_inv n D g den
+  obtain ⟨M0, pr, w0, fin0, cover0⟩ := cnf.places_below (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) nf (2 * cm_N1 N0 s) (fun i => zmod.is_unit (cm_N1 N0 s) (i % cm_N1 N0 s)) (cm_full_gal d (cm_N1 N0 s)) (cm_field.norm_data d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd) D
+  have small : ∀ v : ℂ → ℝ, cfin_place v → v (complex.of_real (D : ℝ)) ≠ 1 → ∃ j < M0, cnf_same (cm_field d (cm_N1 N0 s)) v (w0 j)
+    intro v fv hne
+    obtain ⟨p, pv⟩ := fv
+    have pD : p ≤ D
+      by_contra big
+      have nd : ¬ (p ∣ D)
+        intro hdv
+        have hle := le_of_dvd.nat D p (by omega) hdv
+        omega
+      exact hne (cpadic_place.nat_unit p v pv D (by omega) nd)
+    exact cover0 p v pD pv
+  obtain ⟨M, wl, list, inP, covers⟩ := hexist.clist (cm_field d (cm_N1 N0 s)) M0 w0 (fun v => v (complex.of_real (D : ℝ)) ≠ 1) small
+  have exL : ∃ L : ℕ × (ℕ → ℂ → ℝ), cplace_list (cm_field d (cm_N1 N0 s)) L.1 L.2 ∧ (∀ v : ℂ → ℝ, cfin_place v → v (complex.of_real (D : ℝ)) ≠ 1 → ∃ j < L.1, cnf_same (cm_field d (cm_N1 N0 s)) v (L.2 j)) := ⟨(M, wl), list, covers⟩
+  obtain ⟨L, listL, coversL⟩ := exL
+  have Gint : ∀ v : ℂ → ℝ, cfin_place v → v (complex.of_real (D : ℝ)) = 1 → cmat.is_val_int v n (cwct.G g v)
+    intro v fv h1 i hi j hj
+    have b := denG v fv i hi j hj
+    obtain ⟨p, pv⟩ := fv
+    rw [cpadic_place.mul p v pv, h1] at b
+    linarith
+  have ok : cwop.saturation_places_ok (cm_field d (cm_N1 N0 s)) n (cwct.G g) L
+    refine ⟨listL, ?_⟩
+    intro v fv nonint
+    have hne : v (complex.of_real (D : ℝ)) ≠ 1
+      intro h1
+      exact nonint (Gint v fv h1)
+    exact coversL v fv hne
+  have idx := clic.index_local_list N0 d s n hP g unit gr L ok
+  have kle : ∀ j < L.1, nat_of_int (cmat.saturation_order (cm_field d (cm_N1 N0 s)) (L.2 j) n (cwct.G g (L.2 j))) ≤ nat_of_int (cnf_ord (cm_field d (cm_N1 N0 s)) (L.2 j) (complex.of_real ((D ^ n : ℕ) : ℝ)))
+    intro j hj
+    obtain ⟨p, pw⟩ := listL.1 j hj
+    have ent : ∀ i < n, ∀ k < n, cm_field d (cm_N1 N0 s) (cwct.G g (L.2 j) i k)
+      intro i hi k hk
+      exact cwct.rep_mem (cm_field d (cm_N1 N0 s)) (fun w => cwct.G g w i k) (Grep.entries i hi k hk) (L.2 j) ⟨p, pw⟩
+    have o := csrp.order_le (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) p nf (L.2 j) pw n D hD (cwct.G g (L.2 j)) ent (denG (L.2 j) ⟨p, pw⟩)
+    have xint : cnf_int (cm_field d (cm_N1 N0 s)) (complex.of_real ((D ^ n : ℕ) : ℝ))
+      refine ⟨csubfield.of_nat_mem (cm_field d (cm_N1 N0 s)) nf.1 (D ^ n), ?_⟩
+      intro l v hv
+      exact cpadic_place.nat_le_one l v hv (D ^ n)
+    have hx0 : complex.of_real ((D ^ n : ℕ) : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero (D ^ n) (pow_pos.nat D n (by omega))
+    have b0 := cnf_ord.nonneg_of_int (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) nf p (L.2 j) pw (complex.of_real ((D ^ n : ℕ) : ℝ)) xint hx0
+    have ei := int_of_nat_of_int (cnf_ord (cm_field d (cm_N1 N0 s)) (L.2 j) (complex.of_real ((D ^ n : ℕ) : ℝ))) b0
+    apply (nat_of_int_le (cmat.saturation_order (cm_field d (cm_N1 N0 s)) (L.2 j) n (cwct.G g (L.2 j))) (nat_of_int (cnf_ord (cm_field d (cm_N1 N0 s)) (L.2 j) (complex.of_real ((D ^ n : ℕ) : ℝ))))).mpr
+    omega
+  have xint : cnf_int (cm_field d (cm_N1 N0 s)) (complex.of_real ((D ^ n : ℕ) : ℝ))
+    refine ⟨csubfield.of_nat_mem (cm_field d (cm_N1 N0 s)) nf.1 (D ^ n), ?_⟩
+    intro l v hv
+    exact cpadic_place.nat_le_one l v hv (D ^ n)
+  have hx0 : (complex.of_real ((D ^ n : ℕ) : ℝ)) ≠ complex.zero := complex.of_real_nat_ne_zero (D ^ n) (pow_pos.nat D n (by omega))
+  have coverx : ∀ u : ℂ → ℝ, cfin_place u → u (complex.of_real ((D ^ n : ℕ) : ℝ)) ≠ 1 → ∃ j < L.1, cnf_same (cm_field d (cm_N1 N0 s)) u (L.2 j)
+    intro u fu hne
+    apply coversL u fu
+    intro h1
+    obtain ⟨p, pu⟩ := fu
+    exact hne (csrp.pow_unit p u pu D h1 n)
+  have nfm := cnr.norm_formula_params N0 d s hP (complex.of_real ((D ^ n : ℕ) : ℝ)) xint hx0 L.1 L.2 listL coverx
+  have nc := ccm_norm.nat_cast (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) (euler_totient (cm_N1 N0 s)) (cm_lattice_basis d (cm_N1 N0 s)) (cm_field.ccm_lattice_basis d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd) (D ^ n)
+  have mono : real_prod L.1 (fun j => ((cplace_norm (cm_field d (cm_N1 N0 s)) (L.2 j) : ℕ) : ℝ) ^ (nat_of_int (cmat.saturation_order (cm_field d (cm_N1 N0 s)) (L.2 j) n (cwct.G g (L.2 j))))) ≤ real_prod L.1 (fun j => ((cplace_norm (cm_field d (cm_N1 N0 s)) (L.2 j) : ℕ) : ℝ) ^ (nat_of_int (cnf_ord (cm_field d (cm_N1 N0 s)) (L.2 j) (complex.of_real ((D ^ n : ℕ) : ℝ)))))
+    apply real_prod.le_of_le
+    · intro j hj
+      exact pow_nonneg.real ((cplace_norm (cm_field d (cm_N1 N0 s)) (L.2 j) : ℕ) : ℝ) _ (cast_nonneg.real (cplace_norm (cm_field d (cm_N1 N0 s)) (L.2 j)))
+    · intro j hj
+      obtain ⟨p, pw⟩ := listL.1 j hj
+      have qge := cplace_norm.ge (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) nf p (L.2 j) pw
+      have p2 : 2 ≤ p := pw.1.1
+      have q1 : 1 ≤ cplace_norm (cm_field d (cm_N1 N0 s)) (L.2 j) := by omega
+      have q1r := (cast_le.real 1 (cplace_norm (cm_field d (cm_N1 N0 s)) (L.2 j))).mpr q1
+      rw [cast_one.real] at q1r
+      exact pow_le_pow_right.real ((cplace_norm (cm_field d (cm_N1 N0 s)) (L.2 j) : ℕ) : ℝ) _ _ q1r (kle j hj)
+  have lhs : ((cwsc.index d (cm_N1 N0 s) n g : ℕ) : ℝ) = real_prod L.1 (fun j => ((cplace_norm (cm_field d (cm_N1 N0 s)) (L.2 j) : ℕ) : ℝ) ^ (nat_of_int (cmat.saturation_order (cm_field d (cm_N1 N0 s)) (L.2 j) n (cwct.G g (L.2 j)))))
+    rw [idx, nfdv.cast_prod, ← real_prod.eq_prod_below]
+    apply real_prod.congr
+    intro j hj
+    exact cast_pow.real _ _
+  have r1 : real_prod L.1 (fun j => ((cplace_norm (cm_field d (cm_N1 N0 s)) (L.2 j) : ℕ) : ℝ) ^ (nat_of_int (cnf_ord (cm_field d (cm_N1 N0 s)) (L.2 j) (complex.of_real ((D ^ n : ℕ) : ℝ))))) = ccm_norm (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) (complex.of_real ((D ^ n : ℕ) : ℝ))
+    rw [nfm, real_prod.eq_prod_below]
+  have r2 : ((D ^ (2 * euler_totient (cm_N1 N0 s) * n) : ℕ) : ℝ) = ((D ^ n : ℕ) : ℝ) ^ (2 * euler_totient (cm_N1 N0 s))
+    rw [← cast_pow.real, ← pow_mul.nat, mul_comm.nat n (2 * euler_totient (cm_N1 N0 s))]
+  have fin : ((cwsc.index d (cm_N1 N0 s) n g : ℕ) : ℝ) ≤ ((D ^ (2 * euler_totient (cm_N1 N0 s) * n) : ℕ) : ℝ)
+    rw [lhs, r2, ← nc, ← r1]
+    exact mono
+  exact (cast_le.real _ _).mp fin
+
+#axioms csrp.index_le_of_den
+
+-- ====================================================================================
+-- SECTION 3: SMALL REPRESENTATIVES OF THE DOUBLE COSETS U_n(E) · g · K
+-- ====================================================================================
+
+-- g' lies in the double coset U_n(E) · g · K: g' = γ g k at every finite place, γ ∈ U_n(E) (entries in E, γ†γ = 1), k a
+-- left-unitary family with k(w) ∈ GL_n(𝒪_w) at every finite place.
+-> csrp.same_class (E : ℂ → Prop) (n : ℕ) (g g' : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∃ (γ : ℕ → ℕ → ℂ) (k : (ℂ → ℝ) → ℕ → ℕ → ℂ), (∀ i < n, ∀ j < n, E (γ i j)) ∧ cmat.is_unitary n cmat.id γ ∧
+    cm_adelic.left_unitary n k ∧ (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (k w)) ∧
+    ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (g' w) (cmat.mul n (cmat.mul n γ (g w)) (k w))
+
+-- γ · g is in the double coset of g (k = 1).
++ csrp.same_class_lmul (E : ℂ → Prop) (n : ℕ) (γ : ℕ → ℕ → ℂ) (hγ : ∀ i < n, ∀ j < n, E (γ i j)) (hu : cmat.is_unitary n cmat.id γ)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : csrp.same_class E n g (ckgp.lmul n γ g)
+  refine ⟨γ, fun _ => cmat.id, hγ, hu, ?_, ?_, ?_⟩
+  · intro w i hi j hj
+    have h1 : ∀ k < n, cmat.adj cmat.id i k = cmat.id i k
+      intro k hk
+      unfold cmat.adj cmat.id
+      by_cases e : k = i
+      · rw [if_pos e, if_pos e.symm, complex.conj_one]
+      · have e2 : ¬ (i = k) := by omega
+        have ec : complex.conj complex.zero = complex.zero := by apply complex.ext <;> simp
+        rw [if_neg e, if_neg e2, ec]
+    rw [cmat.mul_congr_left n (cmat.adj cmat.id) cmat.id cmat.id i j h1]
+    exact cmat.mul_id_left n cmat.id i j hi
+  · intro w fw
+    obtain ⟨p, pw⟩ := fw
+    exact cmat.is_val_gl_id w (cpadic_place.ultrametric p w pw) n
+  · intro w fw i hi j hj
+    unfold ckgp.lmul
+    exact (cmat.mul_id_right n (cmat.mul n γ (g w)) i j hj).symm
+
+-- A rational unitary γ with D · γ g integral gives a represented left-unitary representative γ g with index ≤ D^(2 φ(N1) n).
++ csrp.small_rep_of_den (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g)
+    (γ : ℕ → ℕ → ℂ) (hγ : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (hu : cmat.is_unitary n cmat.id γ) (D : ℕ) (hD : 1 ≤ D)
+    (den : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, ∀ j < n, w (complex.mul (complex.of_real (D : ℝ)) (ckgp.lmul n γ g w i j)) ≤ 1) :
+    csrp.same_class (cm_field d (cm_N1 N0 s)) n g (ckgp.lmul n γ g) ∧ cwct.ok d (cm_N1 N0 s) n (ckgp.lmul n γ g) ∧
+      cwsc.index d (cm_N1 N0 s) n (ckgp.lmul n γ g) ≤ D ^ (2 * euler_totient (cm_N1 N0 s) * n)
+  have F := ctf.field_ok_of_params N0 d s hP
+  have u := ckgn.lmul_unitary n γ hu g go.1
+  have r := ckgn.lmul_rep d (cm_N1 N0 s) n F γ hγ g go.2
+  have b := csrp.index_le_of_den N0 d s n hP (ckgp.lmul n γ g) u r D hD den
+  exact ⟨csrp.same_class_lmul (cm_field d (cm_N1 N0 s)) n γ hγ hu g, ⟨u, r⟩, b⟩
+
+-- THE REDUCTION-THEORY INPUT (named, never an axiom): every double coset U_n(E) g K has a rational unitary γ such that γ g has
+-- denominators bounded by D0 at every finite place.
+-> csrp.reduction_bound (N0 d s n D0 : ℕ) : Prop :=
+  ∀ g : (ℂ → ℝ) → ℕ → ℕ → ℂ, cwct.ok d (cm_N1 N0 s) n g → ∃ (γ : ℕ → ℕ → ℂ) (D : ℕ),
+    (∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) ∧ cmat.is_unitary n cmat.id γ ∧ 1 ≤ D ∧ D ≤ D0 ∧
+    ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, ∀ j < n, w (complex.mul (complex.of_real (D : ℝ)) (ckgp.lmul n γ g w i j)) ≤ 1
+
+-- HEADLINE: under the reduction bound D0, every double coset U_n(E) g K contains a represented left-unitary representative
+-- g' with [Λ : Λ ∩ g'Λ] ≤ D0^(2 φ(N1) n), i.e. log index ≤ 2 φ(N1) n log D0.
++ csrp.exists_small_rep (N0 d s n D0 : ℕ) (hP : cm_params N0 d) (hred : csrp.reduction_bound N0 d s n D0)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g) :
+    ∃ g' : (ℂ → ℝ) → ℕ → ℕ → ℂ, csrp.same_class (cm_field d (cm_N1 N0 s)) n g g' ∧ cwct.ok d (cm_N1 N0 s) n g' ∧
+      cwsc.index d (cm_N1 N0 s) n g' ≤ D0 ^ (2 * euler_totient (cm_N1 N0 s) * n)
+  have hg := hred g go
+  obtain ⟨γ, D, hγ, hu, hD, hD0, den⟩ := hg
+  have m := csrp.small_rep_of_den N0 d s n hP g go γ hγ hu D hD den
+  obtain ⟨sc, ok, le⟩ := m
+  refine ⟨ckgp.lmul n γ g, sc, ok, ?_⟩
+  have mono := pow_le_pow_left.nat D D0 (2 * euler_totient (cm_N1 N0 s) * n) (by omega) hD0
+  omega
+
+-- The same in exponential form (the shape of the consumer's index losses e^(LI j)): index ≤ exp(2 φ(N1) n · log D0).
++ csrp.exists_small_rep_exp (N0 d s n D0 : ℕ) (hP : cm_params N0 d) (hD0 : 1 ≤ D0) (hred : csrp.reduction_bound N0 d s n D0)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g) :
+    ∃ g' : (ℂ → ℝ) → ℕ → ℕ → ℂ, csrp.same_class (cm_field d (cm_N1 N0 s)) n g g' ∧ cwct.ok d (cm_N1 N0 s) n g' ∧
+      ((cwsc.index d (cm_N1 N0 s) n g' : ℕ) : ℝ) ≤ exp (((2 * euler_totient (cm_N1 N0 s) * n : ℕ) : ℝ) * log ((D0 : ℕ) : ℝ))
+  have h := csrp.exists_small_rep N0 d s n D0 hP hred g go
+  obtain ⟨g', sc, ok, le⟩ := h
+  refine ⟨g', sc, ok, ?_⟩
+  have pos : (0 : ℝ) < ((D0 : ℕ) : ℝ) := (cast_pos.real D0).mpr (by omega)
+  have e : exp (((2 * euler_totient (cm_N1 N0 s) * n : ℕ) : ℝ) * log ((D0 : ℕ) : ℝ)) = ((D0 ^ (2 * euler_totient (cm_N1 N0 s) * n) : ℕ) : ℝ)
+    rw [exp_nat_mul, exp_log ((D0 : ℕ) : ℝ) pos, cast_pow.real]
+  rw [e]
+  exact (cast_le.real _ _).mpr le
+
+#axioms csrp.same_class_lmul
+#axioms csrp.small_rep_of_den
+#axioms csrp.exists_small_rep
+#axioms csrp.exists_small_rep_exp
+
+-- ====================================================================================
+-- SECTION 4: THE CONVERSE — THE INDEX CLEARS THE DENOMINATORS
+-- ====================================================================================
+
+-- If ord_w(c) ≥ k_w(A) then c·A is w-integral (det U · A = (A U) · adj U for a saturator U of A).
++ csrp.int_of_order (E : ℂ → Prop) (rank p : ℕ) (nf : cnf E rank) (w : ℂ → ℝ) (pw : cpadic_place p w) (n : ℕ)
+    (A : ℕ → ℕ → ℂ) (ent : ∀ i < n, ∀ j < n, E (A i j)) (c : ℂ) (hc : E c) (hc0 : c ≠ complex.zero)
+    (hord : cmat.saturation_order E w n A ≤ cnf_ord E w c) :
+    ∀ i < n, ∀ j < n, w (complex.mul c (A i j)) ≤ 1
+  have hv := cpadic_place.ultrametric p w pw
+  obtain ⟨U, I, sat, fu⟩ := cmat.val_saturator.exists_field E nf.1 w hv n A ent
+  rw [cmat.saturation_order.of_certificate E rank p nf w pw n A U I sat fu.inverse_entries] at hord
+  have hdetE : E (cmat.det n U) := csubring.det_bounded E nf.1.1 n U fu.inverse_entries
+  have inv := cmat.det_congr n (cmat.mul n U I) cmat.id sat.inverse
+  rw [cmat.det_mul, cmat.det_id] at inv
+  have hdet0 : cmat.det n U ≠ complex.zero
+    intro z
+    rw [z, complex.zero_mul] at inv
+    exact complex.one_ne_zero inv.symm
+  have zc := cnf_ord.spec E rank nf p w pw c hc hc0
+  have zu := cnf_ord.spec E rank nf p w pw (cmat.det n U) hdetE hdet0
+  have b := hexist.q.bounds E rank nf p w pw
+  have wle : w c ≤ w (cmat.det n U) := (nfdv.zrel_le (hexist.q E w) (w c) (w (cmat.det n U)) b.1 b.2 (cnf_ord E w c) (cnf_ord E w (cmat.det n U)) zc zu).mpr hord
+  have adjint : cmat.is_val_int w n (cmat.adjugate n U)
+    intro i hi j hj
+    have h := is_ultrametric_norm.adjugate_le w hv n U 1 (by norm_num) sat.integral i hi j hj
+    rw [one_pow.real] at h
+    exact h
+  have prodint := cmat.is_val_int_mul w hv n (cmat.mul n A U) (cmat.adjugate n U) sat.moved adjint
+  intro i hi j hj
+  have hd : ∀ k < n, cmat.mul n U (cmat.adjugate n U) k j = cmat.diag (fun _ => cmat.det n U) k j
+    intro k hk
+    rw [cmat.mul_adjugate_eq_det_id n U k hk j hj]
+    unfold cmat.id cmat.diag
+    by_cases e : k = j
+    · rw [if_pos e, if_pos e, complex.mul_one]
+    · rw [if_neg e, if_neg e, complex.mul_zero]
+  have key : cmat.mul n (cmat.mul n A U) (cmat.adjugate n U) i j = complex.mul (cmat.det n U) (A i j)
+    rw [cmat.mul_assoc, cmat.mul_congr_right n A (cmat.mul n U (cmat.adjugate n U)) (cmat.diag (fun _ => cmat.det n U)) i j hd, ccdc.mul_diag_r n A (fun _ => cmat.det n U) i j hj]
+    ring
+  have pi := prodint i hi j hj
+  rw [key, cpadic_place.mul p w pw] at pi
+  rw [cpadic_place.mul p w pw]
+  have a0 := cpadic_place.nonneg p w pw (A i j)
+  nlinarith
+
+-- A natural product is at least as divisible as each factor: v(∏ f) ≤ v(f j).
++ csrp.val_prod_le (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (f : ℕ → ℕ) (j M : ℕ) (hj : j < M) :
+    v (complex.of_real ((∏ i < M, f i : ℕ) : ℝ)) ≤ v (complex.of_real ((f j : ℕ) : ℝ))
+  induction M with h0 r ih hr
+  · omega
+  · rw [succ_eq_add_one.nat] at hr ⊢
+    rw [prod_below_succ, cpadic_place.nat_mul p v pv]
+    have a1 := cpadic_place.nat_le_one p v pv (∏ i < r, f i)
+    have a2 := cpadic_place.nat_le_one p v pv (f r)
+    have a0 := cpadic_place.nonneg p v pv (complex.of_real ((∏ i < r, f i : ℕ) : ℝ))
+    have b0 := cpadic_place.nonneg p v pv (complex.of_real ((f r : ℕ) : ℝ))
+    by_cases jr : j < r
+    · have h := ih jr
+      nlinarith
+    · have je : j = r := by omega
+      rw [je]
+      nlinarith
+
+-- v(a^k) = v(a)^k for naturals.
++ csrp.val_nat_pow (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (a : ℕ) :
+    ∀ k : ℕ, v (complex.of_real ((a ^ k : ℕ) : ℝ)) = (v (complex.of_real ((a : ℕ) : ℝ))) ^ k
+  intro k
+  induction k with r ih
+  · rw [pow_zero.nat, cast_one.real, complex.of_real_one, cpadic_place.one p v pv, pow_zero.real]
+  · rw [succ_eq_add_one.nat, pow_succ.nat, cpadic_place.nat_mul p v pv, ih, pow_succ.real]
+
+-- k ≤ ord_v(x) when v(x) ≤ v(N(v)^k): the norm of a place lies in its maximal ideal.
++ csrp.order_le_norm_pow (E : ℂ → Prop) (rank p : ℕ) (nf : cnf E rank) (v : ℂ → ℝ) (pv : cpadic_place p v) (k : ℕ) (x : ℂ) (hx : E x) (hx0 : x ≠ complex.zero)
+    (hxv : v x ≤ v (complex.of_real (((cplace_norm E v) ^ k : ℕ) : ℝ))) : (k : ℤ) ≤ cnf_ord E v x
+  obtain ⟨pi, hpi⟩ := cnf.exists_unif E rank nf p v pv
+  apply (cnf_ord.of_le E rank nf p v pv pi hpi x hx hx0 (k : ℤ)).mpr
+  rw [nfdv.vpi_nat p v pv pi k]
+  have hNE : E (complex.of_real ((cplace_norm E v : ℕ) : ℝ)) := csubfield.of_nat_mem E nf.1 (cplace_norm E v)
+  have p2 : 2 ≤ p := pv.1.1
+  have q2 := cplace_norm.ge E rank nf p v pv
+  have hN0 : complex.of_real ((cplace_norm E v : ℕ) : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero (cplace_norm E v) (by omega)
+  have nd := cplace_norm.prime_dvd E rank nf p v pv
+  have lt := cmnf.val_lt_of_dvd p v pv (cplace_norm E v) nd
+  have o1 := (cnf_ord.pos_iff E rank nf p v pv (complex.of_real ((cplace_norm E v : ℕ) : ℝ)) hNE hN0).mpr lt
+  have o2 := (cnf_ord.of_le E rank nf p v pv pi hpi (complex.of_real ((cplace_norm E v : ℕ) : ℝ)) hNE hN0 ((1 : ℕ) : ℤ)).mp (by omega)
+  rw [nfdv.vpi_nat p v pv pi 1, pow_one.real] at o2
+  rw [csrp.val_nat_pow p v pv (cplace_norm E v) k] at hxv
+  have m := pow_le_pow_left.real (v (complex.of_real ((cplace_norm E v : ℕ) : ℝ))) (v pi) k (cpadic_place.nonneg p v pv _) o2
+  linarith
+
+-- At a listed place u with I = ∏ f and f t = N(u)^(k_u(A)): I·A is u-integral.
++ csrp.den_at_listed (E : ℂ → Prop) (rank p : ℕ) (nf : cnf E rank) (u : ℂ → ℝ) (pu : cpadic_place p u) (n : ℕ)
+    (A : ℕ → ℕ → ℂ) (ent : ∀ i < n, ∀ j < n, E (A i j)) (I M t : ℕ) (hI0 : 1 ≤ I) (f : ℕ → ℕ) (ht : t < M)
+    (hf : f t = (cplace_norm E u) ^ (nat_of_int (cmat.saturation_order E u n A))) (hI : I = ∏ i < M, f i) :
+    ∀ i < n, ∀ j < n, u (complex.mul (complex.of_real ((I : ℕ) : ℝ)) (A i j)) ≤ 1
+  have hIE : E (complex.of_real ((I : ℕ) : ℝ)) := csubfield.of_nat_mem E nf.1 I
+  have hI0' : complex.of_real ((I : ℕ) : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero I (by omega)
+  have vI := csrp.val_prod_le p u pu f t M ht
+  rw [← hI, hf] at vI
+  have o := csrp.order_le_norm_pow E rank p nf u pu (nat_of_int (cmat.saturation_order E u n A)) (complex.of_real ((I : ℕ) : ℝ)) hIE hI0' vI
+  have k0 := cmat.saturation_order.nonnegative E rank p nf u pu n A ent
+  have ke := int_of_nat_of_int (cmat.saturation_order E u n A) k0
+  have hord : cmat.saturation_order E u n A ≤ cnf_ord E u (complex.of_real ((I : ℕ) : ℝ)) := by omega
+  exact csrp.int_of_order E rank p nf u pu n A ent (complex.of_real ((I : ℕ) : ℝ)) hIE hI0' hord
+
+-- A product of positive naturals is positive.
++ csrp.prod_pos (f : ℕ → ℕ) (M : ℕ) (h : ∀ i < M, 0 < f i) : 0 < ∏ i < M, f i
+  induction M with h0 r ih hr
+  · rw [prod_below_zero]
+    omega
+  · rw [succ_eq_add_one.nat] at hr ⊢
+    rw [prod_below_succ]
+    have a := ih (by intro i hi; exact hr i (by omega))
+    have b := hr r (by omega)
+    exact mul_pos.nat _ _ a b
+
+-- The index of a represented left-unitary point is positive.
++ csrp.index_pos (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (gr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k)) :
+    1 ≤ cwsc.index d (cm_N1 N0 s) n g
+  have F := ctf.field_ok_of_params N0 d s hP
+  have nf := cm_field.cnf d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  have Grep := cwct.G_rep N0 d s n hP g ⟨unit, gr⟩
+  have ok := cwop.saturation_places.spec N0 d s n hP (cwct.G g) Grep
+  rw [clic.index_local N0 d s n hP g unit gr]
+  have pos := csrp.prod_pos (fun t => (cplace_norm (cm_field d (cm_N1 N0 s)) ((cwop.saturation_places N0 d s n (cwct.G g)).2 t)) ^ (nat_of_int (cmat.saturation_order (cm_field d (cm_N1 N0 s)) ((cwop.saturation_places N0 d s n (cwct.G g)).2 t) n (cwct.G g ((cwop.saturation_places N0 d s n (cwct.G g)).2 t))))) (cwop.saturation_places N0 d s n (cwct.G g)).1
+  have h := pos (by intro t ht; obtain ⟨p, pw⟩ := ok.1.1 t ht; have q := cplace_norm.ge (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) nf p ((cwop.saturation_places N0 d s n (cwct.G g)).2 t) pw; have p2 : 2 ≤ p := pw.1.1; exact pow_pos.nat _ _ (by omega))
+  omega
+
+-- THE CONVERSE OF ITEM 2: the index I = [Λ : Λ ∩ gΛ] clears the denominators of g: I·g(w) is w-integral at every finite place.
++ csrp.den_of_index (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (gr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k)) :
+    ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, ∀ j < n, w (complex.mul (complex.of_real ((cwsc.index d (cm_N1 N0 s) n g : ℕ) : ℝ)) (g w i j)) ≤ 1
+  have F := ctf.field_ok_of_params N0 d s hP
+  have nf := cm_field.cnf d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  have Grep := cwct.G_rep N0 d s n hP g ⟨unit, gr⟩
+  have ok := cwop.saturation_places.spec N0 d s n hP (cwct.G g) Grep
+  have idx := clic.index_local N0 d s n hP g unit gr
+  have I1 := csrp.index_pos N0 d s n hP g unit gr
+  have stepA : ∀ v : ℂ → ℝ, cfin_place v → ∀ i < n, ∀ j < n, v (complex.mul (complex.of_real ((cwsc.index d (cm_N1 N0 s) n g : ℕ) : ℝ)) (cwct.G g v i j)) ≤ 1
+    intro v fv i hi j hj
+    obtain ⟨p, pv⟩ := fv
+    by_cases hint : cmat.is_val_int v n (cwct.G g v)
+    · rw [cpadic_place.mul p v pv]
+      have a1 := cpadic_place.nat_le_one p v pv (cwsc.index d (cm_N1 N0 s) n g)
+      have a0 := cpadic_place.nonneg p v pv (complex.of_real ((cwsc.index d (cm_N1 N0 s) n g : ℕ) : ℝ))
+      have b1 := hint i hi j hj
+      have b0 := cpadic_place.nonneg p v pv (cwct.G g v i j)
+      nlinarith
+    · have cv := ok.2 v ⟨p, pv⟩ hint
+      obtain ⟨t, ht, same⟩ := cv
+      obtain ⟨p2, pu⟩ := ok.1.1 t ht
+      have entu : ∀ a < n, ∀ b < n, (cm_field d (cm_N1 N0 s)) (cwct.G g ((cwop.saturation_places N0 d s n (cwct.G g)).2 t) a b)
+        intro a ha b hb
+        exact cwct.rep_mem (cm_field d (cm_N1 N0 s)) (fun w => cwct.G g w a b) (Grep.entries a ha b hb) ((cwop.saturation_places N0 d s n (cwct.G g)).2 t) ⟨p2, pu⟩
+      have at_u := csrp.den_at_listed (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) p2 nf ((cwop.saturation_places N0 d s n (cwct.G g)).2 t) pu n (cwct.G g ((cwop.saturation_places N0 d s n (cwct.G g)).2 t)) entu (cwsc.index d (cm_N1 N0 s) n g) (cwop.saturation_places N0 d s n (cwct.G g)).1 t I1 (fun t2 => (cplace_norm (cm_field d (cm_N1 N0 s)) ((cwop.saturation_places N0 d s n (cwct.G g)).2 t2)) ^ (nat_of_int (cmat.saturation_order (cm_field d (cm_N1 N0 s)) ((cwop.saturation_places N0 d s n (cwct.G g)).2 t2) n (cwct.G g ((cwop.saturation_places N0 d s n (cwct.G g)).2 t2))))) ht (by rfl) idx i hi j hj
+      have er := Grep.entries i hi j hj
+      obtain ⟨Y, fam, eqY⟩ := er
+      have coh : cwct.G g v i j = cwct.G g ((cwop.saturation_places N0 d s n (cwct.G g)).2 t) i j
+        have e1 := eqY v ⟨p, pv⟩
+        have e2 := eqY ((cwop.saturation_places N0 d s n (cwct.G g)).2 t) ⟨p2, pu⟩
+        have e3 := fam.coherent v ((cwop.saturation_places N0 d s n (cwct.G g)).2 t) same
+        rw [e1, e3, ← e2]
+      rw [coh]
+      have memE : (cm_field d (cm_N1 N0 s)) (complex.mul (complex.of_real ((cwsc.index d (cm_N1 N0 s) n g : ℕ) : ℝ)) (cwct.G g ((cwop.saturation_places N0 d s n (cwct.G g)).2 t) i j))
+        exact nf.1.1.2.2.2.2 _ _ (csubfield.of_nat_mem (cm_field d (cm_N1 N0 s)) nf.1 (cwsc.index d (cm_N1 N0 s) n g)) (entu i hi j hj)
+      rw [same _ memE]
+      exact at_u
+  intro w fw i hi j hj
+  obtain ⟨p, pw⟩ := fw
+  have cc : cm_conj_place (cm_conj_place w) = w
+    funext z
+    unfold cm_conj_place
+    rw [complex.conj_conj]
+  have e : complex.mul (complex.of_real ((cwsc.index d (cm_N1 N0 s) n g : ℕ) : ℝ)) (g w i j) = complex.conj (complex.mul (complex.of_real ((cwsc.index d (cm_N1 N0 s) n g : ℕ) : ℝ)) (cwct.G g (cm_conj_place w) j i))
+    unfold cwct.G cmat.adj
+    rw [cc, complex.conj_mul, complex.conj_conj, complex.conj_of_real]
+  rw [e]
+  have b := stepA (cm_conj_place w) ⟨p, cm_conj_place.is_place p w pw⟩ j hj i hi
+  unfold cm_conj_place at b
+  exact b
+
+-- ====================================================================================
+-- SECTION 5: THE EQUIVALENCE  "small index representatives" ⇔ "small denominator representatives"
+-- ====================================================================================
+
+-> csrp.index_bound (N0 d s n B : ℕ) : Prop :=
+  ∀ g : (ℂ → ℝ) → ℕ → ℕ → ℂ, cwct.ok d (cm_N1 N0 s) n g → ∃ γ : ℕ → ℕ → ℂ,
+    (∀ i < n, ∀ j < n, (cm_field d (cm_N1 N0 s)) (γ i j)) ∧ cmat.is_unitary n cmat.id γ ∧ cwsc.index d (cm_N1 N0 s) n (ckgp.lmul n γ g) ≤ B
+
++ csrp.index_bound_of_reduction (N0 d s n D0 : ℕ) (hP : cm_params N0 d) (hred : csrp.reduction_bound N0 d s n D0) :
+    csrp.index_bound N0 d s n (D0 ^ (2 * euler_totient (cm_N1 N0 s) * n))
+  intro g go
+  have hg := hred g go
+  obtain ⟨γ, D, hγ, hu, hD, hD0, den⟩ := hg
+  have m := csrp.small_rep_of_den N0 d s n hP g go γ hγ hu D hD den
+  obtain ⟨sc, ok, le⟩ := m
+  refine ⟨γ, hγ, hu, ?_⟩
+  have mono := pow_le_pow_left.nat D D0 (2 * euler_totient (cm_N1 N0 s) * n) (by omega) hD0
+  omega
+
++ csrp.reduction_of_index_bound (N0 d s n B : ℕ) (hP : cm_params N0 d) (hb : csrp.index_bound N0 d s n B) :
+    csrp.reduction_bound N0 d s n B
+  intro g go
+  have hg := hb g go
+  obtain ⟨γ, hγ, hu, le⟩ := hg
+  have F := ctf.field_ok_of_params N0 d s hP
+  have u := ckgn.lmul_unitary n γ hu g go.1
+  have r := ckgn.lmul_rep d (cm_N1 N0 s) n F γ hγ g go.2
+  have I1 := csrp.index_pos N0 d s n hP (ckgp.lmul n γ g) u r
+  exact ⟨γ, cwsc.index d (cm_N1 N0 s) n (ckgp.lmul n γ g), hγ, hu, I1, le, csrp.den_of_index N0 d s n hP (ckgp.lmul n γ g) u r⟩
+
+#axioms csrp.int_of_order
+#axioms csrp.den_of_index
+#axioms csrp.index_bound_of_reduction
+#axioms csrp.reduction_of_index_bound

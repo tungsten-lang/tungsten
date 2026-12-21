@@ -1,0 +1,98 @@
+-- Interpret a finite matrix as prescribed residues at a split place.
+import modular.residue_rows
+import algebra.green_label_idempotents
+import number_theory.cm_split_level_gl
+
+-> cmat.reduces (w : ℂ → ℝ) (n : ℕ) (A : ℕ → ℕ → ℂ) (X : ℕ → ℕ → ℕ) : Prop :=
+  ∀ i<n, ∀ j<n, nfres.cong w (A i j) (complex.of_real (X i j:ℝ))
+
++ cmat.reduces.id (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (n : ℕ) :
+    cmat.reduces w n cmat.id fmat.id
+  intro i hi j hj; unfold cmat.id fmat.id rmat.id
+  by_cases eq : i=j
+  · rw [if_pos eq,if_pos eq]; simp; exact nfres.cong.refl p w pw complex.one
+  rw [if_neg eq,if_neg eq]; simp; exact nfres.cong.refl p w pw complex.zero
+
++ cmat.reduces.close (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (n : ℕ)
+    (A B : ℕ → ℕ → ℂ) (X Y : ℕ → ℕ → ℕ) (a : cmat.reduces w n A X) (b : cmat.reduces w n B Y)
+    (eq : fmat.eq_on n X Y) : cmat.residue_close w n A B
+  intro i hi j hj; have h := a i hi j hj; rw [eq i hi j hj] at h
+  exact nfres.cong.trans p w pw _ _ _ h (nfres.cong.symm p w pw _ _ (b i hi j hj))
+
++ cmat.reduces.kernel (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (n : ℕ)
+    (A : ℕ → ℕ → ℂ) (X : ℕ → ℕ → ℕ) (a : cmat.reduces w n A X) (x : fmat.valid p n X) :
+    fmat.eq_on n X fmat.id ↔ cmat.fixes_rows w n 0 A
+  have b := cmat.reduces.id p w pw n
+  constructor
+  · intro eq i hi _ j hj; exact cmat.reduces.close p w pw n _ _ _ _ a b eq i hi j hj
+  intro fix i hi j hj
+  have F := green.fp_is_field p pw.1
+  have v := fmat.id_valid p (zmod.add p) (zmod.neg p) (zmod.mul p) (green.fp_inv p) F n
+  apply cspr.nat_cong_eq p w pw _ _ (x i hi j hj) (v i hi j hj)
+  have r := nfres.cong.trans p w pw _ _ _ (fix i hi (by omega) j hj) (b i hi j hj)
+  exact nfres.cong.trans p w pw _ _ _ (nfres.cong.symm p w pw _ _ (a i hi j hj)) r
+
++ cmat.reduces.mul (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (n : ℕ)
+    (A B : ℕ → ℕ → ℂ) (X Y : ℕ → ℕ → ℕ) (a : cmat.reduces w n A X) (b : cmat.reduces w n B Y)
+    (int : cmat.is_val_int w n B) :
+    cmat.reduces w n (cmat.mul n A B) (fmat.mul (zmod.add p) (zmod.mul p) n X Y)
+  intro i hi j hj; unfold cmat.mul fmat.mul rmat.mul
+  apply cspr.cong_scr_sum p w pw (fun k => complex.mul (A i k) (B k j)) (fun k => zmod.mul p (X i k) (Y k j)) n
+  intro k hk
+  exact cspr.cong_mul p w pw _ _ _ _ (a i hi k hk) (b k hk j hj) (int k hk j hj)
+
+prop_structure cslg.compact_at (d N p f n : ℕ) (W : ℕ → ℂ → ℝ) (A : ℕ → ℕ → ℕ → ℕ) (K : (ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  ok : cwct.ok d N n K
+  full : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (K w)
+  away : ∀ (q : ℕ) (w : ℂ → ℝ), cpadic_place q w → p≠q → K w=cmat.id
+  reduce : ∀ i<f, cmat.reduces (W i) n (K (W i)) (A i)
+
++ cslg.lift_gl.compact (d N p f n : ℕ) (F : ctp.field_ok d N)
+    (W : ℕ → ℂ → ℝ) (lev : cslg.is_split_level d N p f W) (A : ℕ → ℕ → ℕ → ℕ)
+    (inv : ∀ i<f, fmat.is_inv p (zmod.add p) (zmod.mul p) n (A i)) :
+    cslg.compact_at d N p f n W A (cslg.lift_gl (cm_field d N) p f W n A)
+  obtain ⟨ok,full,off,eq⟩ := cslg.lift_gl_spec d N p f n F W lev A inv
+  set K := cslg.lift_gl (cm_field d N) p f W n A with hK
+  refine ⟨ok,full,?_,?_⟩
+  · intro q w pw ne; apply off w
+    · intro h; exact ne (cpadic_place.prime_unique p q w (cslg.Q_above d N p f F W lev w h) pw)
+    intro h
+    exact ne (cpadic_place.prime_unique p q _ (cslg.Q_above d N p f F W lev (cm_conj_place w) h) (cm_conj_place.is_place q w pw))
+  intro i hi a ha b hb
+  have fw : cfin_place (W i) := ⟨p,lev.places i hi⟩
+  have mem := cwct.rep_mem (cm_field d N) (fun z => K z a b) (ok.2 a ha b hb) (W i) fw
+  have t := (cspr.red_spec (cm_field d N) p (W i) (lev.deg1 i hi) _ mem ((full _ fw).1 a ha b hb)).2
+  rw [eq i hi a ha b hb] at t; exact t
+
+-> cslg.paired_lift (E : ℂ → Prop) (p q f n : ℕ) (V W : ℕ → ℂ → ℝ)
+    (A B : ℕ → ℕ → ℕ → ℕ) (w : ℂ → ℝ) : ℕ → ℕ → ℂ :=
+  cmat.mul n (cslg.lift_gl E p f V n A w) (cslg.lift_gl E q f W n B w)
+
+prop_structure cslg.paired_compact (d N p q f n : ℕ) (V W : ℕ → ℂ → ℝ) (A B : ℕ → ℕ → ℕ → ℕ) (K : (ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  ok : cwct.ok d N n K
+  full : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (K w)
+  away : ∀ (l : ℕ) (w : ℂ → ℝ), cpadic_place l w → p≠l → q≠l → cmat.eq_on n (K w) cmat.id
+  first : ∀ i<f, cmat.reduces (V i) n (K (V i)) (A i)
+  second : ∀ i<f, cmat.reduces (W i) n (K (W i)) (B i)
+
++ cslg.paired_lift.compact (N0 d s p q f n : ℕ) (hp : cm_params N0 d) (ne : p≠q)
+    (V W : ℕ → ℂ → ℝ) (v : cslg.is_split_level d (cm_N1 N0 s) p f V) (w : cslg.is_split_level d (cm_N1 N0 s) q f W)
+    (A B : ℕ → ℕ → ℕ → ℕ)
+    (a : ∀ i<f, fmat.is_inv p (zmod.add p) (zmod.mul p) n (A i))
+    (b : ∀ i<f, fmat.is_inv q (zmod.add q) (zmod.mul q) n (B i)) :
+    cslg.paired_compact d (cm_N1 N0 s) p q f n V W A B (cslg.paired_lift (cm_field d (cm_N1 N0 s)) p q f n V W A B)
+  have F := ctf.field_ok_of_params N0 d s hp
+  have x := cslg.lift_gl.compact d (cm_N1 N0 s) p f n F V v A a
+  have y := cslg.lift_gl.compact d (cm_N1 N0 s) q f n F W w B b
+  refine ⟨cwct.ok_mul N0 d s n hp _ _ x.ok y.ok,?_,?_,?_,?_⟩
+  · intro u fu; have k := x.full u fu; have h := y.full u fu
+    obtain ⟨l,ul⟩ := fu
+    exact cmat.is_val_gl_mul u (cpadic_place.ultrametric l u ul) n _ _ k h
+  · intro l u ul pl ql i hi j hj; unfold cslg.paired_lift
+    rw [x.away l u ul pl,y.away l u ul ql,cmat.mul_id_left n _ i j hi]
+  · intro r hr i hi j hj; unfold cslg.paired_lift
+    rw [y.away p _ (v.places r hr) (by intro e; exact ne e.symm),cmat.mul_id_right n _ i j hj]
+    exact x.reduce r hr i hi j hj
+  intro r hr i hi j hj; unfold cslg.paired_lift
+  rw [x.away q _ (w.places r hr) ne,cmat.mul_id_left n _ i j hi]
+  exact y.reduce r hr i hi j hj

@@ -1,0 +1,7 @@
+import modular.bessel_graph_sums
+
+#axioms BesselGraphSum.field.limit
+#axioms BesselGraphSum.term.shift
+#axioms BesselGraphSum.integral.action
+#axioms BesselGraphSum.field.transform
+#axioms BesselGraphSum.field.nonzero

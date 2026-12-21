@@ -1,0 +1,6 @@
+import algebra.embedded_adjoints
+
+#axioms cmat.mul_cancel_regular
+#axioms cmat.common_adjoint.base
+#axioms cmat.common_adjoint.stable
+#axioms MetricFrame.test_span.of_adjoints

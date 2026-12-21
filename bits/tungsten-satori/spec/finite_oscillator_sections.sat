@@ -1,0 +1,8 @@
+import modular.finite_oscillator_sections
+
+#axioms cwfc.fin.tensors
+#axioms cwfc.fin.section
+#axioms finlim.linear.section
+#axioms finlim.linear.scale
+#axioms finlim.linear.recover
+#axioms finlim.linear.tensor_coefficients

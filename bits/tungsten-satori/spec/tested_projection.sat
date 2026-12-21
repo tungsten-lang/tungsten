@@ -1,0 +1,23 @@
+import algebra.tested_projection
+
+#axioms MetricFrame.adjoint_entry
+#axioms MetricFrame.normal_left
+#axioms MetricFrame.normal_right
+#axioms MetricFrame.remainder_orthogonal
+#axioms MetricFrame.remainder_pairing
+#axioms MetricFrame.test_span.normal
+#axioms cmat.map_vector.apply
+#axioms cmat.map_vector.pairing
+#axioms cmat.energy.of_normal
+#axioms MetricFrame.test_span.contracts
+#axioms cmat.apply_scaled_vector
+#axioms cmat.energy.scaled
+#axioms MetricFrame.project_apply
+#axioms MetricFrame.compressed_image_apply
+#axioms MetricFrame.comparison_vector.energy
+#axioms MetricFrame.test_span.bound
+#axioms MetricFrame.synthesize_change
+#axioms MetricFrame.test_span.of_basis
+#axioms cmat.map_vector.transport
+#axioms cmat.apply_difference
+#axioms MetricFrame.test_span.of_kernel

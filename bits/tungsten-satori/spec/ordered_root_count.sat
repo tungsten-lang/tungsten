@@ -1,0 +1,6 @@
+import modular.ordered_root_count
+
+#axioms dsnear.count.interval
+#axioms dsnear.rho.ordered
+#axioms dsnear.count.pairs
+#axioms dsnear.rho.pairs

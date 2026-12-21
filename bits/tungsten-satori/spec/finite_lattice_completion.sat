@@ -1,0 +1,7 @@
+import modular.finite_lattice_completion
+
+#axioms finlim.grid.split
+#axioms finlim.grid.add
+#axioms finlim.grid.sub
+#axioms finlim.grid.onto
+#axioms finlim.grid.blocks

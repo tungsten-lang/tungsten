@@ -1,0 +1,2262 @@
+import padic.mvps_pderiv_ult
+import algebra.cholesky_hadamard
+import algebra.cayley_ribet_cramer
+import algebra.auerbach_ostrowski
+import algebra.field_aut
+import number_theory.cyclotomic_irred
+import number_theory.hecke_u1
+
+-- ====================================================================================
+-- CONCRETE SCHUR / WEYL MODULES, FOCK/FISCHER PAIRING, MINOR-PRODUCT STANDARD BASIS,
+-- CONTRAVARIANT INTEGER GRAM MATRIX `weyl_gram`, & UNITARY / `Aut(ℂ)` INVARIANCE
+--
+-- Ports `Lib/General/Algebra/ZerosCostDegree.lean:70-230` and `Lib/GLn/SchurModule/
+-- {Nabla,Bordering,Interlacing,MinorBasis,SchurMatrix,RationalRep,Hook,Gram,
+-- WeightRepBasic}.lean` directly on Satori's untouched HOL kernel (0 custom axioms).
+-- ====================================================================================
+
+-- Private basic helpers
++ rh_schur.sw_cpow_zero (z : ℂ) : cpow_nat z 0 = complex.one := rfl
+
++ rh_schur.sw_cpow_succ (z : ℂ) (n : ℕ) : cpow_nat z (n + 1) = complex.mul (cpow_nat z n) z
+  have h : n + 1 = succ n := (succ_eq_add_one.nat n).symm
+  rw [h]; rfl
+
++ rh_schur.sw_cprod_c_zero (f : ℕ → ℂ) : cprod_c 0 f = complex.one := cprod_c.zero_eq f
+
++ rh_schur.sw_cprod_c_succ (n : ℕ) (f : ℕ → ℂ) : cprod_c (n + 1) f = complex.mul (cprod_c n f) (f n) :=
+  cprod_c.succ_eq n f
+
++ rh_schur.sw_csum_split_mul (m k : ℕ) (f : ℕ → ℂ) :
+    csum (m * k) f = csum m (fun q => csum k (fun r => f (k * q + r)))
+  induction m with t iht
+  · rw [zero_mul.nat, csum.zero, csum.zero]
+  · rw [succ_eq_add_one.nat]
+    have hmul : (t + 1) * k = t * k + k := by ring
+    rw [hmul, csum.succ]
+    have hadd : ∀ u : ℕ, csum (t * k + u) f = complex.add (csum (t * k) f) (csum u (fun r => f (t * k + r)))
+      intro u; induction u with s ihs
+      · rw [add_zero.nat, csum.zero, complex.add_zero]
+      · rw [succ_eq_add_one.nat]
+        have h1 : t * k + (s + 1) = (t * k + s) + 1 := by omega
+        rw [h1, csum.succ, ihs, csum.succ]; ring
+    rw [hadd k, iht]
+    have hcon : csum k (fun r => f (t * k + r)) = csum k (fun r => f (k * t + r)) := by
+      apply csum.congr; intro r _; have hc : t * k + r = k * t + r := by ring; rw [hc]
+    rw [hcon]
+
++ rh_schur.sw_box_card_zero (ub : ℕ → ℕ) : sernau.box_card 0 ub = 1 := rfl
+
++ rh_schur.sw_box_card_succ (n : ℕ) (ub : ℕ → ℕ) :
+    sernau.box_card (n + 1) ub = sernau.box_card n ub * (ub n + 1)
+  have h : n + 1 = succ n := (succ_eq_add_one.nat n).symm
+  rw [h]; rfl
+
++ rh_schur.sw_box_at_succ (n : ℕ) (ub : ℕ → ℕ) (idx x : ℕ) :
+    sernau.box_at (n + 1) ub idx x =
+      if x = n then idx % (ub n + 1) else if x < n then sernau.box_at n ub (idx / (ub n + 1)) x else 0
+  have h : n + 1 = succ n := (succ_eq_add_one.nat n).symm
+  rw [h]; rfl
+
+private + sw_box_idx_succ (n : ℕ) (ub a : ℕ → ℕ) :
+    sernau.box_idx (n + 1) ub a = (ub n + 1) * sernau.box_idx n ub a + a n
+  have h : n + 1 = succ n := (succ_eq_add_one.nat n).symm
+  rw [h]; rfl
+
++ rh_schur.sw_is_midx_single (X_card v k : ℕ) (hv : v < X_card) :
+    sernau.is_midx X_card (sernau.midx_single v k)
+  unfold sernau.is_midx sernau.midx_single; intro x hx
+  have hne : x ≠ v := by omega
+  rw [if_neg hne]
+
++ rh_schur.sw_eq_refl (n : ℕ) : n = n := rfl
+
++ rh_schur.sw_of_is_midx (X_card : ℕ) (a : ℕ → ℕ) (h : ∀ x, X_card ≤ x → a x = 0) : sernau.is_midx X_card a
+  unfold sernau.is_midx; exact h
+
++ rh_schur.sw_congr_fun (f g : ℕ → ℕ) (h : f = g) (x : ℕ) : f x = g x
+  rw [h]
+
++ rh_schur.sw_is_midx_zero (X_card : ℕ) : sernau.is_midx X_card sernau.midx_zero
+  unfold sernau.is_midx sernau.midx_zero; intro _; trivial
+
++ rh_schur.sw_is_midx_add (X_card : ℕ) (a b : ℕ → ℕ)
+    (ha : sernau.is_midx X_card a) (hb : sernau.is_midx X_card b) :
+    sernau.is_midx X_card (sernau.midx_add a b)
+  unfold sernau.is_midx sernau.midx_add at ha hb ⊢
+  intro x hx; rw [ha x hx, hb x hx]; omega
+
++ rh_schur.sw_is_midx_sub (X_card : ℕ) (a b : ℕ → ℕ) (ha : sernau.is_midx X_card a) :
+    sernau.is_midx X_card (sernau.midx_sub a b)
+  unfold sernau.is_midx sernau.midx_sub at ha ⊢
+  intro x hx; rw [ha x hx]; omega
+
+private + sw_midx_deg_zero (X_card : ℕ) : sernau.midx_deg X_card sernau.midx_zero = 0
+  unfold sernau.midx_deg sernau.midx_zero
+  have hrec : ∀ m : ℕ, (∑ x < m, 0) = 0
+    intro m; induction m with r ihr; exact sum_below_zero _; (rw [succ_eq_add_one.nat, sum_below_succ, ihr]; omega)
+  exact hrec X_card
+
+private + sw_midx_deg_single (X_card v k : ℕ) (hv : v < X_card) :
+    sernau.midx_deg X_card (sernau.midx_single v k) = k
+  unfold sernau.midx_deg sernau.midx_single
+  have hrec : ∀ m : ℕ, (∑ x < m, if x = v then k else 0) = if v < m then k else 0
+    intro m; induction m with r ihr
+    · rw [sum_below_zero]; have h : ¬ (v < 0) := by omega; rw [if_neg h]
+    · rw [succ_eq_add_one.nat, sum_below_succ, ihr]
+      by_cases hvr : v < r
+      · have hne : r ≠ v := by omega
+        have hlt1 : v < r + 1 := by omega
+        rw [if_pos hvr, if_neg hne, if_pos hlt1]; omega
+      · by_cases hrv : r = v
+        · have hlt1 : v < r + 1 := by omega
+          rw [if_neg hvr, if_pos hrv, if_pos hlt1]; omega
+        · have hnlt1 : ¬ (v < r + 1) := by omega
+          rw [if_neg hvr, if_neg hrv, if_neg hnlt1]; omega
+  rw [hrec X_card, if_pos hv]
+
++ rh_schur.sw_entry_le_deg (X_card : ℕ) (d : ℕ → ℕ) (x : ℕ) (hx : x < X_card) :
+    d x ≤ sernau.midx_deg X_card d
+  unfold sernau.midx_deg
+  have hrec : ∀ m : ℕ, x < m → d x ≤ ∑ v < m, d v
+    intro m; induction m with _ r ihr hlt; omega
+    rw [succ_eq_add_one.nat] at hlt ⊢; rw [sum_below_succ]
+    by_cases hxr : x < r
+    · have h := ihr hxr; omega
+    · have heq : r = x := by omega; rw [heq]; omega
+  exact hrec X_card hx
+
+-- ====================================================================================
+-- SECTION 1: CONCRETE MULTIVARIATE POLYNOMIALS, EVALUATION, FOCK/FISCHER PAIRING,
+-- & MATRIX LINEAR / ROW SUBSTITUTION (`ZerosCostDegree.lean`, `Nabla.lean`)
+-- ====================================================================================
+
+-- Degree bound predicate: `P` vanishes on all multi-indices of degree `> D`:
+-> mvpoly.deg_le (X_card D : ℕ) (P : (ℕ → ℕ) → ℂ) : Prop :=
+  ∀ d : ℕ → ℕ, sernau.is_midx X_card d → D < sernau.midx_deg X_card d → P d = complex.zero
+
+-- Single variable polynomial `X_v`:
+-> mvpoly.X (X_card v : ℕ) : (ℕ → ℕ) → ℂ :=
+  sernau.mvps_monomial X_card (sernau.midx_single v 1) complex.one
+
+-- Monomial evaluation `x^d = ∏_{v < X_card} x(v)^{d(v)}`:
+-> mvpoly.monom_eval (X_card : ℕ) (d : ℕ → ℕ) (x : ℕ → ℂ) : ℂ :=
+  cprod_c X_card (fun v => cpow_nat (x v) (d v))
+
+-- Multi-factorial `d! = ∏_{v < X_card} (d v)!`:
+-> mvpoly.mfact (X_card : ℕ) (d : ℕ → ℕ) : ℕ :=
+  nat_prod X_card (fun v => fact (d v))
+
+-- Concrete polynomial evaluation at `x : ℕ → ℂ` (sum over box `[0, D]^{X_card}`):
+-> mvpoly.eval (X_card D : ℕ) (P : (ℕ → ℕ) → ℂ) (x : ℕ → ℂ) : ℂ :=
+  csum (sernau.box_card X_card (fun _ => D)) (fun idx =>
+    complex.mul (P (sernau.box_at X_card (fun _ => D) idx))
+                (mvpoly.monom_eval X_card (sernau.box_at X_card (fun _ => D) idx) x))
+
+-- Concrete Fock / Fischer differential pairing `⟨P, Q⟩ = P(∂)Q(0) = ∑_α α! P(α) Q(α)`:
+-> mvpoly.fock_pairing (X_card D : ℕ) (P Q : (ℕ → ℕ) → ℂ) : ℂ :=
+  csum (sernau.box_card X_card (fun _ => D)) (fun idx =>
+    complex.mul (complex.of_real ((mvpoly.mfact X_card (sernau.box_at X_card (fun _ => D) idx) : ℕ) : ℝ))
+                (complex.mul (P (sernau.box_at X_card (fun _ => D) idx))
+                             (Q (sernau.box_at X_card (fun _ => D) idx))))
+
+-- General linear variable substitution `X_i ↦ ∑_{v < X_card} A i v · X_v` (`ZerosCostDegree.lean:207`):
+-> mvpoly.lin_subst (I_card X_card : ℕ) (A : ℕ → ℕ → ℂ) (P : (ℕ → ℕ) → ℂ) : (ℕ → ℕ) → ℂ :=
+  sernau.mvps_subst I_card X_card (fun i => sernau.mvps_linear X_card (fun v => A i v)) P
+
+-- Matrix-row variable substitution `X_{b, j} ↦ ∑_{a < n} Z b a · X_{a, j}` (`Nabla.lean:38`):
+-- Flattens `(row, col)` to `row * k + col` (`n' * k` vars → `n * k` vars).
+-> mvpoly.row_subst_mat (k : ℕ) (Z : ℕ → ℕ → ℂ) (idx' idx : ℕ) : ℂ :=
+  if idx' % k = idx % k then Z (idx' / k) (idx / k) else complex.zero
+
+-> mvpoly.row_subst (n' n k : ℕ) (Z : ℕ → ℕ → ℂ) (P : (ℕ → ℕ) → ℂ) : (ℕ → ℕ) → ℂ :=
+  mvpoly.lin_subst (n' * k) (n * k) (mvpoly.row_subst_mat k Z) P
+
+-- Universal box-enlargement lemma: summing over `box ub1` equals summing over `box ub2` when `ub1 ≤ ub2` and `f` vanishes outside `ub1`!
++ mvpoly.box_sum_enlarge (X_card : ℕ) (ub1 ub2 : ℕ → ℕ) (f : (ℕ → ℕ) → ℂ)
+    (hle : ∀ x < X_card, ub1 x ≤ ub2 x)
+    (hvan : ∀ a : ℕ → ℕ, sernau.is_midx X_card a → (∀ x < X_card, a x ≤ ub2 x) →
+      (∃ x < X_card, ub1 x < a x) → f a = complex.zero) :
+    csum (sernau.box_card X_card ub1) (fun idx => f (sernau.box_at X_card ub1 idx)) =
+    csum (sernau.box_card X_card ub2) (fun idx => f (sernau.box_at X_card ub2 idx))
+  have hzs := sernau.csum_zero_and_single
+  have hb1 := sernau.box_at_spec X_card ub1
+  have hb2 := sernau.box_at_spec X_card ub2
+  set emb : ℕ → ℕ := fun i1 => sernau.box_idx X_card ub2 (sernau.box_at X_card ub1 i1) with hemb_def
+  have hemb_sp : ∀ i1 < sernau.box_card X_card ub1,
+      emb i1 < sernau.box_card X_card ub2 ∧ sernau.box_at X_card ub2 (emb i1) = sernau.box_at X_card ub1 i1
+    intro i1 hi1
+    have hsp1 := hb1.2.1 i1 hi1
+    have hle2 : ∀ x < X_card, sernau.box_at X_card ub1 i1 x ≤ ub2 x := by
+      intro x hx; have h1 := hsp1.2.1 x hx; have h2 := hle x hx; omega
+    rw [hemb_def]; exact hb2.2.2 _ hsp1.1 hle2
+  set K : ℕ → ℕ → ℂ := fun i1 i2 => if i2 = emb i1 then f (sernau.box_at X_card ub1 i1) else complex.zero with hK_def
+  have hrow : ∀ i1 < sernau.box_card X_card ub1,
+      csum (sernau.box_card X_card ub2) (fun i2 => K i1 i2) = f (sernau.box_at X_card ub1 i1)
+    intro i1 hi1
+    have hsp := hemb_sp i1 hi1
+    have hz : ∀ i2 < sernau.box_card X_card ub2, i2 ≠ emb i1 → K i1 i2 = complex.zero := by
+      intro i2 _ hne; rw [hK_def, if_neg hne]
+    rw [hzs.2 (sernau.box_card X_card ub2) (emb i1) (fun i2 => K i1 i2) hsp.1 hz, hK_def, if_pos (rh_schur.sw_eq_refl (emb i1))]
+  have hcol : ∀ i2 < sernau.box_card X_card ub2,
+      csum (sernau.box_card X_card ub1) (fun i1 => K i1 i2) = f (sernau.box_at X_card ub2 i2)
+    intro i2 hi2
+    set a := sernau.box_at X_card ub2 i2 with ha_def
+    have ha_sp := hb2.2.1 i2 hi2; rw [← ha_def] at ha_sp
+    by_cases hle1 : ∀ x < X_card, a x ≤ ub1 x
+    · have hi1_sp := hb1.2.2 a ha_sp.1 hle1
+      set i1_0 := sernau.box_idx X_card ub1 a with hi1_def
+      have hemb0 : emb i1_0 = i2 := by
+        rw [hemb_def, hi1_sp.2]; exact ha_sp.2.2
+      have hz : ∀ i1 < sernau.box_card X_card ub1, i1 ≠ i1_0 → K i1 i2 = complex.zero := by
+        intro i1 hi1 hne; rw [hK_def]
+        have hne2 : i2 ≠ emb i1 := by
+          intro heq
+          have ha_eq : sernau.box_at X_card ub1 i1 = a := by rw [← (hemb_sp i1 hi1).2, ← heq, ha_def]
+          have hi_eq : i1 = i1_0 := by
+            rw [← (hb1.2.1 i1 hi1).2.2, ha_eq, hi1_def]
+          exact hne hi_eq
+        rw [if_neg hne2]
+      rw [hzs.2 (sernau.box_card X_card ub1) i1_0 (fun i1 => K i1 i2) hi1_sp.1 hz, hK_def, if_pos hemb0.symm, hi1_sp.2]
+    · have hex : ∃ x < X_card, ub1 x < a x := by
+        by_contra hno
+        apply hle1; intro x hx
+        by_contra hgt; apply hno; exact ⟨x, hx, by omega⟩
+      have hfa0 : f a = complex.zero := hvan a (rh_schur.sw_of_is_midx X_card a ha_sp.1) ha_sp.2.1 hex
+      have hz : ∀ i1 < sernau.box_card X_card ub1, K i1 i2 = complex.zero := by
+        intro i1 hi1; rw [hK_def]
+        have hne2 : i2 ≠ emb i1 := by
+          intro heq
+          have ha_eq : sernau.box_at X_card ub1 i1 = a := by rw [← (hemb_sp i1 hi1).2, ← heq, ha_def]
+          obtain ⟨x, hx, hgt⟩ := hex
+          have h1 := (hb1.2.1 i1 hi1).2.1 x hx; rw [ha_eq] at h1; omega
+        rw [if_neg hne2]
+      rw [csum.congr (sernau.box_card X_card ub1) _ (fun _ => complex.zero) hz, hzs.1, hfa0]
+  rw [← csum.congr (sernau.box_card X_card ub1) _ _ hrow, csum.swap,
+      csum.congr (sernau.box_card X_card ub2) _ _ hcol]
+
+-- Degree-bound closure laws:
++ mvpoly.deg_le_mono (X_card D1 D2 : ℕ) (P : (ℕ → ℕ) → ℂ) (hle : D1 ≤ D2)
+    (hP : mvpoly.deg_le X_card D1 P) : mvpoly.deg_le X_card D2 P
+  intro d hd hgt; exact hP d hd (by omega)
+
++ mvpoly.deg_le_zero (X_card D : ℕ) : mvpoly.deg_le X_card D sernau.mvps_zero
+  intro _ _ _; rfl
+
++ mvpoly.deg_le_one (X_card D : ℕ) : mvpoly.deg_le X_card D (sernau.mvps_one X_card)
+  intro d hd hgt; unfold sernau.mvps_one
+  have hne : ¬ (∀ x < X_card, d x = 0) := by
+    intro hall
+    have h0 : sernau.midx_deg X_card d = 0 := by
+      unfold sernau.midx_deg
+      have hrec : ∀ m : ℕ, m ≤ X_card → (∑ x < m, d x) = 0
+        intro m; induction m with _ r ihr hm; exact sum_below_zero _
+        rw [succ_eq_add_one.nat] at hm ⊢; rw [sum_below_succ, ihr (by omega), hall r (by omega)]; omega
+      exact hrec X_card (by omega)
+    omega
+  rw [if_neg hne]
+
++ mvpoly.deg_le_monomial (X_card D : ℕ) (m : ℕ → ℕ) (c : ℂ) (hm : sernau.midx_deg X_card m ≤ D) :
+    mvpoly.deg_le X_card D (sernau.mvps_monomial X_card m c)
+  intro d _ hgt; unfold sernau.mvps_monomial
+  have hne : ¬ (∀ x < X_card, d x = m x) := by
+    intro hall
+    have heq : sernau.midx_deg X_card d = sernau.midx_deg X_card m := by
+      unfold sernau.midx_deg; exact sum_below.congr d m X_card hall
+    omega
+  rw [if_neg hne]
+
++ mvpoly.deg_le_X (X_card v : ℕ) (hv : v < X_card) : mvpoly.deg_le X_card 1 (mvpoly.X X_card v)
+  unfold mvpoly.X
+  exact mvpoly.deg_le_monomial X_card 1 (sernau.midx_single v 1) complex.one (by rw [sw_midx_deg_single X_card v 1 hv]; omega)
+
++ mvpoly.deg_le_linear (X_card : ℕ) (c : ℕ → ℂ) : mvpoly.deg_le X_card 1 (sernau.mvps_linear X_card c)
+  intro d _ hgt; unfold sernau.mvps_linear
+  apply csum.zero_of_all_zero; intro x hx
+  have hne : ¬ (∀ y < X_card, d y = if y = x then 1 else 0) := by
+    intro hall
+    have heq : sernau.midx_deg X_card d = sernau.midx_deg X_card (sernau.midx_single x 1) := by
+      unfold sernau.midx_deg sernau.midx_single; exact sum_below.congr d _ X_card hall
+    rw [sw_midx_deg_single X_card x 1 hx] at heq; omega
+  rw [if_neg hne]
+
++ mvpoly.deg_le_add (X_card D : ℕ) (P Q : (ℕ → ℕ) → ℂ)
+    (hP : mvpoly.deg_le X_card D P) (hQ : mvpoly.deg_le X_card D Q) :
+    mvpoly.deg_le X_card D (sernau.mvps_add P Q)
+  intro d hd hgt; unfold sernau.mvps_add; rw [hP d hd hgt, hQ d hd hgt, complex.add_zero]
+
++ mvpoly.deg_le_smul (X_card D : ℕ) (c : ℂ) (P : (ℕ → ℕ) → ℂ) (hP : mvpoly.deg_le X_card D P) :
+    mvpoly.deg_le X_card D (sernau.mvps_smul c P)
+  intro d hd hgt; unfold sernau.mvps_smul; rw [hP d hd hgt, complex.mul_zero]
+
++ mvpoly.deg_le_mul (X_card D1 D2 : ℕ) (P Q : (ℕ → ℕ) → ℂ)
+    (hP : mvpoly.deg_le X_card D1 P) (hQ : mvpoly.deg_le X_card D2 Q) :
+    mvpoly.deg_le X_card (D1 + D2) (sernau.mvps_mul X_card P Q)
+  have hrh := sernau.mvps_ring_and_deg_helpers 1 X_card
+  intro d hd hgt; unfold sernau.mvps_mul
+  have hbox := sernau.box_at_spec X_card d
+  apply csum.zero_of_all_zero; intro idx hidx
+  set a := sernau.box_at X_card d idx with ha_def
+  set b := sernau.midx_sub d a with hb_def
+  have ha_sp := hbox.2.1 idx hidx; rw [← ha_def] at ha_sp
+  have hb_m : sernau.is_midx X_card b := by rw [hb_def]; exact rh_schur.sw_is_midx_sub X_card d a hd
+  have hab : sernau.midx_add a b = d := by
+    funext x; unfold sernau.midx_add; rw [hb_def]; unfold sernau.midx_sub
+    by_cases hx : x < X_card
+    · have hle := ha_sp.2.1 x hx; omega
+    · rw [ha_sp.1 x (by omega), hd x (by omega)]; omega
+  have hdeg : sernau.midx_deg X_card a + sernau.midx_deg X_card b = sernau.midx_deg X_card d := by
+    rw [← hrh.1 a b, hab]
+  by_cases ha_gt : D1 < sernau.midx_deg X_card a
+  · rw [hP a (rh_schur.sw_of_is_midx X_card a ha_sp.1) ha_gt, complex.zero_mul]
+  · rw [hQ b hb_m (by omega), complex.mul_zero]
+
++ mvpoly.deg_le_pderiv (X_card D v : ℕ) (P : (ℕ → ℕ) → ℂ) (hv : v < X_card)
+    (hP : mvpoly.deg_le X_card D P) :
+    mvpoly.deg_le X_card D (sernau.mvps_pderiv v P)
+  have hrh := sernau.mvps_ring_and_deg_helpers 1 X_card
+  intro d hd hgt; unfold sernau.mvps_pderiv
+  have hd'_m : sernau.is_midx X_card (sernau.midx_add d (sernau.midx_single v 1)) :=
+    rh_schur.sw_is_midx_add X_card d _ hd (rh_schur.sw_is_midx_single X_card v 1 hv)
+  have hdeg' : sernau.midx_deg X_card (sernau.midx_add d (sernau.midx_single v 1)) = sernau.midx_deg X_card d + 1 := by
+    rw [hrh.1, sw_midx_deg_single X_card v 1 hv]
+  rw [hP _ hd'_m (by omega), complex.mul_zero]
+
+-- Evaluation properties:
++ mvpoly.monom_eval_zero (X_card : ℕ) (x : ℕ → ℂ) :
+    mvpoly.monom_eval X_card sernau.midx_zero x = complex.one
+  unfold mvpoly.monom_eval sernau.midx_zero
+  have hrec : ∀ m : ℕ, cprod_c m (fun v => cpow_nat (x v) 0) = complex.one
+    intro m; induction m with r ihr; exact rh_schur.sw_cprod_c_zero _
+    rw [succ_eq_add_one.nat, rh_schur.sw_cprod_c_succ, ihr, rh_schur.sw_cpow_zero, complex.mul_one]
+  exact hrec X_card
+
++ mvpoly.monom_eval_single (X_card v k : ℕ) (x : ℕ → ℂ) (hv : v < X_card) :
+    mvpoly.monom_eval X_card (sernau.midx_single v k) x = cpow_nat (x v) k
+  unfold mvpoly.monom_eval sernau.midx_single
+  have hrec : ∀ m : ℕ, cprod_c m (fun u => cpow_nat (x u) (if u = v then k else 0)) =
+      if v < m then cpow_nat (x v) k else complex.one
+    intro m; induction m with r ihr
+    · rw [rh_schur.sw_cprod_c_zero]; have h : ¬ (v < 0) := by omega; rw [if_neg h]
+    · rw [succ_eq_add_one.nat, rh_schur.sw_cprod_c_succ, ihr]
+      by_cases hvr : v < r
+      · have hne : r ≠ v := by omega
+        have hlt1 : v < r + 1 := by omega
+        rw [if_pos hvr, if_neg hne, rh_schur.sw_cpow_zero, complex.mul_one, if_pos hlt1]
+      · by_cases hrv : r = v
+        · have hlt1 : v < r + 1 := by omega
+          rw [if_neg hvr, if_pos hrv, if_pos hlt1, hrv, complex.one_mul]
+        · have hnlt1 : ¬ (v < r + 1) := by omega
+          rw [if_neg hvr, if_neg hrv, rh_schur.sw_cpow_zero, complex.mul_one, if_neg hnlt1]
+  rw [hrec X_card, if_pos hv]
+
++ mvpoly.monom_eval_add (X_card : ℕ) (a b : ℕ → ℕ) (x : ℕ → ℂ) :
+    mvpoly.monom_eval X_card (sernau.midx_add a b) x =
+    complex.mul (mvpoly.monom_eval X_card a x) (mvpoly.monom_eval X_card b x)
+  unfold mvpoly.monom_eval sernau.midx_add
+  have hrec : ∀ m : ℕ, cprod_c m (fun v => cpow_nat (x v) (a v + b v)) =
+      complex.mul (cprod_c m (fun v => cpow_nat (x v) (a v))) (cprod_c m (fun v => cpow_nat (x v) (b v)))
+    intro m; induction m with r ihr
+    · rw [rh_schur.sw_cprod_c_zero, rh_schur.sw_cprod_c_zero, rh_schur.sw_cprod_c_zero, complex.mul_one]
+    · rw [succ_eq_add_one.nat, rh_schur.sw_cprod_c_succ, rh_schur.sw_cprod_c_succ, rh_schur.sw_cprod_c_succ, ihr, cpow_nat.add]; ring
+  exact hrec X_card
+
++ mvpoly.eval_of_deg_le (X_card D1 D2 : ℕ) (P : (ℕ → ℕ) → ℂ) (x : ℕ → ℂ)
+    (hle : D1 ≤ D2) (hP : mvpoly.deg_le X_card D1 P) :
+    mvpoly.eval X_card D1 P x = mvpoly.eval X_card D2 P x
+  unfold mvpoly.eval
+  apply mvpoly.box_sum_enlarge X_card (fun _ => D1) (fun _ => D2) (fun a => complex.mul (P a) (mvpoly.monom_eval X_card a x))
+  · intro _ _; exact hle
+  · intro a ha _ ⟨v, hv, hgt⟩
+    have hdeg : D1 < sernau.midx_deg X_card a := by have h := rh_schur.sw_entry_le_deg X_card a v hv; omega
+    rw [hP a ha hdeg, complex.zero_mul]
+
++ mvpoly.eval_congr (X_card D : ℕ) (P Q : (ℕ → ℕ) → ℂ) (x : ℕ → ℂ)
+    (heq : ∀ d : ℕ → ℕ, sernau.is_midx X_card d → P d = Q d) :
+    mvpoly.eval X_card D P x = mvpoly.eval X_card D Q x
+  unfold mvpoly.eval; apply csum.congr; intro idx hidx
+  have hm := rh_schur.sw_of_is_midx X_card _ ((sernau.box_at_spec X_card (fun _ => D)).2.1 idx hidx).1
+  rw [heq _ hm]
+
++ mvpoly.eval_zero (X_card D : ℕ) (x : ℕ → ℂ) :
+    mvpoly.eval X_card D sernau.mvps_zero x = complex.zero
+  unfold mvpoly.eval sernau.mvps_zero
+  apply csum.zero_of_all_zero; intro _ _; exact complex.zero_mul _
+
++ mvpoly.eval_monomial (X_card D : ℕ) (m : ℕ → ℕ) (c : ℂ) (x : ℕ → ℂ)
+    (hm : sernau.is_midx X_card m) (hdeg : ∀ v < X_card, m v ≤ D) :
+    mvpoly.eval X_card D (sernau.mvps_monomial X_card m c) x =
+    complex.mul c (mvpoly.monom_eval X_card m x)
+  unfold mvpoly.eval sernau.mvps_monomial
+  have hzs := sernau.csum_zero_and_single
+  have hbox := sernau.box_at_spec X_card (fun _ => D)
+  have hm_sp := hbox.2.2 m hm hdeg
+  set i0 := sernau.box_idx X_card (fun _ => D) m with hi0_def
+  have hz : ∀ idx < sernau.box_card X_card (fun _ => D), idx ≠ i0 →
+      complex.mul (if (∀ v < X_card, sernau.box_at X_card (fun _ => D) idx v = m v) then c else complex.zero)
+                  (mvpoly.monom_eval X_card (sernau.box_at X_card (fun _ => D) idx) x) = complex.zero
+    intro idx hidx hne
+    have hnot : ¬ (∀ v < X_card, sernau.box_at X_card (fun _ => D) idx v = m v) := by
+      intro hall
+      have ha_eq : sernau.box_at X_card (fun _ => D) idx = m := by
+        funext v; by_cases hv : v < X_card; exact hall v hv
+        rw [(hbox.2.1 idx hidx).1 v (by omega), hm v (by omega)]
+      have hi_eq : idx = i0 := by rw [← (hbox.2.1 idx hidx).2.2, ha_eq, hi0_def]
+      exact hne hi_eq
+    rw [if_neg hnot, complex.zero_mul]
+  rw [hzs.2 (sernau.box_card X_card (fun _ => D)) i0 _ hm_sp.1 hz, hm_sp.2]
+  have hrefl : ∀ v < X_card, m v = m v := by intro _ _; rfl
+  rw [if_pos hrefl]
+
++ mvpoly.eval_one (X_card D : ℕ) (x : ℕ → ℂ) :
+    mvpoly.eval X_card D (sernau.mvps_one X_card) x = complex.one
+  have heq : sernau.mvps_one X_card = sernau.mvps_monomial X_card sernau.midx_zero complex.one := by
+    funext d; unfold sernau.mvps_one sernau.mvps_monomial sernau.midx_zero; trivial
+  rw [heq, mvpoly.eval_monomial X_card D sernau.midx_zero complex.one x (rh_schur.sw_is_midx_zero X_card) (by intro _ _; unfold sernau.midx_zero; omega),
+      mvpoly.monom_eval_zero, complex.one_mul]
+
++ mvpoly.eval_X (X_card D v : ℕ) (x : ℕ → ℂ) (hv : v < X_card) (hD : 1 ≤ D) :
+    mvpoly.eval X_card D (mvpoly.X X_card v) x = x v
+  unfold mvpoly.X
+  rw [mvpoly.eval_monomial X_card D (sernau.midx_single v 1) complex.one x (rh_schur.sw_is_midx_single X_card v 1 hv)
+        (by intro u _; unfold sernau.midx_single; by_cases h : u = v; (rw [if_pos h]; omega); (rw [if_neg h]; omega)),
+      mvpoly.monom_eval_single X_card v 1 x hv]
+  have h1 : (1 : ℕ) = 0 + 1 := rfl
+  rw [h1, rh_schur.sw_cpow_succ, rh_schur.sw_cpow_zero]; ring
+
++ mvpoly.eval_add (X_card D : ℕ) (P Q : (ℕ → ℕ) → ℂ) (x : ℕ → ℂ) :
+    mvpoly.eval X_card D (sernau.mvps_add P Q) x =
+    complex.add (mvpoly.eval X_card D P x) (mvpoly.eval X_card D Q x)
+  unfold mvpoly.eval sernau.mvps_add
+  rw [← csum.add]; apply csum.congr; intro _ _; ring
+
++ mvpoly.eval_smul (X_card D : ℕ) (c : ℂ) (P : (ℕ → ℕ) → ℂ) (x : ℕ → ℂ) :
+    mvpoly.eval X_card D (sernau.mvps_smul c P) x =
+    complex.mul c (mvpoly.eval X_card D P x)
+  unfold mvpoly.eval sernau.mvps_smul
+  rw [← csum.scale_left]; apply csum.congr; intro _ _; ring
+
++ mvpoly.eval_linear (X_card D : ℕ) (c x : ℕ → ℂ) (hD : 1 ≤ D) :
+    mvpoly.eval X_card D (sernau.mvps_linear X_card c) x =
+    csum X_card (fun v => complex.mul (c v) (x v))
+  have hlin : ∀ d : ℕ → ℕ, sernau.mvps_linear X_card c d =
+      csum X_card (fun v => sernau.mvps_smul (c v) (mvpoly.X X_card v) d) := by
+    intro d; unfold sernau.mvps_linear sernau.mvps_smul mvpoly.X sernau.mvps_monomial sernau.midx_single
+    apply csum.congr; intro v _
+    by_cases h : ∀ y < X_card, d y = if y = v then 1 else 0
+    · have hx : ∀ x < X_card, d x = if x = v then 1 else 0 := h
+      rw [if_pos h, if_pos hx, complex.mul_one]
+    · have hnx : ¬ (∀ x < X_card, d x = if x = v then 1 else 0) := h
+      rw [if_neg h, if_neg hnx, complex.mul_zero]
+  unfold mvpoly.eval
+  have h1 : csum (sernau.box_card X_card (fun _ => D)) (fun idx =>
+        complex.mul (sernau.mvps_linear X_card c (sernau.box_at X_card (fun _ => D) idx))
+                    (mvpoly.monom_eval X_card (sernau.box_at X_card (fun _ => D) idx) x)) =
+      csum (sernau.box_card X_card (fun _ => D)) (fun idx =>
+        csum X_card (fun v => complex.mul (sernau.mvps_smul (c v) (mvpoly.X X_card v) (sernau.box_at X_card (fun _ => D) idx))
+                                          (mvpoly.monom_eval X_card (sernau.box_at X_card (fun _ => D) idx) x))) := by
+    apply csum.congr; intro idx _
+    rw [hlin, ← csum.scale_right]
+  rw [h1, csum.swap]; apply csum.congr; intro v hv
+  have hev := mvpoly.eval_smul X_card D (c v) (mvpoly.X X_card v) x
+  rw [mvpoly.eval_X X_card D v x hv hD] at hev
+  exact hev
+
+-- Multiplicativity of multivariate polynomial evaluation:
++ mvpoly.eval_mul (X_card D1 D2 : ℕ) (P Q : (ℕ → ℕ) → ℂ) (x : ℕ → ℂ)
+    (hP : mvpoly.deg_le X_card D1 P) (hQ : mvpoly.deg_le X_card D2 Q) :
+    mvpoly.eval X_card (D1 + D2) (sernau.mvps_mul X_card P Q) x =
+    complex.mul (mvpoly.eval X_card D1 P x) (mvpoly.eval X_card D2 Q x)
+  have hzs := sernau.csum_zero_and_single
+  have hrh := sernau.mvps_ring_and_deg_helpers 1 X_card
+  have hb1 := sernau.box_at_spec X_card (fun _ => D1)
+  have hb2 := sernau.box_at_spec X_card (fun _ => D2)
+  have hb12 := sernau.box_at_spec X_card (fun _ => D1 + D2)
+  unfold mvpoly.eval
+  -- Expand RHS as double sum over `(i1, i2)` in `box(D1) × box(D2)`:
+  rw [← csum.scale_right]
+  have hrhs_eq : csum (sernau.box_card X_card (fun _ => D1)) (fun i1 =>
+      complex.mul (complex.mul (P (sernau.box_at X_card (fun _ => D1) i1)) (mvpoly.monom_eval X_card (sernau.box_at X_card (fun _ => D1) i1) x))
+                  (csum (sernau.box_card X_card (fun _ => D2)) (fun i2 =>
+                    complex.mul (Q (sernau.box_at X_card (fun _ => D2) i2)) (mvpoly.monom_eval X_card (sernau.box_at X_card (fun _ => D2) i2) x)))) =
+      csum (sernau.box_card X_card (fun _ => D1)) (fun i1 =>
+        csum (sernau.box_card X_card (fun _ => D2)) (fun i2 =>
+          complex.mul (complex.mul (P (sernau.box_at X_card (fun _ => D1) i1)) (Q (sernau.box_at X_card (fun _ => D2) i2)))
+                      (mvpoly.monom_eval X_card (sernau.midx_add (sernau.box_at X_card (fun _ => D1) i1) (sernau.box_at X_card (fun _ => D2) i2)) x))) := by
+    apply csum.congr; intro i1 _
+    rw [← csum.scale_left]; apply csum.congr; intro i2 _
+    rw [mvpoly.monom_eval_add]; ring
+  rw [hrhs_eq]
+  -- Group by `d = a + b` in `box(D1 + D2)`:
+  set M : ℕ → ℕ → ℕ → ℂ := fun i1 i2 idx =>
+    if idx = sernau.box_idx X_card (fun _ => D1 + D2) (sernau.midx_add (sernau.box_at X_card (fun _ => D1) i1) (sernau.box_at X_card (fun _ => D2) i2))
+    then complex.mul (complex.mul (P (sernau.box_at X_card (fun _ => D1) i1)) (Q (sernau.box_at X_card (fun _ => D2) i2)))
+                     (mvpoly.monom_eval X_card (sernau.box_at X_card (fun _ => D1 + D2) idx) x)
+    else complex.zero with hM_def
+  have hsum_idx : ∀ i1 < sernau.box_card X_card (fun _ => D1), ∀ i2 < sernau.box_card X_card (fun _ => D2),
+      csum (sernau.box_card X_card (fun _ => D1 + D2)) (fun idx => M i1 i2 idx) =
+      complex.mul (complex.mul (P (sernau.box_at X_card (fun _ => D1) i1)) (Q (sernau.box_at X_card (fun _ => D2) i2)))
+                  (mvpoly.monom_eval X_card (sernau.midx_add (sernau.box_at X_card (fun _ => D1) i1) (sernau.box_at X_card (fun _ => D2) i2)) x)
+    intro i1 hi1 i2 hi2
+    set a := sernau.box_at X_card (fun _ => D1) i1 with ha_def
+    set b := sernau.box_at X_card (fun _ => D2) i2 with hb_def
+    have ha_sp := hb1.2.1 i1 hi1; rw [← ha_def] at ha_sp
+    have hb_sp := hb2.2.1 i2 hi2; rw [← hb_def] at hb_sp
+    have hab_m := rh_schur.sw_is_midx_add X_card a b (rh_schur.sw_of_is_midx X_card a ha_sp.1) (rh_schur.sw_of_is_midx X_card b hb_sp.1)
+    have hab_le : ∀ v < X_card, sernau.midx_add a b v ≤ D1 + D2 := by
+      intro v hv; unfold sernau.midx_add; have h1 := ha_sp.2.1 v hv; have h2 := hb_sp.2.1 v hv; omega
+    have hsp12 := hb12.2.2 (sernau.midx_add a b) hab_m hab_le
+    set idx0 := sernau.box_idx X_card (fun _ => D1 + D2) (sernau.midx_add a b) with hidx0_def
+    have hz : ∀ idx < sernau.box_card X_card (fun _ => D1 + D2), idx ≠ idx0 → M i1 i2 idx = complex.zero := by
+      intro idx _ hne; rw [hM_def, ← ha_def, ← hb_def, ← hidx0_def, if_neg hne]
+    rw [hzs.2 (sernau.box_card X_card (fun _ => D1 + D2)) idx0 _ hsp12.1 hz, hM_def, ← ha_def, ← hb_def, ← hidx0_def, if_pos (rh_schur.sw_eq_refl idx0), hsp12.2]
+  have hrhs2 : csum (sernau.box_card X_card (fun _ => D1)) (fun i1 =>
+        csum (sernau.box_card X_card (fun _ => D2)) (fun i2 =>
+          complex.mul (complex.mul (P (sernau.box_at X_card (fun _ => D1) i1)) (Q (sernau.box_at X_card (fun _ => D2) i2)))
+                      (mvpoly.monom_eval X_card (sernau.midx_add (sernau.box_at X_card (fun _ => D1) i1) (sernau.box_at X_card (fun _ => D2) i2)) x))) =
+      csum (sernau.box_card X_card (fun _ => D1 + D2)) (fun idx =>
+        csum (sernau.box_card X_card (fun _ => D1)) (fun i1 =>
+          csum (sernau.box_card X_card (fun _ => D2)) (fun i2 => M i1 i2 idx))) := by
+    have h1 : csum (sernau.box_card X_card (fun _ => D1)) (fun i1 =>
+          csum (sernau.box_card X_card (fun _ => D2)) (fun i2 =>
+            complex.mul (complex.mul (P (sernau.box_at X_card (fun _ => D1) i1)) (Q (sernau.box_at X_card (fun _ => D2) i2)))
+                        (mvpoly.monom_eval X_card (sernau.midx_add (sernau.box_at X_card (fun _ => D1) i1) (sernau.box_at X_card (fun _ => D2) i2)) x))) =
+        csum (sernau.box_card X_card (fun _ => D1)) (fun i1 =>
+          csum (sernau.box_card X_card (fun _ => D2)) (fun i2 =>
+            csum (sernau.box_card X_card (fun _ => D1 + D2)) (fun idx => M i1 i2 idx))) := by
+      apply csum.congr; intro i1 hi1; apply csum.congr; intro i2 hi2; exact (hsum_idx i1 hi1 i2 hi2).symm
+    rw [h1]
+    have h2 : csum (sernau.box_card X_card (fun _ => D1)) (fun i1 =>
+          csum (sernau.box_card X_card (fun _ => D2)) (fun i2 =>
+            csum (sernau.box_card X_card (fun _ => D1 + D2)) (fun idx => M i1 i2 idx))) =
+        csum (sernau.box_card X_card (fun _ => D1)) (fun i1 =>
+          csum (sernau.box_card X_card (fun _ => D1 + D2)) (fun idx =>
+            csum (sernau.box_card X_card (fun _ => D2)) (fun i2 => M i1 i2 idx))) := by
+      apply csum.congr; intro i1 _; exact csum.swap _ _ _
+    rw [h2, csum.swap]
+  rw [hrhs2]; apply csum.congr; intro idx hidx
+  set d := sernau.box_at X_card (fun _ => D1 + D2) idx with hd_def
+  have hd_sp := hb12.2.1 idx hidx; rw [← hd_def] at hd_sp
+  -- For fixed `d = box_at(D1 + D2, idx)`, show inner `(i1, i2)` sum equals `(P * Q)(d) * x^d`!
+  -- Collapse `i2` sum first: for each `i1`, `idx = box_idx(a + b)` iff `a + b = d` iff `a ≤ d ∧ b = d - a`!
+  have hinner_i1 : ∀ i1 < sernau.box_card X_card (fun _ => D1),
+      csum (sernau.box_card X_card (fun _ => D2)) (fun i2 => M i1 i2 idx) =
+      if (∀ v < X_card, sernau.box_at X_card (fun _ => D1) i1 v ≤ d v)
+      then complex.mul (complex.mul (P (sernau.box_at X_card (fun _ => D1) i1)) (Q (sernau.midx_sub d (sernau.box_at X_card (fun _ => D1) i1))))
+                       (mvpoly.monom_eval X_card d x)
+      else complex.zero
+    intro i1 hi1
+    set a := sernau.box_at X_card (fun _ => D1) i1 with ha_def
+    have ha_sp := hb1.2.1 i1 hi1; rw [← ha_def] at ha_sp
+    by_cases had : ∀ v < X_card, a v ≤ d v
+    · rw [if_pos had]
+      set b := sernau.midx_sub d a with hb_def
+      have hb_m : sernau.is_midx X_card b := by rw [hb_def]; exact rh_schur.sw_is_midx_sub X_card d a (rh_schur.sw_of_is_midx X_card d hd_sp.1)
+      have hab : sernau.midx_add a b = d := by
+        funext v; unfold sernau.midx_add; rw [hb_def]; unfold sernau.midx_sub
+        by_cases hv : v < X_card; (have h := had v hv; omega); (rw [ha_sp.1 v (by omega), hd_sp.1 v (by omega)]; omega)
+      by_cases hb_le2 : ∀ v < X_card, b v ≤ D2
+      · have hi2_sp := hb2.2.2 b hb_m hb_le2
+        set i2_0 := sernau.box_idx X_card (fun _ => D2) b with hi2_def
+        have heq0 : idx = sernau.box_idx X_card (fun _ => D1 + D2) (sernau.midx_add a (sernau.box_at X_card (fun _ => D2) i2_0)) := by
+          rw [hi2_sp.2, hab]; exact hd_sp.2.2.symm
+        have hz2 : ∀ i2 < sernau.box_card X_card (fun _ => D2), i2 ≠ i2_0 → M i1 i2 idx = complex.zero := by
+          intro i2 hi2 hne; rw [hM_def, ← ha_def]
+          have hne' : idx ≠ sernau.box_idx X_card (fun _ => D1 + D2) (sernau.midx_add a (sernau.box_at X_card (fun _ => D2) i2)) := by
+            intro heq
+            have h2_sp := hb2.2.1 i2 hi2
+            have hab2_m := rh_schur.sw_is_midx_add X_card a (sernau.box_at X_card (fun _ => D2) i2) (rh_schur.sw_of_is_midx X_card a ha_sp.1) (rh_schur.sw_of_is_midx X_card (sernau.box_at X_card (fun _ => D2) i2) h2_sp.1)
+            have hab2_le : ∀ v < X_card, sernau.midx_add a (sernau.box_at X_card (fun _ => D2) i2) v ≤ D1 + D2 := by
+              intro v hv; unfold sernau.midx_add; have h1 := ha_sp.2.1 v hv; have h2 := h2_sp.2.1 v hv; omega
+            have hd_eq : sernau.midx_add a (sernau.box_at X_card (fun _ => D2) i2) = d := by
+              have hsp12 := hb12.2.2 (sernau.midx_add a (sernau.box_at X_card (fun _ => D2) i2)) hab2_m hab2_le
+              rw [hd_def, heq, hsp12.2]
+            have hb_eq : sernau.box_at X_card (fun _ => D2) i2 = b := by
+              funext v; rw [hb_def]; unfold sernau.midx_sub
+              have hv_eq : a v + sernau.box_at X_card (fun _ => D2) i2 v = d v := by
+                have h := rh_schur.sw_congr_fun (sernau.midx_add a (sernau.box_at X_card (fun _ => D2) i2)) d hd_eq v
+                exact h
+              omega
+            have hi_eq : i2 = i2_0 := by rw [← h2_sp.2.2, hb_eq, hi2_def]
+            exact hne hi_eq
+          rw [if_neg hne']
+        rw [hzs.2 (sernau.box_card X_card (fun _ => D2)) i2_0 _ hi2_sp.1 hz2, hM_def, ← ha_def, if_pos heq0, hi2_sp.2, ← hd_def]
+      · -- `b` has some coordinate `> D2`, so `deg(b) > D2` and `Q b = 0`, and no `i2` matches `d`!
+        have hex : ∃ v < X_card, D2 < b v := by
+          by_contra hno; apply hb_le2; intro v hv; by_contra hgt; apply hno; exact ⟨v, hv, by omega⟩
+        obtain ⟨v0, hv0, hgt⟩ := hex
+        have hQb0 : Q b = complex.zero := hQ b hb_m (by have h := rh_schur.sw_entry_le_deg X_card b v0 hv0; omega)
+        rw [hQb0, complex.mul_zero, complex.zero_mul]
+        apply csum.zero_of_all_zero; intro i2 hi2; rw [hM_def, ← ha_def]
+        have hne' : idx ≠ sernau.box_idx X_card (fun _ => D1 + D2) (sernau.midx_add a (sernau.box_at X_card (fun _ => D2) i2)) := by
+          intro heq
+          have h2_sp := hb2.2.1 i2 hi2
+          have hab2_m := rh_schur.sw_is_midx_add X_card a (sernau.box_at X_card (fun _ => D2) i2) (rh_schur.sw_of_is_midx X_card a ha_sp.1) (rh_schur.sw_of_is_midx X_card (sernau.box_at X_card (fun _ => D2) i2) h2_sp.1)
+          have hab2_le : ∀ v < X_card, sernau.midx_add a (sernau.box_at X_card (fun _ => D2) i2) v ≤ D1 + D2 := by
+            intro v hv; unfold sernau.midx_add; have h1 := ha_sp.2.1 v hv; have h2 := h2_sp.2.1 v hv; omega
+          have hd_eq : sernau.midx_add a (sernau.box_at X_card (fun _ => D2) i2) = d := by
+            have hsp12 := hb12.2.2 (sernau.midx_add a (sernau.box_at X_card (fun _ => D2) i2)) hab2_m hab2_le
+            rw [hd_def, heq, hsp12.2]
+          have hv_eq : a v0 + sernau.box_at X_card (fun _ => D2) i2 v0 = d v0 :=
+            rh_schur.sw_congr_fun (sernau.midx_add a (sernau.box_at X_card (fun _ => D2) i2)) d hd_eq v0
+          have h2le := h2_sp.2.1 v0 hv0
+          rw [hb_def] at hgt; unfold sernau.midx_sub at hgt; omega
+        rw [if_neg hne']
+    · rw [if_neg had]
+      apply csum.zero_of_all_zero; intro i2 hi2; rw [hM_def, ← ha_def]
+      have hne' : idx ≠ sernau.box_idx X_card (fun _ => D1 + D2) (sernau.midx_add a (sernau.box_at X_card (fun _ => D2) i2)) := by
+        intro heq
+        have h2_sp := hb2.2.1 i2 hi2
+        have hab2_m := rh_schur.sw_is_midx_add X_card a (sernau.box_at X_card (fun _ => D2) i2) (rh_schur.sw_of_is_midx X_card a ha_sp.1) (rh_schur.sw_of_is_midx X_card (sernau.box_at X_card (fun _ => D2) i2) h2_sp.1)
+        have hab2_le : ∀ v < X_card, sernau.midx_add a (sernau.box_at X_card (fun _ => D2) i2) v ≤ D1 + D2 := by
+          intro v hv; unfold sernau.midx_add; have h1 := ha_sp.2.1 v hv; have h2 := h2_sp.2.1 v hv; omega
+        have hd_eq : sernau.midx_add a (sernau.box_at X_card (fun _ => D2) i2) = d := by
+          have hsp12 := hb12.2.2 (sernau.midx_add a (sernau.box_at X_card (fun _ => D2) i2)) hab2_m hab2_le
+          rw [hd_def, heq, hsp12.2]
+        apply had; intro v hv
+        have hv_eq : a v + sernau.box_at X_card (fun _ => D2) i2 v = d v :=
+          rh_schur.sw_congr_fun (sernau.midx_add a (sernau.box_at X_card (fun _ => D2) i2)) d hd_eq v
+        omega
+      rw [if_neg hne']
+  rw [csum.congr (sernau.box_card X_card (fun _ => D1)) _ _ hinner_i1]
+  -- Compare `∑_{a ∈ box(D1)} (if a ≤ d then P(a) Q(d-a) x^d else 0)` with `∑_{a ∈ box(d)} P(a) Q(d-a) x^d` via `box_sum_enlarge` to `ub_max v = D1 + D2`!
+  unfold sernau.mvps_mul; rw [← csum.scale_right]
+  set f_d : (ℕ → ℕ) → ℂ := fun a =>
+    if (∀ v < X_card, a v ≤ d v)
+    then complex.mul (complex.mul (P a) (Q (sernau.midx_sub d a))) (mvpoly.monom_eval X_card d x)
+    else complex.zero with hfd_def
+  have hL : csum (sernau.box_card X_card d) (fun i =>
+        complex.mul (complex.mul (P (sernau.box_at X_card d i)) (Q (sernau.midx_sub d (sernau.box_at X_card d i))))
+                    (mvpoly.monom_eval X_card d x)) =
+      csum (sernau.box_card X_card d) (fun i => f_d (sernau.box_at X_card d i)) := by
+    apply csum.congr; intro i hi
+    rw [hfd_def, if_pos ((sernau.box_at_spec X_card d).2.1 i hi).2.1]
+  have hE1 : csum (sernau.box_card X_card d) (fun i => f_d (sernau.box_at X_card d i)) =
+      csum (sernau.box_card X_card (fun _ => D1 + D2)) (fun i => f_d (sernau.box_at X_card (fun _ => D1 + D2) i)) := by
+    apply mvpoly.box_sum_enlarge X_card d (fun _ => D1 + D2) f_d hd_sp.2.1
+    intro a _ _ ⟨v, hv, hgt⟩; rw [hfd_def]
+    have hn : ¬ (∀ u < X_card, a u ≤ d u) := by intro h; have h1 := h v hv; omega
+    rw [if_neg hn]
+  have hE2 : csum (sernau.box_card X_card (fun _ => D1)) (fun i => f_d (sernau.box_at X_card (fun _ => D1) i)) =
+      csum (sernau.box_card X_card (fun _ => D1 + D2)) (fun i => f_d (sernau.box_at X_card (fun _ => D1 + D2) i)) := by
+    apply mvpoly.box_sum_enlarge X_card (fun _ => D1) (fun _ => D1 + D2) f_d (by intro _ _; omega)
+    intro a ha _ ⟨v, hv, hgt⟩; rw [hfd_def]
+    by_cases had : ∀ u < X_card, a u ≤ d u
+    · rw [if_pos had, hP a ha (by have h := rh_schur.sw_entry_le_deg X_card a v hv; omega), complex.zero_mul, complex.zero_mul]
+    · rw [if_neg had]
+  rw [hL, hE1, ← hE2]
+  apply csum.congr; intro i _; rw [hfd_def]
+
+-- Multivariate polynomial identity theorem over `ℂ` (`eval P x = 0` for all `x` ⇒ `P d = 0` for all `is_midx d`)!
++ mvpoly.eval_eq_zero_imp_coeff_zero (X_card D : ℕ) :
+    ∀ (P : (ℕ → ℕ) → ℂ), mvpoly.deg_le X_card D P →
+      (∀ x : ℕ → ℂ, mvpoly.eval X_card D P x = complex.zero) →
+      ∀ d : ℕ → ℕ, sernau.is_midx X_card d → P d = complex.zero
+  induction X_card with P hdeg hev d hd n ihn P hdeg hev d hd
+  · have h0 : d = sernau.midx_zero := by funext v; unfold sernau.midx_zero; exact hd v (by omega)
+    have hev0 := hev (fun _ => complex.zero)
+    unfold mvpoly.eval at hev0
+    have h10 : (1 : ℕ) = 0 + 1 := rfl
+    rw [rh_schur.sw_box_card_zero, h10, csum.succ, csum.zero, complex.zero_add] at hev0
+    have hb0 : sernau.box_at 0 (fun _ => D) 0 = sernau.midx_zero := by funext _; rfl
+    rw [hb0, mvpoly.monom_eval_zero, complex.mul_one] at hev0; rw [h0]; exact hev0
+  · rw [succ_eq_add_one.nat] at hdeg hev hd
+    by_cases hgt : D < sernau.midx_deg (n + 1) d
+    · exact hdeg d hd hgt
+    · -- Split `eval (n + 1) D P x` as a univariate polynomial in `x n` of degree `≤ D`!
+      set slice : ℕ → (ℕ → ℕ) → ℂ := fun r a => P (fun v => if v = n then r else if v < n then a v else 0) with hsl_def
+      have hsl_deg : ∀ r ≤ D, mvpoly.deg_le n D (slice r) := by
+        intro r hr a ha ha_gt
+        rw [hsl_def]
+        set a' : ℕ → ℕ := fun v => if v = n then r else if v < n then a v else 0 with ha'_def
+        have ha'_m : sernau.is_midx (n + 1) a' := by
+          intro v hv; rw [ha'_def]; have h1 : v ≠ n := by omega; have h2 : ¬ (v < n) := by omega
+          rw [if_neg h1, if_neg h2]
+        have ha'_deg : sernau.midx_deg (n + 1) a' = sernau.midx_deg n a + r := by
+          unfold sernau.midx_deg; rw [sum_below_succ]
+          have hc : (∑ v < n, a' v) = ∑ v < n, a v := by
+            apply sum_below.congr; intro v hv; rw [ha'_def]; have hne : v ≠ n := by omega; rw [if_neg hne, if_pos hv]
+          have han : a' n = r := by rw [ha'_def, if_pos (rh_schur.sw_eq_refl n)]
+          rw [hc, han]
+        exact hdeg a' ha'_m (by omega)
+      -- For every fixed `y : ℕ → ℂ` and `z : ℂ`, `∑_{r < D + 1} (eval n D (slice r) y) * z^r = eval (n + 1) D P (set y n z) = 0`!
+      have hsl_eval0 : ∀ (y : ℕ → ℂ) (r : ℕ), r ≤ D → mvpoly.eval n D (slice r) y = complex.zero := by
+        intro y
+        set coeff : ℕ → ℂ := fun r => mvpoly.eval n D (slice r) y with hcf_def
+        have hpoly0 : ∀ z : ℂ, cpoly_eval coeff (D + 1) z = complex.zero := by
+          intro z
+          set x : ℕ → ℂ := fun v => if v = n then z else y v with hx_def
+          have hevx := hev x
+          unfold mvpoly.eval at hevx
+          rw [rh_schur.sw_box_card_succ, rh_schur.sw_csum_split_mul, csum.swap] at hevx
+          unfold cpoly_eval
+          rw [← hevx]; apply csum.congr; intro r hr
+          rw [hcf_def]; unfold mvpoly.eval; rw [← csum.scale_right]
+          apply csum.congr; intro q hq
+          set idx := (D + 1) * q + r with hidx_def
+          have ha_eq : sernau.box_at (n + 1) (fun _ => D) idx =
+              fun v => if v = n then r else if v < n then sernau.box_at n (fun _ => D) q v else 0 := by
+            funext v; rw [rh_schur.sw_box_at_succ, hidx_def]
+            have hmod : ((D + 1) * q + r) % (D + 1) = r := by
+              have hre : (D + 1) * q + r = r + (D + 1) * q := by ring
+              rw [hre, add_mul_mod.nat, (div_mod_of_lt.nat r (D + 1) hr).2]
+            have hdiv : ((D + 1) * q + r) / (D + 1) = q := by
+              have hdm := div_add_mod.nat ((D + 1) * q + r) (D + 1)
+              have hmul : (D + 1) * (((D + 1) * q + r) / (D + 1)) = (D + 1) * q := by omega
+              have hgt0 : 0 < D + 1 := by omega
+              nlinarith
+            rw [hmod, hdiv]
+          have hme : mvpoly.monom_eval (n + 1) (sernau.box_at (n + 1) (fun _ => D) idx) x =
+              complex.mul (mvpoly.monom_eval n (sernau.box_at n (fun _ => D) q) y) (cpow_nat z r) := by
+            unfold mvpoly.monom_eval; rw [rh_schur.sw_cprod_c_succ, ha_eq]
+            have hxn : x n = z := by rw [hx_def, if_pos (rh_schur.sw_eq_refl n)]
+            have hcon : cprod_c n (fun v => cpow_nat (x v) (if v = n then r else if v < n then sernau.box_at n (fun _ => D) q v else 0)) =
+                cprod_c n (fun v => cpow_nat (y v) (sernau.box_at n (fun _ => D) q v)) := by
+              apply cprod_c.congr; intro v hv
+              have hne : v ≠ n := by omega
+              rw [if_neg hne, if_pos hv, hx_def, if_neg hne]
+            rw [hcon, hxn, if_pos (rh_schur.sw_eq_refl n)]
+          rw [hme, hsl_def, ha_eq]; ring
+        intro r hr
+        have h0 := cpoly.eq_zero_of_all_eval_zero (D + 1) coeff hpoly0 r (by omega)
+        rw [hcf_def] at h0; exact h0
+      -- Apply IH to `slice (d n)` at `d' := fun v => if v < n then d v else 0`!
+      have hdn_le : d n ≤ D := by have h := rh_schur.sw_entry_le_deg (n + 1) d n (by omega); omega
+      set d' : ℕ → ℕ := fun v => if v < n then d v else 0 with hd'_def
+      have hd'_m : sernau.is_midx n d' := by intro v hv; rw [hd'_def]; have hn : ¬ (v < n) := by omega; rw [if_neg hn]
+      have hih := ihn (slice (d n)) (hsl_deg (d n) hdn_le) (fun y => hsl_eval0 y (d n) hdn_le) d' hd'_m
+      rw [hsl_def] at hih
+      have hd_eq : (fun v => if v = n then d n else if v < n then d' v else 0) = d := by
+        funext v
+        by_cases hvn : v = n
+        · rw [if_pos hvn, hvn]
+        · by_cases hvlt : v < n
+          · rw [if_neg hvn, if_pos hvlt, hd'_def, if_pos hvlt]
+          · rw [if_neg hvn, if_neg hvlt, hd v (by omega)]
+      rw [hd_eq] at hih; exact hih
+
+-- Fock/Fischer differential pairing properties (`ZerosCostDegree.lean`, `Nabla.lean`):
++ mvpoly.mfact_pos (X_card : ℕ) (d : ℕ → ℕ) : 1 ≤ mvpoly.mfact X_card d
+  unfold mvpoly.mfact
+  have h := nat_prod.pos X_card (fun v => fact (d v)) (by intro v _; exact fact_pos (d v))
+  omega
+
++ mvpoly.fock_pairing_comm (X_card D : ℕ) (P Q : (ℕ → ℕ) → ℂ) :
+    mvpoly.fock_pairing X_card D P Q = mvpoly.fock_pairing X_card D Q P
+  unfold mvpoly.fock_pairing; apply csum.congr; intro _ _; ring
+
++ mvpoly.fock_pairing_of_deg_le (X_card D1 D2 : ℕ) (P Q : (ℕ → ℕ) → ℂ)
+    (hle : D1 ≤ D2) (hP : mvpoly.deg_le X_card D1 P) :
+    mvpoly.fock_pairing X_card D1 P Q = mvpoly.fock_pairing X_card D2 P Q
+  unfold mvpoly.fock_pairing
+  apply mvpoly.box_sum_enlarge X_card (fun _ => D1) (fun _ => D2) (fun a => complex.mul (complex.of_real ((mvpoly.mfact X_card a : ℕ) : ℝ)) (complex.mul (P a) (Q a)))
+  · intro _ _; exact hle
+  · intro a ha _ ⟨v, hv, hgt⟩
+    rw [hP a ha (by have h := rh_schur.sw_entry_le_deg X_card a v hv; omega), complex.zero_mul, complex.mul_zero]
+
++ mvpoly.fock_pairing_add_left (X_card D : ℕ) (P1 P2 Q : (ℕ → ℕ) → ℂ) :
+    mvpoly.fock_pairing X_card D (sernau.mvps_add P1 P2) Q =
+    complex.add (mvpoly.fock_pairing X_card D P1 Q) (mvpoly.fock_pairing X_card D P2 Q)
+  unfold mvpoly.fock_pairing sernau.mvps_add; rw [← csum.add]; apply csum.congr; intro _ _; ring
+
++ mvpoly.fock_pairing_add_right (X_card D : ℕ) (P Q1 Q2 : (ℕ → ℕ) → ℂ) :
+    mvpoly.fock_pairing X_card D P (sernau.mvps_add Q1 Q2) =
+    complex.add (mvpoly.fock_pairing X_card D P Q1) (mvpoly.fock_pairing X_card D P Q2)
+  rw [mvpoly.fock_pairing_comm, mvpoly.fock_pairing_add_left, mvpoly.fock_pairing_comm, mvpoly.fock_pairing_comm X_card D Q2 P]
+
++ mvpoly.fock_pairing_smul_left (X_card D : ℕ) (c : ℂ) (P Q : (ℕ → ℕ) → ℂ) :
+    mvpoly.fock_pairing X_card D (sernau.mvps_smul c P) Q =
+    complex.mul c (mvpoly.fock_pairing X_card D P Q)
+  unfold mvpoly.fock_pairing sernau.mvps_smul; rw [← csum.scale_left]; apply csum.congr; intro _ _; ring
+
++ mvpoly.fock_pairing_smul_right (X_card D : ℕ) (c : ℂ) (P Q : (ℕ → ℕ) → ℂ) :
+    mvpoly.fock_pairing X_card D P (sernau.mvps_smul c Q) =
+    complex.mul c (mvpoly.fock_pairing X_card D P Q)
+  rw [mvpoly.fock_pairing_comm, mvpoly.fock_pairing_smul_left, mvpoly.fock_pairing_comm]
+
++ mvpoly.fock_pairing_congr (X_card D : ℕ) (P1 P2 Q1 Q2 : (ℕ → ℕ) → ℂ)
+    (hP : ∀ d : ℕ → ℕ, sernau.is_midx X_card d → P1 d = P2 d)
+    (hQ : ∀ d : ℕ → ℕ, sernau.is_midx X_card d → Q1 d = Q2 d) :
+    mvpoly.fock_pairing X_card D P1 Q1 = mvpoly.fock_pairing X_card D P2 Q2
+  unfold mvpoly.fock_pairing; apply csum.congr; intro idx hidx
+  have hm := rh_schur.sw_of_is_midx X_card _ ((sernau.box_at_spec X_card (fun _ => D)).2.1 idx hidx).1
+  rw [hP _ hm, hQ _ hm]
+
++ mvpoly.fock_pairing_aut (X_card D : ℕ) (f : ℂ → ℂ) (hf : cfield_aut f) (P Q : (ℕ → ℕ) → ℂ) :
+    f (mvpoly.fock_pairing X_card D P Q) =
+    mvpoly.fock_pairing X_card D (fun d => f (P d)) (fun d => f (Q d))
+  unfold mvpoly.fock_pairing
+  rw [cfield_aut.csum f hf]; apply csum.congr; intro idx _
+  rw [hf.2.2.1, hf.2.2.1, cfield_aut.of_nat f hf]
+
++ mvpoly.fock_pairing_czint (X_card D : ℕ) (P Q : (ℕ → ℕ) → ℂ)
+    (hP : ∀ d : ℕ → ℕ, sernau.is_midx X_card d → czint (P d))
+    (hQ : ∀ d : ℕ → ℕ, sernau.is_midx X_card d → czint (Q d)) :
+    czint (mvpoly.fock_pairing X_card D P Q)
+  unfold mvpoly.fock_pairing
+  have hR := czint.subring
+  have hrec : ∀ t ≤ sernau.box_card X_card (fun _ => D),
+      czint (csum t (fun idx =>
+        complex.mul (complex.of_real ((mvpoly.mfact X_card (sernau.box_at X_card (fun _ => D) idx) : ℕ) : ℝ))
+                    (complex.mul (P (sernau.box_at X_card (fun _ => D) idx)) (Q (sernau.box_at X_card (fun _ => D) idx)))))
+    intro t; induction t with _ r ihr hr
+    · rw [csum.zero]; exact hR.1
+    · rw [succ_eq_add_one.nat] at hr ⊢; rw [csum.succ]
+      have hm := rh_schur.sw_of_is_midx X_card _ ((sernau.box_at_spec X_card (fun _ => D)).2.1 r (by omega)).1
+      have hterm := hR.2.2.2.2 _ _ (czint.of_nat (mvpoly.mfact X_card (sernau.box_at X_card (fun _ => D) r))) (hR.2.2.2.2 _ _ (hP _ hm) (hQ _ hm))
+      exact hR.2.2.1 _ _ (ihr (by omega)) hterm
+  exact hrec (sernau.box_card X_card (fun _ => D)) (by omega)
+
+-- Positive definiteness of the Fock pairing `⟨P̄, P⟩ > 0` for nonzero `P` (`Nabla.lean:67`):
++ mvpoly.fock_pairing_conj_self_nonneg (X_card D : ℕ) (P : (ℕ → ℕ) → ℂ) :
+    0 ≤ complex.re (mvpoly.fock_pairing X_card D (fun d => complex.conj (P d)) P) ∧
+    complex.im (mvpoly.fock_pairing X_card D (fun d => complex.conj (P d)) P) = 0
+  unfold mvpoly.fock_pairing
+  have hrec : ∀ t : ℕ,
+      0 ≤ complex.re (csum t (fun idx =>
+        complex.mul (complex.of_real ((mvpoly.mfact X_card (sernau.box_at X_card (fun _ => D) idx) : ℕ) : ℝ))
+                    (complex.mul (complex.conj (P (sernau.box_at X_card (fun _ => D) idx))) (P (sernau.box_at X_card (fun _ => D) idx))))) ∧
+      complex.im (csum t (fun idx =>
+        complex.mul (complex.of_real ((mvpoly.mfact X_card (sernau.box_at X_card (fun _ => D) idx) : ℕ) : ℝ))
+                    (complex.mul (complex.conj (P (sernau.box_at X_card (fun _ => D) idx))) (P (sernau.box_at X_card (fun _ => D) idx))))) = 0
+    intro t; induction t with r ihr
+    · rw [csum.zero]; unfold complex.zero; simp
+    · rw [succ_eq_add_one.nat, csum.succ, complex.conj_mul_self_eq, complex.mul_of_real,
+          complex.add_re, complex.add_im, complex.of_real_re, complex.of_real_im]
+      have hre := ihr.1; have him := ihr.2
+      have hmf : (0 : ℝ) ≤ ((mvpoly.mfact X_card (sernau.box_at X_card (fun _ => D) r) : ℕ) : ℝ) := cast_nonneg.real _
+      have hns : 0 ≤ complex.norm_sq (P (sernau.box_at X_card (fun _ => D) r)) := by
+        unfold complex.norm_sq; nlinarith
+      exact ⟨by nlinarith, by linarith⟩
+  exact hrec (sernau.box_card X_card (fun _ => D))
+
++ mvpoly.fock_pairing_conj_self_pos (X_card D : ℕ) (P : (ℕ → ℕ) → ℂ)
+    (hdeg : mvpoly.deg_le X_card D P) (hne : ∃ d : ℕ → ℕ, sernau.is_midx X_card d ∧ P d ≠ complex.zero) :
+    0 < complex.re (mvpoly.fock_pairing X_card D (fun d => complex.conj (P d)) P) ∧
+    complex.im (mvpoly.fock_pairing X_card D (fun d => complex.conj (P d)) P) = 0
+  obtain ⟨d0, hd0_m, hd0_ne⟩ := hne
+  have hdeg0 : sernau.midx_deg X_card d0 ≤ D := by
+    by_contra hgt; exact hd0_ne (hdeg d0 hd0_m (by omega))
+  have hle0 : ∀ v < X_card, d0 v ≤ D := by
+    intro v hv; have h := rh_schur.sw_entry_le_deg X_card d0 v hv; omega
+  have hbox := sernau.box_at_spec X_card (fun _ => D)
+  have hi0_sp := hbox.2.2 d0 hd0_m hle0
+  set i0 := sernau.box_idx X_card (fun _ => D) d0 with hi0_def
+  have him := (mvpoly.fock_pairing_conj_self_nonneg X_card D P).2
+  refine ⟨?_, him⟩
+  unfold mvpoly.fock_pairing
+  have hns_pos : 0 < complex.norm_sq (P d0) := by
+    unfold complex.norm_sq
+    by_contra hle
+    have hre0 : complex.re (P d0) = 0 := by nlinarith
+    have him0 : complex.im (P d0) = 0 := by nlinarith
+    exact hd0_ne (by apply complex.ext; (rw [hre0]; rfl); (rw [him0]; rfl))
+  have hmf_pos : (0 : ℝ) < ((mvpoly.mfact X_card d0 : ℕ) : ℝ) :=
+    (cast_pos.real _).mpr (by have h := mvpoly.mfact_pos X_card d0; omega)
+  have hterm_pos : 0 < ((mvpoly.mfact X_card d0 : ℕ) : ℝ) * complex.norm_sq (P d0) := by nlinarith
+  have hrec : ∀ t : ℕ,
+      (if i0 < t then ((mvpoly.mfact X_card d0 : ℕ) : ℝ) * complex.norm_sq (P d0) else 0) ≤
+      complex.re (csum t (fun idx =>
+        complex.mul (complex.of_real ((mvpoly.mfact X_card (sernau.box_at X_card (fun _ => D) idx) : ℕ) : ℝ))
+                    (complex.mul (complex.conj (P (sernau.box_at X_card (fun _ => D) idx))) (P (sernau.box_at X_card (fun _ => D) idx)))))
+    intro t; induction t with r ihr
+    · rw [csum.zero]; have h : ¬ (i0 < 0) := by omega; rw [if_neg h]; unfold complex.zero; simp; linarith
+    · rw [succ_eq_add_one.nat, csum.succ, complex.conj_mul_self_eq, complex.mul_of_real,
+          complex.add_re, complex.of_real_re]
+      have hterm_nn : 0 ≤ ((mvpoly.mfact X_card (sernau.box_at X_card (fun _ => D) r) : ℕ) : ℝ) *
+          complex.norm_sq (P (sernau.box_at X_card (fun _ => D) r)) := by
+        have h1 : (0 : ℝ) ≤ ((mvpoly.mfact X_card (sernau.box_at X_card (fun _ => D) r) : ℕ) : ℝ) := cast_nonneg.real _
+        have h2 : 0 ≤ complex.norm_sq (P (sernau.box_at X_card (fun _ => D) r)) := by unfold complex.norm_sq; nlinarith
+        nlinarith
+      by_cases hr0 : r = i0
+      · rw [hr0] at ihr ⊢
+        have h1 : ¬ (i0 < i0) := by omega; have h2 : i0 < i0 + 1 := by omega
+        rw [if_neg h1] at ihr; rw [if_pos h2, hi0_sp.2]; linarith
+      · by_cases hlt : i0 < r
+        · have hlt1 : i0 < r + 1 := by omega; rw [if_pos hlt] at ihr; rw [if_pos hlt1]; linarith
+        · have hnlt1 : ¬ (i0 < r + 1) := by omega; rw [if_neg hlt] at ihr; rw [if_neg hnlt1]; linarith
+  have htot := hrec (sernau.box_card X_card (fun _ => D))
+  rw [if_pos hi0_sp.1] at htot; linarith
+
+-- Fundamental adjoint law `⟨X_v · P, Q⟩ = ⟨P, ∂_v Q⟩` (`ZerosCostDegree.lean:174`):
++ mvpoly.fock_pairing_mul_X (X_card D v : ℕ) (P Q : (ℕ → ℕ) → ℂ) (hv : v < X_card)
+    (hP : mvpoly.deg_le X_card D P) :
+    mvpoly.fock_pairing X_card (D + 1) (sernau.mvps_mul X_card (mvpoly.X X_card v) P) Q =
+    mvpoly.fock_pairing X_card D P (sernau.mvps_pderiv v Q)
+  have hzs := sernau.csum_zero_and_single
+  have hrh := sernau.mvps_ring_and_deg_helpers 1 X_card
+  have hjet := (sernau.mvps_pderiv_and_jet_helpers X_card).1
+  set ev := sernau.midx_single v 1 with hev_def
+  have hev_m : sernau.is_midx X_card ev := by rw [hev_def]; exact rh_schur.sw_is_midx_single X_card v 1 hv
+  -- First compute `(X_v * P)(d)`: it is `0` if `d v = 0`, and `P (d - e_v)` if `d v ≥ 1`!
+  have hmulX : ∀ d : ℕ → ℕ, sernau.is_midx X_card d →
+      sernau.mvps_mul X_card (mvpoly.X X_card v) P d =
+      if 1 ≤ d v then P (sernau.midx_sub d ev) else complex.zero
+    intro d hd
+    unfold sernau.mvps_mul mvpoly.X sernau.mvps_monomial; rw [← hev_def]
+    have hbox := sernau.box_at_spec X_card d
+    by_cases hdv : 1 ≤ d v
+    · rw [if_pos hdv]
+      have hev_le : ∀ x < X_card, ev x ≤ d x := by
+        intro x _; rw [hev_def]; unfold sernau.midx_single
+        by_cases hxv : x = v; (rw [if_pos hxv, hxv]; omega); (rw [if_neg hxv]; omega)
+      have hi0_sp := hbox.2.2 ev hev_m hev_le
+      set i0 := sernau.box_idx X_card d ev with hi0_def
+      have hz : ∀ idx < sernau.box_card X_card d, idx ≠ i0 →
+          complex.mul (if (∀ x < X_card, sernau.box_at X_card d idx x = ev x) then complex.one else complex.zero)
+                      (P (sernau.midx_sub d (sernau.box_at X_card d idx))) = complex.zero := by
+        intro idx hidx hne
+        have hnot : ¬ (∀ x < X_card, sernau.box_at X_card d idx x = ev x) := by
+          intro hall
+          have ha_eq : sernau.box_at X_card d idx = ev := by
+            funext x; by_cases hx : x < X_card; exact hall x hx
+            rw [(hbox.2.1 idx hidx).1 x (by omega), hev_m x (by omega)]
+          have hi_eq : idx = i0 := by rw [← (hbox.2.1 idx hidx).2.2, ha_eq, hi0_def]
+          exact hne hi_eq
+        rw [if_neg hnot, complex.zero_mul]
+      rw [hzs.2 (sernau.box_card X_card d) i0 _ hi0_sp.1 hz, hi0_sp.2]
+      have hrefl : ∀ x < X_card, ev x = ev x := by intro _ _; rfl
+      rw [if_pos hrefl, complex.one_mul]
+    · rw [if_neg hdv]
+      apply csum.zero_of_all_zero; intro idx hidx
+      have hnot : ¬ (∀ x < X_card, sernau.box_at X_card d idx x = ev x) := by
+        intro hall
+        have h1 := hall v hv; have h2 := (hbox.2.1 idx hidx).2.1 v hv
+        rw [hev_def] at h1; unfold sernau.midx_single at h1; omega
+      rw [if_neg hnot, complex.zero_mul]
+  -- Biject `a ∈ box(D)` with `d = a + e_v ∈ box(D + 1)`!
+  have hbD := sernau.box_at_spec X_card (fun _ => D)
+  have hbD1 := sernau.box_at_spec X_card (fun _ => D + 1)
+  unfold mvpoly.fock_pairing
+  set shift : ℕ → ℕ := fun i => sernau.box_idx X_card (fun _ => D + 1) (sernau.midx_add (sernau.box_at X_card (fun _ => D) i) ev) with hsh_def
+  have hsh_sp : ∀ i < sernau.box_card X_card (fun _ => D),
+      shift i < sernau.box_card X_card (fun _ => D + 1) ∧
+      sernau.box_at X_card (fun _ => D + 1) (shift i) = sernau.midx_add (sernau.box_at X_card (fun _ => D) i) ev
+    intro i hi
+    have hsp := hbD.2.1 i hi
+    have hm := rh_schur.sw_is_midx_add X_card _ ev (rh_schur.sw_of_is_midx X_card _ hsp.1) hev_m
+    have hle : ∀ x < X_card, sernau.midx_add (sernau.box_at X_card (fun _ => D) i) ev x ≤ D + 1 := by
+      intro x hx; unfold sernau.midx_add; rw [hev_def]; unfold sernau.midx_single
+      have h1 := hsp.2.1 x hx
+      by_cases hxv : x = v; (rw [if_pos hxv]; omega); (rw [if_neg hxv]; omega)
+    rw [hsh_def]; exact hbD1.2.2 _ hm hle
+  -- Check factorial shift: `mfact (a + e_v) * Q(a + e_v) = mfact a * (∂_v Q)(a)` via `mvps_pderiv_and_jet_helpers`!
+  have hterm_eq : ∀ a : ℕ → ℕ, sernau.is_midx X_card a →
+      complex.mul (complex.of_real ((mvpoly.mfact X_card (sernau.midx_add a ev) : ℕ) : ℝ))
+                  (complex.mul (P a) (Q (sernau.midx_add a ev))) =
+      complex.mul (complex.of_real ((mvpoly.mfact X_card a : ℕ) : ℝ))
+                  (complex.mul (P a) (sernau.mvps_pderiv v Q a))
+    intro a ha
+    have hj := hjet v a Q hv ha
+    unfold sernau.mvps_jet at hj
+    unfold mvpoly.mfact; rw [hev_def]
+    have h1 : complex.mul (complex.of_real ((nat_prod X_card (fun x => fact (sernau.midx_add a (sernau.midx_single v 1) x)) : ℕ) : ℝ))
+                  (complex.mul (P a) (Q (sernau.midx_add a (sernau.midx_single v 1)))) =
+        complex.mul (P a) (complex.mul (complex.of_real ((nat_prod X_card (fun x => fact (sernau.midx_add a (sernau.midx_single v 1) x)) : ℕ) : ℝ))
+                  (Q (sernau.midx_add a (sernau.midx_single v 1)))) := by ring
+    have h2 : complex.mul (complex.of_real ((nat_prod X_card (fun x => fact (a x)) : ℕ) : ℝ))
+                  (complex.mul (P a) (sernau.mvps_pderiv v Q a)) =
+        complex.mul (P a) (complex.mul (complex.of_real ((nat_prod X_card (fun x => fact (a x)) : ℕ) : ℝ))
+                  (sernau.mvps_pderiv v Q a)) := by ring
+    rw [h1, h2, ← hj]
+  -- Now match LHS sum over `j ∈ box(D+1)` with RHS sum over `i ∈ box(D)` via kernel `K i j = if j = shift i then term(i) else 0`:
+  set K : ℕ → ℕ → ℂ := fun i j =>
+    if j = shift i then
+      complex.mul (complex.of_real ((mvpoly.mfact X_card (sernau.box_at X_card (fun _ => D) i) : ℕ) : ℝ))
+                  (complex.mul (P (sernau.box_at X_card (fun _ => D) i)) (sernau.mvps_pderiv v Q (sernau.box_at X_card (fun _ => D) i)))
+    else complex.zero with hK_def
+  have hrow : ∀ i < sernau.box_card X_card (fun _ => D),
+      csum (sernau.box_card X_card (fun _ => D + 1)) (fun j => K i j) =
+      complex.mul (complex.of_real ((mvpoly.mfact X_card (sernau.box_at X_card (fun _ => D) i) : ℕ) : ℝ))
+                  (complex.mul (P (sernau.box_at X_card (fun _ => D) i)) (sernau.mvps_pderiv v Q (sernau.box_at X_card (fun _ => D) i)))
+    intro i hi
+    have hsp := hsh_sp i hi
+    have hz : ∀ j < sernau.box_card X_card (fun _ => D + 1), j ≠ shift i → K i j = complex.zero := by
+      intro j _ hne; rw [hK_def, if_neg hne]
+    rw [hzs.2 (sernau.box_card X_card (fun _ => D + 1)) (shift i) _ hsp.1 hz, hK_def, if_pos (rh_schur.sw_eq_refl (shift i))]
+  have hcol : ∀ j < sernau.box_card X_card (fun _ => D + 1),
+      csum (sernau.box_card X_card (fun _ => D)) (fun i => K i j) =
+      complex.mul (complex.of_real ((mvpoly.mfact X_card (sernau.box_at X_card (fun _ => D + 1) j) : ℕ) : ℝ))
+                  (complex.mul (sernau.mvps_mul X_card (mvpoly.X X_card v) P (sernau.box_at X_card (fun _ => D + 1) j))
+                               (Q (sernau.box_at X_card (fun _ => D + 1) j)))
+    intro j hj
+    set d := sernau.box_at X_card (fun _ => D + 1) j with hd_def
+    have hd_sp := hbD1.2.1 j hj; rw [← hd_def] at hd_sp
+    rw [hmulX d (rh_schur.sw_of_is_midx X_card d hd_sp.1)]
+    by_cases hdv : 1 ≤ d v
+    · rw [if_pos hdv]
+      set a := sernau.midx_sub d ev with ha_def
+      have ha_m : sernau.is_midx X_card a := by rw [ha_def]; exact rh_schur.sw_is_midx_sub X_card d ev (rh_schur.sw_of_is_midx X_card d hd_sp.1)
+      have ha_add : sernau.midx_add a ev = d := by
+        funext x; unfold sernau.midx_add; rw [ha_def]; unfold sernau.midx_sub; rw [hev_def]; unfold sernau.midx_single
+        by_cases hxv : x = v; (rw [if_pos hxv, hxv]; omega); (rw [if_neg hxv]; omega)
+      by_cases ha_leD : ∀ x < X_card, a x ≤ D
+      · have hi0_sp := hbD.2.2 a ha_m ha_leD
+        set i0 := sernau.box_idx X_card (fun _ => D) a with hi0_def
+        have hsh0 : shift i0 = j := by rw [hsh_def, hi0_sp.2, ha_add]; exact hd_sp.2.2
+        have hz : ∀ i < sernau.box_card X_card (fun _ => D), i ≠ i0 → K i j = complex.zero := by
+          intro i hi hne; rw [hK_def]
+          have hne2 : j ≠ shift i := by
+            intro heq
+            have hadd_eq : sernau.midx_add (sernau.box_at X_card (fun _ => D) i) ev = d := by
+              rw [← (hsh_sp i hi).2, ← heq, hd_def]
+            have ha_eq : sernau.box_at X_card (fun _ => D) i = a := by
+              funext x; rw [ha_def]; unfold sernau.midx_sub
+              have hx := rh_schur.sw_congr_fun (sernau.midx_add (sernau.box_at X_card (fun _ => D) i) ev) d hadd_eq x
+              unfold sernau.midx_add at hx; omega
+            have hi_eq : i = i0 := by rw [← (hbD.2.1 i hi).2.2, ha_eq, hi0_def]
+            exact hne hi_eq
+          rw [if_neg hne2]
+        rw [hzs.2 (sernau.box_card X_card (fun _ => D)) i0 _ hi0_sp.1 hz, hK_def, if_pos hsh0.symm, hi0_sp.2,
+            ← hterm_eq a ha_m, ha_add]
+      · have hex : ∃ x < X_card, D < a x := by
+          by_contra hno; apply ha_leD; intro x hx; by_contra hgt; apply hno; exact ⟨x, hx, by omega⟩
+        obtain ⟨x0, hx0, hgt⟩ := hex
+        rw [hP a ha_m (by have h := rh_schur.sw_entry_le_deg X_card a x0 hx0; omega), complex.zero_mul, complex.mul_zero]
+        apply csum.zero_of_all_zero; intro i hi; rw [hK_def]
+        have hne2 : j ≠ shift i := by
+          intro heq
+          have hadd_eq : sernau.midx_add (sernau.box_at X_card (fun _ => D) i) ev = d := by
+            rw [← (hsh_sp i hi).2, ← heq, hd_def]
+          have hx := rh_schur.sw_congr_fun (sernau.midx_add (sernau.box_at X_card (fun _ => D) i) ev) d hadd_eq x0
+          unfold sernau.midx_add at hx
+          have h1 := (hbD.2.1 i hi).2.1 x0 hx0
+          rw [ha_def] at hgt; unfold sernau.midx_sub at hgt; omega
+        rw [if_neg hne2]
+    · rw [if_neg hdv, complex.zero_mul, complex.mul_zero]
+      apply csum.zero_of_all_zero; intro i hi; rw [hK_def]
+      have hne2 : j ≠ shift i := by
+        intro heq
+        have hadd_eq : sernau.midx_add (sernau.box_at X_card (fun _ => D) i) ev = d := by
+          rw [← (hsh_sp i hi).2, ← heq, hd_def]
+        have hv_eq := rh_schur.sw_congr_fun (sernau.midx_add (sernau.box_at X_card (fun _ => D) i) ev) d hadd_eq v
+        unfold sernau.midx_add at hv_eq; rw [hev_def] at hv_eq; unfold sernau.midx_single at hv_eq; omega
+      rw [if_neg hne2]
+  rw [← csum.congr (sernau.box_card X_card (fun _ => D + 1)) _ _ hcol, csum.swap,
+      csum.congr (sernau.box_card X_card (fun _ => D)) _ _ hrow]
+
+-- Linear substitution (`mvpoly.lin_subst`) ring laws, evaluation, chain rule, and Fock adjointness!
+private + sw_linear_zero (X_card : ℕ) (c : ℕ → ℂ) :
+    sernau.mvps_linear X_card c sernau.midx_zero = complex.zero
+  unfold sernau.mvps_linear sernau.midx_zero
+  apply csum.zero_of_all_zero; intro x hx
+  have hne : ¬ (∀ y < X_card, (0 : ℕ) = if y = x then 1 else 0) := by
+    intro h; have h1 := h x hx; simp at h1; omega
+  rw [if_neg hne]
+
++ mvpoly.lin_subst_deg_le (I_card X_card D : ℕ) (A : ℕ → ℕ → ℂ) (P : (ℕ → ℕ) → ℂ)
+    (hP : mvpoly.deg_le I_card D P) :
+    mvpoly.deg_le X_card D (mvpoly.lin_subst I_card X_card A P)
+  have hrh := sernau.mvps_ring_and_deg_helpers I_card X_card
+  intro beta hbeta hgt
+  unfold mvpoly.lin_subst sernau.mvps_subst
+  set M := sernau.midx_deg X_card beta with hM_def
+  have hbox := sernau.box_at_spec I_card (fun _ => M)
+  apply csum.zero_of_all_zero; intro idx hidx
+  set e := sernau.box_at I_card (fun _ => M) idx with he_def
+  have he_sp := hbox.2.1 idx hidx; rw [← he_def] at he_sp
+  -- If `deg(e) > D`, `P e = 0`; if `deg(e) ≤ D < M = deg(beta)`, `prod_pow (linear) e` has degree `≤ deg(e) < deg(beta)`, so `= 0`!
+  by_cases heD : D < sernau.midx_deg I_card e
+  · rw [hP e (rh_schur.sw_of_is_midx I_card e he_sp.1) heD, complex.zero_mul]
+  · have hdeg_pp : mvpoly.deg_le X_card (sernau.midx_deg I_card e)
+        (sernau.mvps_prod_pow I_card X_card (fun i => sernau.mvps_linear X_card (fun v => A i v)) e) := by
+      unfold sernau.mvps_prod_pow sernau.midx_deg
+      have hrec : ∀ m : ℕ, mvpoly.deg_le X_card (∑ i < m, e i)
+          (sernau.mvps_prod X_card m (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (e i)))
+        intro m; induction m with r ihr
+        · rw [sum_below_zero]; exact mvpoly.deg_le_one X_card 0
+        · rw [succ_eq_add_one.nat, sum_below_succ]
+          have hpow : ∀ k : ℕ, mvpoly.deg_le X_card k (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A r v)) k)
+            intro k; induction k with t iht
+            · exact mvpoly.deg_le_one X_card 0
+            · rw [succ_eq_add_one.nat]
+              have hs : sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A r v)) (t + 1) =
+                  sernau.mvps_mul X_card (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A r v)) t) (sernau.mvps_linear X_card (fun v => A r v)) := rfl
+              rw [hs]; exact mvpoly.deg_le_mul X_card t 1 _ _ iht (mvpoly.deg_le_linear X_card (fun v => A r v))
+          have hs : sernau.mvps_prod X_card (r + 1) (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (e i)) =
+              sernau.mvps_mul X_card (sernau.mvps_prod X_card r (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (e i)))
+                                     (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A r v)) (e r)) := rfl
+          rw [hs]; exact mvpoly.deg_le_mul X_card (∑ i < r, e i) (e r) _ _ ihr (hpow (e r))
+      exact hrec I_card
+    rw [hdeg_pp beta hbeta (by omega), complex.mul_zero]
+
++ mvpoly.lin_subst_add (I_card X_card : ℕ) (A : ℕ → ℕ → ℂ) (P Q : (ℕ → ℕ) → ℂ) (beta : ℕ → ℕ) :
+    mvpoly.lin_subst I_card X_card A (sernau.mvps_add P Q) beta =
+    sernau.mvps_add (mvpoly.lin_subst I_card X_card A P) (mvpoly.lin_subst I_card X_card A Q) beta
+  unfold mvpoly.lin_subst sernau.mvps_subst sernau.mvps_add
+  rw [← csum.add]; apply csum.congr; intro _ _; ring
+
++ mvpoly.lin_subst_smul (I_card X_card : ℕ) (A : ℕ → ℕ → ℂ) (c : ℂ) (P : (ℕ → ℕ) → ℂ) (beta : ℕ → ℕ) :
+    mvpoly.lin_subst I_card X_card A (sernau.mvps_smul c P) beta =
+    sernau.mvps_smul c (mvpoly.lin_subst I_card X_card A P) beta
+  unfold mvpoly.lin_subst sernau.mvps_subst sernau.mvps_smul
+  rw [← csum.scale_left]; apply csum.congr; intro _ _; ring
+
++ mvpoly.lin_subst_mul (I_card X_card : ℕ) (A : ℕ → ℕ → ℂ) (P Q : (ℕ → ℕ) → ℂ)
+    (beta : ℕ → ℕ) (hbeta : sernau.is_midx X_card beta) :
+    mvpoly.lin_subst I_card X_card A (sernau.mvps_mul I_card P Q) beta =
+    sernau.mvps_mul X_card (mvpoly.lin_subst I_card X_card A P) (mvpoly.lin_subst I_card X_card A Q) beta
+  unfold mvpoly.lin_subst
+  exact (sernau.mvps_subst_mul_and_var I_card X_card (fun i => sernau.mvps_linear X_card (fun v => A i v))
+    (fun i _ => sw_linear_zero X_card (fun v => A i v))).1 P Q beta hbeta
+
++ mvpoly.lin_subst_X (I_card X_card i0 : ℕ) (A : ℕ → ℕ → ℂ) (hi0 : i0 < I_card)
+    (beta : ℕ → ℕ) (hbeta : sernau.is_midx X_card beta) :
+    mvpoly.lin_subst I_card X_card A (mvpoly.X I_card i0) beta =
+    sernau.mvps_linear X_card (fun v => A i0 v) beta
+  have hzs := sernau.csum_zero_and_single
+  have hrh := sernau.mvps_ring_and_deg_helpers I_card X_card
+  set f : ℕ → (ℕ → ℕ) → ℂ := fun i => sernau.mvps_linear X_card (fun v => A i v) with hf_def
+  set M := sernau.midx_deg X_card beta with hM_def
+  unfold mvpoly.lin_subst sernau.mvps_subst mvpoly.X sernau.mvps_monomial
+  by_cases hM0 : M = 0
+  · -- `beta = 0`: both sides are `0`!
+    have hbeta0 : beta = sernau.midx_zero := by
+      funext v; unfold sernau.midx_zero
+      by_cases hv : v < X_card; (have h := rh_schur.sw_entry_le_deg X_card beta v hv; omega); exact hbeta v (by omega)
+    rw [hbeta0, sw_linear_zero]
+    have hM0' : sernau.midx_deg X_card sernau.midx_zero = 0 := sw_midx_deg_zero X_card
+    rw [hM0']
+    apply csum.zero_of_all_zero; intro idx hidx
+    have hsp := (sernau.box_at_spec I_card (fun _ => 0)).2.1 idx hidx
+    have hnot : ¬ (∀ x < I_card, sernau.box_at I_card (fun _ => 0) idx x = sernau.midx_single i0 1 x) := by
+      intro hall; have h1 := hall i0 hi0; have h2 := hsp.2.1 i0 hi0
+      unfold sernau.midx_single at h1; omega
+    rw [if_neg hnot, complex.zero_mul]
+  · have hM1 : 1 ≤ M := by omega
+    have hbox := sernau.box_at_spec I_card (fun _ => M)
+    set ei := sernau.midx_single i0 1 with hei_def
+    have hei_m : sernau.is_midx I_card ei := by rw [hei_def]; exact rh_schur.sw_is_midx_single I_card i0 1 hi0
+    have hei_le : ∀ x < I_card, ei x ≤ M := by
+      intro x _; rw [hei_def]; unfold sernau.midx_single
+      by_cases h : x = i0; (rw [if_pos h]; omega); (rw [if_neg h]; omega)
+    have hi_sp := hbox.2.2 ei hei_m hei_le
+    set idx0 := sernau.box_idx I_card (fun _ => M) ei with hidx0_def
+    have hz : ∀ idx < sernau.box_card I_card (fun _ => M), idx ≠ idx0 →
+        complex.mul (if (∀ x < I_card, sernau.box_at I_card (fun _ => M) idx x = ei x) then complex.one else complex.zero)
+                    (sernau.mvps_prod_pow I_card X_card (fun i => sernau.mvps_linear X_card (fun v => A i v)) (sernau.box_at I_card (fun _ => M) idx) beta) = complex.zero := by
+      intro idx hidx hne
+      have hnot : ¬ (∀ x < I_card, sernau.box_at I_card (fun _ => M) idx x = ei x) := by
+        intro hall
+        have ha_eq : sernau.box_at I_card (fun _ => M) idx = ei := by
+          funext x; by_cases hx : x < I_card; exact hall x hx
+          rw [(hbox.2.1 idx hidx).1 x (by omega), hei_m x (by omega)]
+        exact hne (by rw [← (hbox.2.1 idx hidx).2.2, ha_eq, hidx0_def])
+      rw [if_neg hnot, complex.zero_mul]
+    rw [← hM_def, hzs.2 (sernau.box_card I_card (fun _ => M)) idx0 _ hi_sp.1 hz, hi_sp.2]
+    have hrefl : ∀ x < I_card, ei x = ei x := by intro _ _; rfl
+    rw [if_pos hrefl, complex.one_mul]
+    -- Show `mvps_prod_pow I_card X_card f (midx_single i0 1) beta = f i0 beta`:
+    unfold sernau.mvps_prod_pow
+    have hrec : ∀ m : ℕ, m ≤ I_card → ∀ u : ℕ → ℕ, sernau.is_midx X_card u →
+        sernau.mvps_prod X_card m (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (ei i)) u =
+        if i0 < m then sernau.mvps_linear X_card (fun v => A i0 v) u else sernau.mvps_one X_card u
+      intro m; induction m with _ u _ r ihr hm u hu
+      · have h : ¬ (i0 < 0) := by omega; rw [if_neg h]; rfl
+      · rw [succ_eq_add_one.nat] at hm ⊢
+        have hs : sernau.mvps_prod X_card (r + 1) (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (ei i)) u =
+            sernau.mvps_mul X_card (sernau.mvps_prod X_card r (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (ei i)))
+                                   (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A r v)) (ei r)) u := rfl
+        rw [hs]
+        by_cases hlt : i0 < r
+        · have hne : r ≠ i0 := by omega
+          have hlt1 : i0 < r + 1 := by omega
+          have heir : ei r = 0 := by rw [hei_def]; unfold sernau.midx_single; rw [if_neg hne]
+          rw [heir, if_pos hlt1]
+          have hp0 : sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A r v)) 0 = sernau.mvps_one X_card := rfl
+          rw [hp0, (hrh.2.2.2.1 _ u hu).2, ihr (by omega) u hu, if_pos hlt]
+        · by_cases heq : r = i0
+          · have hlt1 : i0 < r + 1 := by omega
+            have heir : ei r = 1 := by rw [hei_def]; unfold sernau.midx_single; rw [if_pos heq]
+            rw [heir, if_pos hlt1]
+            have h1_c : ∀ w : ℕ → ℕ, sernau.is_midx X_card w →
+                sernau.mvps_prod X_card r (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (ei i)) w = sernau.mvps_one X_card w := by
+              intro w hw; rw [ihr (by omega) w hw, if_neg hlt]
+            have hpow1 : ∀ w : ℕ → ℕ, sernau.is_midx X_card w →
+                sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A r v)) 1 w = sernau.mvps_linear X_card (fun v => A i0 v) w := by
+              intro w hw
+              have h10 : (1 : ℕ) = 0 + 1 := rfl
+              have hs1 : sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A r v)) 1 w =
+                  sernau.mvps_mul X_card (sernau.mvps_one X_card) (sernau.mvps_linear X_card (fun v => A r v)) w := rfl
+              rw [hs1, (hrh.2.2.2.1 _ w hw).1, heq]
+            rw [hrh.2.2.2.2.2.2 _ _ _ _ u h1_c hpow1 hu, (hrh.2.2.2.1 _ u hu).1]
+          · have hnlt1 : ¬ (i0 < r + 1) := by omega
+            have heir : ei r = 0 := by rw [hei_def]; unfold sernau.midx_single; rw [if_neg heq]
+            rw [heir, if_neg hnlt1]
+            have hp0 : sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A r v)) 0 = sernau.mvps_one X_card := rfl
+            rw [hp0, (hrh.2.2.2.1 _ u hu).2, ihr (by omega) u hu, if_neg hlt]
+    rw [hrec I_card (by omega) beta hbeta, if_pos hi0]
+
+-- Evaluation of linear substitution: `eval (lin_subst A P) x = eval P (A *ᵥ x)`!
++ mvpoly.eval_lin_subst (I_card X_card D : ℕ) (A : ℕ → ℕ → ℂ) (P : (ℕ → ℕ) → ℂ) (x : ℕ → ℂ)
+    (hP : mvpoly.deg_le I_card D P) :
+    mvpoly.eval X_card D (mvpoly.lin_subst I_card X_card A P) x =
+    mvpoly.eval I_card D P (fun i => csum X_card (fun v => complex.mul (A i v) (x v)))
+  -- Prove by expanding `P` as finite sum of monomials `P(m) * ∏_{i < I_card} X_i^{m i}`!
+  have hrh := sernau.mvps_ring_and_deg_helpers I_card X_card
+  have hbox := sernau.box_at_spec I_card (fun _ => D)
+  set y : ℕ → ℂ := fun i => csum X_card (fun v => complex.mul (A i v) (x v)) with hy_def
+  -- First show for any `m` with `deg(m) ≤ D`: `eval X_card D (lin_subst A (monomial m c)) x = c * ∏ y_i^{m i}`!
+  have hmon : ∀ (m : ℕ → ℕ) (c : ℂ), sernau.is_midx I_card m → sernau.midx_deg I_card m ≤ D →
+      mvpoly.eval X_card D (mvpoly.lin_subst I_card X_card A (sernau.mvps_monomial I_card m c)) x =
+      complex.mul c (mvpoly.monom_eval I_card m y)
+    intro m c hm hmdeg
+    -- Express `mvps_monomial I_card m c = c * ∏_{i < I_card} X_i^{m i}` and induct on `I_card`? Even faster:
+    -- Directly evaluate `mvps_prod_pow I_card X_card (fun i => mvps_linear (A i)) m`!
+    have hlin_mon : ∀ beta : ℕ → ℕ, sernau.is_midx X_card beta →
+        mvpoly.lin_subst I_card X_card A (sernau.mvps_monomial I_card m c) beta =
+        sernau.mvps_smul c (sernau.mvps_prod_pow I_card X_card (fun i => sernau.mvps_linear X_card (fun v => A i v)) m) beta := by
+      intro beta hbeta
+      unfold mvpoly.lin_subst sernau.mvps_subst sernau.mvps_smul sernau.mvps_monomial
+      set M := sernau.midx_deg X_card beta with hM_def
+      by_cases hm_leM : ∀ i < I_card, m i ≤ M
+      · have hzs := sernau.csum_zero_and_single
+        have hbM := sernau.box_at_spec I_card (fun _ => M)
+        have hi0 := hbM.2.2 m hm hm_leM
+        set idx0 := sernau.box_idx I_card (fun _ => M) m with hidx0_def
+        have hz : ∀ idx < sernau.box_card I_card (fun _ => M), idx ≠ idx0 →
+            complex.mul (if (∀ i < I_card, sernau.box_at I_card (fun _ => M) idx i = m i) then c else complex.zero)
+                        (sernau.mvps_prod_pow I_card X_card (fun i => sernau.mvps_linear X_card (fun v => A i v)) (sernau.box_at I_card (fun _ => M) idx) beta) = complex.zero := by
+          intro idx hidx hne
+          have hnot : ¬ (∀ i < I_card, sernau.box_at I_card (fun _ => M) idx i = m i) := by
+            intro hall
+            have ha_eq : sernau.box_at I_card (fun _ => M) idx = m := by
+              funext i; by_cases hi : i < I_card; exact hall i hi
+              rw [(hbM.2.1 idx hidx).1 i (by omega), hm i (by omega)]
+            exact hne (by rw [← (hbM.2.1 idx hidx).2.2, ha_eq, hidx0_def])
+          rw [if_neg hnot, complex.zero_mul]
+        rw [hzs.2 (sernau.box_card I_card (fun _ => M)) idx0 _ hi0.1 hz, hi0.2]
+        have hrefl : ∀ i < I_card, m i = m i := by intro _ _; rfl
+        rw [if_pos hrefl]
+      · -- Some `m i > M = deg(beta)`, so `deg(beta) < deg(m)` and BOTH sides are `0`!
+        have hex : ∃ i < I_card, M < m i := by
+          by_contra hno; apply hm_leM; intro i hi; by_contra hgt; apply hno; exact ⟨i, hi, by omega⟩
+        obtain ⟨i1, hi1, hgt⟩ := hex
+        have hlt_deg : sernau.midx_deg X_card beta < sernau.midx_deg I_card m := by
+          have h := rh_schur.sw_entry_le_deg I_card m i1 hi1; omega
+        rw [hrh.2.2.1 (fun i => sernau.mvps_linear X_card (fun v => A i v)) m beta (fun i _ => sw_linear_zero X_card _) hbeta hlt_deg, complex.mul_zero]
+        apply csum.zero_of_all_zero; intro idx hidx
+        have hnot : ¬ (∀ i < I_card, sernau.box_at I_card (fun _ => M) idx i = m i) := by
+          intro hall; have h1 := hall i1 hi1; have h2 := ((sernau.box_at_spec I_card (fun _ => M)).2.1 idx hidx).2.1 i1 hi1; omega
+        rw [if_neg hnot, complex.zero_mul]
+    rw [mvpoly.eval_congr X_card D _ _ x hlin_mon, mvpoly.eval_smul]
+    -- Show `eval X_card D (mvps_prod_pow (linear A) m) x = monom_eval I_card m y`:
+    have hev_pp : ∀ r : ℕ, r ≤ I_card →
+        mvpoly.eval X_card (∑ i < r, m i)
+          (sernau.mvps_prod X_card r (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (m i))) x =
+        cprod_c r (fun i => cpow_nat (y i) (m i))
+      intro r; induction r with _ k ihk hk
+      · rw [sum_below_zero, rh_schur.sw_cprod_c_zero]; exact mvpoly.eval_one X_card 0 x
+      · rw [succ_eq_add_one.nat] at hk ⊢; rw [sum_below_succ, rh_schur.sw_cprod_c_succ]
+        have hdeg_p : mvpoly.deg_le X_card (∑ i < k, m i)
+            (sernau.mvps_prod X_card k (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (m i))) := by
+          have hrec : ∀ t : ℕ, mvpoly.deg_le X_card (∑ i < t, m i)
+              (sernau.mvps_prod X_card t (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (m i)))
+            intro t; induction t with u ihu
+            · rw [sum_below_zero]; exact mvpoly.deg_le_one X_card 0
+            · rw [succ_eq_add_one.nat, sum_below_succ]
+              have hpow_d : ∀ q : ℕ, mvpoly.deg_le X_card q (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A u v)) q)
+                intro q; induction q with w ihw; exact mvpoly.deg_le_one X_card 0
+                rw [succ_eq_add_one.nat]
+                have hs : sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A u v)) (w + 1) =
+                    sernau.mvps_mul X_card (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A u v)) w) (sernau.mvps_linear X_card (fun v => A u v)) := rfl
+                rw [hs]; exact mvpoly.deg_le_mul X_card w 1 _ _ ihw (mvpoly.deg_le_linear X_card (fun v => A u v))
+              have hs : sernau.mvps_prod X_card (u + 1) (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (m i)) =
+                  sernau.mvps_mul X_card (sernau.mvps_prod X_card u (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (m i)))
+                                         (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A u v)) (m u)) := rfl
+              rw [hs]; exact mvpoly.deg_le_mul X_card (∑ i < u, m i) (m u) _ _ ihu (hpow_d (m u))
+          exact hrec k
+        have hpow_eval : ∀ q : ℕ,
+            mvpoly.deg_le X_card q (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A k v)) q) ∧
+            mvpoly.eval X_card q (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A k v)) q) x = cpow_nat (y k) q
+          intro q; induction q with w ihw
+          · exact ⟨mvpoly.deg_le_one X_card 0, by rw [rh_schur.sw_cpow_zero]; exact mvpoly.eval_one X_card 0 x⟩
+          · rw [succ_eq_add_one.nat]
+            have hs : sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A k v)) (w + 1) =
+                sernau.mvps_mul X_card (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A k v)) w) (sernau.mvps_linear X_card (fun v => A k v)) := rfl
+            rw [hs, rh_schur.sw_cpow_succ]
+            exact ⟨mvpoly.deg_le_mul X_card w 1 _ _ ihw.1 (mvpoly.deg_le_linear X_card (fun v => A k v)),
+                   by rw [mvpoly.eval_mul X_card w 1 _ _ x ihw.1 (mvpoly.deg_le_linear X_card (fun v => A k v)), ihw.2, mvpoly.eval_linear X_card 1 _ x (by omega), hy_def]⟩
+        have hs : sernau.mvps_prod X_card (k + 1) (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (m i)) =
+            sernau.mvps_mul X_card (sernau.mvps_prod X_card k (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (m i)))
+                                   (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A k v)) (m k)) := rfl
+        rw [hs, mvpoly.eval_mul X_card (∑ i < k, m i) (m k) _ _ x hdeg_p (hpow_eval (m k)).1, ihk (by omega), (hpow_eval (m k)).2]
+    have hdeg_tot : mvpoly.deg_le X_card (sernau.midx_deg I_card m)
+        (sernau.mvps_prod_pow I_card X_card (fun i => sernau.mvps_linear X_card (fun v => A i v)) m) := by
+      unfold sernau.mvps_prod_pow sernau.midx_deg
+      have hrec : ∀ t : ℕ, mvpoly.deg_le X_card (∑ i < t, m i)
+          (sernau.mvps_prod X_card t (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (m i)))
+        intro t; induction t with u ihu; (rw [sum_below_zero]; exact mvpoly.deg_le_one X_card 0)
+        rw [succ_eq_add_one.nat, sum_below_succ]
+        have hpow_d : ∀ q : ℕ, mvpoly.deg_le X_card q (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A u v)) q)
+          intro q; induction q with w ihw; exact mvpoly.deg_le_one X_card 0
+          rw [succ_eq_add_one.nat]
+          have hs : sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A u v)) (w + 1) =
+              sernau.mvps_mul X_card (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A u v)) w) (sernau.mvps_linear X_card (fun v => A u v)) := rfl
+          rw [hs]; exact mvpoly.deg_le_mul X_card w 1 _ _ ihw (mvpoly.deg_le_linear X_card (fun v => A u v))
+        have hs : sernau.mvps_prod X_card (u + 1) (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (m i)) =
+            sernau.mvps_mul X_card (sernau.mvps_prod X_card u (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (m i)))
+                                   (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A u v)) (m u)) := rfl
+        rw [hs]; exact mvpoly.deg_le_mul X_card (∑ i < u, m i) (m u) _ _ ihu (hpow_d (m u))
+      exact hrec I_card
+    rw [← mvpoly.eval_of_deg_le X_card (sernau.midx_deg I_card m) D _ x hmdeg hdeg_tot]
+    unfold sernau.mvps_prod_pow mvpoly.monom_eval sernau.midx_deg; rw [hev_pp I_card (by omega)]
+  -- Now sum `hmon` over all `m ∈ box(I_card, D)`!
+  set P_sum : ℕ → (ℕ → ℕ) → ℂ := fun t d =>
+    csum t (fun idx => sernau.mvps_monomial I_card (sernau.box_at I_card (fun _ => D) idx) (P (sernau.box_at I_card (fun _ => D) idx)) d) with hPs_def
+  have hP_eq : ∀ d : ℕ → ℕ, sernau.is_midx I_card d → P d = P_sum (sernau.box_card I_card (fun _ => D)) d := by
+    intro d hd; rw [hPs_def]
+    by_cases hgt : D < sernau.midx_deg I_card d
+    · rw [hP d hd hgt]; symm; apply csum.zero_of_all_zero; intro idx hidx
+      unfold sernau.mvps_monomial
+      by_cases heq : ∀ i < I_card, d i = sernau.box_at I_card (fun _ => D) idx i
+      · have hd_eq : sernau.box_at I_card (fun _ => D) idx = d := by
+          funext i; by_cases hi : i < I_card; exact (heq i hi).symm
+          rw [(hbox.2.1 idx hidx).1 i (by omega), hd i (by omega)]
+        rw [if_pos heq, hd_eq, hP d hd hgt]
+      · rw [if_neg heq]
+    · have hle : ∀ i < I_card, d i ≤ D := by intro i hi; have h := rh_schur.sw_entry_le_deg I_card d i hi; omega
+      have hsp := hbox.2.2 d hd hle
+      set i0 := sernau.box_idx I_card (fun _ => D) d with hi0_def
+      have hz : ∀ idx < sernau.box_card I_card (fun _ => D), idx ≠ i0 →
+          sernau.mvps_monomial I_card (sernau.box_at I_card (fun _ => D) idx) (P (sernau.box_at I_card (fun _ => D) idx)) d = complex.zero := by
+        intro idx hidx hne; unfold sernau.mvps_monomial
+        have hnot : ¬ (∀ i < I_card, d i = sernau.box_at I_card (fun _ => D) idx i) := by
+          intro hall
+          have ha_eq : sernau.box_at I_card (fun _ => D) idx = d := by
+            funext i; by_cases hi : i < I_card; exact (hall i hi).symm
+            rw [(hbox.2.1 idx hidx).1 i (by omega), hd i (by omega)]
+          exact hne (by rw [← (hbox.2.1 idx hidx).2.2, ha_eq, hi0_def])
+        rw [if_neg hnot]
+      rw [(sernau.csum_zero_and_single).2 (sernau.box_card I_card (fun _ => D)) i0 _ hsp.1 hz, hsp.2]
+      unfold sernau.mvps_monomial; have hrefl : ∀ _ : ℕ, True := by intro _; trivial
+      rw [if_pos hrefl]
+  have hsub_eq : ∀ beta : ℕ → ℕ, sernau.is_midx X_card beta →
+      mvpoly.lin_subst I_card X_card A P beta = mvpoly.lin_subst I_card X_card A (P_sum (sernau.box_card I_card (fun _ => D))) beta := by
+    intro beta _
+    unfold mvpoly.lin_subst sernau.mvps_subst; apply csum.congr; intro idx hidx
+    rw [hP_eq _ (rh_schur.sw_of_is_midx I_card _ ((sernau.box_at_spec I_card (fun _ => sernau.midx_deg X_card beta)).2.1 idx hidx).1)]
+  rw [mvpoly.eval_congr X_card D _ _ x hsub_eq]
+  have hrec : ∀ t ≤ sernau.box_card I_card (fun _ => D),
+      mvpoly.eval X_card D (mvpoly.lin_subst I_card X_card A (P_sum t)) x =
+      csum t (fun idx => complex.mul (P (sernau.box_at I_card (fun _ => D) idx)) (mvpoly.monom_eval I_card (sernau.box_at I_card (fun _ => D) idx) y))
+    intro t; induction t with _ r ihr hr
+    · rw [csum.zero]
+      have hz0 : ∀ beta : ℕ → ℕ, sernau.is_midx X_card beta → mvpoly.lin_subst I_card X_card A (P_sum 0) beta = sernau.mvps_zero beta := by
+        intro beta _; unfold mvpoly.lin_subst sernau.mvps_subst sernau.mvps_zero
+        apply csum.zero_of_all_zero; intro _ _; rw [hPs_def, csum.zero, complex.zero_mul]
+      rw [mvpoly.eval_congr X_card D _ _ x hz0, mvpoly.eval_zero]
+    · rw [succ_eq_add_one.nat] at hr ⊢; rw [csum.succ]
+      set m := sernau.box_at I_card (fun _ => D) r with hm_def
+      have hm_sp := hbox.2.1 r (by omega); rw [← hm_def] at hm_sp
+      have hsplit : P_sum (r + 1) = sernau.mvps_add (P_sum r) (sernau.mvps_monomial I_card m (P m)) := by
+        funext d; rw [hPs_def, csum.succ, ← hm_def]; unfold sernau.mvps_add; trivial
+      have hlin_sp : ∀ beta : ℕ → ℕ, sernau.is_midx X_card beta →
+          mvpoly.lin_subst I_card X_card A (P_sum (r + 1)) beta =
+          sernau.mvps_add (mvpoly.lin_subst I_card X_card A (P_sum r)) (mvpoly.lin_subst I_card X_card A (sernau.mvps_monomial I_card m (P m))) beta := by
+        intro beta _; rw [hsplit, mvpoly.lin_subst_add]
+      rw [mvpoly.eval_congr X_card D _ _ x hlin_sp, mvpoly.eval_add, ihr (by omega)]
+      by_cases hmD : sernau.midx_deg I_card m ≤ D
+      · rw [hmon m (P m) (rh_schur.sw_of_is_midx I_card m hm_sp.1) hmD]
+      · have hPm0 : P m = complex.zero := hP m (rh_schur.sw_of_is_midx I_card m hm_sp.1) (by omega)
+        rw [hPm0, complex.zero_mul]
+        have hz0 : ∀ beta : ℕ → ℕ, sernau.is_midx X_card beta →
+            mvpoly.lin_subst I_card X_card A (sernau.mvps_monomial I_card m complex.zero) beta = sernau.mvps_zero beta := by
+          intro beta _; unfold mvpoly.lin_subst sernau.mvps_subst sernau.mvps_monomial sernau.mvps_zero
+          apply csum.zero_of_all_zero; intro idx _
+          by_cases h : ∀ i < I_card, sernau.box_at I_card (fun _ => sernau.midx_deg X_card beta) idx i = m i
+          · rw [if_pos h, complex.zero_mul]
+          · rw [if_neg h, complex.zero_mul]
+        rw [mvpoly.eval_congr X_card D _ _ x hz0, mvpoly.eval_zero]
+  exact hrec (sernau.box_card I_card (fun _ => D)) (by omega)
+
+-- Functoriality of linear substitution: `lin_subst B (lin_subst A P) = lin_subst (A * B) P`!
++ mvpoly.lin_subst_comp (I_card M_card X_card D : ℕ) (A B : ℕ → ℕ → ℂ) (P : (ℕ → ℕ) → ℂ)
+    (hP : mvpoly.deg_le I_card D P) (d : ℕ → ℕ) (hd : sernau.is_midx X_card d) :
+    mvpoly.lin_subst M_card X_card B (mvpoly.lin_subst I_card M_card A P) d =
+    mvpoly.lin_subst I_card X_card (fun i x => csum M_card (fun j => complex.mul (A i j) (B j x))) P d
+  have hdegL := mvpoly.lin_subst_deg_le M_card X_card D B _ (mvpoly.lin_subst_deg_le I_card M_card D A P hP)
+  have hdegR := mvpoly.lin_subst_deg_le I_card X_card D (fun i x => csum M_card (fun j => complex.mul (A i j) (B j x))) P hP
+  set diff : (ℕ → ℕ) → ℂ := sernau.mvps_add (mvpoly.lin_subst M_card X_card B (mvpoly.lin_subst I_card M_card A P))
+      (sernau.mvps_smul (complex.neg complex.one) (mvpoly.lin_subst I_card X_card (fun i x => csum M_card (fun j => complex.mul (A i j) (B j x))) P)) with hdiff_def
+  have hdiff_deg : mvpoly.deg_le X_card D diff := by
+    rw [hdiff_def]
+    have hdegR' := mvpoly.deg_le_smul X_card D (complex.neg complex.one) (mvpoly.lin_subst I_card X_card (fun i x => csum M_card (fun j => complex.mul (A i j) (B j x))) P) hdegR
+    exact mvpoly.deg_le_add X_card D _ _ hdegL hdegR'
+  have hdiff_ev0 : ∀ x : ℕ → ℂ, mvpoly.eval X_card D diff x = complex.zero := by
+    intro x; rw [hdiff_def, mvpoly.eval_add, mvpoly.eval_smul,
+        mvpoly.eval_lin_subst M_card X_card D B _ x (mvpoly.lin_subst_deg_le I_card M_card D A P hP),
+        mvpoly.eval_lin_subst I_card M_card D A P _ hP,
+        mvpoly.eval_lin_subst I_card X_card D _ P x hP]
+    have hvec : (fun i => csum M_card (fun j => complex.mul (A i j) (csum X_card (fun v => complex.mul (B j v) (x v))))) =
+        (fun i => csum X_card (fun v => complex.mul (csum M_card (fun j => complex.mul (A i j) (B j v))) (x v))) := by
+      funext i
+      have h1 : csum M_card (fun j => complex.mul (A i j) (csum X_card (fun v => complex.mul (B j v) (x v)))) =
+          csum M_card (fun j => csum X_card (fun v => complex.mul (complex.mul (A i j) (B j v)) (x v))) := by
+        apply csum.congr; intro j _; rw [← csum.scale_left]; apply csum.congr; intro v _; ring
+      rw [h1, csum.swap]; apply csum.congr; intro v _; rw [csum.scale_right]
+    rw [hvec]; ring
+  have h0 := mvpoly.eval_eq_zero_imp_coeff_zero X_card D diff hdiff_deg hdiff_ev0 d hd
+  rw [hdiff_def] at h0; unfold sernau.mvps_add sernau.mvps_smul at h0
+  have hsub : complex.sub (mvpoly.lin_subst M_card X_card B (mvpoly.lin_subst I_card M_card A P) d)
+      (mvpoly.lin_subst I_card X_card (fun i x => csum M_card (fun j => complex.mul (A i j) (B j x))) P d) = complex.zero := by
+    have heq : complex.sub (mvpoly.lin_subst M_card X_card B (mvpoly.lin_subst I_card M_card A P) d)
+        (mvpoly.lin_subst I_card X_card (fun i x => csum M_card (fun j => complex.mul (A i j) (B j x))) P d) =
+        complex.add (mvpoly.lin_subst M_card X_card B (mvpoly.lin_subst I_card M_card A P) d)
+        (complex.mul (complex.neg complex.one) (mvpoly.lin_subst I_card X_card (fun i x => csum M_card (fun j => complex.mul (A i j) (B j x))) P d)) := by ring
+    rw [heq]; exact h0
+  have h1 : mvpoly.lin_subst M_card X_card B (mvpoly.lin_subst I_card M_card A P) d =
+      complex.add (complex.sub (mvpoly.lin_subst M_card X_card B (mvpoly.lin_subst I_card M_card A P) d)
+        (mvpoly.lin_subst I_card X_card (fun i x => csum M_card (fun j => complex.mul (A i j) (B j x))) P d))
+        (mvpoly.lin_subst I_card X_card (fun i x => csum M_card (fun j => complex.mul (A i j) (B j x))) P d) := by ring
+  rw [h1, hsub]; ring
+
++ mvpoly.lin_subst_id (X_card D : ℕ) (P : (ℕ → ℕ) → ℂ) (hP : mvpoly.deg_le X_card D P)
+    (d : ℕ → ℕ) (hd : sernau.is_midx X_card d) :
+    mvpoly.lin_subst X_card X_card cmat.id P d = P d
+  have hdegL := mvpoly.lin_subst_deg_le X_card X_card D cmat.id P hP
+  set diff : (ℕ → ℕ) → ℂ := sernau.mvps_add (mvpoly.lin_subst X_card X_card cmat.id P) (sernau.mvps_smul (complex.neg complex.one) P) with hdiff_def
+  have hdiff_deg : mvpoly.deg_le X_card D diff := by
+    rw [hdiff_def]
+    exact mvpoly.deg_le_add X_card D _ _ hdegL (mvpoly.deg_le_smul X_card D (complex.neg complex.one) P hP)
+  have hdiff_ev0 : ∀ x : ℕ → ℂ, mvpoly.eval X_card D diff x = complex.zero := by
+    intro x; rw [hdiff_def, mvpoly.eval_add, mvpoly.eval_smul, mvpoly.eval_lin_subst X_card X_card D cmat.id P x hP]
+    have hvec : (fun i => csum X_card (fun v => complex.mul (cmat.id i v) (x v))) = fun i => if i < X_card then x i else complex.zero := by
+      funext i; unfold cmat.id
+      by_cases hi : i < X_card
+      · rw [if_pos hi]
+        have hz : ∀ v < X_card, v ≠ i → complex.mul (if i = v then complex.one else complex.zero) (x v) = complex.zero := by
+          intro v _ hne; have hne' : i ≠ v := by omega; rw [if_neg hne', complex.zero_mul]
+        rw [(sernau.csum_zero_and_single).2 X_card i _ hi hz, if_pos (rh_schur.sw_eq_refl i)]; exact complex.one_mul _
+      · rw [if_neg hi]; apply csum.zero_of_all_zero; intro v hv
+        have hne : i ≠ v := by omega; rw [if_neg hne, complex.zero_mul]
+    have hev_con : mvpoly.eval X_card D P (fun i => if i < X_card then x i else complex.zero) = mvpoly.eval X_card D P x := by
+      unfold mvpoly.eval; apply csum.congr; intro idx _
+      have hme : mvpoly.monom_eval X_card (sernau.box_at X_card (fun _ => D) idx) (fun i => if i < X_card then x i else complex.zero) =
+          mvpoly.monom_eval X_card (sernau.box_at X_card (fun _ => D) idx) x := by
+        unfold mvpoly.monom_eval; apply cprod_c.congr; intro v hv; rw [if_pos hv]
+      rw [hme]
+    rw [hvec, hev_con]; ring
+  have h0 := mvpoly.eval_eq_zero_imp_coeff_zero X_card D diff hdiff_deg hdiff_ev0 d hd
+  rw [hdiff_def] at h0; unfold sernau.mvps_add sernau.mvps_smul at h0
+  have h1 : mvpoly.lin_subst X_card X_card cmat.id P d =
+      complex.add (complex.add (mvpoly.lin_subst X_card X_card cmat.id P d) (complex.mul (complex.neg complex.one) (P d))) (P d) := by ring
+  rw [h1, h0]; ring
+
+-- Chain rule for linear substitution: `∂_v (lin_subst A P) = ∑_{i < I_card} A i v · lin_subst A (∂_i P)`!
++ mvpoly.pderiv_lin_subst (I_card X_card D v : ℕ) (A : ℕ → ℕ → ℂ) (P : (ℕ → ℕ) → ℂ)
+    (hv : v < X_card) (hP : mvpoly.deg_le I_card D P) :
+    ∀ d : ℕ → ℕ, sernau.is_midx X_card d →
+      sernau.mvps_pderiv v (mvpoly.lin_subst I_card X_card A P) d =
+      csum I_card (fun i => complex.mul (A i v) (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i P) d))
+  -- Prove by induction on `D` on monomials (or directly via product rule on `mvps_prod_pow`)!
+  have hleib := (sernau.mvps_pderiv_and_jet_helpers X_card).2
+  have hrh := sernau.mvps_ring_and_deg_helpers I_card X_card
+  -- Helper: `∂_v (mvps_linear c) = c v` (constant polynomial):
+  have hpderiv_lin : ∀ (c : ℕ → ℂ) (d : ℕ → ℕ), sernau.is_midx X_card d →
+      sernau.mvps_pderiv v (sernau.mvps_linear X_card c) d = sernau.mvps_smul (c v) (sernau.mvps_one X_card) d := by
+    intro c d hd; unfold sernau.mvps_pderiv sernau.mvps_linear sernau.mvps_smul sernau.mvps_one
+    by_cases hd0 : ∀ y < X_card, d y = 0
+    · rw [if_pos hd0, complex.mul_one]
+      have hdv0 : d v = 0 := hd0 v hv
+      rw [hdv0]
+      have h1r : ((0 + 1 : ℕ) : ℝ) = 1 := by norm_num
+      rw [h1r, complex.of_real_one, complex.one_mul]
+      have hz : ∀ x < X_card, x ≠ v →
+          (if (∀ y < X_card, sernau.midx_add d (sernau.midx_single v 1) y = if y = x then 1 else 0) then c x else complex.zero) = complex.zero := by
+        intro x hx hne
+        have hnot : ¬ (∀ y < X_card, sernau.midx_add d (sernau.midx_single v 1) y = if y = x then 1 else 0) := by
+          intro hall; have h1 := hall v hv; unfold sernau.midx_add sernau.midx_single at h1
+          have hne' : v ≠ x := by omega
+          rw [hdv0, if_neg hne'] at h1; simp at h1; omega
+        rw [if_neg hnot]
+      rw [(sernau.csum_zero_and_single).2 X_card v _ hv hz]
+      have hok : ∀ y < X_card, sernau.midx_add d (sernau.midx_single v 1) y = if y = v then 1 else 0 := by
+        intro y hy; unfold sernau.midx_add sernau.midx_single; rw [hd0 y hy]; omega
+      rw [if_pos hok]
+    · rw [if_neg hd0, complex.mul_zero]
+      have hsum0 : csum X_card (fun x =>
+          if (∀ y < X_card, sernau.midx_add d (sernau.midx_single v 1) y = if y = x then 1 else 0) then c x else complex.zero) = complex.zero := by
+        apply csum.zero_of_all_zero; intro x hx
+        have hnot : ¬ (∀ y < X_card, sernau.midx_add d (sernau.midx_single v 1) y = if y = x then 1 else 0) := by
+          intro hall
+          apply hd0; intro y hy; have h1 := hall y hy; unfold sernau.midx_add sernau.midx_single at h1
+          by_cases hyv : y = v
+          · rw [if_pos hyv] at h1
+            by_cases hyx : y = x; (rw [if_pos hyx] at h1; omega); (rw [if_neg hyx] at h1; omega)
+          · rw [if_neg hyv] at h1
+            by_cases hyx : y = x
+            · have hv1 := hall v hv; unfold sernau.midx_add sernau.midx_single at hv1
+              have hvnx : v ≠ x := by omega
+              rw [if_neg hvnx] at hv1; simp at hv1; omega
+            · rw [if_neg hyx] at h1; omega
+        rw [if_neg hnot]
+      rw [hsum0, complex.mul_zero]
+  -- Now prove the chain rule by induction on `D` (or directly on monomials of degree `≤ D` using `hP` = sum of monomials!):
+  -- Even faster: prove the chain rule for ANY product of `mvpoly.X`s (`P = monomial m 1`) by induction on `deg(m)`, then sum over `m ∈ box(I_card, D)`!
+  have hchain_mul : ∀ (F G : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ), sernau.is_midx X_card d →
+      (∀ u : ℕ → ℕ, sernau.is_midx X_card u → sernau.mvps_pderiv v (mvpoly.lin_subst I_card X_card A F) u =
+        csum I_card (fun i => complex.mul (A i v) (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i F) u))) →
+      (∀ u : ℕ → ℕ, sernau.is_midx X_card u → sernau.mvps_pderiv v (mvpoly.lin_subst I_card X_card A G) u =
+        csum I_card (fun i => complex.mul (A i v) (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i G) u))) →
+      sernau.mvps_pderiv v (mvpoly.lin_subst I_card X_card A (sernau.mvps_mul I_card F G)) d =
+      csum I_card (fun i => complex.mul (A i v) (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i (sernau.mvps_mul I_card F G)) d))
+    intro F G d hd hF hG
+    have hpd_con : ∀ (H1 H2 : (ℕ → ℕ) → ℂ), (∀ u : ℕ → ℕ, sernau.is_midx X_card u → H1 u = H2 u) →
+        sernau.mvps_pderiv v H1 d = sernau.mvps_pderiv v H2 d := by
+      intro H1 H2 heq; unfold sernau.mvps_pderiv
+      rw [heq _ (rh_schur.sw_is_midx_add X_card d _ hd (rh_schur.sw_is_midx_single X_card v 1 hv))]
+    have hlin_mul : ∀ u : ℕ → ℕ, sernau.is_midx X_card u →
+        mvpoly.lin_subst I_card X_card A (sernau.mvps_mul I_card F G) u =
+        sernau.mvps_mul X_card (mvpoly.lin_subst I_card X_card A F) (mvpoly.lin_subst I_card X_card A G) u := by
+      intro u hu; exact mvpoly.lin_subst_mul I_card X_card A F G u hu
+    rw [hpd_con _ _ hlin_mul,
+        hleib v (mvpoly.lin_subst I_card X_card A F) (mvpoly.lin_subst I_card X_card A G) d hv hd]
+    unfold sernau.mvps_add
+    -- Rewrite LHS as `∑_{i < I_card} A i v * (lin_subst(∂_i F) * lin_subst(G) + lin_subst(F) * lin_subst(∂_i G))`:
+    have hL1 : sernau.mvps_mul X_card (sernau.mvps_pderiv v (mvpoly.lin_subst I_card X_card A F)) (mvpoly.lin_subst I_card X_card A G) d =
+        csum I_card (fun i => complex.mul (A i v) (sernau.mvps_mul X_card (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i F)) (mvpoly.lin_subst I_card X_card A G) d)) := by
+      have hrefl_G : ∀ u : ℕ → ℕ, sernau.is_midx X_card u → mvpoly.lin_subst I_card X_card A G u = mvpoly.lin_subst I_card X_card A G u := by intro _ _; rfl
+      rw [hrh.2.2.2.2.2.2 _ _ _ _ d hF hrefl_G hd]
+      unfold sernau.mvps_mul
+      have h1 : csum (sernau.box_card X_card d) (fun idx =>
+            complex.mul (csum I_card (fun i => complex.mul (A i v) (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i F) (sernau.box_at X_card d idx))))
+                        (mvpoly.lin_subst I_card X_card A G (sernau.midx_sub d (sernau.box_at X_card d idx)))) =
+          csum (sernau.box_card X_card d) (fun idx =>
+            csum I_card (fun i => complex.mul (A i v) (complex.mul (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i F) (sernau.box_at X_card d idx))
+                                                                   (mvpoly.lin_subst I_card X_card A G (sernau.midx_sub d (sernau.box_at X_card d idx)))))) := by
+        apply csum.congr; intro idx _; rw [← csum.scale_right]; apply csum.congr; intro i _; ring
+      rw [h1, csum.swap]; apply csum.congr; intro i _; rw [← csum.scale_left]
+    have hL2 : sernau.mvps_mul X_card (mvpoly.lin_subst I_card X_card A F) (sernau.mvps_pderiv v (mvpoly.lin_subst I_card X_card A G)) d =
+        csum I_card (fun i => complex.mul (A i v) (sernau.mvps_mul X_card (mvpoly.lin_subst I_card X_card A F) (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i G)) d)) := by
+      have hrefl_F : ∀ u : ℕ → ℕ, sernau.is_midx X_card u → mvpoly.lin_subst I_card X_card A F u = mvpoly.lin_subst I_card X_card A F u := by intro _ _; rfl
+      rw [hrh.2.2.2.2.2.2 _ _ _ _ d hrefl_F hG hd]
+      unfold sernau.mvps_mul
+      have h1 : csum (sernau.box_card X_card d) (fun idx =>
+            complex.mul (mvpoly.lin_subst I_card X_card A F (sernau.box_at X_card d idx))
+                        (csum I_card (fun i => complex.mul (A i v) (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i G) (sernau.midx_sub d (sernau.box_at X_card d idx)))))) =
+          csum (sernau.box_card X_card d) (fun idx =>
+            csum I_card (fun i => complex.mul (A i v) (complex.mul (mvpoly.lin_subst I_card X_card A F (sernau.box_at X_card d idx))
+                                                                   (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i G) (sernau.midx_sub d (sernau.box_at X_card d idx)))))) := by
+        apply csum.congr; intro idx _; rw [← csum.scale_left]; apply csum.congr; intro i _; ring
+      rw [h1, csum.swap]; apply csum.congr; intro i _; rw [← csum.scale_left]
+    rw [hL1, hL2, ← csum.add]; apply csum.congr; intro i hi
+    have hleibI := (sernau.mvps_pderiv_and_jet_helpers I_card).2 i F G
+    have hsub_leib : mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i (sernau.mvps_mul I_card F G)) d =
+        sernau.mvps_add (sernau.mvps_mul X_card (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i F)) (mvpoly.lin_subst I_card X_card A G))
+                        (sernau.mvps_mul X_card (mvpoly.lin_subst I_card X_card A F) (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i G))) d := by
+      have hc : mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i (sernau.mvps_mul I_card F G)) d =
+          mvpoly.lin_subst I_card X_card A (sernau.mvps_add (sernau.mvps_mul I_card (sernau.mvps_pderiv i F) G) (sernau.mvps_mul I_card F (sernau.mvps_pderiv i G))) d := by
+        unfold mvpoly.lin_subst sernau.mvps_subst; apply csum.congr; intro idx hidx
+        rw [hleibI _ hi (rh_schur.sw_of_is_midx I_card _ ((sernau.box_at_spec I_card (fun _ => sernau.midx_deg X_card d)).2.1 idx hidx).1)]
+      rw [hc, mvpoly.lin_subst_add]; unfold sernau.mvps_add
+      rw [mvpoly.lin_subst_mul I_card X_card A _ _ d hd, mvpoly.lin_subst_mul I_card X_card A _ _ d hd]
+    rw [hsub_leib]; unfold sernau.mvps_add; ring
+  -- Base cases: `mvps_one I_card` and `mvpoly.X I_card i0`:
+  have hchain_one : ∀ u : ℕ → ℕ, sernau.is_midx X_card u →
+      sernau.mvps_pderiv v (mvpoly.lin_subst I_card X_card A (sernau.mvps_one I_card)) u =
+      csum I_card (fun i => complex.mul (A i v) (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i (sernau.mvps_one I_card)) u)) := by
+    intro u hu
+    have hl1 : ∀ w : ℕ → ℕ, sernau.is_midx X_card w → mvpoly.lin_subst I_card X_card A (sernau.mvps_one I_card) w = sernau.mvps_one X_card w := by
+      intro w hw
+      have h0 := mvpoly.eval_eq_zero_imp_coeff_zero X_card 0
+        (sernau.mvps_add (mvpoly.lin_subst I_card X_card A (sernau.mvps_one I_card)) (sernau.mvps_smul (complex.neg complex.one) (sernau.mvps_one X_card)))
+        (mvpoly.deg_le_add X_card 0 _ _ (mvpoly.lin_subst_deg_le I_card X_card 0 A (sernau.mvps_one I_card) (mvpoly.deg_le_one I_card 0)) (mvpoly.deg_le_smul X_card 0 (complex.neg complex.one) (sernau.mvps_one X_card) (mvpoly.deg_le_one X_card 0)))
+        (fun x => by rw [mvpoly.eval_add, mvpoly.eval_smul, mvpoly.eval_lin_subst I_card X_card 0 A _ x (mvpoly.deg_le_one I_card 0), mvpoly.eval_one, mvpoly.eval_one]; ring)
+        w hw
+      unfold sernau.mvps_add sernau.mvps_smul at h0
+      have h1 : mvpoly.lin_subst I_card X_card A (sernau.mvps_one I_card) w =
+          complex.add (complex.add (mvpoly.lin_subst I_card X_card A (sernau.mvps_one I_card) w) (complex.mul (complex.neg complex.one) (sernau.mvps_one X_card w))) (sernau.mvps_one X_card w) := by ring
+      rw [h1, h0]; ring
+    have hp1_zero : sernau.mvps_pderiv v (mvpoly.lin_subst I_card X_card A (sernau.mvps_one I_card)) u = complex.zero := by
+      unfold sernau.mvps_pderiv
+      rw [hl1 _ (rh_schur.sw_is_midx_add X_card u _ hu (rh_schur.sw_is_midx_single X_card v 1 hv))]
+      unfold sernau.mvps_one
+      have hnot : ¬ (∀ x < X_card, sernau.midx_add u (sernau.midx_single v 1) x = 0) := by
+        intro h; have h1 := h v hv; unfold sernau.midx_add sernau.midx_single at h1; simp at h1; omega
+      rw [if_neg hnot, complex.mul_zero]
+    rw [hp1_zero]; symm; apply csum.zero_of_all_zero; intro i hi
+    have hpI0 : ∀ e : ℕ → ℕ, sernau.is_midx I_card e → sernau.mvps_pderiv i (sernau.mvps_one I_card) e = complex.zero := by
+      intro e _; unfold sernau.mvps_pderiv sernau.mvps_one
+      have hnot : ¬ (∀ x < I_card, sernau.midx_add e (sernau.midx_single i 1) x = 0) := by
+        intro h; have h1 := h i hi; unfold sernau.midx_add sernau.midx_single at h1; simp at h1; omega
+      rw [if_neg hnot, complex.mul_zero]
+    have hl0 : mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i (sernau.mvps_one I_card)) u = complex.zero := by
+      unfold mvpoly.lin_subst sernau.mvps_subst; apply csum.zero_of_all_zero; intro idx hidx
+      rw [hpI0 _ (rh_schur.sw_of_is_midx I_card _ ((sernau.box_at_spec I_card (fun _ => sernau.midx_deg X_card u)).2.1 idx hidx).1), complex.zero_mul]
+    rw [hl0, complex.mul_zero]
+  have hchain_X : ∀ i0 < I_card, ∀ u : ℕ → ℕ, sernau.is_midx X_card u →
+      sernau.mvps_pderiv v (mvpoly.lin_subst I_card X_card A (mvpoly.X I_card i0)) u =
+      csum I_card (fun i => complex.mul (A i v) (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i (mvpoly.X I_card i0)) u)) := by
+    intro i0 hi0 u hu
+    have hL : sernau.mvps_pderiv v (mvpoly.lin_subst I_card X_card A (mvpoly.X I_card i0)) u =
+        sernau.mvps_smul (A i0 v) (sernau.mvps_one X_card) u := by
+      have hcon : sernau.mvps_pderiv v (mvpoly.lin_subst I_card X_card A (mvpoly.X I_card i0)) u =
+          sernau.mvps_pderiv v (sernau.mvps_linear X_card (fun w => A i0 w)) u := by
+        unfold sernau.mvps_pderiv
+        rw [mvpoly.lin_subst_X I_card X_card i0 A hi0 _ (rh_schur.sw_is_midx_add X_card u _ hu (rh_schur.sw_is_midx_single X_card v 1 hv))]
+      rw [hcon, hpderiv_lin (fun w => A i0 w) u hu]
+    rw [hL]
+    have hpdX : ∀ i < I_card, ∀ e : ℕ → ℕ, sernau.is_midx I_card e →
+        sernau.mvps_pderiv i (mvpoly.X I_card i0) e = if i = i0 then sernau.mvps_one I_card e else complex.zero := by
+      intro i hi e he; unfold sernau.mvps_pderiv mvpoly.X sernau.mvps_monomial sernau.mvps_one
+      by_cases hii0 : i = i0
+      · rw [if_pos hii0, hii0]
+        by_cases he0 : ∀ x < I_card, e x = 0
+        · rw [if_pos he0]
+          have hei0 : e i0 = 0 := he0 i0 hi0
+          rw [hei0]; have h1r : ((0 + 1 : ℕ) : ℝ) = 1 := by norm_num
+          rw [h1r, complex.of_real_one, complex.one_mul]
+          have hok : ∀ x < I_card, sernau.midx_add e (sernau.midx_single i0 1) x = sernau.midx_single i0 1 x := by
+            intro x hx; unfold sernau.midx_add; rw [he0 x hx]; omega
+          rw [if_pos hok]
+        · rw [if_neg he0]
+          have hnot : ¬ (∀ x < I_card, sernau.midx_add e (sernau.midx_single i0 1) x = sernau.midx_single i0 1 x) := by
+            intro hall; apply he0; intro x hx; have h1 := hall x hx; unfold sernau.midx_add at h1; omega
+          rw [if_neg hnot, complex.mul_zero]
+      · rw [if_neg hii0]
+        have hnot : ¬ (∀ x < I_card, sernau.midx_add e (sernau.midx_single i 1) x = sernau.midx_single i0 1 x) := by
+          intro hall; have h1 := hall i hi; unfold sernau.midx_add sernau.midx_single at h1
+          rw [if_neg hii0] at h1; simp at h1; omega
+        rw [if_neg hnot, complex.mul_zero]
+    have hz : ∀ i < I_card, i ≠ i0 →
+        complex.mul (A i v) (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i (mvpoly.X I_card i0)) u) = complex.zero := by
+      intro i hi hne
+      have hsub0 : mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i (mvpoly.X I_card i0)) u = complex.zero := by
+        unfold mvpoly.lin_subst sernau.mvps_subst; apply csum.zero_of_all_zero; intro idx hidx
+        rw [hpdX i hi _ (rh_schur.sw_of_is_midx I_card _ ((sernau.box_at_spec I_card (fun _ => sernau.midx_deg X_card u)).2.1 idx hidx).1), if_neg hne, complex.zero_mul]
+      rw [hsub0, complex.mul_zero]
+    rw [(sernau.csum_zero_and_single).2 I_card i0 _ hi0 hz]
+    have hsub1 : mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i0 (mvpoly.X I_card i0)) u = sernau.mvps_one X_card u := by
+      have hc : mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i0 (mvpoly.X I_card i0)) u =
+          mvpoly.lin_subst I_card X_card A (sernau.mvps_one I_card) u := by
+        unfold mvpoly.lin_subst sernau.mvps_subst; apply csum.congr; intro idx hidx
+        rw [hpdX i0 hi0 _ (rh_schur.sw_of_is_midx I_card _ ((sernau.box_at_spec I_card (fun _ => sernau.midx_deg X_card u)).2.1 idx hidx).1), if_pos (rh_schur.sw_eq_refl i0)]
+      rw [hc]
+      have h0 := mvpoly.eval_eq_zero_imp_coeff_zero X_card 0
+        (sernau.mvps_add (mvpoly.lin_subst I_card X_card A (sernau.mvps_one I_card)) (sernau.mvps_smul (complex.neg complex.one) (sernau.mvps_one X_card)))
+        (mvpoly.deg_le_add X_card 0 _ _ (mvpoly.lin_subst_deg_le I_card X_card 0 A (sernau.mvps_one I_card) (mvpoly.deg_le_one I_card 0)) (mvpoly.deg_le_smul X_card 0 (complex.neg complex.one) (sernau.mvps_one X_card) (mvpoly.deg_le_one X_card 0)))
+        (fun x => by rw [mvpoly.eval_add, mvpoly.eval_smul, mvpoly.eval_lin_subst I_card X_card 0 A _ x (mvpoly.deg_le_one I_card 0), mvpoly.eval_one, mvpoly.eval_one]; ring)
+        u hu
+      unfold sernau.mvps_add sernau.mvps_smul at h0
+      have h1 : mvpoly.lin_subst I_card X_card A (sernau.mvps_one I_card) u =
+          complex.add (complex.add (mvpoly.lin_subst I_card X_card A (sernau.mvps_one I_card) u) (complex.mul (complex.neg complex.one) (sernau.mvps_one X_card u))) (sernau.mvps_one X_card u) := by ring
+      rw [h1, h0]; ring
+    rw [hsub1]; rfl
+  -- By induction on `deg(m)`, every monomial `mvps_monomial I_card m c` satisfies the chain rule!
+  have hchain_mon : ∀ (deg : ℕ) (m : ℕ → ℕ) (c : ℂ), sernau.is_midx I_card m → sernau.midx_deg I_card m = deg →
+      ∀ u : ℕ → ℕ, sernau.is_midx X_card u →
+        sernau.mvps_pderiv v (mvpoly.lin_subst I_card X_card A (sernau.mvps_monomial I_card m c)) u =
+        csum I_card (fun i => complex.mul (A i v) (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i (sernau.mvps_monomial I_card m c)) u))
+    intro deg; induction deg with m c hm hdeg0 u hu k ihk m c hm hdegk u hu
+    · have hm0 : m = sernau.midx_zero := by
+        funext i; unfold sernau.midx_zero
+        by_cases hi : i < I_card; (have h := rh_schur.sw_entry_le_deg I_card m i hi; omega); exact hm i (by omega)
+      have hsm : sernau.mvps_monomial I_card m c = sernau.mvps_smul c (sernau.mvps_one I_card) := by
+        funext e; rw [hm0]; unfold sernau.mvps_monomial sernau.mvps_smul sernau.mvps_one sernau.midx_zero
+        by_cases h : ∀ i < I_card, e i = 0
+        · rw [if_pos h, if_pos h, complex.mul_one]
+        · rw [if_neg h, if_neg h, complex.mul_zero]
+      rw [hsm]
+      have hL : sernau.mvps_pderiv v (mvpoly.lin_subst I_card X_card A (sernau.mvps_smul c (sernau.mvps_one I_card))) u =
+          complex.mul c (sernau.mvps_pderiv v (mvpoly.lin_subst I_card X_card A (sernau.mvps_one I_card)) u) := by
+        unfold sernau.mvps_pderiv; rw [mvpoly.lin_subst_smul]; unfold sernau.mvps_smul; ring
+      rw [hL, hchain_one u hu, ← csum.scale_left]; apply csum.congr; intro i _
+      have hR : mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i (sernau.mvps_smul c (sernau.mvps_one I_card))) u =
+          complex.mul c (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i (sernau.mvps_one I_card)) u) := by
+        have hpd : sernau.mvps_pderiv i (sernau.mvps_smul c (sernau.mvps_one I_card)) = sernau.mvps_smul c (sernau.mvps_pderiv i (sernau.mvps_one I_card)) := by
+          funext e; unfold sernau.mvps_pderiv sernau.mvps_smul; ring
+        rw [hpd, mvpoly.lin_subst_smul]; rfl
+      rw [hR]; ring
+    · rw [succ_eq_add_one.nat] at hdegk
+      have hex : ∃ i0 < I_card, 1 ≤ m i0 := by
+        by_contra hno
+        have hz0 : sernau.midx_deg I_card m = 0 := by
+          unfold sernau.midx_deg
+          have hr : ∀ t ≤ I_card, (∑ i < t, m i) = 0
+            intro t; induction t with _ q ihq hq; exact sum_below_zero _
+            rw [succ_eq_add_one.nat] at hq ⊢; rw [sum_below_succ, ihq (by omega)]
+            have hq0 : m q = 0 := by by_contra hne; apply hno; exact ⟨q, by omega, by omega⟩
+            omega
+          exact hr I_card (by omega)
+        omega
+      obtain ⟨i0, hi0, hmi0⟩ := hex
+      set m' := sernau.midx_sub m (sernau.midx_single i0 1) with hm'_def
+      have hm'_m : sernau.is_midx I_card m' := by rw [hm'_def]; exact rh_schur.sw_is_midx_sub I_card m _ hm
+      have hm_eq : sernau.midx_add (sernau.midx_single i0 1) m' = m := by
+        funext i; unfold sernau.midx_add; rw [hm'_def]; unfold sernau.midx_sub sernau.midx_single
+        by_cases hi : i = i0; (rw [if_pos hi, hi]; omega); (rw [if_neg hi]; omega)
+      have hm'_deg : sernau.midx_deg I_card m' = k := by
+        have h1 : sernau.midx_deg I_card m = 1 + sernau.midx_deg I_card m' := by
+          rw [← hm_eq, (sernau.mvps_ring_and_deg_helpers 1 I_card).1, sw_midx_deg_single I_card i0 1 hi0]
+        omega
+      have hmul_eq : ∀ e : ℕ → ℕ, sernau.is_midx I_card e →
+          sernau.mvps_monomial I_card m c e =
+          sernau.mvps_mul I_card (mvpoly.X I_card i0) (sernau.mvps_monomial I_card m' c) e := by
+        intro e he
+        have hdeg_rhs : mvpoly.deg_le I_card (k + 1) (sernau.mvps_mul I_card (mvpoly.X I_card i0) (sernau.mvps_monomial I_card m' c)) := by
+          have h := mvpoly.deg_le_mul I_card 1 k (mvpoly.X I_card i0) (sernau.mvps_monomial I_card m' c) (mvpoly.deg_le_X I_card i0 hi0) (mvpoly.deg_le_monomial I_card k m' c (by omega))
+          have h1k : 1 + k = k + 1 := by omega; rw [h1k] at h; exact h
+        set diff := sernau.mvps_add (sernau.mvps_monomial I_card m c) (sernau.mvps_smul (complex.neg complex.one) (sernau.mvps_mul I_card (mvpoly.X I_card i0) (sernau.mvps_monomial I_card m' c))) with hdiff_def
+        have hdiff_deg : mvpoly.deg_le I_card (k + 1) diff := by
+          rw [hdiff_def]
+          have h1 := mvpoly.deg_le_smul I_card (k + 1) (complex.neg complex.one) _ hdeg_rhs
+          exact mvpoly.deg_le_add I_card (k + 1) _ _ (mvpoly.deg_le_monomial I_card (k + 1) m c (by omega)) h1
+        have hdiff_ev0 : ∀ x : ℕ → ℂ, mvpoly.eval I_card (k + 1) diff x = complex.zero := by
+          intro x; rw [hdiff_def, mvpoly.eval_add, mvpoly.eval_smul]
+          have h1k : k + 1 = 1 + k := by omega
+          rw [h1k, mvpoly.eval_mul I_card 1 k _ _ x (mvpoly.deg_le_X I_card i0 hi0) (mvpoly.deg_le_monomial I_card k m' c (by omega)),
+              mvpoly.eval_X I_card 1 i0 x hi0 (by omega),
+              mvpoly.eval_monomial I_card k m' c x hm'_m (by intro i hi; have h := rh_schur.sw_entry_le_deg I_card m' i hi; omega),
+              mvpoly.eval_monomial I_card (1 + k) m c x hm (by intro i hi; have h := rh_schur.sw_entry_le_deg I_card m i hi; omega),
+              ← hm_eq, mvpoly.monom_eval_add, mvpoly.monom_eval_single I_card i0 1 x hi0]
+          have h10 : (1 : ℕ) = 0 + 1 := rfl; rw [h10, rh_schur.sw_cpow_succ, rh_schur.sw_cpow_zero]; ring
+        have h0 := mvpoly.eval_eq_zero_imp_coeff_zero I_card (k + 1) diff hdiff_deg hdiff_ev0 e he
+        rw [hdiff_def] at h0; unfold sernau.mvps_add sernau.mvps_smul at h0
+        have h1 : sernau.mvps_monomial I_card m c e =
+            complex.add (complex.add (sernau.mvps_monomial I_card m c e) (complex.mul (complex.neg complex.one) (sernau.mvps_mul I_card (mvpoly.X I_card i0) (sernau.mvps_monomial I_card m' c) e)))
+                        (sernau.mvps_mul I_card (mvpoly.X I_card i0) (sernau.mvps_monomial I_card m' c) e) := by ring
+        rw [h1, h0]; ring
+      have hsub_con : ∀ w : ℕ → ℕ, sernau.is_midx X_card w →
+          mvpoly.lin_subst I_card X_card A (sernau.mvps_monomial I_card m c) w =
+          mvpoly.lin_subst I_card X_card A (sernau.mvps_mul I_card (mvpoly.X I_card i0) (sernau.mvps_monomial I_card m' c)) w := by
+        intro w _; unfold mvpoly.lin_subst sernau.mvps_subst; apply csum.congr; intro idx hidx
+        rw [hmul_eq _ (rh_schur.sw_of_is_midx I_card _ ((sernau.box_at_spec I_card (fun _ => sernau.midx_deg X_card w)).2.1 idx hidx).1)]
+      have hL : sernau.mvps_pderiv v (mvpoly.lin_subst I_card X_card A (sernau.mvps_monomial I_card m c)) u =
+          sernau.mvps_pderiv v (mvpoly.lin_subst I_card X_card A (sernau.mvps_mul I_card (mvpoly.X I_card i0) (sernau.mvps_monomial I_card m' c))) u := by
+        unfold sernau.mvps_pderiv; rw [hsub_con _ (rh_schur.sw_is_midx_add X_card u _ hu (rh_schur.sw_is_midx_single X_card v 1 hv))]
+      rw [hL, hchain_mul (mvpoly.X I_card i0) (sernau.mvps_monomial I_card m' c) u hu (hchain_X i0 hi0) (ihk m' c hm'_m hm'_deg)]
+      apply csum.congr; intro i hi
+      have hR : mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i (sernau.mvps_mul I_card (mvpoly.X I_card i0) (sernau.mvps_monomial I_card m' c))) u =
+          mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i (sernau.mvps_monomial I_card m c)) u := by
+        unfold mvpoly.lin_subst sernau.mvps_subst; apply csum.congr; intro idx hidx
+        have he := rh_schur.sw_of_is_midx I_card _ ((sernau.box_at_spec I_card (fun _ => sernau.midx_deg X_card u)).2.1 idx hidx).1
+        unfold sernau.mvps_pderiv
+        rw [hmul_eq _ (rh_schur.sw_is_midx_add I_card _ _ he (rh_schur.sw_is_midx_single I_card i 1 hi))]
+      rw [hR]
+  -- Finish by decomposing `P` as finite sum over `m ∈ box(I_card, D)`!
+  intro d hd
+  have hbox := sernau.box_at_spec I_card (fun _ => D)
+  set P_sum : ℕ → (ℕ → ℕ) → ℂ := fun t e =>
+    csum t (fun idx => sernau.mvps_monomial I_card (sernau.box_at I_card (fun _ => D) idx) (P (sernau.box_at I_card (fun _ => D) idx)) e) with hPs_def
+  have hP_eq : ∀ e : ℕ → ℕ, sernau.is_midx I_card e → P e = P_sum (sernau.box_card I_card (fun _ => D)) e := by
+    intro e he; rw [hPs_def]
+    by_cases hgt : D < sernau.midx_deg I_card e
+    · rw [hP e he hgt]; symm; apply csum.zero_of_all_zero; intro idx hidx; unfold sernau.mvps_monomial
+      by_cases h : ∀ i < I_card, e i = sernau.box_at I_card (fun _ => D) idx i
+      · have heq : sernau.box_at I_card (fun _ => D) idx = e := by
+          funext i; by_cases hi : i < I_card; exact (h i hi).symm
+          rw [(hbox.2.1 idx hidx).1 i (by omega), he i (by omega)]
+        rw [if_pos h, heq, hP e he hgt]
+      · rw [if_neg h]
+    · have hle : ∀ i < I_card, e i ≤ D := by intro i hi; have h := rh_schur.sw_entry_le_deg I_card e i hi; omega
+      have hsp := hbox.2.2 e he hle; set i0 := sernau.box_idx I_card (fun _ => D) e with hi0_def
+      have hz : ∀ idx < sernau.box_card I_card (fun _ => D), idx ≠ i0 →
+          sernau.mvps_monomial I_card (sernau.box_at I_card (fun _ => D) idx) (P (sernau.box_at I_card (fun _ => D) idx)) e = complex.zero := by
+        intro idx hidx hne; unfold sernau.mvps_monomial
+        have hnot : ¬ (∀ i < I_card, e i = sernau.box_at I_card (fun _ => D) idx i) := by
+          intro hall
+          have ha_eq : sernau.box_at I_card (fun _ => D) idx = e := by
+            funext i; by_cases hi : i < I_card; exact (hall i hi).symm
+            rw [(hbox.2.1 idx hidx).1 i (by omega), he i (by omega)]
+          exact hne (by rw [← (hbox.2.1 idx hidx).2.2, ha_eq, hi0_def])
+        rw [if_neg hnot]
+      rw [(sernau.csum_zero_and_single).2 (sernau.box_card I_card (fun _ => D)) i0 _ hsp.1 hz, hsp.2]
+      unfold sernau.mvps_monomial; have hrefl : ∀ _ : ℕ, True := by intro _; trivial
+      rw [if_pos hrefl]
+  have hL_con : sernau.mvps_pderiv v (mvpoly.lin_subst I_card X_card A P) d =
+      sernau.mvps_pderiv v (mvpoly.lin_subst I_card X_card A (P_sum (sernau.box_card I_card (fun _ => D)))) d := by
+    unfold sernau.mvps_pderiv mvpoly.lin_subst sernau.mvps_subst
+    congr 1; apply csum.congr; intro idx hidx
+    rw [hP_eq _ (rh_schur.sw_of_is_midx I_card _ ((sernau.box_at_spec I_card (fun _ => sernau.midx_deg X_card (sernau.midx_add d (sernau.midx_single v 1)))).2.1 idx hidx).1)]
+  have hR_con : csum I_card (fun i => complex.mul (A i v) (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i P) d)) =
+      csum I_card (fun i => complex.mul (A i v) (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i (P_sum (sernau.box_card I_card (fun _ => D)))) d)) := by
+    apply csum.congr; intro i hi; congr 1
+    unfold mvpoly.lin_subst sernau.mvps_subst; apply csum.congr; intro idx hidx
+    have he := rh_schur.sw_of_is_midx I_card _ ((sernau.box_at_spec I_card (fun _ => sernau.midx_deg X_card d)).2.1 idx hidx).1
+    unfold sernau.mvps_pderiv
+    rw [hP_eq _ (rh_schur.sw_is_midx_add I_card _ _ he (rh_schur.sw_is_midx_single I_card i 1 hi))]
+  rw [hL_con, hR_con]
+  have hrec : ∀ t ≤ sernau.box_card I_card (fun _ => D),
+      sernau.mvps_pderiv v (mvpoly.lin_subst I_card X_card A (P_sum t)) d =
+      csum I_card (fun i => complex.mul (A i v) (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i (P_sum t)) d))
+    intro t; induction t with _ r ihr hr
+    · have hzL : sernau.mvps_pderiv v (mvpoly.lin_subst I_card X_card A (P_sum 0)) d = complex.zero := by
+        have hz : mvpoly.lin_subst I_card X_card A (P_sum 0) (sernau.midx_add d (sernau.midx_single v 1)) = complex.zero := by
+          unfold mvpoly.lin_subst sernau.mvps_subst
+          apply csum.zero_of_all_zero; intro _ _; rw [hPs_def, csum.zero, complex.zero_mul]
+        unfold sernau.mvps_pderiv; rw [hz, complex.mul_zero]
+      rw [hzL]; symm; apply csum.zero_of_all_zero; intro i _
+      have hzR : mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i (P_sum 0)) d = complex.zero := by
+        unfold mvpoly.lin_subst sernau.mvps_subst sernau.mvps_pderiv
+        apply csum.zero_of_all_zero; intro _ _; rw [hPs_def, csum.zero, complex.mul_zero, complex.zero_mul]
+      rw [hzR, complex.mul_zero]
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      set m := sernau.box_at I_card (fun _ => D) r with hm_def
+      have hm_sp := hbox.2.1 r (by omega); rw [← hm_def] at hm_sp
+      have hsp : P_sum (r + 1) = sernau.mvps_add (P_sum r) (sernau.mvps_monomial I_card m (P m)) := by
+        funext e; rw [hPs_def, csum.succ, ← hm_def]; unfold sernau.mvps_add; trivial
+      have hLadd : sernau.mvps_pderiv v (mvpoly.lin_subst I_card X_card A (P_sum (r + 1))) d =
+          complex.add (sernau.mvps_pderiv v (mvpoly.lin_subst I_card X_card A (P_sum r)) d)
+                      (sernau.mvps_pderiv v (mvpoly.lin_subst I_card X_card A (sernau.mvps_monomial I_card m (P m))) d) := by
+        unfold sernau.mvps_pderiv; rw [hsp, mvpoly.lin_subst_add]; unfold sernau.mvps_add; ring
+      rw [hLadd, ihr (by omega), hchain_mon (sernau.midx_deg I_card m) m (P m) (rh_schur.sw_of_is_midx I_card m hm_sp.1) rfl d hd, ← csum.add]
+      apply csum.congr; intro i _
+      have hRadd : mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i (P_sum (r + 1))) d =
+          complex.add (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i (P_sum r)) d)
+                      (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i (sernau.mvps_monomial I_card m (P m))) d) := by
+        have hpd : sernau.mvps_pderiv i (P_sum (r + 1)) =
+            sernau.mvps_add (sernau.mvps_pderiv i (P_sum r)) (sernau.mvps_pderiv i (sernau.mvps_monomial I_card m (P m))) := by
+          funext e; rw [hsp]; unfold sernau.mvps_pderiv sernau.mvps_add; ring
+        rw [hpd, mvpoly.lin_subst_add]; rfl
+      rw [hRadd]; ring
+  exact hrec (sernau.box_card I_card (fun _ => D)) (by omega)
+
+-- FLAGSHIP ADJOINTNESS OF LINEAR SUBSTITUTION FOR THE FOCK PAIRING (`ZerosCostDegree.lean:209`):
+-- `⟨P, lin_subst A Q⟩ = ⟨lin_subst A^T P, Q⟩`!
++ mvpoly.fock_pairing_lin_subst (I_card X_card D : ℕ) (A : ℕ → ℕ → ℂ) (P Q : (ℕ → ℕ) → ℂ)
+    (hP : mvpoly.deg_le X_card D P) (hQ : mvpoly.deg_le I_card D Q) :
+    mvpoly.fock_pairing X_card D P (mvpoly.lin_subst I_card X_card A Q) =
+    mvpoly.fock_pairing I_card D (mvpoly.lin_subst X_card I_card (cmat.transpose A) P) Q
+  -- Prove for monomials `P = monomial m c` by induction on `deg(m)` using `fock_pairing_mul_X` + `pderiv_lin_subst`!
+  have hmon : ∀ (deg : ℕ) (m : ℕ → ℕ) (c : ℂ), sernau.is_midx X_card m → sernau.midx_deg X_card m = deg →
+      ∀ (Q0 : (ℕ → ℕ) → ℂ), mvpoly.deg_le I_card D Q0 → deg ≤ D →
+      mvpoly.fock_pairing X_card D (sernau.mvps_monomial X_card m c) (mvpoly.lin_subst I_card X_card A Q0) =
+      mvpoly.fock_pairing I_card D (mvpoly.lin_subst X_card I_card (cmat.transpose A) (sernau.mvps_monomial X_card m c)) Q0
+    intro deg; induction deg with m c hm hdeg0 Q0 hQ0 _ k ihk m c hm hdegk Q0 hQ0 hkD
+    · -- `deg = 0`: `m = 0`, both sides equal `c * Q0(0)`!
+      have hm0 : m = sernau.midx_zero := by
+        funext v; unfold sernau.midx_zero
+        by_cases hv : v < X_card; (have h := rh_schur.sw_entry_le_deg X_card m v hv; omega); exact hm v (by omega)
+      have hL : mvpoly.fock_pairing X_card D (sernau.mvps_monomial X_card m c) (mvpoly.lin_subst I_card X_card A Q0) =
+          complex.mul c (Q0 sernau.midx_zero) := by
+        rw [← mvpoly.fock_pairing_of_deg_le X_card 0 D _ _ (by omega) (mvpoly.deg_le_monomial X_card 0 m c (by omega))]
+        unfold mvpoly.fock_pairing
+        have hbc0 : sernau.box_card X_card (fun _ => 0) = 1 := by
+          have hr : ∀ t : ℕ, sernau.box_card t (fun _ => 0) = 1
+            intro t; induction t with r ihr; exact rh_schur.sw_box_card_zero _; rw [succ_eq_add_one.nat, rh_schur.sw_box_card_succ, ihr]; ring
+          exact hr X_card
+        have h10 : (1 : ℕ) = 0 + 1 := rfl
+        rw [hbc0, h10, csum.succ, csum.zero, complex.zero_add]
+        have hb0 : sernau.box_at X_card (fun _ => 0) 0 = sernau.midx_zero := by
+          funext v; have hsp := (sernau.box_at_spec X_card (fun _ => 0)).2.1 0 (by rw [hbc0]; omega)
+          unfold sernau.midx_zero; by_cases hv : v < X_card; (have h := hsp.2.1 v hv; omega); exact hsp.1 v (by omega)
+        have hmf0 : mvpoly.mfact X_card sernau.midx_zero = 1 := by
+          unfold mvpoly.mfact sernau.midx_zero
+          have hr : ∀ t : ℕ, nat_prod t (fun _ => fact 0) = 1
+            intro t; induction t with r ihr; exact nat_prod.zero _; rw [succ_eq_add_one.nat, nat_prod.succ, ihr]; have hf0 : fact 0 = 1 := rfl; rw [hf0]; ring
+          exact hr X_card
+        rw [hb0, hmf0, cast_one.real, complex.of_real_one, complex.one_mul, hm0]
+        unfold sernau.mvps_monomial; have hrfl : ∀ _ : ℕ, True := by intro _; trivial
+        rw [if_pos hrfl]
+        -- `lin_subst A Q0 (0) = Q0(0)`:
+        unfold mvpoly.lin_subst sernau.mvps_subst; rw [sw_midx_deg_zero]
+        have hbcI0 : sernau.box_card I_card (fun _ => 0) = 1 := by
+          have hr : ∀ t : ℕ, sernau.box_card t (fun _ => 0) = 1
+            intro t; induction t with r ihr; exact rh_schur.sw_box_card_zero _; rw [succ_eq_add_one.nat, rh_schur.sw_box_card_succ, ihr]; ring
+          exact hr I_card
+        rw [hbcI0, h10, csum.succ, csum.zero, complex.zero_add]
+        have hbI0 : sernau.box_at I_card (fun _ => 0) 0 = sernau.midx_zero := by
+          funext i; have hsp := (sernau.box_at_spec I_card (fun _ => 0)).2.1 0 (by rw [hbcI0]; omega)
+          unfold sernau.midx_zero; by_cases hi : i < I_card; (have h := hsp.2.1 i hi; omega); exact hsp.1 i (by omega)
+        rw [hbI0]
+        have hpp0 : sernau.mvps_prod_pow I_card X_card (fun i => sernau.mvps_linear X_card (fun v => A i v)) sernau.midx_zero sernau.midx_zero = complex.one := by
+          unfold sernau.mvps_prod_pow sernau.midx_zero
+          have hr : ∀ t : ℕ, sernau.mvps_prod X_card t (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) 0) sernau.midx_zero = complex.one
+            intro t; induction t with r ihr
+            · unfold sernau.mvps_prod sernau.mvps_one
+              have h0 : ∀ v < X_card, sernau.midx_zero v = 0 := by intro _ _; rfl
+              rw [if_pos h0]
+            · rw [succ_eq_add_one.nat]
+              have hs : sernau.mvps_prod X_card (r + 1) (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) 0) sernau.midx_zero =
+                  sernau.mvps_mul X_card (sernau.mvps_prod X_card r (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) 0))
+                                         (sernau.mvps_one X_card) sernau.midx_zero := rfl
+              rw [hs, ((sernau.mvps_ring_and_deg_helpers 1 X_card).2.2.2.1 _ sernau.midx_zero (rh_schur.sw_is_midx_zero X_card)).2, ihr]
+          exact hr I_card
+        rw [hpp0, complex.mul_one]
+      have hR : mvpoly.fock_pairing I_card D (mvpoly.lin_subst X_card I_card (cmat.transpose A) (sernau.mvps_monomial X_card m c)) Q0 =
+          complex.mul c (Q0 sernau.midx_zero) := by
+        have hdeg0_sub := mvpoly.lin_subst_deg_le X_card I_card 0 (cmat.transpose A) (sernau.mvps_monomial X_card m c) (mvpoly.deg_le_monomial X_card 0 m c (by omega))
+        rw [← mvpoly.fock_pairing_of_deg_le I_card 0 D _ _ (by omega) hdeg0_sub]
+        unfold mvpoly.fock_pairing
+        have hbcI0 : sernau.box_card I_card (fun _ => 0) = 1 := by
+          have hr : ∀ t : ℕ, sernau.box_card t (fun _ => 0) = 1
+            intro t; induction t with r ihr; exact rh_schur.sw_box_card_zero _; rw [succ_eq_add_one.nat, rh_schur.sw_box_card_succ, ihr]; ring
+          exact hr I_card
+        have h10 : (1 : ℕ) = 0 + 1 := rfl
+        rw [hbcI0, h10, csum.succ, csum.zero, complex.zero_add]
+        have hbI0 : sernau.box_at I_card (fun _ => 0) 0 = sernau.midx_zero := by
+          funext i; have hsp := (sernau.box_at_spec I_card (fun _ => 0)).2.1 0 (by rw [hbcI0]; omega)
+          unfold sernau.midx_zero; by_cases hi : i < I_card; (have h := hsp.2.1 i hi; omega); exact hsp.1 i (by omega)
+        have hmf0 : mvpoly.mfact I_card sernau.midx_zero = 1 := by
+          unfold mvpoly.mfact sernau.midx_zero
+          have hr : ∀ t : ℕ, nat_prod t (fun _ => fact 0) = 1
+            intro t; induction t with r ihr; exact nat_prod.zero _; rw [succ_eq_add_one.nat, nat_prod.succ, ihr]; have hf0 : fact 0 = 1 := rfl; rw [hf0]; ring
+          exact hr I_card
+        rw [hbI0, hmf0, cast_one.real, complex.of_real_one, complex.one_mul, hm0]
+        -- `lin_subst A^T (monomial 0 c) (0) = c`:
+        have hval0 : mvpoly.lin_subst X_card I_card (cmat.transpose A) (sernau.mvps_monomial X_card sernau.midx_zero c) sernau.midx_zero = c := by
+          have h0 := mvpoly.eval_lin_subst X_card I_card 0 (cmat.transpose A) (sernau.mvps_monomial X_card sernau.midx_zero c) (fun _ => complex.zero)
+            (mvpoly.deg_le_monomial X_card 0 sernau.midx_zero c (by rw [sw_midx_deg_zero]; omega))
+          rw [mvpoly.eval_monomial X_card 0 sernau.midx_zero c _ (rh_schur.sw_is_midx_zero X_card) (by intro _ _; unfold sernau.midx_zero; omega),
+              mvpoly.monom_eval_zero, complex.mul_one] at h0
+          unfold mvpoly.eval at h0; rw [hbcI0, h10, csum.succ, csum.zero, complex.zero_add, hbI0, mvpoly.monom_eval_zero, complex.mul_one] at h0
+          exact h0
+        rw [hval0]
+      rw [hL, hR]
+    · -- Inductive step `deg = k + 1`: factor `monomial m c = X_{v0} * monomial m' c`!
+      rw [succ_eq_add_one.nat] at hdegk hkD
+      have hex : ∃ v0 < X_card, 1 ≤ m v0 := by
+        by_contra hno
+        have hz0 : sernau.midx_deg X_card m = 0 := by
+          unfold sernau.midx_deg
+          have hr : ∀ t ≤ X_card, (∑ x < t, m x) = 0
+            intro t; induction t with _ q ihq hq; exact sum_below_zero _
+            rw [succ_eq_add_one.nat] at hq ⊢; rw [sum_below_succ, ihq (by omega)]
+            have hq0 : m q = 0 := by by_contra hne; apply hno; exact ⟨q, by omega, by omega⟩
+            omega
+          exact hr X_card (by omega)
+        omega
+      obtain ⟨v0, hv0, hmv0⟩ := hex
+      set m' := sernau.midx_sub m (sernau.midx_single v0 1) with hm'_def
+      have hm'_m : sernau.is_midx X_card m' := by rw [hm'_def]; exact rh_schur.sw_is_midx_sub X_card m _ hm
+      have hm_eq : sernau.midx_add (sernau.midx_single v0 1) m' = m := by
+        funext x; unfold sernau.midx_add; rw [hm'_def]; unfold sernau.midx_sub sernau.midx_single
+        by_cases hx : x = v0; (rw [if_pos hx, hx]; omega); (rw [if_neg hx]; omega)
+      have hm'_deg : sernau.midx_deg X_card m' = k := by
+        have h1 : sernau.midx_deg X_card m = 1 + sernau.midx_deg X_card m' := by
+          rw [← hm_eq, (sernau.mvps_ring_and_deg_helpers 1 X_card).1, sw_midx_deg_single X_card v0 1 hv0]
+        omega
+      have hmul_eq : ∀ d : ℕ → ℕ, sernau.is_midx X_card d →
+          sernau.mvps_monomial X_card m c d = sernau.mvps_mul X_card (mvpoly.X X_card v0) (sernau.mvps_monomial X_card m' c) d := by
+        intro d hd
+        have hdeg_rhs : mvpoly.deg_le X_card (k + 1) (sernau.mvps_mul X_card (mvpoly.X X_card v0) (sernau.mvps_monomial X_card m' c)) := by
+          have h := mvpoly.deg_le_mul X_card 1 k (mvpoly.X X_card v0) (sernau.mvps_monomial X_card m' c) (mvpoly.deg_le_X X_card v0 hv0) (mvpoly.deg_le_monomial X_card k m' c (by omega))
+          have h1k : 1 + k = k + 1 := by omega; rw [h1k] at h; exact h
+        set diff := sernau.mvps_add (sernau.mvps_monomial X_card m c) (sernau.mvps_smul (complex.neg complex.one) (sernau.mvps_mul X_card (mvpoly.X X_card v0) (sernau.mvps_monomial X_card m' c))) with hdiff_def
+        have hdiff_deg : mvpoly.deg_le X_card (k + 1) diff := by
+          rw [hdiff_def]
+          have h1 := mvpoly.deg_le_smul X_card (k + 1) (complex.neg complex.one) _ hdeg_rhs
+          exact mvpoly.deg_le_add X_card (k + 1) _ _ (mvpoly.deg_le_monomial X_card (k + 1) m c (by omega)) h1
+        have hdiff_ev0 : ∀ x : ℕ → ℂ, mvpoly.eval X_card (k + 1) diff x = complex.zero := by
+          intro x; rw [hdiff_def, mvpoly.eval_add, mvpoly.eval_smul]
+          have h1k : k + 1 = 1 + k := by omega
+          rw [h1k, mvpoly.eval_mul X_card 1 k _ _ x (mvpoly.deg_le_X X_card v0 hv0) (mvpoly.deg_le_monomial X_card k m' c (by omega)),
+              mvpoly.eval_X X_card 1 v0 x hv0 (by omega),
+              mvpoly.eval_monomial X_card k m' c x hm'_m (by intro v hv; have h := rh_schur.sw_entry_le_deg X_card m' v hv; omega),
+              mvpoly.eval_monomial X_card (1 + k) m c x hm (by intro v hv; have h := rh_schur.sw_entry_le_deg X_card m v hv; omega),
+              ← hm_eq, mvpoly.monom_eval_add, mvpoly.monom_eval_single X_card v0 1 x hv0]
+          have h10 : (1 : ℕ) = 0 + 1 := rfl; rw [h10, rh_schur.sw_cpow_succ, rh_schur.sw_cpow_zero]; ring
+        have h0 := mvpoly.eval_eq_zero_imp_coeff_zero X_card (k + 1) diff hdiff_deg hdiff_ev0 d hd
+        rw [hdiff_def] at h0; unfold sernau.mvps_add sernau.mvps_smul at h0
+        have h1 : sernau.mvps_monomial X_card m c d =
+            complex.add (complex.add (sernau.mvps_monomial X_card m c d) (complex.mul (complex.neg complex.one) (sernau.mvps_mul X_card (mvpoly.X X_card v0) (sernau.mvps_monomial X_card m' c) d)))
+                        (sernau.mvps_mul X_card (mvpoly.X X_card v0) (sernau.mvps_monomial X_card m' c) d) := by ring
+        rw [h1, h0]; ring
+      -- LHS: `⟨X_{v0} * m', lin_subst A Q0⟩ = ⟨m', ∂_{v0} (lin_subst A Q0)⟩ = ∑_i A i v0 · ⟨m', lin_subst A (∂_i Q0)⟩`
+      have hm'_degD : mvpoly.deg_le X_card k (sernau.mvps_monomial X_card m' c) := mvpoly.deg_le_monomial X_card k m' c (by omega)
+      have hL1 : mvpoly.fock_pairing X_card D (sernau.mvps_monomial X_card m c) (mvpoly.lin_subst I_card X_card A Q0) =
+          mvpoly.fock_pairing X_card (k + 1) (sernau.mvps_mul X_card (mvpoly.X X_card v0) (sernau.mvps_monomial X_card m' c)) (mvpoly.lin_subst I_card X_card A Q0) := by
+        rw [← mvpoly.fock_pairing_of_deg_le X_card (k + 1) D _ _ hkD (mvpoly.deg_le_monomial X_card (k + 1) m c (by omega))]
+        have hrflQ : ∀ d : ℕ → ℕ, sernau.is_midx X_card d → mvpoly.lin_subst I_card X_card A Q0 d = mvpoly.lin_subst I_card X_card A Q0 d := by intro _ _; rfl
+        exact mvpoly.fock_pairing_congr X_card (k + 1) _ _ _ _ hmul_eq hrflQ
+      rw [hL1, mvpoly.fock_pairing_mul_X X_card k v0 _ _ hv0 hm'_degD,
+          mvpoly.fock_pairing_of_deg_le X_card k D _ _ (by omega) hm'_degD]
+      have hL2 : mvpoly.fock_pairing X_card D (sernau.mvps_monomial X_card m' c) (sernau.mvps_pderiv v0 (mvpoly.lin_subst I_card X_card A Q0)) =
+          csum I_card (fun i => complex.mul (A i v0) (mvpoly.fock_pairing X_card D (sernau.mvps_monomial X_card m' c) (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i Q0)))) := by
+        have hrflP : ∀ d : ℕ → ℕ, sernau.is_midx X_card d → sernau.mvps_monomial X_card m' c d = sernau.mvps_monomial X_card m' c d := by intro _ _; rfl
+        rw [mvpoly.fock_pairing_congr X_card D _ _ _ _ hrflP (mvpoly.pderiv_lin_subst I_card X_card D v0 A Q0 hv0 hQ0)]
+        unfold mvpoly.fock_pairing
+        have h1 : csum (sernau.box_card X_card (fun _ => D)) (fun idx =>
+              complex.mul (complex.of_real ((mvpoly.mfact X_card (sernau.box_at X_card (fun _ => D) idx) : ℕ) : ℝ))
+                (complex.mul (sernau.mvps_monomial X_card m' c (sernau.box_at X_card (fun _ => D) idx))
+                  (csum I_card (fun i => complex.mul (A i v0) (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i Q0) (sernau.box_at X_card (fun _ => D) idx)))))) =
+            csum (sernau.box_card X_card (fun _ => D)) (fun idx =>
+              csum I_card (fun i => complex.mul (A i v0)
+                (complex.mul (complex.of_real ((mvpoly.mfact X_card (sernau.box_at X_card (fun _ => D) idx) : ℕ) : ℝ))
+                  (complex.mul (sernau.mvps_monomial X_card m' c (sernau.box_at X_card (fun _ => D) idx))
+                    (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i Q0) (sernau.box_at X_card (fun _ => D) idx)))))) := by
+          apply csum.congr; intro idx _; rw [← csum.scale_left, ← csum.scale_left]; apply csum.congr; intro i _; ring
+        rw [h1, csum.swap]; apply csum.congr; intro i _; rw [← csum.scale_left]
+      rw [hL2]
+      -- Apply IH to each `i < I_card`:
+      have hL3 : csum I_card (fun i => complex.mul (A i v0) (mvpoly.fock_pairing X_card D (sernau.mvps_monomial X_card m' c) (mvpoly.lin_subst I_card X_card A (sernau.mvps_pderiv i Q0)))) =
+          csum I_card (fun i => complex.mul (A i v0) (mvpoly.fock_pairing I_card D (mvpoly.lin_subst X_card I_card (cmat.transpose A) (sernau.mvps_monomial X_card m' c)) (sernau.mvps_pderiv i Q0))) := by
+        apply csum.congr; intro i hi
+        rw [ihk m' c hm'_m hm'_deg (sernau.mvps_pderiv i Q0) (mvpoly.deg_le_pderiv I_card D i Q0 hi hQ0) (by omega)]
+      rw [hL3]
+      -- Pull `∂_i` back to `X_i` on the left via `fock_pairing_mul_X`, then sum `∑_i A i v0 · X_i = lin_subst A^T (X_{v0})`!
+      have hm'sub_deg := mvpoly.lin_subst_deg_le X_card I_card k (cmat.transpose A) (sernau.mvps_monomial X_card m' c) hm'_degD
+      have hL4 : csum I_card (fun i => complex.mul (A i v0) (mvpoly.fock_pairing I_card D (mvpoly.lin_subst X_card I_card (cmat.transpose A) (sernau.mvps_monomial X_card m' c)) (sernau.mvps_pderiv i Q0))) =
+          csum I_card (fun i => mvpoly.fock_pairing I_card (k + 1) (sernau.mvps_smul (A i v0) (sernau.mvps_mul I_card (mvpoly.X I_card i) (mvpoly.lin_subst X_card I_card (cmat.transpose A) (sernau.mvps_monomial X_card m' c)))) Q0) := by
+        apply csum.congr; intro i hi
+        rw [← mvpoly.fock_pairing_of_deg_le I_card k D _ _ (by omega) hm'sub_deg,
+            ← mvpoly.fock_pairing_mul_X I_card k i _ _ hi hm'sub_deg,
+            ← mvpoly.fock_pairing_smul_left]
+      rw [hL4]
+      -- Combine the `I_card`-sum inside `fock_pairing I_card (k + 1)`:
+      have hcomb : csum I_card (fun i => mvpoly.fock_pairing I_card (k + 1) (sernau.mvps_smul (A i v0) (sernau.mvps_mul I_card (mvpoly.X I_card i) (mvpoly.lin_subst X_card I_card (cmat.transpose A) (sernau.mvps_monomial X_card m' c)))) Q0) =
+          mvpoly.fock_pairing I_card (k + 1) (sernau.mvps_mul I_card (sernau.mvps_linear I_card (fun i => A i v0)) (mvpoly.lin_subst X_card I_card (cmat.transpose A) (sernau.mvps_monomial X_card m' c))) Q0 := by
+        unfold mvpoly.fock_pairing; rw [csum.swap]; apply csum.congr; intro idx hidx
+        have he := ((sernau.box_at_spec I_card (fun _ => k + 1)).2.1 idx hidx).1
+        have hsum_coeff : csum I_card (fun i => sernau.mvps_smul (A i v0) (sernau.mvps_mul I_card (mvpoly.X I_card i) (mvpoly.lin_subst X_card I_card (cmat.transpose A) (sernau.mvps_monomial X_card m' c))) (sernau.box_at I_card (fun _ => k + 1) idx)) =
+            sernau.mvps_mul I_card (sernau.mvps_linear I_card (fun i => A i v0)) (mvpoly.lin_subst X_card I_card (cmat.transpose A) (sernau.mvps_monomial X_card m' c)) (sernau.box_at I_card (fun _ => k + 1) idx) := by
+          unfold sernau.mvps_smul sernau.mvps_mul sernau.mvps_linear mvpoly.X sernau.mvps_monomial sernau.midx_single
+          have hp : csum I_card (fun i =>
+                complex.mul (A i v0)
+                  (csum (sernau.box_card I_card (sernau.box_at I_card (fun _ => k + 1) idx)) (fun j =>
+                    complex.mul (if (∀ x < I_card, sernau.box_at I_card (sernau.box_at I_card (fun _ => k + 1) idx) j x = if x = i then 1 else 0) then complex.one else complex.zero)
+                                (mvpoly.lin_subst X_card I_card (cmat.transpose A) (sernau.mvps_monomial X_card m' c) (sernau.midx_sub (sernau.box_at I_card (fun _ => k + 1) idx) (sernau.box_at I_card (sernau.box_at I_card (fun _ => k + 1) idx) j)))))) =
+              csum I_card (fun i =>
+                csum (sernau.box_card I_card (sernau.box_at I_card (fun _ => k + 1) idx)) (fun j =>
+                  complex.mul (A i v0)
+                    (complex.mul (if (∀ x < I_card, sernau.box_at I_card (sernau.box_at I_card (fun _ => k + 1) idx) j x = if x = i then 1 else 0) then complex.one else complex.zero)
+                                 (mvpoly.lin_subst X_card I_card (cmat.transpose A) (sernau.mvps_monomial X_card m' c) (sernau.midx_sub (sernau.box_at I_card (fun _ => k + 1) idx) (sernau.box_at I_card (sernau.box_at I_card (fun _ => k + 1) idx) j)))))) := by
+            apply csum.congr; intro i _; rw [← csum.scale_left]
+          rw [hp, csum.swap]; apply csum.congr; intro j _
+          rw [← csum.scale_right]; apply csum.congr; intro i _
+          by_cases h : ∀ y < I_card, sernau.box_at I_card (sernau.box_at I_card (fun _ => k + 1) idx) j y = if y = i then 1 else 0
+          · have hx : ∀ x < I_card, sernau.box_at I_card (sernau.box_at I_card (fun _ => k + 1) idx) j x = if x = i then 1 else 0 := h
+            rw [if_pos h, if_pos hx]; ring
+          · have hnx : ¬ (∀ x < I_card, sernau.box_at I_card (sernau.box_at I_card (fun _ => k + 1) idx) j x = if x = i then 1 else 0) := h
+            rw [if_neg h, if_neg hnx]; ring
+        have h1 : csum I_card (fun i =>
+              complex.mul (complex.of_real ((mvpoly.mfact I_card (sernau.box_at I_card (fun _ => k + 1) idx) : ℕ) : ℝ))
+                (complex.mul (sernau.mvps_smul (A i v0) (sernau.mvps_mul I_card (mvpoly.X I_card i) (mvpoly.lin_subst X_card I_card (cmat.transpose A) (sernau.mvps_monomial X_card m' c))) (sernau.box_at I_card (fun _ => k + 1) idx))
+                  (Q0 (sernau.box_at I_card (fun _ => k + 1) idx)))) =
+            complex.mul (complex.of_real ((mvpoly.mfact I_card (sernau.box_at I_card (fun _ => k + 1) idx) : ℕ) : ℝ))
+              (complex.mul (csum I_card (fun i => sernau.mvps_smul (A i v0) (sernau.mvps_mul I_card (mvpoly.X I_card i) (mvpoly.lin_subst X_card I_card (cmat.transpose A) (sernau.mvps_monomial X_card m' c))) (sernau.box_at I_card (fun _ => k + 1) idx)))
+                (Q0 (sernau.box_at I_card (fun _ => k + 1) idx))) := by
+          rw [csum.scale_left, csum.scale_right]
+        rw [h1, hsum_coeff]
+      rw [hcomb]
+      -- Identify `mvps_mul (linear (A · v0)) (lin_subst A^T m') = lin_subst A^T (X_{v0} * m') = lin_subst A^T m`!
+      have hident : ∀ e : ℕ → ℕ, sernau.is_midx I_card e →
+          sernau.mvps_mul I_card (sernau.mvps_linear I_card (fun i => A i v0)) (mvpoly.lin_subst X_card I_card (cmat.transpose A) (sernau.mvps_monomial X_card m' c)) e =
+          mvpoly.lin_subst X_card I_card (cmat.transpose A) (sernau.mvps_monomial X_card m c) e := by
+        intro e he
+        have hlinX : ∀ w : ℕ → ℕ, sernau.is_midx I_card w →
+            sernau.mvps_linear I_card (fun i => A i v0) w = mvpoly.lin_subst X_card I_card (cmat.transpose A) (mvpoly.X X_card v0) w := by
+          intro w hw; rw [mvpoly.lin_subst_X X_card I_card v0 (cmat.transpose A) hv0 w hw]; unfold cmat.transpose; trivial
+        have hrflM : ∀ w : ℕ → ℕ, sernau.is_midx I_card w →
+            mvpoly.lin_subst X_card I_card (cmat.transpose A) (sernau.mvps_monomial X_card m' c) w =
+            mvpoly.lin_subst X_card I_card (cmat.transpose A) (sernau.mvps_monomial X_card m' c) w := by intro _ _; rfl
+        rw [(sernau.mvps_ring_and_deg_helpers 1 I_card).2.2.2.2.2.2 _ _ _ _ e hlinX hrflM he,
+            ← mvpoly.lin_subst_mul X_card I_card (cmat.transpose A) (mvpoly.X X_card v0) (sernau.mvps_monomial X_card m' c) e he]
+        unfold mvpoly.lin_subst sernau.mvps_subst; apply csum.congr; intro idx hidx
+        rw [hmul_eq _ (rh_schur.sw_of_is_midx X_card _ ((sernau.box_at_spec X_card (fun _ => sernau.midx_deg I_card e)).2.1 idx hidx).1)]
+      have hrflQ0 : ∀ e : ℕ → ℕ, sernau.is_midx I_card e → Q0 e = Q0 e := by intro _ _; rfl
+      have hdegk1_sub := mvpoly.lin_subst_deg_le X_card I_card (k + 1) (cmat.transpose A) (sernau.mvps_monomial X_card m c) (mvpoly.deg_le_monomial X_card (k + 1) m c (by omega))
+      rw [mvpoly.fock_pairing_congr I_card (k + 1) _ _ _ _ hident hrflQ0,
+          mvpoly.fock_pairing_of_deg_le I_card (k + 1) D _ _ hkD hdegk1_sub]
+  -- Sum `hmon` over `m ∈ box(X_card, D)`!
+  have hbox := sernau.box_at_spec X_card (fun _ => D)
+  set P_sum : ℕ → (ℕ → ℕ) → ℂ := fun t d =>
+    csum t (fun idx => sernau.mvps_monomial X_card (sernau.box_at X_card (fun _ => D) idx) (P (sernau.box_at X_card (fun _ => D) idx)) d) with hPs_def
+  have hP_eq : ∀ d : ℕ → ℕ, sernau.is_midx X_card d → P d = P_sum (sernau.box_card X_card (fun _ => D)) d := by
+    intro d hd; rw [hPs_def]
+    by_cases hgt : D < sernau.midx_deg X_card d
+    · rw [hP d hd hgt]; symm; apply csum.zero_of_all_zero; intro idx hidx; unfold sernau.mvps_monomial
+      by_cases h : ∀ v < X_card, d v = sernau.box_at X_card (fun _ => D) idx v
+      · have hd_eq : sernau.box_at X_card (fun _ => D) idx = d := by
+          funext v; by_cases hv : v < X_card; exact (h v hv).symm
+          rw [(hbox.2.1 idx hidx).1 v (by omega), hd v (by omega)]
+        rw [if_pos h, hd_eq, hP d hd hgt]
+      · rw [if_neg h]
+    · have hle : ∀ v < X_card, d v ≤ D := by intro v hv; have h := rh_schur.sw_entry_le_deg X_card d v hv; omega
+      have hsp := hbox.2.2 d hd hle; set i0 := sernau.box_idx X_card (fun _ => D) d with hi0_def
+      have hz : ∀ idx < sernau.box_card X_card (fun _ => D), idx ≠ i0 →
+          sernau.mvps_monomial X_card (sernau.box_at X_card (fun _ => D) idx) (P (sernau.box_at X_card (fun _ => D) idx)) d = complex.zero := by
+        intro idx hidx hne; unfold sernau.mvps_monomial
+        have hnot : ¬ (∀ v < X_card, d v = sernau.box_at X_card (fun _ => D) idx v) := by
+          intro hall
+          have ha_eq : sernau.box_at X_card (fun _ => D) idx = d := by
+            funext v; by_cases hv : v < X_card; exact (hall v hv).symm
+            rw [(hbox.2.1 idx hidx).1 v (by omega), hd v (by omega)]
+          exact hne (by rw [← (hbox.2.1 idx hidx).2.2, ha_eq, hi0_def])
+        rw [if_neg hnot]
+      rw [(sernau.csum_zero_and_single).2 (sernau.box_card X_card (fun _ => D)) i0 _ hsp.1 hz, hsp.2]
+      unfold sernau.mvps_monomial; have hrefl : ∀ _ : ℕ, True := by intro _; trivial
+      rw [if_pos hrefl]
+  have hsub_eq : ∀ e : ℕ → ℕ, sernau.is_midx I_card e →
+      mvpoly.lin_subst X_card I_card (cmat.transpose A) P e =
+      mvpoly.lin_subst X_card I_card (cmat.transpose A) (P_sum (sernau.box_card X_card (fun _ => D))) e := by
+    intro e _; unfold mvpoly.lin_subst sernau.mvps_subst; apply csum.congr; intro idx hidx
+    rw [hP_eq _ (rh_schur.sw_of_is_midx X_card _ ((sernau.box_at_spec X_card (fun _ => sernau.midx_deg I_card e)).2.1 idx hidx).1)]
+  have hrflLQ : ∀ d : ℕ → ℕ, sernau.is_midx X_card d → mvpoly.lin_subst I_card X_card A Q d = mvpoly.lin_subst I_card X_card A Q d := by intro _ _; rfl
+  have hrflQ : ∀ e : ℕ → ℕ, sernau.is_midx I_card e → Q e = Q e := by intro _ _; rfl
+  rw [mvpoly.fock_pairing_congr X_card D _ _ _ _ hP_eq hrflLQ,
+      mvpoly.fock_pairing_congr I_card D _ _ _ _ hsub_eq hrflQ]
+  have hrec : ∀ t ≤ sernau.box_card X_card (fun _ => D),
+      mvpoly.fock_pairing X_card D (P_sum t) (mvpoly.lin_subst I_card X_card A Q) =
+      mvpoly.fock_pairing I_card D (mvpoly.lin_subst X_card I_card (cmat.transpose A) (P_sum t)) Q
+    intro t; induction t with _ r ihr hr
+    · have hzL : ∀ d : ℕ → ℕ, sernau.is_midx X_card d → P_sum 0 d = complex.zero := by
+        intro _ _; rw [hPs_def, csum.zero]
+      have hzR : ∀ e : ℕ → ℕ, sernau.is_midx I_card e → mvpoly.lin_subst X_card I_card (cmat.transpose A) (P_sum 0) e = complex.zero := by
+        intro _ _; unfold mvpoly.lin_subst sernau.mvps_subst; apply csum.zero_of_all_zero; intro _ _; rw [hPs_def, csum.zero, complex.zero_mul]
+      have hL0 : mvpoly.fock_pairing X_card D (P_sum 0) (mvpoly.lin_subst I_card X_card A Q) = complex.zero := by
+        unfold mvpoly.fock_pairing; apply csum.zero_of_all_zero; intro idx hidx
+        rw [hzL _ (rh_schur.sw_of_is_midx X_card _ ((sernau.box_at_spec X_card (fun _ => D)).2.1 idx hidx).1), complex.zero_mul, complex.mul_zero]
+      have hR0 : mvpoly.fock_pairing I_card D (mvpoly.lin_subst X_card I_card (cmat.transpose A) (P_sum 0)) Q = complex.zero := by
+        unfold mvpoly.fock_pairing; apply csum.zero_of_all_zero; intro idx hidx
+        rw [hzR _ (rh_schur.sw_of_is_midx I_card _ ((sernau.box_at_spec I_card (fun _ => D)).2.1 idx hidx).1), complex.zero_mul, complex.mul_zero]
+      rw [hL0, hR0]
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      set m := sernau.box_at X_card (fun _ => D) r with hm_def
+      have hm_sp := hbox.2.1 r (by omega); rw [← hm_def] at hm_sp
+      have hsp : P_sum (r + 1) = sernau.mvps_add (P_sum r) (sernau.mvps_monomial X_card m (P m)) := by
+        funext d; rw [hPs_def, csum.succ, ← hm_def]; unfold sernau.mvps_add; trivial
+      rw [hsp, mvpoly.fock_pairing_add_left]
+      have hsub_add : ∀ e : ℕ → ℕ, sernau.is_midx I_card e →
+          mvpoly.lin_subst X_card I_card (cmat.transpose A) (sernau.mvps_add (P_sum r) (sernau.mvps_monomial X_card m (P m))) e =
+          sernau.mvps_add (mvpoly.lin_subst X_card I_card (cmat.transpose A) (P_sum r)) (mvpoly.lin_subst X_card I_card (cmat.transpose A) (sernau.mvps_monomial X_card m (P m))) e := by
+        intro e _; exact mvpoly.lin_subst_add X_card I_card (cmat.transpose A) _ _ e
+      rw [mvpoly.fock_pairing_congr I_card D _ _ _ _ hsub_add hrflQ, mvpoly.fock_pairing_add_left, ihr (by omega)]
+      by_cases hmD : sernau.midx_deg X_card m ≤ D
+      · rw [hmon (sernau.midx_deg X_card m) m (P m) (rh_schur.sw_of_is_midx X_card m hm_sp.1) rfl Q hQ hmD]
+      · have hPm0 : P m = complex.zero := hP m (rh_schur.sw_of_is_midx X_card m hm_sp.1) (by omega)
+        rw [hPm0]
+        have hzL : ∀ d : ℕ → ℕ, sernau.is_midx X_card d → sernau.mvps_monomial X_card m complex.zero d = complex.zero := by
+          intro d _; unfold sernau.mvps_monomial
+          by_cases h : ∀ v < X_card, d v = m v
+          · rw [if_pos h]
+          · rw [if_neg h]
+        have hzR : ∀ e : ℕ → ℕ, sernau.is_midx I_card e → mvpoly.lin_subst X_card I_card (cmat.transpose A) (sernau.mvps_monomial X_card m complex.zero) e = complex.zero := by
+          intro e _; unfold mvpoly.lin_subst sernau.mvps_subst; apply csum.zero_of_all_zero; intro idx hidx
+          rw [hzL _ (rh_schur.sw_of_is_midx X_card _ ((sernau.box_at_spec X_card (fun _ => sernau.midx_deg I_card e)).2.1 idx hidx).1), complex.zero_mul]
+        have hL0 : mvpoly.fock_pairing X_card D (sernau.mvps_monomial X_card m complex.zero) (mvpoly.lin_subst I_card X_card A Q) = complex.zero := by
+          unfold mvpoly.fock_pairing; apply csum.zero_of_all_zero; intro idx hidx
+          rw [hzL _ (rh_schur.sw_of_is_midx X_card _ ((sernau.box_at_spec X_card (fun _ => D)).2.1 idx hidx).1), complex.zero_mul, complex.mul_zero]
+        have hR0 : mvpoly.fock_pairing I_card D (mvpoly.lin_subst X_card I_card (cmat.transpose A) (sernau.mvps_monomial X_card m complex.zero)) Q = complex.zero := by
+          unfold mvpoly.fock_pairing; apply csum.zero_of_all_zero; intro idx hidx
+          rw [hzR _ (rh_schur.sw_of_is_midx I_card _ ((sernau.box_at_spec I_card (fun _ => D)).2.1 idx hidx).1), complex.zero_mul, complex.mul_zero]
+        rw [hL0, hR0]
+  exact hrec (sernau.box_card X_card (fun _ => D)) (by omega)
+
+-- Immediate corollary: `⟨row_subst Z P, Q⟩ = ⟨P, row_subst Z^T Q⟩` (`Nabla.lean:56`)!
++ mvpoly.fock_pairing_row_subst (n' n k D : ℕ) (Z : ℕ → ℕ → ℂ) (P Q : (ℕ → ℕ) → ℂ)
+    (hP : mvpoly.deg_le (n' * k) D P) (hQ : mvpoly.deg_le (n * k) D Q) :
+    mvpoly.fock_pairing (n * k) D (mvpoly.row_subst n' n k Z P) Q =
+    mvpoly.fock_pairing (n' * k) D P (mvpoly.row_subst n n' k (cmat.transpose Z) Q)
+  unfold mvpoly.row_subst
+  rw [mvpoly.fock_pairing_comm, mvpoly.fock_pairing_lin_subst (n' * k) (n * k) D (mvpoly.row_subst_mat k Z) Q P hQ hP,
+      mvpoly.fock_pairing_comm]
+  have htr : cmat.transpose (mvpoly.row_subst_mat k Z) = mvpoly.row_subst_mat k (cmat.transpose Z) := by
+    funext i; funext j; unfold cmat.transpose mvpoly.row_subst_mat
+    by_cases h : j % k = i % k
+    · rw [if_pos h, if_pos h.symm]
+    · have h' : ¬ (i % k = j % k) := by intro he; exact h he.symm
+      rw [if_neg h, if_neg h']
+  rw [htr]
+
+-- Subring preservation & `Aut(ℂ)` equivariance of `mvpoly.lin_subst`:
++ mvpoly.lin_subst_subring (I_card X_card : ℕ) (R : ℂ → Prop) (hR : csubring R)
+    (A : ℕ → ℕ → ℂ) (P : (ℕ → ℕ) → ℂ)
+    (hA : ∀ i < I_card, ∀ v < X_card, R (A i v))
+    (hP : ∀ e : ℕ → ℕ, sernau.is_midx I_card e → R (P e)) :
+    ∀ d : ℕ → ℕ, sernau.is_midx X_card d → R (mvpoly.lin_subst I_card X_card A P d)
+  have hcsum_mem : ∀ (t : ℕ) (g : ℕ → ℂ), (∀ j < t, R (g j)) → R (csum t g) := by
+    intro t g; induction t with _ q ihq hg; (rw [csum.zero]; exact hR.1)
+    rw [succ_eq_add_one.nat] at hg ⊢; rw [csum.succ]
+    exact hR.2.2.1 _ _ (ihq (fun j hj => hg j (by omega))) (hg q (by omega))
+  have hmul_mem : ∀ (F G : (ℕ → ℕ) → ℂ), (∀ u : ℕ → ℕ, sernau.is_midx X_card u → R (F u)) →
+      (∀ u : ℕ → ℕ, sernau.is_midx X_card u → R (G u)) →
+      ∀ u : ℕ → ℕ, sernau.is_midx X_card u → R (sernau.mvps_mul X_card F G u) := by
+    intro F G hF hG u hu; unfold sernau.mvps_mul
+    apply hcsum_mem; intro idx hidx
+    have ha_m := rh_schur.sw_of_is_midx X_card _ ((sernau.box_at_spec X_card u).2.1 idx hidx).1
+    exact hR.2.2.2.2 _ _ (hF _ ha_m) (hG _ (rh_schur.sw_is_midx_sub X_card u (sernau.box_at X_card u idx) hu))
+  have hlin_mem : ∀ i < I_card, ∀ u : ℕ → ℕ, sernau.is_midx X_card u → R (sernau.mvps_linear X_card (fun v => A i v) u) := by
+    intro i hi u _; unfold sernau.mvps_linear
+    apply hcsum_mem; intro v hv
+    by_cases h : ∀ y < X_card, u y = if y = v then 1 else 0
+    · rw [if_pos h]; exact hA i hi v hv
+    · rw [if_neg h]; exact hR.1
+  have hpow_mem : ∀ i < I_card, ∀ k : ℕ, ∀ u : ℕ → ℕ, sernau.is_midx X_card u →
+      R (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) k u) := by
+    intro i hi k; induction k with u _ r ihr u hu
+    · unfold sernau.mvps_pow sernau.mvps_one
+      by_cases h : ∀ v < X_card, u v = 0
+      · rw [if_pos h]; exact hR.2.1
+      · rw [if_neg h]; exact hR.1
+    · rw [succ_eq_add_one.nat]
+      have hs : sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (r + 1) u =
+          sernau.mvps_mul X_card (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) r) (sernau.mvps_linear X_card (fun v => A i v)) u := rfl
+      rw [hs]; exact hmul_mem _ _ ihr (hlin_mem i hi) u hu
+  have hpp_mem : ∀ (e : ℕ → ℕ) (m : ℕ), m ≤ I_card → ∀ u : ℕ → ℕ, sernau.is_midx X_card u →
+      R (sernau.mvps_prod X_card m (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (e i)) u) := by
+    intro e m; induction m with _ u _ r ihr hm u hu
+    · unfold sernau.mvps_prod sernau.mvps_one
+      by_cases h : ∀ v < X_card, u v = 0
+      · rw [if_pos h]; exact hR.2.1
+      · rw [if_neg h]; exact hR.1
+    · rw [succ_eq_add_one.nat] at hm ⊢
+      have hs : sernau.mvps_prod X_card (r + 1) (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (e i)) u =
+          sernau.mvps_mul X_card (sernau.mvps_prod X_card r (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (e i)))
+                                 (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A r v)) (e r)) u := rfl
+      rw [hs]; exact hmul_mem _ _ (ihr (by omega)) (hpow_mem r (by omega) (e r)) u hu
+  intro d hd; unfold mvpoly.lin_subst sernau.mvps_subst
+  apply hcsum_mem; intro idx hidx
+  have he_m := rh_schur.sw_of_is_midx I_card _ ((sernau.box_at_spec I_card (fun _ => sernau.midx_deg X_card d)).2.1 idx hidx).1
+  exact hR.2.2.2.2 _ _ (hP _ he_m) (hpp_mem (sernau.box_at I_card (fun _ => sernau.midx_deg X_card d) idx) I_card (by omega) d hd)
+
++ mvpoly.lin_subst_aut (I_card X_card : ℕ) (f : ℂ → ℂ) (hf : cfield_aut f)
+    (A : ℕ → ℕ → ℂ) (P : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) :
+    f (mvpoly.lin_subst I_card X_card A P d) =
+    mvpoly.lin_subst I_card X_card (fun i v => f (A i v)) (fun e => f (P e)) d
+  have hmul_aut : ∀ (F G : (ℕ → ℕ) → ℂ) (u : ℕ → ℕ),
+      f (sernau.mvps_mul X_card F G u) = sernau.mvps_mul X_card (fun a => f (F a)) (fun b => f (G b)) u := by
+    intro F G u; unfold sernau.mvps_mul; rw [cfield_aut.csum f hf]; apply csum.congr; intro _ _; exact hf.2.2.1 _ _
+  have hlin_aut : ∀ (i : ℕ) (u : ℕ → ℕ),
+      f (sernau.mvps_linear X_card (fun v => A i v) u) = sernau.mvps_linear X_card (fun v => f (A i v)) u := by
+    intro i u; unfold sernau.mvps_linear; rw [cfield_aut.csum f hf]; apply csum.congr; intro v _
+    by_cases h : ∀ y < X_card, u y = if y = v then 1 else 0
+    · rw [if_pos h, if_pos h]
+    · rw [if_neg h, if_neg h, cfield_aut.zero f hf]
+  have hpow_aut : ∀ (i k : ℕ) (u : ℕ → ℕ),
+      f (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) k u) =
+      sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => f (A i v))) k u := by
+    intro i k; induction k with u r ihr u
+    · unfold sernau.mvps_pow sernau.mvps_one
+      by_cases h : ∀ v < X_card, u v = 0
+      · rw [if_pos h, hf.1]
+      · rw [if_neg h, cfield_aut.zero f hf]
+    · rw [succ_eq_add_one.nat]
+      have hs1 : sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (r + 1) u =
+          sernau.mvps_mul X_card (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) r) (sernau.mvps_linear X_card (fun v => A i v)) u := rfl
+      have hs2 : sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => f (A i v))) (r + 1) u =
+          sernau.mvps_mul X_card (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => f (A i v))) r) (sernau.mvps_linear X_card (fun v => f (A i v))) u := rfl
+      rw [hs1, hs2, hmul_aut]
+      have h1 : (fun a => f (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) r a)) =
+          sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => f (A i v))) r := by funext a; exact ihr a
+      have h2 : (fun b => f (sernau.mvps_linear X_card (fun v => A i v) b)) =
+          sernau.mvps_linear X_card (fun v => f (A i v)) := by funext b; exact hlin_aut i b
+      rw [h1, h2]
+  have hpp_aut : ∀ (e : ℕ → ℕ) (m : ℕ) (u : ℕ → ℕ),
+      f (sernau.mvps_prod X_card m (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (e i)) u) =
+      sernau.mvps_prod X_card m (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => f (A i v))) (e i)) u := by
+    intro e m; induction m with u r ihr u
+    · unfold sernau.mvps_prod sernau.mvps_one
+      by_cases h : ∀ v < X_card, u v = 0
+      · rw [if_pos h, hf.1]
+      · rw [if_neg h, cfield_aut.zero f hf]
+    · rw [succ_eq_add_one.nat]
+      have hs1 : sernau.mvps_prod X_card (r + 1) (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (e i)) u =
+          sernau.mvps_mul X_card (sernau.mvps_prod X_card r (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (e i)))
+                                 (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A r v)) (e r)) u := rfl
+      have hs2 : sernau.mvps_prod X_card (r + 1) (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => f (A i v))) (e i)) u =
+          sernau.mvps_mul X_card (sernau.mvps_prod X_card r (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => f (A i v))) (e i)))
+                                 (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => f (A r v))) (e r)) u := rfl
+      rw [hs1, hs2, hmul_aut]
+      have h1 : (fun a => f (sernau.mvps_prod X_card r (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A i v)) (e i)) a)) =
+          sernau.mvps_prod X_card r (fun i => sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => f (A i v))) (e i)) := by funext a; exact ihr a
+      have h2 : (fun b => f (sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => A r v)) (e r) b)) =
+          sernau.mvps_pow X_card (sernau.mvps_linear X_card (fun v => f (A r v))) (e r) := by funext b; exact hpow_aut r (e r) b
+      rw [h1, h2]
+  unfold mvpoly.lin_subst sernau.mvps_subst; rw [cfield_aut.csum f hf]
+  apply csum.congr; intro idx _
+  rw [hf.2.2.1]; unfold sernau.mvps_prod_pow; rw [hpp_aut]
+
+
+-- ====================================================================================

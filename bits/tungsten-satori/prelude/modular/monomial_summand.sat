@@ -1,0 +1,52 @@
+-- A monomial frame acting by the identity on one summand
+-- transports its full matrix algebra independently of the weights.
+import modular.monomial_chart
+import algebra.valued_matrix_and_sylvester
+
++ cuwa.axis.complement (b s : ℕ) (σ : ℕ → ℕ) (perm : cuwa.reindex (b+s) σ)
+    (fixed : ∀ i<b, σ i=s+i) (i : ℕ) (hi : i<b+s) (out : ¬i<b) :
+    σ i<s
+  by_contra h
+  have a := perm.bound i hi
+  have l : σ i-s<b := by omega
+  have eq : σ i=σ (σ i-s) := by rw [fixed _ l]; omega
+  have e := perm.inj i hi (σ i-s) (by omega) eq
+  omega
+
++ cuwa.axis.summand (b s : ℕ) (σ : ℕ → ℕ) (perm : cuwa.reindex (b+s) σ)
+    (a : ℕ → ℂ) (nz : ∀ i<b+s, a i≠complex.zero)
+    (fixed : ∀ i<b, σ i=s+i) (one : ∀ i<b, a i=complex.one) (g : ℕ → ℕ → ℂ) :
+    cmat.eq_on (b+s) (cuwa.position (b+s) (cuwa.axis σ a) (cuwa.back σ a) (cmat.block_diag s cmat.id g)) (cmat.block_diag b g cmat.id)
+  intro i hi j hj
+  rw [cuwa.axis.position (b+s) σ perm a _ i hi j hj]
+  by_cases x : i<b
+  · by_cases y : j<b
+    · rw [cmat.block_diag_tl b _ _ i j x y,fixed i x,fixed j y,one i x,one j y,cmat.block_diag_br s _ _ (s+i) (s+j) (by omega) (by omega)]
+      have u : s+i-s=i := by omega
+      have v : s+j-s=j := by omega
+      rw [u,v,complex.inv_one,complex.one_mul,complex.mul_one]
+    have z := cuwa.axis.complement b s σ perm fixed j hj y
+    rw [cmat.block_diag_tr b _ _ i j x y,cmat.block_diag_bl s _ _ (σ i) (σ j) (by rw [fixed i x]; omega) z,complex.mul_zero,complex.zero_mul]
+  have l := cuwa.axis.complement b s σ perm fixed i hi x
+  by_cases y : j<b
+  · rw [cmat.block_diag_bl b _ _ i j x y,cmat.block_diag_tr s _ _ (σ i) (σ j) l (by rw [fixed j y]; omega),complex.mul_zero,complex.zero_mul]
+  have r := cuwa.axis.complement b s σ perm fixed j hj y
+  rw [cmat.block_diag_br b _ _ i j x y,cmat.block_diag_tl s _ _ _ _ l r,cuwa.reindex.id _ σ perm i j hi hj]
+  by_cases eq : i=j
+  · rw [eq]
+    change complex.mul (complex.mul (a j) complex.one) (complex.inv (a j))=complex.one
+    rw [complex.mul_one,complex.mul_inv_cancel _ (nz j hj)]
+  unfold cmat.id; rw [if_neg eq,if_neg (by omega),complex.mul_zero,complex.zero_mul]
+
++ cuwa.back.summand (b s : ℕ) (σ : ℕ → ℕ) (perm : cuwa.reindex (b+s) σ)
+    (a : ℕ → ℂ) (nz : ∀ i<b+s, a i≠complex.zero)
+    (fixed : ∀ i<b, σ i=s+i) (one : ∀ i<b, a i=complex.one) (g : ℕ → ℕ → ℂ) :
+    cmat.eq_on (b+s) (cuwa.position (b+s) (cuwa.back σ a) (cuwa.axis σ a) (cmat.block_diag b g cmat.id)) (cmat.block_diag s cmat.id g)
+  have h := cuwa.axis.summand b s σ perm a nz fixed one g
+  have inv := cuwa.axis.inverse (b+s) σ perm a nz
+  have eq := cuwa.position.undo (b+s) _ _ (cmat.block_diag s cmat.id g) inv
+  have l := cmat.mul_eq_on (b+s) _ _ _ _ (cmat.eq_on_refl (b+s) (cuwa.back σ a)) h
+  have u := cmat.mul_eq_on (b+s) _ _ _ _ l (cmat.eq_on_refl (b+s) (cuwa.axis σ a))
+  intro i hi j hj; unfold cuwa.position
+  rw [←u i hi j hj]
+  exact eq i hi j hj

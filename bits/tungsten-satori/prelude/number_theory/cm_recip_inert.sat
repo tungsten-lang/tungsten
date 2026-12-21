@@ -714,7 +714,7 @@ import number_theory.hecke_split
     have hsx : ∃ s : ℕ, t = 2 * s := ⟨t / 2, by omega⟩
     obtain ⟨s, hs⟩ := hsx
     have e3 : j = 2 * (s * q) := by rw [hjq, hr0, hs]; ring
-    omega
+    rw [e3, mul_mod_right.nat] at hjodd; omega
   · intro s hs0 hst hps
     exact hmin s hst ⟨by omega, hps⟩
 

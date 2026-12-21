@@ -1,0 +1,4 @@
+import algebra.diagonal_shear_action
+
+#axioms cmat.diag_lower.column
+#axioms cmat.lower_inverse.column

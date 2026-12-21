@@ -1,0 +1,13 @@
+import modular.finite_matrix_precision
+
+#axioms fprec.matrix.mul
+#axioms fprec.matrix.minor
+#axioms fprec.sign
+#axioms fprec.matrix.det
+#axioms fprec.matrix.inv
+#axioms fprec.matrix.fixed
+#axioms fprec.matrix.id
+#axioms fprec.matrix.scale
+#axioms fprec.matrix.add
+#axioms fprec.matrix.sub
+#axioms fprec.matrix.test

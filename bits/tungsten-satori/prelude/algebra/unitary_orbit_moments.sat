@@ -1,0 +1,188 @@
+-- Correlations in a finite unitary orbit, with coordinates read only
+-- inside the representation dimension.
+import algebra.fin_group_characters
+import algebra.dyad_spread
+import algebra.spectral_det
+
++ FinGroup.sum_mul_left (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (hg : FinGroup N e mul inv) (s : ℕ) (hs : s<N) (f : ℕ → ℝ) :
+    (∑ t<N, f (mul s t))=∑ t<N, f t
+  have h := FinGroup.csum_mul_left N e mul inv hg s hs (fun t => complex.of_real (f t))
+  rw [csum.of_real_eq,csum.of_real_eq] at h
+  exact complex.of_real_inj _ _ h
+
++ galg.orbit_pair (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d : ℕ)
+    (hg : FinGroup N e mul inv) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e mul d ρ)
+    (s t : ℕ) (hs : s<N) (ht : t<N) (x y : ℕ → ℂ) :
+    cdot d (cmat.apply d (ρ t) y) (cmat.apply d (ρ s) x)=
+      cdot d (cmat.apply d (ρ (mul (inv s) t)) y) x
+  have h : cdot d (cmat.apply d (ρ s) x) (cmat.apply d (ρ t) y)=
+      cdot d x (cmat.apply d (ρ (mul (inv s) t)) y)
+    rw [cdot.apply_adj]
+    apply cdot.congr_right; intro i hi
+    rw [←cmat.apply_mul_rect d d]
+    unfold cmat.apply; apply csum.congr; intro j hj
+    have eq : cmat.mul d (cmat.adj (ρ s)) (ρ t) i j=ρ (mul (inv s) t) i j
+      rw [rep.1.map_mul (inv s) (hg.inv_lt s hs) t ht i hi j hj]
+      apply cmat.mul_congr_left; intro k hk
+      exact (galg.unitary_rep_inv_eq_adj N e mul inv d hg ρ rep s hs i hi k hk).symm
+    rw [eq]
+  rw [←cdot.conj_symm d (cmat.apply d (ρ s) x),h,cdot.conj_symm]
+
++ galg.orbit_one (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d : ℕ)
+    (hg : FinGroup N e mul inv) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e mul d ρ) (x y : ℕ → ℂ) :
+    cdot d (cmat.apply d (ρ e) y) x=cdot d y x
+  apply cdot.congr_left; intro i hi
+  rw [←cmat.apply_id_m50 d y i hi]
+  unfold cmat.apply; apply csum.congr; intro j hj
+  rw [rep.1.map_one i hi j hj]
+
++ galg.orbit_isometry (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d : ℕ)
+    (hg : FinGroup N e mul inv) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e mul d ρ)
+    (s : ℕ) (hs : s<N) (x y : ℕ → ℂ) :
+    cdot d (cmat.apply d (ρ s) y) (cmat.apply d (ρ s) x)=cdot d y x
+  rw [galg.orbit_pair N e mul inv d hg ρ rep s s hs hs x y,hg.inv_mul s hs]
+  exact galg.orbit_one N e mul inv d hg ρ rep x y
+
+-- The second moment is a single sum over the relative position s⁻¹t.
+-> galg.orbit_matrix (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (s i x : ℕ) : ℂ :=
+  cmat.apply d (ρ s) (fun k => Q k x) i
+
+-> galg.orbit_coeff (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (s x y : ℕ) : ℂ :=
+  cdot d (cmat.apply d (ρ s) (fun i => Q i y)) (fun i => Q i x)
+
++ galg.orbit_column (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (s x : ℕ) :
+    (fun i => galg.orbit_matrix d ρ Q s i x)=cmat.apply d (ρ s) (fun k => Q k x)
+  funext i; rfl
+
++ galg.orbit_energy (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d : ℕ)
+    (hg : FinGroup N e mul inv) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e mul d ρ)
+    (m : ℕ) (Q : ℕ → ℕ → ℂ) :
+    (∑ s<N, ∑ t<N, ∑ x<m, ∑ y<m,
+      complex.norm_sq (cdot d (fun i => galg.orbit_matrix d ρ Q t i y) (fun i => galg.orbit_matrix d ρ Q s i x)))=
+      (N : ℝ)*(∑ t<N, ∑ x<m, ∑ y<m, complex.norm_sq (galg.orbit_coeff d ρ Q t x y))
+  rw [←sum_const.real]
+  apply sum_below.congr; intro s hs
+  rw [←FinGroup.sum_mul_left N e mul inv hg (inv s) (hg.inv_lt s hs) (fun t => ∑ x<m, ∑ y<m, complex.norm_sq (galg.orbit_coeff d ρ Q t x y))]
+  apply sum_below.congr; intro t ht
+  apply sum_below.congr; intro x hx
+  apply sum_below.congr; intro y hy
+  rw [galg.orbit_column,galg.orbit_column]
+  unfold galg.orbit_coeff
+  rw [galg.orbit_pair N e mul inv d hg ρ rep s t hs ht]
+
++ galg.orbit_commuting_norm (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d : ℕ)
+    (hg : FinGroup N e mul inv) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e mul d ρ)
+    (H : ℕ → ℕ → ℂ) (s : ℕ) (hs : s<N)
+    (comm : ∀ i<d, ∀ j<d, cmat.mul d H (ρ s) i j=cmat.mul d (ρ s) H i j) (v : ℕ → ℂ) :
+    (∑ i<d, complex.norm_sq (cmat.apply d H (cmat.apply d (ρ s) v) i))=
+      ∑ i<d, complex.norm_sq (cmat.apply d H v i)
+  have h := galg.orbit_isometry N e mul inv d hg ρ rep s hs (cmat.apply d H v) (cmat.apply d H v)
+  rw [←cdot.self_re d (cmat.apply d H v),←h,cdot.self_re]
+  apply sum_below.congr; intro i hi
+  rw [←cmat.apply_mul_rect d d,←cmat.apply_mul_rect d d]
+  have eq : cmat.apply d (cmat.mul d H (ρ s)) v i=cmat.apply d (cmat.mul d (ρ s) H) v i
+    unfold cmat.apply; apply csum.congr; intro j hj; rw [comm i hi j hj]
+  rw [eq]
+
+-- A class function acts by a matrix commuting with the representation.
++ galg.as_alg_hom_single (N d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (s : ℕ) (hs : s<N) :
+    galg.as_alg_hom N d ρ (galg.one s)=ρ s
+  funext i; funext j
+  unfold galg.as_alg_hom
+  have eq : ∀ g<N, complex.mul (galg.one s g) (ρ g i j)=if g=s then ρ s i j else complex.zero
+    intro g hg; unfold galg.one
+    by_cases same : g=s
+    · rw [if_pos same,if_pos same,same]; ring
+    · rw [if_neg same,if_neg same]; ring
+  rw [csum.congr N _ _ eq,csum.single N s _ hs]
+
++ galg.class_matrix_comm (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d : ℕ)
+    (hg : FinGroup N e mul inv) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_rep N e mul d ρ)
+    (f : ℕ → ℂ) (cls : galg.is_class_fn N mul inv f) (s : ℕ) (hs : s<N) :
+    ∀ i<d, ∀ j<d, cmat.mul d (galg.as_alg_hom N d ρ f) (ρ s) i j=cmat.mul d (ρ s) (galg.as_alg_hom N d ρ f) i j
+  intro i hi j hj
+  rw [←galg.as_alg_hom_single N d ρ s hs]
+  rw [←galg.as_alg_hom_mul N e mul inv d hg ρ rep f (galg.one s) i j hi hj,←galg.as_alg_hom_mul N e mul inv d hg ρ rep (galg.one s) f i j hi hj]
+  unfold galg.as_alg_hom; apply csum.congr; intro g h
+  rw [galg.commute_of_class_fn N e mul inv hg f (galg.one s) cls g h]
+
+-- For an orthogonal projection we can read the energy of H v from
+-- the one-sided pairing of v with H v.
++ galg.central_matrix_hermitian (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d : ℕ)
+    (hg : FinGroup N e mul inv) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e mul d ρ)
+    (f : ℕ → ℂ) (proj : galg.is_central_proj N mul inv f) :
+    ∀ i<d, ∀ j<d, cmat.adj (galg.as_alg_hom N d ρ f) i j=galg.as_alg_hom N d ρ f i j
+  intro i hi j hj
+  unfold cmat.adj galg.as_alg_hom
+  rw [csum.conj]
+  rw [←FinGroup.csum_inv N e mul inv hg (fun g => complex.conj (complex.mul (f g) (ρ g j i)))]
+  apply csum.congr; intro s hs
+  have h := galg.central_proj_star_eq N e mul inv hg f proj s hs
+  unfold galg.star at h
+  rw [complex.conj_mul,h,galg.unitary_rep_inv_eq_adj N e mul inv d hg ρ rep s hs j hj i hi]
+  unfold cmat.adj; rw [complex.conj_conj]
+
++ galg.central_matrix_norm (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d : ℕ)
+    (hg : FinGroup N e mul inv) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e mul d ρ)
+    (f : ℕ → ℂ) (proj : galg.is_central_proj N mul inv f) (x : ℕ → ℂ) :
+    cdot d (cmat.apply d (galg.as_alg_hom N d ρ f) x) (cmat.apply d (galg.as_alg_hom N d ρ f) x)=
+      cdot d x (cmat.apply d (galg.as_alg_hom N d ρ f) x)
+  rw [cdot.apply_adj]
+  apply cdot.congr_right; intro i hi
+  rw [←cmat.apply_mul_rect d d]
+  unfold cmat.apply; apply csum.congr; intro j hj
+  set H := galg.as_alg_hom N d ρ f with hh
+  have eq : cmat.mul d (cmat.adj H) H i j=cmat.mul d H H i j
+    apply cmat.mul_congr_left; intro k hk; rw [hh]
+    exact galg.central_matrix_hermitian N e mul inv d hg ρ rep f proj i hi k hk
+  rw [eq,hh,←galg.as_alg_hom_mul N e mul inv d hg ρ rep.1 f f i j hi hj]
+  have idem : galg.as_alg_hom N d ρ (galg.mul N mul inv f f) i j=galg.as_alg_hom N d ρ f i j
+    unfold galg.as_alg_hom; apply csum.congr; intro s hs; rw [proj.1 s hs]
+  rw [idem]
+
++ galg.matrix_coefficient (N d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (f x y : ℕ → ℂ) :
+    cdot d x (cmat.apply d (galg.as_alg_hom N d ρ f) y)=
+      csum N (fun s => complex.mul (f s) (cdot d x (cmat.apply d (ρ s) y)))
+  unfold cdot cmat.apply galg.as_alg_hom
+  have apply_eq : ∀ i : ℕ, csum d (fun j => complex.mul (csum N (fun s => complex.mul (f s) (ρ s i j))) (y j))=
+      csum N (fun s => complex.mul (f s) (csum d (fun j => complex.mul (ρ s i j) (y j))))
+    intro i
+    have eq : ∀ j<d, complex.mul (csum N (fun s => complex.mul (f s) (ρ s i j))) (y j)=
+        csum N (fun s => complex.mul (f s) (complex.mul (ρ s i j) (y j)))
+      intro j hj; rw [←csum.scale_right]; apply csum.congr; intro s hs; ring
+    rw [csum.congr d _ _ eq,csum.swap]
+    apply csum.congr; intro s hs; rw [csum.scale_left]
+  have eq : ∀ i<d, complex.mul (complex.conj (x i)) (csum d (fun j => complex.mul (csum N (fun s => complex.mul (f s) (ρ s i j))) (y j)))=
+      csum N (fun s => complex.mul (f s) (complex.mul (complex.conj (x i)) (csum d (fun j => complex.mul (ρ s i j) (y j)))))
+    intro i hi; rw [apply_eq i,←csum.scale_left]
+    apply csum.congr; intro s hs; ring
+  rw [csum.congr d _ _ eq,csum.swap]
+  apply csum.congr; intro s hs; rw [csum.scale_left]
+
+-- The coefficient convention pairs the translated column in the first
+-- slot. The conjugation here puts it in the linear second slot.
+-> galg.kernel_trace (N m : ℕ) (f : ℕ → ℂ) (K : ℕ → ℕ → ℕ → ℂ) : ℝ :=
+  ∑ x<m, complex.re (csum N (fun s => complex.mul (f s) (complex.conj (K s x x))))
+
++ galg.projected_energy (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d : ℕ)
+    (hg : FinGroup N e mul inv) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e mul d ρ)
+    (f : ℕ → ℂ) (proj : galg.is_central_proj N mul inv f) (m : ℕ) (Q : ℕ → ℕ → ℂ) :
+    (∑ x<m, ∑ i<d, complex.norm_sq (cmat.apply d (galg.as_alg_hom N d ρ f) (fun j => Q j x) i))=
+      galg.kernel_trace N m f (galg.orbit_coeff d ρ Q)
+  unfold galg.kernel_trace
+  apply sum_below.congr; intro x hx
+  rw [←cdot.self_re,galg.central_matrix_norm N e mul inv d hg ρ rep f proj,galg.matrix_coefficient]
+  have eq : csum N (fun s => complex.mul (f s) (complex.conj (galg.orbit_coeff d ρ Q s x x)))=
+      csum N (fun s => complex.mul (f s) (cdot d (fun i => Q i x) (cmat.apply d (ρ s) (fun j => Q j x))))
+    apply csum.congr; intro s hs
+    unfold galg.orbit_coeff; rw [cdot.conj_symm]
+  rw [eq]
+
++ galg.kernel_trace.nonneg (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (d : ℕ)
+    (hg : FinGroup N e mul inv) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e mul d ρ)
+    (f : ℕ → ℂ) (proj : galg.is_central_proj N mul inv f) (m : ℕ) (Q : ℕ → ℕ → ℂ) :
+    0≤galg.kernel_trace N m f (galg.orbit_coeff d ρ Q)
+  rw [←galg.projected_energy N e mul inv d hg ρ rep f proj m Q]
+  apply sum_nonneg.real; intro x hx
+  rw [←cdot.self_re]; apply cdot.self_re_nonneg

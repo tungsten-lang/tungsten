@@ -1,0 +1,44 @@
+-- Extend absolute bounds by zero outside the unitary locus.
+import modular.packing_tensor_sums
+import algebra.coordinate_tensor
+import modular.cm_tight_frames
+
++ cfam_abs.on_support (P Q : α → Prop) (f : α → ℂ) (B : ℝ) (h : cfam_abs Q f B)
+    (incl : ∀ x, P x → f x≠complex.zero → Q x) : cfam_abs P f B
+  intro n F list
+  have eq : (fun i => complex.abs (f (F i)))=(fun i => if f (F i)≠complex.zero then complex.abs (f (F i)) else 0)
+    funext i; by_cases e : f (F i)≠complex.zero
+    · rw [if_pos e]
+    have z : f (F i)=complex.zero := by by_contra t; exact e t
+    rw [if_neg e,z,complex.abs_zero]
+  rw [eq]
+  apply fin_filter.sum_part (fun i => f (F i)≠complex.zero) n (fun i => complex.abs (f (F i)))
+  intro m j mem inj
+  apply h m (fun l => F (j l))
+  constructor
+  · intro l hl; exact incl _ (list.1 _ (mem l hl).1) (mem l hl).2
+  intro l hl r hr ne
+  exact list.2 _ (mem l hl).1 _ (mem r hr).1 (by intro e; exact ne (inj l hl r hr e))
+
++ galg.pi_tensor.assembled_zero (m n : ℕ) (N : ℕ → ℕ) (f : ℕ → ℕ → ℂ)
+    (t : ℕ) (ht : t<m) (zero : ∀ i, f t i=complex.zero) (A : Mat n n) (i : ℕ) :
+    cmat.apply n A (galg.pi_tensor N f m) i=complex.zero
+  unfold cmat.apply; apply csum.zero_of_all_zero; intro j hj
+  rw [galg.pi_tensor.product N f m j,ctf.cprod_zero_factor m (fun l => f l (green.pi_coord N m j l)) t ht (zero _),complex.mul_zero]
+
++ BesselGraphSum.field.off (G : BesselGraphSum) (n d k : ℕ) (N : ℝ) (K : (ℕ → ℕ → ℂ) → ℂ)
+    (size : n=d+(2*k+2)) (rank : G.n=n) (kernel : G.kernel=unitary.extend n (bframe.metric d k N) K)
+    (sample : ∀ t, (G.sample t).positive (bframe.member d k N))
+    (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L)
+    (Y : ℕ → ℕ → ℂ) (u : ¬cmat.is_unitary n (bframe.metric d k N) Y) (i : ℕ) :
+    G.field L Y i=complex.zero
+  apply BesselGraphSum.field.limit G L h Y i
+  have e : G.integral (G.term Y) i=(fun _ => complex.zero)
+    funext t; unfold BesselGraphSum.integral
+    apply csum.zero_of_all_zero; intro j hj
+    have s := ((sample t).2 j hj).1
+    set S := (G.sample t).point j with hS
+    have reg : cmat.det n S≠complex.zero := by rw [size]; exact s.regular
+    have un : cmat.is_unitary n (bframe.metric d k N) S := by rw [size]; exact s.unit
+    unfold BesselGraphSum.term; rw [rank,kernel,unitary.extend.mul n _ K S Y reg un,if_neg u,complex.zero_mul,complex.mul_zero]
+  rw [e]; exact ctends_to.const complex.zero

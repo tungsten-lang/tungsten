@@ -1,0 +1,5 @@
+import modular.triangular_local_masks
+
+#axioms dsnear.upper.of_mask
+#axioms dsnear.upper.left
+#axioms dsnear.upper.right

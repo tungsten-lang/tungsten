@@ -1,0 +1,635 @@
+-- Slices of θ_W along the diagonal splitting of W = V ⊕ V⁻, the Siegel parabolic on the splitting coordinates, and the
+-- zero-term-law argument for P(E)-invariance (θ-invariance by doubling, module E; grh-compact MixedModel/ZeroTerm.lean
+-- :535–615, ZeroTermLaw.lean:29–106, DualPair/PairSplitting.lean:34–44; V₀ = 0).  Conventions of modules A (chsp.)
+-- and B (cswt.): W(E) = E^(n+n), X = {(v, v)} (frame x = [1; 1]), Y = {(v, −v)} (frame y = [1; −1]).
+--
+-- This module proves (0 custom axioms):
+--   1. SPLITTING COORDINATES: γ = x a + y b = (a + b, a − b) (`cmsl.xy`), inverse a = ½(γ' + γ''), b = ½(γ' − γ'')
+--      (`cmsl.xc`, `cmsl.yc`; the ½ of the diagonal splitting is here), a bijection E^n × E^n ≅ E^(n+n)
+--      (`cmsl.xy_xc_yc`, `cmsl.xc_xy`, `cmsl.yc_xy`, `cmsl.xy_rat`, `cmsl.xc_rat`, `cmsl.yc_rat`).
+--   2. θ_W WITH A GENERAL ARCHIMEDEAN COMPONENT Φ: θ_W[Φ](F) = ∑_(γ ∈ W(E)) Φ(γ) F(α⁻¹γ) (`cmsl.theta_gen`); module B's
+--      θ_W(F)(y, y') = θ_W[arch_W(y, y')](F) (`cmsl.theta_W_gen`).  SLICE DECOMPOSITION `cmsl.theta_slices`: for an
+--      absolutely summable family, θ_W[Φ](F) = ∑_(ξ ∈ Y(E)) slice_ξ, slice_ξ = ∑_(η ∈ X(E)) Φ(xη + yξ) F(α⁻¹(xη + yξ))
+--      (`cmsl.slice`; each slice is the fibre sum `cmsl.slice_fiber`).
+--   3. GEOMETRIC RATIONAL CHANGE `cmsl.theta_gen_act`: θ_W[Φ](F ∘ g) = θ_W[Φ ∘ g⁻¹](F) for g ∈ GL_(2n)(E), F local.
+--   4. SIEGEL PARABOLIC ON THE COORDINATES `cmsl.parabolic_xy`: for p ∈ Stab(X), p(xa + yb) = x(αa + βb) + y(δb)
+--      (α = p₁₁ + p₁₂, β = `cmsl.pb`, δ = `cmsl.pd`), so p permutes the slices ξ ↦ δξ (`cmsl.parabolic_yc`);
+--      n(B): α = 1, β = 2B, δ = 1 (`cmsl.nplus_coeffs`); m(a): α = a, β = 0, δ = a' (`cmsl.levi_coeffs`).
+--   5. COMPACT'S ABSTRACT ARGUMENT (any type of tests): `cmsl.law_of_scalar` (ZT∘ω(p) = c·ZT, |c| = 1, c ≥ 0 real ⇒
+--      ZT∘ω(p) = ZT; ZeroTermLaw:58/51/29), `cmsl.modulus_of_plancherel` (|c|² = 1 from unitarity, the mixed Plancherel
+--      identity and Levi-invariance of the integral, ZeroTermLaw:51), `cmsl.theta_inv_of_law` (theta expansion +
+--      ZT∘ϱ(kb) = ZT + commutation ϱ(lξ)ω(p) = ω(p)ϱ(k cξ)ϱ(l Dξ) + law ⇒ θ∘ω(p) = θ; PairSplitting:34).
+--   6. ITEM 3 FOR θ_W, CONDITIONAL: `cmsl.theta_W_parabolic` / `cmsl.theta_W_parabolic_arch`: with ω(p)(Φ, F) =
+--      (A Φ, ω_W(p) F) (A = the archimedean action, an explicit parameter) and the mixed-model data as explicit
+--      hypotheses, θ_W[A Φ](ω_W(p) F) = θ_W[Φ](F), in particular θ_W[A arch_W(y, y')](ω_W(p) F) = θ_W(F)(y, y').
+--
+-- NOT PROVED (missing infrastructure; these are the hypotheses of item 6):
+--   (M1) the zero term ZT itself on Satori's tests.  Lean's ZT(f) is the mean of z ↦ θ(ϱ(z)f) over X(𝔸)/X(E), i.e. the
+--        value at 0 of the Schrödinger (mixed-model) function of f.  On Satori's lattice-model tests this is a partial
+--        Fourier transform along X(𝔸): a finite sum at the finite places plus a Gaussian integral over X(ℝ)^Φ of the
+--        Bargmann kernel.  The slices of item 2 are NOT the mixed terms: slice_ξ is a sum over the discrete X(E), the
+--        mixed term ZT(ϱ(lξ)f) an integral over X(𝔸)/X(E); a slice is P(E)-invariant only geometrically (item 3), not
+--        under ω_f(p).
+--   (M2) the theta expansion θ = ∑_ξ ZT(ϱ(lξ)·) (Lean `hasSum_theta_mixedTerm`, Fourier inversion on X(𝔸)/X(E)):
+--        needs Poisson summation over the lattice X(E) ⊂ X(𝔸) for Gaussian × locally constant functions (the prelude
+--        has one-variable Gaussian Poisson summation only).
+--   (M3) Heisenberg covariance / source systems for ω_W(G) with G ∈ U(J_W) not block diagonal (cwop's theory is for
+--        the definite form I_n; module B computes ω_W only on block-diagonal G).  Needed for the commutation hypothesis.
+--   (M4) for the law: uniqueness of mixed-law functionals (scalar c), the mixed Plancherel identity, and the archimedean
+--        Levi multiplier positivity (module C, `cawp.`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_hermitian_split
+import modular.cm_signed_weil_tests
+import modular.cm_weil_exact_equivariance
+
+-- ====================================================================================
+-- SECTION 1: DIAGONAL SPLITTING COORDINATES ON W(E) = E^(n+n)
+-- ====================================================================================
+
+-> cmsl.vadd (a b : ℕ → ℂ) (i : ℕ) : ℂ := complex.add (a i) (b i)
+-> cmsl.vsub (a b : ℕ → ℂ) (i : ℕ) : ℂ := complex.sub (a i) (b i)
+-> cmsl.vhalf (a : ℕ → ℂ) (i : ℕ) : ℂ := complex.mul chsp.half (a i)
+
+-- The point x·a + y·b = (a + b, a − b) of W (x = [1; 1] spans X, y = [1; −1] spans Y, chsp.xfr / chsp.yfr).
+-> cmsl.xy (n : ℕ) (a b : ℕ → ℂ) (i : ℕ) : ℂ := cswt.vjoin n (cmsl.vadd a b) (cmsl.vsub a b) i
+
+-- Its coordinates: a = ½ (g' + g''), b = ½ (g' − g'') for g = (g', g'').
+-> cmsl.xc (n : ℕ) (g : ℕ → ℂ) (i : ℕ) : ℂ := cmsl.vhalf (cmsl.vadd (cswt.vhead n g) (cswt.vtail n g)) i
+-> cmsl.yc (n : ℕ) (g : ℕ → ℂ) (i : ℕ) : ℂ := cmsl.vhalf (cmsl.vsub (cswt.vhead n g) (cswt.vtail n g)) i
+
++ cmsl.half_sum (u v : ℂ) :
+    complex.add (complex.mul chsp.half (complex.add u v)) (complex.mul chsp.half (complex.sub u v)) = u
+  unfold chsp.half; apply complex.ext <;> simp <;> ring
+
++ cmsl.half_diff (u v : ℂ) :
+    complex.sub (complex.mul chsp.half (complex.add u v)) (complex.mul chsp.half (complex.sub u v)) = v
+  unfold chsp.half; apply complex.ext <;> simp <;> ring
+
++ cmsl.half_x (a b : ℂ) :
+    complex.mul chsp.half (complex.add (complex.add a b) (complex.sub a b)) = a
+  unfold chsp.half; apply complex.ext <;> simp <;> ring
+
++ cmsl.half_y (a b : ℂ) :
+    complex.mul chsp.half (complex.sub (complex.add a b) (complex.sub a b)) = b
+  unfold chsp.half; apply complex.ext <;> simp <;> ring
+
++ cmsl.xy_lo (n : ℕ) (a b : ℕ → ℂ) (i : ℕ) (hi : i < n) : cmsl.xy n a b i = complex.add (a i) (b i)
+  unfold cmsl.xy; rw [cswt.vjoin_lt n (cmsl.vadd a b) (cmsl.vsub a b) i hi]; unfold cmsl.vadd; trivial
+
++ cmsl.xy_hi (n : ℕ) (a b : ℕ → ℂ) (i : ℕ) : cmsl.xy n a b (n + i) = complex.sub (a i) (b i)
+  have ge : ¬ n + i < n := by omega
+  have e : n + i - n = i := by omega
+  unfold cmsl.xy; rw [cswt.vjoin_ge n (cmsl.vadd a b) (cmsl.vsub a b) (n + i) ge, e]; unfold cmsl.vsub; trivial
+
++ cmsl.half_zero : complex.mul chsp.half (complex.add complex.zero complex.zero) = complex.zero
+  unfold chsp.half; apply complex.ext <;> simp
+
++ cmsl.half_zero_sub : complex.mul chsp.half (complex.sub complex.zero complex.zero) = complex.zero
+  unfold chsp.half; apply complex.ext <;> simp
+
++ cmsl.half_xz : complex.mul chsp.half (complex.add complex.zero (complex.sub complex.zero complex.zero)) = complex.zero
+  unfold chsp.half; apply complex.ext <;> simp
+
++ cmsl.half_yz : complex.mul chsp.half (complex.sub complex.zero (complex.sub complex.zero complex.zero)) = complex.zero
+  unfold chsp.half; apply complex.ext <;> simp
+
+-- The coordinates invert the parametrisation (on W(E): g vanishes beyond 2n).
++ cmsl.xy_xc_yc (d N n : ℕ) (g : ℕ → ℂ) (hg : cthj.rat_vec d N (n + n) g) : cmsl.xy n (cmsl.xc n g) (cmsl.yc n g) = g
+  funext i
+  by_cases lt : i < n
+  · rw [cmsl.xy_lo n (cmsl.xc n g) (cmsl.yc n g) i lt]
+    unfold cmsl.xc cmsl.yc cmsl.vhalf cmsl.vadd cmsl.vsub cswt.vhead cswt.vtail
+    rw [if_pos lt]
+    exact cmsl.half_sum (g i) (g (n + i))
+  · have ex : ∃ k : ℕ, i = n + k := ⟨i - n, by omega⟩
+    obtain ⟨k, hk⟩ := ex
+    rw [hk, cmsl.xy_hi n (cmsl.xc n g) (cmsl.yc n g) k]
+    unfold cmsl.xc cmsl.yc cmsl.vhalf cmsl.vadd cmsl.vsub cswt.vhead cswt.vtail
+    by_cases kl : k < n
+    · rw [if_pos kl]
+      exact cmsl.half_diff (g k) (g (n + k))
+    · rw [if_neg kl]
+      have z1 : g (n + k) = complex.zero := hg.2 (n + k) (by omega)
+      rw [z1]
+      exact cmsl.half_diff complex.zero complex.zero
+
++ cmsl.xc_xy (d N n : ℕ) (a b : ℕ → ℂ) (ha : cthj.rat_vec d N n a) (hb : cthj.rat_vec d N n b) : cmsl.xc n (cmsl.xy n a b) = a
+  funext i
+  unfold cmsl.xc cmsl.vhalf cmsl.vadd cswt.vtail
+  rw [cmsl.xy_hi n a b i]
+  unfold cswt.vhead
+  by_cases lt : i < n
+  · rw [if_pos lt, cmsl.xy_lo n a b i lt]
+    exact cmsl.half_x (a i) (b i)
+  · rw [if_neg lt, ha.2 i (by omega), hb.2 i (by omega)]
+    exact cmsl.half_xz
+
++ cmsl.yc_xy (d N n : ℕ) (a b : ℕ → ℂ) (ha : cthj.rat_vec d N n a) (hb : cthj.rat_vec d N n b) : cmsl.yc n (cmsl.xy n a b) = b
+  funext i
+  unfold cmsl.yc cmsl.vhalf cmsl.vsub cswt.vtail
+  rw [cmsl.xy_hi n a b i]
+  unfold cswt.vhead
+  by_cases lt : i < n
+  · rw [if_pos lt, cmsl.xy_lo n a b i lt]
+    exact cmsl.half_y (a i) (b i)
+  · rw [if_neg lt, ha.2 i (by omega), hb.2 i (by omega)]
+    exact cmsl.half_yz
+
+-- Rationality: (a, b) ∈ E^n × E^n ↔ x·a + y·b ∈ E^(n+n).
++ cmsl.xy_rat (d N n : ℕ) (field : csubfield (cm_field d N)) (a b : ℕ → ℂ) (ha : cthj.rat_vec d N n a) (hb : cthj.rat_vec d N n b) :
+    cthj.rat_vec d N (n + n) (cmsl.xy n a b)
+  have ring := field.1
+  have e : cmsl.xy n a b = cswt.vjoin n (cmsl.vadd a b) (cmsl.vsub a b) := by funext i; unfold cmsl.xy; trivial
+  have r1 : cthj.rat_vec d N n (cmsl.vadd a b)
+    constructor
+    · intro i hi; unfold cmsl.vadd; exact ring.2.2.1 (a i) (b i) (ha.1 i hi) (hb.1 i hi)
+    · intro i hi; unfold cmsl.vadd; rw [ha.2 i hi, hb.2 i hi, complex.add_zero]
+  have r2 : cthj.rat_vec d N n (cmsl.vsub a b)
+    constructor
+    · intro i hi; unfold cmsl.vsub; rw [complex.sub_eq_add_neg]
+      exact ring.2.2.1 (a i) (complex.neg (b i)) (ha.1 i hi) (ring.2.2.2.1 (b i) (hb.1 i hi))
+    · intro i hi; unfold cmsl.vsub; rw [ha.2 i hi, hb.2 i hi, complex.sub_self]
+  rw [e]
+  exact cswt.rat_vec_vjoin d N n (cmsl.vadd a b) (cmsl.vsub a b) r1 r2
+
++ cmsl.xc_rat (d N n : ℕ) (field : csubfield (cm_field d N)) (g : ℕ → ℂ) (hg : cthj.rat_vec d N (n + n) g) :
+    cthj.rat_vec d N n (cmsl.xc n g)
+  have ring := field.1
+  have hh := chsp.half_mem (cm_field d N) field
+  constructor
+  · intro i hi
+    unfold cmsl.xc cmsl.vhalf cmsl.vadd cswt.vhead cswt.vtail
+    rw [if_pos hi]
+    exact ring.2.2.2.2 chsp.half (complex.add (g i) (g (n + i))) hh (ring.2.2.1 (g i) (g (n + i)) (hg.1 i (by omega)) (hg.1 (n + i) (by omega)))
+  · intro i hi
+    have lt : ¬ i < n := by omega
+    unfold cmsl.xc cmsl.vhalf cmsl.vadd cswt.vhead cswt.vtail
+    rw [if_neg lt, hg.2 (n + i) (by omega)]
+    exact cmsl.half_zero
+
++ cmsl.yc_rat (d N n : ℕ) (field : csubfield (cm_field d N)) (g : ℕ → ℂ) (hg : cthj.rat_vec d N (n + n) g) :
+    cthj.rat_vec d N n (cmsl.yc n g)
+  have ring := field.1
+  have hh := chsp.half_mem (cm_field d N) field
+  constructor
+  · intro i hi
+    unfold cmsl.yc cmsl.vhalf cmsl.vsub cswt.vhead cswt.vtail
+    rw [if_pos hi, complex.sub_eq_add_neg]
+    exact ring.2.2.2.2 chsp.half (complex.add (g i) (complex.neg (g (n + i)))) hh (ring.2.2.1 (g i) (complex.neg (g (n + i))) (hg.1 i (by omega)) (ring.2.2.2.1 (g (n + i)) (hg.1 (n + i) (by omega))))
+  · intro i hi
+    have lt : ¬ i < n := by omega
+    unfold cmsl.yc cmsl.vhalf cmsl.vsub cswt.vhead cswt.vtail
+    rw [if_neg lt, hg.2 (n + i) (by omega)]
+    exact cmsl.half_zero_sub
+
+-- ====================================================================================
+-- SECTION 2: θ_W WITH A GENERAL ARCHIMEDEAN COMPONENT AND ITS SLICE DECOMPOSITION
+-- ====================================================================================
+
+-- The summand Φ(γ) F(α⁻¹γ) of the theta distribution of W (Φ: archimedean component, F: finite test).
+-> cmsl.term (d N : ℕ) (Phi : (ℕ → ℂ) → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (g : ℕ → ℂ) : ℂ :=
+  complex.mul (Phi g) (F (cm_adelic.diagonal d N g))
+
+-- θ_W[Φ](F) = ∑_(γ ∈ W(E)) Φ(γ) F(α⁻¹γ)   (`cthj.usum` over E^(n+n)).
+-> cmsl.theta_gen (d N n : ℕ) (Phi : (ℕ → ℂ) → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : ℂ :=
+  cthj.usum (cthj.rat_vec d N (n + n)) (cmsl.term d N Phi F)
+
+-- The ξ-slice: the sum over the X(E)-coset x·X(E) + y·ξ.
+-> cmsl.slice_term (d N n : ℕ) (Phi : (ℕ → ℂ) → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (b a : ℕ → ℂ) : ℂ :=
+  cmsl.term d N Phi F (cmsl.xy n a b)
+
+-> cmsl.slice (d N n : ℕ) (Phi : (ℕ → ℂ) → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (b : ℕ → ℂ) : ℂ :=
+  cthj.usum (cthj.rat_vec d N n) (cmsl.slice_term d N n Phi F b)
+
+-- Absolute convergence of the theta distribution of (Φ, F).
+-> cmsl.summable (d N n : ℕ) (Phi : (ℕ → ℂ) → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : Prop :=
+  ∃ B : ℝ, cfam_abs (cthj.rat_vec d N (n + n)) (cmsl.term d N Phi F) B
+
+-- θ_W of module B is θ_W[arch_W(y, y')].
++ cmsl.theta_W_gen (d N n : ℕ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (y y' : ℕ → ℂ) :
+    cswt.theta_W d N n F y y' = cmsl.theta_gen d N n (cswt.arch_W d N n y y') F
+  rw [cswt.theta_W_series]
+  unfold cmsl.theta_gen
+  apply cthj.usum_congr
+  intro g hg
+  unfold cmsl.term
+  trivial
+
+-- Each slice is the sum of the fibre {γ ∈ W(E) : yc γ = ξ} (for an absolutely summable family).
++ cmsl.slice_fiber (d N n : ℕ) (field : csubfield (cm_field d N)) (Phi : (ℕ → ℂ) → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hs : cmsl.summable d N n Phi F) (b : ℕ → ℂ) (hb : cthj.rat_vec d N n b) :
+    cfam_sum (fun g => cthj.rat_vec d N (n + n) g ∧ cmsl.yc n g = b) (cmsl.term d N Phi F) (cmsl.slice d N n Phi F b)
+  obtain ⟨B, hB⟩ := hs
+  have sub : ∀ g, (cthj.rat_vec d N (n + n) g ∧ cmsl.yc n g = b) → cthj.rat_vec d N (n + n) g
+    intro g h; exact h.1
+  have ex := cfam_sum.restrict_exists (cthj.rat_vec d N (n + n)) (fun g => cthj.rat_vec d N (n + n) g ∧ cmsl.yc n g = b) (cmsl.term d N Phi F) B hB sub
+  obtain ⟨Sb, hSb⟩ := ex
+  have hin : ∀ a, cthj.rat_vec d N n a → (cthj.rat_vec d N (n + n) (cmsl.xy n a b) ∧ cmsl.yc n (cmsl.xy n a b) = b)
+    intro a ha
+    exact ⟨cmsl.xy_rat d N n field a b ha hb, cmsl.yc_xy d N n a b ha hb⟩
+  have hinj : ∀ a a', cthj.rat_vec d N n a → cthj.rat_vec d N n a' → cmsl.xy n a b = cmsl.xy n a' b → a = a'
+    intro a a' ha ha' e
+    rw [← cmsl.xc_xy d N n a b ha hb, e, cmsl.xc_xy d N n a' b ha' hb]
+  have hsurj : ∀ g, (cthj.rat_vec d N (n + n) g ∧ cmsl.yc n g = b) → ∃ a, cthj.rat_vec d N n a ∧ cmsl.xy n a b = g
+    intro g hg
+    refine ⟨cmsl.xc n g, cmsl.xc_rat d N n field g hg.1, ?_⟩
+    rw [← hg.2]
+    exact cmsl.xy_xc_yc d N n g hg.1
+  have r := cfam_sum.reindex (cthj.rat_vec d N n) (fun g => cthj.rat_vec d N (n + n) g ∧ cmsl.yc n g = b) (fun a => cmsl.xy n a b) hin hinj hsurj (cmsl.term d N Phi F) Sb hSb
+  have r2 : cfam_sum (cthj.rat_vec d N n) (cmsl.slice_term d N n Phi F b) Sb := r
+  have e : cmsl.slice d N n Phi F b = Sb
+    unfold cmsl.slice
+    exact cthj.usum_eq (cthj.rat_vec d N n) (cmsl.slice_term d N n Phi F b) Sb r2
+  rw [e]
+  exact hSb
+
+-- ITEM 1 (slice decomposition): for an absolutely summable theta distribution,
+--   θ_W[Φ](F) = ∑_(ξ ∈ Y(E)) ∑_(η ∈ X(E)) Φ(xη + yξ) F(α⁻¹(xη + yξ)).
++ cmsl.theta_slices (d N n : ℕ) (field : csubfield (cm_field d N)) (Phi : (ℕ → ℂ) → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hs : cmsl.summable d N n Phi F) :
+    cmsl.theta_gen d N n Phi F = cthj.usum (cthj.rat_vec d N n) (cmsl.slice d N n Phi F)
+  have hs2 := hs
+  obtain ⟨B, hB⟩ := hs2
+  obtain ⟨S, hS⟩ := cfam_abs.exists_sum (cthj.rat_vec d N (n + n)) (cmsl.term d N Phi F) B hB
+  have hpr : ∀ g, cthj.rat_vec d N (n + n) g → cthj.rat_vec d N n (cmsl.yc n g)
+    intro g hg; exact cmsl.yc_rat d N n field g hg
+  have hfib : ∀ b, cthj.rat_vec d N n b → cfam_sum (fun g => cthj.rat_vec d N (n + n) g ∧ cmsl.yc n g = b) (cmsl.term d N Phi F) (cmsl.slice d N n Phi F b)
+    intro b hb; exact cmsl.slice_fiber d N n field Phi F hs b hb
+  have tot := cfam_sum.fiber (cmsl.yc n) (cthj.rat_vec d N (n + n)) (cthj.rat_vec d N n) hpr (cmsl.term d N Phi F) B hB (cmsl.slice d N n Phi F) hfib S hS
+  unfold cmsl.theta_gen
+  rw [cthj.usum_eq (cthj.rat_vec d N (n + n)) (cmsl.term d N Phi F) S hS, cthj.usum_eq (cthj.rat_vec d N n) (cmsl.slice d N n Phi F) S tot]
+
+-- ====================================================================================
+-- SECTION 3: GEOMETRIC RATIONAL CHANGE OF VARIABLES IN θ_W[Φ]
+-- For g ∈ GL_(2n)(E) (inverse h with entries in E) and F local on the 2n coordinates:
+--   θ_W[Φ](F ∘ g) = θ_W[Φ ∘ g⁻¹](F)   (`cmsl.theta_gen_act`).
+-- This is the coefficient-model form of rational invariance: it moves g to the archimedean component unchanged
+-- (no Weil operator is involved; compare `cthj.matrix_theta.rational_change`).
+-- ====================================================================================
+
+-> cmsl.ent (d N m : ℕ) (g : ℕ → ℕ → ℂ) : Prop := ∀ i < m, ∀ j < m, cm_field d N (g i j)
+
++ cmsl.vec_rat (d N m : ℕ) (field : csubfield (cm_field d N)) (g : ℕ → ℕ → ℂ) (hg : cmsl.ent d N m g) (x : ℕ → ℂ)
+    (hx : cthj.rat_vec d N m x) : cthj.rat_vec d N m (clus.vec m g x)
+  have ring := field.1
+  constructor
+  · intro i hi
+    unfold clus.vec
+    rw [if_pos hi]
+    apply csubring.csum_mem (cm_field d N) ring
+    intro k hk
+    exact ring.2.2.2.2 (g i k) (x k) (hg i hi k hk) (hx.1 k hk)
+  · intro i hi
+    have lt : ¬ i < m := by omega
+    unfold clus.vec
+    rw [if_neg lt]
+
++ cmsl.vec_inv (d N m : ℕ) (g h : ℕ → ℕ → ℂ) (hgh : ∀ i < m, ∀ j < m, cmat.mul m g h i j = cmat.id i j) (x : ℕ → ℂ)
+    (hx : cthj.rat_vec d N m x) : clus.vec m g (clus.vec m h x) = x
+  funext i
+  by_cases hi : i < m
+  · exact clus.vec_vec m g h hgh x i hi
+  · have ge : m ≤ i := by omega
+    unfold clus.vec
+    rw [if_neg hi, hx.2 i ge]
+
+-- F ∘ g at the finite image of γ is F at the finite image of g γ (F local on the 2n coordinates).
++ cmsl.act_diag (d N m : ℕ) (g : ℕ → ℕ → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hF : clus.local m F) (x : ℕ → ℂ) :
+    clus.act m (fun _ => g) F (cm_adelic.diagonal d N x) = F (cm_adelic.diagonal d N (clus.vec m g x))
+  rw [clus.act_def]
+  apply hF
+  intro w i hi
+  exact clus.mv_diag d N m g x w i hi
+
++ cmsl.theta_gen_act (d N n : ℕ) (field : csubfield (cm_field d N)) (g h : ℕ → ℕ → ℂ) (hg : cmsl.ent d N (n + n) g)
+    (hh : cmsl.ent d N (n + n) h) (hgh : ∀ i < n + n, ∀ j < n + n, cmat.mul (n + n) g h i j = cmat.id i j)
+    (hhg : ∀ i < n + n, ∀ j < n + n, cmat.mul (n + n) h g i j = cmat.id i j) (Phi : (ℕ → ℂ) → ℂ)
+    (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hF : clus.local (n + n) F) :
+    cmsl.theta_gen d N n Phi (clus.act (n + n) (fun _ => g) F) = cmsl.theta_gen d N n (fun x => Phi (clus.vec (n + n) h x)) F
+  have pu : ∀ x, cthj.rat_vec d N (n + n) x → cthj.rat_vec d N (n + n) (clus.vec (n + n) g x)
+    intro x hx; exact cmsl.vec_rat d N (n + n) field g hg x hx
+  have pv : ∀ x, cthj.rat_vec d N (n + n) x → cthj.rat_vec d N (n + n) (clus.vec (n + n) h x)
+    intro x hx; exact cmsl.vec_rat d N (n + n) field h hh x hx
+  have uv : ∀ x, cthj.rat_vec d N (n + n) x → clus.vec (n + n) g (clus.vec (n + n) h x) = x
+    intro x hx; exact cmsl.vec_inv d N (n + n) g h hgh x hx
+  have vu : ∀ x, cthj.rat_vec d N (n + n) x → clus.vec (n + n) h (clus.vec (n + n) g x) = x
+    intro x hx; exact cmsl.vec_inv d N (n + n) h g hhg x hx
+  have re := ctd.usum_reindex (cthj.rat_vec d N (n + n)) (cmsl.term d N (fun x => Phi (clus.vec (n + n) h x)) F) (clus.vec (n + n) g) (clus.vec (n + n) h) pu pv uv vu
+  unfold cmsl.theta_gen
+  rw [re]
+  apply cthj.usum_congr
+  intro x hx
+  unfold cmsl.term
+  rw [vu x hx, cmsl.act_diag d N (n + n) g F hF x]
+
+-- ====================================================================================
+-- SECTION 4: THE SIEGEL PARABOLIC ON THE SPLITTING COORDINATES
+-- For p ∈ Stab(X) (`chsp.stab`, block form [[p₁₁, p₁₂], [p₂₁, p₂₂]] with p₁₁ + p₁₂ = p₂₁ + p₂₂ = α):
+--   p (x a + y b) = x (α a + β b) + y (δ b),  β = ½((p₁₁ − p₁₂) + (p₂₁ − p₂₂)),  δ = ½((p₁₁ − p₁₂) − (p₂₁ − p₂₂)).
+-- So p maps the X(E)-coset of ξ onto the X(E)-coset of δξ (slices are permuted), and the Y-coordinate of p⁻¹(y ξ)
+-- is δ⁻¹ ξ: this is the frame relation behind Lean's `ActsOnFrame` / `lCoord_mul_mat`.
+-- ====================================================================================
+
+-> cmsl.pb (n : ℕ) (p : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  complex.mul chsp.half (complex.add (complex.sub (p i j) (p i (n + j))) (complex.sub (p (n + i) j) (p (n + i) (n + j))))
+
+-> cmsl.pd (n : ℕ) (p : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  complex.mul chsp.half (complex.sub (complex.sub (p i j) (p i (n + j))) (complex.sub (p (n + i) j) (p (n + i) (n + j))))
+
++ cmsl.vec_split (n : ℕ) (p : ℕ → ℕ → ℂ) (x : ℕ → ℂ) (i : ℕ) (hi : i < n + n) :
+    clus.vec (n + n) p x i = complex.add (csum n (fun k => complex.mul (p i k) (x k))) (csum n (fun k => complex.mul (p i (n + k)) (x (n + k))))
+  unfold clus.vec
+  rw [if_pos hi, csum.split_add]
+
++ cmsl.sub_add_zero : complex.sub (complex.add complex.zero complex.zero) complex.zero = complex.zero
+  apply complex.ext <;> simp
+
+-- p ∈ Stab(X):  p (x a + y b) = x (α a + β b) + y (δ b)   (a, b vanish beyond n).
++ cmsl.parabolic_xy (d N n : ℕ) (p : ℕ → ℕ → ℂ) (hp : chsp.stab n p) (a b : ℕ → ℂ) (ha : cthj.rat_vec d N n a)
+    (hb : cthj.rat_vec d N n b) :
+    clus.vec (n + n) p (cmsl.xy n a b) =
+      cmsl.xy n (cmsl.vadd (clus.vec n (chsp.alpha n p) a) (clus.vec n (cmsl.pb n p) b)) (clus.vec n (cmsl.pd n p) b)
+  funext i
+  by_cases lt : i < n
+  · rw [cmsl.vec_split n p (cmsl.xy n a b) i (by omega), cmsl.xy_lo n _ _ i lt]
+    have e1 : csum n (fun k => complex.mul (p i k) (cmsl.xy n a b k)) = csum n (fun k => complex.mul (p i k) (complex.add (a k) (b k)))
+      apply csum.congr; intro k hk; rw [cmsl.xy_lo n a b k hk]
+    have e2 : csum n (fun k => complex.mul (p i (n + k)) (cmsl.xy n a b (n + k))) = csum n (fun k => complex.mul (p i (n + k)) (complex.sub (a k) (b k)))
+      apply csum.congr; intro k hk; rw [cmsl.xy_hi n a b k]
+    rw [e1, e2]
+    unfold cmsl.vadd clus.vec
+    simp only [if_pos lt]
+    rw [← csum.add, ← csum.add, ← csum.add]
+    apply csum.congr
+    intro k hk
+    unfold cmsl.pb cmsl.pd chsp.alpha chsp.half
+    apply complex.ext <;> simp <;> ring
+  · have ex : ∃ j : ℕ, i = n + j := ⟨i - n, by omega⟩
+    obtain ⟨j, hj⟩ := ex
+    rw [hj, cmsl.xy_hi n _ _ j]
+    by_cases jl : j < n
+    · rw [cmsl.vec_split n p (cmsl.xy n a b) (n + j) (by omega)]
+      have e1 : csum n (fun k => complex.mul (p (n + j) k) (cmsl.xy n a b k)) = csum n (fun k => complex.mul (p (n + j) k) (complex.add (a k) (b k)))
+        apply csum.congr; intro k hk; rw [cmsl.xy_lo n a b k hk]
+      have e2 : csum n (fun k => complex.mul (p (n + j) (n + k)) (cmsl.xy n a b (n + k))) = csum n (fun k => complex.mul (p (n + j) (n + k)) (complex.sub (a k) (b k)))
+        apply csum.congr; intro k hk; rw [cmsl.xy_hi n a b k]
+      rw [e1, e2]
+      unfold cmsl.vadd clus.vec
+      simp only [if_pos jl]
+      rw [← csum.add, ← csum.add, ← csum.sub]
+      apply csum.congr
+      intro k hk
+      unfold chsp.alpha
+      rw [hp j jl k hk]
+      unfold cmsl.pb cmsl.pd chsp.half
+      apply complex.ext <;> simp <;> ring
+    · have ge : ¬ n + j < n + n := by omega
+      unfold clus.vec cmsl.vadd
+      rw [if_neg ge]
+      simp only [if_neg jl]
+      exact cmsl.sub_add_zero.symm
+
+-- The Y-coordinate of p (x a + y b) is δ b: p permutes the slices (ξ ↦ δ ξ).
++ cmsl.parabolic_yc (d N n : ℕ) (p : ℕ → ℕ → ℂ) (hp : chsp.stab n p) (a b : ℕ → ℂ) (ha : cthj.rat_vec d N n a)
+    (hb : cthj.rat_vec d N n b) (field : csubfield (cm_field d N)) (hpd : cmsl.ent d N n (cmsl.pd n p))
+    (hal : cmsl.ent d N n (chsp.alpha n p)) (hpb : cmsl.ent d N n (cmsl.pb n p)) :
+    cmsl.yc n (clus.vec (n + n) p (cmsl.xy n a b)) = clus.vec n (cmsl.pd n p) b
+  have r1 := cmsl.vec_rat (field := field) (hg := hal) (hx := ha)
+  have r2 := cmsl.vec_rat (field := field) (hg := hpb) (hx := hb)
+  have r3 := cmsl.vec_rat (field := field) (hg := hpd) (hx := hb)
+  have r12 : cthj.rat_vec d N n (cmsl.vadd (clus.vec n (chsp.alpha n p) a) (clus.vec n (cmsl.pb n p) b))
+    constructor
+    · intro i hi
+      have e : cmsl.vadd (clus.vec n (chsp.alpha n p) a) (clus.vec n (cmsl.pb n p) b) i = complex.add (clus.vec n (chsp.alpha n p) a i) (clus.vec n (cmsl.pb n p) b i) := by rfl
+      rw [e]
+      exact field.1.2.2.1 (clus.vec n (chsp.alpha n p) a i) (clus.vec n (cmsl.pb n p) b i) (r1.1 i hi) (r2.1 i hi)
+    · intro i hi
+      have e : cmsl.vadd (clus.vec n (chsp.alpha n p) a) (clus.vec n (cmsl.pb n p) b) i = complex.add (clus.vec n (chsp.alpha n p) a i) (clus.vec n (cmsl.pb n p) b i) := by rfl
+      rw [e, r1.2 i hi, r2.2 i hi, complex.add_zero]
+  have key := cmsl.yc_xy (ha := r12) (hb := r3)
+  have ev := cmsl.parabolic_xy (hp := hp) (ha := ha) (hb := hb)
+  rw [ev]
+  exact key
+
++ cmsl.alg_np_d (c b : ℂ) :
+    complex.mul chsp.half (complex.sub (complex.sub (complex.add c b) (complex.neg b)) (complex.sub b (complex.sub c b))) = c
+  unfold chsp.half; apply complex.ext <;> simp <;> ring
+
++ cmsl.alg_np_b (c b : ℂ) :
+    complex.mul chsp.half (complex.add (complex.sub (complex.add c b) (complex.neg b)) (complex.sub b (complex.sub c b))) = complex.add b b
+  unfold chsp.half; apply complex.ext <;> simp <;> ring
+
++ cmsl.alg_np_a (c b : ℂ) : complex.add (complex.add c b) (complex.neg b) = c
+  apply complex.ext <;> simp <;> ring
+
+-- n(B) = [[1 + B, −B], [B, 1 − B]]:  α = 1, β = 2B, δ = 1  (n(B)(x a + y b) = x (a + 2B b) + y b).
++ cmsl.nplus_coeffs (n : ℕ) (B : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i < n) (hj : j < n) :
+    chsp.alpha n (chsp.nplus n B) i j = cmat.id i j ∧ cmsl.pb n (chsp.nplus n B) i j = complex.add (B i j) (B i j) ∧
+      cmsl.pd n (chsp.nplus n B) i j = cmat.id i j
+  have e : ∀ a b : ℕ, chsp.nplus n B a b = chsp.blk n (chsp.add cmat.id B) (chsp.neg B) B (chsp.sub cmat.id B) a b := by intro a b; rfl
+  have h1 : ¬ (n + i < n) := by omega
+  have h2 : ¬ (n + j < n) := by omega
+  have h3 : n + i - n = i := by omega
+  have h4 : n + j - n = j := by omega
+  have q11 : chsp.nplus n B i j = complex.add (cmat.id i j) (B i j)
+    rw [e]; unfold chsp.blk; simp only [if_pos hi, if_pos hj]; rw [chsp.add_ap]
+  have q12 : chsp.nplus n B i (n + j) = complex.neg (B i j)
+    rw [e]; unfold chsp.blk; simp only [if_pos hi, if_neg h2, h4]; rw [chsp.neg_ap]
+  have q21 : chsp.nplus n B (n + i) j = B i j
+    rw [e]; unfold chsp.blk; simp only [if_neg h1, if_pos hj, h3]
+  have q22 : chsp.nplus n B (n + i) (n + j) = complex.sub (cmat.id i j) (B i j)
+    rw [e]; unfold chsp.blk; simp only [if_neg h1, if_neg h2, h3, h4]; rw [chsp.sub_ap]
+  refine ⟨?_, ?_, ?_⟩
+  · unfold chsp.alpha; rw [q11, q12]; exact cmsl.alg_np_a (cmat.id i j) (B i j)
+  · unfold cmsl.pb; rw [q11, q12, q21, q22]; exact cmsl.alg_np_b (cmat.id i j) (B i j)
+  · unfold cmsl.pd; rw [q11, q12, q21, q22]; exact cmsl.alg_np_d (cmat.id i j) (B i j)
+
++ cmsl.alg_lv_a (u v : ℂ) :
+    complex.add (complex.mul chsp.half (complex.add u v)) (complex.mul chsp.half (complex.sub u v)) = u
+  unfold chsp.half; apply complex.ext <;> simp <;> ring
+
++ cmsl.alg_lv_b (u v : ℂ) :
+    complex.mul chsp.half (complex.add (complex.sub (complex.mul chsp.half (complex.add u v)) (complex.mul chsp.half (complex.sub u v)))
+      (complex.sub (complex.mul chsp.half (complex.sub u v)) (complex.mul chsp.half (complex.add u v)))) = complex.zero
+  unfold chsp.half; apply complex.ext <;> simp <;> ring
+
++ cmsl.alg_lv_d (u v : ℂ) :
+    complex.mul chsp.half (complex.sub (complex.sub (complex.mul chsp.half (complex.add u v)) (complex.mul chsp.half (complex.sub u v)))
+      (complex.sub (complex.mul chsp.half (complex.sub u v)) (complex.mul chsp.half (complex.add u v)))) = v
+  unfold chsp.half; apply complex.ext <;> simp <;> ring
+
+-- m(a) = ½[[a + a', a − a'], [a − a', a + a']]:  α = a, β = 0, δ = a'  (m(a)(x u + y v) = x (a u) + y (a' v)).
++ cmsl.levi_coeffs (n : ℕ) (a a' : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i < n) (hj : j < n) :
+    chsp.alpha n (chsp.levi n a a') i j = a i j ∧ cmsl.pb n (chsp.levi n a a') i j = complex.zero ∧
+      cmsl.pd n (chsp.levi n a a') i j = a' i j
+  have e : ∀ r c : ℕ, chsp.levi n a a' r c = chsp.blk n (chsp.smul chsp.half (chsp.add a a')) (chsp.smul chsp.half (chsp.sub a a')) (chsp.smul chsp.half (chsp.sub a a')) (chsp.smul chsp.half (chsp.add a a')) r c := by intro r c; rfl
+  have h1 : ¬ (n + i < n) := by omega
+  have h2 : ¬ (n + j < n) := by omega
+  have h3 : n + i - n = i := by omega
+  have h4 : n + j - n = j := by omega
+  have q11 : chsp.levi n a a' i j = complex.mul chsp.half (complex.add (a i j) (a' i j))
+    rw [e]; unfold chsp.blk; simp only [if_pos hi, if_pos hj]; rw [chsp.smul_ap, chsp.add_ap]
+  have q12 : chsp.levi n a a' i (n + j) = complex.mul chsp.half (complex.sub (a i j) (a' i j))
+    rw [e]; unfold chsp.blk; simp only [if_pos hi, if_neg h2, h4]; rw [chsp.smul_ap, chsp.sub_ap]
+  have q21 : chsp.levi n a a' (n + i) j = complex.mul chsp.half (complex.sub (a i j) (a' i j))
+    rw [e]; unfold chsp.blk; simp only [if_neg h1, if_pos hj, h3]; rw [chsp.smul_ap, chsp.sub_ap]
+  have q22 : chsp.levi n a a' (n + i) (n + j) = complex.mul chsp.half (complex.add (a i j) (a' i j))
+    rw [e]; unfold chsp.blk; simp only [if_neg h1, if_neg h2, h3, h4]; rw [chsp.smul_ap, chsp.add_ap]
+  refine ⟨?_, ?_, ?_⟩
+  · unfold chsp.alpha; rw [q11, q12]; exact cmsl.alg_lv_a (a i j) (a' i j)
+  · unfold cmsl.pb; rw [q11, q12, q21, q22]; exact cmsl.alg_lv_b (a i j) (a' i j)
+  · unfold cmsl.pd; rw [q11, q12, q21, q22]; exact cmsl.alg_lv_d (a i j) (a' i j)
+
+-- ====================================================================================
+-- SECTION 5: THE ZERO-TERM LAW AND P(E)-INVARIANCE — COMPACT'S ABSTRACT ARGUMENT
+-- (grh-compact ZeroTermLaw.lean:29–106, DualPair/PairSplitting.lean:34–44, V₀ = 0.)
+-- Tests form any type α; mixed-model points form a type β with the rational points Q ⊆ β.  ZT is the zero term,
+-- rl ξ = ϱ(l ξ) (translation along the Y-frame), rk b = ϱ(k b) (along the X-frame), om = ω(p) for one p ∈ P.
+-- ====================================================================================
+
+-- ZERO-TERM LAW FROM ITS THREE INPUTS (ZeroTermLaw:58/51/29): if ZT ∘ ω(p) = c · ZT (uniqueness of mixed laws),
+-- |c| = 1 (Plancherel) and c is a non-negative real (Levi positivity), then ZT ∘ ω(p) = ZT.
++ cmsl.scalar_eq_one (c : ℂ) (hmod : complex.abs c = 1) (him : complex.im c = 0) (hre : 0 ≤ complex.re c) : c = complex.one
+  have sq : complex.abs c * complex.abs c = complex.norm_sq c := complex.abs_sq c
+  rw [hmod] at sq
+  unfold complex.norm_sq at sq
+  rw [him] at sq
+  have r1 : complex.re c = 1 := by nlinarith
+  apply complex.ext
+  · simp
+  · simp
+
++ cmsl.law_of_scalar (ZT : α → ℂ) (om : α → α) (c : ℂ) (hsc : ∀ f : α, ZT (om f) = complex.mul c (ZT f))
+    (hmod : complex.abs c = 1) (him : complex.im c = 0) (hre : 0 ≤ complex.re c) (f : α) : ZT (om f) = ZT f
+  rw [hsc f, cmsl.scalar_eq_one c hmod him hre, complex.one_mul]
+
+-- MODULUS FROM PLANCHEREL (ZeroTermLaw:51 + the change of variables x ↦ a*x): I is a linear functional on functions
+-- of the mixed-model point (Lean: ∫ over 𝔸^p), invariant under the Levi substitution ap (Lean: |det a|_𝔸 = 1 for
+-- rational a, product formula); ‖·‖² = nrm is ω(p)-invariant (unitarity); I |f[·]|² = C ‖f‖² (Plancherel for the
+-- mixed model); ϱ(lξ) ω(p) = ω(p) ϱ(kcξ) ϱ(l·apξ) and ZT ∘ ϱ(kb) = ZT at ALL points ξ, b.  Then |c|² = 1.
++ cmsl.modulus_of_plancherel (ZT : α → ℂ) (om : α → α) (rl rk : β → α → α) (ap cp : β → β) (c : ℂ)
+    (hsc : ∀ f : α, ZT (om f) = complex.mul c (ZT f))
+    (hcomm : ∀ (xi : β) (f : α), rl xi (om f) = om (rk (cp xi) (rl (ap xi) f)))
+    (hk : ∀ (b : β) (f : α), ZT (rk b f) = ZT f)
+    (I : (β → ℝ) → ℝ) (hlin : ∀ (r : ℝ) (h : β → ℝ), I (fun xi => r * h xi) = r * I h)
+    (hsub : ∀ h : β → ℝ, I (fun xi => h (ap xi)) = I h)
+    (nrm : α → ℝ) (hunit : ∀ f : α, nrm (om f) = nrm f) (C : ℝ)
+    (hpl : ∀ f : α, I (fun xi => complex.abs (ZT (rl xi f)) * complex.abs (ZT (rl xi f))) = C * nrm f)
+    (f0 : α) (hf0 : C * nrm f0 ≠ 0) : complex.abs c * complex.abs c = 1
+  have pt : ∀ xi : β, complex.abs (ZT (rl xi (om f0))) * complex.abs (ZT (rl xi (om f0))) =
+      (complex.abs c * complex.abs c) * (complex.abs (ZT (rl (ap xi) f0)) * complex.abs (ZT (rl (ap xi) f0)))
+    intro xi
+    rw [hcomm xi f0, hsc, hk (cp xi) (rl (ap xi) f0), complex.abs_mul]
+    ring
+  have fe : (fun xi => complex.abs (ZT (rl xi (om f0))) * complex.abs (ZT (rl xi (om f0)))) =
+      (fun xi => (complex.abs c * complex.abs c) * (complex.abs (ZT (rl (ap xi) f0)) * complex.abs (ZT (rl (ap xi) f0))))
+    funext xi; exact pt xi
+  have e1 := hpl (om f0)
+  rw [hunit f0, fe, hlin (complex.abs c * complex.abs c) (fun xi => complex.abs (ZT (rl (ap xi) f0)) * complex.abs (ZT (rl (ap xi) f0)))] at e1
+  have e2 := hsub (fun xi => complex.abs (ZT (rl xi f0)) * complex.abs (ZT (rl xi f0)))
+  rw [e2, hpl f0] at e1
+  have e3 : (complex.abs c * complex.abs c - 1) * (C * nrm f0) = 0 := by linarith
+  have e4 := (mul_eq_zero.real (complex.abs c * complex.abs c - 1) (C * nrm f0)).mp e3
+  obtain h | h := e4
+  · linarith
+  · exfalso; exact hf0 h
+
+-- P(E)-INVARIANCE FROM THE ZERO-TERM LAW (PairSplitting:34 `theta_omega_ratEmbed_of_mul_k`): if θ = ∑_(ξ ∈ Q) ZT ∘ ϱ(lξ)
+-- (theta expansion, ZeroTerm:604), ZT ∘ ϱ(kb) = ZT for rational b (ZeroTerm `zeroTerm_rho_kAdelic`),
+-- ϱ(lξ) ω(p) = ω(p) ϱ(k cξ) ϱ(l apξ) on rational ξ with ap a bijection of Q (the Levi part δ⁻¹ of p⁻¹, cf.
+-- `cmsl.parabolic_yc`), and the zero-term law ZT ∘ ω(p) = ZT, then θ ∘ ω(p) = θ.
++ cmsl.theta_inv_of_law (Th ZT : α → ℂ) (om : α → α) (rl rk : β → α → α) (Q : β → Prop) (ap ai cp : β → β)
+    (hexp : ∀ f : α, Th f = cthj.usum Q (fun xi => ZT (rl xi f)))
+    (hk : ∀ (b : β) (f : α), Q b → ZT (rk b f) = ZT f)
+    (hcomm : ∀ (xi : β) (f : α), Q xi → rl xi (om f) = om (rk (cp xi) (rl (ap xi) f)))
+    (hcq : ∀ xi : β, Q xi → Q (cp xi)) (hap : ∀ xi : β, Q xi → Q (ap xi)) (hai : ∀ xi : β, Q xi → Q (ai xi))
+    (h1 : ∀ xi : β, Q xi → ap (ai xi) = xi) (h2 : ∀ xi : β, Q xi → ai (ap xi) = xi)
+    (hlaw : ∀ f : α, ZT (om f) = ZT f) (f : α) : Th (om f) = Th f
+  rw [hexp (om f), hexp f]
+  have s1 : cthj.usum Q (fun xi => ZT (rl xi (om f))) = cthj.usum Q (fun xi => ZT (rl (ap xi) f))
+    apply cthj.usum_congr
+    intro xi hxi
+    rw [hcomm xi f hxi, hlaw, hk (cp xi) (rl (ap xi) f) (hcq xi hxi)]
+  rw [s1]
+  have re := ctd.usum_reindex Q (fun xi => ZT (rl xi f)) ap ai hap hai h1 h2
+  rw [re]
+
+-- ====================================================================================
+-- SECTION 6: ITEM 3 FOR θ_W — P(E)-INVARIANCE OF THE DOUBLED THETA DISTRIBUTION, CONDITIONAL ON THE MIXED MODEL
+-- An adelic test of W is a pair (Φ, F) (archimedean component, finite test); θ(Φ, F) = θ_W[Φ](F).  For p ∈ P(E),
+-- ω(p)(Φ, F) = (A Φ, ω_W(p) F) where A is the ARCHIMEDEAN ACTION ω_∞(p) (explicit parameter; module C, `cawp.`) and
+-- ω_W = `cswt.omega_W` (finite, source system (K, u), scalar c).  The mixed-model data (zero term ZT, Heisenberg
+-- translations rl along Y and rk along X on pairs, the theta expansion, the X-invariance of ZT, the commutation of
+-- ϱ(lξ) with ω(p) through the Levi matrix D (= δ of p⁻¹, `cmsl.parabolic_yc`) and the zero-term law) are explicit
+-- hypotheses: the prelude has no Schrödinger/mixed model of the lattice-model tests (see the header).
+-- ====================================================================================
+
+-> cmsl.pair_theta (d N n : ℕ) (t : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) : ℂ := cmsl.theta_gen d N n (fst t) (snd t)
+
+-> cmsl.pair_omega (d N n : ℕ) (p : ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (A : ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ) (t : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) :
+    ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ) :=
+  (A (fst t), cswt.omega_W d N n (fun _ => p) c K u (snd t))
+
++ cmsl.theta_W_parabolic (d N n : ℕ) (field : csubfield (cm_field d N)) (p : ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ)
+    (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (A : ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ)
+    (ZT : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ)
+    (rl rk : (ℕ → ℂ) → ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ))
+    (D Di Cm : ℕ → ℕ → ℂ) (hD : cmsl.ent d N n D) (hDi : cmsl.ent d N n Di) (hC : cmsl.ent d N n Cm)
+    (hDDi : ∀ i < n, ∀ j < n, cmat.mul n D Di i j = cmat.id i j) (hDiD : ∀ i < n, ∀ j < n, cmat.mul n Di D i j = cmat.id i j)
+    (hexp : ∀ t : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ), cmsl.pair_theta d N n t = cthj.usum (cthj.rat_vec d N n) (fun xi => ZT (rl xi t)))
+    (hk : ∀ (b : ℕ → ℂ) (t : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ)), cthj.rat_vec d N n b → ZT (rk b t) = ZT t)
+    (hcomm : ∀ (xi : ℕ → ℂ) (t : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ)), cthj.rat_vec d N n xi →
+      rl xi (cmsl.pair_omega d N n p c K u A t) = cmsl.pair_omega d N n p c K u A (rk (clus.vec n Cm xi) (rl (clus.vec n D xi) t)))
+    (hlaw : ∀ t : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ), ZT (cmsl.pair_omega d N n p c K u A t) = ZT t)
+    (Phi : (ℕ → ℂ) → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    cmsl.theta_gen d N n (A Phi) (cswt.omega_W d N n (fun _ => p) c K u F) = cmsl.theta_gen d N n Phi F
+  have hcq : ∀ xi, cthj.rat_vec d N n xi → cthj.rat_vec d N n (clus.vec n Cm xi)
+    intro xi hx; exact cmsl.vec_rat (field := field) (hg := hC) (hx := hx)
+  have hap : ∀ xi, cthj.rat_vec d N n xi → cthj.rat_vec d N n (clus.vec n D xi)
+    intro xi hx; exact cmsl.vec_rat (field := field) (hg := hD) (hx := hx)
+  have hai : ∀ xi, cthj.rat_vec d N n xi → cthj.rat_vec d N n (clus.vec n Di xi)
+    intro xi hx; exact cmsl.vec_rat (field := field) (hg := hDi) (hx := hx)
+  have h1 : ∀ xi, cthj.rat_vec d N n xi → clus.vec n D (clus.vec n Di xi) = xi
+    intro xi hx; exact cmsl.vec_inv (hgh := hDDi) (hx := hx)
+  have h2 : ∀ xi, cthj.rat_vec d N n xi → clus.vec n Di (clus.vec n D xi) = xi
+    intro xi hx; exact cmsl.vec_inv (hgh := hDiD) (hx := hx)
+  have key := cmsl.theta_inv_of_law (cmsl.pair_theta d N n) ZT (cmsl.pair_omega d N n p c K u A) rl rk (cthj.rat_vec d N n)
+      (clus.vec n D) (clus.vec n Di) (clus.vec n Cm) hexp hk hcomm hcq hap hai h1 h2 hlaw (Phi, F)
+  have e1 : cmsl.pair_theta d N n (cmsl.pair_omega d N n p c K u A (Phi, F)) = cmsl.theta_gen d N n (A Phi) (cswt.omega_W d N n (fun _ => p) c K u F) := by rfl
+  have e2 : cmsl.pair_theta d N n (Phi, F) = cmsl.theta_gen d N n Phi F := by rfl
+  rw [← e1, ← e2]
+  exact key
+
+-- The same with the archimedean component arch_W(y, y') of module B: θ_W[A arch_W(y, y')](ω_W(p) F) = θ_W(F)(y, y').
++ cmsl.theta_W_parabolic_arch (d N n : ℕ) (field : csubfield (cm_field d N)) (p : ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ)
+    (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (A : ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ)
+    (ZT : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ)
+    (rl rk : (ℕ → ℂ) → ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ))
+    (D Di Cm : ℕ → ℕ → ℂ) (hD : cmsl.ent d N n D) (hDi : cmsl.ent d N n Di) (hC : cmsl.ent d N n Cm)
+    (hDDi : ∀ i < n, ∀ j < n, cmat.mul n D Di i j = cmat.id i j) (hDiD : ∀ i < n, ∀ j < n, cmat.mul n Di D i j = cmat.id i j)
+    (hexp : ∀ t : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ), cmsl.pair_theta d N n t = cthj.usum (cthj.rat_vec d N n) (fun xi => ZT (rl xi t)))
+    (hk : ∀ (b : ℕ → ℂ) (t : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ)), cthj.rat_vec d N n b → ZT (rk b t) = ZT t)
+    (hcomm : ∀ (xi : ℕ → ℂ) (t : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ)), cthj.rat_vec d N n xi →
+      rl xi (cmsl.pair_omega d N n p c K u A t) = cmsl.pair_omega d N n p c K u A (rk (clus.vec n Cm xi) (rl (clus.vec n D xi) t)))
+    (hlaw : ∀ t : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ), ZT (cmsl.pair_omega d N n p c K u A t) = ZT t)
+    (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (y y' : ℕ → ℂ) :
+    cmsl.theta_gen d N n (A (cswt.arch_W d N n y y')) (cswt.omega_W d N n (fun _ => p) c K u F) = cswt.theta_W d N n F y y'
+  have key := cmsl.theta_W_parabolic (field := field) (hD := hD) (hDi := hDi) (hC := hC) (hDDi := hDDi) (hDiD := hDiD) (hexp := hexp) (hk := hk) (hcomm := hcomm) (hlaw := hlaw) (Phi := cswt.arch_W d N n y y') (F := F)
+  rw [cmsl.theta_W_gen d N n F y y']
+  exact key
+
+#axioms cmsl.xy_xc_yc
+#axioms cmsl.theta_slices
+#axioms cmsl.theta_gen_act
+#axioms cmsl.parabolic_xy
+#axioms cmsl.parabolic_yc
+#axioms cmsl.nplus_coeffs
+#axioms cmsl.levi_coeffs
+#axioms cmsl.law_of_scalar
+#axioms cmsl.modulus_of_plancherel
+#axioms cmsl.theta_inv_of_law
+#axioms cmsl.theta_W_parabolic
+#axioms cmsl.theta_W_parabolic_arch

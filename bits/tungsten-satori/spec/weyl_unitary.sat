@@ -1,0 +1,5 @@
+import modular.weyl_unitary
+
+#axioms ckgp.emb_fam.mul
+#axioms ckgp.emb_fam.unitary
+#axioms schur.weyl_unitary_map

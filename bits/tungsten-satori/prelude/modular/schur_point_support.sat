@@ -1,0 +1,55 @@
+-- Contract the disagreement at the occupied Schur coordinates of a product form.
+import modular.schur_theta_coefficients
+import modular.class_point_frame
+
++ theta_block.eval_sub (n m : ℕ) (A B X : Mat n m) :
+    theta_block.eval n m (fun i j => complex.sub (A i j) (B i j)) X=complex.sub (theta_block.eval n m A X) (theta_block.eval n m B X)
+  unfold theta_block.eval; rw [←csum.sub]; apply csum.congr; intro i hi; rw [←csum.sub]; apply csum.congr; intro j hj; ring
+
++ CartanBlock.row_difference (C : CartanBlock) (row : Vec (C.weight)) (line : ℂ) (M : Mat (C.p) (C.q)) (v : Vec (C.p)) (w : Vec (C.q)) :
+    let vc := fun i => complex.conj (v i) in let wc := fun j => complex.conj (w j) in
+    complex.sub (csum C.weight (fun i => complex.mul (row i) (C.vector vc wc i))) (complex.conj (complex.mul line (theta_block.eval C.p C.q (theta_block.tensor v w) M)))=
+      theta_block.eval C.p C.q (fun i j => complex.sub (C.row_matrix row i j) (complex.conj (complex.mul line (M i j)))) (theta_block.tensor vc wc)
+  rw [CartanBlock.row_vector,theta_block.eval_sub C.p C.q (C.row_matrix row) (fun i j => complex.conj (complex.mul line (M i j))) (theta_block.tensor (fun i => complex.conj (v i)) (fun j => complex.conj (w j)))]; congr 1
+  unfold theta_block.eval theta_block.tensor; rw [←csum.scale_left,csum.conj]; apply csum.congr; intro i hi
+  rw [←csum.scale_left,csum.conj]; apply csum.congr; intro j hj; simp only [complex.conj_mul]; ring
+
++ theta_block.eval_on_support (n m : ℕ) (A : Mat n m) (v : Vec n) (w : Vec m)
+    (zero : ∀ i<n, ∀ j<m, v i≠complex.zero → w j≠complex.zero → A i j=complex.zero) :
+    theta_block.eval n m A (theta_block.tensor (fun i => complex.conj (v i)) (fun j => complex.conj (w j)))=complex.zero
+  unfold theta_block.eval theta_block.tensor; apply csum.zero_of_all_zero; intro i hi; apply csum.zero_of_all_zero; intro j hj
+  have star0 : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+  by_cases x : v i=complex.zero; (rw [x,star0,complex.zero_mul,complex.mul_zero])
+  by_cases y : w j=complex.zero; (rw [y,star0,complex.mul_zero,complex.mul_zero]); rw [zero i hi j hj x y,complex.zero_mul]
+
++ SchurThetaFamily.series_of_annihilator (T : SchurThetaFamily) (v : Vec (T.dim)) (f : ℕ → ℂ) (zero : ∀ k, T.section_at v k=complex.zero) :
+    T.series v f=complex.zero
+  have parts : T.partial v f=(fun _ => complex.zero) := by funext t; unfold SchurThetaFamily.partial; apply csum.zero_of_all_zero; intro k hk; rw [zero k,complex.mul_zero]
+  unfold SchurThetaFamily.series; rw [parts]; exact clim.eq_of_tends_to _ complex.zero (ctends_to.const complex.zero)
+
+#axioms CartanBlock.row_difference
+#axioms theta_block.eval_on_support
+#axioms SchurThetaFamily.series_of_annihilator
+
++ SchurThetaFamily.series_of_zero (T : SchurThetaFamily) (v : Vec (T.dim)) (f : ℕ → ℂ) (zero : ∀ i<T.dim, v i=complex.zero) : T.series v f=complex.zero
+  apply SchurThetaFamily.series_of_annihilator; intro k; unfold SchurThetaFamily.section_at
+  apply csum.zero_of_all_zero; intro i ii; rw [zero i ii,complex.mul_zero]
+
++ CartanBlock.vector_zero (C : CartanBlock) (v : Vec (C.p)) (w : Vec (C.q))
+    (zero : ∀ i<C.p, ∀ j<C.q, complex.mul (v i) (w j)=complex.zero) (a : ℕ) : C.vector v w a=complex.zero
+  unfold CartanBlock.vector cmat.apply; apply csum.zero_of_all_zero; intro k hk
+  have pos : 0<C.q := by by_contra no; have eq : C.q=0 := by omega; rw [eq,mul_zero.nat] at hk; omega
+  rw [zero (k/C.q) ((div_lt_iff_lt_mul.nat k C.p C.q pos).mpr hk) (k%C.q) (mod_lt.nat k C.q pos),complex.mul_zero]
+
++ ClassValueFrame.point_coordinates_zero (F : ClassValueFrame) (c : ℕ) (v : ℕ → Vec (F.fiber)) (zero : ∀ t<F.aut c, ∀ a : ℕ, v t a=complex.zero) (r : ℕ) :
+    F.point_coordinates c v r=complex.zero
+  have delta : ∀ i : ℕ, F.delta c v i=complex.zero
+    intro i; unfold ClassValueFrame.delta def_forms.delta_values; by_cases here : i/F.fiber=c
+    · rw [if_pos here]; apply csum.zero_of_all_zero; intro t ht; exact zero t ht (i%F.fiber)
+    · rw [if_neg here]
+  unfold ClassValueFrame.point_coordinates; rw [←MetricFrame.coordinate_matrix_apply]; unfold cmat.apply
+  apply csum.zero_of_all_zero; intro i ii; rw [delta i,complex.mul_zero]
+
+#axioms SchurThetaFamily.series_of_zero
+#axioms CartanBlock.vector_zero
+#axioms ClassValueFrame.point_coordinates_zero

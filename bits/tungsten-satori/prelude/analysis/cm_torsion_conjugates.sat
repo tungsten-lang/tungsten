@@ -1,0 +1,63 @@
+-- Conjugates of torsion values of θ are bounded (Lean: New/Derivatives/Vacuum/IntegralVacuum.lean
+-- `exists_norm_gal_torsion_value_le`).
+--
+-- Let C = (w1, w2, t, a1) be a CM datum (`cm_lat d w1 w2 t a1`, d prime, d ≡ 7 mod 8) whose lattice is Ω₀ 𝓞_K, and
+-- T_u θ = `cm_tw w1 w2 1 u (cm_theta w1 w2 t)` the twisted translate of degree one, z ↦ exp(−π(z ū + |u|²/2)/A) θ(z + u).
+-- `ctcj.exists_norm_gal_torsion_value_le`: there is M with |σ(T_{xΩ₀} θ(0))| ≤ M for every automorphism σ of ℂ over
+-- K = ℚ(√−d) and every x ∈ K.  `ctcj.cm_curve_torsion` is the case of the CM curve `ctf.cm_curve d` (Lean `cmCurve`,
+-- lattice `ctf.cm_period d` 𝓞_K), the form used by the integral vacuum.
+--
+-- Proof (as in Lean).  σ has a conjugate CM datum D with invariant σ a1 (`cm_lat.exists_conj`).  Complex multiplication
+-- (`cm_lat.complex_multiplication_theta`) gives, for x ∈ K, some x′ and Ω with σ(ctaylor (T_{xΩ₀} θ_C)) =
+-- ctaylor (T_{x′Ω} θ_D); compare constant terms (`ctaylor.at_zero`, both translates are entire by `ctt.tw_an`) and use
+-- the uniform bound over all CM lattices `cm_lat.exists_norm_tw_theta_le`.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import analysis.cm_complex_multiplication
+import analysis.cm_finite_lattices
+import analysis.cm_twisted_translate
+import modular.cm_tight_frames
+
++ ctcj.exists_norm_gal_torsion_value_le (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (w1 w2 t a1 Om0 : ℂ)
+    (hC : cm_lat d w1 w2 t a1) (hL : ∀ z : ℂ, clattice w1 w2 z ↔ ∃ a : ℂ, quad_int d a ∧ z = complex.mul Om0 a) :
+    ∃ M : ℝ, ∀ sg : ℂ → ℂ, cfield_aut sg → sg (quad_c0 d) = quad_c0 d → ∀ x : ℂ, quad_field d x →
+      complex.abs (sg (cm_tw w1 w2 1 (complex.mul x Om0) (cm_theta w1 w2 t) complex.zero)) ≤ M
+  obtain ⟨M, hM⟩ := cm_lat.exists_norm_tw_theta_le d hd8
+  refine ⟨M, ?_⟩
+  intro sg hsg hw x hx
+  obtain ⟨v1, v2, t', hD⟩ := cm_lat.exists_conj d hd8 sg hsg hw w1 w2 t a1 hC
+  obtain ⟨Om, C, N, b, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, hlast⟩ := cm_lat.complex_multiplication_theta d hd_pr hd8 sg hsg hw w1 w2 t a1 v1 v2 t' (sg a1) hC hD rfl Om0 hL
+  obtain ⟨Mx, hMx, hx'⟩ := hlast x hx
+  have hy : ∃ y : ℂ, quad_int d y ∧ complex.sub (complex.mul (b Mx) x) (complex.mul (b Mx) x) = complex.mul (complex.of_real (Mx : ℝ)) y
+    refine ⟨c_of_int 0, quad_int.of_int d 0, ?_⟩
+    rw [complex.sub_self, c_of_int.zero, complex.mul_zero]
+  have e := hx' (complex.mul (b Mx) x) hy
+  have e0 : sg (ctaylor (cm_tw w1 w2 1 (complex.mul x Om0) (cm_theta w1 w2 t)) 0) = ctaylor (cm_tw v1 v2 1 (complex.mul (complex.mul (b Mx) x) Om) (cm_theta v1 v2 t')) 0
+    rw [← e]
+  have anC := ctt.tw_an w1 w2 t a1 (complex.mul x Om0) (cm_lat.to0 d w1 w2 t a1 hC) complex.zero
+  have anD := ctt.tw_an v1 v2 t' (sg a1) (complex.mul (complex.mul (b Mx) x) Om) (cm_lat.to0 d v1 v2 t' (sg a1) hD) complex.zero
+  rw [ctaylor.at_zero _ anC, ctaylor.at_zero _ anD] at e0
+  rw [e0]
+  exact hM v1 v2 t' (sg a1) (complex.mul (complex.mul (b Mx) x) Om) hD
+
+-- The CM curve (Lean `cmCurve`, lattice Ω₀ 𝓞_K with Ω₀ = `ctf.cm_period d`).
++ ctcj.cm_curve_torsion (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) :
+    ∃ M : ℝ, ∀ sg : ℂ → ℂ, cfield_aut sg → sg (quad_c0 d) = quad_c0 d → ∀ x : ℂ, quad_field d x →
+      complex.abs (sg (cm_tw (ctf.cm_curve d 0) (ctf.cm_curve d 1) 1 (complex.mul x (ctf.cm_period d)) (cm_theta (ctf.cm_curve d 0) (ctf.cm_curve d 1) (ctf.cm_curve d 2)) complex.zero)) ≤ M
+  have hd4 : d % 4 = 3 := by omega
+  have hL : ∀ z : ℂ, clattice (ctf.cm_curve d 0) (ctf.cm_curve d 1) z ↔ ∃ a : ℂ, quad_int d a ∧ z = complex.mul (ctf.cm_period d) a
+    intro z
+    rw [ctf.lattice_cm_curve d hd4 z]
+    unfold qscale
+    constructor
+    · intro h
+      obtain ⟨y, hy, hz⟩ := h
+      exact ⟨y, (qok.iff_quad_int d y).mp hy, hz⟩
+    · intro h
+      obtain ⟨y, hy, hz⟩ := h
+      exact ⟨y, (qok.iff_quad_int d y).mpr hy, hz⟩
+  exact ctcj.exists_norm_gal_torsion_value_le d hd_pr hd8 (ctf.cm_curve d 0) (ctf.cm_curve d 1) (ctf.cm_curve d 2) (ctf.cm_curve d 3) (ctf.cm_period d) (ctf.cm_curve_is_cm d hd4) hL
+
+#axioms ctcj.exists_norm_gal_torsion_value_le
+#axioms ctcj.cm_curve_torsion

@@ -1,0 +1,9 @@
+import modular.finite_place_products
+
++ finite_product_test.norm (E : ℂ → Prop) (field : csubfield E)
+    (closed : ∀ z : ℂ, E z → E (complex.conj z))
+    (X : (ℂ → ℝ) → ℂ) (h : cm_finite_phase.represented E X) :
+    cm_finite_phase.represented E (fun w => complex.mul (X w) (complex.conj (X (cm_conj_place w))))
+  exact cm_finite_phase.represented.mul E field X _ h (cm_finite_phase.represented.star E closed X h)
+
+#axioms finite_product_test.norm

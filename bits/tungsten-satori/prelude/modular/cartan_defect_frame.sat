@@ -1,0 +1,73 @@
+-- Simultaneous point equations on Cartan inputs using the full averaged covector.
+import modular.class_period_mass_kernel
+import modular.cartan_period_readings
+
+-> ClassValueFrame.cartan_defect (W : ClassValueFrame) (C : CartanBlock) (c : ℕ) (rho : ℕ → Mat W.fiber W.fiber) (row : Vec W.fiber) : Mat C.p C.q :=
+  C.row_matrix (fun k => complex.sub (W.average_row c row rho k) (row k))
+
++ ClassThetaKernel.cartan_defect_value (W : ClassValueFrame) (C : CartanBlock) (rho : ℕ → ℕ → Mat W.fiber W.fiber)
+    (density : α → ℕ → ℕ → ℂ) (on : α → Prop) (c : ℕ) (x : α) (v : Vec C.p) (w : Vec C.q)
+    (fiber : W.fiber=C.weight) (pd : cmat.is_pd (W.classes*W.fiber) W.space.metric) (occ : c<W.classes) (dx : on x) :
+    let K := ClassThetaKernel.mk (W.stabilizer_frame rho) density in let row := density x c in
+    complex.sub (K.point_value on rho c (C.vector v w) x) (csum C.weight (fun k => complex.mul (row k) (C.vector v w k)))=
+      theta_block.eval C.p C.q (W.cartan_defect C c (rho c) row) (theta_block.tensor v w)
+  rw [ClassThetaKernel.point_value_at W rho density on c (C.vector v w) pd occ x dx,ClassValueFrame.stabilizer_pair_eq_average,fiber]
+  unfold ClassValueFrame.cartan_defect; rw [←CartanBlock.row_vector,←csum.sub]; apply csum.congr; intro k kk; ring
+
+structure CartanColumnSite α :=
+  (site : α)
+  (column : ℕ)
+
+prop_structure CartanBlock.point_frames (C : CartanBlock) (on : α → Prop) (M : α → Mat C.p C.q) (point : α → Vec C.p → Vec C.q → Prop) :=
+  equation : ∀ x, on x → ∀ v w, point x v w ↔ theta_block.eval C.p C.q (M x) (theta_block.tensor v w)=complex.zero
+  simultaneous : ∀ G : Mat C.p C.p, cmat.is_pd C.p G →
+    let rows := fun i (b : CartanColumnSite α) => M b.site i b.column in let domain := fun (b : CartanColumnSite α) => on b.site ∧ b.column<C.q in
+    ∃ I : FunctionSamples (CartanColumnSite α), let F := I.nullspace C.p rows G in
+      I.solution_space C.p rows domain G (fun v b => point b.site v (fun k => cmat.id k b.column)) ∧
+      (∀ v : Vec C.p, F.contains v ↔ ∀ x, on x → ∀ w : Vec C.q, point x v w) ∧
+      ∀ v : Vec C.p, ∀ x, on x → ∀ w : Vec C.q, point x (F.project v) w
+  finite_family : ∀ (G : Mat C.p C.p) (count : ℕ) (sites : ℕ → α), cmat.is_pd C.p G → (∀ i<count, on (sites i)) →
+    ∃ F : MetricFrame, F.ambient=C.p ∧ F.metric=G ∧ F.regular ∧ F.dim≤C.p ∧ C.p≤F.dim+count*C.q ∧
+      (∀ v : Vec C.p, F.contains v ↔ ∀ i<count, ∀ w : Vec C.q, point (sites i) v w) ∧
+      (count*C.q<C.p → (∃ k<C.p, F.basis k 0≠complex.zero) ∧ ∀ i<count, ∀ w : Vec C.q, point (sites i) (fun k => F.basis k 0) w)
+
++ CartanBlock.point_frames.of_equation (C : CartanBlock) (on : α → Prop) (M : α → Mat C.p C.q) (point : α → Vec C.p → Vec C.q → Prop)
+    (eq : ∀ x, on x → ∀ v w, point x v w ↔ theta_block.eval C.p C.q (M x) (theta_block.tensor v w)=complex.zero) :
+    C.point_frames on M point
+  refine ⟨eq,?_,?_⟩
+  · intro G pd
+    set rows := fun i (b : CartanColumnSite α) => M b.site i b.column with hr
+    set domain := fun (b : CartanColumnSite α) => on b.site ∧ b.column<C.q with hd
+    set col := fun (v : Vec C.p) (b : CartanColumnSite α) => point b.site v (fun k => cmat.id k b.column) with hc
+    have read : ∀ b, domain b → ∀ v : Vec C.p, col v b ↔ period.synthesis C.p rows v b=complex.zero
+      intro b db v; rw [hd] at db; rw [hc,eq b.site db.1,theta_block.eval_by_columns]
+      have id := cmat.mul_id_right C.q (fun _ k => period.synthesis C.p (M b.site) v k) 0 b.column db.2
+      unfold cmat.mul at id; rw [id]; unfold period.synthesis; rw [hr]
+    obtain ⟨I,sol⟩ := FunctionSamples.common_kernel (n := C.p) rows domain G pd col read
+    set F := I.nullspace C.p rows G with hF
+    have all : ∀ v : Vec C.p, F.contains v ↔ ∀ x, on x → ∀ w : Vec C.q, point x v w
+      intro v; have mem := sol.contains v; rw [←hF,hd,hc] at mem
+      constructor
+      · intro yes x dx w; rw [eq x dx v w]
+        have columns : ∀ j<C.q, period.synthesis C.p (M x) v j=complex.zero
+          intro j jj; set b := CartanColumnSite.mk x j with hb
+          have d : domain b := by rw [hb,hd]; exact ⟨dx,jj⟩
+          have inside : (I.nullspace C.p rows G).contains v := by rw [←hF]; exact yes
+          have zero := (read b d v).mp ((sol.contains v).mp inside b d)
+          unfold period.synthesis at zero ⊢; rw [hr,hb] at zero; exact zero
+        exact (theta_block.vanishes_on_right C.p C.q (M x) v).mpr columns w
+      · intro tests; apply mem.mpr; intro b db; exact tests b.site db.1 _
+    use I; rw [←hF]; exact ⟨sol,all,by intro v; exact (all (F.project v)).mp (MetricFrame.project_mem F v)⟩
+  · intro G count sites pd valid
+    obtain ⟨F,am,metric,reg,ub,lb,mem⟩ := theta_block.common_right_kernel C.p C.q count (fun i => M (sites i)) G pd
+    have all : ∀ v : Vec C.p, F.contains v ↔ ∀ i<count, ∀ w : Vec C.q, point (sites i) v w
+      intro v; constructor
+      · intro yes i ii w; exact (eq (sites i) (valid i ii) v w).mpr ((mem v).mp yes i ii w)
+      · intro yes; rw [mem v]; intro i ii w; exact (eq (sites i) (valid i ii) v w).mp (yes i ii w)
+    use F; refine ⟨am,metric,reg,ub,lb,all,?_⟩; intro few
+    have pos : 0<F.dim := by omega
+    have nz := MetricFrame.basis_nonzero F reg 0 pos; rw [am] at nz
+    exact ⟨nz,(all (fun k => F.basis k 0)).mp (MetricFrame.basis_mem F 0 pos)⟩
+
+#axioms ClassThetaKernel.cartan_defect_value
+#axioms CartanBlock.point_frames.of_equation

@@ -1,0 +1,3 @@
+import modular.bessel_summand_uniformity
+
+#axioms BesselGraphSum.term.uniform

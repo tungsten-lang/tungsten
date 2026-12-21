@@ -1,0 +1,42 @@
+-- Remove any final integral change of basis in the intertwining
+-- relation, including a reindexing of the columns.
+import modular.integral_metric_action
+import modular.finite_matrix_chart
+
++ cuwa.reindex.gl_cols (n : ℕ) (σ : ℕ → ℕ) (s : cuwa.reindex n σ)
+    (w : ℂ → ℝ) (hv : is_ultrametric_norm w) (K : ℕ → ℕ → ℂ) (h : cmat.is_val_gl w n K) :
+    cmat.is_val_gl w n (cuwa.cols σ K)
+  have x := (cuwa.reindex.compact n σ s w hv).2
+  have y := cmat.is_val_gl_mul w hv n _ _ h x
+  have e : cmat.eq_on n (cmat.mul n K (cuwa.cols σ cmat.id)) (cuwa.cols σ K)
+    intro i hi j hj
+    exact cmat.mul_id_right n K i (σ j) (s.bound j hj)
+  exact cmat.is_val_gl_congr w n _ _ e y
+
++ cuwa.position.strip (n : ℕ) (w : ℂ → ℝ) (hv : is_ultrametric_norm w)
+    (B L J M : ℕ → ℕ → ℂ) (gl : cmat.is_val_gl w n L) (m : cmat.is_val_int w n M)
+    (e : cmat.eq_on n (cmat.mul n J (cmat.mul n B L)) cmat.id) :
+    ∃ C, cmat.is_val_int w n C ∧
+      cmat.eq_on n (cmat.mul n (cuwa.position n (cmat.mul n B L) J M) B) (cmat.mul n B C)
+  obtain ⟨I,h,li,il⟩ := gl.2
+  have c := cmat.is_val_int_mul w hv n _ _ (cmat.is_val_int_mul w hv n _ _ gl.1 m) h
+  refine ⟨cmat.mul n (cmat.mul n L M) I,c,?_⟩
+  set A := cuwa.position n (cmat.mul n B L) J M with hA
+  have t : cmat.eq_on n (cmat.mul n (cmat.mul n A B) L) (cmat.mul n (cmat.mul n B L) M)
+    intro i hi j hj; rw [cmat.mul_assoc n A B L,hA]; unfold cuwa.position
+    exact cmat.cancel_right_entries n _ J (cmat.mul n B L) e i j hj
+  have v := cmat.mul_eq_on n _ _ _ _ t (cmat.eq_on_refl n I)
+  intro i hi j hj; have u := v i hi j hj
+  rw [cmat.cancel_right_entries n _ L I li i j hj,cuwa.position.assoc n B L M,cuwa.position.assoc n B (cmat.mul n L M) I] at u
+  exact u
+
++ cuwa.position.strip_cols (n : ℕ) (σ : ℕ → ℕ) (s : cuwa.reindex n σ)
+    (w : ℂ → ℝ) (hv : is_ultrametric_norm w)
+    (B K J M : ℕ → ℕ → ℂ) (gl : cmat.is_val_gl w n K) (m : cmat.is_val_int w n M)
+    (e : cmat.eq_on n (cmat.mul n J (cuwa.cols σ (cmat.mul n B K))) cmat.id) :
+    ∃ C, cmat.is_val_int w n C ∧
+      cmat.eq_on n (cmat.mul n (cuwa.position n (cuwa.cols σ (cmat.mul n B K)) J M) B) (cmat.mul n B C)
+  have eq : cuwa.cols σ (cmat.mul n B K)=cmat.mul n B (cuwa.cols σ K)
+    funext i; funext j; unfold cuwa.cols cmat.mul; trivial
+  rw [eq] at e ⊢
+  exact cuwa.position.strip n w hv B _ J M (cuwa.reindex.gl_cols n σ s w hv K gl) m e

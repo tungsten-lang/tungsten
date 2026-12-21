@@ -1,0 +1,87 @@
+import algebra.orbit_cut
+
+-- A nonfaithful action. A single point is covered with multiplicity
+-- two, even though its list contains only one representative.
+-> cut_test.flip (v : ℕ) : ℕ := if v=0 then 1 else if v=1 then 0 else v
+
+-> cut_test.act (g v : ℕ) : ℕ := if g=0 then v else cut_test.flip v
+
+-> cut_test.site : OrbitCutSite ℕ ℕ ℕ :=
+  OrbitCutSite.mk (fun _ => True) (fun _ x => x) cut_test.act 0
+
++ cut_test.square (g v : ℕ) : cut_test.act g (cut_test.act g v)=v
+  unfold cut_test.act
+  by_cases h : g=0
+  · rw [if_pos h,if_pos h]
+  · rw [if_neg h,if_neg h]
+    by_cases z : v=0
+    · rw [z]; rfl
+    · by_cases o : v=1
+      · rw [o]; rfl
+      · unfold cut_test.flip; rw [if_neg z,if_neg o,if_neg z,if_neg o]
+
++ cut_test.laws : cut_test.site.laws
+  have id : ∀ v : ℕ, cut_test.act 0 v=v := by intro v; rfl
+  refine ⟨⟨0,by trivial,by intro x; rfl,id⟩,?_,?_⟩
+  · intro g h hg hh
+    by_cases a : g=0
+    · refine ⟨h,by trivial,by intro x; rfl,?_⟩; intro v; rw [a]; exact (id _).symm
+    · by_cases b : h=0
+      · refine ⟨g,by trivial,by intro x; rfl,?_⟩; intro v; rw [b]; rfl
+      · refine ⟨0,by trivial,by intro x; rfl,?_⟩; intro v
+        have eq : cut_test.act h v=cut_test.act g v := by unfold cut_test.act; rw [if_neg a,if_neg b]
+        have same : cut_test.act 0 v=cut_test.act g (cut_test.act h v) := by rw [id,eq,cut_test.square]
+        exact same
+  · intro g hg; exact ⟨g,hg,fun x => ⟨rfl,rfl⟩,fun v => ⟨cut_test.square g v,cut_test.square g v⟩⟩
+
++ cut_test.double : ∃ (T : ℕ → Prop) (n : ℕ) (f : ℕ → ℕ),
+    cut_test.site.cut 2 1 (fun x => x=0) (fun x => x=0) T n f ∧ n=1 ∧ cut_test.site.mult T 0=2
+  have zero : cut_test.act 0 0=0 := by decide
+  have one : cut_test.act 1 0=1 := by decide
+  have choices : ∀ g : ℕ, cut_test.act g 0<2
+    intro g; unfold cut_test.act; by_cases h : g=0
+    · rw [if_pos h]; omega
+    · rw [if_neg h]; decide
+  have R : cut_test.site.region 2 1 (fun x => x=0) (fun x => x=0)
+    refine ⟨⟨fun i => 0,?_⟩,?_,?_,?_⟩
+    · intro x hx; obtain ⟨g,c,hg,fix,hc,eq⟩ := hx
+      have e : c=x := eq; exact ⟨0,by omega,by rw [←e,hc]⟩
+    · intro x hx; exact ⟨x,hx,0,by trivial,rfl⟩
+    · intro c hc; refine ⟨2,fun i => i,?_⟩
+      intro v hv; obtain ⟨g,hg,eq⟩ := hv
+      exact ⟨cut_test.act g 0,choices g,eq⟩
+    · intro c hc g hg; use 1; exact cut_test.square g 0
+  obtain ⟨T,n,f,ok⟩ := OrbitCutSite.exists_cut cut_test.site cut_test.laws 2 1 _ _ R
+  obtain ⟨list,positive,_⟩ := ok.good 0 (by right; rfl)
+  obtain ⟨u,hu⟩ := list
+  obtain ⟨g,t,hg,ht,e,_⟩ := hu.1 0 positive
+  have eq : t=0 := e
+  rw [eq] at ht
+  obtain ⟨i,hi,_⟩ := ok.list.2.2 0 ht
+  have le := ok.bound
+  refine ⟨T,n,f,ok,by omega,?_⟩
+  apply OrbitCutSite.mult_eq cut_test.site T 0 2 (fun k => k)
+  refine ⟨?_,fun i hi j hj eq => eq,?_⟩
+  · intro k hk
+    by_cases h : k=0
+    · rw [h]; exact ⟨0,0,by trivial,ht,rfl,zero⟩
+    · have d : k=1 := by omega
+      rw [d]; exact ⟨1,0,by trivial,ht,rfl,one⟩
+  · intro v hv; obtain ⟨a,b,ha,hb,hx,d⟩ := hv
+    exact ⟨cut_test.act a 0,choices a,d⟩
+
+#axioms OrbitCutSite.common
+#axioms OrbitCutSite.sweep_stable
+#axioms OrbitCutSite.fibre_move
+#axioms OrbitCutSite.fibre_list
+#axioms OrbitCutSite.fibre_seed
+#axioms OrbitCutSite.index_primes
+#axioms OrbitCutSite.mult_eq
+#axioms OrbitCutSite.good_move
+#axioms OrbitCutSite.enumerate
+#axioms OrbitCutSite.select
+#axioms OrbitCutSite.exists_cut
+#axioms OrbitCutSite.permute
+#axioms cut_test.square
+#axioms cut_test.laws
+#axioms cut_test.double

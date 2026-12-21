@@ -1,0 +1,86 @@
+-- Uniform weights on largest separated sets.
+import modular.largest_packing
+import scale
+
+-> packing.rule (n : ℕ) (F : ℕ → α) : AmpRule α :=
+  AmpRule.mk n F (fun _ => complex.of_real (1/(n : ℝ)))
+
++ packing.rule.mean (n : ℕ) (F : ℕ → α) (u : α → ℝ) :
+    (packing.rule n F).mean u=1/(n : ℝ)*(∑ i<n, u (F i))
+  rw [←sum_const_mul.real]
+  have size : (packing.rule n F).size=n := by rfl
+  have wt : ∀ i, complex.re ((packing.rule n F).weight i)=1/(n : ℝ)
+    intro i; have e : (packing.rule n F).weight i=complex.of_real (1/(n : ℝ)) := by rfl
+    rw [e]; simp
+  have pt : (packing.rule n F).point=F := by rfl
+  unfold AmpRule.mean; rw [size,pt]; apply sum_congr.real; intro i hi; rw [wt]
+
++ packing.rule.probability (C : α → Prop) (E : α → α → Prop) (n : ℕ) (F : ℕ → α) (p : 1≤n)
+    (h : packing.list C E n F) :
+    (packing.rule n F).positive C ∧ (packing.rule n F).mean (fun _ => 1)=1
+  have b := (cast_le.real _ _).mpr p; rw [cast_one.real] at b
+  constructor
+  · have size : (packing.rule n F).size=n := by rfl
+    have pt : (packing.rule n F).point=F := by rfl
+    unfold AmpRule.positive; rw [size,pt]
+    refine ⟨by omega,?_⟩
+    intro i hi; exact ⟨h.1 i hi,1/(n : ℝ),one_div_pos.real (n : ℝ) (by linarith),by rfl⟩
+  rw [packing.rule.mean,sum_const.real,mul_one.real,mul_comm.real,←mul_div_assoc.real,mul_div_cancel_left.real _ _ (by linarith)]
+
++ packing.rule.le (C : α → Prop) (E : α → α → Prop)
+    (sym : ∀ x y, C x → C y → E x y → E y x)
+    (n : ℕ) (p : 1≤n) (top : packing.top C E n)
+    (F G : ℕ → α) (f : packing.list C E n F) (g : packing.list C E n G)
+    (u : α → ℝ) (ε : ℝ) (close : ∀ x y, C x → C y → E x y → u x≤u y+ε) :
+    (packing.rule n F).mean u≤(packing.rule n G).mean u+ε
+  have b := (cast_le.real _ _).mpr p; rw [cast_one.real] at b
+  have c := packing.top.compare C E sym n top F G f g (fun i => u (F i)) (fun j => u (G j)+ε)
+    (fun i hi j hj e => close _ _ (f.1 i hi) (g.1 j hj) e)
+  rw [sum_add.real,sum_const.real] at c
+  have d := mul_le_mul_of_nonneg_left.real _ _ _ c (le_of_lt.real _ _ (one_div_pos.real (n : ℝ) (by linarith)))
+  have e : (n : ℝ)*(1/(n : ℝ))=1 := by rw [←mul_div_assoc.real,mul_div_cancel_left.real _ _ (by linarith)]
+  have w : (n : ℝ)*(1/(n : ℝ))*ε=ε := by rw [e]; ring
+  rw [packing.rule.mean,packing.rule.mean]; linarith
+
+-> packing.invariant (C : α → Prop) (E : α → α → Prop) (M : α → α) : Prop :=
+  (∀ x, C x → C (M x)) ∧ ∀ x y, C x → C y → E (M x) (M y) → E x y
+
+-> packing.realizes (C : α → Prop) (E : α → α → Prop) (R : AmpRule α) : Prop :=
+  ∃ n : ℕ, ∃ F : ℕ → α, 1≤n ∧ packing.list C E n F ∧ packing.top C E n ∧ R=packing.rule n F
+
++ packing.realizes.translate (C : α → Prop) (E : α → α → Prop) (R : AmpRule α)
+    (sym : ∀ x y, C x → C y → E x y → E y x) (real : packing.realizes C E R)
+    (M : α → α) (inv : packing.invariant C E M)
+    (u : α → ℝ) (ε : ℝ) (close : ∀ x y, C x → C y → E x y → u x≤u y+ε) :
+    R.mean u-ε≤R.mean (fun x => u (M x)) ∧ R.mean (fun x => u (M x))≤R.mean u+ε
+  obtain ⟨n,F,p,f,top,eq⟩ := real
+  have g : packing.list C E n (fun i => M (F i))
+    refine ⟨fun i hi => inv.1 _ (f.1 i hi),?_⟩
+    intro i hi j hj e; exact f.2 i hi j hj (inv.2 _ _ (f.1 i hi) (f.1 j hj) e)
+  have a := packing.rule.le C E sym n p top F _ f g u ε close
+  have b := packing.rule.le C E sym n p top _ F g f u ε close
+  have c : (packing.rule n F).mean (fun x => u (M x))=(packing.rule n (fun i => M (F i))).mean u
+    rw [packing.rule.mean,packing.rule.mean]
+  rw [eq,c]; exact ⟨by linarith,b⟩
+
++ AmpRule.mean.bound (R : AmpRule α) (C : α → Prop) (pos : R.positive C)
+    (unit : R.mean (fun _ => 1)=1) (F : α → ℝ) (a b : ℝ) (h : ∀ x, C x → a≤F x ∧ F x≤b) :
+    a≤R.mean F ∧ R.mean F≤b
+  have v : ∀ d : ℝ, (∑ i<R.size, complex.re (R.weight i)*d)=d
+    intro d
+    have e : (∑ i<R.size, complex.re (R.weight i)*d)=d*R.mean (fun _ => 1)
+      unfold AmpRule.mean; rw [←sum_const_mul.real]; apply sum_congr.real; intro i hi; ring
+    rw [e,unit]; ring
+  have p : ∀ i<R.size, 0≤complex.re (R.weight i)
+    intro i hi; obtain ⟨c,r,rp,w⟩ := pos.2 i hi; rw [w]; simp; linarith
+  unfold AmpRule.mean; constructor
+  · rw [←v a]; apply sum_le_sum_real_m50; intro i hi
+    exact mul_le_mul_of_nonneg_left.real _ _ _ (h _ (pos.2 i hi).1).1 (p i hi)
+  rw [←v b]; apply sum_le_sum_real_m50; intro i hi
+  exact mul_le_mul_of_nonneg_left.real _ _ _ (h _ (pos.2 i hi).1).2 (p i hi)
+
++ AmpRule.mean.swap (R S : AmpRule α) (u : α → α → ℝ) :
+    R.mean (fun x => S.mean (u x))=S.mean (fun y => R.mean (fun x => u x y))
+  unfold AmpRule.mean
+  simp only [←sum_const_mul.real]
+  rw [sum_swap_real]; apply sum_congr.real; intro i hi; apply sum_congr.real; intro j hj; ring

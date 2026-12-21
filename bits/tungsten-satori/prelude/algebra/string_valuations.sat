@@ -1,0 +1,63 @@
+-- A length s string has a reference valuation at each position.
+-- A and B are the orders of an idele at conjugate places.
+import divmod
+import arith
+
+-> stringval.base (s : ℕ) (A B : ℤ) (i : ℕ) : ℤ :=
+  (((s+2)/2 : ℕ) : ℤ)*(A-B)+(if s%2=1 then 0 else if 2*i<s then -A else B)
+
+-- Reversal exchanges the two places.
++ stringval.reverse (s : ℕ) (A B : ℤ) (i : ℕ) (hi : i<s) :
+    stringval.base s A B i+stringval.base s B A (s-1-i)=0
+  unfold stringval.base
+  by_cases odd : s%2=1
+  · simp only [if_pos odd]; ring
+  simp only [if_neg odd]
+  by_cases e : 2*i<s
+  · have h : ¬2*(s-1-i)<s := by omega
+    rw [if_pos e,if_neg h]; ring
+  · have h : 2*(s-1-i)<s := by omega
+    rw [if_neg e,if_pos h]; ring
+
+-- Order of the compensating factor from the next string reversal.
+-> stringval.correction (s : ℕ) (C : ℤ) (i : ℕ) : ℤ :=
+  if (s%2=1 ↔ i≤s-1-i) then C else 0
+
++ stringval.transition (s : ℕ) (A B : ℤ) (i : ℕ) (hi : i<s) :
+    stringval.correction s (A+B) i-A-stringval.base (s+1) B A (s-i)=stringval.base s A B i
+  unfold stringval.base stringval.correction
+  by_cases odd : s%2=1
+  · have old : (s+1)%2≠1 := by omega
+    have m : (s+1+2)/2=(s+2)/2+1 := by omega
+    rw [if_neg old,if_pos odd,m,int_of_nat_add]
+    by_cases h : i≤s-1-i
+    · have a : s%2=1 ↔ i≤s-1-i := ⟨fun _ => h,fun _ => odd⟩
+      have b : ¬2*(s-i)<s+1 := by omega
+      rw [if_pos a,if_neg b]; ring
+    · have a : ¬(s%2=1 ↔ i≤s-1-i) := by intro e; exact h (e.mp odd)
+      have b : 2*(s-i)<s+1 := by omega
+      rw [if_neg a,if_pos b]; ring
+  · have old : (s+1)%2=1 := by omega
+    have m : (s+1+2)/2=(s+2)/2 := by omega
+    rw [if_pos old,if_neg odd,m]
+    by_cases h : 2*i<s
+    · have a : ¬(s%2=1 ↔ i≤s-1-i) := by intro e; exact odd (e.mpr (by omega))
+      rw [if_neg a,if_pos h]; ring
+    · have a : s%2=1 ↔ i≤s-1-i := by constructor <;> intro e <;> omega
+      rw [if_pos a,if_neg h]; ring
+
+-- One integral entry controls the succeeding diagonal order. The cost
+-- r is inherited from the preceding string and e comes from the modulus.
++ stringval.upper (s i : ℕ) (hi : i<s) (A B u v a b r e : ℤ)
+    (prev : stringval.base (s+1) B A (s-i)-r≤u)
+    (modulus : b≤a-A+e)
+    (entry : 0≤stringval.correction s (A+B) i+b-u-a-v) :
+    v≤stringval.base s A B i+(r+e)
+  have eq := stringval.transition s A B i hi
+  omega
+
++ stringval.lower (s i : ℕ) (hi : i<s) (A B v t r : ℤ)
+    (rev : t≤stringval.base s B A (s-1-i)+r) (gram : 0≤v+t) :
+    stringval.base s A B i-r≤v
+  have eq := stringval.reverse s A B i hi
+  omega

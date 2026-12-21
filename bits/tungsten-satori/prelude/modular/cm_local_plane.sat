@@ -1,0 +1,166 @@
+-- Integral frames for two-dimensional Hermitian forms with Gram
+-- [[0,e],[e,D]], e = +/-1. A trace-one element avoids division by 2.
+import modular.cm_finite_signature_frame
+
+-> cm_plane.t (d : ℕ) (D : ℂ) : ℂ :=
+  complex.mul (quad_c0 d) (complex.sub complex.one D)
+
+-> cm_plane.y (a b : ℂ) : ℂ := complex.add a b
+-> cm_plane.x (e t a b : ℂ) : ℂ :=
+  complex.mul e (complex.sub (complex.mul t (cm_plane.y a b)) b)
+
+-> cm_plane.back (e t x y : ℂ) : ℂ :=
+  complex.sub (complex.mul t y) (complex.mul e x)
+
+-> cm_plane.value (e D x y X Y : ℂ) : ℂ :=
+  complex.add (complex.mul (complex.mul e (complex.conj x)) Y)
+    (complex.mul (complex.conj y) (complex.add (complex.mul e X) (complex.mul D Y)))
+
++ cm_plane.trace (d : ℕ) (D : ℂ) (real : complex.conj D=D) :
+    complex.add (complex.add (cm_plane.t d D) (complex.conj (cm_plane.t d D))) D=complex.one
+  have sub : ∀ z, complex.conj (complex.sub complex.one z)=complex.sub complex.one (complex.conj z) := by intro z; ring
+  unfold cm_plane.t; rw [complex.conj_mul,sub,real,quad_c0.conj]; ring
+
++ cm_plane.reflect (e z : ℂ) (sign : complex.mul e e=complex.one) :
+    complex.mul e (complex.mul e z)=z
+  rw [←complex.mul_assoc,sign,complex.one_mul]
+
++ cm_plane.inverse (e t a b : ℂ) (sign : complex.mul e e=complex.one) :
+    cm_plane.back e t (cm_plane.x e t a b) (cm_plane.y a b)=b ∧
+    complex.sub (cm_plane.y a b) (cm_plane.back e t (cm_plane.x e t a b) (cm_plane.y a b))=a
+  unfold cm_plane.back cm_plane.x; rw [cm_plane.reflect e _ sign]; unfold cm_plane.y; constructor <;> ring
+
++ cm_plane.forward (e t x y : ℂ) (sign : complex.mul e e=complex.one) :
+    let b := cm_plane.back e t x y in
+    cm_plane.x e t (complex.sub y b) b=x ∧ cm_plane.y (complex.sub y b) b=y
+  have h : cm_plane.y (complex.sub y (cm_plane.back e t x y)) (cm_plane.back e t x y)=y := by unfold cm_plane.y; ring
+  refine ⟨?_,h⟩
+  unfold cm_plane.x; rw [h]; unfold cm_plane.back
+  have v : complex.sub (complex.mul t y) (complex.sub (complex.mul t y) (complex.mul e x))=complex.mul e x := by ring
+  rw [v,cm_plane.reflect e x sign]
+
++ cm_plane.pair (e D t a b c f : ℂ) (sign : complex.mul e e=complex.one) (real : complex.conj e=e)
+    (trace : complex.add (complex.add t (complex.conj t)) D=complex.one) :
+    cm_plane.value e D (cm_plane.x e t a b) (cm_plane.y a b) (cm_plane.x e t c f) (cm_plane.y c f)=
+    complex.sub (complex.mul (complex.conj a) c) (complex.mul (complex.conj b) f)
+  have sub : ∀ x y, complex.conj (complex.sub x y)=complex.sub (complex.conj x) (complex.conj y) := by intro x y; ring
+  have eq : D=complex.sub complex.one (complex.add t (complex.conj t))
+    rw [←trace]; ring
+  unfold cm_plane.value cm_plane.x
+  rw [complex.conj_mul e,real,cm_plane.reflect e _ sign,cm_plane.reflect e _ sign,sub,complex.conj_mul,eq]
+  unfold cm_plane.y; simp only [complex.conj_add]; ring
+
+-- Scale only the negative coordinate by the local unit u.
+-> cm_plane.X (e t u a b : ℂ) : ℂ := cm_plane.x e t a (complex.mul u b)
+-> cm_plane.Y (u a b : ℂ) : ℂ := cm_plane.y a (complex.mul u b)
+-> cm_plane.A (e t x y : ℂ) : ℂ := complex.sub y (cm_plane.back e t x y)
+-> cm_plane.B (e t u x y : ℂ) : ℂ := complex.mul (complex.inv u) (cm_plane.back e t x y)
+
++ cm_plane.left (e t u a b : ℂ) (sign : complex.mul e e=complex.one) (nz : u≠complex.zero) :
+    let x := cm_plane.X e t u a b in let y := cm_plane.Y u a b in
+    cm_plane.A e t x y=a ∧ cm_plane.B e t u x y=b
+  have h := cm_plane.inverse e t a (complex.mul u b) sign
+  refine ⟨h.2,?_⟩
+  simp only [cm_plane.X,cm_plane.Y,cm_plane.B,h.1]
+  rw [←complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.one_mul]
+
++ cm_plane.right (e t u x y : ℂ) (sign : complex.mul e e=complex.one) (nz : u≠complex.zero) :
+    let a := cm_plane.A e t x y in let b := cm_plane.B e t u x y in
+    cm_plane.X e t u a b=x ∧ cm_plane.Y u a b=y
+  have eq : complex.mul u (cm_plane.B e t u x y)=cm_plane.back e t x y
+    unfold cm_plane.B; rw [←complex.mul_assoc,complex.mul_inv_cancel _ nz,complex.one_mul]
+  simp only [cm_plane.X,cm_plane.Y,eq,cm_plane.A]
+  exact cm_plane.forward e t x y sign
+
++ cm_plane.error (d : ℕ) (D e u a b c f : ℂ) (sign : complex.mul e e=complex.one)
+    (real : complex.conj e=e) (rd : complex.conj D=D) :
+    let t := cm_plane.t d D in
+    complex.sub (complex.add (complex.mul (complex.conj a) c) (complex.mul (complex.conj b) f))
+      (cm_plane.value e D (cm_plane.X e t u a b) (cm_plane.Y u a b) (cm_plane.X e t u c f) (cm_plane.Y u c f))=
+      complex.mul (cm_norm.error u) (complex.mul (complex.conj b) f)
+  simp only [cm_plane.X,cm_plane.Y]
+  rw [cm_plane.pair e D _ a _ c _ sign real (cm_plane.trace d D rd),complex.conj_mul]
+  unfold cm_norm.error; ring
+
++ cm_plane.local_pair (d N p n : ℕ) (d4 : d%4=3) (hn : 1≤N) (four : 4∣N) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (D e a b c f : ℂ) (sign : complex.mul e e=complex.one) (real : complex.conj e=e) (rd : complex.conj D=D)
+    (vb : w (complex.conj b)≤1) (vf : w f≤1) :
+    let t := cm_plane.t d D in let u := cm_norm.unit_at d N p n in
+    w (complex.sub (complex.add (complex.mul (complex.conj a) c) (complex.mul (complex.conj b) f))
+      (cm_plane.value e D (cm_plane.X e t u a b) (cm_plane.Y u a b) (cm_plane.X e t u c f) (cm_plane.Y u c f)))≤(1/2 : ℝ)^(2^n)
+  have spec := ((cm_norm.unit_at.spec d N p n d4 hn four pw.1).2 w pw).2.1
+  have le := nfres.mul_le_one p w pw _ _ vb vf
+  have lo := cpadic_place.nonneg p w pw (cm_norm.error (cm_norm.unit_at d N p n))
+  have eq := cm_plane.error d D e (cm_norm.unit_at d N p n) a b c f sign real rd
+  simp only [eq]; rw [cpadic_place.mul p w pw]; nlinarith
+
++ cm_plane.t_integral (d N p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (d4 : d%4=3) (hn : 1≤N) (D : ℂ) (hd : w D≤1) :
+    w (cm_plane.t d D)≤1
+  have mem := cm_int.of_quad_int d N d4 hn _ (quad_int.c0_mem d)
+  have ci := cm_int.padic_le_one d N p w d4 hn pw _ mem
+  have one := cpadic_place.one p w pw
+  unfold cm_plane.t
+  exact nfres.mul_le_one p w pw _ _ ci (nfres.sub_le p w pw complex.one D 1 (by linarith) hd)
+
++ cm_plane.integral (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (e t u a b : ℂ) (he : w e≤1) (ht : w t≤1) (hu : w u=1) (ha : w a≤1) (hb : w b≤1) :
+    w (cm_plane.X e t u a b)≤1 ∧ w (cm_plane.Y u a b)≤1 ∧
+    w (cm_plane.A e t a b)≤1 ∧ w (cm_plane.B e t u a b)≤1
+  have nz : u≠complex.zero := by intro z; rw [z,cpadic_place.zero p w pw] at hu; linarith
+  have inv : w (complex.inv u)≤1 := by rw [cpadic_place.inv p w pw u nz,hu]; norm_num
+  have ux := nfres.mul_le_one p w pw u b (by linarith) hb
+  have y := nfres.add_le p w pw a _ 1 ha ux
+  have ty := nfres.mul_le_one p w pw t _ ht y
+  have z := nfres.sub_le p w pw _ _ 1 ty ux
+  have l := nfres.mul_le_one p w pw e _ he z
+  have back := nfres.sub_le p w pw _ _ 1 (nfres.mul_le_one p w pw t b ht hb) (nfres.mul_le_one p w pw e a he ha)
+  exact ⟨l,y,nfres.sub_le p w pw b _ 1 hb back,nfres.mul_le_one p w pw _ _ inv back⟩
+
++ cm_plane.tail (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (e t u v a b : ℂ) (he : w e≤1) (ht : w t≤1) (hb : w b≤1) :
+    w (complex.sub (cm_plane.X e t u a b) (cm_plane.X e t v a b))≤w (complex.sub u v) ∧
+    w (complex.sub (cm_plane.Y u a b) (cm_plane.Y v a b))≤w (complex.sub u v)
+  have one : w complex.one≤1 := by rw [cpadic_place.one p w pw]; linarith
+  have tb := nfres.mul_le_one p w pw _ _ (nfres.sub_le p w pw t complex.one 1 ht one) hb
+  have c := nfres.mul_le_one p w pw _ _ he tb
+  have lo := cpadic_place.nonneg p w pw (complex.sub u v)
+  have eq : complex.sub (cm_plane.X e t u a b) (cm_plane.X e t v a b)=
+      complex.mul (complex.sub u v) (complex.mul e (complex.mul (complex.sub t complex.one) b))
+    unfold cm_plane.X cm_plane.x cm_plane.y; ring
+  have ex : complex.sub (cm_plane.Y u a b) (cm_plane.Y v a b)=complex.mul (complex.sub u v) b
+    unfold cm_plane.Y cm_plane.y; ring
+  constructor
+  · rw [eq,cpadic_place.mul p w pw]; nlinarith
+  · rw [ex,cpadic_place.mul p w pw]; nlinarith
+
+-- A coherent sequence of integral automorphisms. All precision
+-- estimates hold with the same seed for every place over p.
++ cm_plane.at_precision (d N p n : ℕ) (d4 : d%4=3) (hn : 1≤N) (four : 4∣N)
+    (w : ℂ → ℝ) (pw : cpadic_place p w) (e D : ℂ) (sign : complex.mul e e=complex.one)
+    (he : w e≤1) (hd : w D≤1) (real : complex.conj e=e) (rd : complex.conj D=D) :
+    let t := cm_plane.t d D in let u := cm_norm.unit_at d N p in
+    ∀ a b : ℂ, w a≤1 → w b≤1 →
+    let x := cm_plane.X e t (u n) a b in let y := cm_plane.Y (u n) a b in
+    let r := cm_plane.A e t a b in let s := cm_plane.B e t (u n) a b in
+    (w x≤1 ∧ w y≤1 ∧ w r≤1 ∧ w s≤1) ∧
+    (cm_plane.A e t x y=a ∧ cm_plane.B e t (u n) x y=b) ∧
+    (cm_plane.X e t (u n) r s=a ∧ cm_plane.Y (u n) r s=b) ∧
+    (∀ k : ℕ, w (complex.sub (cm_plane.X e t (u (n+k)) a b) x)≤(1/2 : ℝ)^(2^n) ∧
+      w (complex.sub (cm_plane.Y (u (n+k)) a b) y)≤(1/2 : ℝ)^(2^n)) ∧
+    ∀ c f : ℂ, w (complex.conj b)≤1 → w f≤1 →
+      w (complex.sub (complex.add (complex.mul (complex.conj a) c) (complex.mul (complex.conj b) f))
+        (cm_plane.value e D x y (cm_plane.X e t (u n) c f) (cm_plane.Y (u n) c f)))≤(1/2 : ℝ)^(2^n)
+  have spec := (cm_norm.unit_at.spec d N p n d4 hn four pw.1).2 w pw
+  have unit : w (cm_norm.unit_at d N p n)=1 := spec.1
+  have nz : cm_norm.unit_at d N p n≠complex.zero
+    intro z; rw [z,cpadic_place.zero p w pw] at unit; linarith
+  have t := cm_plane.t_integral d N p w pw d4 hn D hd
+  intro a b ha hb
+  refine ⟨cm_plane.integral p w pw e _ _ a b he t unit ha hb,cm_plane.left e _ _ a b sign nz,cm_plane.right e _ _ a b sign nz,?_,?_⟩
+  · intro k
+    have h := cm_plane.tail p w pw e _ (cm_norm.unit_at d N p (n+k)) (cm_norm.unit_at d N p n) a b he t hb
+    have g := spec.2.2 k
+    exact ⟨le_trans.real _ _ _ h.1 g,le_trans.real _ _ _ h.2 g⟩
+  · intro c f l r
+    exact cm_plane.local_pair d N p n d4 hn four w pw D e a b c f sign real rd l r

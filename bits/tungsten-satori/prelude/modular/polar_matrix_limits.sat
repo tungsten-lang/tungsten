@@ -1,0 +1,50 @@
+-- Only the compact factors need a choice of subsequence.
+-- The other factors are K† G and retain positivity in the limit.
+import modular.matrix_subsequence_criterion
+import modular.polar_factors_unique
+
+prop_structure cmat.polar.factors (n : ℕ) (s : ℕ → ℝ) (G K Z : Mat n n) :=
+  compact : cmat.in_max_compact n s K
+  unit : cmat.is_indef_unitary n s Z
+  positive : cmat.is_pd n Z
+  product : cmat.eq_on n G (cmat.mul n K Z)
+
++ cmat.polar.factors.right (n : ℕ) (s : ℕ → ℝ) (G K Z : Mat n n) (a : cmat.polar.factors n s G K Z) :
+    cmat.eq_on n (cmat.mul n (cmat.adj K) G) Z
+  have u := cmat.unitary_adj_mul_eq_id n K a.compact.2.1
+  have e := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (cmat.adj K)) a.product
+  intro i hi j hj
+  rw [e i hi j hj,←cmat.mul_assoc,cmat.mul_congr_left n _ cmat.id Z i j (u i hi),cmat.mul_id_left n Z i j hi]
+
++ cmat.polar.factors.tends_right (n : ℕ) (s : ℕ → ℝ) (F K Z : ℕ → Mat n n) (A L : Mat n n)
+    (a : ∀ t, cmat.polar.factors n s (F t) (K t) (Z t))
+    (h : cmat.tends n F A) (k : cmat.tends n K L) :
+    cmat.tends n Z (cmat.mul n (cmat.adj L) A)
+  have v := cmat.tends.mul n _ _ _ _ (cmat.tends.adj n K L k) h
+  exact cmat.tends.congr n _ Z _ _ v (fun t => cmat.polar.factors.right n s _ _ _ (a t)) (cmat.eq_on_refl n (cmat.mul n (cmat.adj L) A))
+
++ cmat.polar.factors.limit (n : ℕ) (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s)
+    (F K Z : ℕ → Mat n n) (A L : Mat n n)
+    (a : ∀ t, cmat.polar.factors n s (F t) (K t) (Z t))
+    (h : cmat.tends n F A) (k : cmat.tends n K L) :
+    cmat.polar.factors n s A L (cmat.mul n (cmat.adj L) A)
+  have v := cmat.polar.factors.tends_right n s F K Z A L a h k
+  have u := cmat.tends.positive_unitary n s hs Z _ v (fun t => (a t).unit) (fun t => (a t).positive)
+  have b := cmat.tends.mul n _ _ _ _ k v
+  exact ⟨cmat.tends.compact n s K L k (fun t => (a t).compact),u.1,u.2,cmat.tends.unique n _ _ _ _ h b (fun t => (a t).product)⟩
++ cmat.polar.factors.continuous (n : ℕ) (s : ℕ → ℝ)
+    (F K Z : ℕ → Mat n n) (A L Y : Mat n n) (hs : cmat.is_sign_vec n s)
+    (a : ∀ t, cmat.polar.factors n s (F t) (K t) (Z t))
+    (v : cmat.polar.factors n s A L Y) (h : cmat.tends n F A) :
+    cmat.tends n K L ∧ cmat.tends n Z Y
+  have k : cmat.tends n K L
+    apply cmat.tends.of_subsequences; intro f hf
+    obtain ⟨B,g,hg,c,tend⟩ := cmat.compact.select n s (fun t => K (f t)) (fun t => (a (f t)).compact)
+    have r := cmat.tends.along n _ _ (cmat.tends.along n F A h f hf) g hg
+    have b := cmat.polar.factors.limit n s hs (fun t => F (f (g t))) (fun t => K (f (g t))) (fun t => Z (f (g t))) A B (fun t => a (f (g t))) r tend
+    have reg := (cmat.indef_unitary_inv_eq n s hs _ b.unit).1
+    have e := cmat.polar.unique n A B _ L Y c.2.1 b.positive b.product v.compact.2.1 v.positive v.product reg
+    refine ⟨g,?_⟩; intro i hi j hj; rw [←e.1 i hi j hj]; exact tend i hi j hj
+  have z := cmat.polar.factors.tends_right n s F K Z A L a h k
+  have eq := cmat.polar.factors.right n s A L Y v
+  refine ⟨k,?_⟩; intro i hi j hj; rw [←eq i hi j hj]; exact z i hi j hj

@@ -1,0 +1,273 @@
+-- Finite-support version of the admissible coefficients in
+-- New/Seesaw/AdmissibleComb. The same list works at all valuations
+-- and for all field automorphisms. The size condition can be switched
+-- off on a ramified twist without affecting the denominator.
+import number_theory.place_heights
+import algebra.compressed_gram
+import analysis.family_sum
+import adelic
+
+-> admissible.coeffs (q d : ℕ) (small : Prop) (B : ℝ) (n : ℕ) (r : ℕ → ℂ) : Prop :=
+  (∀ i<n, ∀ (p : ℕ) (v : ℂ → ℝ), cpadic_place p v → ¬ (p ∣ q) →
+    v (complex.mul (complex.of_real (d : ℝ)) (r i))≤1) ∧
+  (small → ∀ τ : ℂ → ℂ, cfield_aut τ → (∑ i<n, complex.abs (τ (r i)))≤B)
+
+-> admissible.join (m : ℕ) (r : ℕ → ℂ) (s : ℕ → ℕ → ℂ) (k : ℕ) : ℂ :=
+  complex.mul (r (k/m)) (s (k/m) (k%m))
+
++ admissible.join.eval (n m : ℕ) (r : ℕ → ℂ) (s A : ℕ → ℕ → ℂ) :
+    csum (n*m) (fun k => complex.mul (admissible.join m r s k) (A (k/m) (k%m)))=
+      csum n (fun i => complex.mul (r i) (csum m (fun j => complex.mul (s i j) (A i j))))
+  have split : ∀ t : ℕ, ∀ F : ℕ → ℂ, csum (t*m) F=csum t (fun i => csum m (fun j => F (m*i+j)))
+    intro t; induction t with F a rec F
+    · rw [zero_mul.nat,csum.zero,csum.zero]
+    · rw [succ_eq_add_one.nat,csum.succ]
+      have eq : (a+1)*m=a*m+m := by ring
+      rw [eq,csum.split_add,rec,mul_comm.nat m a]
+  rw [split]; apply csum.congr; intro i hi
+  rw [←csum.scale_left]; apply csum.congr; intro j hj
+  have qr := div_mod_unique.nat (m*i+j) m i j (by rfl) hj
+  unfold admissible.join; rw [←qr.1,←qr.2]; ring
+
++ admissible.join.mass (n m : ℕ) (r : ℕ → ℂ) (s : ℕ → ℕ → ℂ)
+    (τ : ℂ → ℂ) (aut : cfield_aut τ) :
+    (∑ k<n*m, complex.abs (τ (admissible.join m r s k)))=
+      (∑ i<n, complex.abs (τ (r i))*(∑ j<m, complex.abs (τ (s i j))))
+  have split : ∀ t : ℕ, ∀ F : ℕ → ℝ, (∑ k<t*m, F k)=(∑ i<t, ∑ j<m, F (m*i+j))
+    intro t; induction t with F a rec F
+    · rw [zero_mul.nat]; simp
+    · rw [succ_eq_add_one.nat,sum_below_succ]
+      have eq : (a+1)*m=a*m+m := by ring
+      rw [eq,sum_below.split.real,rec,mul_comm.nat m a]
+  rw [split]; apply sum_below.congr; intro i hi
+  rw [←sum_const_mul.real]; apply sum_below.congr; intro j hj
+  have qr := div_mod_unique.nat (m*i+j) m i j (by rfl) hj
+  unfold admissible.join; rw [←qr.1,←qr.2,aut.2.2.1,complex.abs_mul]
+
++ admissible.coeffs.bind (q d e : ℕ) (small : Prop) (B C : ℝ) (n m : ℕ)
+    (r : ℕ → ℂ) (s : ℕ → ℕ → ℂ) (pos : 0≤C)
+    (outer : admissible.coeffs q d small B n r)
+    (inner : ∀ i<n, admissible.coeffs q e small C m (s i)) :
+    admissible.coeffs q (d*e) small (B*C) (n*m) (admissible.join m r s)
+  constructor
+  · intro k hk p v pv away
+    have mp : 0<m := by nlinarith
+    have hi : k/m<n := by nlinarith [div_mul_le.nat k m]
+    have hj := mod_lt.nat k m mp
+    have a := outer.1 _ hi p v pv away
+    have b := (inner _ hi).1 _ hj p v pv away
+    have eq : complex.mul (complex.of_real ((d*e : ℕ) : ℝ)) (admissible.join m r s k)=
+        complex.mul (complex.mul (complex.of_real (d : ℝ)) (r (k/m)))
+          (complex.mul (complex.of_real (e : ℝ)) (s (k/m) (k%m)))
+      unfold admissible.join; rw [cast_mul.real,complex.of_real_mul]; ring
+    rw [eq,cpadic_place.mul p v pv]
+    have h := mul_le_mul.real _ _ _ _ a b (cpadic_place.nonneg p v pv _) (by linarith)
+    linarith
+  · intro ok τ aut
+    rw [admissible.join.mass n m r s τ aut]
+    apply le_trans.real _ _ _ _ (mul_le_mul_of_nonneg_right.real _ _ _ (outer.2 ok τ aut) pos)
+    rw [←sum_mul_const.real]
+    apply sum_le.real; intro i hi
+    exact mul_le_mul_of_nonneg_left.real _ _ _ ((inner i hi).2 ok τ aut) (complex.abs_nonneg (τ (r i)))
+
+-> admissible.clear (d : ℕ) (r : ℕ → ℂ) (i : ℕ) : ℂ :=
+  complex.mul (complex.of_real (d : ℝ)) (r i)
+
++ admissible.coeffs.unit (q : ℕ) (small : Prop) (B : ℝ) (n : ℕ) (r : ℕ → ℂ)
+    (h : admissible.coeffs q 1 small B n r) (i : ℕ) (hi : i<n)
+    (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (away : ¬ (p ∣ q)) : v (r i)≤1
+  have ok := h.1 i hi p v pv away
+  have one : complex.of_real ((1 : ℕ) : ℝ)=complex.one := by rw [cast_one.real]; rfl
+  rw [one,complex.one_mul] at ok
+  exact ok
+
++ admissible.abs_nat (d : ℕ) : complex.abs (complex.of_real (d : ℝ))=(d : ℝ)
+  have nn := cast_nonneg.real d
+  have sq : complex.abs (complex.of_real (d : ℝ))*complex.abs (complex.of_real (d : ℝ))=(d : ℝ)*(d : ℝ)
+    rw [complex.abs_sq]; unfold complex.norm_sq complex.of_real; simp
+  have same : ∀ x y : ℝ, 0≤x → 0≤y → x*x=y*y → x=y := by intro x y a b e; nlinarith
+  exact same _ _ (complex.abs_nonneg (complex.of_real (d : ℝ))) nn sq
+
++ admissible.coeffs.clear (q d : ℕ) (small : Prop) (B : ℝ) (n : ℕ) (r : ℕ → ℂ)
+    (h : admissible.coeffs q d small B n r) :
+    admissible.coeffs q 1 small ((d : ℝ)*B) n (admissible.clear d r)
+  constructor
+  · intro i hi p v pv away
+    have one : complex.of_real ((1 : ℕ) : ℝ)=complex.one := by rw [cast_one.real]; rfl
+    rw [one,complex.one_mul]; exact h.1 i hi p v pv away
+  · intro ok τ aut
+    have nn := cast_nonneg.real d
+    have eq := admissible.abs_nat d
+    have e : (∑ i<n, complex.abs (τ (admissible.clear d r i)))=(d : ℝ)*(∑ i<n, complex.abs (τ (r i)))
+      rw [←sum_const_mul.real]; apply sum_below.congr; intro i hi
+      unfold admissible.clear
+      rw [aut.2.2.1,cfield_aut.of_nat τ aut,complex.abs_mul,eq]
+    rw [e]
+    exact mul_le_mul_of_nonneg_left.real _ _ _ (h.2 ok τ aut) nn
+
+-- Folding a list along a map sums the coefficients in each fibre.
+-> admissible.collect (n : ℕ) (label : ℕ → ℕ) (r : ℕ → ℂ) (j : ℕ) : ℂ :=
+  csum n (fun i => if j=label i then r i else complex.zero)
+
++ admissible.collect.eval (n m : ℕ) (label : ℕ → ℕ) (r A : ℕ → ℂ) (ok : ∀ i<n, label i<m) :
+    csum m (fun j => complex.mul (admissible.collect n label r j) (A j)) =
+    csum n (fun i => complex.mul (r i) (A (label i)))
+  have split : ∀ j : ℕ, complex.mul (admissible.collect n label r j) (A j)=
+      csum n (fun i => if j=label i then complex.mul (r i) (A j) else complex.zero)
+    intro j; unfold admissible.collect
+    rw [←csum.scale_right]; apply csum.congr; intro i hi
+    by_cases e : j=label i
+    · rw [if_pos e,if_pos e]
+    · rw [if_neg e,if_neg e,complex.zero_mul]
+  have eq : csum m (fun j => complex.mul (admissible.collect n label r j) (A j)) =
+      csum m (fun j => csum n (fun i => if j=label i then complex.mul (r i) (A j) else complex.zero))
+    apply csum.congr; intro j hj; exact split j
+  rw [eq,csum.swap]
+  apply csum.congr; intro i hi
+  exact csum.single m (label i) (fun j => complex.mul (r i) (A j)) (ok i hi)
+
++ admissible.coeffs.collect (q d : ℕ) (small : Prop) (B : ℝ) (n m : ℕ) (label : ℕ → ℕ)
+    (r : ℕ → ℂ) (ok : ∀ i<n, label i<m) (h : admissible.coeffs q d small B n r) :
+    admissible.coeffs q d small B m (admissible.collect n label r)
+  constructor
+  · intro j hj p v pv away
+    unfold admissible.collect
+    rw [←csum.scale_left]
+    apply is_ultrametric_norm.csum_le v (cpadic_place.ultrametric p v pv) n _ 1 (by linarith)
+    intro i hi
+    by_cases eq : j=label i
+    · rw [if_pos eq]; exact h.1 i hi p v pv away
+    · rw [if_neg eq,complex.mul_zero,pv.2.1.1]; linarith
+  · intro yes τ aut
+    have term : ∀ j : ℕ, complex.abs (τ (admissible.collect n label r j))≤
+        ∑ i<n, complex.abs (τ (r i))*(if j=label i then 1 else 0)
+      intro j; unfold admissible.collect; rw [cfield_aut.csum τ aut]
+      apply le_trans.real _ _ _ (cfs.csum_abs_le n (fun i => τ (if j=label i then r i else complex.zero)))
+      apply sum_le.real; intro i hi
+      by_cases eq : j=label i
+      · rw [if_pos eq,if_pos eq]; linarith
+      · rw [if_neg eq,if_neg eq,cfield_aut.zero τ aut,complex.abs_zero]; linarith
+    have total : (∑ j<m, complex.abs (τ (admissible.collect n label r j)))≤
+        ∑ j<m, ∑ i<n, complex.abs (τ (r i))*(if j=label i then 1 else 0)
+      apply sum_le.real; intro j hj; exact term j
+    rw [sum_below.swap.real] at total
+    apply le_trans.real _ _ _ total
+    apply le_trans.real _ _ _ _ (h.2 yes τ aut)
+    apply sum_le.real; intro i hi
+    have single := sum_below.single.real (fun _ => complex.abs (τ (r i))) m (label i) (ok i hi)
+    rw [single]; linarith
+
+
+-- Two successive substitutions. Clearing the middle denominator costs
+-- d just once, independently of how many outer labels occur.
+-> admissible.assemble (n m l d : ℕ) (u : ℕ → ℂ) (v w : ℕ → ℕ → ℂ)
+    (label : ℕ → ℕ) : ℕ → ℂ :=
+  admissible.collect (n*m*l) label (admissible.join l (admissible.clear d (admissible.join m u v)) w)
+
++ admissible.assemble.eval (n m l k d : ℕ) (u : ℕ → ℂ) (v w : ℕ → ℕ → ℂ)
+    (label : ℕ → ℕ) (ok : ∀ i<n*m*l, label i<k) (A : ℕ → ℂ) :
+    csum k (fun a => complex.mul (admissible.assemble n m l d u v w label a) (A a))=
+      complex.mul (complex.of_real (d : ℝ)) (csum (n*m) (fun i => complex.mul (admissible.join m u v i)
+        (csum l (fun j => complex.mul (w i j) (A (label (l*i+j)))))))
+  unfold admissible.assemble
+  rw [admissible.collect.eval _ _ _ _ A ok]
+  have eq : csum (n*m*l) (fun x => complex.mul (admissible.join l (admissible.clear d (admissible.join m u v)) w x) (A (label x)))=
+      csum (n*m*l) (fun x => complex.mul (admissible.join l (admissible.clear d (admissible.join m u v)) w x) (A (label (l*(x/l)+x%l))))
+    apply csum.congr; intro x hx
+    rw [div_add_mod.nat]
+  rw [eq,admissible.join.eval (n*m) l _ w (fun i j => A (label (l*i+j))),←csum.scale_left]
+  apply csum.congr; intro i hi
+  unfold admissible.clear; ring
+
++ admissible.coeffs.assemble (q d : ℕ) (small : Prop) (B C : ℝ) (n m l k : ℕ)
+    (u : ℕ → ℂ) (v w : ℕ → ℕ → ℂ) (label : ℕ → ℕ) (ok : ∀ i<n*m*l, label i<k) (pos : 0≤C)
+    (first : admissible.coeffs q 1 small B n u)
+    (second : ∀ i<n, admissible.coeffs q d small 1 m (v i))
+    (third : ∀ i<n*m, admissible.coeffs q 1 small C l (w i)) :
+    admissible.coeffs q 1 small ((d : ℝ)*B*C) k (admissible.assemble n m l d u v w label)
+  have e := admissible.coeffs.bind q 1 d small B 1 n m u v (by linarith) first second
+  rw [one_mul.nat,mul_one.real] at e
+  have c := admissible.coeffs.clear q d small B (n*m) _ e
+  have last := admissible.coeffs.bind q 1 1 small ((d : ℝ)*B) C (n*m) l _ w pos c third
+  rw [one_mul.nat] at last
+  exact admissible.coeffs.collect q 1 small _ (n*m*l) k label _ ok last
+
+-- Mixed-radix products of coefficient lists. Empty factors are
+-- allowed. Each new digit is the least significant digit.
+-> admissible.product (R : ℕ → ℕ) (r : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ
+  | 0 => fun _ => complex.one
+  | k+1 => admissible.join (R k) (admissible.product R r k) (fun _ => r k)
+
++ admissible.product.succ (R : ℕ → ℕ) (r : ℕ → ℕ → ℂ) (k : ℕ) :
+    admissible.product R r (k+1)=admissible.join (R k) (admissible.product R r k) (fun _ => r k) := by rfl
+
++ admissible.abs_one : complex.abs complex.one=1
+  have h := admissible.abs_nat 1
+  rw [cast_one.real] at h; exact h
+
++ admissible.coeffs.product (q d : ℕ) (small : Prop) (B : ℝ) (pos : 0≤B)
+    (R : ℕ → ℕ) (r : ℕ → ℕ → ℂ) :
+    ∀ n : ℕ, (∀ j<n, admissible.coeffs q d small B (R j) (r j)) →
+      admissible.coeffs q (d^n) small (B^n) (prod_below n R) (admissible.product R r n)
+  intro n; induction n with base k ih stages
+  · rw [pow_zero.nat,pow_zero.real,prod_below_zero]
+    have nil : admissible.product R r 0=(fun _ => complex.one) := by rfl
+    rw [nil]
+    constructor
+    · intro i hi p v pv away
+      have one : complex.of_real ((1 : ℕ) : ℝ)=complex.one := by rw [cast_one.real]; rfl
+      rw [one,complex.one_mul,cpadic_place.one p v pv]; norm_num
+    · intro h τ aut
+      have one : τ complex.one=complex.one := by exact aut.1
+      rw [sum_const.real,cast_one.real,one,admissible.abs_one]; norm_num
+  · rw [succ_eq_add_one.nat,pow_succ.nat,pow_succ.real,prod_below_succ,admissible.product.succ]
+    exact admissible.coeffs.bind q (d^k) d small (B^k) B (prod_below k R) (R k) (admissible.product R r k) (fun _ => r k) pos (ih (fun j hj => stages j (by omega))) (fun i hi => stages k (by omega))
+
+-- A finite cover contributes reciprocal multiplicities. Divisibility
+-- by powers of q suffices, with no uniform bound on the exponents.
+-> admissible.reciprocal (m : ℕ → ℕ) (i : ℕ) : ℂ :=
+  complex.inv (complex.of_real (m i : ℝ))
+
++ admissible.reciprocal.unit (q m e : ℕ) (pos : 0<q) (div : m∣q^e) :
+    0<m ∧ ∀ (p : ℕ) (v : ℂ → ℝ), cpadic_place p v → ¬(p∣q) →
+      v (complex.inv (complex.of_real (m : ℝ)))=1
+  have nonzero : 0<m
+    by_contra zero
+    have z : m=0 := by omega
+    unfold dvd at div; rw [z,mod_zero.nat] at div
+    have qp := pow_pos.nat q e pos; omega
+  refine ⟨nonzero,?_⟩; intro p v pv away
+  have nd : ¬(p∣m)
+    intro pm
+    have large := pv.1.1
+    exact prime_not_dvd_pow p q e pv.1 away (dvd.trans_nat p m (q^e) (by omega) nonzero pm div)
+  rw [cpadic_place.inv p v pv _ (complex.of_real_nat_ne_zero m nonzero),cpadic_place.nat_unit p v pv m nonzero nd]
+  norm_num
+
++ admissible.reciprocal.small (m : ℕ) (pos : 0<m) (τ : ℂ → ℂ) (aut : cfield_aut τ) :
+    complex.abs (τ (complex.inv (complex.of_real (m : ℝ))))≤1
+  rw [cfield_aut.inv τ aut,cfield_aut.of_nat τ aut]
+  have one := complex.mul_inv_cancel _ (complex.of_real_nat_ne_zero m pos)
+  have eq : (m : ℝ)*complex.abs (complex.inv (complex.of_real (m : ℝ)))=1
+    have h := complex.abs_mul (complex.of_real (m : ℝ)) (complex.inv (complex.of_real (m : ℝ)))
+    rw [one,admissible.abs_one,admissible.abs_nat m] at h; exact h.symm
+  have low : 1≤(m : ℝ) := by have h := (cast_le.real 1 m).mpr (by omega); rw [cast_one.real] at h; exact h
+  nlinarith [complex.abs_nonneg (complex.inv (complex.of_real (m : ℝ)))]
+
++ admissible.coeffs.cover (q n : ℕ) (small : Prop) (B : ℝ) (m : ℕ → ℕ) (pos : 0<q)
+    (cover : ∀ i<n, ∃ e : ℕ, m i∣q^e) (count : small → (n : ℝ)≤B) :
+    admissible.coeffs q 1 small B n (admissible.reciprocal m)
+  constructor
+  · intro i hi p v pv away
+    obtain ⟨e,div⟩ := cover i hi
+    have one : complex.of_real ((1 : ℕ) : ℝ)=complex.one := by rw [cast_one.real]; rfl
+    rw [one,complex.one_mul]
+    unfold admissible.reciprocal
+    rw [(admissible.reciprocal.unit q (m i) e pos div).2 p v pv away]
+    norm_num
+  · intro h τ aut
+    have le : (∑ i<n, complex.abs (τ (admissible.reciprocal m i)))≤(∑ i<n, (1 : ℝ))
+      apply sum_le.real; intro i hi
+      obtain ⟨e,div⟩ := cover i hi
+      exact admissible.reciprocal.small (m i) (admissible.reciprocal.unit q (m i) e pos div).1 τ aut
+    rw [sum_const.real,mul_one.real] at le; exact le_trans.real _ _ _ le (count h)

@@ -1,0 +1,55 @@
+-- Independent variables P and Q for xP and Qx*. This gives
+-- a complex differential before restricting Q to P*.
+import modular.minor_pair_differential
+import modular.compact_pair_stationarity
+
++ pair_diff.matrix.base (C : α → Prop) (n : ℕ) (F : α → Mat n n → Mat n n → Mat n n)
+    (A B : α → Mat n n) (p : pair_diff.matrix C n n F A) (e : ∀ x, cmat.eq_on n (A x) (B x)) :
+    pair_diff.matrix C n n F B
+  intro i hi j hj
+  have f : (fun x => B x i j)=(fun x => A x i j)
+    funext x; exact (e x i hi j hj).symm
+  rw [f]; exact p i hi j hj
+
++ pair_diff.matrix.fixed (C : α → Prop) (n : ℕ) (A : Mat n n) :
+    pair_diff.matrix C n n (fun _ _ _ => A) (fun _ => A)
+  intro i hi j hj; exact pair_diff.const C n _
+
++ pair_diff.matrix.column (n : ℕ) (s : ℕ → ℝ) :
+    pair_diff.matrix (cmat.in_max_compact n s) n n (fun x P _ => cmat.mul n x P) (fun x => x)
+  have p : pair_diff.matrix (cmat.in_max_compact n s) n n (fun x _ _ => x) (fun x => x)
+    intro i hi j hj; apply pair_diff.constant _ n _ 1 (by linarith)
+    intro x k; exact cmat.unitary_entry_abs_le_one n x k.2.1 i j hi hj
+  have q : pair_diff.matrix (cmat.in_max_compact n s) n n (fun _ P _ => P) (fun _ => cmat.id)
+    intro i hi j hj; exact pair_diff.left _ n i j hi hj
+  apply pair_diff.matrix.base _ n _ _ _ (pair_diff.matrix.mul _ n n _ _ _ _ p q)
+  intro x i hi j hj; exact cmat.mul_id_right n x i j hj
+
++ pair_diff.matrix.row (n : ℕ) (s : ℕ → ℝ) :
+    pair_diff.matrix (cmat.in_max_compact n s) n n (fun x _ Q => cmat.mul n Q (cmat.adj x)) (fun x => cmat.adj x)
+  have p : pair_diff.matrix (cmat.in_max_compact n s) n n (fun x _ _ => cmat.adj x) (fun x => cmat.adj x)
+    intro i hi j hj; apply pair_diff.constant _ n _ 1 (by linarith)
+    intro x k; unfold cmat.adj; rw [complex.abs_conj]; exact cmat.unitary_entry_abs_le_one n x k.2.1 j i hj hi
+  have q : pair_diff.matrix (cmat.in_max_compact n s) n n (fun _ _ Q => Q) (fun _ => cmat.id)
+    intro i hi j hj; exact pair_diff.right _ n i j hi hj
+  apply pair_diff.matrix.base _ n _ _ _ (pair_diff.matrix.mul _ n n _ _ _ _ q p)
+  intro x i hi j hj; exact cmat.mul_id_left n (cmat.adj x) i j hi
+
+-> cmat.orbit_pair (n : ℕ) (B x P Q : Mat n n) : Mat n n :=
+  cmat.mul n (cmat.mul n (cmat.mul n Q (cmat.adj x)) B) (cmat.mul n x P)
+
++ cmat.orbit_pair.diff (n : ℕ) (s : ℕ → ℝ) (B : Mat n n) :
+    pair_diff.matrix (cmat.in_max_compact n s) n n (cmat.orbit_pair n B) (fun x => cmat.mul n (cmat.mul n (cmat.adj x) B) x)
+  have l := pair_diff.matrix.mul _ n n _ _ _ _ (pair_diff.matrix.row n s) (pair_diff.matrix.fixed (cmat.in_max_compact n s) n B)
+  exact pair_diff.matrix.mul _ n n _ _ _ _ l (pair_diff.matrix.column n s)
+
++ cmat.orbit_pair.test (n : ℕ) (s : ℕ → ℝ) (B : Mat n n) :
+    ctest.matrix (cmat.in_max_compact n s) (cmat.dist n) n (fun x => cmat.mul n (cmat.mul n (cmat.adj x) B) x)
+  have nn := cmat.dist.nn n s
+  have a : ctest.matrix (cmat.in_max_compact n s) (cmat.dist n) n (fun _ => B)
+    intro i hi j hj; exact ctest.const _ _ nn _
+  have x : ctest.matrix (cmat.in_max_compact n s) (cmat.dist n) n (fun x => x)
+    intro i hi j hj; exact cmat.compact.entry n s i j hi hj
+  have y : ctest.matrix (cmat.in_max_compact n s) (cmat.dist n) n (fun x => cmat.adj x)
+    intro i hi j hj; exact ctest.conj _ _ _ (x j hj i hi)
+  exact ctest.matrix.mul _ _ nn n _ _ (ctest.matrix.mul _ _ nn n _ _ y a) x

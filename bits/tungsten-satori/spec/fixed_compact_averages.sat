@@ -1,0 +1,6 @@
+import modular.fixed_compact_averages
+
+#axioms cmat.compact.rule.spec
+#axioms dsnear.compact.norm.spec
+#axioms dsnear.fixed.integrals
+#axioms LaplacePair.fixed.integrals

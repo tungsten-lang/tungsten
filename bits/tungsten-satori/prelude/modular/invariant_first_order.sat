@@ -1,0 +1,44 @@
+-- If the integrals are unchanged by the perturbation, its
+-- uniform linear term has integral zero. The convergence of
+-- the derivative averages is a conclusion here.
+import modular.uniform_linear_expansion
+
++ first_order.cancel (ε t : ℝ) (x y z : ℂ) (p : 0<t) (u : complex.abs (complex.sub x y)<ε/2*t)
+    (v : complex.abs (complex.sub (complex.sub x y) (complex.mul (complex.of_real t) z))≤ε/2*t) :
+    complex.abs (complex.sub z complex.zero)<ε
+  have b := complex.abs_sub_abs_le (complex.mul (complex.of_real t) z) (complex.sub x y)
+  rw [complex.abs_mul,complex.abs_of_real,abs_of_nonneg.real t (by linarith),complex.abs_sub_comm (complex.mul (complex.of_real t) z)] at b
+  have e : complex.sub z complex.zero=z := by ring
+  rw [e]; by_contra bad; nlinarith
+
++ AmpRule.limit.stationary (C : α → Prop) (R : ℕ → AmpRule α)
+    (p : ∀ j, (R j).positive C) (unit : ∀ j, (R j).mean (fun _ => 1)=1)
+    (F : ℝ → α → ℂ) (G D : α → ℂ) (v : ℂ) (rate : first_order C F G D)
+    (base : ctends_to (fun j => (R j).sum G) v)
+    (eq : ∀ t, ctends_to (fun j => (R j).sum (F t)) v) :
+    ctends_to (fun j => (R j).sum D) complex.zero
+  intro ε pos
+  obtain ⟨δ,a,k⟩ := rate (ε/2) (by linarith)
+  set t := δ/2 with ht
+  have lo : 0<t := by linarith
+  have ht0 : |t|=t := abs_of_nonneg.real _ (by linarith)
+  have e := k t (by linarith)
+  rw [ht0] at e
+  have d := ctends_to.sub _ _ _ _ (eq t) base
+  rw [complex.sub_self] at d
+  obtain ⟨N,b⟩ := d (ε/2*t) (by nlinarith)
+  refine ⟨N,?_⟩; intro j hj
+  have w := b j hj
+  have sub : ∀ z, complex.sub z complex.zero=z := by intro z; ring
+  rw [sub] at w
+  apply first_order.cancel ε t ((R j).sum (F t)) ((R j).sum G) ((R j).sum D) lo w
+  rw [AmpRule.sum.residual]; exact AmpRule.sum.bound (R j) C (p j) (unit j) _ _ e
+
++ cmat.compact.stationary (n : ℕ) (s : ℕ → ℝ) (F D : Mat n n → ℂ) (U : ℝ → Mat n n)
+    (f : ctest (cmat.in_max_compact n s) (cmat.dist n) F) (u : ∀ t, cmat.in_max_compact n s (U t))
+    (d : first_order (cmat.in_max_compact n s) (fun t x => F (cmat.mul n x (U t))) F D) :
+    ctends_to (fun j => (cmat.compact.rule n s j).sum D) complex.zero
+  have p := cmat.compact.rule.spec n s
+  obtain ⟨base,eq⟩ := cmat.compact.integral.spec n s F f
+  apply AmpRule.limit.stationary _ _ p.pos p.unit _ _ _ _ d base
+  intro t; exact eq (fun x => cmat.mul n x (U t)) (fun j => p.right j (U t) (u t))

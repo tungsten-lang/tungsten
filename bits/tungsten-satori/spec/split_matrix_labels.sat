@@ -1,0 +1,9 @@
+import modular.split_matrix_labels
+#axioms cmat.residue_close.symm
+#axioms cmat.residue_close.left
+#axioms cmat.residue_close.quotient
+#axioms cmat.residue_close.common
+#axioms cmat.split_digit.lt
+#axioms cmat.split_label.lt
+#axioms cmat.split_label.close
+#axioms cmat.fixes_rows.quotient

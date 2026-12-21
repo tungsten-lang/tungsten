@@ -1,0 +1,107 @@
+-- Unfold one column into a family indexed by the class and
+-- the rational point, keeping the cutoff in the summand.
+import modular.cm_stabilizer_period
+import modular.fractional_grid_stabilizer
+import analysis.family_sum_support
+import modular.poincare_translate
+import modular.fixed_rule_covariance
+
++ cfam_sum.block (P : α → Prop) (Q : ℕ × α → Prop) (j : ℕ) (f : α → ℂ) (g : ℕ × α → ℂ)
+    (s : ℂ) (eq : ∀ a, P a ↔ Q (j,a)) (keep : ∀ a, P a → f a=g (j,a))
+    (off : ∀ p, Q p → ¬(j=fst p) → g p=complex.zero) (sum : cfam_sum P f s) :
+    cfam_sum Q g s
+  set R := fun p => Q p ∧ j=fst p with hR
+  have into : ∀ a, P a → R (j,a)
+    intro a ha; rw [hR]; exact ⟨(eq a).mp ha,by rfl⟩
+  have inj : ∀ a b, P a → P b → (j,a)=(j,b) → a=b
+    intro a b ha hb e; have d : snd (j,a)=snd (j,b) := by rw [e]
+    exact d
+  have onto : ∀ p, R p → ∃ a, P a ∧ (j,a)=p
+    intro p hp; rw [hR] at hp
+    have eta : (fst p,snd p)=p := by cases p with i a; rfl
+    rw [←hp.2] at eta; refine ⟨snd p,?_,eta⟩
+    apply (eq _).mpr; rw [eta]; exact hp.1
+  have v := cfam_sum.congr P P f (fun a => g (j,a)) s (by intro a; constructor <;> intro x <;> exact x) keep sum
+  have b := cfam_sum.reindex_rev P R (fun a => (j,a)) into inj onto g s v
+  rw [hR] at b; exact (cfam_sum.restrict_zero_terms Q (fun p => j=fst p) g s off).mpr b
+
++ cfam_sum.cut_kernel (P : α → Prop) (C : β → Prop) (W : β → ℂ) (Y : α → β) (v z : ℂ)
+    (sum : cfam_sum (fun a => P a ∧ C (Y a)) (fun a => W (Y a)) v) :
+    cfam_sum P (fun a => complex.mul (complex.mul z (amp.indicator C (Y a))) (complex.conj (W (Y a)))) (complex.mul z (complex.conj v))
+  set f := fun a => complex.mul (complex.mul z (amp.indicator C (Y a))) (complex.conj (W (Y a))) with hf
+  have off : ∀ a, P a → ¬C (Y a) → f a=complex.zero
+    intro a ha no; rw [hf]; unfold amp.indicator; rw [if_neg no,complex.mul_zero,complex.zero_mul]
+  have a := cfam_sum.conjugate _ _ _ sum
+  have b := cfam_sum.const_mul _ _ _ z a
+  apply (cfam_sum.restrict_zero_terms P (fun x => C (Y x)) f _ off).mpr
+  apply cfam_sum.congr (fun a => P a ∧ C (Y a)) _ (fun a => complex.mul z (complex.conj (W (Y a)))) f _ _ _ b
+  · intro a; constructor <;> intro t <;> exact t
+  intro x hx; rw [hf]; unfold amp.indicator; rw [if_pos hx.2,complex.mul_one_r]
+-> amp.all_terms (n : ℕ) (O : ℕ → ℕ → ℕ → α → Prop) (i s : ℕ) (p : ℕ × α) : Prop :=
+  fst p<n ∧ O i s (fst p) (snd p)
+
+-> amp.cut_product (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (u : β) (q : ℂ) (p : ℕ × α) : ℂ :=
+  cmat.row_block m (fst p) (cmat.kernel_row
+    (complex.mul q (complex.mul (amp.indicator (C (x/m)) u)
+      (complex.mul (amp.indicator (C (fst p)) (pull (snd p) u)) (W u (x%m))))) (W (pull (snd p) u))) y
+
+-> amp.pair_value (m x : ℕ) (W : β → ℕ → ℂ) (C : ℕ → β → Prop) (u : β) (q v : ℂ) : ℂ :=
+  complex.mul (complex.mul q (complex.mul (amp.indicator (C (x/m)) u) (W u (x%m)))) (complex.conj v)
+
++ amp.cut_product.sum (n m x y : ℕ) (hy : y<n*m) (O : ℕ → ℕ → ℕ → α → Prop) (s : ℕ)
+    (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop) (u : β) (q v : ℂ)
+    (sum : cfam_sum (fun a => O (x/m) s (y/m) a ∧ C (y/m) (pull a u)) (fun a => W (pull a u) (y%m)) v) :
+    cfam_sum (amp.all_terms n O (x/m) s) (amp.cut_product m x y pull W C u q) (amp.pair_value m x W C u q v)
+  set z := complex.mul q (complex.mul (amp.indicator (C (x/m)) u) (W u (x%m))) with hz
+  have b := cfam_sum.cut_kernel (O (x/m) s (y/m)) (C (y/m)) (fun Y => W Y (y%m)) (fun a => pull a u) v z sum
+  have eq : ∀ a, O (x/m) s (y/m) a ↔ amp.all_terms n O (x/m) s (y/m,a)
+    intro a; constructor
+    · intro ha; exact ⟨(cmat.block_range n m y hy).1,ha⟩
+    intro ha; exact ha.2
+  have keep : ∀ a, O (x/m) s (y/m) a → complex.mul (complex.mul z (amp.indicator (C (y/m)) (pull a u))) (complex.conj (W (pull a u) (y%m)))=amp.cut_product m x y pull W C u q (y/m,a)
+    intro a ha; unfold amp.cut_product cmat.row_block cmat.kernel_row; rw [if_pos (by rfl),hz]; ring
+  have off : ∀ p, amp.all_terms n O (x/m) s p → ¬(y/m=fst p) → amp.cut_product m x y pull W C u q p=complex.zero
+    intro p hp ne; unfold amp.cut_product cmat.row_block; rw [if_neg ne]
+  have t := cfam_sum.block _ _ (y/m) _ _ _ eq keep off b
+  rw [hz] at t; exact t
++ amp.fixed.eval (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ) (Y : ℕ → β) (q : ℕ → ℂ) (p : ℕ × α) :
+    amp.fixed m x pull W (fun j => amp.indicator (C j)) k Y q p y=
+      csum k (fun i => amp.cut_product m x y pull W C (Y i) (q i) p)
+  unfold amp.fixed amp.sampled amp.integral amp.cut_product
+  apply clim.eq_of_tends_to; exact ctends_to.const _
+
++ amp.fixed.unfold (n m x y : ℕ) (hy : y<n*m) (O : ℕ → ℕ → ℕ → α → Prop) (s : ℕ)
+    (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ) (Y : ℕ → β) (q v : ℕ → ℂ)
+    (sum : ∀ i<k, cfam_sum (fun a => O (x/m) s (y/m) a ∧ C (y/m) (pull a (Y i))) (fun a => W (pull a (Y i)) (y%m)) (v i)) :
+    cfam_sum (amp.all_terms n O (x/m) s) (fun p => amp.fixed m x pull W (fun j => amp.indicator (C j)) k Y q p y)
+      (csum k (fun i => amp.pair_value m x W C (Y i) (q i) (v i)))
+  have eq : (fun p => amp.fixed m x pull W (fun j => amp.indicator (C j)) k Y q p y)=(fun p => csum k (fun i => amp.cut_product m x y pull W C (Y i) (q i) p))
+    funext p; exact amp.fixed.eval m x y pull W C k Y q p
+  rw [eq]
+  apply cfam_sum.csum (amp.all_terms n O (x/m) s) k (fun i => amp.cut_product m x y pull W C (Y i) (q i)) (fun i => amp.pair_value m x W C (Y i) (q i) (v i))
+  intro i hi; exact amp.cut_product.sum n m x y hy O s pull W C (Y i) (q i) (v i) (sum i hi)
++ amp.all_terms.split (n i s : ℕ) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop)
+    (F : ℕ × α → ℂ) (z ν : ℂ) (h : cfam_sum (amp.all_terms n O i s) F z) :
+    complex.mul (complex.inv ν) z=complex.add (cfam_sum.normalized (amp.terms n O H True i s) F ν)
+      (cfam_sum.normalized (amp.terms n O H False i s) F ν)
+  have cover : ∀ p, (amp.terms n O H True i s p ∨ amp.terms n O H False i s p) ↔ amp.all_terms n O i s p
+    intro p; constructor
+    · intro a; cases a with a b
+      · exact ⟨a.1,a.2.1⟩
+      exact ⟨b.1,b.2.1⟩
+    intro a; by_cases b : H (snd p)
+    · left; refine ⟨a.1,a.2,?_⟩; constructor
+      · intro c; trivial
+      intro c; exact b
+    right; refine ⟨a.1,a.2,?_⟩; constructor
+    · intro u; exact b u
+    intro c; contradiction
+  have disj : ∀ p, ¬(amp.terms n O H True i s p ∧ amp.terms n O H False i s p)
+    intro p a; exact a.2.2.2.mp (a.1.2.2.mpr (by trivial))
+  obtain ⟨B,ab⟩ := cfam_sum.exists_abs _ _ z h
+  have q := (cfam_sum.total_of_partition (amp.all_terms n O i s) (amp.terms n O H True i s) (amp.terms n O H False i s) F B ab cover disj).2.2
+  have t := cfam_sum.unique _ _ z _ h (cfam_abs.has_total _ _ B ab)
+  unfold cfam_sum.normalized; rw [t,q]; ring

@@ -1,0 +1,12 @@
+import algebra.finite_place_matrices
+
+#axioms finlim.inv_int
+#axioms finlim.inv_diff
+#axioms finlim.inv_bound
+#axioms finlim.constant
+#axioms finlim.congr
+#axioms finlim.precision
+#axioms finlim.product
+#axioms finlim.compose
+#axioms finlim.adj
+#axioms finlim.integral_pair

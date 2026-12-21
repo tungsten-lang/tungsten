@@ -1,0 +1,18 @@
+-- For an unordered total, only the set of sites with nonzero summand matters.
+import analysis.family_sum_support
+import modular.target_class_lattice
+
++ cfam_sum.total_support_congr (P Q : α → Prop) (f : α → ℂ) (same : ∀ x, f x≠complex.zero → (P x ↔ Q x)) :
+    cfam_sum.total P f=cfam_sum.total Q f
+  set live := fun x => f x≠complex.zero with hl
+  have domain : (fun x => P x ∧ live x)=(fun x => Q x ∧ live x)
+    funext x; constructor
+    · intro h; exact ⟨(same x (by have nz := h.2; rw [hl] at nz; exact nz)).mp h.1,h.2⟩
+    · intro h; exact ⟨(same x (by have nz := h.2; rw [hl] at nz; exact nz)).mpr h.1,h.2⟩
+  have drop : ∀ (D : α → Prop) (z : ℂ), cfam_sum D f z ↔ cfam_sum (fun x => D x ∧ live x) f z
+    intro D z; apply cfam_sum.restrict_zero_terms; intro x dx off; by_contra nz; apply off; rw [hl]; exact nz
+  have predicate : (fun z => cfam_sum P f z)=(fun z => cfam_sum Q f z)
+    funext z; rw [drop P z,drop Q z,domain]
+  unfold cfam_sum.total; rw [predicate]
+
+#axioms cfam_sum.total_support_congr

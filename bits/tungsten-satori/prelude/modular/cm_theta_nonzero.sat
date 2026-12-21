@@ -1,0 +1,898 @@
+-- A nonzero strong theta function for 𝔞₀ⁿ, the entire theta function along affine complex lines, and the space of
+-- strong theta functions for 𝔞₀ⁿ has dimension exactly one.
+--
+-- Setting.  cm_params N0 d, N1 = cm_N1 N0 s, X = φ(N1)·n, 𝔞₀ⁿ = `ctd.lattice`, Θ_f = `ctd.theta d N1 n f` (Lean's
+-- coordinates), strong theta functions `cdo.is_theta_function` (modular/cm_theta_dim_one.sat).  A lattice chart of a
+-- test with a bound along it is `crp.charted` (modular/cm_resolution_product.sat); the one hypothesis of items 2–3 is a
+-- chart of the finite vacuum, `crp.charted d N1 n (cm_adelic.vacuum d N1 n)`.
+--
+-- This module proves:
+--   1. AFFINE LINES.  On a lattice chart with a bound, t ↦ Θ(b + a t v) has the power series ∑_j T_j t^j at 0 on every
+--      disc (`ctn.line_power_series`; T_j = θ(e^⟨x,b⟩ vac(x) L(x)^j/j! ⊗ f), the factor e^⟨x,b⟩ only adds |b|₁ to the
+--      growth constant of `cthl.weight`), hence `cdo.line_an` (`ctn.line_an_entire_theta`, `ctn.line_an_theta`,
+--      `ctn.line_an_of_charted`).  Θ_vac is a strong theta function for 𝔞₀ⁿ given a chart of vac (`ctn.theta_vac_strong`).
+--   2. MODULATED VACUA f_δ = vac·B(α⁻¹δ, ·)² (`ctn.tw`): f_δ(α⁻¹γ) = vac(α⁻¹γ) exp(2πi{γ, δ}) (`ctn.tw_diag`), charted
+--      with vac (`ctn.charted_tw`); S_g Θ_(f_δ) = exp(2πi{g, δ}) Θ_(f_δ) for g ∈ 𝔞₀ⁿ (`ctn.signed_shift_theta_tw`).
+--      For δ ∈ ½𝔞₀ⁿ (`ctd.inv_lattice … (ccm_box.den 2)`) the twist is undone by one rational shift: Θ* = Θ_(f*),
+--      f* = ϱ(α⁻¹δ) f_δ (`ctn.star_test`), Θ* = T_δ Θ_(f_δ), is fixed by every S_g, g ∈ 𝔞₀ⁿ (`ctn.signed_shift_star`),
+--      is a strong theta function (`ctn.star_strong`), and Θ*(−A δ) ≠ 0 when Θ_(f_δ)(0) ≠ 0 (`ctn.star_ne`).
+--   3. AVERAGING (no theta-null needed).  For representatives y_i (i < M) of ½𝔞₀ⁿ/𝔞₀ⁿ (`ctn.half_reps`, from
+--      `cfi.scalar_quotient_codes` at conductor 2): ∑_i Θ_(f_(y_i))(0) = ∑_γ [γ ∈ 2𝔞₀ⁿ] M vac(Aγ) (`ctn.avg_point`, with
+--      the character sums `ctn.char_sum` from self-duality `cfi.self_dual`, and `ctn.semichar_two`), whose real part is
+--      ≥ M > 0 (`ctn.average_ne`); so some Θ_(f_δ)(0) ≠ 0 (`ctn.exists_tw_ne`).
+--   MAIN: `ctn.exists_ne_zero` (∃ δ ∈ ½𝔞₀ⁿ: Θ_(ϱ(α⁻¹δ) f_δ) is a strong theta function for 𝔞₀ⁿ, nonzero at −A δ),
+--      `ctn.dim_eq_one` (∃ Θ* strong, Θ* ≢ 0, every strong theta function for 𝔞₀ⁿ is c·Θ*), `ctn.theta_vac_eq`
+--      (Θ_vac = c·Θ*; Θ_vac itself may vanish).
+--   4. Charts at rational translates: if vac is charted at every rational translate, so are f_δ and f*
+--      (`ctn.charted_rho_tw`, `ctn.charted_rho_star`; |B(α⁻¹x, α⁻¹y)| = 1 at rational points, `ctn.abs_bichar`), the
+--      form `crp.is_resolution_product.finite_part` and `crp.fourier_inversion` use.
+--
+-- Not proved here: the existence of a lattice chart of the finite vacuum (no `cthj.lattice_enum` is constructed for the
+-- rational vectors anywhere in Satori's prelude yet), which is the hypothesis `hch` of items 1–4; Θ_vac ≢ 0.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_theta_dim_one
+
+-- ====================================================================================
+-- SECTION 1: THE ENTIRE THETA FUNCTION ALONG AFFINE LINES t ↦ b + a t v
+--
+-- Θ(b + a t v) = ∑_γ f(Fn γ) vac(A γ) e^⟨A γ, b⟩ e^(t L(A γ)) (`ctn.kernel_aff`): the extra factor e^⟨x, b⟩ grows at most
+-- like exp(|b|₁ |x|₁) (`ctn.exp_cdot_abs_le`), so it only shifts the constant c of the weights `cthl.weight … c` of
+-- modular/cm_theta_lines.sat, and every step of `cthl.line_power_series` goes through with c + |b|₁.
+-- ====================================================================================
+
++ ctn.exp_cdot_abs_le (X : ℕ) (b x : ℕ → ℂ) : complex.abs (complex.exp (cdot X x b)) ≤ exp (cthl.l1 X b * cthl.l1 X x)
+  rw [complex.abs_exp]
+  have r1 := complex.re_abs_le (cdot X x b)
+  have r2 := le_abs_self.real (complex.re (cdot X x b))
+  have c1 := cthl.cdot_abs_le X x b
+  have m : cthl.l1 X x * cthl.l1 X b = cthl.l1 X b * cthl.l1 X x := by ring
+  have le : complex.re (cdot X x b) ≤ cthl.l1 X b * cthl.l1 X x := by linarith
+  exact (exp_le_exp (complex.re (cdot X x b)) (cthl.l1 X b * cthl.l1 X x)).mpr le
+
+-- Multiplying by e^⟨x, b⟩ adds |b|₁ to the exponential growth rate of a Gaussian majorant.
++ ctn.exp_mul_abs_le (X : ℕ) (b x : ℕ → ℂ) (z : ℂ) (K c : ℝ) (hK : 0 ≤ K)
+    (h : complex.abs z ≤ K * exp (-(complex.re (cdot X x x))/2 + c * cthl.l1 X x)) :
+    complex.abs (complex.mul (complex.exp (cdot X x b)) z) ≤ K * exp (-(complex.re (cdot X x x))/2 + (c + cthl.l1 X b) * cthl.l1 X x)
+  rw [complex.abs_mul]
+  have e1 := ctn.exp_cdot_abs_le X b x
+  have p0 := complex.abs_nonneg z
+  have E0 := exp_nonneg (cthl.l1 X b * cthl.l1 X x)
+  have m := mul_le_mul.real _ _ _ _ e1 h p0 E0
+  have arg : -(complex.re (cdot X x x))/2 + (c + cthl.l1 X b) * cthl.l1 X x = (-(complex.re (cdot X x x))/2 + c * cthl.l1 X x) + cthl.l1 X b * cthl.l1 X x := by ring
+  have ee : exp (cthl.l1 X b * cthl.l1 X x) * (K * exp (-(complex.re (cdot X x x))/2 + c * cthl.l1 X x)) = K * exp (-(complex.re (cdot X x x))/2 + (c + cthl.l1 X b) * cthl.l1 X x)
+    rw [arg, exp_add (-(complex.re (cdot X x x))/2 + c * cthl.l1 X x) (cthl.l1 X b * cthl.l1 X x)]
+    ring
+  linarith
+
+-- A vector dominated by K·exp(−|x|²/2 + c|x|₁) gives an absolutely convergent θ against a charted bounded test, with
+-- |θ| ≤ K·B for any bound B of the partial sums of the weights at c.
++ ctn.theta_dom (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ)
+    (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ) (ch : cthj.lattice_enum Fr u X R A Fn f gam)
+    (phi : (ℕ → ℂ) → ℂ) (c K B : ℝ) (hK : 0 ≤ K) (hB : ∀ n : ℕ, (∑ k < n, cthl.weight X A Fn f gam c k) ≤ B)
+    (h : ∀ x : ℕ → ℂ, complex.abs (phi x) ≤ K * exp (-(complex.re (cdot X x x))/2 + c * cthl.l1 X x)) :
+    cthj.has_theta R A Fn phi f (cthj.theta R A Fn phi f) ∧ complex.abs (cthj.theta R A Fn phi f) ≤ K * B
+  have dom : ∀ k : ℕ, complex.abs (cthj.term A Fn phi f (gam k)) ≤ K * cthl.weight X A Fn f gam c k
+    intro k
+    have hk := h (A (gam k))
+    unfold cthj.term cthl.weight
+    rw [complex.abs_mul]
+    have f0 := complex.abs_nonneg (f (Fn (gam k)))
+    have p := mul_le_mul_of_nonneg_left.real _ _ (complex.abs (f (Fn (gam k)))) hk f0
+    have e : complex.abs (phi (A (gam k))) * complex.abs (f (Fn (gam k))) = complex.abs (f (Fn (gam k))) * complex.abs (phi (A (gam k))) := by ring
+    have e2 : complex.abs (f (Fn (gam k))) * (K * exp (-(complex.re (cdot X (A (gam k)) (A (gam k))))/2 + c * cthl.l1 X (A (gam k)))) = K * (complex.abs (f (Fn (gam k))) * exp (-(complex.re (cdot X (A (gam k)) (A (gam k))))/2 + c * cthl.l1 X (A (gam k)))) := by ring
+    rw [e, ← e2]
+    exact p
+  have tot : ∀ n : ℕ, (∑ k < n, K * cthl.weight X A Fn f gam c k) ≤ K * B
+    intro n
+    rw [sum_const_mul.real]
+    exact mul_le_mul_of_nonneg_left.real _ _ _ (hB n) hK
+  exact cthl.theta_of_bound Fr u X R A Fn f gam ch phi (fun k => K * cthl.weight X A Fn f gam c k) (K * B) dom tot
+
+-- The kernel at b + a t v is e^⟨x, b⟩ times the kernel at a t v.
++ ctn.kernel_aff (X : ℕ) (b : ℕ → ℂ) (a t : ℂ) (v x : ℕ → ℂ) :
+    cthl.kernel X (fun p => complex.add (b p) (cthl.line a t v p)) x = complex.mul (complex.exp (cdot X x b)) (cthl.kernel X (cthl.line a t v) x)
+  unfold cthl.kernel
+  rw [cdot.add_right X x b (cthl.line a t v), complex.exp_add]
+  set E1 := complex.exp (cdot X x b) with h1
+  set E2 := complex.exp (cdot X x (cthl.line a t v)) with h2
+  set V := fock.vacuum X x with h3
+  ring
+
+-- The vector of the j-th Taylor coefficient on the affine line: e^⟨x, b⟩ vac(x) L(x)^j / j!.
+-> ctn.bcv (X : ℕ) (b : ℕ → ℂ) (a : ℂ) (v : ℕ → ℂ) (j : ℕ) (x : ℕ → ℂ) : ℂ :=
+  complex.mul (complex.exp (cdot X x b)) (cthl.coef_vec X a v j x)
+
++ ctn.bcv_def (X : ℕ) (b : ℕ → ℂ) (a : ℂ) (v : ℕ → ℂ) (j : ℕ) (x : ℕ → ℂ) :
+    ctn.bcv X b a v j x = complex.mul (complex.exp (cdot X x b)) (cthl.coef_vec X a v j x) := by rfl
+
+-- The j-th Taylor coefficient of t ↦ Θ(b + a t v) at 0.
+-> ctn.coef (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (b : ℕ → ℂ) (a : ℂ) (v : ℕ → ℂ) (j : ℕ) : ℂ :=
+  cthj.theta R A Fn (ctn.bcv X b a v j) f
+
++ ctn.coef_has_theta (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ)
+    (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ) (ch : cthj.lattice_enum Fr u X R A Fn f gam)
+    (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (f (Fn (gam k))) ≤ M) (b : ℕ → ℂ) (a : ℂ) (v : ℕ → ℂ) (j : ℕ) :
+    cthj.has_theta R A Fn (ctn.bcv X b a v j) f (ctn.coef X R A Fn f b a v j)
+  have h01 : (0 : ℝ) ≤ 1 := by linarith
+  have a0 := complex.abs_nonneg a
+  have c1 : 0 ≤ 1 * complex.abs a * cthl.l1 X v := mul_nonneg.real _ _ (mul_nonneg.real _ _ h01 a0) (cthl.l1_nonneg X v)
+  have c2 := cthl.l1_nonneg X b
+  have c0 : 0 ≤ 1 * complex.abs a * cthl.l1 X v + cthl.l1 X b := by linarith
+  obtain ⟨B, hB⟩ := cthl.lattice_exp_bound Fr u X R A Fn f gam ch M bounded (1 * complex.abs a * cthl.l1 X v + cthl.l1 X b) c0
+  have h : ∀ x : ℕ → ℂ, complex.abs (ctn.bcv X b a v j x) ≤ 1 * exp (-(complex.re (cdot X x x))/2 + (1 * complex.abs a * cthl.l1 X v + cthl.l1 X b) * cthl.l1 X x)
+    intro x
+    have cb := cthl.coef_abs_le X a v j x 1 h01
+    rw [one_pow.real, complex.of_real_one, complex.one_mul] at cb
+    have cb1 : complex.abs (cthl.coef_vec X a v j x) ≤ 1 * exp (-(complex.re (cdot X x x))/2 + (1 * complex.abs a * cthl.l1 X v) * cthl.l1 X x) := by linarith
+    rw [ctn.bcv_def]
+    exact ctn.exp_mul_abs_le X b x (cthl.coef_vec X a v j x) 1 (1 * complex.abs a * cthl.l1 X v) h01 cb1
+  unfold ctn.coef
+  exact (ctn.theta_dom Fr u X R A Fn f gam ch (ctn.bcv X b a v j) (1 * complex.abs a * cthl.l1 X v + cthl.l1 X b) 1 B h01 hB h).1
+
+-- The Cauchy majorant: |T_j| r^j ≤ B for all j.
++ ctn.coef_bound (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ)
+    (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ) (ch : cthj.lattice_enum Fr u X R A Fn f gam)
+    (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (f (Fn (gam k))) ≤ M) (b : ℕ → ℂ) (a : ℂ) (v : ℕ → ℂ) (r : ℝ) (hr : 0 ≤ r) :
+    ∃ B : ℝ, 0 ≤ B ∧ ∀ j : ℕ, complex.abs (ctn.coef X R A Fn f b a v j) * r ^ j ≤ B
+  have h01 : (0 : ℝ) ≤ 1 := by linarith
+  have a0 := complex.abs_nonneg a
+  have c1 : 0 ≤ r * complex.abs a * cthl.l1 X v := mul_nonneg.real _ _ (mul_nonneg.real _ _ hr a0) (cthl.l1_nonneg X v)
+  have c2 := cthl.l1_nonneg X b
+  have c0 : 0 ≤ r * complex.abs a * cthl.l1 X v + cthl.l1 X b := by linarith
+  obtain ⟨B, hB⟩ := cthl.lattice_exp_bound Fr u X R A Fn f gam ch M bounded (r * complex.abs a * cthl.l1 X v + cthl.l1 X b) c0
+  have B0 : 0 ≤ B := by have h0 := hB 0; rw [sum_below_zero] at h0; exact h0
+  refine ⟨B, B0, ?_⟩
+  intro j
+  have rj := pow_nonneg.real r j hr
+  have h : ∀ x : ℕ → ℂ, complex.abs (complex.mul (complex.of_real (r ^ j)) (ctn.bcv X b a v j x)) ≤ 1 * exp (-(complex.re (cdot X x x))/2 + (r * complex.abs a * cthl.l1 X v + cthl.l1 X b) * cthl.l1 X x)
+    intro x
+    have cb := cthl.coef_abs_le X a v j x r hr
+    have cb1 : complex.abs (complex.mul (complex.of_real (r ^ j)) (cthl.coef_vec X a v j x)) ≤ 1 * exp (-(complex.re (cdot X x x))/2 + (r * complex.abs a * cthl.l1 X v) * cthl.l1 X x) := by linarith
+    have e : complex.mul (complex.of_real (r ^ j)) (ctn.bcv X b a v j x) = complex.mul (complex.exp (cdot X x b)) (complex.mul (complex.of_real (r ^ j)) (cthl.coef_vec X a v j x))
+      rw [ctn.bcv_def]
+      ring
+    rw [e]
+    exact ctn.exp_mul_abs_le X b x (complex.mul (complex.of_real (r ^ j)) (cthl.coef_vec X a v j x)) 1 (r * complex.abs a * cthl.l1 X v) h01 cb1
+  have tb := (ctn.theta_dom Fr u X R A Fn f gam ch (fun x => complex.mul (complex.of_real (r ^ j)) (ctn.bcv X b a v j x)) (r * complex.abs a * cthl.l1 X v + cthl.l1 X b) 1 B h01 hB h).2
+  rw [cthl.theta_smul_vec R A Fn (complex.of_real (r ^ j)) (ctn.bcv X b a v j) f, complex.abs_mul, complex.abs_of_real_nonneg (r ^ j) rj] at tb
+  unfold ctn.coef
+  have e : complex.abs (cthj.theta R A Fn (ctn.bcv X b a v j) f) * r ^ j = r ^ j * complex.abs (cthj.theta R A Fn (ctn.bcv X b a v j) f) := by ring
+  linarith
+
+-- The Taylor polynomial vector on the affine line: e^⟨x, b⟩ vac(x) ∑_{j<N} (t L(x))^j / j!.
+-> ctn.bpart (X : ℕ) (b : ℕ → ℂ) (a t : ℂ) (v : ℕ → ℂ) (N : ℕ) (x : ℕ → ℂ) : ℂ :=
+  complex.mul (complex.exp (cdot X x b)) (complex.mul (fock.vacuum X x) (cexp_taylor N (complex.mul t (cthl.lform X a v x))))
+
++ ctn.partial_has_theta (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ)
+    (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ) (ch : cthj.lattice_enum Fr u X R A Fn f gam)
+    (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (f (Fn (gam k))) ≤ M) (b : ℕ → ℂ) (a : ℂ) (v : ℕ → ℂ) (t : ℂ) (N : ℕ) :
+    cthj.has_theta R A Fn (ctn.bpart X b a t v N) f (csum N (fun j => complex.mul (ctn.coef X R A Fn f b a v j) (cpow_nat (complex.sub t complex.zero) j)))
+  have each : ∀ j < N, cthj.has_theta R A Fn (ctn.bcv X b a v j) f (ctn.coef X R A Fn f b a v j)
+    intro j hj
+    exact ctn.coef_has_theta Fr u X R A Fn f gam ch M bounded b a v j
+  have lin := cthj.has_theta_csum R A Fn N (cpow_nat t) (ctn.bcv X b a v) f (ctn.coef X R A Fn f b a v) each
+  have fe : (fun x => csum N (fun j => complex.mul (cpow_nat t j) (ctn.bcv X b a v j x))) = ctn.bpart X b a t v N
+    funext x
+    have inner : csum N (fun j => complex.mul (cpow_nat t j) (cthl.coef_vec X a v j x)) = complex.mul (fock.vacuum X x) (cexp_taylor N (complex.mul t (cthl.lform X a v x)))
+      unfold cexp_taylor cthl.coef_vec
+      rw [← csum.scale_left]
+      apply csum.congr
+      intro j hj
+      rw [cpow_nat.mul_dist]
+      have sc : ∀ (s : ℝ) (z : ℂ), complex.smul s z = complex.mul (complex.of_real s) z := by intro s z; apply complex.ext <;> simp <;> ring
+      rw [sc, sc]
+      ring
+    have e2 : csum N (fun j => complex.mul (cpow_nat t j) (ctn.bcv X b a v j x)) = complex.mul (complex.exp (cdot X x b)) (csum N (fun j => complex.mul (cpow_nat t j) (cthl.coef_vec X a v j x)))
+      rw [← csum.scale_left]
+      apply csum.congr
+      intro j hj
+      rw [ctn.bcv_def]
+      ring
+    have e3 : ctn.bpart X b a t v N x = complex.mul (complex.exp (cdot X x b)) (complex.mul (fock.vacuum X x) (cexp_taylor N (complex.mul t (cthl.lform X a v x)))) := by rfl
+    rw [e2, inner, e3]
+  have ve : csum N (fun j => complex.mul (cpow_nat t j) (ctn.coef X R A Fn f b a v j)) = csum N (fun j => complex.mul (ctn.coef X R A Fn f b a v j) (cpow_nat (complex.sub t complex.zero) j))
+    apply csum.congr
+    intro j hj
+    rw [tay.sub_zero]
+    ring
+  rw [fe, ve] at lin
+  exact lin
+
+
+-- The remainder vector on the affine line: e^⟨x, b⟩ (kernel at a t v − Taylor polynomial vector).
+-> ctn.brem (X : ℕ) (b : ℕ → ℂ) (a t : ℂ) (v : ℕ → ℂ) (N : ℕ) (x : ℕ → ℂ) : ℂ :=
+  complex.mul (complex.exp (cdot X x b)) (cthl.rem_vec X a t v N x)
+
+-- |Θ(b + a t v) − ∑_{j<N} T_j t^j| ≤ (|t|/r)^N B for |t| ≤ r, with B independent of N.
++ ctn.taylor_remainder (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ)
+    (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ) (ch : cthj.lattice_enum Fr u X R A Fn f gam)
+    (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (f (Fn (gam k))) ≤ M) (b : ℕ → ℂ) (a : ℂ) (v : ℕ → ℂ) (r : ℝ) (hr : 0 < r) :
+    ∃ B : ℝ, 0 ≤ B ∧ ∀ t : ℂ, complex.abs t ≤ r → ∀ N : ℕ,
+      complex.abs (complex.sub (cthl.entire_theta X R A Fn f (fun p => complex.add (b p) (cthl.line a t v p))) (csum N (fun j => complex.mul (ctn.coef X R A Fn f b a v j) (cpow_nat (complex.sub t complex.zero) j)))) ≤ (complex.abs t / r) ^ N * B
+  have hr0 : 0 ≤ r := by linarith
+  have a0 := complex.abs_nonneg a
+  have c1 : 0 ≤ r * complex.abs a * cthl.l1 X v := mul_nonneg.real _ _ (mul_nonneg.real _ _ hr0 a0) (cthl.l1_nonneg X v)
+  have c2 := cthl.l1_nonneg X b
+  have c0 : 0 ≤ r * complex.abs a * cthl.l1 X v + cthl.l1 X b := by linarith
+  obtain ⟨B, hB⟩ := cthl.lattice_exp_bound Fr u X R A Fn f gam ch M bounded (r * complex.abs a * cthl.l1 X v + cthl.l1 X b) c0
+  have B0 : 0 ≤ B := by have h0 := hB 0; rw [sum_below_zero] at h0; exact h0
+  refine ⟨B, B0, ?_⟩
+  intro t ht N
+  have hK := (cthl.entire_theta_converges Fr u X R A Fn f gam ch M bounded (fun p => complex.add (b p) (cthl.line a t v p))).1
+  have hP := ctn.partial_has_theta Fr u X R A Fn f gam ch M bounded b a v t N
+  have ev : ∀ x : ℕ → ℂ, ctn.brem X b a t v N x = complex.sub (cthl.kernel X (fun p => complex.add (b p) (cthl.line a t v p)) x) (ctn.bpart X b a t v N x)
+    intro x
+    have e1 : ctn.brem X b a t v N x = complex.mul (complex.exp (cdot X x b)) (cthl.rem_vec X a t v N x) := by rfl
+    have e2 : ctn.bpart X b a t v N x = complex.mul (complex.exp (cdot X x b)) (complex.mul (fock.vacuum X x) (cexp_taylor N (complex.mul t (cthl.lform X a v x)))) := by rfl
+    have e3 : cthl.rem_vec X a t v N x = complex.sub (cthl.kernel X (cthl.line a t v) x) (complex.mul (fock.vacuum X x) (cexp_taylor N (complex.mul t (cthl.lform X a v x)))) := by rfl
+    rw [e1, e2, e3, ctn.kernel_aff X b a t v x]
+    ring
+  have hD := cthl.has_theta_sub_vec R A Fn (cthl.kernel X (fun p => complex.add (b p) (cthl.line a t v p))) (ctn.bpart X b a t v N) (ctn.brem X b a t v N) f _ _ ev hK hP
+  have q0 : 0 ≤ complex.abs t / r := div_nonneg.real _ _ (complex.abs_nonneg t) hr0
+  have qN := pow_nonneg.real (complex.abs t / r) N q0
+  have h : ∀ x : ℕ → ℂ, complex.abs (ctn.brem X b a t v N x) ≤ (complex.abs t / r) ^ N * exp (-(complex.re (cdot X x x))/2 + (r * complex.abs a * cthl.l1 X v + cthl.l1 X b) * cthl.l1 X x)
+    intro x
+    have rb := cthl.rem_abs_le X a t v x N r hr ht
+    rw [← cthl.rem_vec_eq X a t v N x] at rb
+    have e1 : ctn.brem X b a t v N x = complex.mul (complex.exp (cdot X x b)) (cthl.rem_vec X a t v N x) := by rfl
+    rw [e1]
+    exact ctn.exp_mul_abs_le X b x (cthl.rem_vec X a t v N x) ((complex.abs t / r) ^ N) (r * complex.abs a * cthl.l1 X v) qN rb
+  have tb := ctn.theta_dom Fr u X R A Fn f gam ch (ctn.brem X b a t v N) (r * complex.abs a * cthl.l1 X v + cthl.l1 X b) ((complex.abs t / r) ^ N) B qN hB h
+  have val := cthj.theta_eq R A Fn (ctn.brem X b a t v N) f _ hD
+  rw [val] at tb
+  exact tb.2
+
+-- t ↦ Θ(b + a t v) has the power series ∑_j T_j t^j at 0 on every disc |t| < r.
++ ctn.line_power_series (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ)
+    (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ) (ch : cthj.lattice_enum Fr u X R A Fn f gam)
+    (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (f (Fn (gam k))) ≤ M) (b : ℕ → ℂ) (a : ℂ) (v : ℕ → ℂ) (r : ℝ) (hr : 0 < r) :
+    is_cpower_series_at (fun t => cthl.entire_theta X R A Fn f (fun p => complex.add (b p) (cthl.line a t v p))) complex.zero (ctn.coef X R A Fn f b a v) r
+  have hr0 : 0 ≤ r := by linarith
+  obtain ⟨B1, B10, hB1⟩ := ctn.coef_bound Fr u X R A Fn f gam ch M bounded b a v r hr0
+  obtain ⟨B, B0, hB⟩ := ctn.taylor_remainder Fr u X R A Fn f gam ch M bounded b a v r hr
+  unfold is_cpower_series_at
+  refine ⟨hr, ⟨B1, B10, hB1⟩, ?_⟩
+  intro t ht
+  rw [tay.sub_zero] at ht
+  have htr : complex.abs t ≤ r := by linarith
+  have q0 : 0 ≤ complex.abs t / r := div_nonneg.real _ _ (complex.abs_nonneg t) hr0
+  have q1 : complex.abs t / r < 1 := (div_lt_iff.real (complex.abs t) 1 r hr).mpr (by linarith)
+  have gt := geom_pow_tends_to_zero (complex.abs t / r) q0 q1
+  intro eps heps
+  have Bp : 0 < B + 1 := by linarith
+  have pos : 0 < eps / (B + 1) := div_pos.real _ _ heps Bp
+  obtain ⟨N0, hN0⟩ := gt (eps / (B + 1)) pos
+  use N0
+  intro N hN
+  have h1 := hN0 N hN
+  have qN := pow_nonneg.real (complex.abs t / r) N q0
+  have a1 := le_abs_self.real ((complex.abs t / r) ^ N - 0)
+  have h2 : (complex.abs t / r) ^ N < eps / (B + 1) := by linarith
+  have h3 : (complex.abs t / r) ^ N * (B + 1) < eps := (lt_div_iff.real _ _ _ Bp).mp h2
+  have h4 : (complex.abs t / r) ^ N * B ≤ (complex.abs t / r) ^ N * (B + 1) := by nlinarith
+  have bb := hB t htr N
+  rw [complex.abs_sub_comm] at bb
+  linarith
+
+-- The affine point b + 1·(s − t)·v is a + s v when b = a + t v.
++ ctn.aff_point (a v : ℕ → ℂ) (t z : ℂ) :
+    (fun p => complex.add (complex.add (a p) (complex.mul t (v p))) (cthl.line complex.one (complex.sub z t) v p)) = (fun p => complex.add (a p) (complex.mul z (v p)))
+  funext p
+  unfold cthl.line
+  ring
+
+-- ITEM 1 (general form).  On a lattice chart of the support of f with a bound along it, Θ_f is analytic along every
+-- affine complex line.
++ ctn.line_an_entire_theta (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ)
+    (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (gam : ℕ → ℕ → ℂ) (ch : cthj.lattice_enum Fr u X R A Fn f gam)
+    (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (f (Fn (gam k))) ≤ M) : cdo.line_an (cthl.entire_theta X R A Fn f)
+  intro a v t
+  have h1 : (0 : ℝ) < 1 := by linarith
+  have ps := ctn.line_power_series Fr u X R A Fn f gam ch M bounded (fun p => complex.add (a p) (complex.mul t (v p))) complex.one v 1 h1
+  unfold is_cpower_series_at at ps
+  have conv := ps.2
+  have bd := ps.1
+  unfold is_canalytic_at
+  refine ⟨ctn.coef X R A Fn f (fun p => complex.add (a p) (complex.mul t (v p))) complex.one v, 1, ?_⟩
+  unfold is_cpower_series_at
+  refine ⟨bd, ?_⟩
+  intro z hz
+  have hz2 : complex.abs (complex.sub (complex.sub z t) complex.zero) < 1 := by rw [tay.sub_zero]; exact hz
+  have c := conv (complex.sub z t) hz2
+  have c3 : ctends_to (fun N => csum N (fun k => complex.mul (ctn.coef X R A Fn f (fun p => complex.add (a p) (complex.mul t (v p))) complex.one v k) (cpow_nat (complex.sub (complex.sub z t) complex.zero) k))) (cthl.entire_theta X R A Fn f (fun p => complex.add (complex.add (a p) (complex.mul t (v p))) (cthl.line complex.one (complex.sub z t) v p))) := c
+  have e1 : (fun N => csum N (fun k => complex.mul (ctn.coef X R A Fn f (fun p => complex.add (a p) (complex.mul t (v p))) complex.one v k) (cpow_nat (complex.sub (complex.sub z t) complex.zero) k))) = (fun N => csum N (fun k => complex.mul (ctn.coef X R A Fn f (fun p => complex.add (a p) (complex.mul t (v p))) complex.one v k) (cpow_nat (complex.sub z t) k)))
+    funext N
+    rw [tay.sub_zero]
+  rw [e1, ctn.aff_point a v t z] at c3
+  exact c3
+
+
+-- ITEM 1 in Lean's coordinates: Θ_f = `ctd.theta d N1 n f` is analytic along every affine complex line when f has a
+-- lattice chart with a bound along it.
++ ctn.line_an_theta (d N1 n : ℕ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (Fr : MetricFrame) (u : ℕ → Vec (Fr.dim)) (gm : ℕ → ℕ → ℂ)
+    (ch : cthj.lattice_enum Fr u (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) f gm)
+    (M : ℝ) (bounded : ∀ k : ℕ, complex.abs (f (cm_adelic.diagonal d N1 (gm k))) ≤ M) : cdo.line_an (ctd.theta d N1 n f)
+  have e : ctd.theta d N1 n f = cthl.entire_theta (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) f
+    funext y
+    rfl
+  rw [e]
+  exact ctn.line_an_entire_theta Fr u (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) f gm ch M bounded
+
+-- The same with the chart packaged as `crp.charted` (modular/cm_resolution_product.sat).
++ ctn.line_an_of_charted (d N1 n : ℕ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hch : crp.charted d N1 n f) : cdo.line_an (ctd.theta d N1 n f)
+  obtain ⟨Fr, u, gm, M, ch, bd⟩ := hch
+  exact ctn.line_an_theta d N1 n f Fr u gm ch M bd
+
+-- Θ_vac is a strong theta function for 𝔞₀ⁿ as soon as the finite vacuum has a lattice chart.
++ ctn.theta_vac_strong (N0 d s n : ℕ) (hP : cm_params N0 d) (hch : crp.charted d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n)) :
+    cdo.is_theta_function d (cm_N1 N0 s) n (ctd.lattice d (cm_N1 N0 s) n) (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n))
+  exact cdo.theta_vac_strong N0 d s n hP (ctn.line_an_of_charted d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) hch)
+
+-- A chart of f is a chart of any test f' supported (on the finite images of rational vectors) inside the support of
+-- f, and a bound transfers when |f'| ≤ |f| there.
++ ctn.charted_mono (d N1 n : ℕ) (f f' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hch : crp.charted d N1 n f)
+    (supp : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → f' (cm_adelic.diagonal d N1 g) ≠ complex.zero → f (cm_adelic.diagonal d N1 g) ≠ complex.zero)
+    (bd : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → complex.abs (f' (cm_adelic.diagonal d N1 g)) ≤ complex.abs (f (cm_adelic.diagonal d N1 g))) :
+    crp.charted d N1 n f'
+  obtain ⟨Fr, u, gm, M, ch, hM⟩ := hch
+  have cov : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → f' (cm_adelic.diagonal d N1 g) ≠ complex.zero → ∃ k : ℕ, gm k = g
+    intro g hg hne
+    exact ch.cover g hg (supp g hg hne)
+  have ch2 : cthj.lattice_enum Fr u (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) f' gm
+    refine ⟨ch.dim, ch.ambient, ch.positive, ch.shells, ch.rat, ch.inj, cov, ch.coords, ch.energy⟩
+  have bd2 : ∀ k : ℕ, complex.abs (f' (cm_adelic.diagonal d N1 (gm k))) ≤ M
+    intro k
+    have a := bd (gm k) (ch.rat k)
+    have b := hM k
+    linarith
+  exact ⟨Fr, u, gm, M, ch2, bd2⟩
+
+-- ====================================================================================
+-- SECTION 2: THE MODULATED VACUA f_δ(x) = vac(x) B(α⁻¹δ, x)²
+--
+-- At the finite image α⁻¹γ of a rational γ: f_δ(α⁻¹γ) = vac(α⁻¹γ) exp(2π i {γ, δ}) (`ctn.tw_diag`, from
+-- `ctd.rat_phase_eq`).  vac(α⁻¹γ) is the semicharacter on 𝔞₀ⁿ and 0 off 𝔞₀ⁿ (`ctn.vac_lattice`, `ctn.vac_off`).
+-- The signed shifts by 𝔞₀ⁿ act on Θ_(f_δ) through the character g ↦ exp(2π i {g, δ}) (`ctn.signed_shift_theta_tw`).
+-- ====================================================================================
+
+-> ctn.tw (d N1 n : ℕ) (δ : ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  complex.mul (cm_adelic.vacuum d N1 n z) (complex.mul (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 δ) z) (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 δ) z))
+
++ ctn.tw_def (d N1 n : ℕ) (δ : ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    ctn.tw d N1 n δ z = complex.mul (cm_adelic.vacuum d N1 n z) (complex.mul (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 δ) z) (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 δ) z)) := by rfl
+
++ ctn.tw_diag (d N1 n : ℕ) (hF : ctp.field_ok d N1) (δ g : ℕ → ℂ) (hδ : cthj.rat_vec d N1 n δ) (hg : cthj.rat_vec d N1 n g) :
+    ctn.tw d N1 n δ (cm_adelic.diagonal d N1 g) = complex.mul (cm_adelic.vacuum d N1 n (cm_adelic.diagonal d N1 g)) (ctd.rat_phase d N1 n g δ)
+  rw [ctn.tw_def, ctd.rat_phase_eq d N1 n hF g δ hg hδ]
+
++ ctn.abs_rat_phase (d N1 n : ℕ) (g g' : ℕ → ℂ) : complex.abs (ctd.rat_phase d N1 n g g') = 1
+  unfold ctd.rat_phase
+  rw [pfr.abs_e, complex.of_real_im]
+  have e : -(2 * pi) * 0 = (0 : ℝ) := by ring
+  rw [e, exp_zero]
+
++ ctn.vac_lattice (d N1 n : ℕ) (g : ℕ → ℂ) (hg : ctd.lattice d N1 n g) :
+    cm_adelic.vacuum d N1 n (cm_adelic.diagonal d N1 g) = ctd.semichar d N1 n (cm_adelic.diagonal d N1 g)
+  have hint := ctd.lattice_integral d N1 n g hg
+  unfold cm_adelic.vacuum
+  rw [if_pos hint]
+  unfold ctd.semichar
+  trivial
+
++ ctn.vac_off (d N1 n : ℕ) (g : ℕ → ℂ) (hg : cthj.rat_vec d N1 n g) (hn : ¬ ctd.lattice d N1 n g) :
+    cm_adelic.vacuum d N1 n (cm_adelic.diagonal d N1 g) = complex.zero
+  unfold cm_adelic.vacuum
+  by_cases hint : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, w (cm_adelic.diagonal d N1 g w i) ≤ 1
+  · exfalso
+    exact hn (ctd.lattice_of_integral d N1 n g hg hint)
+  · rw [if_neg hint]
+
+-- f_δ is charted whenever the finite vacuum is (same chart, |f_δ| = |vac| at the rational points).
++ ctn.charted_tw (d N1 n : ℕ) (hF : ctp.field_ok d N1) (δ : ℕ → ℂ) (hδ : cthj.rat_vec d N1 n δ)
+    (hch : crp.charted d N1 n (cm_adelic.vacuum d N1 n)) : crp.charted d N1 n (ctn.tw d N1 n δ)
+  have supp : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → ctn.tw d N1 n δ (cm_adelic.diagonal d N1 g) ≠ complex.zero → cm_adelic.vacuum d N1 n (cm_adelic.diagonal d N1 g) ≠ complex.zero
+    intro g hg hne hv
+    apply hne
+    rw [ctn.tw_diag d N1 n hF δ g hδ hg, hv, complex.zero_mul]
+  have bd : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → complex.abs (ctn.tw d N1 n δ (cm_adelic.diagonal d N1 g)) ≤ complex.abs (cm_adelic.vacuum d N1 n (cm_adelic.diagonal d N1 g))
+    intro g hg
+    rw [ctn.tw_diag d N1 n hF δ g hδ hg, complex.abs_mul, ctn.abs_rat_phase d N1 n g δ]
+    linarith
+  exact ctn.charted_mono d N1 n (cm_adelic.vacuum d N1 n) (ctn.tw d N1 n δ) hch supp bd
+
+
+-- The finite signed translate by α⁻¹g (g ∈ 𝔞₀ⁿ) multiplies f_δ by exp(2π i {g, δ}) at the rational points.
++ ctn.fin_heis_tw (N0 d s n : ℕ) (hP : cm_params N0 d) (g : ℕ → ℂ) (hg : ctd.lattice d (cm_N1 N0 s) n g) (δ : ℕ → ℂ) (hδ : cthj.rat_vec d (cm_N1 N0 s) n δ)
+    (γ : ℕ → ℂ) (hγ : cthj.rat_vec d (cm_N1 N0 s) n γ) :
+    ctd.fin_heis d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) g) (ctn.tw d (cm_N1 N0 s) n δ) (cm_adelic.diagonal d (cm_N1 N0 s) γ) =
+      complex.mul (ctd.rat_phase d (cm_N1 N0 s) n g δ) (ctn.tw d (cm_N1 N0 s) n δ (cm_adelic.diagonal d (cm_N1 N0 s) γ))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hsum : cthj.rat_vec d (cm_N1 N0 s) n (fun i => complex.add (γ i) (g i)) := (ctd.std_datum d (cm_N1 N0 s) n hF).add γ g hγ hg.1
+  have sh : cm_adelic.shift (cm_adelic.diagonal d (cm_N1 N0 s) γ) (cm_adelic.diagonal d (cm_N1 N0 s) g) = cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.add (γ i) (g i))
+    funext w
+    funext i
+    unfold cm_adelic.shift cm_adelic.diagonal
+    ring
+  have e1 : ctd.fin_heis d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) g) (ctn.tw d (cm_N1 N0 s) n δ) (cm_adelic.diagonal d (cm_N1 N0 s) γ) =
+      complex.mul (ctd.fin_heis d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) g) (cm_adelic.vacuum d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s) γ)) (complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) δ) (cm_adelic.shift (cm_adelic.diagonal d (cm_N1 N0 s) γ) (cm_adelic.diagonal d (cm_N1 N0 s) g))) (cm_adelic.bicharacter d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) δ) (cm_adelic.shift (cm_adelic.diagonal d (cm_N1 N0 s) γ) (cm_adelic.diagonal d (cm_N1 N0 s) g))))
+    unfold ctd.fin_heis cm_adelic.heisenberg
+    rw [ctn.tw_def d (cm_N1 N0 s) n δ (cm_adelic.shift (cm_adelic.diagonal d (cm_N1 N0 s) γ) (cm_adelic.diagonal d (cm_N1 N0 s) g))]
+    set Q := ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) g) with hQ
+    set B0 := cm_adelic.bicharacter d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) g) (cm_adelic.diagonal d (cm_N1 N0 s) γ) with hB0
+    set V := cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.shift (cm_adelic.diagonal d (cm_N1 N0 s) γ) (cm_adelic.diagonal d (cm_N1 N0 s) g)) with hV
+    set Bd := cm_adelic.bicharacter d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) δ) (cm_adelic.shift (cm_adelic.diagonal d (cm_N1 N0 s) γ) (cm_adelic.diagonal d (cm_N1 N0 s) g)) with hBd
+    ring
+  rw [e1, ctd.fin_heis_vacuum N0 d s n hP g hg γ hγ, sh, ← ctd.rat_phase_eq d (cm_N1 N0 s) n hF _ δ hsum hδ, ctn.tw_diag d (cm_N1 N0 s) n hF δ γ hδ hγ]
+  rw [ctd.rat_phase_add_left d (cm_N1 N0 s) n hF γ g δ hγ hg.1]
+  set V0 := cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) γ) with hV0
+  set P1 := ctd.rat_phase d (cm_N1 N0 s) n γ δ with hP1
+  set P2 := ctd.rat_phase d (cm_N1 N0 s) n g δ with hP2
+  ring
+
+
+-- The signed shifts by 𝔞₀ⁿ act on Θ_(f_δ) by the character g ↦ exp(2π i {g, δ}).
++ ctn.signed_shift_theta_tw (N0 d s n : ℕ) (hP : cm_params N0 d) (g : ℕ → ℂ) (hg : ctd.lattice d (cm_N1 N0 s) n g) (δ : ℕ → ℂ) (hδ : cthj.rat_vec d (cm_N1 N0 s) n δ)
+    (y : ℕ → ℂ) :
+    ctd.signed_shift d (cm_N1 N0 s) n g (ctd.theta d (cm_N1 N0 s) n (ctn.tw d (cm_N1 N0 s) n δ)) y = complex.mul (ctd.rat_phase d (cm_N1 N0 s) n g δ) (ctd.theta d (cm_N1 N0 s) n (ctn.tw d (cm_N1 N0 s) n δ) y)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  rw [← ctd.entire_theta_fin_heis d (cm_N1 N0 s) n hF g hg.1 (ctn.tw d (cm_N1 N0 s) n δ) y]
+  have same : ∀ γ : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n γ → ctd.fin_heis d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) g) (ctn.tw d (cm_N1 N0 s) n δ) (cm_adelic.diagonal d (cm_N1 N0 s) γ) = (fun z => complex.mul (ctd.rat_phase d (cm_N1 N0 s) n g δ) (ctn.tw d (cm_N1 N0 s) n δ z)) (cm_adelic.diagonal d (cm_N1 N0 s) γ)
+    intro γ hγ
+    exact ctn.fin_heis_tw N0 d s n hP g hg δ hδ γ hγ
+  unfold ctd.theta
+  rw [ctd.entire_theta_congr (euler_totient (cm_N1 N0 s) * n) (cthj.rat_vec d (cm_N1 N0 s) n) (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (ctd.fin_heis d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) g) (ctn.tw d (cm_N1 N0 s) n δ)) (fun z => complex.mul (ctd.rat_phase d (cm_N1 N0 s) n g δ) (ctn.tw d (cm_N1 N0 s) n δ z)) same y]
+  exact ctd.entire_theta_smul (euler_totient (cm_N1 N0 s) * n) (cthj.rat_vec d (cm_N1 N0 s) n) (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (ctd.rat_phase d (cm_N1 N0 s) n g δ) (ctn.tw d (cm_N1 N0 s) n δ) y
+
+-- ====================================================================================
+-- SECTION 3: UNDOING THE TWIST.  If S_g ψ = c ψ then S_g (T_λ ψ) = exp(2π i {g, λ}) c T_λ ψ (`ctn.eigen_rat_shift`).
+-- For δ ∈ ½𝔞₀ⁿ (`ctd.inv_lattice … (ccm_box.den 2)`), exp(2π i {g, δ})² = exp(2π i {g, 2δ}) = 1 on 𝔞₀ⁿ, so
+-- Θ* = T_δ Θ_(f_δ) = Θ_(ϱ(α⁻¹δ) f_δ) (`ctn.star_test`) is fixed by the signed shifts by 𝔞₀ⁿ.
+-- ====================================================================================
+
++ ctn.eigen_rat_shift (d N1 n : ℕ) (g lam : ℕ → ℂ) (ψ : (ℕ → ℂ) → ℂ) (c : ℂ) (hψ : ∀ y : ℕ → ℂ, ctd.signed_shift d N1 n g ψ y = complex.mul c (ψ y)) (y : ℕ → ℂ) :
+    ctd.signed_shift d N1 n g (ctd.rat_shift d N1 n lam ψ) y = complex.mul (complex.mul (ctd.rat_phase d N1 n g lam) c) (ctd.rat_shift d N1 n lam ψ y)
+  rw [ctd.signed_shift_def, ctd.rat_shift_comm d N1 n g lam ψ y]
+  have ef : (fun z => complex.mul (ctd.semichar d N1 n (cm_adelic.diagonal d N1 g)) (ctd.rat_shift d N1 n g ψ z)) = (fun z => complex.mul c (ψ z))
+    funext z
+    rw [← ctd.signed_shift_def, hψ z]
+  have e1 : ctd.rat_shift d N1 n lam (fun z => complex.mul (ctd.semichar d N1 n (cm_adelic.diagonal d N1 g)) (ctd.rat_shift d N1 n g ψ z)) y = complex.mul (ctd.semichar d N1 n (cm_adelic.diagonal d N1 g)) (ctd.rat_shift d N1 n lam (ctd.rat_shift d N1 n g ψ) y) := ctd.shift_smul (euler_totient N1 * n) (ctd.real_image d N1 n lam) (ctd.semichar d N1 n (cm_adelic.diagonal d N1 g)) (ctd.rat_shift d N1 n g ψ) y
+  have e2 : ctd.rat_shift d N1 n lam (fun z => complex.mul c (ψ z)) y = complex.mul c (ctd.rat_shift d N1 n lam ψ y) := ctd.shift_smul (euler_totient N1 * n) (ctd.real_image d N1 n lam) c ψ y
+  rw [ef, e2] at e1
+  set Q := ctd.semichar d (N1) n (cm_adelic.diagonal d N1 g) with hQ
+  set ph := ctd.rat_phase d N1 n g lam with hph
+  set T2 := ctd.rat_shift d N1 n lam (ctd.rat_shift d N1 n g ψ) y with hT2
+  set T1 := ctd.rat_shift d N1 n lam ψ y with hT1
+  calc complex.mul Q (complex.mul ph T2) = complex.mul ph (complex.mul Q T2) := by ring
+    _ = complex.mul ph (complex.mul c T1) := by rw [← e1]
+    _ = complex.mul (complex.mul ph c) T1 := by ring
+
++ ctn.den_two (z : ℂ) : complex.mul (ccm_box.den 2) z = complex.add z z
+  have d2 : ccm_box.den 2 = complex.add complex.one complex.one
+    unfold ccm_box.den
+    apply complex.ext <;> simp <;> norm_num
+  rw [d2]
+  ring
+
+-- 2δ ∈ 𝔞₀ⁿ for δ ∈ ½𝔞₀ⁿ.
++ ctn.two_lattice (d N1 n : ℕ) (δ : ℕ → ℂ) (hδ : ctd.inv_lattice d N1 n (ccm_box.den 2) δ) :
+    ctd.lattice d N1 n (fun i => complex.add (δ i) (δ i))
+  have h := hδ.2
+  have e : (fun i => complex.mul (ccm_box.den 2) (δ i)) = (fun i => complex.add (δ i) (δ i))
+    funext i
+    exact ctn.den_two (δ i)
+  rw [e] at h
+  exact h
+
++ ctn.rat_phase_sq (N0 d s n : ℕ) (hP : cm_params N0 d) (g : ℕ → ℂ) (hg : ctd.lattice d (cm_N1 N0 s) n g) (δ : ℕ → ℂ) (hδ : ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) δ) :
+    complex.mul (ctd.rat_phase d (cm_N1 N0 s) n g δ) (ctd.rat_phase d (cm_N1 N0 s) n g δ) = complex.one
+  have hF := ctf.field_ok_of_params N0 d s hP
+  rw [← ctd.rat_phase_add_right d (cm_N1 N0 s) n hF g δ δ hδ.1 hδ.1]
+  exact ctd.rat_phase_lattice N0 d s n hP g _ hg (ctn.two_lattice d (cm_N1 N0 s) n δ hδ)
+
+-- The test of the nonzero theta function: f* = ϱ(α⁻¹δ) f_δ.
+-> ctn.star_test (d N1 n : ℕ) (δ : ℕ → ℂ) : ((ℂ → ℝ) → ℕ → ℂ) → ℂ := ctd.rho d N1 n δ (ctn.tw d N1 n δ)
+
++ ctn.star_test_def (d N1 n : ℕ) (δ : ℕ → ℂ) : ctn.star_test d N1 n δ = ctd.rho d N1 n δ (ctn.tw d N1 n δ) := by rfl
+
++ ctn.theta_star_eq (d N1 n : ℕ) (hF : ctp.field_ok d N1) (δ : ℕ → ℂ) (hδ : cthj.rat_vec d N1 n δ) :
+    ctd.theta d N1 n (ctn.star_test d N1 n δ) = ctd.rat_shift d N1 n δ (ctd.theta d N1 n (ctn.tw d N1 n δ))
+  funext y
+  rw [ctn.star_test_def]
+  exact ctd.entire_theta_rho d N1 n hF δ hδ (ctn.tw d N1 n δ) y
+
++ ctn.signed_shift_star (N0 d s n : ℕ) (hP : cm_params N0 d) (δ : ℕ → ℂ) (hδ : ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) δ)
+    (g : ℕ → ℂ) (hg : ctd.lattice d (cm_N1 N0 s) n g) (y : ℕ → ℂ) :
+    ctd.signed_shift d (cm_N1 N0 s) n g (ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n δ)) y = ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n δ) y
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hψ : ∀ z : ℕ → ℂ, ctd.signed_shift d (cm_N1 N0 s) n g (ctd.theta d (cm_N1 N0 s) n (ctn.tw d (cm_N1 N0 s) n δ)) z = complex.mul (ctd.rat_phase d (cm_N1 N0 s) n g δ) (ctd.theta d (cm_N1 N0 s) n (ctn.tw d (cm_N1 N0 s) n δ) z)
+    intro z
+    exact ctn.signed_shift_theta_tw N0 d s n hP g hg δ hδ.1 z
+  rw [ctn.theta_star_eq d (cm_N1 N0 s) n hF δ hδ.1]
+  rw [ctn.eigen_rat_shift d (cm_N1 N0 s) n g δ (ctd.theta d (cm_N1 N0 s) n (ctn.tw d (cm_N1 N0 s) n δ)) (ctd.rat_phase d (cm_N1 N0 s) n g δ) hψ y]
+  rw [ctn.rat_phase_sq N0 d s n hP g hg δ hδ, complex.one_mul]
+
+-- Θ* is a strong theta function for 𝔞₀ⁿ (given a chart of the finite vacuum).
++ ctn.star_strong (N0 d s n : ℕ) (hP : cm_params N0 d) (hch : crp.charted d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n))
+    (δ : ℕ → ℂ) (hδ : ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) δ) :
+    cdo.is_theta_function d (cm_N1 N0 s) n (ctd.lattice d (cm_N1 N0 s) n) (ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n δ))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have han0 := ctn.line_an_of_charted d (cm_N1 N0 s) n (ctn.tw d (cm_N1 N0 s) n δ) (ctn.charted_tw d (cm_N1 N0 s) n hF δ hδ.1 hch)
+  have han : cdo.line_an (ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n δ))
+    rw [ctn.theta_star_eq d (cm_N1 N0 s) n hF δ hδ.1, ctd.rat_shift_fun]
+    exact cdo.line_an_shift (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n δ) (ctd.theta d (cm_N1 N0 s) n (ctn.tw d (cm_N1 N0 s) n δ)) han0
+  have hinv : ∀ g : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n g → ∀ y : ℕ → ℂ, ctd.signed_shift d (cm_N1 N0 s) n g (ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n δ)) y = ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n δ) y
+    intro g hg y
+    exact ctn.signed_shift_star N0 d s n hP δ hδ g hg y
+  exact cdo.is_theta_function.mk d (cm_N1 N0 s) n (ctd.lattice d (cm_N1 N0 s) n) (ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n δ)) han (cdo.loc_theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n δ)) hinv
+
+-- Θ*(−A δ) = exp(…) Θ_(f_δ)(0): Θ* ≢ 0 as soon as Θ_(f_δ)(0) ≠ 0.
++ ctn.star_ne (d N1 n : ℕ) (hF : ctp.field_ok d N1) (δ : ℕ → ℂ) (hδ : cthj.rat_vec d N1 n δ)
+    (h0 : ctd.theta d N1 n (ctn.tw d N1 n δ) (fun _ => complex.zero) ≠ complex.zero) :
+    ctd.theta d N1 n (ctn.star_test d N1 n δ) (fun p => complex.neg (ctd.real_image d N1 n δ p)) ≠ complex.zero
+  intro hz
+  rw [ctn.theta_star_eq d N1 n hF δ hδ, ctd.rat_shift_fun, ctd.shift_def] at hz
+  have hE := complex.exp_ne_zero (complex.neg (complex.add (cdot (euler_totient N1 * n) (ctd.real_image d N1 n δ) (fun p => complex.neg (ctd.real_image d N1 n δ p))) (complex.mul (complex.of_real (1/2)) (cdot (euler_totient N1 * n) (ctd.real_image d N1 n δ) (ctd.real_image d N1 n δ)))))
+  have v : ctd.theta d N1 n (ctn.tw d N1 n δ) (fun p => complex.add (complex.neg (ctd.real_image d N1 n δ p)) (ctd.real_image d N1 n δ p)) = complex.zero := ths.zero_right _ _ hE hz
+  have e : (fun p => complex.add (complex.neg (ctd.real_image d N1 n δ p)) (ctd.real_image d N1 n δ p)) = (fun (_ : ℕ) => complex.zero)
+    funext p
+    ring
+  rw [e] at v
+  exact h0 v
+
+
+-- ====================================================================================
+-- SECTION 4: AVERAGING OVER ½𝔞₀ⁿ / 𝔞₀ⁿ.  For representatives y_i (i < M) of ½𝔞₀ⁿ / 𝔞₀ⁿ:
+--   ∑_i Θ_(f_(y_i))(0) = ∑_γ vac(A γ) ∑_i vac(α⁻¹γ) exp(2π i {γ, y_i}) = M ∑_(γ ∈ 2𝔞₀ⁿ) vac(A γ),
+-- since ∑_i exp(2π i {γ, y_i}) = M [γ ∈ 2𝔞₀ⁿ] on 𝔞₀ⁿ (`ctn.char_sum`, self-duality `cfi.self_dual`), the semicharacter
+-- is 1 on 2𝔞₀ⁿ (`ctn.semichar_two`) and vac(α⁻¹γ) = 0 off 𝔞₀ⁿ.  The right side has real part ≥ M > 0 (the γ = 0 term),
+-- so some Θ_(f_(y_i))(0) ≠ 0 (`ctn.exists_tw_ne`).  Here 2𝔞₀ⁿ = `ctd.star_lattice … (ccm_box.den 2)`.
+-- ====================================================================================
+
+-- A finite representative system of ½𝔞₀ⁿ / 𝔞₀ⁿ (from `cfi.scalar_quotient_codes` at conductor 2).
++ ctn.half_reps (N0 d s n : ℕ) (hP : cm_params N0 d) :
+    ∃ M : ℕ, ∃ y : ℕ → ℕ → ℂ, ctd.rep_system (ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2)) (ctd.lattice d (cm_N1 N0 s) n) M y
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have cp : 1 ≤ 2 := by omega
+  have codes := cfi.scalar_quotient_codes N0 d s n 2 hP cp
+  obtain ⟨b, f, bound, near⟩ := codes
+  have hint : cm_int d (cm_N1 N0 s) (ccm_box.den 2) := cm_int.of_nat d (cm_N1 N0 s) hF.d4 hF.N1_pos 2
+  have hne : ccm_box.den 2 ≠ complex.zero := ccm_box.den_ne_zero 2 cp
+  have fib : ∀ x y : ℕ → ℂ, ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) x → ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) y → f x = f y → ctd.same_coset (ctd.lattice d (cm_N1 N0 s) n) x y
+    intro x y hx hy e
+    have sc := near x y hx hy e
+    unfold ctd.same_coset at sc ⊢
+    exact ctd.star_le_lattice d (cm_N1 N0 s) n hF (ccm_box.den 2) hint hne _ sc
+  exact ctd.rep_system.of_codes (ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2)) (ctd.lattice d (cm_N1 N0 s) n) (ctd.lattice_subgroup d (cm_N1 N0 s) n hF) b f bound fib
+
+-- ∑_i exp(2π i {γ, y_i}) = M [γ ∈ 2𝔞₀ⁿ] for γ ∈ 𝔞₀ⁿ.
++ ctn.char_sum (N0 d s n : ℕ) (hP : cm_params N0 d) (M : ℕ) (y : ℕ → ℕ → ℂ)
+    (hy : ctd.rep_system (ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2)) (ctd.lattice d (cm_N1 N0 s) n) M y)
+    (γ : ℕ → ℂ) (hγ : ctd.lattice d (cm_N1 N0 s) n γ) :
+    csum M (fun i => ctd.rat_phase d (cm_N1 N0 s) n γ (y i)) = if ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den 2) γ then complex.of_real ((M : ℕ) : ℝ) else complex.zero
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have cp : 1 ≤ 2 := by omega
+  have hint : cm_int d (cm_N1 N0 s) (ccm_box.den 2) := cm_int.of_nat d (cm_N1 N0 s) hF.d4 hF.N1_pos 2
+  have hne : ccm_box.den 2 ≠ complex.zero := ccm_box.den_ne_zero 2 cp
+  have hE := cm_int.to_cm_field d (cm_N1 N0 s) (ccm_box.den 2) hint
+  by_cases hs : ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den 2) γ
+  · rw [if_pos hs]
+    exact ctd.sum_rat_phase_inv_mem N0 d s n hP (ccm_box.den 2) hE hne M y hy γ hs
+  · rw [if_neg hs]
+    exact ctd.sum_rat_phase_inv_not_mem N0 d s n hP (cfi.self_dual N0 d s n hP) (ccm_box.den 2) hint hne M y hy γ hγ hs
+
+-- The semicharacter is 1 on 2𝔞₀ⁿ.
++ ctn.semichar_two (N0 d s n : ℕ) (hP : cm_params N0 d) (γ : ℕ → ℂ) (hγ : ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den 2) γ) :
+    ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) γ) = complex.one
+  have cp : 1 ≤ 2 := by omega
+  have hne : ccm_box.den 2 ≠ complex.zero := ccm_box.den_ne_zero 2 cp
+  set g := (fun i => complex.mul (complex.inv (complex.conj (ccm_box.den 2))) (γ i)) with hgdef
+  have hg : ctd.lattice d (cm_N1 N0 s) n g
+    rw [hgdef]
+    exact hγ.2
+  have key := ctd.semichar_add N0 d s n hP g g hg hg
+  rw [ctd.semichar_sq N0 d s n hP g hg, complex.one_mul] at key
+  have hc : ctd.half_comm (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n g) (ctd.real_image d (cm_N1 N0 s) n g) = complex.one
+    unfold ctd.half_comm
+    rw [complex.sub_self, complex.mul_zero, complex.exp_zero]
+  rw [hc] at key
+  have cd : complex.conj (ccm_box.den 2) = ccm_box.den 2
+    unfold ccm_box.den
+    exact complex.conj_of_real _
+  have e : (fun i => complex.add (g i) (g i)) = γ
+    funext i
+    rw [← ctn.den_two (g i)]
+    have gi : g i = complex.mul (complex.inv (complex.conj (ccm_box.den 2))) (γ i) := by rw [hgdef]
+    rw [gi, cd, ← complex.mul_assoc, complex.mul_inv_cancel _ hne, complex.one_mul]
+  rw [e] at key
+  exact key
+
+-- A sum of terms with nonnegative real parts has real part at least that of any one term (as `cfk.re_ge` in
+-- analysis/cm_fock_sections.sat, which is not imported here).
++ ctn.re_ge (P : α → Prop) (f : α → ℂ) (S : ℂ) (hS : cfam_sum P f S) (hnn : ∀ a, P a → 0 ≤ complex.re (f a)) (a0 : α) (ha0 : P a0) :
+    complex.re (f a0) ≤ complex.re S
+  apply cfs.le_of_forall_eps
+  intro eps heps
+  obtain ⟨K0, x0, hx0, g0⟩ := hS eps heps
+  obtain ⟨K1, x1, hx1, hj0, hcov⟩ := pfr.list_with P K0 x0 hx0 a0 ha0
+  obtain ⟨j0, hj0lt, hj0e⟩ := hj0
+  have d := g0 K1 x1 hx1 hcov
+  have hre := complex.re_abs_le (complex.sub (csum K1 (fun j => f (x1 j))) S)
+  have e1 : complex.re (complex.sub (csum K1 (fun j => f (x1 j))) S) = complex.re (csum K1 (fun j => f (x1 j))) - complex.re S := by simp
+  have e2 := csum.re_eq K1 (fun j => f (x1 j))
+  have hnn2 : ∀ i < K1, 0 ≤ complex.re (f (x1 i))
+    intro i hi
+    exact hnn (x1 i) (hx1.1 i hi)
+  have hs := single_le_sum.real (fun j => complex.re (f (x1 j))) K1 j0 hnn2 hj0lt
+  have hs2 : complex.re (f a0) ≤ ∑ i < K1, complex.re (f (x1 i))
+    rw [← hj0e]
+    exact hs
+  have h3 := le_abs_self.real (complex.re (complex.sub (csum K1 (fun j => f (x1 j))) S))
+  rw [e1] at h3 hre
+  linarith
+
++ ctn.kernel_zero (X : ℕ) (x : ℕ → ℂ) : cthl.kernel X (fun _ => complex.zero) x = fock.vacuum X x
+  unfold cthl.kernel
+  have z : cdot X x (fun _ => complex.zero) = complex.zero
+    unfold cdot
+    apply csum.zero_of_all_zero
+    intro i hi
+    rw [complex.mul_zero]
+  rw [z, complex.exp_zero, complex.mul_one]
+
+
+-- The γ-term of ∑_i Θ_(f_(y_i))(0), its value, and the limit form.
+-> ctn.avg_term (d N1 n : ℕ) (y : ℕ → ℕ → ℂ) (i : ℕ) (γ : ℕ → ℂ) : ℂ :=
+  cthj.term (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) (cthl.kernel (euler_totient N1 * n) (fun _ => complex.zero)) (ctn.tw d N1 n (y i)) γ
+
+-> ctn.avg_val (d N1 n : ℕ) (y : ℕ → ℕ → ℂ) (i : ℕ) : ℂ := ctd.theta d N1 n (ctn.tw d N1 n (y i)) (fun _ => complex.zero)
+
+-> ctn.avg_fun (d N1 n M : ℕ) (γ : ℕ → ℂ) : ℂ :=
+  if ctd.star_lattice d N1 n (ccm_box.den 2) γ then complex.mul (complex.of_real ((M : ℕ) : ℝ)) (fock.vacuum (euler_totient N1 * n) (ctd.real_image d N1 n γ)) else complex.zero
+
++ ctn.avg_has (N0 d s n : ℕ) (hP : cm_params N0 d) (hch : crp.charted d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n)) (M : ℕ) (y : ℕ → ℕ → ℂ)
+    (hy : ctd.rep_system (ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2)) (ctd.lattice d (cm_N1 N0 s) n) M y) (i : ℕ) (hi : i < M) :
+    cfam_sum (cthj.rat_vec d (cm_N1 N0 s) n) (ctn.avg_term d (cm_N1 N0 s) n y i) (ctn.avg_val d (cm_N1 N0 s) n y i)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hδ : cthj.rat_vec d (cm_N1 N0 s) n (y i) := (hy.mem i hi).1
+  have hc := ctn.charted_tw d (cm_N1 N0 s) n hF (y i) hδ hch
+  obtain ⟨Fr, u, gm, Mb, ch, bd⟩ := hc
+  have conv := (cthl.entire_theta_converges Fr u (euler_totient (cm_N1 N0 s) * n) (cthj.rat_vec d (cm_N1 N0 s) n) (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (ctn.tw d (cm_N1 N0 s) n (y i)) gm ch Mb bd (fun _ => complex.zero)).1
+  have e1 : ctn.avg_term d (cm_N1 N0 s) n y i = cthj.term (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (cthl.kernel (euler_totient (cm_N1 N0 s) * n) (fun _ => complex.zero)) (ctn.tw d (cm_N1 N0 s) n (y i))
+    funext γ
+    rfl
+  have e2 : ctn.avg_val d (cm_N1 N0 s) n y i = cthl.entire_theta (euler_totient (cm_N1 N0 s) * n) (cthj.rat_vec d (cm_N1 N0 s) n) (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (ctn.tw d (cm_N1 N0 s) n (y i)) (fun _ => complex.zero) := by rfl
+  rw [e1, e2]
+  unfold cthj.has_theta at conv
+  exact conv
+
++ ctn.avg_point (N0 d s n : ℕ) (hP : cm_params N0 d) (M : ℕ) (y : ℕ → ℕ → ℂ)
+    (hy : ctd.rep_system (ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2)) (ctd.lattice d (cm_N1 N0 s) n) M y)
+    (γ : ℕ → ℂ) (hγ : cthj.rat_vec d (cm_N1 N0 s) n γ) :
+    csum M (fun i => ctn.avg_term d (cm_N1 N0 s) n y i γ) = ctn.avg_fun d (cm_N1 N0 s) n M γ
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have cp : 1 ≤ 2 := by omega
+  have hint : cm_int d (cm_N1 N0 s) (ccm_box.den 2) := cm_int.of_nat d (cm_N1 N0 s) hF.d4 hF.N1_pos 2
+  have hne : ccm_box.den 2 ≠ complex.zero := ccm_box.den_ne_zero 2 cp
+  set K := fock.vacuum (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n γ) with hK
+  set V := cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) γ) with hV
+  have e1 : csum M (fun i => ctn.avg_term d (cm_N1 N0 s) n y i γ) = complex.mul K (complex.mul V (csum M (fun i => ctd.rat_phase d (cm_N1 N0 s) n γ (y i))))
+    rw [← csum.scale_left M V (fun i => ctd.rat_phase d (cm_N1 N0 s) n γ (y i)), ← csum.scale_left M K (fun i => complex.mul V (ctd.rat_phase d (cm_N1 N0 s) n γ (y i)))]
+    apply csum.congr
+    intro i hi
+    unfold ctn.avg_term cthj.term
+    rw [ctn.kernel_zero, ctn.tw_diag d (cm_N1 N0 s) n hF (y i) γ (hy.mem i hi).1 hγ, hK, hV]
+  rw [e1]
+  unfold ctn.avg_fun
+  rw [← hK]
+  by_cases hL : ctd.lattice d (cm_N1 N0 s) n γ
+  · rw [hV, ctn.vac_lattice d (cm_N1 N0 s) n γ hL, ctn.char_sum N0 d s n hP M y hy γ hL]
+    by_cases hs : ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den 2) γ
+    · have a1 : (if ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den 2) γ then complex.of_real ((M : ℕ) : ℝ) else complex.zero) = complex.of_real ((M : ℕ) : ℝ) := if_pos hs
+      have a2 : (if ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den 2) γ then complex.mul (complex.of_real ((M : ℕ) : ℝ)) K else complex.zero) = complex.mul (complex.of_real ((M : ℕ) : ℝ)) K := if_pos hs
+      rw [a1, a2, ctn.semichar_two N0 d s n hP γ hs]
+      ring
+    · have a1 : (if ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den 2) γ then complex.of_real ((M : ℕ) : ℝ) else complex.zero) = complex.zero := if_neg hs
+      have a2 : (if ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den 2) γ then complex.mul (complex.of_real ((M : ℕ) : ℝ)) K else complex.zero) = complex.zero := if_neg hs
+      rw [a1, a2]
+      ring
+  · have hs : ¬ ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den 2) γ
+      intro h
+      exact hL (ctd.star_le_lattice d (cm_N1 N0 s) n hF (ccm_box.den 2) hint hne γ h)
+    have a2 : (if ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den 2) γ then complex.mul (complex.of_real ((M : ℕ) : ℝ)) K else complex.zero) = complex.zero := if_neg hs
+    rw [hV, ctn.vac_off d (cm_N1 N0 s) n γ hγ hL, a2]
+    ring
+
+-- THE AVERAGE: ∑_i Θ_(f_(y_i))(0) ≠ 0.
++ ctn.average_ne (N0 d s n : ℕ) (hP : cm_params N0 d) (hch : crp.charted d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n)) (M : ℕ) (y : ℕ → ℕ → ℂ)
+    (hy : ctd.rep_system (ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2)) (ctd.lattice d (cm_N1 N0 s) n) M y) :
+    csum M (ctn.avg_val d (cm_N1 N0 s) n y) ≠ complex.zero
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have each : ∀ i < M, cfam_sum (cthj.rat_vec d (cm_N1 N0 s) n) (ctn.avg_term d (cm_N1 N0 s) n y i) (ctn.avg_val d (cm_N1 N0 s) n y i)
+    intro i hi
+    exact ctn.avg_has N0 d s n hP hch M y hy i hi
+  have tot := cfam_sum.csum (cthj.rat_vec d (cm_N1 N0 s) n) M (ctn.avg_term d (cm_N1 N0 s) n y) (ctn.avg_val d (cm_N1 N0 s) n y) each
+  have iff : ∀ a : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n a ↔ cthj.rat_vec d (cm_N1 N0 s) n a
+    intro a
+    constructor <;> intro h <;> exact h
+  have same : ∀ γ : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n γ → (fun x => csum M (fun i => ctn.avg_term d (cm_N1 N0 s) n y i x)) γ = ctn.avg_fun d (cm_N1 N0 s) n M γ
+    intro γ hγ
+    exact ctn.avg_point N0 d s n hP M y hy γ hγ
+  have tot2 := cfam_sum.congr (cthj.rat_vec d (cm_N1 N0 s) n) (cthj.rat_vec d (cm_N1 N0 s) n) (fun x => csum M (fun i => ctn.avg_term d (cm_N1 N0 s) n y i x)) (ctn.avg_fun d (cm_N1 N0 s) n M) (csum M (ctn.avg_val d (cm_N1 N0 s) n y)) iff same tot
+  have ex := ctd.rep_system.exists_mem_iff_eq (ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2)) (ctd.lattice d (cm_N1 N0 s) n) M y (ctd.inv_lattice_subgroup d (cm_N1 N0 s) n hF (ccm_box.den 2)) (ctd.lattice_subgroup d (cm_N1 N0 s) n hF) hy
+  obtain ⟨i0, hi0, hiff⟩ := ex
+  have Mpos : (0 : ℝ) < ((M : ℕ) : ℝ) := (cast_pos.real M).mpr (by omega)
+  have L0 := ctd.lattice_subgroup d (cm_N1 N0 s) n hF
+  have z0 := L0.zero
+  have h0R : cthj.rat_vec d (cm_N1 N0 s) n (fun _ => complex.zero) := z0.1
+  have S0 := ctd.star_lattice_subgroup d (cm_N1 N0 s) n hF (ccm_box.den 2)
+  have h0S : ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den 2) (fun _ => complex.zero) := S0.zero
+  have restar : ∀ γ : ℕ → ℂ, ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den 2) γ → complex.re (ctn.avg_fun d (cm_N1 N0 s) n M γ) = ((M : ℕ) : ℝ) * exp (-(complex.re (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n γ) (ctd.real_image d (cm_N1 N0 s) n γ)))/2)
+    intro γ hs
+    unfold ctn.avg_fun
+    rw [if_pos hs, cdo.vac_def, ← complex.of_real_mul, complex.of_real_re]
+  have nn : ∀ γ : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n γ → 0 ≤ complex.re (ctn.avg_fun d (cm_N1 N0 s) n M γ)
+    intro γ hγ
+    by_cases hs : ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den 2) γ
+    · rw [restar γ hs]
+      have M0 : 0 ≤ ((M : ℕ) : ℝ) := by linarith
+      have E0 := exp_nonneg (-(complex.re (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n γ) (ctd.real_image d (cm_N1 N0 s) n γ)))/2)
+      exact mul_nonneg.real _ _ M0 E0
+    · unfold ctn.avg_fun
+      rw [if_neg hs, complex.zero_re]
+      linarith
+  have pos : 0 < complex.re (ctn.avg_fun d (cm_N1 N0 s) n M (fun _ => complex.zero))
+    rw [restar (fun _ => complex.zero) h0S]
+    have E1 := exp_pos (-(complex.re (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n (fun _ => complex.zero)) (ctd.real_image d (cm_N1 N0 s) n (fun _ => complex.zero))))/2)
+    exact mul_pos.real _ _ Mpos E1
+  have ge := ctn.re_ge (cthj.rat_vec d (cm_N1 N0 s) n) (ctn.avg_fun d (cm_N1 N0 s) n M) (csum M (ctn.avg_val d (cm_N1 N0 s) n y)) tot2 nn (fun _ => complex.zero) h0R
+  intro hz
+  rw [hz, complex.zero_re] at ge
+  linarith
+
+-- Some modulated vacuum f_δ, δ ∈ ½𝔞₀ⁿ, has Θ_(f_δ)(0) ≠ 0.
++ ctn.exists_tw_ne (N0 d s n : ℕ) (hP : cm_params N0 d) (hch : crp.charted d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n)) :
+    ∃ δ : ℕ → ℂ, ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) δ ∧ ctd.theta d (cm_N1 N0 s) n (ctn.tw d (cm_N1 N0 s) n δ) (fun _ => complex.zero) ≠ complex.zero
+  obtain ⟨M, y, hy⟩ := ctn.half_reps N0 d s n hP
+  have hne := ctn.average_ne N0 d s n hP hch M y hy
+  by_contra hno
+  apply hne
+  apply csum.zero_of_all_zero
+  intro i hi
+  by_contra hi2
+  apply hno
+  have v : ctd.theta d (cm_N1 N0 s) n (ctn.tw d (cm_N1 N0 s) n (y i)) (fun _ => complex.zero) ≠ complex.zero := hi2
+  exact ⟨y i, hy.mem i hi, v⟩
+
+
+-- ====================================================================================
+-- SECTION 4b (brief item 4): CHARTS OF THE TWISTED TESTS AT RATIONAL TRANSLATES.  At the rational points
+-- |B(α⁻¹x, α⁻¹y)| = 1 (`ctn.abs_bichar`), so |ϱ(α⁻¹g) f_δ| = |ϱ(α⁻¹g) vac| and |ϱ(α⁻¹g) f*| = |ϱ(α⁻¹(g + δ)) vac| there:
+-- charts (with bounds) of the vacuum at all rational translates give charts of f_δ and f* at all rational translates,
+-- the form `crp.is_resolution_product.finite_part` / `crp.fourier_inversion` use.
+-- ====================================================================================
+
++ ctn.abs_bichar (d N1 n : ℕ) (hF : ctp.field_ok d N1) (x y : ℕ → ℂ) (hx : cthj.rat_vec d N1 n x) (hy : cthj.rat_vec d N1 n y) :
+    complex.abs (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 x) (cm_adelic.diagonal d N1 y)) = 1
+  rw [ctd.std_product d N1 n hF x y hx hy, complex.abs_exp]
+  rw [← cdot.conj_symm (euler_totient N1 * n) (ctd.real_image d N1 n y) (ctd.real_image d N1 n x)]
+  set z := cdot (euler_totient N1 * n) (ctd.real_image d N1 n y) (ctd.real_image d N1 n x) with hz
+  have e : complex.re (complex.mul (complex.of_real (1/2)) (complex.sub z (complex.conj z))) = 0
+    simp
+    ring
+  rw [e, exp_zero]
+
+-- ϱ(α⁻¹g) f at α⁻¹γ.
++ ctn.rho_diag (d N1 n : ℕ) (g : ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (γ : ℕ → ℂ) :
+    ctd.rho d N1 n g f (cm_adelic.diagonal d N1 γ) = complex.mul (cm_adelic.bicharacter d N1 n (cm_adelic.diagonal d N1 g) (cm_adelic.diagonal d N1 γ)) (f (cm_adelic.diagonal d N1 (fun i => complex.add (γ i) (g i))))
+  have sh : cm_adelic.shift (cm_adelic.diagonal d N1 γ) (cm_adelic.diagonal d N1 g) = cm_adelic.diagonal d N1 (fun i => complex.add (γ i) (g i))
+    funext w
+    funext i
+    unfold cm_adelic.shift cm_adelic.diagonal
+    ring
+  unfold ctd.rho cm_adelic.heisenberg
+  rw [sh]
+
+-- Charts transfer between tests of equal modulus at the rational points.
++ ctn.charted_of_abs (d N1 n : ℕ) (f f' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hch : crp.charted d N1 n f)
+    (h : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → complex.abs (f' (cm_adelic.diagonal d N1 g)) = complex.abs (f (cm_adelic.diagonal d N1 g))) :
+    crp.charted d N1 n f'
+  have supp : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → f' (cm_adelic.diagonal d N1 g) ≠ complex.zero → f (cm_adelic.diagonal d N1 g) ≠ complex.zero
+    intro g hg hne hz
+    apply hne
+    have a := h g hg
+    rw [hz, complex.abs_zero] at a
+    exact (complex.abs_eq_zero (f' (cm_adelic.diagonal d N1 g))).mp a
+  have bd : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → complex.abs (f' (cm_adelic.diagonal d N1 g)) ≤ complex.abs (f (cm_adelic.diagonal d N1 g))
+    intro g hg
+    have a := h g hg
+    linarith
+  exact ctn.charted_mono d N1 n f f' hch supp bd
+
+-- f_δ is charted at every rational translate if the vacuum is.
++ ctn.charted_rho_tw (d N1 n : ℕ) (hF : ctp.field_ok d N1) (δ : ℕ → ℂ) (hδ : cthj.rat_vec d N1 n δ)
+    (hch : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → crp.charted d N1 n (ctd.rho d N1 n g (cm_adelic.vacuum d N1 n)))
+    (g : ℕ → ℂ) (hg : cthj.rat_vec d N1 n g) : crp.charted d N1 n (ctd.rho d N1 n g (ctn.tw d N1 n δ))
+  have std := ctd.std_datum d N1 n hF
+  have h : ∀ γ : ℕ → ℂ, cthj.rat_vec d N1 n γ → complex.abs (ctd.rho d N1 n g (ctn.tw d N1 n δ) (cm_adelic.diagonal d N1 γ)) = complex.abs (ctd.rho d N1 n g (cm_adelic.vacuum d N1 n) (cm_adelic.diagonal d N1 γ))
+    intro γ hγ
+    have hs : cthj.rat_vec d N1 n (fun i => complex.add (γ i) (g i)) := std.add γ g hγ hg
+    rw [ctn.rho_diag d N1 n g (ctn.tw d N1 n δ) γ, ctn.rho_diag d N1 n g (cm_adelic.vacuum d N1 n) γ, ctn.tw_diag d N1 n hF δ _ hδ hs]
+    rw [complex.abs_mul, complex.abs_mul, complex.abs_mul, ctn.abs_rat_phase]
+    ring
+  exact ctn.charted_of_abs d N1 n (ctd.rho d N1 n g (cm_adelic.vacuum d N1 n)) (ctd.rho d N1 n g (ctn.tw d N1 n δ)) (hch g hg) h
+
+-- f* = ϱ(α⁻¹δ) f_δ is charted at every rational translate if the vacuum is (|ϱ(α⁻¹g) f*| = |ϱ(α⁻¹(g + δ)) vac|).
++ ctn.charted_rho_star (d N1 n : ℕ) (hF : ctp.field_ok d N1) (δ : ℕ → ℂ) (hδ : cthj.rat_vec d N1 n δ)
+    (hch : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → crp.charted d N1 n (ctd.rho d N1 n g (cm_adelic.vacuum d N1 n)))
+    (g : ℕ → ℂ) (hg : cthj.rat_vec d N1 n g) : crp.charted d N1 n (ctd.rho d N1 n g (ctd.rho d N1 n δ (ctn.tw d N1 n δ)))
+  have std := ctd.std_datum d N1 n hF
+  have hgd : cthj.rat_vec d N1 n (fun i => complex.add (g i) (δ i)) := std.add g δ hg hδ
+  have h : ∀ γ : ℕ → ℂ, cthj.rat_vec d N1 n γ → complex.abs (ctd.rho d N1 n g (ctd.rho d N1 n δ (ctn.tw d N1 n δ)) (cm_adelic.diagonal d N1 γ)) = complex.abs (ctd.rho d N1 n (fun i => complex.add (g i) (δ i)) (cm_adelic.vacuum d N1 n) (cm_adelic.diagonal d N1 γ))
+    intro γ hγ
+    have h1 : cthj.rat_vec d N1 n (fun i => complex.add (γ i) (g i)) := std.add γ g hγ hg
+    have h2 : cthj.rat_vec d N1 n (fun i => complex.add (complex.add (γ i) (g i)) (δ i)) := std.add (fun i => complex.add (γ i) (g i)) δ h1 hδ
+    have ev : (fun i => complex.add (γ i) (complex.add (g i) (δ i))) = (fun i => complex.add (complex.add (γ i) (g i)) (δ i))
+      funext i
+      ring
+    rw [ctn.rho_diag d N1 n g (ctd.rho d N1 n δ (ctn.tw d N1 n δ)) γ, ctn.rho_diag d N1 n δ (ctn.tw d N1 n δ) (fun i => complex.add (γ i) (g i))]
+    rw [ctn.rho_diag d N1 n (fun i => complex.add (g i) (δ i)) (cm_adelic.vacuum d N1 n) γ, ev]
+    rw [ctn.tw_diag d N1 n hF δ _ hδ h2]
+    rw [complex.abs_mul, complex.abs_mul, complex.abs_mul, complex.abs_mul, ctn.abs_rat_phase]
+    rw [ctn.abs_bichar d N1 n hF g γ hg hγ, ctn.abs_bichar d N1 n hF δ _ hδ h1, ctn.abs_bichar d N1 n hF _ γ hgd hγ]
+    ring
+  exact ctn.charted_of_abs d N1 n (ctd.rho d N1 n (fun i => complex.add (g i) (δ i)) (cm_adelic.vacuum d N1 n)) (ctd.rho d N1 n g (ctd.rho d N1 n δ (ctn.tw d N1 n δ))) (hch _ hgd) h
+
+-- ====================================================================================
+-- SECTION 5: MAIN THEOREMS
+-- ====================================================================================
+
+-- ITEM 2.  A NONZERO STRONG THETA FUNCTION FOR 𝔞₀ⁿ: for some δ ∈ ½𝔞₀ⁿ, the test f* = ϱ(α⁻¹δ) f_δ (f_δ = vac·B(α⁻¹δ, ·)²)
+-- has Θ_(f*) = T_δ Θ_(f_δ) a strong theta function for 𝔞₀ⁿ with Θ_(f*)(−A δ) ≠ 0.
++ ctn.exists_ne_zero (N0 d s n : ℕ) (hP : cm_params N0 d) (hch : crp.charted d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n)) :
+    ∃ δ : ℕ → ℂ, ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) δ ∧
+      cdo.is_theta_function d (cm_N1 N0 s) n (ctd.lattice d (cm_N1 N0 s) n) (ctd.theta d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n δ (ctn.tw d (cm_N1 N0 s) n δ))) ∧
+      ctd.theta d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n δ (ctn.tw d (cm_N1 N0 s) n δ)) (fun p => complex.neg (ctd.real_image d (cm_N1 N0 s) n δ p)) ≠ complex.zero
+  have hF := ctf.field_ok_of_params N0 d s hP
+  obtain ⟨δ, hδ, h0⟩ := ctn.exists_tw_ne N0 d s n hP hch
+  have hs := ctn.star_strong N0 d s n hP hch δ hδ
+  have hne := ctn.star_ne d (cm_N1 N0 s) n hF δ hδ.1 h0
+  rw [ctn.star_test_def] at hs hne
+  exact ⟨δ, hδ, hs, hne⟩
+
+-- ITEM 3.  DIMENSION EXACTLY ONE: there is a nonzero strong theta function Θ* for 𝔞₀ⁿ, and every strong theta function for
+-- 𝔞₀ⁿ is a multiple of it.
++ ctn.dim_eq_one (N0 d s n : ℕ) (hP : cm_params N0 d) (hch : crp.charted d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n)) :
+    ∃ Θs : (ℕ → ℂ) → ℂ, cdo.is_theta_function d (cm_N1 N0 s) n (ctd.lattice d (cm_N1 N0 s) n) Θs ∧ (∃ y : ℕ → ℂ, Θs y ≠ complex.zero) ∧
+      ∀ F : (ℕ → ℂ) → ℂ, cdo.is_theta_function d (cm_N1 N0 s) n (ctd.lattice d (cm_N1 N0 s) n) F → ∃ c : ℂ, ∀ y : ℕ → ℂ, F y = complex.mul c (Θs y)
+  obtain ⟨δ, hδ, hs, hne⟩ := ctn.exists_ne_zero N0 d s n hP hch
+  have ex : ∃ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n δ (ctn.tw d (cm_N1 N0 s) n δ)) y ≠ complex.zero := ⟨fun p => complex.neg (ctd.real_image d (cm_N1 N0 s) n δ p), hne⟩
+  refine ⟨ctd.theta d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n δ (ctn.tw d (cm_N1 N0 s) n δ)), hs, ex, ?_⟩
+  intro F hF
+  exact cdo.dim_one_multiple N0 d s n hP (ctd.theta d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n δ (ctn.tw d (cm_N1 N0 s) n δ))) F hs hF ex
+
+-- Θ_vac is c·Θ* for some c (Θ_vac itself may vanish identically).
++ ctn.theta_vac_eq (N0 d s n : ℕ) (hP : cm_params N0 d) (hch : crp.charted d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n)) :
+    ∃ Θs : (ℕ → ℂ) → ℂ, cdo.is_theta_function d (cm_N1 N0 s) n (ctd.lattice d (cm_N1 N0 s) n) Θs ∧ (∃ y : ℕ → ℂ, Θs y ≠ complex.zero) ∧
+      ∃ c : ℂ, ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y = complex.mul c (Θs y)
+  obtain ⟨Θs, hs, hne, hall⟩ := ctn.dim_eq_one N0 d s n hP hch
+  exact ⟨Θs, hs, hne, hall _ (ctn.theta_vac_strong N0 d s n hP hch)⟩
+
+#axioms ctn.line_an_entire_theta
+#axioms ctn.line_an_theta
+#axioms ctn.line_an_of_charted
+#axioms ctn.theta_vac_strong
+#axioms ctn.charted_tw
+#axioms ctn.signed_shift_theta_tw
+#axioms ctn.signed_shift_star
+#axioms ctn.star_strong
+#axioms ctn.star_ne
+#axioms ctn.average_ne
+#axioms ctn.exists_tw_ne
+#axioms ctn.exists_ne_zero
+#axioms ctn.dim_eq_one
+#axioms ctn.theta_vac_eq
+#axioms ctn.charted_rho_tw
+#axioms ctn.charted_rho_star

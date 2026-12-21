@@ -1,0 +1,987 @@
+-- The finite Weil operator on standard data built on the twisted base tests f*_δ (K2 of the Theorem A gap map,
+-- satori-rh/THEOREM_A_CM_MAP.md; Lean `pairWeil_mem_standardData`, left factor).  Conventions as in
+-- modular/cm_weil_operator.sat (cwop.) and modular/cm_class_point_action.sat (ccpa.): N = cm_N1 N0 s, represented points
+-- `csdr.rep_pt`, Λ = points integral at every finite place, b = α⁻¹δ, tw_b = vac · B(b, ·)², f*_δ = H(b) tw_b
+-- (`ctn.star_test`), T(c, b) = H(c) tw_b (`ccpa.T`), g x = `clus.mv n g x`, g⁻¹ = `ccpa.ginv g`.
+--
+-- This module proves (0 custom axioms):
+--   1. THE SIGN QUESTION: −1 OCCURS.  For δ ∈ ½𝔞₀ⁿ, B(2b, λ) = B(b, λ)² = 1 for every represented λ ∈ Λ iff δ ∈ 𝔞₀ⁿ
+--      (`cwsd.twist_trivial_iff`, from B(α⁻¹δ, α⁻¹y)² = exp(2πi{y, δ}) and the self-duality `cfi.self_dual`).  For every
+--      δ ∈ ½𝔞₀ⁿ \ 𝔞₀ⁿ there is y ∈ 𝔞₀ⁿ with B(α⁻¹δ, α⁻¹y)² = −1 (`cwsd.twist_sign`), tw_b is not reproduced by the vacuum
+--      kernel (`cwsd.tw_not_reproduced`), and f*_δ is reproduced by it iff δ ∈ 𝔞₀ⁿ (`cwsd.star_reproduced_iff`).  So only
+--      the trivial class of the half-lattice family lies in cwop's reproducing space, and cwop's independence/agreement do
+--      not apply to f*-based standard data.
+--   2. THE TWISTED KERNEL K_t(x, y) = H(−y) tw_t (x) = T(−y, t)(x) (`cwsd.ker`) and the twisted operator
+--        Ω_t(g) f (z) = c · ∑_(k<K) (f ∘ g)(u_k) · K_t(z, u_k)            (`cwsd.omega`; Ω_0 = cwop.omega, `cwsd.omega_zero`).
+--      K_t = φ_t(x) φ_t(−y) K(x, y) with φ_t = B(t, ·)² (`cwsd.ker_eq`), so f is K_t-reproduced iff φ_t(−·) f is reproduced by
+--      the vacuum kernel (`cwsd.repro_of_vac`, `cwsd.vac_of_repro`).  Every T(c, t') with t' ≡ t mod Λ, every generator
+--      H(α⁻¹x)(κ f*_y) with α⁻¹y ≡ t, and all standard data on a family whose base points lie in the class t are
+--      K_t-reproduced (`cwsd.repro_T`, `cwsd.repro_T_twist`, `cwsd.repro_gen`, `cwsd.repro_std_data`).
+--   3. Ω_t(g) = φ_t · ω(g) · φ_(g t)(−·) (`cwsd.omega_conj`).  Hence, for f in the reproducing space of K_(g t): independence
+--      of the source system (`cwsd.omega_indep`, any left-unitary represented g) and AGREEMENT Ω_t(g) f = f ∘ g for g compact at
+--      every finite place (`cwsd.omega_agree`, `cwsd.omega_agree_std` for standard data on one class).  Source systems:
+--      cwop.sources only see the support (`cwsd.sources_conj`, `cwsd.sources_mono`); every T(g x, b) has one
+--      (`cwsd.exists_sources_T`, from `cwop.exists_sources_translate`).
+--   4. HEADLINE `cwsd.omega_std_data`: g left unitary with entries in E and g_w ∈ GL_n(𝒪_w) at every w above p (arbitrary
+--      elsewhere), any represented points u_k (e.g. a source system), v(c) ≤ 1, f standard data at p on {κ_j f*_(y_j)} at
+--      level δ (δ a quadratic integer); output base t = α⁻¹y'_(j1).  If e δ (t − g⁻¹α⁻¹y_j) is integral above p for all j
+--      (e integral above p) and v(κ_j) ≤ v(κ'_(j1)), then Ω_t(g) f is standard data at p on {κ'_j f*_(y'_j)} at level e δ.
+--      The one-term lemma `cwsd.term_std`: (f*-generator)(g u) is κ·unit or 0, and if it is not 0 then g u + α⁻¹(x + y) ∈ Λ,
+--      which places u above p (g⁻¹ is integral there); K_t(·, u) is moved to a rational translate by strong approximation
+--      (`ccpa.approx`) and `ccpa.T_shift` with a unit phase.  Levels:
+--        p odd:   same family, level δ, any output base j1 (`cwsd.omega_std_data_odd`);
+--        any p:   same family, level 2δ, any output base j1 (`cwsd.omega_std_data_two`);
+--        p = 2 with level δ: when g⁻¹α⁻¹y_j ≡ α⁻¹y'_(j1) modulo integers above p for all j (`cwsd.omega_std_data_cls`).
+--
+-- Not done.  (a) No single function-level operator on the whole family: Ω_t(g) is source-independent and agrees with
+-- f ∘ g only on the K_(g t)-reproduced component; on standard data mixing several classes the cross terms depend on the
+-- sources (they are still standard data, item 4).  A family operator Σ_j Ω_(t_j)(g)(f_j) needs the decomposition of f into
+-- classes (orthogonality over Λ/2Λ, denominators 2^r).  (b) Heisenberg covariance and group law for Ω_t are not restated.
+-- (c) c is a parameter (Lean's Δ_f is not defined in Satori), as in cwop.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_weil_operator
+
+-- ====================================================================================
+-- SECTION 1: THE SIGN QUESTION
+-- ====================================================================================
+
+-- B(α⁻¹δ, α⁻¹y)² is the rational phase exp(2πi{y, δ}).
++ cwsd.bichar_sq_rat (N0 d s n : ℕ) (hP : cm_params N0 d) (δ y : ℕ → ℂ) (hδ : cthj.rat_vec d (cm_N1 N0 s) n δ) (hy : cthj.rat_vec d (cm_N1 N0 s) n y) :
+    complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) δ) (cm_adelic.diagonal d (cm_N1 N0 s) y))
+      (cm_adelic.bicharacter d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) δ) (cm_adelic.diagonal d (cm_N1 N0 s) y)) = ctd.rat_phase d (cm_N1 N0 s) n y δ
+  have hF := ctf.field_ok_of_params N0 d s hP
+  rw [ctd.rat_phase_eq d (cm_N1 N0 s) n hF y δ hy hδ]
+
+-- THE SIGN QUESTION.  For δ ∈ ½𝔞₀ⁿ and b = α⁻¹δ: B(2b, λ) = B(b, λ)² equals 1 for every represented λ integral at every
+-- finite place IF AND ONLY IF δ ∈ 𝔞₀ⁿ (self-duality of 𝔞₀ⁿ, `cfi.self_dual`).
++ cwsd.twist_trivial_iff (N0 d s n : ℕ) (hP : cm_params N0 d) (δ : ℕ → ℂ) (hδ : ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) δ) :
+    (∀ m : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n m → cm_adelic.integral_at cfin_place n m →
+      complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) δ) m) (cm_adelic.bicharacter d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) δ) m) = complex.one)
+      ↔ ctd.lattice d (cm_N1 N0 s) n δ
+  have hF := ctf.field_ok_of_params N0 d s hP
+  constructor
+  · intro h
+    apply cfi.self_dual N0 d s n hP δ hδ.1
+    intro y hy
+    have rm := csdr.rep_pt_diag d (cm_N1 N0 s) n hF y hy.1
+    have im : cm_adelic.integral_at cfin_place n (cm_adelic.diagonal d (cm_N1 N0 s) y) := ctd.lattice_integral d (cm_N1 N0 s) n y hy
+    have e1 := h (cm_adelic.diagonal d (cm_N1 N0 s) y) rm im
+    rw [cwsd.bichar_sq_rat N0 d s n hP δ y hδ.1 hy.1] at e1
+    have an := cfi.rat_phase_anti d (cm_N1 N0 s) n hF δ y hδ.1 hy.1
+    rw [e1, complex.mul_one] at an
+    exact an
+  · intro hl m hm im
+    have rb := csdr.rep_pt_diag d (cm_N1 N0 s) n hF δ hδ.1
+    have ib : cm_adelic.integral_at cfin_place n (cm_adelic.diagonal d (cm_N1 N0 s) δ) := ctd.lattice_integral d (cm_N1 N0 s) n δ hl
+    exact ccpa.bichar_sq N0 d s n hP (cm_adelic.diagonal d (cm_N1 N0 s) δ) m rb hm ib im
+
++ cwsd.sq_one (x : ℂ) (h : complex.mul x x = complex.one) (hne : x ≠ complex.one) : x = complex.neg complex.one
+  have f : complex.mul (complex.sub x complex.one) (complex.add x complex.one) = complex.zero
+    have e : complex.mul (complex.sub x complex.one) (complex.add x complex.one) = complex.sub (complex.mul x x) complex.one := by ring
+    rw [e, h]
+    ring
+  have a : complex.sub x complex.one ≠ complex.zero
+    intro z
+    apply hne
+    have e : x = complex.add (complex.sub x complex.one) complex.one := by ring
+    rw [e, z]
+    ring
+  by_cases b : complex.add x complex.one = complex.zero
+  · have e : x = complex.sub (complex.add x complex.one) complex.one := by ring
+    rw [e, b]
+    ring
+  · exfalso
+    exact complex.mul_ne_zero _ _ a b f
+
+-- −1 OCCURS: for every δ ∈ ½𝔞₀ⁿ outside 𝔞₀ⁿ there is y ∈ 𝔞₀ⁿ with B(α⁻¹δ, α⁻¹y)² = −1.
++ cwsd.twist_sign (N0 d s n : ℕ) (hP : cm_params N0 d) (δ : ℕ → ℂ) (hδ : ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) δ)
+    (hn : ¬ ctd.lattice d (cm_N1 N0 s) n δ) :
+    ∃ y : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n y ∧
+      complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) δ) (cm_adelic.diagonal d (cm_N1 N0 s) y))
+        (cm_adelic.bicharacter d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) δ) (cm_adelic.diagonal d (cm_N1 N0 s) y)) = complex.neg complex.one
+  have hF := ctf.field_ok_of_params N0 d s hP
+  by_cases ex : ∃ y : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n y ∧ ctd.rat_phase d (cm_N1 N0 s) n y δ ≠ complex.one
+  · obtain ⟨y, hy, hne⟩ := ex
+    have sq := ctn.rat_phase_sq N0 d s n hP y hy δ hδ
+    refine ⟨y, hy, ?_⟩
+    rw [cwsd.bichar_sq_rat N0 d s n hP δ y hδ.1 hy.1]
+    exact cwsd.sq_one _ sq hne
+  · exfalso
+    apply hn
+    apply cfi.self_dual N0 d s n hP δ hδ.1
+    intro y hy
+    have e1 : ctd.rat_phase d (cm_N1 N0 s) n y δ = complex.one
+      by_contra c
+      exact ex ⟨y, hy, c⟩
+    have an := cfi.rat_phase_anti d (cm_N1 N0 s) n hF δ y hδ.1 hy.1
+    rw [e1, complex.mul_one] at an
+    exact an
+
+-- Hence the twisted vacuum tw_b = vac · B(b, ·)² is NOT in the reproducing space of the vacuum kernel when δ ∉ 𝔞₀ⁿ.
++ cwsd.tw_not_reproduced (N0 d s n : ℕ) (hP : cm_params N0 d) (δ : ℕ → ℂ) (hδ : ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) δ)
+    (hn : ¬ ctd.lattice d (cm_N1 N0 s) n δ) : ¬ cwop.reproduced d (cm_N1 N0 s) n (ctn.tw d (cm_N1 N0 s) n δ)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  intro r
+  have sg := cwsd.twist_sign N0 d s n hP δ hδ hn
+  obtain ⟨y, hy, hB⟩ := sg
+  have rx := csdr.rep_pt_diag d (cm_N1 N0 s) n hF y hy.1
+  have ix : cm_adelic.integral_at cfin_place n (cm_adelic.diagonal d (cm_N1 N0 s) y) := ctd.lattice_integral d (cm_N1 N0 s) n y hy
+  have r0 := r (fun _ _ => complex.zero) (cm_adelic.diagonal d (cm_N1 N0 s) y) (cwop.rep_zero d (cm_N1 N0 s) n hF) rx
+  rw [if_pos (cwop.near_of_int n _ _ (cwop.int_zero n) ix)] at r0
+  rw [cwop.ker_zero_left d (cm_N1 N0 s) n hF, ctn.tw_def, ctn.tw_def, hB, cwop.vac_zero d (cm_N1 N0 s) n hF, cwop.bichar_zero_right d (cm_N1 N0 s) n hF] at r0
+  have vm := cwop.vac_mul_neg N0 d s n hP (cm_adelic.diagonal d (cm_N1 N0 s) y) rx ix
+  have e : complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n (fun w i => complex.neg (cm_adelic.diagonal d (cm_N1 N0 s) y w i))) (complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) y)) (complex.neg complex.one)) =
+      complex.neg (complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) y)) (cm_adelic.vacuum d (cm_N1 N0 s) n (fun w i => complex.neg (cm_adelic.diagonal d (cm_N1 N0 s) y w i)))) := by ring
+  rw [e, vm] at r0
+  have z : complex.add complex.one complex.one = complex.zero
+    have e3 : complex.add complex.one complex.one = complex.add complex.one (complex.mul complex.one (complex.mul complex.one complex.one)) := by ring
+    rw [e3, ← r0]
+    ring
+  rw [← ctn.den_two complex.one] at z
+  exact complex.mul_ne_zero _ _ (ccm_box.den_ne_zero 2 (by omega)) complex.one_ne_zero z
+
+-- B(b, −b) = 1 at a represented point b.
++ cwsd.bichar_self_neg (d N n : ℕ) (hF : ctp.field_ok d N) (b : (ℂ → ℝ) → ℕ → ℂ) (hb : csdr.rep_pt d N n b) :
+    cm_adelic.bicharacter d N n b (fun w i => complex.neg (b w i)) = complex.one
+  have z := cwop.rep_zero d N n hF
+  have disp := cm_adelic.bicharacter_displacement_represented d N n hF.prime hF.d4 hF.N1_pos hF.not_dvd b (fun _ _ => complex.zero) hb z
+  have e1 : (fun (w : ℂ → ℝ) (i : ℕ) => complex.neg ((fun (_ : ℂ → ℝ) (_ : ℕ) => complex.zero) w i)) = (fun (_ : ℂ → ℝ) (_ : ℕ) => complex.zero)
+    funext w
+    funext i
+    ring
+  have e2 : (fun (w : ℂ → ℝ) (i : ℕ) => complex.sub ((fun (_ : ℂ → ℝ) (_ : ℕ) => complex.zero) w i) (b w i)) = (fun w i => complex.neg (b w i))
+    funext w
+    funext i
+    ring
+  rw [e1, e2, cwop.bichar_zero_left d N n hF] at disp
+  rw [← disp]
+
++ cwsd.alg_two (B V : ℂ) (h : complex.mul B V = complex.mul B (complex.mul V (complex.neg complex.one))) :
+    complex.add (complex.mul B V) (complex.mul B V) = complex.zero
+  have e : complex.add (complex.mul B V) (complex.mul B V) = complex.sub (complex.mul B V) (complex.mul B (complex.mul V (complex.neg complex.one))) := by ring
+  rw [e, ← h]
+  ring
+
+-- The base test f*_δ is reproduced by the vacuum kernel IF AND ONLY IF δ ∈ 𝔞₀ⁿ (only the trivial class of ½𝔞₀ⁿ/𝔞₀ⁿ).
++ cwsd.star_reproduced_iff (N0 d s n : ℕ) (hP : cm_params N0 d) (δ : ℕ → ℂ) (hδ : ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) δ) :
+    cwop.reproduced d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n δ) ↔ ctd.lattice d (cm_N1 N0 s) n δ
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have eb : ∃ b : (ℂ → ℝ) → ℕ → ℂ, b = cm_adelic.diagonal d (cm_N1 N0 s) δ := ⟨cm_adelic.diagonal d (cm_N1 N0 s) δ, by rfl⟩
+  obtain ⟨b, hb⟩ := eb
+  have rb : csdr.rep_pt d (cm_N1 N0 s) n b := by rw [hb]; exact csdr.rep_pt_diag d (cm_N1 N0 s) n hF δ hδ.1
+  have st : ∀ z : (ℂ → ℝ) → ℕ → ℂ, ctn.star_test d (cm_N1 N0 s) n δ z = complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n b z) (ccpa.tw d (cm_N1 N0 s) n b (cm_adelic.shift z b))
+    intro z
+    rw [ccpa.star_eq, hb]
+  constructor
+  · intro r
+    by_contra hn
+    have sg := cwsd.twist_sign N0 d s n hP δ hδ hn
+    obtain ⟨y, hy, hB⟩ := sg
+    rw [← hb] at hB
+    have em : ∃ m : (ℂ → ℝ) → ℕ → ℂ, m = cm_adelic.diagonal d (cm_N1 N0 s) y := ⟨cm_adelic.diagonal d (cm_N1 N0 s) y, by rfl⟩
+    obtain ⟨m, hm⟩ := em
+    rw [← hm] at hB
+    have rm : csdr.rep_pt d (cm_N1 N0 s) n m := by rw [hm]; exact csdr.rep_pt_diag d (cm_N1 N0 s) n hF y hy.1
+    have im : cm_adelic.integral_at cfin_place n m := by rw [hm]; exact ctd.lattice_integral d (cm_N1 N0 s) n y hy
+    have ry0 := cwop.rep_neg d (cm_N1 N0 s) n hF b rb
+    have rx0 := csdr.rep_pt_shift d (cm_N1 N0 s) n hF (fun w i => complex.neg (b w i)) m ry0 rm
+    have r0 := r (cm_adelic.shift (fun w i => complex.neg (b w i)) m) (fun w i => complex.neg (b w i)) rx0 ry0
+    have F1 : cm_adelic.shift (cm_adelic.shift (fun w i => complex.neg (b w i)) m) (fun w i => complex.neg (complex.neg (b w i))) = m
+      funext w
+      funext i
+      unfold cm_adelic.shift
+      ring
+    have F2 : (fun (w : ℂ → ℝ) (i : ℕ) => complex.neg (complex.neg (b w i))) = b
+      funext w
+      funext i
+      ring
+    have F3 : cm_adelic.shift (fun w i => complex.neg (b w i)) b = (fun _ _ => complex.zero)
+      funext w
+      funext i
+      unfold cm_adelic.shift
+      ring
+    have F4 : cm_adelic.shift (cm_adelic.shift (fun w i => complex.neg (b w i)) m) b = m
+      funext w
+      funext i
+      unfold cm_adelic.shift
+      ring
+    have nr : cwop.near n (cm_adelic.shift (fun w i => complex.neg (b w i)) m) (fun w i => complex.neg (b w i))
+      rw [cwop.near_def, F1]
+      exact im
+    rw [if_pos nr, cwop.ker_def, F2, st, st, F3, F4] at r0
+    have vt : cm_adelic.vacuum_translate d (cm_N1 N0 s) n b (cm_adelic.shift (fun w i => complex.neg (b w i)) m) = complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n b (cm_adelic.shift (fun w i => complex.neg (b w i)) m)) (cm_adelic.vacuum d (cm_N1 N0 s) n m)
+      unfold cm_adelic.vacuum_translate
+      rw [ccpa.heis_apply, F4]
+    rw [vt, ccpa.tw_def, ccpa.tw_def, cwop.vac_zero d (cm_N1 N0 s) n hF, cwop.bichar_zero_right d (cm_N1 N0 s) n hF, hB, cwsd.bichar_self_neg d (cm_N1 N0 s) n hF b rb] at r0
+    have Pnz : complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n b (cm_adelic.shift (fun w i => complex.neg (b w i)) m)) (cm_adelic.vacuum d (cm_N1 N0 s) n m) ≠ complex.zero
+      rw [ccpa.vac_int d (cm_N1 N0 s) n m im]
+      exact complex.mul_ne_zero _ _ (ccpa.bichar_ne_zero d (cm_N1 N0 s) n b (cm_adelic.shift (fun w i => complex.neg (b w i)) m)) (ccpa.semichar_ne_zero d (cm_N1 N0 s) n m)
+    simp only [complex.mul_one] at r0
+    have z := cwsd.alg_two _ _ r0
+    rw [← ctn.den_two (complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n b (cm_adelic.shift (fun w i => complex.neg (b w i)) m)) (cm_adelic.vacuum d (cm_N1 N0 s) n m))] at z
+    exact complex.mul_ne_zero _ _ (ccm_box.den_ne_zero 2 (by omega)) Pnz z
+  · intro hl
+    have ib : cm_adelic.integral_at cfin_place n b := by rw [hb]; exact ctd.lattice_integral d (cm_N1 N0 s) n δ hl
+    apply cwop.repro_congr d (cm_N1 N0 s) n _ _ (cwop.repro_translate N0 d s n hP b rb)
+    intro z hz
+    have rzb := csdr.rep_pt_shift d (cm_N1 N0 s) n hF z b hz rb
+    rw [st z, ccpa.tw_def, ccpa.vac_twist N0 d s n hP b (cm_adelic.shift z b) rb rzb ib]
+    unfold cm_adelic.vacuum_translate
+    rw [ccpa.heis_apply]
+
+
+-- ====================================================================================
+-- SECTION 2: THE TWISTED KERNEL K_t(x, y) = H(−y) tw_t (x)
+-- ====================================================================================
+
+-- φ_t(z) = B(t, z)², the twist (a phase at represented points).
+-> cwsd.phi (d N n : ℕ) (t z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  complex.mul (cm_adelic.bicharacter d N n t z) (cm_adelic.bicharacter d N n t z)
+
+-- The twisted kernel K_t(x, y) = H(−y) tw_t (x) = T(−y, t)(x) (`ccpa.T`); t = 0 (or t integral) gives the vacuum kernel.
+-> cwsd.ker (d N n : ℕ) (t x y : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  ccpa.T d N n (fun w i => complex.neg (y w i)) t x
+
+-- The reproducing space of K_t (at represented points).
+-> cwsd.reproduced (d N n : ℕ) (t : (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : Prop :=
+  ∀ x y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n x → csdr.rep_pt d N n y →
+    complex.mul (cwsd.ker d N n t x y) (f y) = (if cwop.near n x y then f x else complex.zero)
+
+-- The twisted finite Weil operator: Ω_t(g) f (z) = c ∑_(k<K) (f ∘ g)(u_k) · K_t(z, u_k).
+-> cwsd.omega (d N n : ℕ) (t : (ℂ → ℝ) → ℕ → ℂ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  complex.mul c (csum K (fun k => complex.mul (f (clus.mv n g (u k))) (cwsd.ker d N n t z (u k))))
+
++ cwsd.phi_def (d N n : ℕ) (t z : (ℂ → ℝ) → ℕ → ℂ) :
+    cwsd.phi d N n t z = complex.mul (cm_adelic.bicharacter d N n t z) (cm_adelic.bicharacter d N n t z) := by rfl
+
++ cwsd.ker_def (d N n : ℕ) (t x y : (ℂ → ℝ) → ℕ → ℂ) :
+    cwsd.ker d N n t x y = ccpa.T d N n (fun w i => complex.neg (y w i)) t x := by rfl
+
++ cwsd.omega_def (d N n : ℕ) (t : (ℂ → ℝ) → ℕ → ℂ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    cwsd.omega d N n t g c K u f z = complex.mul c (csum K (fun k => complex.mul (f (clus.mv n g (u k))) (cwsd.ker d N n t z (u k)))) := by rfl
+
+-- φ_t(y) φ_t(−y) = 1.
++ cwsd.phi_mul_neg (d N n : ℕ) (hF : ctp.field_ok d N) (t y : (ℂ → ℝ) → ℕ → ℂ) (ht : csdr.rep_pt d N n t) (hy : csdr.rep_pt d N n y) :
+    complex.mul (cwsd.phi d N n t y) (cwsd.phi d N n t (fun w i => complex.neg (y w i))) = complex.one
+  have hny := cwop.rep_neg d N n hF y hy
+  have b2 := (cm_adelic.bicharacter_add_represented d N n hF y (fun w i => complex.neg (y w i)) t hy hny ht).2
+  have e0 : cm_adelic.shift y (fun w i => complex.neg (y w i)) = (fun _ _ => complex.zero)
+    funext w
+    funext i
+    unfold cm_adelic.shift
+    ring
+  rw [e0, cwop.bichar_zero_right d N n hF t] at b2
+  rw [cwsd.phi_def, cwsd.phi_def]
+  have e : complex.mul (complex.mul (cm_adelic.bicharacter d N n t y) (cm_adelic.bicharacter d N n t y)) (complex.mul (cm_adelic.bicharacter d N n t (fun w i => complex.neg (y w i))) (cm_adelic.bicharacter d N n t (fun w i => complex.neg (y w i)))) =
+      complex.mul (complex.mul (cm_adelic.bicharacter d N n t y) (cm_adelic.bicharacter d N n t (fun w i => complex.neg (y w i)))) (complex.mul (cm_adelic.bicharacter d N n t y) (cm_adelic.bicharacter d N n t (fun w i => complex.neg (y w i)))) := by ring
+  rw [e, ← b2, complex.mul_one]
+
+-- K_t(x, y) = φ_t(x) φ_t(−y) K(x, y): the twisted kernel is the vacuum kernel conjugated by the multiplication by φ_t.
++ cwsd.ker_eq (d N n : ℕ) (hF : ctp.field_ok d N) (t x y : (ℂ → ℝ) → ℕ → ℂ) (ht : csdr.rep_pt d N n t) (hx : csdr.rep_pt d N n x)
+    (hy : csdr.rep_pt d N n y) :
+    cwsd.ker d N n t x y = complex.mul (cwsd.phi d N n t x) (complex.mul (cwsd.phi d N n t (fun w i => complex.neg (y w i))) (cwop.ker d N n x y))
+  have hny := cwop.rep_neg d N n hF y hy
+  have b2 := (cm_adelic.bicharacter_add_represented d N n hF x (fun w i => complex.neg (y w i)) t hx hny ht).2
+  rw [cwsd.ker_def, ccpa.T_def, ccpa.tw_def, b2, cwop.ker_def, cwsd.phi_def, cwsd.phi_def]
+  unfold cm_adelic.vacuum_translate
+  rw [ccpa.heis_apply]
+  ring
+
+-- Scalars and congruence in the reproducing space.
++ cwsd.repro_smul (d N n : ℕ) (t : (ℂ → ℝ) → ℕ → ℂ) (a : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwsd.reproduced d N n t f) :
+    cwsd.reproduced d N n t (fun z => complex.mul a (f z))
+  intro x y hx hy
+  have r := hf x y hx hy
+  have e : complex.mul (cwsd.ker d N n t x y) (complex.mul a (f y)) = complex.mul a (complex.mul (cwsd.ker d N n t x y) (f y)) := by ring
+  rw [e, r]
+  by_cases nx : cwop.near n x y
+  · rw [if_pos nx, if_pos nx]
+  · rw [if_neg nx, if_neg nx, complex.mul_zero]
+
++ cwsd.repro_congr (d N n : ℕ) (t : (ℂ → ℝ) → ℕ → ℂ) (f f' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwsd.reproduced d N n t f)
+    (same : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n y → f y = f' y) : cwsd.reproduced d N n t f'
+  intro x y hx hy
+  rw [← same y hy, ← same x hx]
+  exact hf x y hx hy
+
+-- Finite combinations stay in the reproducing space.
++ cwsd.repro_csum (d N n : ℕ) (t : (ℂ → ℝ) → ℕ → ℂ) (J : ℕ) (a : ℕ → ℂ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hF : ∀ j < J, cwsd.reproduced d N n t (F j)) :
+    cwsd.reproduced d N n t (fun y => csum J (fun j => complex.mul (a j) (F j y)))
+  intro x y hx hy
+  rw [← csum.scale_left]
+  by_cases nx : cwop.near n x y
+  · rw [if_pos nx]
+    apply csum.congr
+    intro j hj
+    have r := hF j hj x y hx hy
+    rw [if_pos nx] at r
+    rw [← r]
+    ring
+  · rw [if_neg nx]
+    apply csum.zero_of_all_zero
+    intro j hj
+    have r := hF j hj x y hx hy
+    rw [if_neg nx] at r
+    have e : complex.mul (cwsd.ker d N n t x y) (complex.mul (a j) (F j y)) = complex.mul (a j) (complex.mul (cwsd.ker d N n t x y) (F j y)) := by ring
+    rw [e, r, complex.mul_zero]
+
+-- CONJUGATION: f is K_t-reproduced iff φ_t(−·) f is reproduced by the vacuum kernel.
++ cwsd.repro_of_vac (d N n : ℕ) (hF : ctp.field_ok d N) (t : (ℂ → ℝ) → ℕ → ℂ) (ht : csdr.rep_pt d N n t) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (h : cwop.reproduced d N n (fun z => complex.mul (cwsd.phi d N n t (fun w i => complex.neg (z w i))) (f z))) :
+    cwsd.reproduced d N n t f
+  intro x y hx hy
+  have r := h x y hx hy
+  rw [cwsd.ker_eq d N n hF t x y ht hx hy]
+  have e : complex.mul (complex.mul (cwsd.phi d N n t x) (complex.mul (cwsd.phi d N n t (fun w i => complex.neg (y w i))) (cwop.ker d N n x y))) (f y) =
+      complex.mul (cwsd.phi d N n t x) (complex.mul (cwop.ker d N n x y) (complex.mul (cwsd.phi d N n t (fun w i => complex.neg (y w i))) (f y))) := by ring
+  rw [e, r]
+  by_cases nx : cwop.near n x y
+  · rw [if_pos nx, if_pos nx, ← complex.mul_assoc, cwsd.phi_mul_neg d N n hF t x ht hx, complex.one_mul]
+  · rw [if_neg nx, if_neg nx, complex.mul_zero]
+
++ cwsd.vac_of_repro (d N n : ℕ) (hF : ctp.field_ok d N) (t : (ℂ → ℝ) → ℕ → ℂ) (ht : csdr.rep_pt d N n t) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (h : cwsd.reproduced d N n t f) :
+    cwop.reproduced d N n (fun z => complex.mul (cwsd.phi d N n t (fun w i => complex.neg (z w i))) (f z))
+  intro x y hx hy
+  have r := h x y hx hy
+  rw [cwsd.ker_eq d N n hF t x y ht hx hy] at r
+  have pm := cwsd.phi_mul_neg d N n hF t x ht hx
+  have e : complex.mul (cwop.ker d N n x y) (complex.mul (cwsd.phi d N n t (fun w i => complex.neg (y w i))) (f y)) =
+      complex.mul (cwsd.phi d N n t (fun w i => complex.neg (x w i))) (complex.mul (complex.mul (cwsd.phi d N n t x) (complex.mul (cwsd.phi d N n t (fun w i => complex.neg (y w i))) (cwop.ker d N n x y))) (f y))
+    have e1 : complex.mul (cwsd.phi d N n t (fun w i => complex.neg (x w i))) (complex.mul (complex.mul (cwsd.phi d N n t x) (complex.mul (cwsd.phi d N n t (fun w i => complex.neg (y w i))) (cwop.ker d N n x y))) (f y)) =
+        complex.mul (complex.mul (cwsd.phi d N n t x) (cwsd.phi d N n t (fun w i => complex.neg (x w i)))) (complex.mul (cwop.ker d N n x y) (complex.mul (cwsd.phi d N n t (fun w i => complex.neg (y w i))) (f y))) := by ring
+    rw [e1, pm, complex.one_mul]
+  rw [e, r]
+  by_cases nx : cwop.near n x y
+  · rw [if_pos nx, if_pos nx]
+  · rw [if_neg nx, if_neg nx, complex.mul_zero]
+
++ cwsd.vrepro_smul (d N n : ℕ) (a : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwop.reproduced d N n f) :
+    cwop.reproduced d N n (fun z => complex.mul a (f z))
+  intro x y hx hy
+  have r := hf x y hx hy
+  have e : complex.mul (cwop.ker d N n x y) (complex.mul a (f y)) = complex.mul a (complex.mul (cwop.ker d N n x y) (f y)) := by ring
+  rw [e, r]
+  by_cases nx : cwop.near n x y
+  · rw [if_pos nx, if_pos nx]
+  · rw [if_neg nx, if_neg nx, complex.mul_zero]
+
++ cwsd.alg_T (Q R Bz V Btz Btc : ℂ) (h : complex.mul R Q = complex.one) (hR : R = complex.mul Btz Btz) :
+    complex.mul (complex.mul Btc Btc) (complex.mul Bz V) = complex.mul Q (complex.mul Bz (complex.mul V (complex.mul (complex.mul Btz Btc) (complex.mul Btz Btc))))
+  have e : complex.mul Q (complex.mul Bz (complex.mul V (complex.mul (complex.mul Btz Btc) (complex.mul Btz Btc)))) = complex.mul (complex.mul (complex.mul Btz Btz) Q) (complex.mul (complex.mul Btc Btc) (complex.mul Bz V)) := by ring
+  rw [e, ← hR, h, complex.one_mul]
+
+-- φ_t(−z) T(c, t)(z) = φ_t(c) H(c) vac (z).
++ cwsd.phi_T (d N n : ℕ) (hF : ctp.field_ok d N) (t c z : (ℂ → ℝ) → ℕ → ℂ) (ht : csdr.rep_pt d N n t) (hc : csdr.rep_pt d N n c) (hz : csdr.rep_pt d N n z) :
+    complex.mul (cwsd.phi d N n t (fun w i => complex.neg (z w i))) (ccpa.T d N n c t z) = complex.mul (cwsd.phi d N n t c) (cm_adelic.vacuum_translate d N n c z)
+  have b2 := (cm_adelic.bicharacter_add_represented d N n hF z c t hz hc ht).2
+  have pm := cwsd.phi_mul_neg d N n hF t z ht hz
+  rw [ccpa.T_def, ccpa.tw_def, b2, cwsd.phi_def d N n t c]
+  unfold cm_adelic.vacuum_translate
+  rw [ccpa.heis_apply]
+  exact (cwsd.alg_T _ _ _ _ _ _ pm (cwsd.phi_def d N n t z)).symm
+
+-- Every translate T(c, t) = H(c) tw_t is K_t-reproduced (c represented).
++ cwsd.repro_T (N0 d s n : ℕ) (hP : cm_params N0 d) (t c : (ℂ → ℝ) → ℕ → ℂ) (ht : csdr.rep_pt d (cm_N1 N0 s) n t) (hc : csdr.rep_pt d (cm_N1 N0 s) n c) :
+    cwsd.reproduced d (cm_N1 N0 s) n t (ccpa.T d (cm_N1 N0 s) n c t)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  apply cwsd.repro_of_vac d (cm_N1 N0 s) n hF t ht
+  have r := cwsd.vrepro_smul d (cm_N1 N0 s) n (cwsd.phi d (cm_N1 N0 s) n t c) (cm_adelic.vacuum_translate d (cm_N1 N0 s) n c) (cwop.repro_translate N0 d s n hP c hc)
+  apply cwop.repro_congr d (cm_N1 N0 s) n _ _ r
+  intro z hz
+  rw [cwsd.phi_T d (cm_N1 N0 s) n hF t c z ht hc hz]
+
+
+-- T(c, t') is K_t-reproduced whenever t' ≡ t modulo the integral points.
++ cwsd.repro_T_twist (N0 d s n : ℕ) (hP : cm_params N0 d) (t t' c : (ℂ → ℝ) → ℕ → ℂ) (ht : csdr.rep_pt d (cm_N1 N0 s) n t) (ht' : csdr.rep_pt d (cm_N1 N0 s) n t')
+    (hc : csdr.rep_pt d (cm_N1 N0 s) n c) (hcl : cm_adelic.integral_at cfin_place n (fun w i => complex.sub (t' w i) (t w i))) :
+    cwsd.reproduced d (cm_N1 N0 s) n t (ccpa.T d (cm_N1 N0 s) n c t')
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have rν : csdr.rep_pt d (cm_N1 N0 s) n (fun w i => complex.sub (t' w i) (t w i))
+    have field := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+    intro i hi
+    exact cm_finite_phase.represented.sub (cm_field d (cm_N1 N0 s)) field _ _ (ht' i hi) (ht i hi)
+  have e : t' = cm_adelic.shift t (fun w i => complex.sub (t' w i) (t w i))
+    funext w
+    funext i
+    unfold cm_adelic.shift
+    ring
+  apply cwsd.repro_congr d (cm_N1 N0 s) n t _ _ (cwsd.repro_T N0 d s n hP t c ht hc)
+  intro z hz
+  rw [e]
+  rw [ccpa.T_twist N0 d s n hP c t (fun w i => complex.sub (t' w i) (t w i)) z hc ht rν hz hcl]
+
+-- A generator H(α⁻¹x)(κ f*_y) is K_t-reproduced for every represented t ≡ α⁻¹y modulo the integral points.
++ cwsd.repro_gen (N0 d s n : ℕ) (hP : cm_params N0 d) (y x : ℕ → ℂ) (hy : cthj.rat_vec d (cm_N1 N0 s) n y) (hx : cthj.rat_vec d (cm_N1 N0 s) n x) (κ : ℂ)
+    (t : (ℂ → ℝ) → ℕ → ℂ) (ht : csdr.rep_pt d (cm_N1 N0 s) n t)
+    (hcl : cm_adelic.integral_at cfin_place n (fun w i => complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) y w i) (t w i))) :
+    cwsd.reproduced d (cm_N1 N0 s) n t (csd.gen d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n y) κ x)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have ra := csdr.rep_pt_diag d (cm_N1 N0 s) n hF x hx
+  have rb := csdr.rep_pt_diag d (cm_N1 N0 s) n hF y hy
+  have rc := csdr.rep_pt_shift d (cm_N1 N0 s) n hF _ _ ra rb
+  have r1 := cwsd.repro_T_twist N0 d s n hP t (cm_adelic.diagonal d (cm_N1 N0 s) y) (cm_adelic.shift (cm_adelic.diagonal d (cm_N1 N0 s) x) (cm_adelic.diagonal d (cm_N1 N0 s) y)) ht rb rc hcl
+  have r2 := cwsd.repro_smul d (cm_N1 N0 s) n t (cm_adelic.bicharacter d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) y) (cm_adelic.diagonal d (cm_N1 N0 s) x)) _ r1
+  have r3 := cwsd.repro_smul d (cm_N1 N0 s) n t (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) x)) _ r2
+  have r4 := cwsd.repro_smul d (cm_N1 N0 s) n t κ _ r3
+  apply cwsd.repro_congr d (cm_N1 N0 s) n t _ _ r4
+  intro z hz
+  rw [ccpa.gen_eq d (cm_N1 N0 s) n hF y x κ z hy hx hz]
+
+-- Standard data on a family whose base points α⁻¹y_j all lie in one class t modulo the integral points are K_t-reproduced.
++ cwsd.repro_std_data (N0 d s n p : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ∀ j < M, cthj.rat_vec d (cm_N1 N0 s) n (y j))
+    (kp : ℕ → ℂ) (δ : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ f)
+    (t : (ℂ → ℝ) → ℕ → ℂ) (ht : csdr.rep_pt d (cm_N1 N0 s) n t)
+    (hcl : ∀ j < M, cm_adelic.integral_at cfin_place n (fun w i => complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) (y j) w i) (t w i))) :
+    cwsd.reproduced d (cm_N1 N0 s) n t f
+  obtain ⟨K, a, xs, jj, hk, hval⟩ := hf
+  have hG : ∀ k < K, cwsd.reproduced d (cm_N1 N0 s) n t ((fun k => csd.gen d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (y (jj k))) (kp (jj k)) (xs k)) k)
+    intro k hk2
+    have h := hk k hk2
+    exact cwsd.repro_gen N0 d s n hP (y (jj k)) (xs k) (hy (jj k) h.2.2.2) h.2.1 (kp (jj k)) t ht (hcl (jj k) h.2.2.2)
+  have S := cwsd.repro_csum d (cm_N1 N0 s) n t K a (fun k => csd.gen d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (y (jj k))) (kp (jj k)) (xs k)) hG
+  apply cwsd.repro_congr d (cm_N1 N0 s) n t _ _ S
+  intro z hz
+  rw [hval z hz]
+
+-- ====================================================================================
+-- SECTION 3: THE TWISTED OPERATOR (conjugation, agreement, independence, source systems)
+-- ====================================================================================
+
+-- φ_(g t)(−g y) = φ_t(−y) for g left unitary.
++ cwsd.phi_mv (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (t y : (ℂ → ℝ) → ℕ → ℂ) :
+    cwsd.phi d N n (clus.mv n g t) (fun w i => complex.neg (clus.mv n g y w i)) = cwsd.phi d N n t (fun w i => complex.neg (y w i))
+  rw [cwop.mv_neg n g y, cwsd.phi_def, cwsd.phi_def, clus.bichar_mv d N n g unit t (fun w i => complex.neg (y w i))]
+
+-- CONJUGATION: Ω_t(g) f = φ_t · ω(g)(φ_(g t)(−·) f) at represented points (ω = `cwop.omega`, the vacuum-kernel operator).
++ cwsd.omega_conj (d N n : ℕ) (hF : ctp.field_ok d N) (t : (ℂ → ℝ) → ℕ → ℂ) (ht : csdr.rep_pt d N n t) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (unit : cm_adelic.left_unitary n g) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hrep : ∀ k < K, csdr.rep_pt d N n (u k))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d N n z) :
+    cwsd.omega d N n t g c K u f z = complex.mul (cwsd.phi d N n t z)
+      (cwop.omega d N n g c K u (fun y => complex.mul (cwsd.phi d N n (clus.mv n g t) (fun w i => complex.neg (y w i))) (f y)) z)
+  rw [cwsd.omega_def, cwop.omega_def]
+  have e : csum K (fun k => complex.mul (f (clus.mv n g (u k))) (cwsd.ker d N n t z (u k))) =
+      complex.mul (cwsd.phi d N n t z) (csum K (fun k => cwop.term d N n g (fun y => complex.mul (cwsd.phi d N n (clus.mv n g t) (fun w i => complex.neg (y w i))) (f y)) z (u k)))
+    rw [← csum.scale_left]
+    apply csum.congr
+    intro k hk
+    rw [cwsd.ker_eq d N n hF t z (u k) ht hz (hrep k hk), cwop.term_def, cwsd.phi_mv d N n g unit t (u k)]
+    ring
+  rw [e]
+  ring
+
+-- Source systems of (g, f) are source systems of (g, φ_s(−·) f) (same support).
++ cwsd.sources_conj (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (s : (ℂ → ℝ) → ℕ → ℂ) (hu : cwop.sources d N n g f K u) :
+    cwop.sources d N n g (fun y => complex.mul (cwsd.phi d N n s (fun w i => complex.neg (y w i))) (f y)) K u
+  refine ⟨hu.rep, ?_, hu.distinct⟩
+  intro x hx v
+  apply hu.cover x hx
+  intro e
+  apply v
+  rw [e, complex.mul_zero]
+
+-- AGREEMENT (g compact at every finite place): for f in the reproducing space of K_(g t) and any source system of (g, f),
+-- Ω_t(g) f = f ∘ g = `clus.act n g f` at represented points (scalar 1).
++ cwsd.omega_agree (N0 d s n : ℕ) (hP : cm_params N0 d) (t : (ℂ → ℝ) → ℕ → ℂ) (ht : csdr.rep_pt d (cm_N1 N0 s) n t)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (g w))
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwsd.reproduced d (cm_N1 N0 s) n (clus.mv n g t) f) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hu : cwop.sources d (cm_N1 N0 s) n g f K u) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    cwsd.omega d (cm_N1 N0 s) n t g complex.one K u f z = clus.act n g f z
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hgt := ccpa.rep_mv d (cm_N1 N0 s) n hF g hgr t ht
+  have hgz := ccpa.rep_mv d (cm_N1 N0 s) n hF g hgr z hz
+  have rv := cwsd.vac_of_repro d (cm_N1 N0 s) n hF (clus.mv n g t) hgt f hf
+  have su := cwsd.sources_conj d (cm_N1 N0 s) n g f K u (clus.mv n g t) hu
+  have a := cwop.omega_agree N0 d s n hP g unit compact hgr _ rv K u su z hz
+  rw [cwsd.omega_conj d (cm_N1 N0 s) n hF t ht g unit complex.one K u hu.rep f z hz, a, clus.act_def, clus.act_def, cwsd.phi_mv d (cm_N1 N0 s) n g unit t z]
+  rw [← complex.mul_assoc, cwsd.phi_mul_neg d (cm_N1 N0 s) n hF t z ht hz, complex.one_mul]
+
+-- INDEPENDENCE of the source system, for f in the reproducing space of K_(g t) (any left-unitary represented g).
++ cwsd.omega_indep (N0 d s n : ℕ) (hP : cm_params N0 d) (t : (ℂ → ℝ) → ℕ → ℂ) (ht : csdr.rep_pt d (cm_N1 N0 s) n t)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwsd.reproduced d (cm_N1 N0 s) n (clus.mv n g t) f) (c : ℂ) (K K' : ℕ) (u u' : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hu : cwop.sources d (cm_N1 N0 s) n g f K u) (hu' : cwop.sources d (cm_N1 N0 s) n g f K' u')
+    (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    cwsd.omega d (cm_N1 N0 s) n t g c K u f z = cwsd.omega d (cm_N1 N0 s) n t g c K' u' f z
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hgt := ccpa.rep_mv d (cm_N1 N0 s) n hF g hgr t ht
+  have rv := cwsd.vac_of_repro d (cm_N1 N0 s) n hF (clus.mv n g t) hgt f hf
+  have su := cwsd.sources_conj d (cm_N1 N0 s) n g f K u (clus.mv n g t) hu
+  have su' := cwsd.sources_conj d (cm_N1 N0 s) n g f K' u' (clus.mv n g t) hu'
+  have i := cwop.omega_indep N0 d s n hP g unit hgr _ rv c K K' u u' su su' z hz
+  rw [cwsd.omega_conj d (cm_N1 N0 s) n hF t ht g unit c K u hu.rep f z hz, cwsd.omega_conj d (cm_N1 N0 s) n hF t ht g unit c K' u' hu'.rep f z hz, i]
+
+-- Sources only depend on the support: sources of (g, f') serve every f vanishing wherever f' does.
++ cwsd.sources_mono (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (f f' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hu : cwop.sources d N n g f' K u) (supp : ∀ x : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n x → f (clus.mv n g x) ≠ complex.zero → f' (clus.mv n g x) ≠ complex.zero) :
+    cwop.sources d N n g f K u
+  refine ⟨hu.rep, ?_, hu.distinct⟩
+  intro x hx v
+  exact hu.cover x hx (supp x hx v)
+
++ cwsd.T_eq_vt (d N n : ℕ) (c b z : (ℂ → ℝ) → ℕ → ℂ) :
+    ccpa.T d N n c b z = complex.mul (cm_adelic.vacuum_translate d N n c z) (cwsd.phi d N n b (cm_adelic.shift z c))
+  rw [ccpa.T_def, ccpa.tw_def, cwsd.phi_def]
+  unfold cm_adelic.vacuum_translate
+  rw [ccpa.heis_apply]
+  ring
+
+-- EXISTENCE: every translate T(g x, b) (x represented) has a source system, for every left-unitary represented g.
++ cwsd.exists_sources_T (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (b x : (ℂ → ℝ) → ℕ → ℂ) (hx : csdr.rep_pt d (cm_N1 N0 s) n x) :
+    ∃ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d (cm_N1 N0 s) n g (ccpa.T d (cm_N1 N0 s) n (clus.mv n g x) b) K u
+  have ex := cwop.exists_sources_translate N0 d s n hP g unit hgr x hx
+  obtain ⟨K, u, hu⟩ := ex
+  refine ⟨K, u, ?_⟩
+  apply cwsd.sources_mono d (cm_N1 N0 s) n g _ _ K u hu
+  intro y hy v e
+  apply v
+  rw [cwsd.T_eq_vt, e, complex.zero_mul]
+
+-- AGREEMENT ON STANDARD DATA (g compact at every finite place): standard data on a family {κ_j f*_(y_j)} whose base points
+-- all lie in the class g t modulo the integral points satisfy Ω_t(g) f = f ∘ g for every source system of (g, f).
++ cwsd.omega_agree_std (N0 d s n p : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (t : (ℂ → ℝ) → ℕ → ℂ) (ht : csdr.rep_pt d (cm_N1 N0 s) n t)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (g w))
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ∀ j < M, cthj.rat_vec d (cm_N1 N0 s) n (y j)) (kp : ℕ → ℂ) (δ : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hf : csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ f)
+    (hcl : ∀ j < M, cm_adelic.integral_at cfin_place n (fun w i => complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) (y j) w i) (clus.mv n g t w i)))
+    (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hu : cwop.sources d (cm_N1 N0 s) n g f K u) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    cwsd.omega d (cm_N1 N0 s) n t g c K u f z = complex.mul c (clus.act n g f z)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hgt := ccpa.rep_mv d (cm_N1 N0 s) n hF g hgr t ht
+  have r := cwsd.repro_std_data N0 d s n p hP v M y hy kp δ f hf (clus.mv n g t) hgt hcl
+  have a := cwsd.omega_agree N0 d s n hP t ht g unit compact hgr f r K u hu z hz
+  rw [← a, cwsd.omega_def, cwsd.omega_def, complex.one_mul]
+
+
+-- t = 0: the twisted kernel and operator are the vacuum ones of cwop (Ω_0(g) = ω(g)).
++ cwsd.ker_zero (d N n : ℕ) (hF : ctp.field_ok d N) (x y : (ℂ → ℝ) → ℕ → ℂ) (hx : csdr.rep_pt d N n x) (hy : csdr.rep_pt d N n y) :
+    cwsd.ker d N n (fun _ _ => complex.zero) x y = cwop.ker d N n x y
+  rw [cwsd.ker_eq d N n hF (fun _ _ => complex.zero) x y (cwop.rep_zero d N n hF) hx hy, cwsd.phi_def, cwsd.phi_def, cwop.bichar_zero_left d N n hF x, cwop.bichar_zero_left d N n hF (fun w i => complex.neg (y w i))]
+  ring
+
++ cwsd.omega_zero (d N n : ℕ) (hF : ctp.field_ok d N) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hrep : ∀ k < K, csdr.rep_pt d N n (u k)) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d N n z) :
+    cwsd.omega d N n (fun _ _ => complex.zero) g c K u f z = cwop.omega d N n g c K u f z
+  rw [cwsd.omega_def, cwop.omega_def]
+  have e : csum K (fun k => complex.mul (f (clus.mv n g (u k))) (cwsd.ker d N n (fun _ _ => complex.zero) z (u k))) = csum K (fun k => cwop.term d N n g f z (u k))
+    apply csum.congr
+    intro k hk
+    rw [cwsd.ker_zero d N n hF z (u k) hz (hrep k hk), cwop.term_def]
+  rw [e]
+
+-- ====================================================================================
+-- SECTION 4: Ω_t(g) ON STANDARD DATA
+-- ====================================================================================
+
+-- g⁻¹ = g(w̄)† is integral at a place w where g(w) ∈ GL_n(𝒪_w).
++ cwsd.ginv_int_at (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (w : ℂ → ℝ) (hw : cmat.is_val_gl w n (g w)) :
+    ∀ i < n, ∀ j < n, w (ccpa.ginv g w i j) ≤ 1
+  obtain ⟨gi, K, Ki, h1, h2⟩ := hw
+  have e := ccpa.ginv_K n g unit w K h1
+  intro i hi j hj
+  rw [e i hi j hj]
+  exact Ki i hi j hj
+
++ cwsd.ratio_le (a b : ℝ) (hb : 0 < b) (h : a ≤ b) : a * (1 / b) ≤ 1
+  have h1 : 0 < 1 / b := one_div_pos.real b hb
+  have h2 : b * (1 / b) = 1 := by field_simp
+  nlinarith
+
++ cwsd.alg_coef (G Bm iU U iW k S Bt Tz T : ℂ) (hU : complex.mul iU U = complex.one) (hW : complex.mul iW (complex.mul k (complex.mul S Bt)) = complex.one)
+    (ts : complex.mul Bm Tz = complex.mul U T) :
+    complex.mul G T = complex.mul (complex.mul G (complex.mul Bm (complex.mul iU iW))) (complex.mul k (complex.mul S (complex.mul Bt Tz)))
+  have e : complex.mul (complex.mul G (complex.mul Bm (complex.mul iU iW))) (complex.mul k (complex.mul S (complex.mul Bt Tz))) =
+      complex.mul (complex.mul (complex.mul iW (complex.mul k (complex.mul S Bt))) (complex.mul iU (complex.mul Bm Tz))) G := by ring
+  rw [e, hW, ts]
+  have e2 : complex.mul (complex.mul complex.one (complex.mul iU (complex.mul U T))) G = complex.mul (complex.mul (complex.mul iU U) T) G := by ring
+  rw [e2, hU]
+  ring
+
+-- ONE TERM.  For a generator G = H(α⁻¹x)(κ f*_y) (δ α⁻¹x integral above p) and a represented point u, the test
+-- z ↦ G(g u) · K_t(z, u), t = α⁻¹y'_(j1), is standard data on the family {κ'_j f*_(y'_j)} at level e δ, provided
+--   * g is in GL_n(𝒪_w) at the places w above p,
+--   * e δ (t − g⁻¹ α⁻¹y) is integral above p (`hmatch`; automatic for p odd, and for e = 2 at every p),
+--   * v(κ) ≤ v(κ'_(j1)) (`hk`).
+-- The coefficient G(g u) is κ times a unit or 0: if it is not 0, g u + α⁻¹(x + y) is integral, which fixes u above p.
++ cwsd.term_std (N0 d s n p : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (hgp : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w n (g w))
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (y : ℕ → ℂ) (hy : cthj.rat_vec d (cm_N1 N0 s) n y) (κ : ℂ) (x : ℕ → ℂ) (hx : cthj.rat_vec d (cm_N1 N0 s) n x)
+    (δ : ℂ) (hδ : quad_int d δ) (hxi : csd.int_after d (cm_N1 N0 s) n p δ x)
+    (M' : ℕ) (y' : ℕ → ℕ → ℂ) (kp' : ℕ → ℂ) (j1 : ℕ) (hj1 : j1 < M') (hy1 : cthj.rat_vec d (cm_N1 N0 s) n (y' j1))
+    (e : ℂ) (he : ∀ w : ℂ → ℝ, cpadic_place p w → w e ≤ 1)
+    (hmatch : ∀ w : ℂ → ℝ, cpadic_place p w → ∀ i < n,
+      w (complex.mul (complex.mul e δ) (complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) (y' j1) w i) (clus.mv n (ccpa.ginv g) (cm_adelic.diagonal d (cm_N1 N0 s) y) w i))) ≤ 1)
+    (hk : v κ ≤ v (kp' j1)) (u : (ℂ → ℝ) → ℕ → ℂ) (hu : csdr.rep_pt d (cm_N1 N0 s) n u) :
+    csdr.std_data d (cm_N1 N0 s) n p v M' (fun j => ctn.star_test d (cm_N1 N0 s) n (y' j)) kp' (complex.mul e δ)
+      (fun z => complex.mul (csd.gen d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n y) κ x (clus.mv n g u)) (cwsd.ker d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (y' j1)) z u))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have field := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  by_cases G0 : csd.gen d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n y) κ x (clus.mv n g u) = complex.zero
+  · apply csdr.std_data.congr d (cm_N1 N0 s) n p v M' (fun j => ctn.star_test d (cm_N1 N0 s) n (y' j)) kp' (complex.mul e δ) _ _ (csdr.std_data.zero d (cm_N1 N0 s) n p v M' (fun j => ctn.star_test d (cm_N1 N0 s) n (y' j)) kp' (complex.mul e δ))
+    intro z hz
+    rw [G0, complex.zero_mul]
+  · have ea : ∃ a : (ℂ → ℝ) → ℕ → ℂ, a = cm_adelic.diagonal d (cm_N1 N0 s) x := ⟨cm_adelic.diagonal d (cm_N1 N0 s) x, by rfl⟩
+    obtain ⟨a, ha⟩ := ea
+    have eb : ∃ b : (ℂ → ℝ) → ℕ → ℂ, b = cm_adelic.diagonal d (cm_N1 N0 s) y := ⟨cm_adelic.diagonal d (cm_N1 N0 s) y, by rfl⟩
+    obtain ⟨b, hb⟩ := eb
+    have ec : ∃ c : (ℂ → ℝ) → ℕ → ℂ, c = cm_adelic.shift a b := ⟨cm_adelic.shift a b, by rfl⟩
+    obtain ⟨c, hc⟩ := ec
+    have et : ∃ t : (ℂ → ℝ) → ℕ → ℂ, t = cm_adelic.diagonal d (cm_N1 N0 s) (y' j1) := ⟨cm_adelic.diagonal d (cm_N1 N0 s) (y' j1), by rfl⟩
+    obtain ⟨t, htd⟩ := et
+    have ra : csdr.rep_pt d (cm_N1 N0 s) n a := by rw [ha]; exact csdr.rep_pt_diag d (cm_N1 N0 s) n hF x hx
+    have rb : csdr.rep_pt d (cm_N1 N0 s) n b := by rw [hb]; exact csdr.rep_pt_diag d (cm_N1 N0 s) n hF y hy
+    have rc : csdr.rep_pt d (cm_N1 N0 s) n c := by rw [hc]; exact csdr.rep_pt_shift d (cm_N1 N0 s) n hF a b ra rb
+    have rt : csdr.rep_pt d (cm_N1 N0 s) n t := by rw [htd]; exact csdr.rep_pt_diag d (cm_N1 N0 s) n hF (y' j1) hy1
+    have rgu := ccpa.rep_mv d (cm_N1 N0 s) n hF g hgr u hu
+    have g1 := ccpa.gen_eq d (cm_N1 N0 s) n hF y x κ (clus.mv n g u) hy hx rgu
+    rw [← ha, ← hb, ← hc] at g1
+    have el : ∃ l : (ℂ → ℝ) → ℕ → ℂ, l = cm_adelic.shift (clus.mv n g u) c := ⟨cm_adelic.shift (clus.mv n g u) c, by rfl⟩
+    obtain ⟨l, hl⟩ := el
+    have rl : csdr.rep_pt d (cm_N1 N0 s) n l := by rw [hl]; exact csdr.rep_pt_shift d (cm_N1 N0 s) n hF (clus.mv n g u) c rgu rc
+    have il : cm_adelic.integral_at cfin_place n l
+      by_contra h
+      apply G0
+      rw [g1, ccpa.T_def, ccpa.tw_def, ← hl, cm_adelic.vacuum_eq d (cm_N1 N0 s) n l, if_neg h, complex.zero_mul, complex.mul_zero, complex.mul_zero, complex.mul_zero, complex.mul_zero]
+    have κ0 : κ ≠ complex.zero
+      intro h
+      apply G0
+      rw [g1, h, complex.zero_mul]
+    have vG : v (csd.gen d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n y) κ x (clus.mv n g u)) = v κ
+      rw [g1, ccpa.T_def, ccpa.tw_def, ← hl, ccpa.vac_int d (cm_N1 N0 s) n l il]
+      simp only [cpadic_place.mul p v hv]
+      rw [ccpa.v_semichar d (cm_N1 N0 s) n p hF v hv a ra, ccpa.v_bichar d (cm_N1 N0 s) n p hF v hv b a rb ra, ccpa.v_bichar d (cm_N1 N0 s) n p hF v hv c (clus.mv n g u) rc rgu, ccpa.v_semichar d (cm_N1 N0 s) n p hF v hv l rl, ccpa.v_bichar d (cm_N1 N0 s) n p hF v hv b l rb rl]
+      ring
+    -- the rational point x2 with α⁻¹x2 ≡ −u − t modulo the integral points
+    have eq : ∃ q : (ℂ → ℝ) → ℕ → ℂ, q = (fun w i => complex.neg (cm_adelic.shift u t w i)) := ⟨fun w i => complex.neg (cm_adelic.shift u t w i), by rfl⟩
+    obtain ⟨q, hq⟩ := eq
+    have rq : csdr.rep_pt d (cm_N1 N0 s) n q := by rw [hq]; exact cwop.rep_neg d (cm_N1 N0 s) n hF (cm_adelic.shift u t) (csdr.rep_pt_shift d (cm_N1 N0 s) n hF u t hu rt)
+    have ap := ccpa.approx N0 d s n hP q rq
+    obtain ⟨x2, hx2, i2⟩ := ap
+    have emu : ∃ μ : (ℂ → ℝ) → ℕ → ℂ, μ = (fun w i => complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) x2 w i) (q w i)) := ⟨fun w i => complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) x2 w i) (q w i), by rfl⟩
+    obtain ⟨μ, hμ⟩ := emu
+    have iμ : cm_adelic.integral_at cfin_place n μ := by rw [hμ]; exact i2
+    have rμ : csdr.rep_pt d (cm_N1 N0 s) n μ
+      rw [hμ]
+      intro i hi
+      exact cm_finite_phase.represented.sub (cm_field d (cm_N1 N0 s)) field _ _ (csdr.rep_pt_diag d (cm_N1 N0 s) n hF x2 hx2 i hi) (rq i hi)
+    have ea2 : ∃ a2 : (ℂ → ℝ) → ℕ → ℂ, a2 = cm_adelic.diagonal d (cm_N1 N0 s) x2 := ⟨cm_adelic.diagonal d (cm_N1 N0 s) x2, by rfl⟩
+    obtain ⟨a2, ha2⟩ := ea2
+    have ra2 : csdr.rep_pt d (cm_N1 N0 s) n a2 := by rw [ha2]; exact csdr.rep_pt_diag d (cm_N1 N0 s) n hF x2 hx2
+    have rnu := cwop.rep_neg d (cm_N1 N0 s) n hF u hu
+    have hs : cm_adelic.shift (fun w i => complex.neg (u w i)) μ = cm_adelic.shift a2 t
+      funext w
+      funext i
+      have hμwi : μ w i = complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) x2 w i) (q w i) := by rw [hμ]
+      have hqwi : q w i = complex.neg (cm_adelic.shift u t w i) := by rw [hq]
+      rw [ha2]
+      unfold cm_adelic.shift
+      rw [hμwi, hqwi]
+      unfold cm_adelic.shift
+      ring
+    -- level e δ at the new point
+    have hxi2 : csd.int_after d (cm_N1 N0 s) n p (complex.mul e δ) x2
+      intro i hi w pw
+      have vδ : w δ ≤ 1 := cm_int.padic_le_one d (cm_N1 N0 s) p w hF.d4 hF.N1_pos pw δ (cm_int.of_quad_int d (cm_N1 N0 s) hF.d4 hF.N1_pos δ hδ)
+      have ve := he w pw
+      have vδ' : w (complex.mul e δ) ≤ 1 := nfres.mul_le_one p w pw _ _ ve vδ
+      have gi := cwsd.ginv_int_at n g unit w (hgp w pw)
+      have back := ccpa.mv_mv n (ccpa.ginv g) g u w (ccpa.ginv_left n g unit w) i hi
+      have egu : clus.mv n g u = (fun v k => complex.sub (l v k) (c v k))
+        funext v
+        funext k
+        rw [hl]
+        unfold cm_adelic.shift
+        ring
+      rw [egu, ccpa.mv_sub n (ccpa.ginv g) l c w i] at back
+      have ecs : clus.mv n (ccpa.ginv g) c w i = complex.add (clus.mv n (ccpa.ginv g) a w i) (clus.mv n (ccpa.ginv g) b w i)
+        rw [hc, clus.mv_shift]
+        unfold cm_adelic.shift
+        trivial
+      rw [ecs] at back
+      have hX : ∀ k < n, w (complex.mul δ (a w k)) ≤ 1
+        intro k hk
+        rw [ha]
+        exact hxi k hk w pw
+      have iA := ccpa.mv_int n p w pw (ccpa.ginv g) (fun v k => complex.mul δ (a v k)) gi hX i hi
+      rw [ccpa.mv_smul n (ccpa.ginv g) δ a w i] at iA
+      have hL : ∀ k < n, w (l w k) ≤ 1
+        intro k hk
+        exact il w ⟨p, pw⟩ k hk
+      have iL := ccpa.mv_int n p w pw (ccpa.ginv g) l gi hL i hi
+      have hm := hmatch w pw i hi
+      rw [← htd, ← hb] at hm
+      have hμwi : μ w i = complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) x2 w i) (q w i) := by rw [hμ]
+      have hqwi : q w i = complex.neg (cm_adelic.shift u t w i) := by rw [hq]
+      have alg : complex.mul (complex.mul e δ) (cm_adelic.diagonal d (cm_N1 N0 s) x2 w i) =
+          complex.sub (complex.add (complex.sub (complex.mul (complex.mul e δ) (μ w i)) (complex.mul (complex.mul e δ) (clus.mv n (ccpa.ginv g) l w i))) (complex.mul e (complex.mul δ (clus.mv n (ccpa.ginv g) a w i)))) (complex.mul (complex.mul e δ) (complex.sub (t w i) (clus.mv n (ccpa.ginv g) b w i)))
+        rw [hμwi, hqwi]
+        unfold cm_adelic.shift
+        rw [← back]
+        ring
+      rw [alg]
+      apply nfres.sub_le p w pw _ _ 1
+      · apply nfres.add_le p w pw _ _ 1
+        · apply nfres.sub_le p w pw _ _ 1
+          · exact nfres.mul_le_one p w pw _ _ vδ' (iμ w ⟨p, pw⟩ i hi)
+          · exact nfres.mul_le_one p w pw _ _ vδ' iL
+        · exact nfres.mul_le_one p w pw _ _ ve iA
+      · exact hm
+    -- the coefficient
+    have eU : ∃ U : ℂ, U = complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n μ) (complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n t μ) (cm_adelic.bicharacter d (cm_N1 N0 s) n t μ)) := ⟨complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n μ) (complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n t μ) (cm_adelic.bicharacter d (cm_N1 N0 s) n t μ)), by rfl⟩
+    obtain ⟨U, hU⟩ := eU
+    have vm : cm_adelic.vacuum d (cm_N1 N0 s) n μ = ctd.semichar d (cm_N1 N0 s) n μ := ccpa.vac_int d (cm_N1 N0 s) n μ iμ
+    have Unz : U ≠ complex.zero
+      rw [hU, vm]
+      exact complex.mul_ne_zero _ _ (ccpa.semichar_ne_zero d (cm_N1 N0 s) n μ) (complex.mul_ne_zero _ _ (ccpa.bichar_ne_zero d (cm_N1 N0 s) n t μ) (ccpa.bichar_ne_zero d (cm_N1 N0 s) n t μ))
+    have vU : v U = 1
+      rw [hU, vm, cpadic_place.mul p v hv, cpadic_place.mul p v hv, ccpa.v_semichar d (cm_N1 N0 s) n p hF v hv μ rμ, ccpa.v_bichar d (cm_N1 N0 s) n p hF v hv t μ rt rμ]
+      norm_num
+    have vκpos : 0 < v κ := hv.2.2 κ κ0
+    have vκ'pos : 0 < v (kp' j1) := by linarith
+    have κ'0 : kp' j1 ≠ complex.zero
+      intro h
+      rw [h, cpadic_place.zero p v hv] at vκ'pos
+      linarith
+    have Wnz : complex.mul (kp' j1) (complex.mul (ctd.semichar d (cm_N1 N0 s) n a2) (cm_adelic.bicharacter d (cm_N1 N0 s) n t a2)) ≠ complex.zero :=
+      complex.mul_ne_zero _ _ κ'0 (complex.mul_ne_zero _ _ (ccpa.semichar_ne_zero d (cm_N1 N0 s) n a2) (ccpa.bichar_ne_zero d (cm_N1 N0 s) n t a2))
+    have vW : v (complex.mul (kp' j1) (complex.mul (ctd.semichar d (cm_N1 N0 s) n a2) (cm_adelic.bicharacter d (cm_N1 N0 s) n t a2))) = v (kp' j1)
+      rw [cpadic_place.mul p v hv, cpadic_place.mul p v hv, ccpa.v_semichar d (cm_N1 N0 s) n p hF v hv a2 ra2, ccpa.v_bichar d (cm_N1 N0 s) n p hF v hv t a2 rt ra2]
+      ring
+    have ecoef : ∃ coef : ℂ, coef = complex.mul (csd.gen d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n y) κ x (clus.mv n g u)) (complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n μ (fun w i => complex.neg (u w i))) (complex.mul (complex.inv U) (complex.inv (complex.mul (kp' j1) (complex.mul (ctd.semichar d (cm_N1 N0 s) n a2) (cm_adelic.bicharacter d (cm_N1 N0 s) n t a2)))))) := ⟨complex.mul (csd.gen d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n y) κ x (clus.mv n g u)) (complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n μ (fun w i => complex.neg (u w i))) (complex.mul (complex.inv U) (complex.inv (complex.mul (kp' j1) (complex.mul (ctd.semichar d (cm_N1 N0 s) n a2) (cm_adelic.bicharacter d (cm_N1 N0 s) n t a2)))))), by rfl⟩
+    obtain ⟨coef, hcoef⟩ := ecoef
+    have vc : v coef ≤ 1
+      rw [hcoef, cpadic_place.mul p v hv, cpadic_place.mul p v hv, cpadic_place.mul p v hv, cpadic_place.inv p v hv U Unz, cpadic_place.inv p v hv _ Wnz, vU, vW, vG, ccpa.v_bichar d (cm_N1 N0 s) n p hF v hv μ _ rμ rnu]
+      have r := cwsd.ratio_le (v κ) (v (kp' j1)) vκ'pos hk
+      have e5 : v κ * (1 * (1 / 1 * (1 / v (kp' j1)))) = v κ * (1 / v (kp' j1)) := by ring
+      rw [e5]
+      exact r
+    have base := csdr.gen_mem d (cm_N1 N0 s) n p v hv M' (fun j => ctn.star_test d (cm_N1 N0 s) n (y' j)) kp' (complex.mul e δ) j1 hj1 x2 hx2 hxi2
+    have sm := csdr.std_data.smul d (cm_N1 N0 s) n p v hv M' (fun j => ctn.star_test d (cm_N1 N0 s) n (y' j)) kp' (complex.mul e δ) coef vc _ base
+    apply csdr.std_data.congr d (cm_N1 N0 s) n p v M' (fun j => ctn.star_test d (cm_N1 N0 s) n (y' j)) kp' (complex.mul e δ) _ _ sm
+    intro z hz
+    have g2 := ccpa.gen_eq d (cm_N1 N0 s) n hF (y' j1) x2 (kp' j1) z hy1 hx2 hz
+    rw [← ha2, ← htd] at g2
+    have ts := ccpa.T_shift N0 d s n hP (fun w i => complex.neg (u w i)) μ t z rnu rμ rt hz iμ
+    rw [hs, ← hU] at ts
+    rw [← htd, cwsd.ker_def, g2, hcoef]
+    have hiu := complex.inv_mul_cancel U Unz
+    have hiw := complex.inv_mul_cancel _ Wnz
+    exact cwsd.alg_coef (hU := hiu) (hW := hiw) (ts := ts)
+
+
+-- HEADLINE (Lean `pairWeil_mem_standardData`, left factor, for the twisted operator Ω_t(g)).  Let g be a left-unitary place
+-- matrix with entries in E, in GL_n(𝒪_w) at every place w above p (arbitrary elsewhere), c with v(c) ≤ 1, u_k (k < K) any
+-- represented points (e.g. a source system), and f standard data at p on the family {κ_j f*_(y_j)} (j < M) at level δ.
+-- For an output base t = α⁻¹y'_(j1) of a family {κ'_j f*_(y'_j)} (j < M'), with
+--   (hmatch) e δ (α⁻¹y'_(j1) − g⁻¹ α⁻¹y_j) integral above p for every j < M, e integral above p,
+--   (hk)     v(κ_j) ≤ v(κ'_(j1)) for every j < M,
+-- Ω_t(g) f is standard data at p on the family {κ'_j f*_(y'_j)} at level e δ.
++ cwsd.omega_std_data (N0 d s n p : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (hgp : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w n (g w))
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ∀ j < M, cthj.rat_vec d (cm_N1 N0 s) n (y j)) (kp : ℕ → ℂ) (δ : ℂ) (hδ : quad_int d δ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ f)
+    (M' : ℕ) (y' : ℕ → ℕ → ℂ) (kp' : ℕ → ℂ) (j1 : ℕ) (hj1 : j1 < M') (hy1 : cthj.rat_vec d (cm_N1 N0 s) n (y' j1))
+    (e : ℂ) (he : ∀ w : ℂ → ℝ, cpadic_place p w → w e ≤ 1)
+    (hmatch : ∀ j < M, ∀ w : ℂ → ℝ, cpadic_place p w → ∀ i < n,
+      w (complex.mul (complex.mul e δ) (complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) (y' j1) w i) (clus.mv n (ccpa.ginv g) (cm_adelic.diagonal d (cm_N1 N0 s) (y j)) w i))) ≤ 1)
+    (hk : ∀ j < M, v (kp j) ≤ v (kp' j1)) (c : ℂ) (hc : v c ≤ 1) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hrep : ∀ k < K, csdr.rep_pt d (cm_N1 N0 s) n (u k)) :
+    csdr.std_data d (cm_N1 N0 s) n p v M' (fun j => ctn.star_test d (cm_N1 N0 s) n (y' j)) kp' (complex.mul e δ)
+      (cwsd.omega d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (y' j1)) g c K u f)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  obtain ⟨K', a, xs, jj, hk', hval⟩ := hf
+  have inner : ∀ k < K, csdr.std_data d (cm_N1 N0 s) n p v M' (fun j => ctn.star_test d (cm_N1 N0 s) n (y' j)) kp' (complex.mul e δ)
+      (fun z => csum K' (fun i => complex.mul (complex.mul c (a i)) (complex.mul (csd.gen d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (y (jj i))) (kp (jj i)) (xs i) (clus.mv n g (u k))) (cwsd.ker d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (y' j1)) z (u k)))))
+    intro k hk2
+    have hc2 : ∀ i < K', v (complex.mul c (a i)) ≤ 1
+      intro i hi
+      exact csd.v_mul_le_one p v hv c (a i) hc (hk' i hi).1
+    have hG : ∀ i < K', csdr.std_data d (cm_N1 N0 s) n p v M' (fun j => ctn.star_test d (cm_N1 N0 s) n (y' j)) kp' (complex.mul e δ)
+        (fun z => complex.mul (csd.gen d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (y (jj i))) (kp (jj i)) (xs i) (clus.mv n g (u k))) (cwsd.ker d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (y' j1)) z (u k)))
+      intro i hi
+      have h := hk' i hi
+      exact cwsd.term_std N0 d s n p hP v hv g unit hgp hgr (y (jj i)) (hy (jj i) h.2.2.2) (kp (jj i)) (xs i) h.2.1 δ hδ h.2.2.1 M' y' kp' j1 hj1 hy1 e he (hmatch (jj i) h.2.2.2) (hk (jj i) h.2.2.2) (u k) (hrep k hk2)
+    have S := csdr.std_data.csum d (cm_N1 N0 s) n p v hv M' (fun j => ctn.star_test d (cm_N1 N0 s) n (y' j)) kp' (complex.mul e δ) K' (fun i => complex.mul c (a i))
+      (fun i => fun z => complex.mul (csd.gen d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (y (jj i))) (kp (jj i)) (xs i) (clus.mv n g (u k))) (cwsd.ker d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (y' j1)) z (u k))) hc2 hG
+    apply csdr.std_data.congr d (cm_N1 N0 s) n p v M' (fun j => ctn.star_test d (cm_N1 N0 s) n (y' j)) kp' (complex.mul e δ) _ _ S
+    intro z hz
+    rfl
+  have h1 : ∀ k < K, v ((fun (_ : ℕ) => complex.one) k) ≤ 1
+    intro k hk2
+    have o := cpadic_place.one p v hv
+    linarith
+  have outer := csdr.std_data.csum d (cm_N1 N0 s) n p v hv M' (fun j => ctn.star_test d (cm_N1 N0 s) n (y' j)) kp' (complex.mul e δ) K (fun _ => complex.one)
+      (fun k => fun z => csum K' (fun i => complex.mul (complex.mul c (a i)) (complex.mul (csd.gen d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (y (jj i))) (kp (jj i)) (xs i) (clus.mv n g (u k))) (cwsd.ker d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (y' j1)) z (u k))))) h1 inner
+  apply csdr.std_data.congr d (cm_N1 N0 s) n p v M' (fun j => ctn.star_test d (cm_N1 N0 s) n (y' j)) kp' (complex.mul e δ) _ _ outer
+  intro z hz
+  have ez : cwsd.omega d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (y' j1)) g c K u f z = csum K (fun k => complex.mul complex.one (csum K' (fun i => complex.mul (complex.mul c (a i)) (complex.mul (csd.gen d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (y (jj i))) (kp (jj i)) (xs i) (clus.mv n g (u k))) (cwsd.ker d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (y' j1)) z (u k))))))
+    rw [cwsd.omega_def, ← csum.scale_left]
+    apply csum.congr
+    intro k hk2
+    have rgu := ccpa.rep_mv d (cm_N1 N0 s) n hF g hgr (u k) (hrep k hk2)
+    rw [hval (clus.mv n g (u k)) rgu, complex.one_mul, ← csum.scale_right, ← csum.scale_left]
+    apply csum.congr
+    intro i hi
+    ring
+  rw [ez]
+
+-- p-adic integrality of half-lattice points: 2 α⁻¹y is integral at every finite place; α⁻¹y itself above an odd p.
++ cwsd.half_int_two (d N n : ℕ) (y : ℕ → ℂ) (hy : ctd.inv_lattice d N n (ccm_box.den 2) y) (w : ℂ → ℝ) (fw : cfin_place w) :
+    ∀ i < n, w (complex.mul (ccm_box.den 2) (cm_adelic.diagonal d N y w i)) ≤ 1
+  intro i hi
+  have li := ctd.lattice_integral d N n _ hy.2 w fw i hi
+  have e : cm_adelic.diagonal d N (fun i => complex.mul (ccm_box.den 2) (y i)) w i = complex.mul (ccm_box.den 2) (cm_adelic.diagonal d N y w i)
+    unfold cm_adelic.diagonal
+    ring
+  rw [e] at li
+  exact li
+
++ cwsd.half_int_odd (d N n p : ℕ) (y : ℕ → ℂ) (hy : ctd.inv_lattice d N n (ccm_box.den 2) y) (w : ℂ → ℝ) (pw : cpadic_place p w) (hp2 : p ≠ 2) :
+    ∀ i < n, w (cm_adelic.diagonal d N y w i) ≤ 1
+  intro i hi
+  have li := cwsd.half_int_two d N n y hy w ⟨p, pw⟩ i hi
+  have p2 : 2 ≤ p := pw.1.1
+  have p3 : 2 < p := by omega
+  have m2 : 2 % p = 2 := by auto
+  have nd : ¬ (p ∣ 2)
+    intro h
+    unfold dvd at h
+    omega
+  have u2 : w (ccm_box.den 2) = 1
+    unfold ccm_box.den
+    exact cpadic_place.nat_unit p w pw 2 (by omega) nd
+  rw [cpadic_place.mul p w pw, u2] at li
+  linarith
+
+-- p ODD: Ω_(α⁻¹y_(j1))(g) maps standard data on {κ_j f*_(y_j)} at level δ to standard data on the same family at level δ,
+-- for every output base j1 whose scale dominates (v(κ_j) ≤ v(κ_(j1)); e.g. one common κ).  No matching is needed.
++ cwsd.omega_std_data_odd (N0 d s n p : ℕ) (hP : cm_params N0 d) (hp2 : p ≠ 2) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (hgp : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w n (g w))
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ∀ j < M, ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) (y j)) (kp : ℕ → ℂ) (δ : ℂ) (hδ : quad_int d δ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ f)
+    (j1 : ℕ) (hj1 : j1 < M) (hk : ∀ j < M, v (kp j) ≤ v (kp j1)) (c : ℂ) (hc : v c ≤ 1) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hrep : ∀ k < K, csdr.rep_pt d (cm_N1 N0 s) n (u k)) :
+    csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ
+      (cwsd.omega d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (y j1)) g c K u f)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hy0 : ∀ j < M, cthj.rat_vec d (cm_N1 N0 s) n (y j)
+    intro j hj
+    exact (hy j hj).1
+  have he : ∀ w : ℂ → ℝ, cpadic_place p w → w complex.one ≤ 1
+    intro w pw
+    have o := cpadic_place.one p w pw
+    linarith
+  have hmatch : ∀ j < M, ∀ w : ℂ → ℝ, cpadic_place p w → ∀ i < n,
+      w (complex.mul (complex.mul complex.one δ) (complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) (y j1) w i) (clus.mv n (ccpa.ginv g) (cm_adelic.diagonal d (cm_N1 N0 s) (y j)) w i))) ≤ 1
+    intro j hj w pw i hi
+    have vδ : w δ ≤ 1 := cm_int.padic_le_one d (cm_N1 N0 s) p w hF.d4 hF.N1_pos pw δ (cm_int.of_quad_int d (cm_N1 N0 s) hF.d4 hF.N1_pos δ hδ)
+    have v1 : w (complex.mul complex.one δ) ≤ 1 := by rw [complex.one_mul]; exact vδ
+    have gi := cwsd.ginv_int_at n g unit w (hgp w pw)
+    have hb := cwsd.half_int_odd d (cm_N1 N0 s) n p (y j) (hy j hj) w pw hp2
+    have i2 := ccpa.mv_int n p w pw (ccpa.ginv g) (cm_adelic.diagonal d (cm_N1 N0 s) (y j)) gi hb i hi
+    have i1 := cwsd.half_int_odd d (cm_N1 N0 s) n p (y j1) (hy j1 hj1) w pw hp2 i hi
+    exact nfres.mul_le_one p w pw _ _ v1 (nfres.sub_le p w pw _ _ 1 i1 i2)
+  have S := cwsd.omega_std_data N0 d s n p hP v hv g unit hgp hgr M y hy0 kp δ hδ f hf M y kp j1 hj1 (hy j1 hj1).1 complex.one he hmatch hk c hc K u hrep
+  rw [complex.one_mul] at S
+  exact S
+
+-- ANY p (p = 2 included), at level 2δ: Ω_(α⁻¹y_(j1))(g) maps standard data on {κ_j f*_(y_j)} at level δ to standard data on
+-- the same family at level 2δ, for every output base j1 with v(κ_j) ≤ v(κ_(j1)).
++ cwsd.omega_std_data_two (N0 d s n p : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (hgp : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w n (g w))
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ∀ j < M, ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) (y j)) (kp : ℕ → ℂ) (δ : ℂ) (hδ : quad_int d δ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ f)
+    (j1 : ℕ) (hj1 : j1 < M) (hk : ∀ j < M, v (kp j) ≤ v (kp j1)) (c : ℂ) (hc : v c ≤ 1) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hrep : ∀ k < K, csdr.rep_pt d (cm_N1 N0 s) n (u k)) :
+    csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp (complex.mul (ccm_box.den 2) δ)
+      (cwsd.omega d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (y j1)) g c K u f)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hy0 : ∀ j < M, cthj.rat_vec d (cm_N1 N0 s) n (y j)
+    intro j hj
+    exact (hy j hj).1
+  have he : ∀ w : ℂ → ℝ, cpadic_place p w → w (ccm_box.den 2) ≤ 1
+    intro w pw
+    unfold ccm_box.den
+    exact cpadic_place.nat_le_one p w pw 2
+  have hmatch : ∀ j < M, ∀ w : ℂ → ℝ, cpadic_place p w → ∀ i < n,
+      w (complex.mul (complex.mul (ccm_box.den 2) δ) (complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) (y j1) w i) (clus.mv n (ccpa.ginv g) (cm_adelic.diagonal d (cm_N1 N0 s) (y j)) w i))) ≤ 1
+    intro j hj w pw i hi
+    have vδ : w δ ≤ 1 := cm_int.padic_le_one d (cm_N1 N0 s) p w hF.d4 hF.N1_pos pw δ (cm_int.of_quad_int d (cm_N1 N0 s) hF.d4 hF.N1_pos δ hδ)
+    have gi := cwsd.ginv_int_at n g unit w (hgp w pw)
+    have hb := cwsd.half_int_two d (cm_N1 N0 s) n (y j) (hy j hj) w ⟨p, pw⟩
+    have i2 := ccpa.mv_int n p w pw (ccpa.ginv g) (fun v k => complex.mul (ccm_box.den 2) (cm_adelic.diagonal d (cm_N1 N0 s) (y j) v k)) gi hb i hi
+    rw [ccpa.mv_smul n (ccpa.ginv g) (ccm_box.den 2) (cm_adelic.diagonal d (cm_N1 N0 s) (y j)) w i] at i2
+    have i1 := cwsd.half_int_two d (cm_N1 N0 s) n (y j1) (hy j1 hj1) w ⟨p, pw⟩ i hi
+    have e : complex.mul (complex.mul (ccm_box.den 2) δ) (complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) (y j1) w i) (clus.mv n (ccpa.ginv g) (cm_adelic.diagonal d (cm_N1 N0 s) (y j)) w i)) =
+        complex.mul δ (complex.sub (complex.mul (ccm_box.den 2) (cm_adelic.diagonal d (cm_N1 N0 s) (y j1) w i)) (complex.mul (ccm_box.den 2) (clus.mv n (ccpa.ginv g) (cm_adelic.diagonal d (cm_N1 N0 s) (y j)) w i))) := by ring
+    rw [e]
+    exact nfres.mul_le_one p w pw _ _ vδ (nfres.sub_le p w pw _ _ 1 i1 i2)
+  exact cwsd.omega_std_data N0 d s n p hP v hv g unit hgp hgr M y hy0 kp δ hδ f hf M y kp j1 hj1 (hy j1 hj1).1 (ccm_box.den 2) he hmatch hk c hc K u hrep
+
+-- MATCHED CLASSES (any p, p = 2 included), level δ kept: if g⁻¹α⁻¹y_j ≡ α⁻¹y'_(j1) modulo integers at the places above p for
+-- every j < M (at p = 2 this is the class permutation of the half-lattice family by g, as in `ccpa.act_std_data`).
++ cwsd.omega_std_data_cls (N0 d s n p : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (hgp : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w n (g w))
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ∀ j < M, cthj.rat_vec d (cm_N1 N0 s) n (y j)) (kp : ℕ → ℂ) (δ : ℂ) (hδ : quad_int d δ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ f)
+    (M' : ℕ) (y' : ℕ → ℕ → ℂ) (kp' : ℕ → ℂ) (j1 : ℕ) (hj1 : j1 < M') (hy1 : cthj.rat_vec d (cm_N1 N0 s) n (y' j1))
+    (hcls : ∀ j < M, ∀ w : ℂ → ℝ, cpadic_place p w → ∀ i < n,
+      w (complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) (y' j1) w i) (clus.mv n (ccpa.ginv g) (cm_adelic.diagonal d (cm_N1 N0 s) (y j)) w i)) ≤ 1)
+    (hk : ∀ j < M, v (kp j) ≤ v (kp' j1)) (c : ℂ) (hc : v c ≤ 1) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hrep : ∀ k < K, csdr.rep_pt d (cm_N1 N0 s) n (u k)) :
+    csdr.std_data d (cm_N1 N0 s) n p v M' (fun j => ctn.star_test d (cm_N1 N0 s) n (y' j)) kp' δ
+      (cwsd.omega d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (y' j1)) g c K u f)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have he : ∀ w : ℂ → ℝ, cpadic_place p w → w complex.one ≤ 1
+    intro w pw
+    have o := cpadic_place.one p w pw
+    linarith
+  have hmatch : ∀ j < M, ∀ w : ℂ → ℝ, cpadic_place p w → ∀ i < n,
+      w (complex.mul (complex.mul complex.one δ) (complex.sub (cm_adelic.diagonal d (cm_N1 N0 s) (y' j1) w i) (clus.mv n (ccpa.ginv g) (cm_adelic.diagonal d (cm_N1 N0 s) (y j)) w i))) ≤ 1
+    intro j hj w pw i hi
+    have vδ : w δ ≤ 1 := cm_int.padic_le_one d (cm_N1 N0 s) p w hF.d4 hF.N1_pos pw δ (cm_int.of_quad_int d (cm_N1 N0 s) hF.d4 hF.N1_pos δ hδ)
+    have v1 : w (complex.mul complex.one δ) ≤ 1 := by rw [complex.one_mul]; exact vδ
+    exact nfres.mul_le_one p w pw _ _ v1 (hcls j hj w pw i hi)
+  have S := cwsd.omega_std_data N0 d s n p hP v hv g unit hgp hgr M y hy kp δ hδ f hf M' y' kp' j1 hj1 hy1 complex.one he hmatch hk c hc K u hrep
+  rw [complex.one_mul] at S
+  exact S
+
+
+#axioms cwsd.tw_not_reproduced
+
+#axioms cwsd.twist_trivial_iff
+#axioms cwsd.twist_sign
+#axioms cwsd.star_reproduced_iff
+#axioms cwsd.ker_eq
+#axioms cwsd.repro_of_vac
+#axioms cwsd.vac_of_repro
+#axioms cwsd.repro_T
+#axioms cwsd.repro_gen
+#axioms cwsd.repro_std_data
+#axioms cwsd.omega_conj
+#axioms cwsd.omega_agree
+#axioms cwsd.omega_indep
+#axioms cwsd.exists_sources_T
+#axioms cwsd.omega_agree_std
+#axioms cwsd.term_std
+#axioms cwsd.omega_std_data
+#axioms cwsd.omega_std_data_odd
+#axioms cwsd.omega_std_data_two
+#axioms cwsd.omega_std_data_cls
+#axioms cwsd.omega_zero

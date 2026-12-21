@@ -1,0 +1,95 @@
+-- Discreteness of lattices in a restricted product. Once a matrix
+-- and its inverse are Cauchy, the lattice of columns stabilizes.
+import modular.finite_cm_precision
+import modular.finite_weighted_frames
+
++ finlim.local_entry (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (X Y : ℕ → ℂ) (x : finlim.cauchy w X) (y : finlim.cauchy w Y) :
+    ∃ K : ℕ, ∀ m : ℕ, K<m → ∀ n : ℕ, K<n →
+      w (complex.sub (complex.mul (X m) (Y n)) (complex.mul (X m) (Y m)))≤1
+  obtain ⟨B,pos,H,h⟩ := finlim.bound p w pw X X x
+  obtain ⟨L,l⟩ := y (1/B) (div_pos.real _ _ (by norm_num) pos)
+  refine ⟨H+L,?_⟩; intro m hm n hn
+  have eq : complex.sub (complex.mul (X m) (Y n)) (complex.mul (X m) (Y m))=
+      complex.mul (complex.sub (Y n) (Y m)) (X m) := by ring
+  rw [eq]; exact finlim.scale p w pw _ _ 1 B (by norm_num) pos (l n m (by omega) (by omega)) (h m (by omega))
+
++ finlim.both (r : ℕ) (P : ℕ → ℕ → ℕ → Prop)
+    (h : ∀ i<r, ∃ K : ℕ, ∀ m : ℕ, K<m → ∀ n : ℕ, K<n → P i m n) :
+    ∃ K : ℕ, ∀ m : ℕ, K<m → ∀ n : ℕ, K<n → ∀ i<r, P i m n
+  induction r with h0 k ih hk
+  · refine ⟨0,?_⟩; intro m hm n hn i hi; omega
+  · obtain ⟨a,g⟩ := ih (by intro i hi; exact hk i (by omega))
+    obtain ⟨b,f⟩ := hk k (by omega)
+    refine ⟨a+b,?_⟩; intro m hm n hn i hi
+    by_cases e : i=k
+    · rw [e]; exact f m (by omega) n (by omega)
+    · exact g m (by omega) n (by omega) i (by omega)
+
++ finlim.local_transition (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (r : ℕ)
+    (X Y : ℕ → ℕ → ℕ → ℂ) (x : finlim.mat w r r X) (y : finlim.mat w r r Y)
+    (back : ∀ m : ℕ, cmat.eq_on r (cmat.mul r (X m) (Y m)) cmat.id) :
+    ∃ K : ℕ, ∀ m : ℕ, K<m → ∀ n : ℕ, K<n → cmat.is_val_int w r (cmat.mul r (X m) (Y n))
+  apply finlim.both r (fun i m n => ∀ j<r, w (cmat.mul r (X m) (Y n) i j)≤1)
+  intro i hi; apply finlim.both r (fun j m n => w (cmat.mul r (X m) (Y n) i j)≤1)
+  intro j hj
+  obtain ⟨K,h⟩ := finlim.both r (fun l m n =>
+    w (complex.sub (complex.mul (X m i l) (Y n l j)) (complex.mul (X m i l) (Y m l j)))≤1)
+    (by intro l hl; exact finlim.local_entry p w pw (fun k => X k i l) (fun k => Y k l j) (x i hi l hl) (y l hl j hj))
+  refine ⟨K,?_⟩; intro m hm n hn
+  have sub : w (complex.sub (cmat.mul r (X m) (Y n) i j) (cmat.mul r (X m) (Y m) i j))≤1
+    unfold cmat.mul; rw [←csum.sub]
+    exact cpadic_place.csum_le p w pw r _ 1 (by norm_num) (h m hm n hn)
+  rw [back m i hi j hj] at sub
+  have u := cmat.is_val_int_id w (cpadic_place.ultrametric p w pw) r i hi j hj
+  have le := nfres.add_le p w pw _ _ 1 sub u
+  have eq : ∀ a b : ℂ, complex.add (complex.sub a b) b=a := by intro a b; ring
+  rw [eq] at le; exact le
+
++ finlim.transition (d N : ℕ) (field : ctp.field_ok d N) (r : ℕ)
+    (X Y : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : finlim.adele (cm_field d N) r r X) (y : finlim.adele (cm_field d N) r r Y)
+    (back : ∀ m w, cfin_place w → cmat.eq_on r (cmat.mul r (X m w) (Y m w)) cmat.id) :
+    ∃ K : ℕ, ∀ m : ℕ, K<m → ∀ n : ℕ, K<n → frame_ring.matrix (cm_field d N) r r (frame_ring.prod r (X m) (Y n))
+  obtain ⟨a,g⟩ := x.restricted
+  obtain ⟨b,h⟩ := y.restricted
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  have norm := cm_field.norm_data d N field.prime field.d4 field.N1_pos field.not_dvd
+  obtain ⟨M,l,w,places,cover⟩ := cnf.places_below (cm_field d N) (2*euler_totient N) nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) norm (a+b)
+  have each : ∀ i<M, ∃ K : ℕ, ∀ m : ℕ, K<m → ∀ n : ℕ, K<n →
+      cmat.is_val_int (w i) r (cmat.mul r (X m (w i)) (Y n (w i)))
+    intro i hi
+    have fw : cfin_place (w i) := ⟨l i,places i hi⟩
+    exact finlim.local_transition _ _ (places i hi) r (fun m => X m (w i)) (fun m => Y m (w i)) (x.at_place _ _ (places i hi)) (y.at_place _ _ (places i hi)) (fun m => back m (w i) fw)
+  obtain ⟨K,f⟩ := finlim.both M (fun i m n => cmat.is_val_int (w i) r (cmat.mul r (X m (w i)) (Y n (w i)))) each
+  refine ⟨K,?_⟩; intro m hm n hn j hj k hk
+  have rep := fher.rep.mul _ _ r r r nf _ _ (x.rep m) (y.rep n) j hj k hk
+  apply frame_ring.entry.of_rep _ _ rep
+  intro v fv; obtain ⟨p,pv⟩ := fv
+  by_cases big : a+b<p
+  · exact cmat.is_val_int_mul v (cpadic_place.ultrametric p v pv) r (X m v) (Y n v) (g p v pv (by omega) m) (h p v pv (by omega) n) j hj k hk
+  obtain ⟨i,hi,same⟩ := cover p v (by omega) pv
+  have eq := (fher.same _ _ rep v (w i) ⟨p,pv⟩ ⟨l i,places i hi⟩ same).2
+  rw [eq]; exact f m hm n hn i hi j hj k hk
+
+-- X is the inverse coordinate matrix. The same filtered basis B
+-- works throughout the tail. U is its represented inverse.
++ finlim.weighted (d N : ℕ) (field : ctp.field_ok d N) (F : frame_ring.base (cm_field d N)) (r : ℕ)
+    (X Y : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : finlim.adele (cm_field d N) r r X) (y : finlim.adele (cm_field d N) r r Y)
+    (xy : ∀ m w, cmat.eq_on r (cmat.mul r (X m w) (Y m w)) cmat.id)
+    (yx : ∀ m w, cmat.eq_on r (cmat.mul r (Y m w) (X m w)) cmat.id)
+    (wt : ℕ → ℕ) : ∃ B U, fher.changes (cm_field d N) r wt B U ∧
+      ∃ K : ℕ, ∀ n : ℕ, K<n → frame_ring.matrix (cm_field d N) r r (frame_ring.prod r (X n) B) ∧
+        frame_ring.matrix (cm_field d N) r r (frame_ring.prod r U (Y n))
+  obtain ⟨K,h⟩ := finlim.transition d N field r X Y x y (by intro m w fw; exact xy m w)
+  set m := K+1 with eq
+  have hm : K<m := by omega
+  have a : fher.frame (cm_field d N) r r (X m) := ⟨x.rep m,Y m,y.rep m,yx m⟩
+  obtain ⟨B,U,g,p⟩ := fher.weighted _ F r r (X m) a wt
+  have b : frame_ring.matrix (cm_field d N) r r (frame_ring.prod r U (Y m))
+    apply fher.primitive_inv _ r _ _ p
+    intro w fw
+    exact cmat.reverse_inverse_product r (U w) (Y m w) (B w) (X m w) (g.bu w) (xy m w)
+  refine ⟨B,U,g,K,?_⟩; intro n hn
+  have inv : ∀ w, cfin_place w → cmat.eq_on r (cmat.mul r (Y m w) (X m w)) cmat.id
+    intro w fw; exact yx m w
+  exact ⟨fher.replace _ F r (X n) (Y m) (X m) B (h n hn m hm) p.mat inv,fher.replace _ F r U (Y m) (X m) (Y n) b (h m hm n hn) inv⟩

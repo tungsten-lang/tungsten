@@ -1,0 +1,70 @@
+-- Energy loss under one averaging step controls every entry
+-- of the displacement. Use the Frobenius norm squared throughout.
+import determinant
+import number_theory.classical_L_log_deriv
+
+-> cmat.midpoint (A B : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  complex.mul (complex.of_real (1/2)) (complex.add (A i j) (B i j))
+
++ cmat.frob_adjoint (m : ℕ) (A : ℕ → ℕ → ℂ) :
+    cmat.frob_norm_sq m (cmat.adj A)=cmat.frob_norm_sq m A
+  unfold cmat.frob_norm_sq cmat.adj; simp only [complex.norm_sq_conj]
+  rw [sum_below.swap.real]
+
++ cmat.frob_rotation (m : ℕ) (A U : ℕ → ℕ → ℂ) (unit : cmat.is_unitary m cmat.id U) :
+    cmat.frob_norm_sq m (cmat.mul m U (cmat.mul m A (cmat.adj U)))=cmat.frob_norm_sq m A
+  have e : cmat.adj (cmat.mul m A (cmat.adj U))=cmat.mul m U (cmat.adj A)
+    have a : cmat.adj (cmat.adj U)=U
+      funext i; funext j; exact cmat.adj_adj U i j
+    funext i; funext j; rw [cmat.adj_mul,a]
+  rw [cmat.frob_left_unitary m _ U unit,←cmat.frob_adjoint m (cmat.mul m A (cmat.adj U)),e,cmat.frob_left_unitary m _ U unit,cmat.frob_adjoint]
+
++ cmat.frob_ge_entry (m : ℕ) (A : ℕ → ℕ → ℂ) (i : ℕ) (hi : i<m) (j : ℕ) (hj : j<m) :
+    complex.norm_sq (A i j)≤cmat.frob_norm_sq m A
+  have a := single_le_sum.real (fun k => complex.norm_sq (A i k)) m j (fun k hk => complex.norm_sq_nonneg _) hj
+  have b := single_le_sum.real (fun l => ∑ k < m, complex.norm_sq (A l k)) m i (fun l hl => sum_nonneg.real (fun k => complex.norm_sq (A l k)) m (fun k hk => complex.norm_sq_nonneg (A l k))) hi
+  unfold cmat.frob_norm_sq; linarith
+
++ cmat.frob_midpoint (m : ℕ) (A B : ℕ → ℕ → ℂ) :
+    cmat.frob_norm_sq m (fun i j => complex.sub (B i j) (A i j))+4*cmat.frob_norm_sq m (cmat.midpoint A B)=
+      2*cmat.frob_norm_sq m A+2*cmat.frob_norm_sq m B
+  have term : ∀ i j, complex.norm_sq (complex.sub (B i j) (A i j))+4*complex.norm_sq (cmat.midpoint A B i j)=
+      2*complex.norm_sq (A i j)+2*complex.norm_sq (B i j)
+    intro i j; unfold cmat.midpoint complex.norm_sq; simp; ring
+  have row : ∀ i, (∑ j < m, complex.norm_sq (complex.sub (B i j) (A i j)))+4*(∑ j < m, complex.norm_sq (cmat.midpoint A B i j))=
+      2*(∑ j < m, complex.norm_sq (A i j))+2*(∑ j < m, complex.norm_sq (B i j))
+    intro i; rw [←sum_const_mul.real,←sum_const_mul.real,←sum_const_mul.real,←sum_add.real,←sum_add.real]
+    apply sum_congr.real; intro j hj; exact term i j
+  unfold cmat.frob_norm_sq
+  rw [←sum_const_mul.real,←sum_const_mul.real,←sum_const_mul.real,←sum_add.real,←sum_add.real]
+  apply sum_congr.real; intro i hi; exact row i
+
++ cmat.midpoint.error (m : ℕ) (A B : ℕ → ℕ → ℂ) (r : ℝ) (nn : 0≤r)
+    (same : cmat.frob_norm_sq m B=cmat.frob_norm_sq m A)
+    (low : r*cmat.frob_norm_sq m A<r*cmat.frob_norm_sq m (cmat.midpoint A B)+1)
+    (i : ℕ) (hi : i<m) (j : ℕ) (hj : j<m) :
+    r*complex.norm_sq (complex.sub (B i j) (A i j))<4
+  have identity := cmat.frob_midpoint m A B
+  rw [same] at identity
+  have point := cmat.frob_ge_entry m (fun a b => complex.sub (B a b) (A a b)) i hi j hj
+  have scaled := mul_le_mul_of_nonneg_left.real _ _ r point nn
+  nlinarith
+
++ ctends_to.of_scaled_square (a : ℕ → ℂ)
+    (h : ∀ t : ℕ, (t : ℝ)*complex.norm_sq (a t)<4) : ctends_to a complex.zero
+  intro ε pos
+  have sq : 0<ε*ε := by nlinarith
+  obtain ⟨N,big⟩ := exists_nat_gt.real (4/(ε*ε))
+  have gt := (div_lt_iff.real 4 (N : ℝ) (ε*ε) sq).mp big
+  refine ⟨N,?_⟩; intro n hn
+  have le := (cast_le.real N n).mpr hn
+  have nn : 0≤(n : ℝ) := by auto
+  have lower : 4<(n : ℝ)*(ε*ε) := by nlinarith
+  have bound := h n
+  have small : complex.norm_sq (a n)<ε*ε
+    by_contra no
+    have v : ε*ε≤complex.norm_sq (a n) := by linarith
+    have k := mul_le_mul_of_nonneg_left.real _ _ (n : ℝ) v nn
+    linarith
+  have e : complex.sub (a n) complex.zero=a n := by ring
+  rw [e]; nlinarith [complex.abs_sq (a n)]

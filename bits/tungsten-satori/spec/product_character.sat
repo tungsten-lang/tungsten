@@ -1,0 +1,4 @@
+import algebra.product_character
+
+#axioms galg.subgroup_phase.tensor
+#axioms galg.subgroup_phase.product

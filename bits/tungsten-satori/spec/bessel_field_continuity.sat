@@ -1,0 +1,3 @@
+import modular.bessel_field_continuity
+
+#axioms BesselGraphSum.field.continuous

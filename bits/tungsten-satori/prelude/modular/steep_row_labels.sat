@@ -1,0 +1,36 @@
+-- Doubled labels, the lowest compact weight and the scale
+-- of the two-factor graph on the same ordering of coordinates.
+import modular.steep_weight_correction
+import modular.bessel_graph_model
+
++ bframe.rows.steep (d k W g : ℕ) (l : ℕ → ℤ) (h : bframe.rows (d+(2*k+2)) d W g l) :
+    btwo.is_steep d (2*k+2) (bframe.signs d) (dsnear.lowest_k_type (d+(2*k+2)) (bframe.signs d) l) (W : ℝ)
+  refine ⟨?_,?_,?_,?_,?_⟩
+  · intro i hi; exact bframe.signs.head d i hi
+  · intro i hi; exact bframe.signs.tail d i
+  · intro i hi
+    have e : 2*k+2=2*(k+1) := by omega
+    have t := bframe.rows.decreasing (d+(2*k+2)) d W g l h
+    rw [e] at t ⊢; exact dsnear.lowest.prefix d (k+1) i l hi t (h.prefix i hi)
+  · intro i hi j hj lt
+    exact bframe.rows.anti (d+(2*k+2)) d W g l h (bframe.signs d) (d+i) (d+j) (by omega) (by omega) (by omega) (by omega)
+  intro i hi; exact bframe.rows.weight (d+(2*k+2)) d W g l h (bframe.signs d) (d+i) (by omega) (by omega)
+
+-> bframe.budget (n m a W g : ℕ) (β : ℝ) : Prop :=
+  (10 : ℝ)^12≤β ∧
+  (10 : ℝ)^30*(LaplacePair.time n m β*LaplacePair.time n m β*LaplacePair.time n m β)≤(g : ℝ) ∧
+  ∃ L : ℕ, n+m≤L ∧ (L : ℝ)≤β ∧ 4*W≤L ∧ 2*(a+m)≤L
+
++ bframe.rows.local (d k W g a : ℕ) (l : ℕ → ℤ) (β : ℝ)
+    (h : bframe.rows (d+(2*k+2)) d W g l)
+    (par : ∀ i<d+(2*k+2), ∃ t : ℤ, l i+((d+(2*k+2) : ℕ) : ℤ)-1=2*t)
+    (b : bframe.budget (d+(2*k+2)) (d+1) a W g β) :
+    bframe.labels d k a (bframe.signs d) l (W : ℝ) β g
+  obtain ⟨big,sep,L,dim,le,sz,wt⟩ := b
+  have t := bframe.rows.gap _ _ _ _ l h par
+  have e : bframe.signs d=(fun i => (bframe.epsilon d i : ℝ))
+    funext i; unfold bframe.signs; trivial
+  have p : 1≤(W : ℝ)
+    have x := h.scale; have y := h.width
+    have u := (cast_le.real 1 W).mpr (by omega); rw [cast_one.real] at u; exact u
+  exact ⟨p,bframe.rows.steep d k W g l h,⟨big,⟨bframe.epsilon d,e,t⟩,sep⟩,L,dim,le,bframe.rows.labels _ _ _ _ L l h sz,wt⟩

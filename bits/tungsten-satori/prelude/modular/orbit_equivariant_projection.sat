@@ -1,0 +1,48 @@
+-- Retain all coordinates outside the representation. On the active
+-- coordinates impose covariance by transport from orbit representatives.
+import modular.orbit_transport
+import algebra.spectral_det
+import modular.rational_matrix_chart
+
+-> amp.project (U : α → Prop) (one : α) (pull : α → β → β) (m : ℕ) (R : α → ℕ → ℕ → ℂ)
+    (Z : β → ℕ → ℂ) (y : β) (i : ℕ) : ℂ :=
+  if i<m then amp.extend U one pull m R Z y i else Z y i
+
++ amp.project.law (U : α → Prop) (one : α) (mul : α → α → α) (pull : α → β → β)
+    (h : amp.reversible U one mul pull) (m : ℕ) (R : α → ℕ → ℕ → ℂ)
+    (anti : ∀ a b, U a → U b → cmat.eq_on m (R (mul a b)) (cmat.mul m (R b) (R a)))
+    (Z : β → ℕ → ℂ) (a : α) (ha : U a) (y : β) (i : ℕ) (hi : i<m) :
+    amp.project U one pull m R Z (pull a y) i=cmat.apply m (R a) (amp.project U one pull m R Z y) i
+  have e : amp.project U one pull m R Z (pull a y) i=amp.extend U one pull m R Z (pull a y) i
+    unfold amp.project; rw [if_pos hi]
+  rw [e,amp.extend.law U one mul pull h m R anti Z a ha y i hi]
+  unfold cmat.apply; apply csum.congr; intro j hj; unfold amp.project; rw [if_pos hj]
+
++ amp.unitary_cancel (m : ℕ) (A : ℕ → ℕ → ℂ) (unit : cmat.is_unitary m cmat.id A)
+    (x y : ℕ → ℂ) (same : ∀ j<m, cmat.apply m A x j=cmat.apply m A y j)
+    (i : ℕ) (hi : i<m) : x i=y i
+  have left := cmat.unitary_adj_mul_eq_id m A unit
+  have back : ∀ v, cmat.apply m (cmat.adj A) (cmat.apply m A v) i=v i
+    intro v; rw [←cmat.apply_mul]
+    have q : cmat.apply m (cmat.mul m (cmat.adj A) A) v i=cmat.apply m cmat.id v i
+      unfold cmat.apply; apply csum.congr; intro j hj; rw [left i hi j hj]
+    rw [q,cmat.apply_id_m50 m v i hi]
+  have eq : cmat.apply m (cmat.adj A) (cmat.apply m A x) i=cmat.apply m (cmat.adj A) (cmat.apply m A y) i
+    unfold cmat.apply
+    apply csum.congr; intro j hj
+    have a := same j hj; unfold cmat.apply at a; rw [a]
+  rw [back x,back y] at eq; exact eq
+
++ amp.project.recover (U : α → Prop) (one : α) (mul : α → α → α) (pull : α → β → β)
+    (h : amp.reversible U one mul pull) (m : ℕ) (R : α → ℕ → ℕ → ℂ)
+    (unit : cmat.is_unitary m cmat.id (R one)) (Z : β → ℕ → ℂ)
+    (cov : ∀ a, U a → ∀ y, ∀ i<m, Z (pull a y) i=cmat.apply m (R a) (Z y) i) :
+    amp.project U one pull m R Z=Z
+  funext y; funext i; unfold amp.project
+  by_cases hi : i<m
+  · rw [if_pos hi,amp.extend.recover U one mul pull h m R Z cov y i hi]
+    have same : ∀ j<m, cmat.apply m (R one) (Z (pull one y)) j=cmat.apply m (R one) (Z y) j
+      intro j hj
+      rw [←cov one h.id (pull one y) j hj,←cov one h.id y j hj,h.after one h.id y]
+    exact amp.unitary_cancel m (R one) unit (Z (pull one y)) (Z y) same i hi
+  rw [if_neg hi]

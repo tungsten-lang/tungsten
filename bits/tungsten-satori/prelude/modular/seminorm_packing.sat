@@ -1,0 +1,101 @@
+-- Packing in any seminorm on finitely many real coordinates.
+-- No volume formula or uniform equivalence constant is required.
+import modular.word_packing
+
+prop_structure box_seminorm (d : ℕ) (p : (ℕ → ℝ) → ℝ) :=
+  ext : ∀ x y, (∀ i<d, x i=y i) → p x=p y
+  scale : ∀ a : ℝ, ∀ x, p (fun i => a*x i)=|a|*p x
+  add : ∀ x y, p (fun i => x i+y i)≤p x+p y
+
++ box_seminorm.zero (d : ℕ) (p : (ℕ → ℝ) → ℝ) (s : box_seminorm d p) :
+    p (fun _ => 0)=0
+  have e := s.scale 0 (fun _ => 0)
+  have k : (fun _ : ℕ => (0 : ℝ)*0)=(fun _ => 0) := by funext i; ring
+  rw [k,abs_of_nonneg.real 0 (by linarith)] at e; linarith
+
++ box_seminorm.coord (d : ℕ) (p : (ℕ → ℝ) → ℝ) (s : box_seminorm d p) :
+    ∃ W : ℝ, 0≤W ∧ ∀ (z : ℕ → ℝ) (a : ℝ), 0≤a → (∀ i<d, |z i|≤a) → p z≤W*a
+  have aux : ∀ n : ℕ, ∃ W : ℝ, 0≤W ∧ ∀ (z : ℕ → ℝ) (a : ℝ), 0≤a → (∀ i<n, |z i|≤a) → p (fun i => if i<n then z i else 0)≤W*a
+    intro n; induction n with k ih
+    · refine ⟨0,?_,?_⟩
+      · linarith
+      intro z a ha h
+      have eq : (fun i => if i<0 then z i else 0)=(fun _ => 0)
+        funext i; rw [if_neg (by omega)]
+      rw [eq,box_seminorm.zero d p s]; linarith
+    obtain ⟨W,w,le⟩ := ih
+    set u := fun i => if i=k then (1 : ℝ) else 0 with hu
+    refine ⟨W+|p u|,?_,?_⟩
+    · linarith [abs_nonneg.real (p u)]
+    intro z a ha h
+    have e : (fun i => if i<k+1 then z i else 0)=(fun i => (if i<k then z i else 0)+z k*u i)
+      funext i; rw [hu]
+      by_cases lt : i<k
+      · rw [if_pos (by omega),if_pos lt,if_neg (by omega)]; ring
+      by_cases eq : i=k
+      · rw [if_pos (by omega),if_neg lt,if_pos eq,eq]; ring
+      rw [if_neg (by omega),if_neg lt,if_neg eq]; ring
+    have low := le z a ha (fun i hi => h i (by omega))
+    have tri := s.add (fun i => if i<k then z i else 0) (fun i => z k*u i)
+    rw [s.scale] at tri
+    have l := mul_le_mul_of_nonneg_left.real _ _ _ (le_abs_self.real (p u)) (abs_nonneg.real (z k))
+    have r := mul_le_mul_of_nonneg_right.real _ _ _ (h k (by omega)) (abs_nonneg.real (p u))
+    rw [succ_eq_add_one.nat,e]; linarith
+  obtain ⟨W,w,lim⟩ := aux d
+  refine ⟨W,w,?_⟩; intro z a ha h
+  have e := s.ext z (fun i => if i<d then z i else 0) (by intro i hi; rw [if_pos hi])
+  rw [e]; exact lim z a ha h
+
++ box_seminorm.gain (d : ℕ) (p : (ℕ → ℝ) → ℝ) (s : box_seminorm d p) (m : ℝ) (hm : 0<m) :
+    ∃ g : ℝ, ∀ x y : ℕ → ℝ, m≤p (fun i => x i-y i) → ¬(∀ i<d, |g*x i-g*y i|<1)
+  obtain ⟨W,w,h⟩ := box_seminorm.coord d p s
+  obtain ⟨q,hq⟩ := exists_nat_gt.real (W/m)
+  have high := (div_lt_iff.real W (q : ℝ) m hm).mp hq
+  have nn : 0≤(q : ℝ) := by positivity
+  refine ⟨(q : ℝ),?_⟩; intro x y gap close
+  have up : ∀ i<d, |(q : ℝ)*(x i-y i)|≤1
+    intro i hi; have e : (q : ℝ)*(x i-y i)=(q : ℝ)*x i-(q : ℝ)*y i := by ring
+    rw [e]; exact le_of_lt.real _ _ (close i hi)
+  have low := h (fun i => (q : ℝ)*(x i-y i)) 1 (by linarith) up
+  rw [s.scale (q : ℝ) (fun i => x i-y i),abs_of_nonneg.real _ nn] at low
+  linarith [mul_le_mul_of_nonneg_left.real _ _ _ gap nn]
+
++ word_box.finite (n d : ℕ) (v : ℕ → ℕ → ℝ) :
+    ∃ L : ℝ, 0≤L ∧ ∀ a<n, ∀ i<d, |v a i|≤L
+  have r : ∀ a, 0≤∑ i<d, |v a i|
+    intro a; apply sum_nonneg.real; intro i hi; exact abs_nonneg.real _
+  refine ⟨∑ a<n, ∑ i<d, |v a i|,?_,?_⟩
+  · apply sum_nonneg.real; intro a ha; exact r a
+  intro a ha i hi
+  have x := single_le_sum.real (fun i => |v a i|) d i (by intro j hj; exact abs_nonneg.real _) hi
+  have y := single_le_sum.real (fun a => ∑ i<d, |v a i|) n a (fun b hb => r b) ha
+  exact le_trans.real _ _ _ x y
+
++ word_box.grow (B L x y : ℝ) (b : 2≤B) (u : |y|≤L) : |B*x+y|≤B*|x|+L
+  have t := abs_add.real (B*x) y
+  rw [abs_mul.real,abs_of_nonneg.real B (by linarith)] at t; linarith
+
++ box_seminorm.card (d : ℕ) (p : (ℕ → ℝ) → ℝ) (s : box_seminorm d p)
+    (m B : ℝ) (hm : 0<m) (hb : 2≤B) (n : ℕ) (v : ℕ → ℕ → ℝ)
+    (apart : ∀ a<n, ∀ b<n, a≠b → m≤p (fun i => v a i-v b i))
+    (diam : ∀ a<n, ∀ b<n, p (fun i => v a i-v b i)≤(B-1)*m) :
+    (n : ℝ)≤B^d
+  obtain ⟨g,fine⟩ := box_seminorm.gain d p s m hm
+  obtain ⟨L,pos,size⟩ := word_box.finite n d (fun a i => g*v a i)
+  apply word_space.card n d B L (fun _ : ℕ => (0 : ℝ)) (fun a x i => B*x i+v a i) (fun x i => g*x i) (fun x y => m≤p (fun i => x i-y i))
+  refine ⟨hb,pos,?_,?_,?_,?_,fine⟩
+  · intro i hi; ring
+  · intro a ha x i hi
+    have e : g*(B*x i+v a i)=B*(g*x i)+g*v a i := by ring
+    rw [e]; exact word_box.grow B L (g*x i) (g*v a i) hb (size a ha i hi)
+  · intro a ha b bb ne x
+    have e : (fun i => B*x i+v a i-(B*x i+v b i))=(fun i => v a i-v b i)
+      funext i; ring
+    rw [e]; exact apart a ha b bb ne
+  intro a ha b bb x y dist
+  have tri := s.add (fun i => B*x i+v a i-(B*y i+v b i)) (fun i => v b i-v a i)
+  have e : (fun i => B*x i+v a i-(B*y i+v b i)+(v b i-v a i))=(fun i => B*(x i-y i))
+    funext i; ring
+  rw [e,s.scale B (fun i => x i-y i),abs_of_nonneg.real B (by linarith)] at tri
+  have up := mul_le_mul_of_nonneg_left.real _ _ B dist (by linarith)
+  linarith [diam b bb a ha]

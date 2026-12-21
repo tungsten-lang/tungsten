@@ -1,0 +1,13 @@
+import algebra.mixed_compression
+
+#axioms cmat.row_volume.map_bound
+#axioms cmat.compression.product
+#axioms cmat.compression.volume_bound
+#axioms cmat.row_volume.map_weighted
+#axioms cmat.compression.real_gram
+#axioms cmat.compression.abs_pos
+#axioms cmat.compression.map_volume
+#axioms cmat.compression.arch_bound
+#axioms cmat.compression.gram_change
+#axioms cmat.compression.row_change
+#axioms cmat.compression.change

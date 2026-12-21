@@ -1,0 +1,33 @@
+-- Pack a tuple into the finite product with its last factor
+-- as the least significant digit. No positivity outside the tuple.
+import algebra.green_label_idempotents
+
++ green.pi_pack.last (a m b n : ℕ) (ha : a<m) (hb : b<n) :
+    a*n+b<m*n ∧ (a*n+b)/n=a ∧ (a*n+b)%n=b
+  have lo : (a+1)*n≤m*n := by nlinarith
+  have e : a*n+b=b+n*a := by ring
+  have u : (a*n+b)%n=b := by rw [e,add_mul_mod.nat,(div_mod_of_lt.nat b n hb).2]
+  have r := div_add_mod.nat (a*n+b) n
+  have p : n*((a*n+b)/n)=n*a := by omega
+  have nz : 0<n := by omega
+  exact ⟨by nlinarith,by nlinarith,u⟩
+
++ green.pi_pack.spec (N c : ℕ → ℕ) :
+    ∀ f : ℕ, (∀ i<f, c i<N i) →
+      green.pi_pack N c f<fg.pi_card N f ∧ ∀ i<f, green.pi_coord N f (green.pi_pack N c f) i=c i
+  intro f; induction f with h k ih h
+  · have a : green.pi_pack N c 0=0 := rfl
+    have b : fg.pi_card N 0=1 := rfl
+    rw [a,b]; exact ⟨by omega,by intro i hi; omega⟩
+  rw [succ_eq_add_one.nat] at h ⊢
+  obtain ⟨lo,coord⟩ := ih (by intro i hi; exact h i (by omega))
+  obtain ⟨bound,q,r⟩ := green.pi_pack.last _ _ _ _ lo (h k (by omega))
+  have pk : green.pi_pack N c (k+1)=green.pi_pack N c k*N k+c k := rfl
+  have card : fg.pi_card N (k+1)=fg.pi_card N k*N k := rfl
+  rw [pk,card]; refine ⟨bound,?_⟩
+  intro i hi
+  have step : ∀ x : ℕ, green.pi_coord N (k+1) x i=(if i=k then x%N k else green.pi_coord N k (x/N k) i)
+    intro x; rfl
+  rw [step,q,r]; by_cases eq : i=k
+  · rw [if_pos eq,eq]
+  rw [if_neg eq]; exact coord i (by omega)

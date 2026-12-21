@@ -1,0 +1,4 @@
+import modular.finite_character_precision
+
+#axioms fprec.limit.char
+#axioms fprec.character.equal

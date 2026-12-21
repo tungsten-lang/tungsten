@@ -1,0 +1,6 @@
+import algebra.block_intertwining
+
+#axioms cmat.block_diag.left
+#axioms cmat.block_diag.right
+#axioms cmat.block_diag.intertwine
+#axioms cmat.block_diag.intertwine_line

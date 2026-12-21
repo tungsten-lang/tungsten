@@ -1,0 +1,33 @@
+-- Rank of column spans under independent changes of scale.
+import algebra.column_variation_rank
+
++ MetricFrame.contains_scaled (F : MetricFrame) (x : ℕ → ℂ) (h : F.contains x) (c : ℂ) :
+    F.contains (fun i => complex.mul c (x i))
+  obtain ⟨v,rep⟩ := h
+  refine ⟨fun k => complex.mul c (v k),?_⟩
+  intro i hi; rw [rep i hi]; unfold MetricFrame.synthesize cmat.apply
+  rw [←csum.scale_left]; apply csum.congr; intro k hk; ring
+
++ MetricFrame.column_span.scaled_le (F K : MetricFrame) (n m : ℕ) (G H A B : (ℕ → ℕ → ℂ))
+    (f : F.column_span n m G A) (k : K.column_span n m H B)
+    (z : ℕ → ℂ) (e : ∀ j<m, ∀ i<n, A i j=complex.mul (z j) (B i j)) :
+    F.dim≤K.dim
+  apply MetricFrame.dim_le_of_contains F K (by rw [f.ambient,k.ambient]) f.regular
+  intro l hl; obtain ⟨j,hj,col⟩ := f.selected l hl
+  obtain ⟨v,a⟩ := MetricFrame.contains_scaled K (fun i => B i j) (k.spans j hj) (z j)
+  refine ⟨v,?_⟩
+  intro i hi
+  have bound : i<n := by rw [←k.ambient]; exact hi
+  rw [col i,e j hj i bound,a i hi]
+
++ MetricFrame.column_span.rescale (F K : MetricFrame) (n m : ℕ) (G H A B : (ℕ → ℕ → ℂ))
+    (f : F.column_span n m G A) (k : K.column_span n m H B)
+    (z : ℕ → ℂ) (nz : ∀ j<m, z j≠complex.zero)
+    (e : ∀ j<m, ∀ i<n, A i j=complex.mul (z j) (B i j)) :
+    F.dim=K.dim
+  have l := MetricFrame.column_span.scaled_le F K n m G H A B f k z e
+  have r : K.dim≤F.dim
+    apply MetricFrame.column_span.scaled_le K F n m H G B A k f (fun j => complex.inv (z j))
+    intro j hj i hi
+    rw [e j hj i hi,←complex.mul_assoc,complex.inv_mul_cancel _ (nz j hj),complex.one_mul]
+  omega

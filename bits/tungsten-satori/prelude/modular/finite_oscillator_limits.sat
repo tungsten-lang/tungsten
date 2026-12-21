@@ -1,0 +1,40 @@
+-- Equivariance for limiting Heisenberg translations. The vector
+-- relation may hold just on a tail, and only at finite places.
+import modular.finite_oscillator_blocks
+import modular.finite_isotropic_limits
+
++ finlim.action.map (N0 d s m : ℕ) (par : cm_params N0 d)
+    (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d (cm_N1 N0 s) m A)
+    (X Y : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (rx : finlim.vector d (cm_N1 N0 s) m X) (ry : finlim.vector d (cm_N1 N0 s) m Y)
+    (mv : ∃ J : ℕ, ∀ n, J<n → ∀ w, cfin_place w → ∀ i<m, X n w i=clus.mv m A (Y n) w i)
+    (f g : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) m f)
+    (move : ∀ x, csdr.rep_pt d (cm_N1 N0 s) m x → g x=cwfc.normalized N0 d s m A f x)
+    (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d (cm_N1 N0 s) m z) :
+    let N := cm_N1 N0 s in
+    finlim.action d N m Y g z=cwfc.normalized N0 d s m A (finlim.action d N m X f) z
+  have field := ctf.field_ok_of_params N0 d s par
+  have op := cwfc.normalized.op N0 d s m par A a
+  have hg := cwfc.fin_congr d _ m _ g (op.fin f hf) (by intro x h; exact (move x h).symm)
+  obtain ⟨I,first⟩ := finlim.action_spec d _ m field X rx f hf
+  obtain ⟨K,last⟩ := finlim.action_spec d _ m field Y ry g hg
+  obtain ⟨J,rel⟩ := mv
+  set n := I+J+K+1 with hn
+  have p := finlim.rep d _ m X rx n
+  have q := finlim.rep d _ m Y ry n
+  have change := op.congr (finlim.action d (cm_N1 N0 s) m X f) (ctd.fin_heis d (cm_N1 N0 s) m (X n) f) (finlim.action_fin d _ m field X rx f hf) (by intro x h; exact (first n (by omega) x h).symm) z rz
+  rw [change,←last n (by omega) z rz]
+  unfold cwfc.normalized
+  rw [finlim.slide N0 d s m par A a _ f hf _ _ p q (rel n (by omega)) z rz]
+  unfold ctd.fin_heis; rw [ccpa.heis_apply,ccpa.heis_apply,move _ (csdr.rep_pt_shift d _ m field z _ rz q)]; rfl
+
++ cwfc.normalized.box.map (N0 d s a b : ℕ) (par : cm_params N0 d)
+    (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (oa : cwct.ok d (cm_N1 N0 s) a A) (ob : cwct.ok d (cm_N1 N0 s) b B)
+    (f g : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) a f) (hg : cwfc.fin d (cm_N1 N0 s) b g)
+    (F G : (((ℂ → ℝ) → ℕ → ℂ) → ℂ))
+    (left : ∀ x, csdr.rep_pt d (cm_N1 N0 s) a x → F x=cwfc.normalized N0 d s a A f x)
+    (right : ∀ y, csdr.rep_pt d (cm_N1 N0 s) b y → G y=cwfc.normalized N0 d s b B g y)
+    (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d (cm_N1 N0 s) (a+b) z) :
+    cwop.box_test a F G z=cwfc.normalized N0 d s (a+b) (cwct.blocks a A B) (cwop.box_test a f g) z
+  obtain ⟨x,y⟩ := (csdr.rep_pt.split_blocks d _ a b z).mp rz
+  rw [cwfc.normalized.box N0 d s a b par A B oa ob f g hf hg z rz]
+  unfold cwop.box_test; rw [left _ x,right _ y]

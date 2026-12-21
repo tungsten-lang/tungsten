@@ -1,0 +1,76 @@
+-- Weighted Hermite for represented matrices. Equal weights may
+-- mix. Both changes of basis preserve the weight filtration.
+import modular.primitive_frame_hermite
+import modular.compact_matrix_approximation
+
+-> fher.filtered (r : ℕ) (wt : ℕ → ℕ) (B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : Prop :=
+  ∀ i<r, ∀ j<r, wt j<wt i → ∀ w, B w i j=complex.zero
+
+prop_structure fher.changes (E : ℂ → Prop) (r : ℕ) (wt : ℕ → ℕ) (B U : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) :=
+  rep : fher.rep E r r B
+  back : fher.rep E r r U
+  forward : fher.filtered r wt B
+  inverse : fher.filtered r wt U
+  bu : ∀ w, cmat.eq_on r (cmat.mul r (B w) (U w)) cmat.id
+  ub : ∀ w, cmat.eq_on r (cmat.mul r (U w) (B w)) cmat.id
+
++ fher.weighted (E : ℂ → Prop) (F : frame_ring.base E) (n k : ℕ) (X : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : fher.frame E n k X)
+    (wt : ℕ → ℕ) : ∃ B U, fher.changes E k wt B U ∧ frame_ring.primitive E n k (frame_ring.prod k X B)
+  have vp := fher.pair E F
+  have inv := fher.frame.inv E n k X x
+  obtain ⟨B,C,gl,up,prim⟩ := hmat.exists_is_primitive_mul _ _ fher.zero fher.one fher.add fher.neg fher.mul vp n k (fher.tab X) inv wt
+  have ic := hmat.block_tri_inv _ fher.zero fher.one fher.add fher.neg fher.mul vp.ring_A k wt B C gl up
+  refine ⟨fher.at B,fher.at C,⟨gl.1,gl.2.1,?_,?_,?_,?_⟩,?_⟩
+  · intro i hi j hj lt w; unfold fher.at; rw [up i hi j hj lt]; rfl
+  · intro i hi j hj lt w; unfold fher.at; rw [ic i hi j hj lt]; rfl
+  · intro w i hi j hj; exact fher.eval_eq k B C i j (gl.2.2.1 i hi j hj) w
+  · intro w i hi j hj; exact fher.eval_eq k C B i j (gl.2.2.2 i hi j hj) w
+  · have p := fher.primitive E n k _ prim
+    have eq : fher.at (vmat.rmul fher.zero fher.add fher.mul k (fher.tab X) B)=frame_ring.prod k X (fher.at B)
+      funext w; funext i; funext j
+      exact fher.mul_at k (fher.tab X) B i j w
+    rw [eq] at p; exact p
+
++ fher.singleton (E : ℂ → Prop) (r : ℕ) (wt : ℕ → ℕ) (B U : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (g : fher.changes E r wt B U)
+    (i : ℕ) (hi : i<r) (alone : ∀ j<r, wt j=wt i → j=i) (w : ℂ → ℝ) :
+    complex.mul (U w i i) (B w i i)=complex.one
+  have e : cmat.mul r (U w) (B w) i i=complex.mul (U w i i) (B w i i)
+    unfold cmat.mul; rw [←csum.single r i (fun j => complex.mul (U w i j) (B w j i)) hi]
+    apply csum.congr; intro j hj
+    by_cases eq : j=i
+    · rw [if_pos eq]
+    rw [if_neg eq]
+    have diff : wt j≠wt i := by intro same; exact eq (alone j hj same)
+    by_cases lt : wt j<wt i
+    · rw [g.inverse i hi j hj lt w,complex.zero_mul]
+    · rw [g.forward j hj i hi (by omega) w,complex.mul_zero]
+  rw [←e,g.ub w i hi i hi]; unfold cmat.id; rfl
+
++ frame_ring.matrix.congr (E : ℂ → Prop) (r : ℕ) (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (a : frame_ring.matrix E r r A) (eq : ∀ w, cfin_place w → cmat.eq_on r (A w) (B w)) :
+    frame_ring.matrix E r r B
+  intro i hi j hj
+  have h := a i hi j hj
+  refine ⟨?_,?_,?_⟩
+  · intro w fw; rw [←eq w fw i hi j hj]; exact h.mem w fw
+  · intro v w fv fw same; rw [←eq v fv i hi j hj,←eq w fw i hi j hj]; exact h.coherent v w fv fw same
+  · intro w fw; rw [←eq w fw i hi j hj]; exact h.integral w fw
+
++ fher.primitive_inv (E : ℂ → Prop) (r : ℕ) (A I : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : frame_ring.primitive E r r A)
+    (inv : ∀ w, cfin_place w → cmat.eq_on r (cmat.mul r (A w) (I w)) cmat.id) :
+    frame_ring.matrix E r r I
+  obtain ⟨L,l,left⟩ := a.section
+  apply frame_ring.matrix.congr E r L I l
+  intro w fw i hi j hj
+  rw [←cmat.cancel_right_entries r (L w) (A w) (I w) (inv w fw) i j hj,cmat.mul_congr_left r _ _ _ i j (left w fw i hi),cmat.mul_id_left r _ i j hi]
+
++ fher.replace (E : ℂ → Prop) (F : frame_ring.base E) (r : ℕ) (X Y A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (l : frame_ring.matrix E r r (frame_ring.prod r X Y))
+    (a : frame_ring.matrix E r r (frame_ring.prod r A B))
+    (inv : ∀ w, cfin_place w → cmat.eq_on r (cmat.mul r (Y w) (A w)) cmat.id) :
+    frame_ring.matrix E r r (frame_ring.prod r X B)
+  have p := frame_ring.matrix.mul E F r r r _ _ l a
+  apply frame_ring.matrix.congr E r _ _ p
+  intro w fw i hi j hj; unfold frame_ring.prod; rw [←cmat.mul_assoc]
+  apply cmat.mul_congr_left; intro k hk
+  exact cmat.cancel_right_entries r _ _ _ (inv w fw) i k hk

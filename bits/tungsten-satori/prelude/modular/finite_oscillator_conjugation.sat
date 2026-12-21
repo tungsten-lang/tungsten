@@ -1,0 +1,125 @@
+-- Transport fixed functionals by the exact finite Weil action.
+-- With this convention the matrix acts on the argument, so
+-- composition on the dual space has ordinary matrix order.
+import modular.finite_oscillator_compact
+
++ finlim.pull_product (N0 d s m : ℕ) (par : cm_params N0 d)
+    (A B C : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d (cm_N1 N0 s) m A)
+    (b : cwct.ok d (cm_N1 N0 s) m B) (c : cwct.ok d (cm_N1 N0 s) m C)
+    (eq : ∀ w, cmat.eq_on m (frame_ring.prod m A B w) (C w))
+    (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (l : finlim.linear d (cm_N1 N0 s) m L)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) m f) :
+    finlim.pull N0 d s m A (finlim.pull N0 d s m B L) f=finlim.pull N0 d s m C L f
+  have ab := cwct.ok_mul N0 d s m par A B a b
+  have v := cwfc.Om_op N0 d s m par A a.1 a.2 (cwop.act_scalar N0 d s m A)
+  have u := cwfc.Om_op N0 d s m par B b.1 b.2 (cwop.act_scalar N0 d s m B)
+  have z := cwfc.Om_op N0 d s m par C c.1 c.2 (cwop.act_scalar N0 d s m C)
+  have r := cwct.act_agree N0 d s m par _ C ab.1 c.1 ab.2 c.2 eq
+  unfold finlim.pull
+  apply l.add.congr _ _ (u.fin _ (v.fin f hf)) (z.fin f hf)
+  intro y ry
+  rw [cirs.omega_mul_exact N0 d s m par B A b a f hf y ry,r]
+  exact cwct.Om_agree N0 d s m par _ C ab.1 c.1 ab.2 c.2 eq _ f hf y ry
+
++ finlim.pull_identity (N0 d s m : ℕ) (par : cm_params N0 d)
+    (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (l : finlim.linear d (cm_N1 N0 s) m L) :
+    ∀ f, cwfc.fin d (cm_N1 N0 s) m f → finlim.pull N0 d s m (fun _ => cmat.id) L f=L f
+  have ok := chwp.one_ok N0 d s m par
+  have comp : ∀ w, cfin_place w → cmat.is_val_gl w m cmat.id
+    intro w fw; obtain ⟨p,pw⟩ := fw; exact cmat.is_val_gl_id w (cpadic_place.ultrametric p w pw) m
+  apply finlim.linear.ext _ _ _ _ L (finlim.pull_linear N0 d s m par _ ok L l) l
+  intro x rx
+  have e := finlim.pull_atom N0 d s m par _ ok comp L l x rx
+  have eq : finlim.atom d (cm_N1 N0 s) m (clus.mv m (fun _ => cmat.id) x)=finlim.atom d (cm_N1 N0 s) m x
+    unfold finlim.atom; apply ctd.fin_heis.center_congr_finite
+    intro w fw i hi; exact fher.mv_id m (fun _ => cmat.id) x w (cmat.eq_on_refl _ _) i hi
+  rw [eq] at e; exact e
+
++ finlim.pull_cancel (N0 d s m : ℕ) (par : cm_params N0 d)
+    (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d (cm_N1 N0 s) m A) (b : cwct.ok d (cm_N1 N0 s) m B)
+    (inv : ∀ w, cmat.eq_on m (frame_ring.prod m B A w) cmat.id)
+    (L M : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (l : finlim.linear d (cm_N1 N0 s) m L) (u : finlim.linear d (cm_N1 N0 s) m M)
+    (e : ∀ f, cwfc.fin d (cm_N1 N0 s) m f → finlim.pull N0 d s m A L f=finlim.pull N0 d s m A M f) :
+    ∀ f, cwfc.fin d (cm_N1 N0 s) m f → L f=M f
+  intro f hf
+  have i := chwp.one_ok N0 d s m par
+  have v := cwfc.Om_op N0 d s m par B b.1 b.2 (cwop.act_scalar N0 d s m B)
+  have eq : finlim.pull N0 d s m B (finlim.pull N0 d s m A L) f=finlim.pull N0 d s m B (finlim.pull N0 d s m A M) f
+    exact e _ (v.fin _ hf)
+  rw [finlim.pull_product N0 d s m par B A _ b a i inv L l f hf,finlim.pull_product N0 d s m par B A _ b a i inv M u f hf] at eq
+  rw [finlim.pull_identity N0 d s m par L l f hf,finlim.pull_identity N0 d s m par M u f hf] at eq
+  exact eq
+
++ finlim.pull_conjugate (N0 d s m : ℕ) (par : cm_params N0 d)
+    (A B G H : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d (cm_N1 N0 s) m A) (b : cwct.ok d (cm_N1 N0 s) m B)
+    (g : cwct.ok d (cm_N1 N0 s) m G) (h : cwct.ok d (cm_N1 N0 s) m H)
+    (inv : ∀ w, cmat.eq_on m (frame_ring.prod m B A w) cmat.id)
+    (sq : ∀ w, cmat.eq_on m (frame_ring.prod m H A w) (frame_ring.prod m A G w))
+    (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (l : finlim.linear d (cm_N1 N0 s) m L)
+    (fix : ∀ f, cwfc.fin d (cm_N1 N0 s) m f →
+      finlim.pull N0 d s m H (finlim.pull N0 d s m A L) f=finlim.pull N0 d s m A L f) :
+    ∀ f, cwfc.fin d (cm_N1 N0 s) m f → finlim.pull N0 d s m G L f=L f
+  apply finlim.pull_cancel N0 d s m par A B a b inv _ _ (finlim.pull_linear N0 d s m par G g L l) l
+  intro f hf
+  have c : cwct.ok d (cm_N1 N0 s) m (frame_ring.prod m A G) := cwct.ok_mul N0 d s m par A G a g
+  have i : ∀ w, cmat.eq_on m (frame_ring.prod m A G w) (frame_ring.prod m A G w)
+    intro w; exact cmat.eq_on_refl m _
+  rw [finlim.pull_product N0 d s m par A G _ a g c i L l f hf,←finlim.pull_product N0 d s m par H A _ h a c sq L l f hf,fix f hf]
+
++ finlim.slide (N0 d s m : ℕ) (par : cm_params N0 d)
+    (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d (cm_N1 N0 s) m A) (c : ℂ) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) m f)
+    (x y : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) m x) (ry : csdr.rep_pt d (cm_N1 N0 s) m y)
+    (mv : ∀ w, cfin_place w → ∀ i<m, x w i=clus.mv m A y w i)
+    (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d (cm_N1 N0 s) m z) :
+    let N := cm_N1 N0 s in
+    cwfc.Om d N m A c (ctd.fin_heis d N m x f) z=ctd.fin_heis d N m y (cwfc.Om d N m A c f) z
+  have field := ctf.field_ok_of_params N0 d s par
+  have q := cwfc.Om_op N0 d s m par A a.1 a.2 c
+  have t := cwfc.fin_heis d _ m field f hf x rx
+  have e : ctd.semichar d (cm_N1 N0 s) m x=ctd.semichar d (cm_N1 N0 s) m (clus.mv m A y)
+    unfold ctd.semichar; exact cm_adelic.phase_congr_finite d _ m (quad_c0 d) _ _ _ _ mv mv
+  have b := q.congr _ (cm_adelic.heisenberg d (cm_N1 N0 s) m (clus.mv m A y) f) t (by intro v rv; exact cwfc.heis_congr d _ m field f hf x _ v rx (q.rep y ry) rv mv) z rz
+  have j : ctd.fin_heis d (cm_N1 N0 s) m x f=(fun v => complex.mul (ctd.semichar d (cm_N1 N0 s) m x) (cm_adelic.heisenberg d (cm_N1 N0 s) m x f v))
+    funext v; rfl
+  rw [j,q.smul _ _ t z rz,e,clus.semichar_mv d _ m A a.1 y,b,q.heis f hf y ry z rz]; rfl
+
++ finlim.slide_action (N0 d s m : ℕ) (par : cm_params N0 d)
+    (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d (cm_N1 N0 s) m A) (c : ℂ) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) m f)
+    (X Y : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (x : finlim.vector d (cm_N1 N0 s) m X) (y : finlim.vector d (cm_N1 N0 s) m Y)
+    (mv : ∀ n w, cfin_place w → ∀ i<m, X n w i=clus.mv m A (Y n) w i)
+    (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d (cm_N1 N0 s) m z) :
+    let N := cm_N1 N0 s in
+    cwfc.Om d N m A c (finlim.action d N m X f) z=finlim.action d N m Y (cwfc.Om d N m A c f) z
+  have field := ctf.field_ok_of_params N0 d s par
+  have q := cwfc.Om_op N0 d s m par A a.1 a.2 c
+  obtain ⟨J,u⟩ := finlim.action_spec d _ m field X x f hf
+  obtain ⟨I,v⟩ := finlim.action_spec d _ m field Y y _ (q.fin f hf)
+  set n := J+I+1 with hn
+  have r := q.congr _ (ctd.fin_heis d (cm_N1 N0 s) m (X n) f) (finlim.action_fin d _ m field X x f hf) (by intro t rt; exact (u n (by omega) t rt).symm) z rz
+  rw [r,finlim.slide N0 d s m par A a c f hf _ _ (finlim.rep d _ m X x n) (finlim.rep d _ m Y y n) (mv n) z rz]
+  exact v n (by omega) z rz
+
+-> finlim.covers_orbit (d N m k : ℕ) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : Prop :=
+  ∀ x, csdr.rep_pt d N k x → ∃ y, csdr.rep_pt d N k y ∧
+    ∀ n w, cfin_place w → ∀ i<m, clus.mv k (K n) x w i=clus.mv m A (clus.mv k (K n) y) w i
+
++ finlim.pull_fixed (N0 d s m k : ℕ) (par : cm_params N0 d)
+    (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (iso : finlim.null_gram d (cm_N1 N0 s) m k K)
+    (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d (cm_N1 N0 s) m A)
+    (cover : finlim.covers_orbit d (cm_N1 N0 s) m k K A)
+    (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (l : finlim.fixed_form d (cm_N1 N0 s) m k K L) :
+    finlim.fixed_form d (cm_N1 N0 s) m k K (finlim.pull N0 d s m A L)
+  refine ⟨finlim.pull_linear N0 d s m par A a L l.lin,?_⟩
+  intro f hf x rx
+  obtain ⟨y,ry,eq⟩ := cover x rx
+  have field := ctf.field_ok_of_params N0 d s par
+  have q := cwfc.Om_op N0 d s m par A a.1 a.2 (cwop.act_scalar N0 d s m A)
+  have u := finlim.mv d _ k field m K iso.1 _ (finlim.vec_const d _ k x rx)
+  have v := finlim.mv d _ k field m K iso.1 _ (finlim.vec_const d _ k y ry)
+  have b := q.fin _ (finlim.orbit_fin d _ m k field K iso f hf x rx)
+  have c := finlim.orbit_fin d _ m k field K iso _ (q.fin f hf) y ry
+  unfold finlim.pull
+  rw [←l.inv _ (q.fin f hf) y ry]
+  apply l.lin.add.congr _ _ b c; intro z rz
+  unfold finlim.orbit
+  exact finlim.slide_action N0 d s m par A a (cwop.act_scalar N0 d s m A) f hf (fun n => clus.mv k (K n) x) (fun n => clus.mv k (K n) y) u v eq z rz

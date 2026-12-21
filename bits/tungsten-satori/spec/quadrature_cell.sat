@@ -1,0 +1,4 @@
+import modular.quadrature_cell
+
+#axioms amp.gram_sample.phase
+#axioms amp.realizes.gram

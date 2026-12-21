@@ -1,0 +1,22 @@
+-- Only the local Gaussian and small-neighborhood bounds are
+-- used from the second representation. Its phase is reversed.
+import modular.discrete_gaussian_average
+
+prop_structure dsnear.opposite (n : ℕ) (s : ℕ → ℝ) (w l : ℕ → ℤ) (T : ℝ) (ψ : (ℕ → ℕ → ℂ) → ℂ) :=
+  dim : 1≤n
+  sign : cmat.is_sign_vec n s
+  gaussian : 1≤T → ∀ g, cmat.is_indef_unitary n s g →
+    sqrt (cmat.frob_norm_sq n (dsnear.mat_sub g cmat.id))≤10*((1/(10 : ℝ)^13)/T) →
+    ∃ k : ℝ, 0≤k ∧ k≤1 ∧ complex.abs (complex.sub (complex.mul (ψ g) (complex.exp (dsnear.linear n w g))) (complex.of_real k))≤k/10+exp (-(100*T))
+  half : 1≤T → ∀ g, cmat.is_indef_unitary n s g → dsnear.small n s l T g → 1/2≤complex.abs (ψ g)
+
++ dsnear.opposite.of_average (n : ℕ) (s : ℕ → ℝ) (w l : ℕ → ℤ) (T : ℝ) (ψ : (ℕ → ℕ → ℂ) → ℂ)
+    (R : ℕ → AmpRule (ℕ → ℕ → ℂ)) (H : ℝ) (avg : dsnear.average n s l T ψ R H)
+    (weight : ∀ i<n, dsnear.lowest_k_type n s l i+w i=0) :
+    dsnear.opposite n s w l T ψ
+  refine ⟨avg.dim,avg.sign,?_,fun t g u h => dsnear.average.half n s l T ψ R H avg t g u h⟩
+  intro time g unit near
+  have h := dsnear.average.gaussian n s l T ψ R H avg time g unit near
+  rw [dsnear.linear.neg n (dsnear.lowest_k_type n s l) w weight g,complex.neg_neg] at h
+  have k := dsnear.kappa.bounds n l g
+  exact ⟨dsnear.kappa n l g,k.1,k.2,h⟩

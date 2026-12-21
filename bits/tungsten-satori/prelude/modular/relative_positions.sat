@@ -1,0 +1,90 @@
+-- Relative positions in a finite adelic group. The rational points
+-- are identified with their image. No finiteness of that image or of
+-- the level subgroup is required.
+import modular.rational_term_transport
+
+-> amp.relative (mul : α → α → α) (inv : α → α) (Y : ℕ → α) (i j : ℕ) (a : α) : α :=
+  mul (mul (inv (Y i)) a) (Y j)
+
+-> amp.over (Γ K : α → Prop) (mul : α → α → α) (inv : α → α) (Y : ℕ → α) (red : α → ℕ)
+    (i s j : ℕ) (a : α) : Prop :=
+  Γ a ∧ K (amp.relative mul inv Y i j a) ∧ red (amp.relative mul inv Y i j a)=s
+
+prop_structure amp.reduction (N e : ℕ) (r : ℕ → ℕ → ℕ) (K : α → Prop) (one : α) (mul : α → α → α) (red : α → ℕ) :=
+  bound : ∀ a, K a → red a<N
+  id : red one=e
+  product : ∀ a b, K a → K b → red (mul a b)=r (red a) (red b)
+
++ amp.reduction.inverse (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (D K : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (k : cspa.sub D K one mul inv)
+    (red : α → ℕ) (h : amp.reduction N e r K one mul red) (a : α) (ha : K a) : red (inv a)=v (red a)
+  have t := h.product (inv a) a (k.inv_in a ha) ha
+  rw [g.inv_mul _ (k.le a ha),h.id] at t
+  have lt := h.bound a ha
+  have u := h.bound _ (k.inv_in a ha)
+  have p := G.mul_assoc _ u _ lt _ (G.inv_lt _ lt)
+  rw [←t,G.one_mul _ (G.inv_lt _ lt),G.mul_inv _ lt,G.mul_one _ u] at p
+  exact p.symm
+
++ cspa.sub.group (D Γ : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (q : cspa.sub D Γ one mul inv) : cspa.grp Γ one mul inv
+  refine ⟨q.one_in,q.mul_in,q.inv_in,?_,?_,?_,?_,?_⟩
+  · intro a b c ha hb hc; exact g.assoc a b c (q.le a ha) (q.le b hb) (q.le c hc)
+  · intro a ha; exact g.one_mul a (q.le a ha)
+  · intro a ha; exact g.mul_one a (q.le a ha)
+  · intro a ha; exact g.inv_mul a (q.le a ha)
+  · intro a ha; exact g.mul_inv a (q.le a ha)
+
++ amp.relative.product (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (Y : ℕ → α) (i j k : ℕ) (di : D (Y i)) (dj : D (Y j)) (dk : D (Y k))
+    (a b : α) (ha : D a) (hb : D b) :
+    amp.relative mul inv Y i k (mul a b)=mul (amp.relative mul inv Y i j a) (amp.relative mul inv Y j k b)
+  have ii := g.inv_in _ di
+  have ij := g.inv_in _ dj
+  have u := g.mul_in _ _ ii ha
+  have w := g.mul_in _ _ u dj
+  unfold amp.relative
+  rw [←g.assoc _ _ _ ii ha hb,←g.assoc _ _ _ w (g.mul_in _ _ ij hb) dk,←g.assoc _ _ _ w ij hb,cspa.mul_inv_cancel_right D one mul inv g _ _ u dj]
+
++ amp.relative.inverse (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (Y : ℕ → α) (i j : ℕ) (di : D (Y i)) (dj : D (Y j))
+    (a : α) (ha : D a) : amp.relative mul inv Y j i (inv a)=inv (amp.relative mul inv Y i j a)
+  have ii := g.inv_in _ di
+  unfold amp.relative
+  rw [cspa.inv_mul_rev D one mul inv g _ _ (g.mul_in _ _ ii ha) dj,cspa.inv_mul_rev D one mul inv g _ _ ii ha,cspa.inv_inv D one mul inv g _ di,g.assoc _ _ _ (g.inv_in _ dj) (g.inv_in a ha) di]
+
++ amp.over.positions (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (D Γ K : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (q : cspa.sub D Γ one mul inv) (k : cspa.sub D K one mul inv)
+    (red : α → ℕ) (h : amp.reduction N e r K one mul red)
+    (n : ℕ) (Y : ℕ → α) (reps : ∀ i<n, D (Y i)) :
+    amp.positions N e r v n Γ one mul inv (amp.over Γ K mul inv Y red)
+  refine ⟨?_,?_,?_,?_⟩
+  · intro i hi s hs j hj a o; exact o.1
+  · intro i hi; unfold amp.over amp.relative
+    have d := reps i hi
+    rw [g.mul_one _ (g.inv_in _ d),g.inv_mul _ d]; exact ⟨q.one_in,k.one_in,h.id⟩
+  · intro i hi s hs j hj a o
+    obtain ⟨a0,l,t⟩ := o
+    unfold amp.over
+    rw [amp.relative.inverse D one mul inv g Y i j (reps i hi) (reps j hj) a (q.le a a0)]
+    refine ⟨q.inv_in a a0,k.inv_in _ l,?_⟩
+    rw [amp.reduction.inverse N e r v G D K one mul inv g k red h _ l,t]
+  · intro i hi s hs j hj t ht u hu a b o p
+    obtain ⟨a0,l,la⟩ := o; obtain ⟨b0,m,lb⟩ := p
+    unfold amp.over
+    rw [amp.relative.product D one mul inv g Y i j u (reps i hi) (reps j hj) (reps u hu) a b (q.le a a0) (q.le b b0)]
+    refine ⟨q.mul_in a b a0 b0,k.mul_in _ _ l m,?_⟩
+    rw [h.product _ _ l m,la,lb]
+
++ amp.over.image (D Γ K H J : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (sub : cspa.sub D J one mul inv) (inside : ∀ a, H a → J a)
+    (red : α → ℕ) (S : ℕ → Prop) (closed : ∀ b, K b → J b → S (red b))
+    (n : ℕ) (Y : ℕ → α) (reps : ∀ i<n, J (Y i))
+    (i : ℕ) (hi : i<n) (s j : ℕ) (hj : j<n) (a : α)
+    (o : amp.over Γ K mul inv Y red i s j a) (ha : H a) : S s
+  obtain ⟨_,k,eq⟩ := o
+  rw [←eq]; apply closed _ k
+  unfold amp.relative
+  exact sub.mul_in _ _ (sub.mul_in _ _ (sub.inv_in _ (reps i hi)) (inside a ha)) (reps j hj)

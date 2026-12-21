@@ -1,0 +1,66 @@
+-- Determinants of represented finite unitary points.
+import modular.finite_unitary_sources
+import modular.cm_hom_weil_action
+import modular.cm_divided_character
+
+prop_structure cm_finite_norm_one (E : ℂ → Prop) (u : (ℂ → ℝ) → ℂ) :=
+  represented : cm_finite_phase.represented E u
+  norm : ∀ w : ℂ → ℝ, cfin_place w → complex.mul (u w) (complex.conj (u (cplace_conj w)))=complex.one
+  units_above : ∃ B : ℕ, ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → B<p → w (u w)=1
+
++ cmat.represented_finite_gl.determinant (E : ℂ → Prop) (field : csubfield E) (n : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (rep : cmat.represented_finite_gl E n A) :
+    cm_finite_phase.represented E (fun w => cmat.det n (A w))
+  have mem : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, ∀ j<n, E (A w i j)
+    intro w fw i ii j jj; obtain ⟨Y,fam,e⟩ := rep.entries i ii j jj; rw [e w fw]; exact fam.mem w fw
+  apply cm_finite_phase.represented_of_finite
+  · intro w fw; exact csubring.det_bounded E field.1 n (A w) (mem w fw)
+  · intro v w fv fw same; apply cmat.det_congr; intro i ii j jj
+    obtain ⟨Y,fam,e⟩ := rep.entries i ii j jj
+    rw [e v fv,e w fw]; exact fam.coherent v w same
+  · obtain ⟨B,bd⟩ := rep.restricted
+    use B; intro p w pw big
+    rw [cmat.is_val_gl_det_eq_one w (cpadic_place.ultrametric p w pw) n (A w) (bd p w pw big)]; linarith
+
++ cm_adelic.left_unitary.determinant (E : ℂ → Prop) (field : csubfield E) (closed : ∀ z : ℂ, E z → E (complex.conj z))
+    (n : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (entries : ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => A w i j))
+    (unit : cm_adelic.left_unitary n A) :
+    cm_finite_norm_one E (fun w => cmat.det n (A w))
+  have right := cm_adelic.left_unitary.right n A unit
+  have gl := cmat.represented_finite_gl.of_right_unitary E closed n A entries right
+  refine ⟨cmat.represented_finite_gl.determinant E field n A gl,?_,?_⟩
+  · intro w fw
+    have d := cmat.det_congr n (cmat.mul n (A w) (cmat.adj (A (cm_conj_place w)))) cmat.id (right w)
+    rw [cmat.det_mul,cmat.det_adj,cmat.det_id] at d; exact d
+  · obtain ⟨B,bd⟩ := gl.restricted
+    use B; intro p w pw after
+    exact cmat.is_val_gl_det_eq_one w (cpadic_place.ultrametric p w pw) n (A w) (bd p w pw after)
+
++ cm_finite_norm_one.local_pair (E : ℂ → Prop) (u : (ℂ → ℝ) → ℂ) (h : cm_finite_norm_one E u)
+    (w : ℂ → ℝ) (fw : cfin_place w) :
+    E (u w) ∧ u w≠complex.zero ∧ u (cplace_conj w)=complex.conj (complex.inv (u w))
+  obtain ⟨Y,fam,e⟩ := h.represented
+  have d := h.norm w fw
+  have nz : u w≠complex.zero := by intro zero; rw [zero,complex.zero_mul] at d; exact complex.one_ne_zero d.symm
+  have inv := complex.inv_unique (u w) (complex.conj (u (cplace_conj w))) d
+  have eq : u (cplace_conj w)=complex.conj (complex.inv (u w))
+    rw [inv,complex.conj_conj]
+  exact ⟨by rw [e w fw]; exact fam.mem w fw,nz,eq⟩
+
+#axioms cmat.represented_finite_gl.determinant
+#axioms cm_adelic.left_unitary.determinant
+#axioms cm_finite_norm_one.local_pair
+
+
++ cm_adelic.left_unitary.adjoint_inverse (n : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (unit : cm_adelic.left_unitary n A) :
+    cm_adelic.left_unitary n (fun w => cmat.adj (A (cm_conj_place w)))
+  intro w i ii j jj
+  have cc : cm_conj_place (cm_conj_place w)=w := cplace_conj.conj w
+  have adj : cmat.adj (cmat.adj (A (cm_conj_place (cm_conj_place w))))=A w
+    rw [cc]; funext i; funext j; exact cmat.adj_adj (A w) i j
+  have out := cm_adelic.left_unitary.right n A unit
+  change cmat.mul n (cmat.adj (cmat.adj (A (cm_conj_place (cm_conj_place w))))) (cmat.adj (A (cm_conj_place w))) i j=cmat.id i j
+  rw [adj]; exact out w i ii j jj
+
+#axioms cm_adelic.left_unitary.adjoint_inverse

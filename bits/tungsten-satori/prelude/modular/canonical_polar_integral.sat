@@ -1,0 +1,41 @@
+-- An unnormalized coefficient defined on the matrix itself.
+import modular.polar_factors_unique
+import modular.polar_integral_limit
+
++ dsnear.polar.congr (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (K Z L Y : Mat n n)
+    (u : cmat.eq_on n K L) (v : cmat.eq_on n Z Y) (x : Mat n n) :
+    dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) K Z x=
+    dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) L Y x
+  have e : cmat.eq_on n x x := by intro i hi j hj; rfl
+  have a := cmat.mul_eq_on n K L x x u e
+  have f : cmat.eq_on n (cmat.adj x) (cmat.adj x) := by intro i hi j hj; rfl
+  have b := cmat.mul_eq_on n _ _ x x (cmat.mul_eq_on n _ _ _ _ f v) e
+  unfold dsnear.polar.term
+  rw [hmat.weight_minors.congr n (dsnear.lowest_k_type n s l) _ _ a,hmat.weight_minors.congr n (fun i => -(dsnear.param_add_rho n l i)) _ _ b]
+
++ dsnear.polar.agree (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (K Z L Y : Mat n n)
+    (u : cmat.eq_on n K L) (v : cmat.eq_on n Z Y) :
+    dsnear.polar.value n s l K Z=dsnear.polar.value n s l L Y
+  have eq : dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) K Z=
+      dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) L Y
+    funext x; exact dsnear.polar.congr n s l K Z L Y u v x
+  unfold dsnear.polar.value; rw [eq]
+
+-> dsnear.polar.at (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (g : Mat n n) (c : ℂ) : Prop :=
+  ∀ K Z, cmat.in_max_compact n s K → cmat.is_indef_unitary n s Z → cmat.is_pd n Z →
+    cmat.eq_on n g (cmat.mul n K Z) → dsnear.polar.value n s l K Z=c
+
+-> dsnear.polar.integral (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (g : Mat n n) : ℂ :=
+  choice (dsnear.polar.at n s l g)
+
++ dsnear.polar.integral.spec (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ)
+    (sign : cmat.is_sign_vec n s) (g : Mat n n) (unit : cmat.is_indef_unitary n s g) :
+    dsnear.polar.at n s l g (dsnear.polar.integral n s l g)
+  obtain ⟨L,Y,X,v,u,p,lie,expY,f⟩ := cmat.exists_polar_indef_unitary n s sign g unit
+  have ex : ∃ c : ℂ, dsnear.polar.at n s l g c
+    refine ⟨dsnear.polar.value n s l L Y,?_⟩
+    intro K Z k z pd e
+    have ne := (cmat.indef_unitary_inv_eq n s sign Z z).1
+    obtain ⟨a,b⟩ := cmat.polar.unique n g K Z L Y k.2.1 pd e v.2.1 p f ne
+    exact dsnear.polar.agree n s l K Z L Y a b
+  unfold dsnear.polar.integral; exact choice.spec _ ex

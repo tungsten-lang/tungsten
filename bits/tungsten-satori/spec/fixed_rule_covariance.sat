@@ -1,0 +1,3 @@
+import modular.fixed_rule_covariance
+
+#axioms amp.source.covariance

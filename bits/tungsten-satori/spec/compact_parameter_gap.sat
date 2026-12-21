@@ -1,0 +1,10 @@
+import modular.compact_parameter_gap
+
+#axioms dsnear.count.cast
+#axioms dsnear.rho.orb
+#axioms dsnear.param.orb
+#axioms dsnear.lowest.orb
+#axioms dsnear.lowest.dominant
+#axioms dsnear.count.mono
+#axioms dsnear.param.gap
+#axioms dsnear.param.separated

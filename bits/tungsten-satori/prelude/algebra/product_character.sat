@@ -1,0 +1,43 @@
+-- Products of subgroup characters extended by zero.
+import algebra.orbital_products
+import algebra.flag_character
+
++ galg.subgroup_phase.tensor (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (M z : ℕ) (k : ℕ → ℕ → ℕ) (w : ℕ → ℕ) (H : FinGroup M z k w)
+    (p q : ℕ → ℂ) (P : galg.subgroup_phase N e m p) (Q : galg.subgroup_phase M z k q) :
+    galg.subgroup_phase (N*M) (e*M+z) (fun a y => m (a/M) (y/M)*M+k (a%M) (y%M)) (galg.tensor M p q)
+  have pos := FinGroup.pos M z k w H
+  have ok : ∀ x<N*M, galg.tensor M p q x≠complex.zero → p (x/M)≠complex.zero ∧ q (x%M)≠complex.zero
+    intro x hx nz; unfold galg.tensor at nz; constructor
+    · intro h; rw [h,complex.zero_mul] at nz; exact nz rfl
+    intro h; rw [h,complex.mul_zero] at nz; exact nz rfl
+  refine ⟨?_,?_,?_⟩
+  · have c := galg.flat_coord M e z H.one_lt
+    unfold galg.tensor; rw [c.1,c.2,P.one,Q.one,complex.one_mul]
+  · intro x hx nz
+    have a := galg.flat_range N M x hx pos
+    have b := ok x hx nz
+    unfold galg.tensor; rw [complex.norm_sq_mul,P.unit _ a.1 b.1,Q.unit _ a.2 b.2]; ring
+  intro x hx nz y hy
+  have a := galg.flat_range N M x hx pos
+  have b := ok x hx nz
+  have c := galg.flat_range N M y hy pos
+  have t := galg.flat_coord M (m (x/M) (y/M)) _ (H.mul_lt _ a.2 _ c.2)
+  unfold galg.tensor
+  rw [t.1,t.2,P.translate _ a.1 b.1 _ c.1,Q.translate _ a.2 b.2 _ c.2]; ring
+
++ galg.subgroup_phase.product (Ns ones : ℕ → ℕ) (muls : ℕ → ℕ → ℕ → ℕ) (invs : ℕ → ℕ → ℕ)
+    (ph : ℕ → ℕ → ℂ) :
+    ∀ k : ℕ, (∀ i<k, FinGroup (Ns i) (ones i) (muls i) (invs i)) →
+      (∀ i<k, galg.subgroup_phase (Ns i) (ones i) (muls i) (ph i)) →
+      galg.subgroup_phase (fg.pi_card Ns k) (fg.pi_one Ns ones k) (fg.pi_mul Ns muls k) (galg.pi_tensor Ns ph k)
+  intro k; induction k with hg hb r ih hg hb
+  · have t : galg.pi_tensor Ns ph 0=(fun _ => complex.one)
+      funext x; rfl
+    rw [t]; refine ⟨by rfl,?_,?_⟩
+    · intro x hx nz; unfold complex.norm_sq; simp
+    intro x hx nz y hy; ring
+  rw [succ_eq_add_one.nat] at hg hb ⊢
+  have g := FinGroup.pi_is_group Ns ones muls invs r (fun i hi => hg i (by omega))
+  have b := ih (fun i hi => hg i (by omega)) (fun i hi => hb i (by omega))
+  exact galg.subgroup_phase.tensor _ _ _ _ g _ _ _ _ (hg r (by omega)) _ _ b (hb r (by omega))

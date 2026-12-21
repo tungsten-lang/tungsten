@@ -1,0 +1,76 @@
+-- Geometric summation on dyadic layers of the support.
+import modular.positive_rule_cover
+
++ AmpRule.layers.sum (n : ℕ) (level : ℕ → ℕ) (v : ℕ → ℝ) (M : ℝ) (nn : 0≤M)
+    (layers : ∀ k, (∑ i<n, if level i=k then v i else 0)≤M*(1/2)^k) :
+    (∑ i<n, v i)≤2*M
+  set L := (∑ i<n, level i)+1 with hL
+  have below : ∀ i<n, level i<L
+    intro i hi; rw [hL]; have h := single_le_sum.nat level n i (by intro j hj; omega) hi; omega
+  have eq : (∑ k<L, ∑ i<n, if level i=k then v i else 0)=∑ i<n, v i
+    rw [sum_swap_real]; apply sum_congr.real; intro i hi
+    have s := sum_below.single.real (fun _ => v i) L (level i) (below i hi)
+    have e : (fun k => if level i=k then v i else 0)=(fun k => v i*(if k=level i then 1 else 0))
+      funext k; by_cases a : level i=k
+      · rw [if_pos a,if_pos (by omega)]; ring
+      rw [if_neg a,if_neg (by omega)]; ring
+    rw [e]; exact s
+  have le := sum_le.real (fun k => ∑ i<n, if level i=k then v i else 0) (fun k => M*(1/2)^k) L (fun k hk => layers k)
+  rw [eq,sum_const_mul.real] at le
+  have u : (∑ k<L, (1/2 : ℝ)^k)≤2
+    linarith [geom_sum_mul.real (1/2) L,pow_nonneg.real (1/2) L (by linarith)]
+  linarith [mul_le_mul_of_nonneg_left.real _ _ M u nn]
+
++ AmpRule.layers.power (N k : ℕ) (n : 1≤N) :
+    ((2 : ℝ)/2^k)^(8*N)*(2^(8*N+4*N*k)*4)≤16^(8*N)*(1/2)^k
+  have a : (1 : ℝ)^k=1
+    linarith [pow_le_one.real 1 k (by linarith) (by linarith),one_le_pow.real 1 k (by linarith)]
+  have b : ((2 : ℝ)/2^k)^(8*N)*(2^(8*N+4*N*k)*4)=(2^(8*N)*(2^(8*N+4*N*k)*4))/(2^k)^(8*N)
+    rw [div_pow.real]
+    rw [div_def.real (2^(8*N)) _,div_def.real (2^(8*N)*(2^(8*N+4*N*k)*4)) _]; ring
+  have d : (16 : ℝ)^(8*N)*(1/2)^k=16^(8*N)/2^k
+    have h : (1/2 : ℝ)=1 / 2 := by ring
+    rw [h,div_pow.real,a,←mul_div_assoc.real]; ring
+  rw [b,d]
+  apply (div_le_div_iff.real _ _ _ _ (pow_pos.real ((2 : ℝ)^k) (8*N) (pow_pos.real 2 k (by linarith))) (pow_pos.real 2 k (by linarith))).mpr
+  have e : (4 : ℝ)=2^2 := by ring
+  have f : (16 : ℝ)=2^4 := by ring
+  have count : 8*N+(8*N+4*N*k+2)+k≤4*(8*N)+k*(8*N)
+    have h : k≤4*N*k
+      have h1 := mul_le_mul_right.nat k 1 (4*N) (by omega)
+      have e1 : 1*k=k := by ring
+      omega
+    have e : k*(8*N)=4*N*k+4*N*k := by ring
+    omega
+  rw [e,f,←pow_mul.real,←pow_mul.real,←pow_add.real,←pow_add.real,←pow_add.real,←pow_add.real]
+  exact pow_le_pow_right.real 2 _ _ (by linarith) count
+
++ AmpRule.layers.bound (R : AmpRule α) (C : α → Prop) (p : R.positive C)
+    (level : α → ℕ) (g : α → ℝ) (N : ℕ) (A : ℝ) (n : 1≤N) (a : 0<A)
+    (decay : ∀ x, C x → 0≤g x ∧ g x≤2/2^(level x))
+    (cover : ∀ k, R.covered C (fun x => level x=k) (2^(8*N+4*N*k)) (4*A)) :
+    R.mean (fun x => (g x)^(8*N))≤2*16^(8*N)*A
+  have nn := mul_nonneg.real _ _ (pow_nonneg.real 16 (8*N) (by linarith)) (le_of_lt.real _ _ a)
+  have e : 2*16^(8*N)*A=2*(16^(8*N)*A) := by ring
+  rw [e]; unfold AmpRule.mean
+  apply AmpRule.layers.sum R.size (fun i => level (R.point i)) (fun i => complex.re (R.weight i)*(g (R.point i))^(8*N)) (16^(8*N)*A) nn
+  intro k
+  have mass := AmpRule.covered.bound R C (fun x => level x=k) p (2^(8*N+4*N*k)) (4*A) (by linarith) (cover k)
+  have pp := pow_nonneg.real ((2 : ℝ)/2^k) (8*N) (div_nonneg.real 2 (2^k) (by linarith) (pow_nonneg.real 2 k (by linarith)))
+  have scale := mul_le_mul_of_nonneg_left.real _ _ _ mass pp
+  have up := mul_le_mul_of_nonneg_right.real _ _ A (AmpRule.layers.power N k n) (by linarith)
+  have h : ((2 : ℝ)/2^k)^(8*N)*R.mass (fun x => level x=k)≤16^(8*N)*A*(1/2)^k := by linarith
+  apply le_trans.real _ _ _ _ h
+  unfold AmpRule.mass; rw [←sum_const_mul.real]
+  apply sum_le_sum_real_m50; intro i hi
+  obtain ⟨mem,r,rp,w⟩ := p.2 i hi
+  by_cases u : level (R.point i)=k
+  · rw [if_pos u,if_pos u]
+    have d := decay _ mem
+    have low := d.1
+    have high := d.2
+    rw [u] at high
+    have le := pow_le_pow_left.real _ _ (8*N) low high
+    have re : complex.re (R.weight i)=r := by rw [w]; simp
+    rw [re]; linarith [mul_le_mul_of_nonneg_left.real _ _ r le (by linarith)]
+  rw [if_neg u,if_neg u]; linarith

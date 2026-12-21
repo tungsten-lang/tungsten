@@ -1,0 +1,54 @@
+-- The direct and reversed halves give the canonical character
+-- of the full list of adjacent entries, even with extra coordinates.
+import modular.split_digit_character
+import analysis.shifted_poisson_theta
+import algebra.shift_phase
+
+-> padic_phase.root_list (k : ℕ) (A : ℕ → ℕ → ℕ) (i : ℕ) : ℕ :=
+  if 0<i ∧ i≤2*k then A (i-1) i else 0
+
++ padic_phase.root_sum (p n k : ℕ) (room : 2*k<n) (A : ℕ → ℕ → ℕ) :
+    csum n (fun i => padic_phase.digit p (padic_phase.root_list k A i))=
+      complex.add (csum k (fun i => padic_phase.digit p (A i (i+1))))
+        (csum k (fun i => padic_phase.digit p (A (2*k-(i+1)) (2*k-i))))
+  have zero : padic_phase.digit p 0=complex.zero
+    unfold padic_phase.digit; rw [complex.of_real_zero,complex.mul_zero]
+  have base : padic_phase.root_list k A 0=0 := by unfold padic_phase.root_list; trivial
+  have cut : csum (n-1) (fun i => padic_phase.digit p (padic_phase.root_list k A (i+1)))=
+      csum (2*k) (fun i => padic_phase.digit p (A i (i+1)))
+    rw [←csum.truncate (2*k) (n-1) (by omega) (fun i => padic_phase.digit p (A i (i+1)))]
+    apply csum.congr; intro i hi; unfold padic_phase.root_list
+    by_cases h : i<2*k
+    · have e : i+1-1=i := by omega
+      rw [if_pos (by omega),if_pos h,e]
+    · rw [if_neg (by omega),if_neg h,zero]
+  have eq : n=n-1+1 := by omega
+  have size : 2*k=k+k := by omega
+  have tail : csum k (fun i => padic_phase.digit p (A (k+i) (k+i+1)))=
+      csum k (fun i => padic_phase.digit p (A (2*k-(i+1)) (2*k-i)))
+    rw [←csum.rev_idx (fun i => padic_phase.digit p (A (k+i) (k+i+1))) k]
+    apply csum.congr; intro i hi
+    have a : k+(k-1-i)=2*k-(i+1) := by omega
+    have b : k+(k-1-i)+1=2*k-i := by omega
+    rw [b,a]
+  have split := csum.split_add k k (fun i => padic_phase.digit p (A i (i+1)))
+  rw [tail,←size] at split
+  rw [eq,csum.succ_zero,base,zero,complex.zero_add,cut,split]
+
++ padic_phase.root_character (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (n k : ℕ) (room : 2*k<n) (A : ℕ → ℕ → ℕ) (valid : fmat.valid p n A) (u v : ℂ)
+    (front : u=csum k (fun i => padic_phase.digit p (A i (i+1))))
+    (back : v=csum k (fun i => padic_phase.digit p (A (2*k-(i+1)) (2*k-i)))) :
+    complex.mul (padic_phase.char p w u) (padic_phase.char p (cm_conj_place w) v)=
+      ff.canonical_phase p (fmat.simple_roots (zmod.add p) n k A)
+  have lt : ∀ i<n, padic_phase.root_list k A i<p
+    intro i hi; unfold padic_phase.root_list
+    by_cases h : 0<i ∧ i≤2*k
+    · rw [if_pos h]; exact valid (i-1) (by omega) i hi
+    · rw [if_neg h]; have a := pw.1.1; omega
+  have a := padic_phase.primary_sum p pw.1 k (fun i => A i (i+1))
+  have b := padic_phase.primary_sum p pw.1 k (fun i => A (2*k-(i+1)) (2*k-i))
+  have e := padic_phase.digit_sum p w pw n (padic_phase.root_list k A) lt
+  rw [padic_phase.root_sum p n k room A,pfr.e_add] at e
+  rw [front,back,padic_phase.primary_char p w pw _ a,padic_phase.primary_char p _ (cm_conj_place.is_place p w pw) _ b]
+  exact e

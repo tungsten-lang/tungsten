@@ -1,0 +1,20 @@
+-- Discrete-series comparison for the separated labels.
+import modular.compact_splitting_identity
+
++ dsnear.matching.of_gap (n : ℕ) (ε l : ℕ → ℤ) (h : ℕ) (T : ℝ)
+    (dim : 1≤n) (sign : cmat.is_sign_vec n (fun i => (ε i : ℝ))) (gap : orb.has_gap n ε l h) (time : 1≤T) :
+    dsnear.matching n (fun i => (ε i : ℝ)) l T
+  have dom := dsnear.lowest.dominant n ε l h gap
+  exact dsnear.matching.of_splitting n _ l T dim sign gap.1 dom (dsnear.splitting.of_gap n ε l h gap) time
+
++ LaplacePair.local_factors.divergence (P : LaplacePair α) (u a : ℕ) (l : ℕ → ℤ)
+    (v : P.local_factors u a l) : dsnear.divergence_identity (P.d+P.r) P.sign l
+  obtain ⟨ε,e,gap⟩ := v.param
+  rw [e]; exact dsnear.divergence_identity.of_gap _ ε l _ gap
+
++ LaplacePair.local_factors.canonical (P : LaplacePair α) (u a : ℕ) (l : ℕ → ℤ)
+    (v : P.local_factors u a l) : P.canonical u a l
+  have p := LaplacePair.local_factors.divergence P u a l v
+  have zero := dsnear.zero_mean.of_divergence _ _ _ p
+  have r := (dsnear.variation.iff _ _ _).mpr zero
+  exact LaplacePair.split.canonical P u a l (LaplacePair.local_factors.split P u a l v r)

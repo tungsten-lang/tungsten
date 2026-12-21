@@ -1,0 +1,43 @@
+-- Upper triangular block matrices with diagonal one act trivially
+-- on the lowest compact weight, in the ordering of the parameter.
+import modular.conjugate_compact_limits
+
++ hmat.czpow.identity (a : ℤ) : hmat.czpow complex.one a=complex.one
+  unfold hmat.czpow; by_cases h : 0≤a
+  · rw [if_pos h,cpow_nat.one]
+  rw [if_neg h,cpow_nat.one]; exact complex.inv_unique _ _ (by ring)
+
++ hds.diag_char.unipotent (n : ℕ) (w : ℕ → ℤ) (A : ℕ → ℕ → ℂ)
+    (one : ∀ i<n, A i i=complex.one) : hds.diag_char n w A=complex.one
+  unfold hds.diag_char
+  induction n with one m ih one
+  · rw [cprod_c.zero_eq]
+  rw [succ_eq_add_one.nat] at one ⊢
+  rw [cprod_c.succ_eq,ih (by intro i hi; exact one i (by omega)),one m (by omega),hmat.czpow.identity]; ring
+
+-> dsnear.upper (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (A : Mat n n) : Prop :=
+  cmat.in_block_diag_alg n s A ∧ (∀ i<n, A i i=complex.one) ∧ ∀ i<n, ∀ j<n, l j<l i → A i j=complex.zero
+
++ dsnear.upper.trivial (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (A : Mat n n)
+    (sign : cmat.is_sign_vec n s) (reg : ∀ i<n, ∀ j<n, l i=l j → i=j)
+    (dom : hds.is_k_dominant n s (fun i => -l i) (dsnear.lowest_k_type n s l))
+    (u : dsnear.upper n s l A) (ne : cmat.det n A≠complex.zero)
+    (x : Mat n n) (k : cmat.in_max_compact n s x) :
+    hmat.weight_minors n (dsnear.lowest_k_type n s l) (cmat.mul n A x)=hmat.weight_minors n (dsnear.lowest_k_type n s l) x
+  have ord : ∀ i<n, ∀ j<n, -l i= -l j → i=j
+    intro i hi j hj e; exact reg i hi j hj (by omega)
+  have b : hmat.is_borel_mat n (fun i => -(-l i)) A
+    refine ⟨ne,?_⟩; intro i hi j hj e; exact u.2.2 i hi j hj (by omega)
+  have hx := (cmat.indef_unitary_inv_eq n s sign x k.1).1
+  have a := hds.weight_minors_opp_borel_mul n s (fun i => -l i) (dsnear.lowest_k_type n s l) ord dom x A hx u.1 b
+  rw [a,hds.diag_char.unipotent n _ A u.2.1]; ring
+
++ dsnear.upper.mean (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (A X : Mat n n) (v : ℂ)
+    (sign : cmat.is_sign_vec n s) (reg : ∀ i<n, ∀ j<n, l i=l j → i=j)
+    (dom : hds.is_k_dominant n s (fun i => -l i) (dsnear.lowest_k_type n s l))
+    (u : dsnear.upper n s l A) (ne : cmat.det n A≠complex.zero)
+    (h : dsnear.mean n s l cmat.id X v) : dsnear.mean n s l A X v
+  apply dsnear.mean.transfer n s l cmat.id X A X v h
+  intro x k; rw [dsnear.polar.unframed]
+  have e := dsnear.upper.trivial n s l A sign reg dom u ne x k
+  unfold dsnear.polar.term; rw [e,complex.mul_conj]

@@ -1,0 +1,8 @@
+import modular.signed_column_pairing
+
+#axioms cmat.diag_real.hermitian
+#axioms cmat.diag_real.apply
+#axioms cmat.cross_gram.signed
+#axioms cmat.cross_gram.real
+#axioms cmat.cross_gram.columns
+#axioms cmat.cross_gram.replace

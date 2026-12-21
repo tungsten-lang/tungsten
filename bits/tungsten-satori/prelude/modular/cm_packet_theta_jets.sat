@@ -1,0 +1,254 @@
+-- Lattice charts for represented Heisenberg sums and finite Weil images.
+import modular.cm_rational_vacuum_transport
+import modular.cm_lattice_charts
+import modular.weyl_shell_row
+import modular.cm_weil_exact_equivariance
+
++ FiniteVacuumPacket.charted (N0 d s n : ℕ) (par : cm_params N0 d) (positive : 1≤n) (F : FiniteVacuumPacket) (dim : F.coordinates=n) :
+    let N := cm_N1 N0 s in
+    (∀ j<F.terms, csdr.rep_pt d N n (F.center j)) →
+    (∀ j<F.terms, ∀ X : (ℂ → ℝ) → ℕ → ℂ, F.phase j X=cm_adelic.translate_phase d N F.coordinates (F.center j) X) →
+    crp.charted d N n F.value
+  intro rep physical
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  set v := cm_adelic.vacuum d N n with hv
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have wvalue := FiniteVacuumPacket.act_vacuum F d N physical; rw [dim,←hv] at wvalue
+  obtain ⟨D,clear⟩ := FiniteVacuumPacket.represented_phase_denominator F d N ok (by intro j jj i ii; exact rep j jj i (by rw [←dim]; exact ii))
+  have rational := FiniteVacuumPacket.rational_comb N0 d s n D par F dim
+  simp only [←hN,←hE] at rational
+  obtain ⟨t,rat,identity⟩ := rational clear rep physical
+  have vac : ∀ x : ℕ → ℂ, cthj.rat_vec d N n x → v (cm_adelic.diagonal d N x)≠complex.zero →
+      ∀ i<n, cnf_int E (complex.mul (ccm_box.den N) (x i))
+    intro x xx nz
+    have supp := ccl.vac_supp N0 d s n par x; simp only [←hN,←hE,←hv] at supp
+    exact supp xx nz
+  have supp : ∀ x : ℕ → ℂ, cthj.rat_vec d N n x → F.value (cm_adelic.diagonal d N x)≠complex.zero →
+      ∀ i<n, cnf_int (cm_field d N) (complex.mul (ccm_box.den (N*(N*D))) (x i))
+    intro x xx nz
+    set z := cm_adelic.diagonal d N x with hz
+    set term := fun j => ctd.rho d N n (t j) v z with ht
+    have sum : F.value z=csum F.terms (fun j => complex.mul (F.coefficient j) (term j))
+      rw [identity,cwte.comb_def,ht,hv]
+    have hit : ∃ j<F.terms, term j≠complex.zero
+      by_contra none; apply nz
+      rw [sum]; apply csum.zero_of_all_zero; intro j jj
+      have zero : term j=complex.zero := by by_contra ne; exact none ⟨j,jj,ne⟩
+      rw [zero,complex.mul_zero]
+    obtain ⟨j,jj,nzj⟩ := hit
+    have ints : ∀ i<n, cnf_int (cm_field d N) (complex.mul (ccm_box.den (N*D)) (t j i)) := by rw [←hE]; exact (rat j jj).2
+    have support := ccl.supp_rho d N n N (N*D) ok v (t j) (rat j jj).1 ints (by rw [←hE]; exact vac)
+    have moved := support x xx
+    rw [←hz] at moved; rw [ht] at nzj
+    exact moved nzj
+  have np := ok.N1_pos; have dp := clear.positive
+  have support_pos : 1≤N*(N*D) := by nlinarith
+  apply ccl.charted_of d N n (N*(N*D)) ok positive support_pos F.value supp (∑ j<F.terms, complex.abs (F.coefficient j)*1)
+  intro x xx; rw [←wvalue]
+  exact FiniteVacuumPacket.act_abs_bound F d N v 1 (by intro z; rw [hv]; exact ccl.vac_abs_le d N n z) _
+
+#axioms FiniteVacuumPacket.charted
+
++ cwop.omega.charted (N0 d s n : ℕ) (par : cm_params N0 d) (positive : 1≤n) (g : (ℂ → ℝ) → Mat n n)
+    (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    let N := cm_N1 N0 s in
+    (∀ k<K, csdr.rep_pt d N n (u k)) → crp.charted d N n (cwop.omega d N n g c K u f)
+  intro rep
+  set N := cm_N1 N0 s with hN; set T := cwop.vacuum_packet d N n g c K u f with hT
+  have dim : T.coordinates=n := by rw [hT]; rfl
+  have count : T.terms=K := by rw [hT]; rfl
+  have physical : ∀ k<T.terms, ∀ X : (ℂ → ℝ) → ℕ → ℂ, T.phase k X=cm_adelic.translate_phase d N T.coordinates (T.center k) X
+    intro k kk X; rw [hT]; rfl
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have represented : ∀ k<T.terms, csdr.rep_pt d N n (T.center k)
+    intro k kk; rw [count] at kk; rw [hT]
+    exact cwop.rep_neg d N n ok (u k) (rep k kk)
+  have chart := FiniteVacuumPacket.charted N0 d s n par positive T dim
+  simp only [←hN] at chart
+  have eq := (cwop.vacuum_packet.physical d N n g c K u f).2.2; rw [←hT] at eq
+  rw [eq]; exact chart represented physical
+
+-- The block-diagonal matrix on archimedean coordinates induced by a CM action.
+-> clus.arch_matrix (d N n : ℕ) (B : Mat n n) : Mat (euler_totient N*n) (euler_totient N*n) :=
+  fun p q => if p<euler_totient N*n ∧ p/n=q/n then ctp.emb d N (p/n) (B (p%n) (q%n)) else complex.zero
+
++ clus.arch_matrix.apply (d N n : ℕ) (B : Mat n n) (y : Vec (euler_totient N*n)) :
+    clus.arch d N n B y=(fun p => csum (euler_totient N*n) (fun q => complex.mul (clus.arch_matrix d N n B p q) (y q)))
+  funext p
+  by_cases pp : p<euler_totient N*n
+  · have pos : 0<n := by by_contra no; have zero : n=0 := by omega; rw [zero,mul_zero.nat] at pp; omega
+    have page : p/n<euler_totient N := (div_lt_iff_lt_mul.nat p (euler_totient N) n pos).mpr pp
+    set row := fun a => csum n (fun j => complex.mul (ctp.emb d N (p/n) (B (p%n) j)) (y (a*n+j))) with hrow
+    rw [clus.arch_eval d N n B y p pp,csum.split_mul]
+    have one : ∀ a<euler_totient N, csum n (fun j => complex.mul (clus.arch_matrix d N n B p (n*a+j)) (y (n*a+j)))=
+        (if a=p/n then row a else complex.zero)
+      intro a aa
+      have indices : ∀ j<n, (n*a+j)/n=a ∧ (n*a+j)%n=j
+        intro j jj; rw [mul_comm.nat n a]; exact ccl.divmod n a j jj
+      by_cases hit : a=p/n
+      · rw [if_pos hit,hrow]; apply csum.congr; intro j jj
+        have iq := indices j jj; unfold clus.arch_matrix; rw [iq.1,iq.2,if_pos ⟨pp,hit.symm⟩,mul_comm.nat n a]
+      · rw [if_neg hit]; apply csum.zero_of_all_zero; intro j jj
+        have iq := indices j jj; unfold clus.arch_matrix; rw [iq.1,if_neg (by intro h; exact hit h.2.symm),complex.zero_mul]
+    rw [csum.congr (euler_totient N) _ _ one,csum.single (euler_totient N) (p/n) row page,hrow]
+  · rw [clus.arch_out d N n B y p pp]
+    symm; apply csum.zero_of_all_zero; intro q qq
+    unfold clus.arch_matrix; rw [if_neg (by intro h; exact pp h.1),complex.zero_mul]
+
++ cwtq.mv_jet_arch (d N n D : ℕ) (c kappa : ℂ) (B : Mat n n) (f g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (fchart : crp.charted d N n f) (gchart : crp.charted d N n g)
+    (transport : ∀ y : ℕ → ℂ, ctd.theta d N n g y=complex.mul kappa (ctd.theta d N n f (clus.arch d N n B y)))
+    (P : (ℕ → ℕ) → ℂ) (degree : mvpoly.deg_le (euler_totient N*n) D P) :
+    let a := euler_totient N*n in
+    let Q := mvpoly.lin_subst a a (cmat.transpose (clus.arch_matrix d N n B)) P in
+    mv_jet a D P (csd.jet_series d N n c g)=complex.mul kappa (mv_jet a D Q (csd.jet_series d N n c f))
+  have move : ∀ y : ℕ → ℂ, ctd.theta d N n g y=complex.mul kappa (ctd.theta d N n f (fun p => csum (euler_totient N*n) (fun q => complex.mul (clus.arch_matrix d N n B p q) (y q))))
+    intro y; rw [←clus.arch_matrix.apply d N n B y]; exact transport y
+  exact cwtq.mv_jet_lin d N n D c kappa (clus.arch_matrix d N n B) f g fchart gchart move P degree
+
+#axioms cwop.omega.charted
+#axioms clus.arch_matrix.apply
+#axioms cwtq.mv_jet_arch
+
++ clus.arch_matrix.transpose_entry (d N n : ℕ) (G : Mat n n) (p q : ℕ) (pp : p<euler_totient N*n) (qq : q<euler_totient N*n) :
+    cmat.transpose (clus.arch_matrix d N n G) p q=clus.arch_matrix d N n (cmat.transpose G) p q
+  unfold cmat.transpose clus.arch_matrix
+  by_cases same : p/n=q/n
+  · rw [if_pos ⟨qq,same.symm⟩,if_pos ⟨pp,same⟩,same]
+  · rw [if_neg (by intro hit; exact same hit.2.symm),if_neg (by intro hit; exact same hit.2)]
+
++ clus.arch_matrix.transpose_apply (d N n : ℕ) (G : Mat n n) (x : Vec (euler_totient N*n)) (p : ℕ) (pp : p<euler_totient N*n) :
+    csum (euler_totient N*n) (fun q => complex.mul (cmat.transpose (clus.arch_matrix d N n G) p q) (x q))=
+      clus.arch d N n (cmat.transpose G) x p
+  rw [clus.arch_matrix.apply d N n (cmat.transpose G) x]
+  apply csum.congr; intro q qq
+  rw [clus.arch_matrix.transpose_entry d N n G p q pp qq]
+
+-- With row-major Hom coordinates, a finite action Y ↦ A Y B induces on jet variables
+-- Z_tau ↦ emb_tau(A^T) Z_tau emb_tau(B^T), with distinct CM places kept in distinct blocks.
++ clus.arch_matrix.hom_transpose (d N n r : ℕ) (ok : ctp.field_ok d N) (A : Mat n n) (B : Mat r r)
+    (aE : ∀ i<n, ∀ j<n, cm_field d N (A i j)) (bE : ∀ i<r, ∀ j<r, cm_field d N (B i j)) :
+    let m := n*r in let G := cmat.kronecker r A (cmat.transpose B) in let M := clus.arch_matrix d N m G in
+    let AL := fun t i j => ctp.emb d N t (A j i) in let BR := fun t i j => ctp.emb d N t (B j i) in
+    ∀ (x : Vec (euler_totient N*m)) (t : ℕ), t<euler_totient N → ∀ i<n, ∀ j<r,
+    csum (euler_totient N*m) (fun q => complex.mul (cmat.transpose M ((t*n+i)*r+j) q) (x q))=
+      cmat.mul r (cmat.mul n (AL t) (csm.zblock n r x t)) (BR t) i j
+  intro x t tt i ii j jj
+  set m := n*r with hm; set G := cmat.kronecker r A (cmat.transpose B) with hG
+  set M := clus.arch_matrix d N m G with hM
+  set AL := fun t i j => ctp.emb d N t (A j i) with hAL; set BR := fun t i j => ctp.emb d N t (B j i) with hBR
+  have ij : i*r+j<m := by rw [hm]; nlinarith
+  have p_lt := clus.block_lt m (euler_totient N) t (i*r+j) tt ij
+  have index : (t*n+i)*r+j=t*m+(i*r+j) := by rw [hm]; ring
+  rw [index,hM,clus.arch_matrix.transpose_apply d N m G x _ p_lt,clus.arch_block d N m (cmat.transpose G) x t (i*r+j) tt ij]
+  have composed : csum m (fun k => complex.mul (ctp.emb d N t (cmat.transpose G (i*r+j) k)) (x (t*m+k)))=
+      csum n (fun a => csum r (fun b => complex.mul (complex.mul (AL t i a) (csm.zblock n r x t a b)) (BR t b j)))
+    have length : csum m (fun k => complex.mul (ctp.emb d N t (cmat.transpose G (i*r+j) k)) (x (t*m+k)))=
+        csum n (fun a => csum r (fun b => complex.mul (ctp.emb d N t (cmat.transpose G (i*r+j) (r*a+b))) (x (t*m+(r*a+b)))))
+      have split := csum.split_mul n r (fun k => complex.mul (ctp.emb d N t (cmat.transpose G (i*r+j) k)) (x (t*m+k)))
+      rw [←hm] at split; exact split
+    rw [length]; apply csum.congr; intro a aa; apply csum.congr; intro b bb
+    have left_ix := ccl.divmod r i j jj
+    have right_ix := ccl.divmod r a b bb
+    have idx : r*a+b=a*r+b := by ring
+    have xyz : t*m+(a*r+b)=(t*n+a)*r+b := by rw [hm]; ring
+    rw [idx,hG]; unfold cmat.transpose cmat.kronecker
+    rw [left_ix.1,left_ix.2,right_ix.1,right_ix.2,csv.emb_mul d N t ok tt _ _ (aE a aa i ii) (bE j jj b bb),xyz,hAL,hBR,csm.zblock_apply]
+    ring
+  rw [composed,csum.swap]; unfold cmat.mul
+  apply csum.congr; intro b bb
+  rw [csum.scale_right,hAL,hBR]
+
+#axioms clus.arch_matrix.transpose_entry
+#axioms clus.arch_matrix.transpose_apply
+#axioms clus.arch_matrix.hom_transpose
+
+-- A concrete rational matrix and the two CM factors for the Schur gauge change.
++ clus.arch_matrix.hom_gauge (d N n r : ℕ) (ok : ctp.field_ok d N) (positive : 0<r)
+    (eps : Mat n n) (gamma : Mat r r) (left : cmat.is_unitary n cmat.id eps) (right : cmat.is_unitary r cmat.id gamma)
+    (eE : ∀ i<n, ∀ j<n, cm_field d N (eps i j)) (gE : ∀ i<r, ∀ j<r, cm_field d N (gamma i j)) :
+    let m := n*r in let G := cmat.kronecker r (cmat.transpose eps) (cmat.adj gamma) in
+    let T := euler_totient N in let M := clus.arch_matrix d N m G in
+    let Gi := ckgp.emb_fam d N (cmat.adj gamma) in
+    cmat.is_unitary m cmat.id G ∧ (∀ i<m, ∀ j<m, cm_field d N (G i j)) ∧
+    (∀ t<T, ∀ i<r, ∀ j<r, cmat.mul r (Gi t) (ckgp.emb_fam d N gamma t) i j=cmat.id i j) ∧
+    (∀ (x : Vec (T*m)) (t : ℕ), t<T → ∀ i<n, ∀ j<r,
+      csum (T*m) (fun q => complex.mul (cmat.transpose M ((t*n+i)*r+j) q) (x q))=
+        cmat.mul r (cmat.mul n (ckgp.emb_fam d N eps t) (csm.zblock n r x t)) (Gi t) i j)
+  set m := n*r with hm; set E := cm_field d N with hE
+  set A := cmat.transpose eps with hA; set B := cmat.adj gamma with hB
+  set G := cmat.kronecker r A B with hG; set T := euler_totient N with hT
+  set M := clus.arch_matrix d N m G with hM; set Gi := ckgp.emb_fam d N B with hGi
+  have aE : ∀ i<n, ∀ j<n, E (A i j) := by intro i ii j jj; rw [hA]; unfold cmat.transpose; exact eE j jj i ii
+  have ge : ∀ i<r, ∀ j<r, cm_field d N (gamma i j) := by rw [←hE]; exact gE
+  have bE := cwte.adj_field d N r ok gamma ge; rw [←hB,←hE] at bE
+  have ringE := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at ringE
+  have aU : cmat.is_unitary n cmat.id A := by rw [hA]; exact cmat.unitary_transpose n eps left
+  have bU : cmat.is_unitary r cmat.id B := by rw [hB]; exact cmat.unitary_adjoint r gamma right
+  have u := cmat.kronecker_is_unitary n r positive cmat.id cmat.id A B aU bU
+  rw [←hm,←hG] at u
+  have unit : cmat.is_unitary m cmat.id G
+    intro p pp q qq
+    have kron := u p pp q qq
+    have gram : ∀ x<m, ∀ y<m, cmat.kronecker r cmat.id cmat.id x y=cmat.id x y
+      intro x xx y yy; exact cmat.kronecker_id n r positive x y (by rw [←hm]; exact xx) (by rw [←hm]; exact yy)
+    have agree : ∀ j<m, cmat.mul m (cmat.adj G) (cmat.kronecker r cmat.id cmat.id) p j=cmat.mul m (cmat.adj G) cmat.id p j
+      intro j jj; unfold cmat.mul; apply csum.congr; intro k kk; rw [gram k kk j jj]
+    have replace : cmat.mul m (cmat.mul m (cmat.adj G) (cmat.kronecker r cmat.id cmat.id)) G p q=
+        cmat.mul m (cmat.mul m (cmat.adj G) cmat.id) G p q
+      unfold cmat.mul; apply csum.congr; intro j jj
+      have eq := agree j jj; unfold cmat.mul at eq; rw [eq]
+    rw [replace,gram p pp q qq] at kron; exact kron
+  have entries : ∀ i<m, ∀ j<m, E (G i j)
+    intro i ii j jj; rw [hG]; exact cmat.kronecker_subring n r positive E ringE.1 A B aE bE i j (by rw [←hm]; exact ii) (by rw [←hm]; exact jj)
+  have inverse : ∀ t<T, ∀ i<r, ∀ j<r, cmat.mul r (Gi t) (ckgp.emb_fam d N gamma t) i j=cmat.id i j
+    intro t tt i ii j jj
+    set a := fun k => complex.mul (B i k) (gamma k j) with ha
+    have ra : ∀ k<r, cm_field d N (a k)
+      intro k kk; rw [ha,←hE]; exact ringE.1.2.2.2.2 _ _ (bE i ii k kk) (gE k kk j jj)
+    have tt' : t<euler_totient N := by rw [←hT]; exact tt
+    have total : cmat.mul r (Gi t) (ckgp.emb_fam d N gamma t) i j=ctp.emb d N t (cmat.mul r B gamma i j)
+      unfold cmat.mul; rw [←ha,csv.emb_csum d N t ok tt' r a ra]
+      apply csum.congr; intro k kk; rw [hGi,ha]; unfold ckgp.emb_fam
+      rw [csv.emb_mul d N t ok tt' _ _ (by rw [←hE]; exact bE i ii k kk) (ge k kk j jj)]
+    have id := cmat.unitary_adj_mul_eq_id r gamma right i ii j jj; rw [←hB] at id
+    rw [total,id]; unfold cmat.id
+    by_cases eq : i=j
+    · rw [if_pos eq,csv.emb_one d N t ok tt']
+    · rw [if_neg eq,csv.emb_zero d N t ok tt']
+  refine ⟨unit,entries,inverse,?_⟩
+  set R := cmat.transpose B with hR
+  have back : cmat.transpose R=B := by rw [hR]; funext i; funext j; exact cmat.transpose_transpose B i j
+  have re : ∀ i<r, ∀ j<r, cm_field d N (R i j) := by intro i ii j jj; rw [hR,←hE]; unfold cmat.transpose; exact bE j jj i ii
+  have law := clus.arch_matrix.hom_transpose d N n r ok A R (by rw [←hE]; exact aE) re
+  simp only [←hm,back,←hG,←hT,←hM] at law
+  intro x t tt i ii j jj
+  have result := law x t tt i ii j jj
+  rw [hGi]; unfold ckgp.emb_fam
+  rw [hA,hR] at result; unfold cmat.transpose at result
+  exact result
+
+#axioms clus.arch_matrix.hom_gauge
+
++ cwee.theta_inv.packet_transport (N0 d s n : ℕ) (par : cm_params N0 d) (inv : cwee.theta_inv N0 d s n)
+    (gamma : Mat n n) (unit : cmat.is_unitary n cmat.id gamma) :
+    let N := cm_N1 N0 s in (∀ i<n, ∀ j<n, cm_field d N (gamma i j)) →
+    ∀ c : ℂ, cwop.rational_translate_theta_transport d N n gamma c (complex.mul c (complex.inv (cwop.act_scalar N0 d s n (fun _ => gamma))))
+  intro entries c
+  unfold cwop.rational_translate_theta_transport
+  intro J a t rat F agree K u rep source y
+  exact cwee.kappa_of_theta_inv N0 d s n par inv gamma unit entries c J a t rat F agree K u rep source y
+
+#axioms cwee.theta_inv.packet_transport
+
++ cwee.theta_inv.packet_transport_normalized (N0 d s n : ℕ) (inv : cwee.theta_inv N0 d s n)
+    (gamma : Mat n n) (unit : cmat.is_unitary n cmat.id gamma) :
+    let N := cm_N1 N0 s in (∀ i<n, ∀ j<n, cm_field d N (gamma i j)) →
+    cwop.rational_translate_theta_transport d N n gamma (cwop.act_scalar N0 d s n (fun _ => gamma)) complex.one
+  intro entries
+  unfold cwop.rational_translate_theta_transport
+  intro J a t rat F agree K u rep source y
+  rw [complex.one_mul]
+  exact inv gamma unit entries J a t rat F agree K u rep source y
+
+#axioms cwee.theta_inv.packet_transport_normalized

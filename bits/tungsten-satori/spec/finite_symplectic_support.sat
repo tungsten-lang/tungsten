@@ -1,0 +1,5 @@
+import modular.finite_symplectic_support
+
+#axioms cwfc.average.support
+#axioms cwfc.average.restrict
+#axioms cwfc.average.separate

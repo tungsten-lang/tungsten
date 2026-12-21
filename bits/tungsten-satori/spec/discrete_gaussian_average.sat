@@ -1,0 +1,9 @@
+import modular.discrete_gaussian_average
+
+#axioms dsnear.divide_exp
+#axioms dsnear.kappa.bounds
+#axioms dsnear.average.gaussian
+#axioms dsnear.linear.eq
+#axioms dsnear.linear.neg
+#axioms dsnear.half
+#axioms dsnear.average.half

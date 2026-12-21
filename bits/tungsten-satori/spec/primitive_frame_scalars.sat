@@ -1,0 +1,12 @@
+import modular.primitive_frame_scalars
+
+#axioms frame_scalar.trace_cubic
+#axioms frame_scalar.exists_root
+#axioms frame_scalar.unit_left
+#axioms frame_scalar.differences
+#axioms frame_scalar.separated
+#axioms frame_scalar.five_real
+#axioms frame_scalar.avoid
+#axioms frame_scalar.at_most_one
+#axioms frame_scalar.exclusions
+#axioms frame_scalar.choose

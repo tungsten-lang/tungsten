@@ -1,0 +1,8 @@
+import modular.graded_reindex
+
+#axioms cuwa.respects.mul
+#axioms cuwa.respects.identity
+#axioms cuwa.reindex.id
+#axioms cuwa.reindex.inverse
+#axioms cuwa.reindex.gram
+#axioms cuwa.reindex.compatible

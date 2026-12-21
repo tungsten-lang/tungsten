@@ -1,0 +1,32 @@
+-- Descend a partial map along two observations. A prescribed value
+-- outside the image makes vanishing on either axis easy to retain.
+import choice
+
+-> pair_descent.fibre (P : α → Prop) (a b : α → β) (v : α → γ) (z : γ) (p q : β) (w : γ) : Prop :=
+  (∀ x, P x → a x=p → b x=q → w=v x) ∧ (w≠z → ∃ x, P x ∧ a x=p ∧ b x=q ∧ w=v x)
+
++ pair_descent (P : α → Prop) (a b : α → β) (v : α → γ) (z : γ)
+    (eq : ∀ x y, P x → P y → a x=a y → b x=b y → v x=v y) :
+    ∃ K : β → β → γ, (∀ x, P x → K (a x) (b x)=v x) ∧
+      ∀ p q, K p q≠z → ∃ x, P x ∧ a x=p ∧ b x=q ∧ K p q=v x
+  have ex : ∀ p q, ∃ w, pair_descent.fibre P a b v z p q w
+    intro p q; unfold pair_descent.fibre
+    by_cases h : ∃ x, P x ∧ a x=p ∧ b x=q
+    · obtain ⟨x,hx,f,g⟩ := h
+      refine ⟨v x,?_,?_⟩
+      · intro y hy u t; exact eq x y hx hy (by rw [f,u]) (by rw [g,t])
+      · intro ne; exact ⟨x,hx,f,g,by rfl⟩
+    refine ⟨z,?_,?_⟩
+    · intro x hx f g; exfalso; exact (h ⟨x,hx,f,g⟩)
+    · intro ne; exfalso; exact (ne (by rfl))
+  refine ⟨fun p q => choice (pair_descent.fibre P a b v z p q),?_,?_⟩
+  · intro x hx; exact (choice.spec (pair_descent.fibre P a b v z (a x) (b x)) (ex (a x) (b x))).1 x hx (by rfl) (by rfl)
+  · intro p q; exact (choice.spec (pair_descent.fibre P a b v z p q) (ex p q)).2
+
++ pair_descent.single (P : α → Prop) (a : α → β) (v : α → γ) (z : γ)
+    (eq : ∀ x y, P x → P y → a x=a y → v x=v y) :
+    ∃ K : β → γ, (∀ x, P x → K (a x)=v x) ∧
+      ∀ p, K p≠z → ∃ x, P x ∧ a x=p ∧ K p=v x
+  obtain ⟨B,read,live⟩ := pair_descent P a a v z (by intro x y hx hy e t; exact eq x y hx hy e)
+  refine ⟨fun p => B p p,read,?_⟩
+  intro p ne; obtain ⟨x,hx,h,g,r⟩ := live p p ne; exact ⟨x,hx,h,r⟩

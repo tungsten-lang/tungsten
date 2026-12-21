@@ -1,0 +1,13 @@
+import algebra.orbital_products
+
+#axioms galg.flat_coord
+#axioms galg.flat_range
+#axioms galg.conjugate.tensor
+#axioms galg.tensor.l2
+#axioms galg.class_mean.tensor
+#axioms galg.phase_budget.of_cover
+#axioms galg.phase_budget.tensor
+#axioms galg.phase_budget.product
+#axioms prod_one_add.remaining
+#axioms prod_one_add.le_two
+#axioms galg.phase_budget.product_le_two

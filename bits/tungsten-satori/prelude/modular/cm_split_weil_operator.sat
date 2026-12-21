@@ -1,0 +1,1241 @@
+-- The finite Weil operator ω_W on the split space W = V ⊕ V⁻ at matrices that are NOT block diagonal, the Siegel parabolic,
+-- and cmsl's open input (M3) `hcomm` (θ-invariance by doubling; grh-compact MixedModel/NameWeilAction.lean, ZeroTermLaw.lean,
+-- DualPair/PairSplitting.lean:34; Lean `omega_finHeisenbergOp`).  Conventions of modules A/B/E/TG (chsp., cswt., cmsl.,
+-- cmzt.): W(𝔸_f) points have n + n coordinates (V first), J_W = diag(I_n, −I_n) = `chsp.jsig n`, X = {(v, v)}, Y = {(v, −v)},
+-- x a + y b = `cmsl.xy n a b`, ω_W = `cswt.omega_W` (source system (K, u), scalar c), H_W = `cswt.heis_W`.
+--
+-- This module proves (0 custom axioms):
+--   1. U(J_W)-INVARIANCE OF THE W-BICHARACTER B_W(y, x) = B(y, x) conj B(y'', x'') (`cswo.bw`): `cswo.bw_mv` for every place
+--      family G with G(w̄)† J_W G(w) = J_W (`cswo.wunit`; rational p ∈ U(J_W)(E): `cswo.wunit_const`), via the signed
+--      pairing ⟨P u, J Q v⟩ = ⟨u, J v⟩ (`cswo.jdot_unit`) and the head − tail phase argument (`cswo.arg_mv`).
+--   2. (M3) HEISENBERG COVARIANCE AND SOURCE SYSTEMS FOR ω_W AT NON-BLOCK-DIAGONAL G: `cswo.omega_heis`
+--      ω_W(G) H_W(G x) F = H_W(x) ω_W(G) F with the shifted sources u_k − x, and `cswo.sources_heis` (u_k − x is a source
+--      system of (G, H_W(G x) F)); bilinearity of B_W (`cswo.bw_add_left/right`), |B_W| = 1 (`cswo.bw_unit`), the
+--      Heisenberg law H_W(a + b) = conj B_W(b, a) H_W(a) H_W(b) (`cswo.heis_comp`), locality (`cswo.heis_W_congr`).
+--   3. THE SIEGEL PARABOLIC WITH cmsl's EXACT MAPS: p (y ξ) = x(βξ) + y(δξ), β = `cmsl.pb`, δ = `cmsl.pd` (`cswo.parabolic_y`);
+--      `cswo.omega_parabolic`: H_W(y ξ) ω_W(p) F = ω_W(p) H_W(x βξ + y δξ) F; `cswo.heis_xy`: H_W(x c + y D) =
+--      conj φ(c, D) H_W(x c) H_W(y D), with the explicit commutator phase φ = ψ_f(r(D, c)) conj ψ_f(r(−D, c)) (`cswo.phase_eq`).
+--   4. cmsl's hcomm DISCHARGED at the level of the zero term (`cswo.zt_comm`) and the parabolic θ-invariance without hcomm
+--      (`cswo.theta_W_parabolic`): pairs (Φ, F), rl ξ = (R(yξ)Φ, H_W(yξ)F), rk b = (R(xb)Φ, H_W(xb)F) (`cswo.pair_rl`,
+--      `cswo.pair_rk`), R the archimedean Heisenberg action; ω(p) PERMUTES THE MIXED TERMS ξ ↦ δξ (`cswo.mixed_permute`).
+--      Generators: n(B) has cp ξ = 2Bξ, ap = id; m(a) has cp = 0, ap ξ = a'ξ (`cswo.nplus_maps`, `cswo.levi_maps`,
+--      `cswo.nplus_data`, `cswo.levi_data`, `cswo.theta_W_nplus`, `cswo.theta_W_levi`).
+--   5. THE VACUUM BOX CLASS: ω_W(p) [ϱ(α⁻¹u) vac ⊠ ϱ⁻(α⁻¹u') vac⁻] = H_W(α⁻¹v) ω_W(p) vac_W for (u, u') = p v
+--      (`cswo.omega_vac_class`, `cswo.box_translate`, `cswo.local_vac_W`).
+--   6. THE FINITE LEVI MULTIPLIER (phase): for z ∈ E^×, ∏_(τ∈Φ) conj τ(z) = (∏_j υ(w_j)^(ord_(w_j) z)) · ∏_τ |τ(z)|
+--      (`cswo.levi_phase`, from the reciprocity law of υ, `cm_upsilon.spec … recip`, and `cswo.arch_sign`).
+--
+-- Deviations.  (i) cmsl's hcomm is an equality of pairs for ONE fixed source system; it cannot hold as stated (the
+-- covariance shifts the sources, and the finite components agree only at represented points, up to the commutator phase
+-- φ on the archimedean and conj φ on the finite side).  The corrected form is `cswo.zt_comm` (equality of zero terms, sources
+-- u_k − y ξ), and `cswo.theta_W_parabolic` replaces cmsl.theta_W_parabolic: hcomm is gone; hlaw is required for every test
+-- with a source system; new, natural hypotheses: A scalar-linear, archimedean covariance R v ∘ A = A ∘ R(p v), the Heisenberg
+-- law of R with phase B_W(α⁻¹b, α⁻¹a) (= conj of the finite one: product formula), ZT bilinear in (Φ, F) up to |λ| = 1
+-- scalars, ZT seeing F only at represented points; hexp only for the two tests used.  (ii) The Levi multiplier is stated over
+-- the CM type of `csign_prod` (units j < N₁, `cm_gal_aut`), not over cawp.'s `ctp.emb` places; the norm part (product
+-- formula for |·|) is not done.
+--
+-- NOT PROVED (missing infrastructure): the zero-term law hlaw itself on the vacuum class (needs a zero term ZT on pairs with
+-- non-Bargmann archimedean components — squeezed Gaussians under m(a), quadratic phases under n(b) — i.e. the partial
+-- Fourier transform along X(ℝ)^Φ, plus uniqueness of mixed laws and the mixed Plancherel identity, cmsl (M1)/(M4)); source
+-- systems for ω_W at non-compact p (the analogue of `cwop.exists_sources_vac` for J_W); ω_W(p) vac_W in closed form;
+-- the bridge from `csign_prod`'s CM type to cawp.'s `ctp.emb` places.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_mixed_zero_term
+
+-- ====================================================================================
+-- SECTION 1: THE W-BICHARACTER AND ITS INVARIANCE UNDER U(J_W)
+-- ====================================================================================
+
+-- The bicharacter of W = V ⊕ V⁻:  B_W(y, x) = B(y, x) · conj B(y'', x'')  (y'', x'' the V⁻ parts).
+-> cswo.bw (d N n : ℕ) (y x : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  complex.mul (cm_adelic.bicharacter d N n y x) (complex.conj (cm_adelic.bicharacter d N n (cm_adelic.tail n y) (cm_adelic.tail n x)))
+
++ cswo.heis_W_eq (d N n : ℕ) (y : (ℂ → ℝ) → ℕ → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    cswt.heis_W d N n y F x = complex.mul (cswo.bw d N n y x) (F (cm_adelic.shift x y))
+  unfold cswt.heis_W cswo.bw
+  trivial
+
+-- G is J_W-unitary at every place: G(w̄)† J_W G(w) = J_W (a rational p ∈ U(J_W)(E) is the constant family).
+-> cswo.wunit (n : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ w : ℂ → ℝ, ∀ i < n + n, ∀ j < n + n,
+    cmat.mul (n + n) (cmat.mul (n + n) (cmat.adj (G (cm_conj_place w))) (chsp.jsig n)) (G w) i j = chsp.jsig n i j
+
++ cswo.wunit_const (n : ℕ) (p : ℕ → ℕ → ℂ) (hp : cmat.is_unitary (n + n) (chsp.jsig n) p) : cswo.wunit n (fun _ => p)
+  intro w i hi j hj
+  exact hp i hi j hj
+
+-- J_W b = (b', −b'').
++ cswo.apply_jsig (n : ℕ) (b : ℕ → ℂ) (k : ℕ) (hk : k < n + n) :
+    cmat.apply (n + n) (chsp.jsig n) b k = complex.mul (if k < n then complex.one else complex.neg complex.one) (b k)
+  unfold cmat.apply chsp.jsig
+  have e : csum (n + n) (fun j => complex.mul (if k = j then (if k < n then complex.one else complex.neg complex.one) else complex.zero) (b j)) =
+      csum (n + n) (fun j => if j = k then complex.mul (if j < n then complex.one else complex.neg complex.one) (b j) else complex.zero)
+    apply csum.congr
+    intro j hj
+    by_cases e : j = k
+    · rw [if_pos e.symm, if_pos e, e]
+    · have ne : ¬ (k = j) := by omega
+      rw [if_neg e, if_neg ne]
+      ring
+  rw [e]
+  exact csum.single (n + n) k (fun j => complex.mul (if j < n then complex.one else complex.neg complex.one) (b j)) hk
+
+-- ⟨a, J_W b⟩ = ⟨a', b'⟩ − ⟨a'', b''⟩.
++ cswo.jdot (n : ℕ) (a b : ℕ → ℂ) :
+    cdot (n + n) a (cmat.apply (n + n) (chsp.jsig n) b) =
+      complex.sub (csum n (fun i => complex.mul (complex.conj (a i)) (b i))) (csum n (fun i => complex.mul (complex.conj (a (n + i))) (b (n + i))))
+  unfold cdot
+  rw [csum.split_add]
+  have e1 : csum n (fun i => complex.mul (complex.conj (a i)) (cmat.apply (n + n) (chsp.jsig n) b i)) = csum n (fun i => complex.mul (complex.conj (a i)) (b i))
+    apply csum.congr
+    intro i hi
+    rw [cswo.apply_jsig n b i (by omega), if_pos hi]
+    ring
+  have e2 : csum n (fun i => complex.mul (complex.conj (a (n + i))) (cmat.apply (n + n) (chsp.jsig n) b (n + i))) = complex.neg (csum n (fun i => complex.mul (complex.conj (a (n + i))) (b (n + i))))
+    rw [← csum.neg]
+    apply csum.congr
+    intro i hi
+    have h1 : ¬ (n + i < n) := by omega
+    rw [cswo.apply_jsig n b (n + i) (by omega), if_neg h1]
+    ring
+  rw [e1, e2]
+  ring
+
++ cswo.apply_apply (m : ℕ) (A B : ℕ → ℕ → ℂ) (v : ℕ → ℂ) :
+    cmat.apply m A (cmat.apply m B v) = cmat.apply m (cmat.mul m A B) v
+  funext i
+  unfold cmat.apply cmat.mul
+  have l : csum m (fun j => complex.mul (A i j) (csum m (fun k => complex.mul (B j k) (v k)))) = csum m (fun j => csum m (fun k => complex.mul (complex.mul (A i j) (B j k)) (v k)))
+    apply csum.congr
+    intro j hj
+    rw [← csum.scale_left]
+    apply csum.congr
+    intro k hk
+    ring
+  have r : csum m (fun k => complex.mul (csum m (fun j => complex.mul (A i j) (B j k))) (v k)) = csum m (fun k => csum m (fun j => complex.mul (complex.mul (A i j) (B j k)) (v k)))
+    apply csum.congr
+    intro k hk
+    rw [← csum.scale_right]
+  rw [l, r, csum.swap]
+
+-- ⟨P u, w⟩ = ⟨u, P† w⟩.
++ cswo.cdot_adj (m : ℕ) (P : ℕ → ℕ → ℂ) (u w : ℕ → ℂ) :
+    cdot m (cmat.apply m P u) w = cdot m u (cmat.apply m (cmat.adj P) w)
+  unfold cdot cmat.apply cmat.adj
+  have l : csum m (fun j => complex.mul (complex.conj (csum m (fun i => complex.mul (P j i) (u i)))) (w j)) =
+      csum m (fun j => csum m (fun i => complex.mul (complex.mul (complex.conj (P j i)) (complex.conj (u i))) (w j)))
+    apply csum.congr
+    intro j hj
+    rw [csum.conj, ← csum.scale_right]
+    apply csum.congr
+    intro i hi
+    rw [complex.conj_mul]
+  have r : csum m (fun i => complex.mul (complex.conj (u i)) (csum m (fun j => complex.mul (complex.conj (P j i)) (w j)))) =
+      csum m (fun i => csum m (fun j => complex.mul (complex.mul (complex.conj (P j i)) (complex.conj (u i))) (w j)))
+    apply csum.congr
+    intro i hi
+    rw [← csum.scale_left]
+    apply csum.congr
+    intro j hj
+    ring
+  rw [l, r, csum.swap]
+
+-- ⟨P u, J_W Q v⟩ = ⟨u, J_W v⟩ when P† J_W Q = J_W.
++ cswo.jdot_unit (n : ℕ) (P Q : ℕ → ℕ → ℂ)
+    (h : ∀ i < n + n, ∀ j < n + n, cmat.mul (n + n) (cmat.mul (n + n) (cmat.adj P) (chsp.jsig n)) Q i j = chsp.jsig n i j) (u v : ℕ → ℂ) :
+    cdot (n + n) (cmat.apply (n + n) P u) (cmat.apply (n + n) (chsp.jsig n) (cmat.apply (n + n) Q v)) = cdot (n + n) u (cmat.apply (n + n) (chsp.jsig n) v)
+  rw [cswo.cdot_adj (n + n) P u (cmat.apply (n + n) (chsp.jsig n) (cmat.apply (n + n) Q v))]
+  rw [cswo.apply_apply (n + n) (chsp.jsig n) Q v, cswo.apply_apply (n + n) (cmat.adj P) (cmat.mul (n + n) (chsp.jsig n) Q) v]
+  unfold cdot
+  apply csum.congr
+  intro i hi
+  have e : cmat.apply (n + n) (cmat.mul (n + n) (cmat.adj P) (cmat.mul (n + n) (chsp.jsig n) Q)) v i = cmat.apply (n + n) (chsp.jsig n) v i
+    unfold cmat.apply
+    apply csum.congr
+    intro j hj
+    rw [← cmat.mul_assoc (n + n) (cmat.adj P) (chsp.jsig n) Q i j, h i hi j hj]
+  rw [e]
+
++ cswo.mv_apply (m : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (y : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) :
+    clus.mv m G y w = cmat.apply m (G w) (y w)
+  funext i
+  unfold clus.mv cmat.apply
+  trivial
+
+-- Head minus tail phase argument = (scale · ½) ⟨y(w̄), J_W x(w)⟩.
++ cswo.arg_diff (d N n : ℕ) (y x : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) :
+    complex.sub (cm_adelic.phase_argument d N n complex.one y x w) (cm_adelic.phase_argument d N n complex.one (cm_adelic.tail n y) (cm_adelic.tail n x) w) =
+      complex.mul (cm_split.weil_scale d N w) (complex.mul (complex.mul complex.one (complex.of_real (1/2))) (cdot (n + n) (y (cm_conj_place w)) (cmat.apply (n + n) (chsp.jsig n) (x w))))
+  rw [cswo.jdot n (y (cm_conj_place w)) (x w)]
+  have t : csum n (fun i => complex.mul (complex.conj (cm_adelic.tail n y (cm_conj_place w) i)) (cm_adelic.tail n x w i)) =
+      csum n (fun i => complex.mul (complex.conj (y (cm_conj_place w) (n + i))) (x w (n + i)))
+    apply csum.congr
+    intro i hi
+    unfold cm_adelic.tail
+    trivial
+  unfold cm_adelic.phase_argument
+  rw [t]
+  ring
+
+-- U(J_W) preserves the difference of the head and tail phase arguments.
++ cswo.arg_mv (d N n : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (hG : cswo.wunit n G) (y x : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) :
+    complex.sub (cm_adelic.phase_argument d N n complex.one (clus.mv (n + n) G y) (clus.mv (n + n) G x) w)
+        (cm_adelic.phase_argument d N n complex.one (cm_adelic.tail n (clus.mv (n + n) G y)) (cm_adelic.tail n (clus.mv (n + n) G x)) w) =
+      complex.sub (cm_adelic.phase_argument d N n complex.one y x w) (cm_adelic.phase_argument d N n complex.one (cm_adelic.tail n y) (cm_adelic.tail n x) w)
+  rw [cswo.arg_diff d N n (clus.mv (n + n) G y) (clus.mv (n + n) G x) w, cswo.arg_diff d N n y x w]
+  rw [cswo.mv_apply (n + n) G y (cm_conj_place w), cswo.mv_apply (n + n) G x w]
+  rw [cswo.jdot_unit n (G (cm_conj_place w)) (G w) (hG w) (y (cm_conj_place w)) (x w)]
+
+
+-- |χ| = 1 in the form χ · conj χ = 1.
++ cswo.char_unit (d N : ℕ) (X : (ℂ → ℝ) → ℂ) : complex.mul (cm_finite_phase.char d N X) (complex.conj (cm_finite_phase.char d N X)) = complex.one
+  rw [complex.mul_conj, ← complex.abs_sq, cm_finite_phase.unit d N X]
+  have e : (1 : ℝ) * 1 = 1 := by ring
+  rw [e, complex.of_real_one]
+
++ cswo.alg_bw (a a' t t' : ℂ) (ht : complex.mul t (complex.conj t) = complex.one) (ht' : complex.mul t' (complex.conj t') = complex.one)
+    (h : complex.mul a' t = complex.mul a t') : complex.mul a' (complex.conj t') = complex.mul a (complex.conj t)
+  calc complex.mul a' (complex.conj t') = complex.mul (complex.mul a' (complex.conj t')) (complex.mul t (complex.conj t)) := by rw [ht, complex.mul_one]
+    _ = complex.mul (complex.mul a' t) (complex.mul (complex.conj t') (complex.conj t)) := by ring
+    _ = complex.mul (complex.mul a t') (complex.mul (complex.conj t') (complex.conj t)) := by rw [h]
+    _ = complex.mul (complex.mul a (complex.conj t)) (complex.mul t' (complex.conj t')) := by ring
+    _ = complex.mul a (complex.conj t) := by rw [ht', complex.mul_one]
+
+-- INVARIANCE OF THE W-BICHARACTER under J_W-unitary G (at represented points with represented images):
+--   B_W(G y, G x) = B_W(y, x).
++ cswo.bw_mv (d N n : ℕ) (ok : ctp.field_ok d N) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (hG : cswo.wunit n G) (y x : (ℂ → ℝ) → ℕ → ℂ)
+    (hy : csdr.rep_pt d N (n + n) y) (hx : csdr.rep_pt d N (n + n) x)
+    (hGy : csdr.rep_pt d N (n + n) (clus.mv (n + n) G y)) (hGx : csdr.rep_pt d N (n + n) (clus.mv (n + n) G x)) :
+    cswo.bw d N n (clus.mv (n + n) G y) (clus.mv (n + n) G x) = cswo.bw d N n y x
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have arg := cm_adelic.argument_represented d N n ok.prime ok.d4 ok.N1_pos ok.not_dvd complex.one field.1.2.1
+  have hyn : ∀ i < n, cm_finite_phase.represented (cm_field d N) (fun w => y w i)
+    intro i hi; exact hy i (by omega)
+  have hxn : ∀ i < n, cm_finite_phase.represented (cm_field d N) (fun w => x w i)
+    intro i hi; exact hx i (by omega)
+  have hGyn : ∀ i < n, cm_finite_phase.represented (cm_field d N) (fun w => clus.mv (n + n) G y w i)
+    intro i hi; exact hGy i (by omega)
+  have hGxn : ∀ i < n, cm_finite_phase.represented (cm_field d N) (fun w => clus.mv (n + n) G x w i)
+    intro i hi; exact hGx i (by omega)
+  have hyt : ∀ i < n, cm_finite_phase.represented (cm_field d N) (fun w => cm_adelic.tail n y w i)
+    intro i hi; unfold cm_adelic.tail; exact hy (n + i) (by omega)
+  have hxt : ∀ i < n, cm_finite_phase.represented (cm_field d N) (fun w => cm_adelic.tail n x w i)
+    intro i hi; unfold cm_adelic.tail; exact hx (n + i) (by omega)
+  have hGyt : ∀ i < n, cm_finite_phase.represented (cm_field d N) (fun w => cm_adelic.tail n (clus.mv (n + n) G y) w i)
+    intro i hi; unfold cm_adelic.tail; exact hGy (n + i) (by omega)
+  have hGxt : ∀ i < n, cm_finite_phase.represented (cm_field d N) (fun w => cm_adelic.tail n (clus.mv (n + n) G x) w i)
+    intro i hi; unfold cm_adelic.tail; exact hGx (n + i) (by omega)
+  have rA := arg y x hyn hxn
+  have rT := arg (cm_adelic.tail n y) (cm_adelic.tail n x) hyt hxt
+  have rA' := arg (clus.mv (n + n) G y) (clus.mv (n + n) G x) hGyn hGxn
+  have rT' := arg (cm_adelic.tail n (clus.mv (n + n) G y)) (cm_adelic.tail n (clus.mv (n + n) G x)) hGyt hGxt
+  have pt : (fun w => complex.add (cm_adelic.phase_argument d N n complex.one (clus.mv (n + n) G y) (clus.mv (n + n) G x) w) (cm_adelic.phase_argument d N n complex.one (cm_adelic.tail n y) (cm_adelic.tail n x) w)) =
+      (fun w => complex.add (cm_adelic.phase_argument d N n complex.one y x w) (cm_adelic.phase_argument d N n complex.one (cm_adelic.tail n (clus.mv (n + n) G y)) (cm_adelic.tail n (clus.mv (n + n) G x)) w))
+    funext w
+    have k := cswo.arg_mv d N n G hG y x w
+    have e : complex.add (cm_adelic.phase_argument d N n complex.one (clus.mv (n + n) G y) (clus.mv (n + n) G x) w) (cm_adelic.phase_argument d N n complex.one (cm_adelic.tail n y) (cm_adelic.tail n x) w) =
+        complex.add (complex.sub (cm_adelic.phase_argument d N n complex.one (clus.mv (n + n) G y) (clus.mv (n + n) G x) w) (cm_adelic.phase_argument d N n complex.one (cm_adelic.tail n (clus.mv (n + n) G y)) (cm_adelic.tail n (clus.mv (n + n) G x)) w))
+          (complex.add (cm_adelic.phase_argument d N n complex.one (cm_adelic.tail n (clus.mv (n + n) G y)) (cm_adelic.tail n (clus.mv (n + n) G x)) w) (cm_adelic.phase_argument d N n complex.one (cm_adelic.tail n y) (cm_adelic.tail n x) w))
+      ring
+    rw [e, k]
+    ring
+  have l := cm_finite_phase.add_represented d N ok (cm_adelic.phase_argument d N n complex.one (clus.mv (n + n) G y) (clus.mv (n + n) G x)) (cm_adelic.phase_argument d N n complex.one (cm_adelic.tail n y) (cm_adelic.tail n x)) rA' rT
+  have r := cm_finite_phase.add_represented d N ok (cm_adelic.phase_argument d N n complex.one y x) (cm_adelic.phase_argument d N n complex.one (cm_adelic.tail n (clus.mv (n + n) G y)) (cm_adelic.tail n (clus.mv (n + n) G x))) rA rT'
+  rw [pt, r] at l
+  unfold cswo.bw cm_adelic.bicharacter
+  have uT := cswo.char_unit d N (cm_adelic.phase_argument d N n complex.one (cm_adelic.tail n y) (cm_adelic.tail n x))
+  have uT' := cswo.char_unit d N (cm_adelic.phase_argument d N n complex.one (cm_adelic.tail n (clus.mv (n + n) G y)) (cm_adelic.tail n (clus.mv (n + n) G x)))
+  exact cswo.alg_bw (cm_finite_phase.char d N (cm_adelic.phase_argument d N n complex.one y x)) (cm_finite_phase.char d N (cm_adelic.phase_argument d N n complex.one (clus.mv (n + n) G y) (clus.mv (n + n) G x)))
+      (cm_finite_phase.char d N (cm_adelic.phase_argument d N n complex.one (cm_adelic.tail n y) (cm_adelic.tail n x))) (cm_finite_phase.char d N (cm_adelic.phase_argument d N n complex.one (cm_adelic.tail n (clus.mv (n + n) G y)) (cm_adelic.tail n (clus.mv (n + n) G x)))) uT uT' l.symm
+
+
++ cswo.alg_ph (b1 b2 b3 b4 c1 c2 c3 c4 : ℂ) (h1 : complex.mul b1 b2 = complex.mul b3 b4) (h2 : complex.mul c1 c2 = complex.mul c3 c4) :
+    complex.mul (complex.mul b1 (complex.conj c1)) (complex.mul b2 (complex.conj c2)) = complex.mul (complex.mul b3 (complex.conj c3)) (complex.mul b4 (complex.conj c4))
+  calc complex.mul (complex.mul b1 (complex.conj c1)) (complex.mul b2 (complex.conj c2)) = complex.mul (complex.mul b1 b2) (complex.conj (complex.mul c1 c2)) := by rw [complex.conj_mul]; ring
+    _ = complex.mul (complex.mul b3 b4) (complex.conj (complex.mul c3 c4)) := by rw [h1, h2]
+    _ = complex.mul (complex.mul b3 (complex.conj c3)) (complex.mul b4 (complex.conj c4)) := by rw [complex.conj_mul]; ring
+
+-- The cocycle identity of the W-bicharacter behind Heisenberg covariance (cwop.phase_heis on both blocks):
+--   B_W(x, u − x) B_W(−(u − x), z) = B_W(x, z) B_W(−u, z + x).
++ cswo.phase_heis_W (d N n : ℕ) (hF : ctp.field_ok d N) (x z u : (ℂ → ℝ) → ℕ → ℂ) (hx : csdr.rep_pt d N (n + n) x)
+    (hz : csdr.rep_pt d N (n + n) z) (hu : csdr.rep_pt d N (n + n) u) :
+    complex.mul (cswo.bw d N n x (cm_adelic.shift u (fun w i => complex.neg (x w i)))) (cswo.bw d N n (fun w i => complex.neg (cm_adelic.shift u (fun w i => complex.neg (x w i)) w i)) z) =
+      complex.mul (cswo.bw d N n x z) (cswo.bw d N n (fun w i => complex.neg (u w i)) (cm_adelic.shift z x))
+  have r1 : ∀ v : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N (n + n) v → csdr.rep_pt d N n v
+    intro v hv i hi
+    exact hv i (by omega)
+  have r2 : ∀ v : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N (n + n) v → csdr.rep_pt d N n (cm_adelic.tail n v)
+    intro v hv i hi
+    unfold cm_adelic.tail
+    exact hv (n + i) (by omega)
+  have h1 := cwop.phase_heis d N n hF x z u (r1 x hx) (r1 z hz) (r1 u hu)
+  have h2 := cwop.phase_heis d N n hF (cm_adelic.tail n x) (cm_adelic.tail n z) (cm_adelic.tail n u) (r2 x hx) (r2 z hz) (r2 u hu)
+  have t1 : cm_adelic.tail n (cm_adelic.shift u (fun w i => complex.neg (x w i))) = cm_adelic.shift (cm_adelic.tail n u) (fun w i => complex.neg (cm_adelic.tail n x w i))
+    funext w
+    funext i
+    unfold cm_adelic.tail cm_adelic.shift
+    trivial
+  have t2 : cm_adelic.tail n (fun w i => complex.neg (cm_adelic.shift u (fun w i => complex.neg (x w i)) w i)) =
+      (fun w i => complex.neg (cm_adelic.shift (cm_adelic.tail n u) (fun w i => complex.neg (cm_adelic.tail n x w i)) w i))
+    funext w
+    funext i
+    unfold cm_adelic.tail cm_adelic.shift
+    trivial
+  have t3 : cm_adelic.tail n (fun w i => complex.neg (u w i)) = (fun w i => complex.neg (cm_adelic.tail n u w i))
+    funext w
+    funext i
+    unfold cm_adelic.tail
+    trivial
+  unfold cswo.bw
+  rw [t1, t2, t3, cswt.tail_shift n z x]
+  apply cswo.alg_ph
+  · exact h1
+  · exact h2
+
+-- One term of the source sum of ω_W: (F ∘ G)(y) · K_W(z, y).
+-> cswo.term (d N n : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (z y : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  complex.mul (F (clus.mv (n + n) G y)) (cswt.ker_W d N n z y)
+
++ cswo.omega_W_term (d N n : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    cswt.omega_W d N n G c K u F z = complex.mul c (csum K (fun k => cswo.term d N n G F z (u k)))
+  unfold cswo.term
+  rw [cswt.omega_W_def]
+
+-- One term: the term of H_W(G x) F at u − x is B_W(x, z) times the term of F at u, evaluated at z + x.
++ cswo.heis_term (d N n : ℕ) (hF : ctp.field_ok d N) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (hG : cswo.wunit n G)
+    (hrep : ∀ v : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N (n + n) v → csdr.rep_pt d N (n + n) (clus.mv (n + n) G v))
+    (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x z u : (ℂ → ℝ) → ℕ → ℂ) (hx : csdr.rep_pt d N (n + n) x) (hz : csdr.rep_pt d N (n + n) z)
+    (hu : csdr.rep_pt d N (n + n) u) :
+    cswo.term d N n G (cswt.heis_W d N n (clus.mv (n + n) G x) F) z (cm_adelic.shift u (fun w i => complex.neg (x w i))) =
+      complex.mul (cswo.bw d N n x z) (cswo.term d N n G F (cm_adelic.shift z x) u)
+  have ru := cwop.rep_diff d N (n + n) hF u x hu hx
+  have back : cm_adelic.shift (cm_adelic.shift u (fun w i => complex.neg (x w i))) x = u
+    funext w
+    funext i
+    unfold cm_adelic.shift
+    ring
+  have ev : cm_adelic.shift z (fun w i => complex.neg (cm_adelic.shift u (fun w i => complex.neg (x w i)) w i)) = cm_adelic.shift (cm_adelic.shift z x) (fun w i => complex.neg (u w i))
+    funext w
+    funext i
+    unfold cm_adelic.shift
+    ring
+  have bm := cswo.bw_mv d N n hF G hG x (cm_adelic.shift u (fun w i => complex.neg (x w i))) hx ru (hrep x hx) (hrep (cm_adelic.shift u (fun w i => complex.neg (x w i))) ru)
+  have ph := cswo.phase_heis_W d N n hF x z u hx hz hu
+  unfold cswo.term
+  rw [cswo.heis_W_eq d N n (clus.mv (n + n) G x) F (clus.mv (n + n) G (cm_adelic.shift u (fun w i => complex.neg (x w i))))]
+  rw [← clus.mv_shift (n + n) G (cm_adelic.shift u (fun w i => complex.neg (x w i))) x, back, bm]
+  rw [cswt.ker_W_eq d N n z (cm_adelic.shift u (fun w i => complex.neg (x w i))), cswt.ker_W_eq d N n (cm_adelic.shift z x) u]
+  rw [cswo.heis_W_eq d N n (fun w i => complex.neg (cm_adelic.shift u (fun w i => complex.neg (x w i)) w i)) (cswt.vac_W d N n) z]
+  rw [cswo.heis_W_eq d N n (fun w i => complex.neg (u w i)) (cswt.vac_W d N n) (cm_adelic.shift z x), ev]
+  have alg : ∀ b1 b2 b3 b4 Fv V : ℂ, complex.mul b1 b2 = complex.mul b3 b4 →
+      complex.mul (complex.mul b1 Fv) (complex.mul b2 V) = complex.mul b3 (complex.mul Fv (complex.mul b4 V))
+    intro b1 b2 b3 b4 Fv V h
+    have e : complex.mul (complex.mul b1 Fv) (complex.mul b2 V) = complex.mul (complex.mul b1 b2) (complex.mul Fv V) := by ring
+    rw [e, h]
+    ring
+  exact alg _ _ _ _ _ _ ph
+
+-- HEISENBERG COVARIANCE OF ω_W AT ANY J_W-UNITARY G (Lean `omega_finHeisenbergOp`; G need not be block diagonal), with the
+-- shifted source system u_k − x:  ω_W(G) H_W(G x) F = H_W(x) ω_W(G) F  at represented points.
++ cswo.omega_heis (d N n : ℕ) (hF : ctp.field_ok d N) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (hG : cswo.wunit n G)
+    (hrep : ∀ v : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N (n + n) v → csdr.rep_pt d N (n + n) (clus.mv (n + n) G v))
+    (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hu : ∀ k < K, csdr.rep_pt d N (n + n) (u k))
+    (x : (ℂ → ℝ) → ℕ → ℂ) (hx : csdr.rep_pt d N (n + n) x) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d N (n + n) z) :
+    cswt.omega_W d N n G c K (fun k => cm_adelic.shift (u k) (fun w i => complex.neg (x w i))) (cswt.heis_W d N n (clus.mv (n + n) G x) F) z =
+      cswt.heis_W d N n x (cswt.omega_W d N n G c K u F) z
+  rw [cswo.heis_W_eq d N n x (cswt.omega_W d N n G c K u F) z]
+  rw [cswo.omega_W_term d N n G c K (fun k => cm_adelic.shift (u k) (fun w i => complex.neg (x w i))) (cswt.heis_W d N n (clus.mv (n + n) G x) F) z]
+  rw [cswo.omega_W_term d N n G c K u F (cm_adelic.shift z x)]
+  have ec : csum K (fun k => cswo.term d N n G (cswt.heis_W d N n (clus.mv (n + n) G x) F) z (cm_adelic.shift (u k) (fun w i => complex.neg (x w i)))) =
+      csum K (fun k => complex.mul (cswo.bw d N n x z) (cswo.term d N n G F (cm_adelic.shift z x) (u k)))
+    apply csum.congr
+    intro k hk
+    exact cswo.heis_term d N n hF G hG hrep F x z (u k) hx hz (hu k hk)
+  rw [ec, csum.scale_left]
+  ring
+
+-- The shifted sources u_k − x form a source system of (G, H_W(G x) F) (modulo Λ_W ∩ G⁻¹Λ_W, Λ_W the integral points).
++ cswo.sources_heis (d N n : ℕ) (hF : ctp.field_ok d N) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (K : ℕ)
+    (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hu : cwop.sources d N (n + n) G F K u) (x : (ℂ → ℝ) → ℕ → ℂ) (hx : csdr.rep_pt d N (n + n) x) :
+    cwop.sources d N (n + n) G (cswt.heis_W d N n (clus.mv (n + n) G x) F) K (fun k => cm_adelic.shift (u k) (fun w i => complex.neg (x w i)))
+  refine ⟨?_, ?_, ?_⟩
+  · intro k hk
+    exact cwop.rep_diff d N (n + n) hF (u k) x (hu.rep k hk) hx
+  · intro y hy v
+    have fv : F (clus.mv (n + n) G (cm_adelic.shift y x)) ≠ complex.zero
+      intro e
+      apply v
+      rw [cswo.heis_W_eq d N n (clus.mv (n + n) G x) F (clus.mv (n + n) G y), ← clus.mv_shift (n + n) G y x, e, complex.mul_zero]
+    have cv := hu.cover (cm_adelic.shift y x) (csdr.rep_pt_shift d N (n + n) hF y x hy hx) fv
+    obtain ⟨k, hk, ek⟩ := cv
+    refine ⟨k, hk, ?_⟩
+    exact (cwop.equiv_shift (n + n) G x y (u k)).mp ek
+  · intro k hk l hl e
+    exact hu.distinct k hk l hl ((cwop.equiv_shift2 (n + n) G x (u k) (u l)).mp e)
+
+
+-- ====================================================================================
+-- SECTION 2: BILINEARITY OF B_W, THE HEISENBERG LAW OF H_W, CONGRUENCES
+-- ====================================================================================
+
++ cswo.rep_head (d N n : ℕ) (v : (ℂ → ℝ) → ℕ → ℂ) (hv : csdr.rep_pt d N (n + n) v) : csdr.rep_pt d N n v
+  intro i hi
+  exact hv i (by omega)
+
++ cswo.rep_tail (d N n : ℕ) (v : (ℂ → ℝ) → ℕ → ℂ) (hv : csdr.rep_pt d N (n + n) v) : csdr.rep_pt d N n (cm_adelic.tail n v)
+  intro i hi
+  unfold cm_adelic.tail
+  exact hv (n + i) (by omega)
+
++ cswo.alg_split (b1 b2 c1 c2 : ℂ) :
+    complex.mul (complex.mul b1 b2) (complex.conj (complex.mul c1 c2)) = complex.mul (complex.mul b1 (complex.conj c1)) (complex.mul b2 (complex.conj c2))
+  rw [complex.conj_mul]
+  ring
+
+-- B_W(u + v, z) = B_W(u, z) B_W(v, z) and B_W(z, u + v) = B_W(z, u) B_W(z, v) at represented points.
++ cswo.bw_add_left (d N n : ℕ) (ok : ctp.field_ok d N) (u v z : (ℂ → ℝ) → ℕ → ℂ) (hu : csdr.rep_pt d N (n + n) u)
+    (hv : csdr.rep_pt d N (n + n) v) (hz : csdr.rep_pt d N (n + n) z) :
+    cswo.bw d N n (cm_adelic.shift u v) z = complex.mul (cswo.bw d N n u z) (cswo.bw d N n v z)
+  have h1 := (cm_adelic.bicharacter_add_represented d N n ok u v z (cswo.rep_head d N n u hu) (cswo.rep_head d N n v hv) (cswo.rep_head d N n z hz)).1
+  have h2 := (cm_adelic.bicharacter_add_represented d N n ok (cm_adelic.tail n u) (cm_adelic.tail n v) (cm_adelic.tail n z) (cswo.rep_tail d N n u hu) (cswo.rep_tail d N n v hv) (cswo.rep_tail d N n z hz)).1
+  unfold cswo.bw
+  rw [cswt.tail_shift n u v, h1, h2]
+  exact cswo.alg_split _ _ _ _
+
++ cswo.bw_add_right (d N n : ℕ) (ok : ctp.field_ok d N) (u v z : (ℂ → ℝ) → ℕ → ℂ) (hu : csdr.rep_pt d N (n + n) u)
+    (hv : csdr.rep_pt d N (n + n) v) (hz : csdr.rep_pt d N (n + n) z) :
+    cswo.bw d N n z (cm_adelic.shift u v) = complex.mul (cswo.bw d N n z u) (cswo.bw d N n z v)
+  have h1 := (cm_adelic.bicharacter_add_represented d N n ok u v z (cswo.rep_head d N n u hu) (cswo.rep_head d N n v hv) (cswo.rep_head d N n z hz)).2
+  have h2 := (cm_adelic.bicharacter_add_represented d N n ok (cm_adelic.tail n u) (cm_adelic.tail n v) (cm_adelic.tail n z) (cswo.rep_tail d N n u hu) (cswo.rep_tail d N n v hv) (cswo.rep_tail d N n z hz)).2
+  unfold cswo.bw
+  rw [cswt.tail_shift n u v, h1, h2]
+  exact cswo.alg_split _ _ _ _
+
+-- |B_W| = 1.
++ cswo.bw_unit (d N n : ℕ) (y x : (ℂ → ℝ) → ℕ → ℂ) : complex.mul (cswo.bw d N n y x) (complex.conj (cswo.bw d N n y x)) = complex.one
+  have ha := cswo.char_unit d N (cm_adelic.phase_argument d N n complex.one y x)
+  have ht := cswo.char_unit d N (cm_adelic.phase_argument d N n complex.one (cm_adelic.tail n y) (cm_adelic.tail n x))
+  unfold cswo.bw cm_adelic.bicharacter
+  rw [complex.conj_mul, complex.conj_conj]
+  have e : ∀ a t : ℂ, complex.mul (complex.mul a (complex.conj t)) (complex.mul (complex.conj a) t) = complex.mul (complex.mul a (complex.conj a)) (complex.mul t (complex.conj t))
+    intro a t
+    ring
+  rw [e, ha, ht, complex.mul_one]
+
++ cswo.alg_comp (A B b Fv : ℂ) (h : complex.mul b (complex.conj b) = complex.one) :
+    complex.mul (complex.mul A B) Fv = complex.mul (complex.conj b) (complex.mul A (complex.mul (complex.mul B b) Fv))
+  have e : complex.mul (complex.conj b) (complex.mul A (complex.mul (complex.mul B b) Fv)) = complex.mul (complex.mul (complex.mul A B) Fv) (complex.mul b (complex.conj b)) := by ring
+  rw [e, h, complex.mul_one]
+
+-- THE HEISENBERG LAW: H_W(a + b) F = conj B_W(b, a) · H_W(a) H_W(b) F at represented points.
++ cswo.heis_comp (d N n : ℕ) (ok : ctp.field_ok d N) (a b : (ℂ → ℝ) → ℕ → ℂ) (ha : csdr.rep_pt d N (n + n) a)
+    (hb : csdr.rep_pt d N (n + n) b) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) (hx : csdr.rep_pt d N (n + n) x) :
+    cswt.heis_W d N n (cm_adelic.shift a b) F x = complex.mul (complex.conj (cswo.bw d N n b a)) (cswt.heis_W d N n a (cswt.heis_W d N n b F) x)
+  have as : cm_adelic.shift (cm_adelic.shift x a) b = cm_adelic.shift x (cm_adelic.shift a b)
+    funext w
+    funext i
+    unfold cm_adelic.shift
+    ring
+  rw [cswo.heis_W_eq d N n (cm_adelic.shift a b) F x, cswo.heis_W_eq d N n a (cswt.heis_W d N n b F) x, cswo.heis_W_eq d N n b F (cm_adelic.shift x a)]
+  rw [cswo.bw_add_left d N n ok a b x ha hb hx, cswo.bw_add_right d N n ok x a b hx ha hb, as]
+  exact cswo.alg_comp (cswo.bw d N n a x) (cswo.bw d N n b x) (cswo.bw d N n b a) (F (cm_adelic.shift x (cm_adelic.shift a b))) (cswo.bw_unit d N n b a)
+
+-- B_W and H_W see only the coordinates i < n + n of the translation (H_W for tests local on W).
++ cswo.bw_congr_left (d N n : ℕ) (y y' x : (ℂ → ℝ) → ℕ → ℂ) (h : ∀ (w : ℂ → ℝ) (i : ℕ), i < n + n → y w i = y' w i) :
+    cswo.bw d N n y x = cswo.bw d N n y' x
+  have e1 : cm_adelic.phase_argument d N n complex.one y x = cm_adelic.phase_argument d N n complex.one y' x
+    funext w
+    unfold cm_adelic.phase_argument
+    have s : csum n (fun i => complex.mul (complex.conj (y (cm_conj_place w) i)) (x w i)) = csum n (fun i => complex.mul (complex.conj (y' (cm_conj_place w) i)) (x w i))
+      apply csum.congr
+      intro i hi
+      rw [h (cm_conj_place w) i (by omega)]
+    rw [s]
+  have e2 : cm_adelic.phase_argument d N n complex.one (cm_adelic.tail n y) (cm_adelic.tail n x) = cm_adelic.phase_argument d N n complex.one (cm_adelic.tail n y') (cm_adelic.tail n x)
+    funext w
+    unfold cm_adelic.phase_argument
+    have s : csum n (fun i => complex.mul (complex.conj (cm_adelic.tail n y (cm_conj_place w) i)) (cm_adelic.tail n x w i)) = csum n (fun i => complex.mul (complex.conj (cm_adelic.tail n y' (cm_conj_place w) i)) (cm_adelic.tail n x w i))
+      apply csum.congr
+      intro i hi
+      unfold cm_adelic.tail
+      rw [h (cm_conj_place w) (n + i) (by omega)]
+    rw [s]
+  unfold cswo.bw cm_adelic.bicharacter
+  rw [e1, e2]
+
++ cswo.heis_W_congr (d N n : ℕ) (y y' : (ℂ → ℝ) → ℕ → ℂ) (h : ∀ (w : ℂ → ℝ) (i : ℕ), i < n + n → y w i = y' w i)
+    (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hF : clus.local (n + n) F) : cswt.heis_W d N n y F = cswt.heis_W d N n y' F
+  funext x
+  rw [cswo.heis_W_eq d N n y F x, cswo.heis_W_eq d N n y' F x, cswo.bw_congr_left d N n y y' x h]
+  have e : F (cm_adelic.shift x y) = F (cm_adelic.shift x y')
+    apply hF
+    intro w i hi
+    unfold cm_adelic.shift
+    rw [h w i hi]
+  rw [e]
+
+-- ====================================================================================
+-- SECTION 3: THE SIEGEL PARABOLIC — COVARIANCE AT THE Y-FRAME POINTS WITH cmsl's EXACT MAPS
+-- For p ∈ P(E) (rational, J_W-unitary, p X = X) and ξ ∈ Y(E) = Eⁿ:  p (y ξ) = x (β ξ) + y (δ ξ), β = `cmsl.pb n p`,
+-- δ = `cmsl.pd n p` (`cmsl.parabolic_xy`), so H_W(y ξ) ω_W(p) = ω_W(p) H_W(x βξ + y δξ) (sources shifted by y ξ), and
+-- H_W(x c + y D) = conj B_W(y D, x c) · H_W(x c) H_W(y D).
+-- ====================================================================================
+
++ cswo.rat_zero (d N n : ℕ) (field : csubfield (cm_field d N)) : cthj.rat_vec d N n (fun _ => complex.zero)
+  constructor
+  · intro i hi
+    exact field.1.1
+  · intro i hi
+    trivial
+
++ cswo.vec_zero (n : ℕ) (A : ℕ → ℕ → ℂ) : clus.vec n A (fun _ => complex.zero) = (fun _ => complex.zero)
+  funext i
+  unfold clus.vec
+  by_cases hi : i < n
+  · rw [if_pos hi]
+    apply csum.zero_of_all_zero
+    intro k hk
+    rw [complex.mul_zero]
+  · rw [if_neg hi]
+
+-- p (y ξ) = x (β ξ) + y (δ ξ).
++ cswo.parabolic_y (d N n : ℕ) (field : csubfield (cm_field d N)) (p : ℕ → ℕ → ℂ) (hp : chsp.stab n p) (xi : ℕ → ℂ) (hxi : cthj.rat_vec d N n xi) :
+    clus.vec (n + n) p (cmsl.xy n (fun _ => complex.zero) xi) = cmsl.xy n (clus.vec n (cmsl.pb n p) xi) (clus.vec n (cmsl.pd n p) xi)
+  have k := cmsl.parabolic_xy d N n p hp (fun _ => complex.zero) xi (cswo.rat_zero d N n field) hxi
+  rw [k, cswo.vec_zero n (chsp.alpha n p)]
+  have e : cmsl.vadd (fun _ => complex.zero) (clus.vec n (cmsl.pb n p) xi) = clus.vec n (cmsl.pb n p) xi
+    funext i
+    unfold cmsl.vadd
+    rw [complex.zero_add]
+  rw [e]
+
+-- x c + y D = (x c) + (y D) as vectors.
++ cswo.xy_split (n : ℕ) (c D : ℕ → ℂ) :
+    cmsl.vadd (cmsl.xy n c (fun _ => complex.zero)) (cmsl.xy n (fun _ => complex.zero) D) = cmsl.xy n c D
+  funext i
+  unfold cmsl.vadd cmsl.xy cswt.vjoin cmsl.vsub
+  by_cases h : i < n
+  · simp only [if_pos h]
+    ring
+  · simp only [if_neg h]
+    ring
+
+-- The finite image is additive: α⁻¹a + α⁻¹b = α⁻¹(a + b).
++ cswo.diag_add (d N : ℕ) (a b : ℕ → ℂ) :
+    cm_adelic.shift (cm_adelic.diagonal d N a) (cm_adelic.diagonal d N b) = cm_adelic.diagonal d N (cmsl.vadd a b)
+  funext w
+  funext i
+  unfold cm_adelic.shift cm_adelic.diagonal cmsl.vadd
+  ring
+
+-- A rational matrix maps represented points of W to represented points.
++ cswo.rep_const (d N n : ℕ) (ok : ctp.field_ok d N) (p : ℕ → ℕ → ℂ) (hpE : cmsl.ent d N (n + n) p) (v : (ℂ → ℝ) → ℕ → ℂ)
+    (hv : csdr.rep_pt d N (n + n) v) : csdr.rep_pt d N (n + n) (clus.mv (n + n) (fun _ => p) v)
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have hA : ∀ i < n + n, ∀ k < n + n, cm_finite_phase.represented (cm_field d N) (fun w => p i k)
+    intro i hi k hk
+    refine ⟨fun _ => p i k, cm_finite_phase.family.constant (cm_field d N) _ nf (p i k) (hpE i hi k hk), ?_⟩
+    intro w fw
+    trivial
+  exact ccpa.rep_mv d N (n + n) ok (fun _ => p) hA v hv
+
+-- The Y-frame point y ξ = (ξ, −ξ) as a finite point of W.
+-> cswo.ypt (d N n : ℕ) (xi : ℕ → ℂ) : (ℂ → ℝ) → ℕ → ℂ := cm_adelic.diagonal d N (cmsl.xy n (fun _ => complex.zero) xi)
+
+-- The X-frame point x b = (b, b).
+-> cswo.xpt (d N n : ℕ) (b : ℕ → ℂ) : (ℂ → ℝ) → ℕ → ℂ := cm_adelic.diagonal d N (cmsl.xy n b (fun _ => complex.zero))
+
++ cswo.rep_ypt (d N n : ℕ) (ok : ctp.field_ok d N) (xi : ℕ → ℂ) (hxi : cthj.rat_vec d N n xi) : csdr.rep_pt d N (n + n) (cswo.ypt d N n xi)
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  unfold cswo.ypt
+  exact csdr.rep_pt_diag d N (n + n) ok (cmsl.xy n (fun _ => complex.zero) xi) (cmsl.xy_rat d N n field (fun _ => complex.zero) xi (cswo.rat_zero d N n field) hxi)
+
++ cswo.rep_xpt (d N n : ℕ) (ok : ctp.field_ok d N) (b : ℕ → ℂ) (hb : cthj.rat_vec d N n b) : csdr.rep_pt d N (n + n) (cswo.xpt d N n b)
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  unfold cswo.xpt
+  exact csdr.rep_pt_diag d N (n + n) ok (cmsl.xy n b (fun _ => complex.zero)) (cmsl.xy_rat d N n field b (fun _ => complex.zero) hb (cswo.rat_zero d N n field))
+
+-- The commutator phase φ(c, D) = B_W(y D, x c) of the X- and Y-translations (|φ| = 1).
+-> cswo.phase (d N n : ℕ) (c D : ℕ → ℂ) : ℂ := cswo.bw d N n (cswo.ypt d N n D) (cswo.xpt d N n c)
+
+-- The commutator phase is an explicit finite character of rational pairings (for n(B): c = 2Bξ, D = ξ):
+--   φ(c, D) = ψ_f(r(D, c)) · conj ψ_f(r(−D, c)),  r = `cm_adelic.rational_pairing d n 1` (constant place families).
++ cswo.phase_eq (d N n : ℕ) (hN : 1 ≤ N) (c D : ℕ → ℂ) :
+    cswo.phase d N n c D = complex.mul (cm_finite_phase.char d N (fun _ => cm_adelic.rational_pairing d n complex.one D c))
+      (complex.conj (cm_finite_phase.char d N (fun _ => cm_adelic.rational_pairing d n complex.one (fun i => complex.neg (D i)) c)))
+  have th : ∀ v : ℕ → ℂ, cm_adelic.tail n (cm_adelic.diagonal d N v) = cm_adelic.diagonal d N (fun i => v (n + i))
+    intro v
+    funext w
+    funext i
+    unfold cm_adelic.tail cm_adelic.diagonal
+    trivial
+  have ch : cdot n (cmsl.xy n (fun _ => complex.zero) D) (cmsl.xy n c (fun _ => complex.zero)) = cdot n D c
+    unfold cdot
+    apply csum.congr
+    intro i hi
+    rw [cmsl.xy_lo n (fun _ => complex.zero) D i hi, cmsl.xy_lo n c (fun _ => complex.zero) i hi]
+    ring
+  have ct : cdot n (fun i => cmsl.xy n (fun _ => complex.zero) D (n + i)) (fun i => cmsl.xy n c (fun _ => complex.zero) (n + i)) = cdot n (fun i => complex.neg (D i)) c
+    unfold cdot
+    apply csum.congr
+    intro i hi
+    rw [cmsl.xy_hi n (fun _ => complex.zero) D i, cmsl.xy_hi n c (fun _ => complex.zero) i]
+    ring
+  have e1 : cm_adelic.phase_argument d N n complex.one (cm_adelic.diagonal d N (cmsl.xy n (fun _ => complex.zero) D)) (cm_adelic.diagonal d N (cmsl.xy n c (fun _ => complex.zero))) =
+      (fun _ => cm_adelic.rational_pairing d n complex.one D c)
+    funext w
+    rw [cm_adelic.diagonal.phase_argument d N n hN complex.one (cmsl.xy n (fun _ => complex.zero) D) (cmsl.xy n c (fun _ => complex.zero)) w]
+    unfold cm_adelic.rational_pairing
+    rw [ch]
+  have e2 : cm_adelic.phase_argument d N n complex.one (cm_adelic.diagonal d N (fun i => cmsl.xy n (fun _ => complex.zero) D (n + i))) (cm_adelic.diagonal d N (fun i => cmsl.xy n c (fun _ => complex.zero) (n + i))) =
+      (fun _ => cm_adelic.rational_pairing d n complex.one (fun i => complex.neg (D i)) c)
+    funext w
+    rw [cm_adelic.diagonal.phase_argument d N n hN complex.one (fun i => cmsl.xy n (fun _ => complex.zero) D (n + i)) (fun i => cmsl.xy n c (fun _ => complex.zero) (n + i)) w]
+    unfold cm_adelic.rational_pairing
+    rw [ct]
+  unfold cswo.phase cswo.bw cswo.ypt cswo.xpt cm_adelic.bicharacter
+  rw [th (cmsl.xy n (fun _ => complex.zero) D), th (cmsl.xy n c (fun _ => complex.zero)), e1, e2]
+
+-- H_W(x c + y D) = conj φ(c, D) · H_W(x c) H_W(y D) at represented points.
++ cswo.heis_xy (d N n : ℕ) (ok : ctp.field_ok d N) (c D : ℕ → ℂ) (hc : cthj.rat_vec d N n c) (hD : cthj.rat_vec d N n D)
+    (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) (hx : csdr.rep_pt d N (n + n) x) :
+    cswt.heis_W d N n (cm_adelic.diagonal d N (cmsl.xy n c D)) F x =
+      complex.mul (complex.conj (cswo.phase d N n c D)) (cswt.heis_W d N n (cswo.xpt d N n c) (cswt.heis_W d N n (cswo.ypt d N n D) F) x)
+  rw [← cswo.xy_split n c D, ← cswo.diag_add d N (cmsl.xy n c (fun _ => complex.zero)) (cmsl.xy n (fun _ => complex.zero) D)]
+  unfold cswo.phase
+  exact cswo.heis_comp d N n ok (cswo.xpt d N n c) (cswo.ypt d N n D) (cswo.rep_xpt d N n ok c hc) (cswo.rep_ypt d N n ok D hD) F x hx
+
+-- COVARIANCE AT THE Y-FRAME POINTS (cmsl's hcomm, finite part): for p ∈ P(E), F local on W, ξ ∈ Eⁿ,
+--   H_W(y ξ) ω_W(p) F = ω_W(p) H_W(x βξ + y δξ) F   (sources u_k − y ξ),  at represented points.
++ cswo.omega_parabolic (d N n : ℕ) (ok : ctp.field_ok d N) (p : ℕ → ℕ → ℂ) (hpE : cmsl.ent d N (n + n) p)
+    (hpu : cmat.is_unitary (n + n) (chsp.jsig n) p) (hps : chsp.stab n p) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hFl : clus.local (n + n) F)
+    (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hu : ∀ k < K, csdr.rep_pt d N (n + n) (u k)) (xi : ℕ → ℂ) (hxi : cthj.rat_vec d N n xi)
+    (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d N (n + n) z) :
+    cswt.heis_W d N n (cswo.ypt d N n xi) (cswt.omega_W d N n (fun _ => p) c K u F) z =
+      cswt.omega_W d N n (fun _ => p) c K (fun k => cm_adelic.shift (u k) (fun w i => complex.neg (cswo.ypt d N n xi w i)))
+        (cswt.heis_W d N n (cm_adelic.diagonal d N (cmsl.xy n (clus.vec n (cmsl.pb n p) xi) (clus.vec n (cmsl.pd n p) xi))) F) z
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have hrep : ∀ v : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N (n + n) v → csdr.rep_pt d N (n + n) (clus.mv (n + n) (fun _ => p) v)
+    intro v hv
+    exact cswo.rep_const d N n ok p hpE v hv
+  have cov := cswo.omega_heis d N n ok (fun _ => p) (cswo.wunit_const n p hpu) hrep F c K u hu (cswo.ypt d N n xi) (cswo.rep_ypt d N n ok xi hxi) z hz
+  have ag : ∀ (w : ℂ → ℝ) (i : ℕ), i < n + n → clus.mv (n + n) (fun _ => p) (cswo.ypt d N n xi) w i = cm_adelic.diagonal d N (cmsl.xy n (clus.vec n (cmsl.pb n p) xi) (clus.vec n (cmsl.pd n p) xi)) w i
+    intro w i hi
+    unfold cswo.ypt
+    rw [clus.mv_diag d N (n + n) p (cmsl.xy n (fun _ => complex.zero) xi) w i hi, cswo.parabolic_y d N n field p hps xi hxi]
+  rw [← cswo.heis_W_congr d N n (clus.mv (n + n) (fun _ => p) (cswo.ypt d N n xi)) (cm_adelic.diagonal d N (cmsl.xy n (clus.vec n (cmsl.pb n p) xi) (clus.vec n (cmsl.pd n p) xi))) ag F hFl]
+  exact cov.symm
+
+
+-- β = `cmsl.pb n p` and δ = `cmsl.pd n p` are rational when p is.
++ cswo.ent_pb_pd (d N n : ℕ) (field : csubfield (cm_field d N)) (p : ℕ → ℕ → ℂ) (hpE : cmsl.ent d N (n + n) p) :
+    cmsl.ent d N n (cmsl.pb n p) ∧ cmsl.ent d N n (cmsl.pd n p)
+  have ring := field.1
+  have hh := chsp.half_mem (cm_field d N) field
+  have sub_mem : ∀ a b : ℂ, cm_field d N a → cm_field d N b → cm_field d N (complex.sub a b)
+    intro a b ha hb
+    rw [complex.sub_eq_add_neg]
+    exact ring.2.2.1 a (complex.neg b) ha (ring.2.2.2.1 b hb)
+  constructor
+  · intro i hi j hj
+    unfold cmsl.pb
+    exact ring.2.2.2.2 chsp.half _ hh (ring.2.2.1 _ _ (sub_mem _ _ (hpE i (by omega) j (by omega)) (hpE i (by omega) (n + j) (by omega))) (sub_mem _ _ (hpE (n + i) (by omega) j (by omega)) (hpE (n + i) (by omega) (n + j) (by omega))))
+  · intro i hi j hj
+    unfold cmsl.pd
+    exact ring.2.2.2.2 chsp.half _ hh (sub_mem _ _ (sub_mem _ _ (hpE i (by omega) j (by omega)) (hpE i (by omega) (n + j) (by omega))) (sub_mem _ _ (hpE (n + i) (by omega) j (by omega)) (hpE (n + i) (by omega) (n + j) (by omega))))
+
+-- ====================================================================================
+-- SECTION 4: PAIRS (Φ, F), THE ADELIC Y- AND X-TRANSLATIONS, AND cmsl's hcomm AT THE LEVEL OF THE ZERO TERM
+-- A test of W is a pair (Φ, F) as in cmsl (archimedean component Φ, finite test F).  The rational Heisenberg translation by
+-- v ∈ W(E) acts by (R v Φ, H_W(α⁻¹v) F), with R the ARCHIMEDEAN Heisenberg action (explicit parameter, like cmsl's A).
+-- rl ξ = translation by y ξ, rk b = translation by x b (`cswo.pair_rl`, `cswo.pair_rk`), ω(p) = `cmsl.pair_omega`.
+-- ====================================================================================
+
+-> cswo.scale (lam : ℂ) (Phi : (ℕ → ℂ) → ℂ) (g : ℕ → ℂ) : ℂ := complex.mul lam (Phi g)
+
+-> cswo.fscale (lam : ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) : ℂ := complex.mul lam (F x)
+
+-> cswo.pair_rl (d N n : ℕ) (R : (ℕ → ℂ) → ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ) (xi : ℕ → ℂ)
+    (t : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ) :=
+  (R (cmsl.xy n (fun _ => complex.zero) xi) (fst t), cswt.heis_W d N n (cswo.ypt d N n xi) (snd t))
+
+-> cswo.pair_rk (d N n : ℕ) (R : (ℕ → ℂ) → ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ) (b : ℕ → ℂ)
+    (t : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ) :=
+  (R (cmsl.xy n b (fun _ => complex.zero)) (fst t), cswt.heis_W d N n (cswo.xpt d N n b) (snd t))
+
+-- ω_W is linear for scalar multiples and sees F only at the points G u_k.
++ cswo.omega_fscale (d N n : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (lam : ℂ)
+    (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : cswt.omega_W d N n G c K u (cswo.fscale lam F) = cswo.fscale lam (cswt.omega_W d N n G c K u F)
+  funext z
+  rw [cswt.omega_W_def d N n G c K u (cswo.fscale lam F) z]
+  unfold cswo.fscale
+  rw [cswt.omega_W_def d N n G c K u F z]
+  have e : csum K (fun k => complex.mul (complex.mul lam (F (clus.mv (n + n) G (u k)))) (cswt.ker_W d N n z (u k))) =
+      complex.mul lam (csum K (fun k => complex.mul (F (clus.mv (n + n) G (u k))) (cswt.ker_W d N n z (u k))))
+    rw [← csum.scale_left]
+    apply csum.congr
+    intro k hk
+    ring
+  rw [e]
+  ring
+
++ cswo.omega_congr (d N n : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hGu : ∀ k < K, csdr.rep_pt d N (n + n) (clus.mv (n + n) G (u k))) (F F' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (h : ∀ x : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N (n + n) x → F x = F' x) :
+    cswt.omega_W d N n G c K u F = cswt.omega_W d N n G c K u F'
+  funext z
+  rw [cswt.omega_W_def d N n G c K u F z, cswt.omega_W_def d N n G c K u F' z]
+  have e : csum K (fun k => complex.mul (F (clus.mv (n + n) G (u k))) (cswt.ker_W d N n z (u k))) =
+      csum K (fun k => complex.mul (F' (clus.mv (n + n) G (u k))) (cswt.ker_W d N n z (u k)))
+    apply csum.congr
+    intro k hk
+    rw [h (clus.mv (n + n) G (u k)) (hGu k hk)]
+  rw [e]
+
+-- Source systems transfer to any test that vanishes (at the points G y) where the first one does.
++ cswo.sources_congr (d N n : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (F F' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hu : cwop.sources d N (n + n) G F K u)
+    (h : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N (n + n) y → F' (clus.mv (n + n) G y) ≠ complex.zero → F (clus.mv (n + n) G y) ≠ complex.zero) :
+    cwop.sources d N (n + n) G F' K u
+  refine ⟨?_, ?_, ?_⟩
+  · exact hu.rep
+  · intro y hy v
+    exact hu.cover y hy (h y hy v)
+  · exact hu.distinct
+
+-- The test H_W(x c) H_W(y D) F reached by the commutation, and its relation to H_W(x c + y D) F.
++ cswo.heis_xy_inv (d N n : ℕ) (ok : ctp.field_ok d N) (c D : ℕ → ℂ) (hc : cthj.rat_vec d N n c) (hD : cthj.rat_vec d N n D)
+    (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) (hx : csdr.rep_pt d N (n + n) x) :
+    cswt.heis_W d N n (cswo.xpt d N n c) (cswt.heis_W d N n (cswo.ypt d N n D) F) x =
+      complex.mul (cswo.phase d N n c D) (cswt.heis_W d N n (cm_adelic.diagonal d N (cmsl.xy n c D)) F x)
+  rw [cswo.heis_xy d N n ok c D hc hD F x hx]
+  have u := cswo.bw_unit d N n (cswo.ypt d N n D) (cswo.xpt d N n c)
+  unfold cswo.phase
+  have e : ∀ b V : ℂ, complex.mul b (complex.conj b) = complex.one → V = complex.mul b (complex.mul (complex.conj b) V)
+    intro b V h
+    have e2 : complex.mul b (complex.mul (complex.conj b) V) = complex.mul (complex.mul b (complex.conj b)) V := by ring
+    rw [e2, h, complex.one_mul]
+  exact e (cswo.bw d N n (cswo.ypt d N n D) (cswo.xpt d N n c)) (cswt.heis_W d N n (cswo.xpt d N n c) (cswt.heis_W d N n (cswo.ypt d N n D) F) x) u
+
++ cswo.pair_rl_mk (d N n : ℕ) (R : (ℕ → ℂ) → ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ) (xi : ℕ → ℂ) (Phi : (ℕ → ℂ) → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    cswo.pair_rl d N n R xi (Phi, F) = (R (cmsl.xy n (fun _ => complex.zero) xi) Phi, cswt.heis_W d N n (cswo.ypt d N n xi) F) := by rfl
+
++ cswo.pair_rk_mk (d N n : ℕ) (R : (ℕ → ℂ) → ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ) (b : ℕ → ℂ) (Phi : (ℕ → ℂ) → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    cswo.pair_rk d N n R b (Phi, F) = (R (cmsl.xy n b (fun _ => complex.zero)) Phi, cswt.heis_W d N n (cswo.xpt d N n b) F) := by rfl
+
++ cswo.pair_omega_mk (d N n : ℕ) (p : ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (A : ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ)
+    (Phi : (ℕ → ℂ) → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    cmsl.pair_omega d N n p c K u A (Phi, F) = (A Phi, cswt.omega_W d N n (fun _ => p) c K u F) := by rfl
+
+-- ARCHIMEDEAN HALF of the commutation: R(y ξ) A Φ = φ(βξ, δξ) · A R(x βξ) R(y δξ) Φ.
++ cswo.arch_comm (d N n : ℕ) (field : csubfield (cm_field d N)) (p : ℕ → ℕ → ℂ) (hpE : cmsl.ent d N (n + n) p) (hps : chsp.stab n p)
+    (A : ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ) (R : (ℕ → ℂ) → ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ)
+    (hA : ∀ (lam : ℂ) (Phi : (ℕ → ℂ) → ℂ), A (cswo.scale lam Phi) = cswo.scale lam (A Phi))
+    (hAR : ∀ (v : ℕ → ℂ) (Phi : (ℕ → ℂ) → ℂ), cthj.rat_vec d N (n + n) v → R v (A Phi) = A (R (clus.vec (n + n) p v) Phi))
+    (hRR : ∀ (a b : ℕ → ℂ) (Phi : (ℕ → ℂ) → ℂ), cthj.rat_vec d N (n + n) a → cthj.rat_vec d N (n + n) b →
+      R (cmsl.vadd a b) Phi = cswo.scale (cswo.bw d N n (cm_adelic.diagonal d N b) (cm_adelic.diagonal d N a)) (R a (R b Phi)))
+    (Phi : (ℕ → ℂ) → ℂ) (xi : ℕ → ℂ) (hxi : cthj.rat_vec d N n xi) :
+    R (cmsl.xy n (fun _ => complex.zero) xi) (A Phi) =
+      cswo.scale (cswo.phase d N n (clus.vec n (cmsl.pb n p) xi) (clus.vec n (cmsl.pd n p) xi))
+        (A (R (cmsl.xy n (clus.vec n (cmsl.pb n p) xi) (fun _ => complex.zero)) (R (cmsl.xy n (fun _ => complex.zero) (clus.vec n (cmsl.pd n p) xi)) Phi)))
+  have ent := cswo.ent_pb_pd d N n field p hpE
+  have hc := cmsl.vec_rat d N n field (cmsl.pb n p) ent.1 xi hxi
+  have hD := cmsl.vec_rat d N n field (cmsl.pd n p) ent.2 xi hxi
+  have z0 := cswo.rat_zero d N n field
+  have ry := cmsl.xy_rat d N n field (fun _ => complex.zero) xi z0 hxi
+  have rxc := cmsl.xy_rat d N n field (clus.vec n (cmsl.pb n p) xi) (fun _ => complex.zero) hc z0
+  have ryD := cmsl.xy_rat d N n field (fun _ => complex.zero) (clus.vec n (cmsl.pd n p) xi) z0 hD
+  have ph : cswo.phase d N n (clus.vec n (cmsl.pb n p) xi) (clus.vec n (cmsl.pd n p) xi) =
+      cswo.bw d N n (cm_adelic.diagonal d N (cmsl.xy n (fun _ => complex.zero) (clus.vec n (cmsl.pd n p) xi))) (cm_adelic.diagonal d N (cmsl.xy n (clus.vec n (cmsl.pb n p) xi) (fun _ => complex.zero))) := by rfl
+  rw [hAR (cmsl.xy n (fun _ => complex.zero) xi) Phi ry, cswo.parabolic_y d N n field p hps xi hxi]
+  rw [← cswo.xy_split n (clus.vec n (cmsl.pb n p) xi) (clus.vec n (cmsl.pd n p) xi)]
+  rw [hRR (cmsl.xy n (clus.vec n (cmsl.pb n p) xi) (fun _ => complex.zero)) (cmsl.xy n (fun _ => complex.zero) (clus.vec n (cmsl.pd n p) xi)) Phi rxc ryD]
+  rw [hA, ph]
+
+-- FINITE HALF of the commutation (at represented points): H_W(y ξ) ω_W(p) F = conj φ · ω_W(p) H_W(x βξ) H_W(y δξ) F, sources
+-- u_k − y ξ.
++ cswo.fin_comm (d N n : ℕ) (ok : ctp.field_ok d N) (p : ℕ → ℕ → ℂ) (hpE : cmsl.ent d N (n + n) p)
+    (hpu : cmat.is_unitary (n + n) (chsp.jsig n) p) (hps : chsp.stab n p) (c0 : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hu : ∀ k < K, csdr.rep_pt d N (n + n) (u k)) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hFl : clus.local (n + n) F)
+    (xi : ℕ → ℂ) (hxi : cthj.rat_vec d N n xi) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d N (n + n) z) :
+    cswt.heis_W d N n (cswo.ypt d N n xi) (cswt.omega_W d N n (fun _ => p) c0 K u F) z =
+      cswo.fscale (complex.conj (cswo.phase d N n (clus.vec n (cmsl.pb n p) xi) (clus.vec n (cmsl.pd n p) xi)))
+        (cswt.omega_W d N n (fun _ => p) c0 K (fun k => cm_adelic.shift (u k) (fun w i => complex.neg (cswo.ypt d N n xi w i)))
+          (cswt.heis_W d N n (cswo.xpt d N n (clus.vec n (cmsl.pb n p) xi)) (cswt.heis_W d N n (cswo.ypt d N n (clus.vec n (cmsl.pd n p) xi)) F))) z
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have ent := cswo.ent_pb_pd d N n field p hpE
+  have hc := cmsl.vec_rat d N n field (cmsl.pb n p) ent.1 xi hxi
+  have hD := cmsl.vec_rat d N n field (cmsl.pd n p) ent.2 xi hxi
+  have hu' : ∀ k < K, csdr.rep_pt d N (n + n) (clus.mv (n + n) (fun _ => p) (cm_adelic.shift (u k) (fun w i => complex.neg (cswo.ypt d N n xi w i))))
+    intro k hk
+    exact cswo.rep_const d N n ok p hpE _ (cwop.rep_diff d N (n + n) ok (u k) (cswo.ypt d N n xi) (hu k hk) (cswo.rep_ypt d N n ok xi hxi))
+  have ag : ∀ x : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N (n + n) x →
+      cswt.heis_W d N n (cm_adelic.diagonal d N (cmsl.xy n (clus.vec n (cmsl.pb n p) xi) (clus.vec n (cmsl.pd n p) xi))) F x =
+        cswo.fscale (complex.conj (cswo.phase d N n (clus.vec n (cmsl.pb n p) xi) (clus.vec n (cmsl.pd n p) xi)))
+          (cswt.heis_W d N n (cswo.xpt d N n (clus.vec n (cmsl.pb n p) xi)) (cswt.heis_W d N n (cswo.ypt d N n (clus.vec n (cmsl.pd n p) xi)) F)) x
+    intro x hx
+    unfold cswo.fscale
+    exact cswo.heis_xy d N n ok (clus.vec n (cmsl.pb n p) xi) (clus.vec n (cmsl.pd n p) xi) hc hD F x hx
+  have cg := cswo.omega_congr d N n (fun _ => p) c0 K (fun k => cm_adelic.shift (u k) (fun w i => complex.neg (cswo.ypt d N n xi w i))) hu'
+      (cswt.heis_W d N n (cm_adelic.diagonal d N (cmsl.xy n (clus.vec n (cmsl.pb n p) xi) (clus.vec n (cmsl.pd n p) xi))) F)
+      (cswo.fscale (complex.conj (cswo.phase d N n (clus.vec n (cmsl.pb n p) xi) (clus.vec n (cmsl.pd n p) xi)))
+        (cswt.heis_W d N n (cswo.xpt d N n (clus.vec n (cmsl.pb n p) xi)) (cswt.heis_W d N n (cswo.ypt d N n (clus.vec n (cmsl.pd n p) xi)) F))) ag
+  have sc := cswo.omega_fscale d N n (fun _ => p) c0 K (fun k => cm_adelic.shift (u k) (fun w i => complex.neg (cswo.ypt d N n xi w i)))
+      (complex.conj (cswo.phase d N n (clus.vec n (cmsl.pb n p) xi) (clus.vec n (cmsl.pd n p) xi)))
+      (cswt.heis_W d N n (cswo.xpt d N n (clus.vec n (cmsl.pb n p) xi)) (cswt.heis_W d N n (cswo.ypt d N n (clus.vec n (cmsl.pd n p) xi)) F))
+  rw [cswo.omega_parabolic d N n ok p hpE hpu hps F hFl c0 K u hu xi hxi z hz, cg, sc]
+
+-- cmsl's hcomm AT THE LEVEL OF THE ZERO TERM, with cmsl's exact maps ap ξ = δ ξ, cp ξ = β ξ and the shifted source system
+-- u_k − y ξ.  Hypotheses: A linear for scalars; ARCHIMEDEAN COVARIANCE R v (A Φ) = A (R (p v) Φ) at rational v; the
+-- HEISENBERG LAW of R with the commutator phase B_W(α⁻¹b, α⁻¹a) (at rational points the archimedean phase is the conjugate
+-- of the finite one by the product formula); ZT invariant under (Φ, F) ↦ (λΦ, λ̄F) for |λ| = 1 and depending on F only
+-- through its values at represented points.
++ cswo.zt_comm (d N n : ℕ) (ok : ctp.field_ok d N) (p : ℕ → ℕ → ℂ) (hpE : cmsl.ent d N (n + n) p)
+    (hpu : cmat.is_unitary (n + n) (chsp.jsig n) p) (hps : chsp.stab n p) (c0 : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hu : ∀ k < K, csdr.rep_pt d N (n + n) (u k)) (A : ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ)
+    (R : (ℕ → ℂ) → ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ) (ZT : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ)
+    (hA : ∀ (lam : ℂ) (Phi : (ℕ → ℂ) → ℂ), A (cswo.scale lam Phi) = cswo.scale lam (A Phi))
+    (hAR : ∀ (v : ℕ → ℂ) (Phi : (ℕ → ℂ) → ℂ), cthj.rat_vec d N (n + n) v → R v (A Phi) = A (R (clus.vec (n + n) p v) Phi))
+    (hRR : ∀ (a b : ℕ → ℂ) (Phi : (ℕ → ℂ) → ℂ), cthj.rat_vec d N (n + n) a → cthj.rat_vec d N (n + n) b →
+      R (cmsl.vadd a b) Phi = cswo.scale (cswo.bw d N n (cm_adelic.diagonal d N b) (cm_adelic.diagonal d N a)) (R a (R b Phi)))
+    (hzs : ∀ (lam : ℂ) (Phi : (ℕ → ℂ) → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ), complex.mul lam (complex.conj lam) = complex.one →
+      ZT (cswo.scale lam Phi, cswo.fscale (complex.conj lam) F) = ZT (Phi, F))
+    (hzr : ∀ (Phi : (ℕ → ℂ) → ℂ) (F F' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ), (∀ x : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N (n + n) x → F x = F' x) →
+      ZT (Phi, F) = ZT (Phi, F'))
+    (Phi : (ℕ → ℂ) → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hFl : clus.local (n + n) F) (xi : ℕ → ℂ) (hxi : cthj.rat_vec d N n xi) :
+    ZT (cswo.pair_rl d N n R xi (cmsl.pair_omega d N n p c0 K u A (Phi, F))) =
+      ZT (cmsl.pair_omega d N n p c0 K (fun k => cm_adelic.shift (u k) (fun w i => complex.neg (cswo.ypt d N n xi w i))) A
+        (cswo.pair_rk d N n R (clus.vec n (cmsl.pb n p) xi) (cswo.pair_rl d N n R (clus.vec n (cmsl.pd n p) xi) (Phi, F))))
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have ha := cswo.arch_comm d N n field p hpE hps A R hA hAR hRR Phi xi hxi
+  have hf := cswo.fin_comm d N n ok p hpE hpu hps c0 K u hu F hFl xi hxi
+  have un := cswo.bw_unit d N n (cswo.ypt d N n (clus.vec n (cmsl.pd n p) xi)) (cswo.xpt d N n (clus.vec n (cmsl.pb n p) xi))
+  have un2 : complex.mul (cswo.phase d N n (clus.vec n (cmsl.pb n p) xi) (clus.vec n (cmsl.pd n p) xi)) (complex.conj (cswo.phase d N n (clus.vec n (cmsl.pb n p) xi) (clus.vec n (cmsl.pd n p) xi))) = complex.one
+    unfold cswo.phase
+    exact un
+  have z1 := hzr (cswo.scale (cswo.phase d N n (clus.vec n (cmsl.pb n p) xi) (clus.vec n (cmsl.pd n p) xi))
+        (A (R (cmsl.xy n (clus.vec n (cmsl.pb n p) xi) (fun _ => complex.zero)) (R (cmsl.xy n (fun _ => complex.zero) (clus.vec n (cmsl.pd n p) xi)) Phi))))
+      (cswt.heis_W d N n (cswo.ypt d N n xi) (cswt.omega_W d N n (fun _ => p) c0 K u F))
+      (cswo.fscale (complex.conj (cswo.phase d N n (clus.vec n (cmsl.pb n p) xi) (clus.vec n (cmsl.pd n p) xi)))
+        (cswt.omega_W d N n (fun _ => p) c0 K (fun k => cm_adelic.shift (u k) (fun w i => complex.neg (cswo.ypt d N n xi w i)))
+          (cswt.heis_W d N n (cswo.xpt d N n (clus.vec n (cmsl.pb n p) xi)) (cswt.heis_W d N n (cswo.ypt d N n (clus.vec n (cmsl.pd n p) xi)) F)))) hf
+  have z2 := hzs (cswo.phase d N n (clus.vec n (cmsl.pb n p) xi) (clus.vec n (cmsl.pd n p) xi))
+      (A (R (cmsl.xy n (clus.vec n (cmsl.pb n p) xi) (fun _ => complex.zero)) (R (cmsl.xy n (fun _ => complex.zero) (clus.vec n (cmsl.pd n p) xi)) Phi)))
+      (cswt.omega_W d N n (fun _ => p) c0 K (fun k => cm_adelic.shift (u k) (fun w i => complex.neg (cswo.ypt d N n xi w i)))
+        (cswt.heis_W d N n (cswo.xpt d N n (clus.vec n (cmsl.pb n p) xi)) (cswt.heis_W d N n (cswo.ypt d N n (clus.vec n (cmsl.pd n p) xi)) F))) un2
+  rw [cswo.pair_omega_mk d N n p c0 K u A Phi F, cswo.pair_rl_mk d N n R xi (A Phi) (cswt.omega_W d N n (fun _ => p) c0 K u F)]
+  rw [cswo.pair_rl_mk d N n R (clus.vec n (cmsl.pd n p) xi) Phi F]
+  rw [cswo.pair_rk_mk d N n R (clus.vec n (cmsl.pb n p) xi) (R (cmsl.xy n (fun _ => complex.zero) (clus.vec n (cmsl.pd n p) xi)) Phi) (cswt.heis_W d N n (cswo.ypt d N n (clus.vec n (cmsl.pd n p) xi)) F)]
+  rw [cswo.pair_omega_mk d N n p c0 K (fun k => cm_adelic.shift (u k) (fun w i => complex.neg (cswo.ypt d N n xi w i))) A
+      (R (cmsl.xy n (clus.vec n (cmsl.pb n p) xi) (fun _ => complex.zero)) (R (cmsl.xy n (fun _ => complex.zero) (clus.vec n (cmsl.pd n p) xi)) Phi))
+      (cswt.heis_W d N n (cswo.xpt d N n (clus.vec n (cmsl.pb n p) xi)) (cswt.heis_W d N n (cswo.ypt d N n (clus.vec n (cmsl.pd n p) xi)) F))]
+  rw [ha, z1, z2]
+
+-- The shifted sources u_k − y ξ are a source system of the commuted test H_W(x βξ) H_W(y δξ) F.
++ cswo.sources_comm (d N n : ℕ) (ok : ctp.field_ok d N) (p : ℕ → ℕ → ℂ) (hpE : cmsl.ent d N (n + n) p) (hps : chsp.stab n p)
+    (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hFl : clus.local (n + n) F) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hsrc : cwop.sources d N (n + n) (fun _ => p) F K u) (xi : ℕ → ℂ) (hxi : cthj.rat_vec d N n xi) :
+    cwop.sources d N (n + n) (fun _ => p) (cswt.heis_W d N n (cswo.xpt d N n (clus.vec n (cmsl.pb n p) xi)) (cswt.heis_W d N n (cswo.ypt d N n (clus.vec n (cmsl.pd n p) xi)) F))
+      K (fun k => cm_adelic.shift (u k) (fun w i => complex.neg (cswo.ypt d N n xi w i)))
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have ent := cswo.ent_pb_pd d N n field p hpE
+  have hc := cmsl.vec_rat d N n field (cmsl.pb n p) ent.1 xi hxi
+  have hD := cmsl.vec_rat d N n field (cmsl.pd n p) ent.2 xi hxi
+  have s1 := cswo.sources_heis d N n ok (fun _ => p) F K u hsrc (cswo.ypt d N n xi) (cswo.rep_ypt d N n ok xi hxi)
+  have ag : ∀ (w : ℂ → ℝ) (i : ℕ), i < n + n → clus.mv (n + n) (fun _ => p) (cswo.ypt d N n xi) w i = cm_adelic.diagonal d N (cmsl.xy n (clus.vec n (cmsl.pb n p) xi) (clus.vec n (cmsl.pd n p) xi)) w i
+    intro w i hi
+    unfold cswo.ypt
+    rw [clus.mv_diag d N (n + n) p (cmsl.xy n (fun _ => complex.zero) xi) w i hi, cswo.parabolic_y d N n field p hps xi hxi]
+  rw [cswo.heis_W_congr d N n (clus.mv (n + n) (fun _ => p) (cswo.ypt d N n xi)) (cm_adelic.diagonal d N (cmsl.xy n (clus.vec n (cmsl.pb n p) xi) (clus.vec n (cmsl.pd n p) xi))) ag F hFl] at s1
+  apply cswo.sources_congr d N n (fun _ => p) (cswt.heis_W d N n (cm_adelic.diagonal d N (cmsl.xy n (clus.vec n (cmsl.pb n p) xi) (clus.vec n (cmsl.pd n p) xi))) F)
+      (cswt.heis_W d N n (cswo.xpt d N n (clus.vec n (cmsl.pb n p) xi)) (cswt.heis_W d N n (cswo.ypt d N n (clus.vec n (cmsl.pd n p) xi)) F)) K
+      (fun k => cm_adelic.shift (u k) (fun w i => complex.neg (cswo.ypt d N n xi w i))) s1
+  intro y hy hne h0
+  apply hne
+  have r := cswo.heis_xy_inv d N n ok (clus.vec n (cmsl.pb n p) xi) (clus.vec n (cmsl.pd n p) xi) hc hD F (clus.mv (n + n) (fun _ => p) y) (cswo.rep_const d N n ok p hpE y hy)
+  rw [r, h0, complex.mul_zero]
+
+-- θ-INVARIANCE UNDER THE SIEGEL PARABOLIC WITH (M3) DISCHARGED: cmsl.theta_W_parabolic without its hypothesis hcomm.
+-- For p ∈ P(E) with δ = `cmsl.pd n p` invertible over E, F local on W with a source system (K, u) for (p, F):
+--   θ_W[A Φ](ω_W(p) F) = θ_W[Φ](F),
+-- given the theta expansions of the two tests (hexp0, hexp1), X-invariance of ZT (hk), the zero-term law for EVERY test with
+-- a source system (hlaw), and the archimedean/ZT hypotheses of `cswo.zt_comm`.
+-- ω_W(p) PERMUTES THE MIXED TERMS ξ ↦ δξ (the zero-term law at the shifted test + X-invariance): for p ∈ P(E),
+--   ZT(rl ξ (ω(p)(Φ, F))) = ZT(rl (δξ) (Φ, F)).   For n(B) this is ZT(rl ξ ·) itself, for m(a) the permutation ξ ↦ a'ξ.
++ cswo.mixed_permute (d N n : ℕ) (ok : ctp.field_ok d N) (p : ℕ → ℕ → ℂ) (hpE : cmsl.ent d N (n + n) p)
+    (hpu : cmat.is_unitary (n + n) (chsp.jsig n) p) (hps : chsp.stab n p)
+    (c0 : ℂ) (A : ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ) (R : (ℕ → ℂ) → ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ)
+    (ZT : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ)
+    (hA : ∀ (lam : ℂ) (Phi : (ℕ → ℂ) → ℂ), A (cswo.scale lam Phi) = cswo.scale lam (A Phi))
+    (hAR : ∀ (v : ℕ → ℂ) (Phi : (ℕ → ℂ) → ℂ), cthj.rat_vec d N (n + n) v → R v (A Phi) = A (R (clus.vec (n + n) p v) Phi))
+    (hRR : ∀ (a b : ℕ → ℂ) (Phi : (ℕ → ℂ) → ℂ), cthj.rat_vec d N (n + n) a → cthj.rat_vec d N (n + n) b →
+      R (cmsl.vadd a b) Phi = cswo.scale (cswo.bw d N n (cm_adelic.diagonal d N b) (cm_adelic.diagonal d N a)) (R a (R b Phi)))
+    (hzs : ∀ (lam : ℂ) (Phi : (ℕ → ℂ) → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ), complex.mul lam (complex.conj lam) = complex.one →
+      ZT (cswo.scale lam Phi, cswo.fscale (complex.conj lam) F) = ZT (Phi, F))
+    (hzr : ∀ (Phi : (ℕ → ℂ) → ℂ) (F F' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ), (∀ x : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N (n + n) x → F x = F' x) →
+      ZT (Phi, F) = ZT (Phi, F'))
+    (hk : ∀ (b : ℕ → ℂ) (t : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ)), cthj.rat_vec d N n b → ZT (cswo.pair_rk d N n R b t) = ZT t)
+    (hlaw : ∀ (K' : ℕ) (u' : ℕ → (ℂ → ℝ) → ℕ → ℂ) (t : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ)),
+      cwop.sources d N (n + n) (fun _ => p) (snd t) K' u' → ZT (cmsl.pair_omega d N n p c0 K' u' A t) = ZT t)
+    (Phi : (ℕ → ℂ) → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hFl : clus.local (n + n) F) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hsrc : cwop.sources d N (n + n) (fun _ => p) F K u)
+    (xi : ℕ → ℂ) (hxi : cthj.rat_vec d N n xi) :
+    ZT (cswo.pair_rl d N n R xi (cmsl.pair_omega d N n p c0 K u A (Phi, F))) = ZT (cswo.pair_rl d N n R (clus.vec n (cmsl.pd n p) xi) (Phi, F))
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have ent := cswo.ent_pb_pd d N n field p hpE
+  have hc := cmsl.vec_rat d N n field (cmsl.pb n p) ent.1 xi hxi
+  have src := cswo.sources_comm d N n ok p hpE hps F hFl K u hsrc xi hxi
+  have src2 : cwop.sources d N (n + n) (fun _ => p) (snd (cswo.pair_rk d N n R (clus.vec n (cmsl.pb n p) xi) (cswo.pair_rl d N n R (clus.vec n (cmsl.pd n p) xi) (Phi, F))))
+      K (fun k => cm_adelic.shift (u k) (fun w i => complex.neg (cswo.ypt d N n xi w i)))
+    rw [cswo.pair_rl_mk d N n R (clus.vec n (cmsl.pd n p) xi) Phi F]
+    rw [cswo.pair_rk_mk d N n R (clus.vec n (cmsl.pb n p) xi) (R (cmsl.xy n (fun _ => complex.zero) (clus.vec n (cmsl.pd n p) xi)) Phi) (cswt.heis_W d N n (cswo.ypt d N n (clus.vec n (cmsl.pd n p) xi)) F)]
+    exact src
+  have zc := cswo.zt_comm d N n ok p hpE hpu hps c0 K u hsrc.rep A R ZT hA hAR hRR hzs hzr Phi F hFl xi hxi
+  have zl := hlaw K (fun k => cm_adelic.shift (u k) (fun w i => complex.neg (cswo.ypt d N n xi w i)))
+      (cswo.pair_rk d N n R (clus.vec n (cmsl.pb n p) xi) (cswo.pair_rl d N n R (clus.vec n (cmsl.pd n p) xi) (Phi, F))) src2
+  have zk := hk (clus.vec n (cmsl.pb n p) xi) (cswo.pair_rl d N n R (clus.vec n (cmsl.pd n p) xi) (Phi, F)) hc
+  rw [zc, zl, zk]
+
++ cswo.theta_W_parabolic (d N n : ℕ) (ok : ctp.field_ok d N) (p : ℕ → ℕ → ℂ) (hpE : cmsl.ent d N (n + n) p)
+    (hpu : cmat.is_unitary (n + n) (chsp.jsig n) p) (hps : chsp.stab n p) (Di : ℕ → ℕ → ℂ) (hDi : cmsl.ent d N n Di)
+    (hDDi : ∀ i < n, ∀ j < n, cmat.mul n (cmsl.pd n p) Di i j = cmat.id i j) (hDiD : ∀ i < n, ∀ j < n, cmat.mul n Di (cmsl.pd n p) i j = cmat.id i j)
+    (c0 : ℂ) (A : ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ) (R : (ℕ → ℂ) → ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ)
+    (ZT : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ)
+    (hA : ∀ (lam : ℂ) (Phi : (ℕ → ℂ) → ℂ), A (cswo.scale lam Phi) = cswo.scale lam (A Phi))
+    (hAR : ∀ (v : ℕ → ℂ) (Phi : (ℕ → ℂ) → ℂ), cthj.rat_vec d N (n + n) v → R v (A Phi) = A (R (clus.vec (n + n) p v) Phi))
+    (hRR : ∀ (a b : ℕ → ℂ) (Phi : (ℕ → ℂ) → ℂ), cthj.rat_vec d N (n + n) a → cthj.rat_vec d N (n + n) b →
+      R (cmsl.vadd a b) Phi = cswo.scale (cswo.bw d N n (cm_adelic.diagonal d N b) (cm_adelic.diagonal d N a)) (R a (R b Phi)))
+    (hzs : ∀ (lam : ℂ) (Phi : (ℕ → ℂ) → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ), complex.mul lam (complex.conj lam) = complex.one →
+      ZT (cswo.scale lam Phi, cswo.fscale (complex.conj lam) F) = ZT (Phi, F))
+    (hzr : ∀ (Phi : (ℕ → ℂ) → ℂ) (F F' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ), (∀ x : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N (n + n) x → F x = F' x) →
+      ZT (Phi, F) = ZT (Phi, F'))
+    (hk : ∀ (b : ℕ → ℂ) (t : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ)), cthj.rat_vec d N n b → ZT (cswo.pair_rk d N n R b t) = ZT t)
+    (hlaw : ∀ (K' : ℕ) (u' : ℕ → (ℂ → ℝ) → ℕ → ℂ) (t : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ)),
+      cwop.sources d N (n + n) (fun _ => p) (snd t) K' u' → ZT (cmsl.pair_omega d N n p c0 K' u' A t) = ZT t)
+    (Phi : (ℕ → ℂ) → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hFl : clus.local (n + n) F) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hsrc : cwop.sources d N (n + n) (fun _ => p) F K u)
+    (hexp0 : cmsl.theta_gen d N n Phi F = cthj.usum (cthj.rat_vec d N n) (fun xi => ZT (cswo.pair_rl d N n R xi (Phi, F))))
+    (hexp1 : cmsl.theta_gen d N n (A Phi) (cswt.omega_W d N n (fun _ => p) c0 K u F) =
+      cthj.usum (cthj.rat_vec d N n) (fun xi => ZT (cswo.pair_rl d N n R xi (cmsl.pair_omega d N n p c0 K u A (Phi, F))))) :
+    cmsl.theta_gen d N n (A Phi) (cswt.omega_W d N n (fun _ => p) c0 K u F) = cmsl.theta_gen d N n Phi F
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have ent := cswo.ent_pb_pd d N n field p hpE
+  rw [hexp1, hexp0]
+  have s1 : cthj.usum (cthj.rat_vec d N n) (fun xi => ZT (cswo.pair_rl d N n R xi (cmsl.pair_omega d N n p c0 K u A (Phi, F)))) =
+      cthj.usum (cthj.rat_vec d N n) (fun xi => ZT (cswo.pair_rl d N n R (clus.vec n (cmsl.pd n p) xi) (Phi, F)))
+    apply cthj.usum_congr
+    intro xi hxi
+    exact cswo.mixed_permute (ok := ok) (p := p) (hpE := hpE) (hpu := hpu) (hps := hps) (c0 := c0) (A := A) (R := R) (ZT := ZT) (hA := hA)
+        (hAR := hAR) (hRR := hRR) (hzs := hzs) (hzr := hzr) (hk := hk) (hlaw := hlaw) (Phi := Phi) (F := F) (hFl := hFl) (K := K) (u := u)
+        (hsrc := hsrc) (xi := xi) (hxi := hxi)
+  rw [s1]
+  have hap : ∀ xi : ℕ → ℂ, cthj.rat_vec d N n xi → cthj.rat_vec d N n (clus.vec n (cmsl.pd n p) xi)
+    intro xi hx
+    exact cmsl.vec_rat d N n field (cmsl.pd n p) ent.2 xi hx
+  have hai : ∀ xi : ℕ → ℂ, cthj.rat_vec d N n xi → cthj.rat_vec d N n (clus.vec n Di xi)
+    intro xi hx
+    exact cmsl.vec_rat d N n field Di hDi xi hx
+  have h1 : ∀ xi : ℕ → ℂ, cthj.rat_vec d N n xi → clus.vec n (cmsl.pd n p) (clus.vec n Di xi) = xi
+    intro xi hx
+    exact cmsl.vec_inv d N n (cmsl.pd n p) Di hDDi xi hx
+  have h2 : ∀ xi : ℕ → ℂ, cthj.rat_vec d N n xi → clus.vec n Di (clus.vec n (cmsl.pd n p) xi) = xi
+    intro xi hx
+    exact cmsl.vec_inv d N n Di (cmsl.pd n p) hDiD xi hx
+  have re := ctd.usum_reindex (cthj.rat_vec d N n) (fun xi => ZT (cswo.pair_rl d N n R xi (Phi, F))) (clus.vec n (cmsl.pd n p)) (clus.vec n Di) hap hai h1 h2
+  rw [re]
+
+-- ====================================================================================
+-- SECTION 5: THE TWO GENERATORS n(B) AND m(a) — EXACT MAPS AND INSTANCES
+-- n(B): β = 2B, δ = 1 (ap = id, cp ξ = 2Bξ);  m(a): β = 0, δ = a' = (a†)⁻¹ (ap ξ = a'ξ, cp = 0).
+-- ====================================================================================
+
++ cswo.vec_id (d N n : ℕ) (xi : ℕ → ℂ) (hxi : cthj.rat_vec d N n xi) (A : ℕ → ℕ → ℂ) (hA : ∀ i < n, ∀ j < n, A i j = cmat.id i j) :
+    clus.vec n A xi = xi
+  funext i
+  unfold clus.vec
+  by_cases hi : i < n
+  · rw [if_pos hi]
+    have e := cmat.mul_id_left n (fun k _ => xi k) i 0 hi
+    unfold cmat.mul at e
+    have c : csum n (fun k => complex.mul (A i k) (xi k)) = csum n (fun k => complex.mul (cmat.id i k) (xi k))
+      apply csum.congr
+      intro k hk
+      rw [hA i hi k hk]
+    rw [c]
+    exact e
+  · rw [if_neg hi]
+    exact (hxi.2 i (by omega)).symm
+
++ cswo.vec_congr (n : ℕ) (A A' : ℕ → ℕ → ℂ) (hA : ∀ i < n, ∀ j < n, A i j = A' i j) (xi : ℕ → ℂ) : clus.vec n A xi = clus.vec n A' xi
+  funext i
+  unfold clus.vec
+  by_cases hi : i < n
+  · rw [if_pos hi, if_pos hi]
+    apply csum.congr
+    intro k hk
+    rw [hA i hi k hk]
+  · rw [if_neg hi, if_neg hi]
+
+-- The maps of n(B): cp ξ = (B + B) ξ, ap ξ = ξ.
++ cswo.nplus_maps (d N n : ℕ) (B : ℕ → ℕ → ℂ) (xi : ℕ → ℂ) (hxi : cthj.rat_vec d N n xi) :
+    clus.vec n (cmsl.pb n (chsp.nplus n B)) xi = clus.vec n (chsp.add B B) xi ∧ clus.vec n (cmsl.pd n (chsp.nplus n B)) xi = xi
+  constructor
+  · apply cswo.vec_congr
+    intro i hi j hj
+    rw [(cmsl.nplus_coeffs n B i j hi hj).2.1, chsp.add_ap]
+  · apply cswo.vec_id d N n xi hxi
+    intro i hi j hj
+    exact (cmsl.nplus_coeffs n B i j hi hj).2.2
+
+-- The maps of m(a): cp ξ = 0, ap ξ = a' ξ.
++ cswo.levi_maps (n : ℕ) (a a' : ℕ → ℕ → ℂ) (xi : ℕ → ℂ) :
+    clus.vec n (cmsl.pb n (chsp.levi n a a')) xi = (fun _ => complex.zero) ∧ clus.vec n (cmsl.pd n (chsp.levi n a a')) xi = clus.vec n a' xi
+  constructor
+  · have e : clus.vec n (cmsl.pb n (chsp.levi n a a')) xi = clus.vec n (fun _ _ => complex.zero) xi
+      apply cswo.vec_congr
+      intro i hi j hj
+      exact (cmsl.levi_coeffs n a a' i j hi hj).2.1
+    rw [e]
+    funext i
+    unfold clus.vec
+    by_cases hi : i < n
+    · rw [if_pos hi]
+      apply csum.zero_of_all_zero
+      intro k hk
+      rw [complex.zero_mul]
+    · rw [if_neg hi]
+  · apply cswo.vec_congr
+    intro i hi j hj
+    exact (cmsl.levi_coeffs n a a' i j hi hj).2.2
+
+-- n(B) (B rational, skew-hermitian) satisfies the hypotheses of `cswo.theta_W_parabolic` on p with Di = 1.
++ cswo.nplus_data (d N n : ℕ) (field : csubfield (cm_field d N)) (B : ℕ → ℕ → ℂ) (hB : cmsl.ent d N n B) (skew : chsp.skew n B) :
+    cmsl.ent d N (n + n) (chsp.nplus n B) ∧ cmat.is_unitary (n + n) (chsp.jsig n) (chsp.nplus n B) ∧ chsp.stab n (chsp.nplus n B) ∧
+      cmsl.ent d N n cmat.id ∧ (∀ i < n, ∀ j < n, cmat.mul n (cmsl.pd n (chsp.nplus n B)) cmat.id i j = cmat.id i j) ∧
+      (∀ i < n, ∀ j < n, cmat.mul n cmat.id (cmsl.pd n (chsp.nplus n B)) i j = cmat.id i j)
+  have par := chsp.nplus_parabolic n B skew
+  refine ⟨?_, par.1, par.2, ?_, ?_, ?_⟩
+  · exact chsp.ent_nplus (cm_field d N) field.1 n B hB
+  · exact chsp.ent_id (cm_field d N) field.1 n
+  · intro i hi j hj
+    rw [cmat.mul_id_right n (cmsl.pd n (chsp.nplus n B)) i j hj]
+    exact (cmsl.nplus_coeffs n B i j hi hj).2.2
+  · intro i hi j hj
+    rw [cmat.mul_id_left n (cmsl.pd n (chsp.nplus n B)) i j hi]
+    exact (cmsl.nplus_coeffs n B i j hi hj).2.2
+
+-- m(a) (a, a' rational with a†a' = a'†a = 1 and a'a† = 1) satisfies them with Di = a†.
++ cswo.levi_data (d N n : ℕ) (ok : ctp.field_ok d N) (a a' : ℕ → ℕ → ℂ) (ha : cmsl.ent d N n a) (ha' : cmsl.ent d N n a')
+    (h : ∀ i < n, ∀ j < n, cmat.mul n (cmat.adj a) a' i j = cmat.id i j)
+    (h' : ∀ i < n, ∀ j < n, cmat.mul n (cmat.adj a') a i j = cmat.id i j)
+    (h2 : ∀ i < n, ∀ j < n, cmat.mul n a' (cmat.adj a) i j = cmat.id i j) :
+    cmsl.ent d N (n + n) (chsp.levi n a a') ∧ cmat.is_unitary (n + n) (chsp.jsig n) (chsp.levi n a a') ∧ chsp.stab n (chsp.levi n a a') ∧
+      cmsl.ent d N n (cmat.adj a) ∧ (∀ i < n, ∀ j < n, cmat.mul n (cmsl.pd n (chsp.levi n a a')) (cmat.adj a) i j = cmat.id i j) ∧
+      (∀ i < n, ∀ j < n, cmat.mul n (cmat.adj a) (cmsl.pd n (chsp.levi n a a')) i j = cmat.id i j)
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have hh := chsp.half_mem (cm_field d N) field
+  have par := chsp.levi_parabolic n a a' h h'
+  have pdl : ∀ i < n, ∀ j < n, cmsl.pd n (chsp.levi n a a') i j = a' i j
+    intro i hi j hj
+    exact (cmsl.levi_coeffs n a a' i j hi hj).2.2
+  refine ⟨?_, par.1, par.2, ?_, ?_, ?_⟩
+  · have e : chsp.levi n a a' = chsp.blk n (chsp.smul chsp.half (chsp.add a a')) (chsp.smul chsp.half (chsp.sub a a')) (chsp.smul chsp.half (chsp.sub a a')) (chsp.smul chsp.half (chsp.add a a')) := by rfl
+    have hs := chsp.ent_smul (cm_field d N) field.1 n chsp.half hh (chsp.add a a') (chsp.ent_add (cm_field d N) field.1 n a a' ha ha')
+    have hd := chsp.ent_smul (cm_field d N) field.1 n chsp.half hh (chsp.sub a a') (chsp.ent_sub (cm_field d N) field.1 n a a' ha ha')
+    rw [e]
+    exact chsp.ent_blk (cm_field d N) n _ _ _ _ hs hd hd hs
+  · intro i hi j hj
+    unfold cmat.adj
+    exact cm_field.conj_closed d N ok.prime ok.d4 ok.N1_pos ok.not_dvd (a j i) (ha j hj i hi)
+  · intro i hi j hj
+    rw [cmat.mul_congr_left n (cmsl.pd n (chsp.levi n a a')) a' (cmat.adj a) i j (pdl i hi)]
+    exact h2 i hi j hj
+  · intro i hi j hj
+    rw [cmat.mul_congr_right n (cmat.adj a) (cmsl.pd n (chsp.levi n a a')) a' i j (by intro k hk; exact pdl k hk j hj)]
+    exact h i hi j hj
+
+-- ====================================================================================
+-- SECTION 6: THE VACUUM BOX CLASS — ω_W(p) ON RATIONAL BOX TRANSLATES IS THE TRANSLATE OF ω_W(p) vac_W
+-- ====================================================================================
+
++ cswo.local_vac_W (d N n : ℕ) : clus.local (n + n) (cswt.vac_W d N n)
+  intro X Z same
+  have s1 : ∀ (w : ℂ → ℝ) (i : ℕ), i < n → X w i = Z w i
+    intro w i hi
+    exact same w i (by omega)
+  have s2 : ∀ (w : ℂ → ℝ) (i : ℕ), i < n → cm_adelic.tail n X w i = cm_adelic.tail n Z w i
+    intro w i hi
+    unfold cm_adelic.tail
+    exact same w (n + i) (by omega)
+  unfold cswt.vac_W cswt.vac_neg
+  rw [clus.local_vacuum d N n X Z s1, clus.local_vacuum d N n (cm_adelic.tail n X) (cm_adelic.tail n Z) s2]
+
+-- The rational box translate ϱ(α⁻¹u) vac ⊠ ϱ⁻(α⁻¹u') vac⁻ is H_W(α⁻¹(u, u')) vac_W.
++ cswo.box_translate (d N n : ℕ) (u u' : ℕ → ℂ) :
+    cswt.heis_W d N n (cm_adelic.diagonal d N (cswt.vjoin n u u')) (cswt.vac_W d N n) =
+      cwop.box_test n (ctd.rho d N n u (cm_adelic.vacuum d N n)) (cswt.rho_neg d N n u' (cswt.vac_neg d N n))
+  funext x
+  have hd : ∀ (w : ℂ → ℝ) (i : ℕ), i < n → cm_adelic.diagonal d N (cswt.vjoin n u u') w i = cm_adelic.diagonal d N u w i
+    intro w i hi
+    exact cswt.diag_head d N n u u' w i hi
+  have rf : ∀ (w : ℂ → ℝ) (i : ℕ), i < n → x w i = x w i
+    intro w i hi
+    rfl
+  have bh := cm_adelic.argument_coordinates d N n complex.one (cm_adelic.diagonal d N (cswt.vjoin n u u')) (cm_adelic.diagonal d N u) x x hd rf
+  have sv : ∀ (w : ℂ → ℝ) (i : ℕ), i < n → cm_adelic.shift x (cm_adelic.diagonal d N (cswt.vjoin n u u')) w i = cm_adelic.shift x (cm_adelic.diagonal d N u) w i
+    intro w i hi
+    unfold cm_adelic.shift
+    rw [hd w i hi]
+  have vv := clus.local_vacuum d N n (cm_adelic.shift x (cm_adelic.diagonal d N (cswt.vjoin n u u'))) (cm_adelic.shift x (cm_adelic.diagonal d N u)) sv
+  rw [cswt.vac_W_box, cswt.heis_W_box, cswt.diag_tail]
+  unfold cwop.box_test ctd.rho cswt.rho_neg cm_adelic.heisenberg cm_adelic.bicharacter
+  rw [bh, vv]
+
+-- THE ACTION ON THE VACUUM BOX CLASS: for p ∈ U(J_W)(E) and v ∈ W(E) (u = head, u' = tail of p v),
+--   ω_W(p) [ϱ(α⁻¹u) vac ⊠ ϱ⁻(α⁻¹u') vac⁻] = H_W(α⁻¹v) ω_W(p) vac_W   (sources u_k − α⁻¹v, at represented points),
+-- so ω_W(p) on the whole class of rational box translates is determined by the single test ω_W(p) vac_W.
++ cswo.omega_vac_class (d N n : ℕ) (ok : ctp.field_ok d N) (p : ℕ → ℕ → ℂ) (hpE : cmsl.ent d N (n + n) p)
+    (hpu : cmat.is_unitary (n + n) (chsp.jsig n) p) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hu : ∀ k < K, csdr.rep_pt d N (n + n) (u k))
+    (v : ℕ → ℂ) (hv : cthj.rat_vec d N (n + n) v) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d N (n + n) z) :
+    cswt.omega_W d N n (fun _ => p) c K (fun k => cm_adelic.shift (u k) (fun w i => complex.neg (cm_adelic.diagonal d N v w i)))
+        (cwop.box_test n (ctd.rho d N n (cswt.vhead n (clus.vec (n + n) p v)) (cm_adelic.vacuum d N n))
+          (cswt.rho_neg d N n (cswt.vtail n (clus.vec (n + n) p v)) (cswt.vac_neg d N n))) z =
+      cswt.heis_W d N n (cm_adelic.diagonal d N v) (cswt.omega_W d N n (fun _ => p) c K u (cswt.vac_W d N n)) z
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have hpv := cmsl.vec_rat d N (n + n) field p hpE v hv
+  have sp := cswt.rat_vec_split d N n (clus.vec (n + n) p v) hpv
+  have hrep : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N (n + n) y → csdr.rep_pt d N (n + n) (clus.mv (n + n) (fun _ => p) y)
+    intro y hy
+    exact cswo.rep_const d N n ok p hpE y hy
+  have hdv := csdr.rep_pt_diag d N (n + n) ok v hv
+  have cov := cswo.omega_heis d N n ok (fun _ => p) (cswo.wunit_const n p hpu) hrep (cswt.vac_W d N n) c K u hu (cm_adelic.diagonal d N v) hdv z hz
+  have ag : ∀ (w : ℂ → ℝ) (i : ℕ), i < n + n → clus.mv (n + n) (fun _ => p) (cm_adelic.diagonal d N v) w i = cm_adelic.diagonal d N (clus.vec (n + n) p v) w i
+    intro w i hi
+    exact clus.mv_diag d N (n + n) p v w i hi
+  rw [cswo.heis_W_congr d N n (clus.mv (n + n) (fun _ => p) (cm_adelic.diagonal d N v)) (cm_adelic.diagonal d N (clus.vec (n + n) p v)) ag (cswt.vac_W d N n) (cswo.local_vac_W d N n)] at cov
+  rw [← cswo.box_translate d N n (cswt.vhead n (clus.vec (n + n) p v)) (cswt.vtail n (clus.vec (n + n) p v)), ← sp.2.2]
+  exact cov
+
+-- The two generators: θ_W[A Φ](ω_W(n(B)) F) = θ_W[Φ](F) and θ_W[A Φ](ω_W(m(a)) F) = θ_W[Φ](F) under the same hypotheses.
++ cswo.theta_W_nplus (d N n : ℕ) (ok : ctp.field_ok d N) (B : ℕ → ℕ → ℂ) (hB : cmsl.ent d N n B) (skew : chsp.skew n B)
+    (c0 : ℂ) (A : ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ) (R : (ℕ → ℂ) → ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ)
+    (ZT : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ)
+    (hA : ∀ (lam : ℂ) (Phi : (ℕ → ℂ) → ℂ), A (cswo.scale lam Phi) = cswo.scale lam (A Phi))
+    (hAR : ∀ (v : ℕ → ℂ) (Phi : (ℕ → ℂ) → ℂ), cthj.rat_vec d N (n + n) v → R v (A Phi) = A (R (clus.vec (n + n) (chsp.nplus n B) v) Phi))
+    (hRR : ∀ (a b : ℕ → ℂ) (Phi : (ℕ → ℂ) → ℂ), cthj.rat_vec d N (n + n) a → cthj.rat_vec d N (n + n) b →
+      R (cmsl.vadd a b) Phi = cswo.scale (cswo.bw d N n (cm_adelic.diagonal d N b) (cm_adelic.diagonal d N a)) (R a (R b Phi)))
+    (hzs : ∀ (lam : ℂ) (Phi : (ℕ → ℂ) → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ), complex.mul lam (complex.conj lam) = complex.one →
+      ZT (cswo.scale lam Phi, cswo.fscale (complex.conj lam) F) = ZT (Phi, F))
+    (hzr : ∀ (Phi : (ℕ → ℂ) → ℂ) (F F' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ), (∀ x : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N (n + n) x → F x = F' x) →
+      ZT (Phi, F) = ZT (Phi, F'))
+    (hk : ∀ (b : ℕ → ℂ) (t : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ)), cthj.rat_vec d N n b → ZT (cswo.pair_rk d N n R b t) = ZT t)
+    (hlaw : ∀ (K' : ℕ) (u' : ℕ → (ℂ → ℝ) → ℕ → ℂ) (t : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ)),
+      cwop.sources d N (n + n) (fun _ => (chsp.nplus n B)) (snd t) K' u' → ZT (cmsl.pair_omega d N n (chsp.nplus n B) c0 K' u' A t) = ZT t)
+    (Phi : (ℕ → ℂ) → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hFl : clus.local (n + n) F) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hsrc : cwop.sources d N (n + n) (fun _ => (chsp.nplus n B)) F K u)
+    (hexp0 : cmsl.theta_gen d N n Phi F = cthj.usum (cthj.rat_vec d N n) (fun xi => ZT (cswo.pair_rl d N n R xi (Phi, F))))
+    (hexp1 : cmsl.theta_gen d N n (A Phi) (cswt.omega_W d N n (fun _ => (chsp.nplus n B)) c0 K u F) =
+      cthj.usum (cthj.rat_vec d N n) (fun xi => ZT (cswo.pair_rl d N n R xi (cmsl.pair_omega d N n (chsp.nplus n B) c0 K u A (Phi, F))))) :
+    cmsl.theta_gen d N n (A Phi) (cswt.omega_W d N n (fun _ => (chsp.nplus n B)) c0 K u F) = cmsl.theta_gen d N n Phi F
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have dat := cswo.nplus_data d N n field B hB skew
+  exact cswo.theta_W_parabolic (ok := ok) (p := chsp.nplus n B) (hpE := dat.1) (hpu := dat.2.1) (hps := dat.2.2.1) (Di := cmat.id) (hDi := dat.2.2.2.1)
+      (hDDi := dat.2.2.2.2.1) (hDiD := dat.2.2.2.2.2) (c0 := c0) (A := A) (R := R) (ZT := ZT) (hA := hA) (hAR := hAR) (hRR := hRR) (hzs := hzs) (hzr := hzr)
+      (hk := hk) (hlaw := hlaw) (Phi := Phi) (F := F) (hFl := hFl) (K := K) (u := u) (hsrc := hsrc) (hexp0 := hexp0) (hexp1 := hexp1)
+
++ cswo.theta_W_levi (d N n : ℕ) (ok : ctp.field_ok d N) (a a' : ℕ → ℕ → ℂ) (ha : cmsl.ent d N n a) (ha' : cmsl.ent d N n a')
+    (h : ∀ i < n, ∀ j < n, cmat.mul n (cmat.adj a) a' i j = cmat.id i j) (h' : ∀ i < n, ∀ j < n, cmat.mul n (cmat.adj a') a i j = cmat.id i j)
+    (h2 : ∀ i < n, ∀ j < n, cmat.mul n a' (cmat.adj a) i j = cmat.id i j)
+    (c0 : ℂ) (A : ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ) (R : (ℕ → ℂ) → ((ℕ → ℂ) → ℂ) → (ℕ → ℂ) → ℂ)
+    (ZT : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ)
+    (hA : ∀ (lam : ℂ) (Phi : (ℕ → ℂ) → ℂ), A (cswo.scale lam Phi) = cswo.scale lam (A Phi))
+    (hAR : ∀ (v : ℕ → ℂ) (Phi : (ℕ → ℂ) → ℂ), cthj.rat_vec d N (n + n) v → R v (A Phi) = A (R (clus.vec (n + n) (chsp.levi n a a') v) Phi))
+    (hRR : ∀ (a b : ℕ → ℂ) (Phi : (ℕ → ℂ) → ℂ), cthj.rat_vec d N (n + n) a → cthj.rat_vec d N (n + n) b →
+      R (cmsl.vadd a b) Phi = cswo.scale (cswo.bw d N n (cm_adelic.diagonal d N b) (cm_adelic.diagonal d N a)) (R a (R b Phi)))
+    (hzs : ∀ (lam : ℂ) (Phi : (ℕ → ℂ) → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ), complex.mul lam (complex.conj lam) = complex.one →
+      ZT (cswo.scale lam Phi, cswo.fscale (complex.conj lam) F) = ZT (Phi, F))
+    (hzr : ∀ (Phi : (ℕ → ℂ) → ℂ) (F F' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ), (∀ x : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N (n + n) x → F x = F' x) →
+      ZT (Phi, F) = ZT (Phi, F'))
+    (hk : ∀ (b : ℕ → ℂ) (t : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ)), cthj.rat_vec d N n b → ZT (cswo.pair_rk d N n R b t) = ZT t)
+    (hlaw : ∀ (K' : ℕ) (u' : ℕ → (ℂ → ℝ) → ℕ → ℂ) (t : ((ℕ → ℂ) → ℂ) × (((ℂ → ℝ) → ℕ → ℂ) → ℂ)),
+      cwop.sources d N (n + n) (fun _ => (chsp.levi n a a')) (snd t) K' u' → ZT (cmsl.pair_omega d N n (chsp.levi n a a') c0 K' u' A t) = ZT t)
+    (Phi : (ℕ → ℂ) → ℂ) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hFl : clus.local (n + n) F) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hsrc : cwop.sources d N (n + n) (fun _ => (chsp.levi n a a')) F K u)
+    (hexp0 : cmsl.theta_gen d N n Phi F = cthj.usum (cthj.rat_vec d N n) (fun xi => ZT (cswo.pair_rl d N n R xi (Phi, F))))
+    (hexp1 : cmsl.theta_gen d N n (A Phi) (cswt.omega_W d N n (fun _ => (chsp.levi n a a')) c0 K u F) =
+      cthj.usum (cthj.rat_vec d N n) (fun xi => ZT (cswo.pair_rl d N n R xi (cmsl.pair_omega d N n (chsp.levi n a a') c0 K u A (Phi, F))))) :
+    cmsl.theta_gen d N n (A Phi) (cswt.omega_W d N n (fun _ => (chsp.levi n a a')) c0 K u F) = cmsl.theta_gen d N n Phi F
+  have dat := cswo.levi_data d N n ok a a' ha ha' h h' h2
+  exact cswo.theta_W_parabolic (ok := ok) (p := chsp.levi n a a') (hpE := dat.1) (hpu := dat.2.1) (hps := dat.2.2.1) (Di := cmat.adj a) (hDi := dat.2.2.2.1)
+      (hDDi := dat.2.2.2.2.1) (hDiD := dat.2.2.2.2.2) (c0 := c0) (A := A) (R := R) (ZT := ZT) (hA := hA) (hAR := hAR) (hRR := hRR) (hzs := hzs) (hzr := hzr)
+      (hk := hk) (hlaw := hlaw) (Phi := Phi) (F := F) (hFl := hFl) (K := K) (u := u) (hsrc := hsrc) (hexp0 := hexp0) (hexp1 := hexp1)
+
+-- ====================================================================================
+-- SECTION 7: THE FINITE LEVI MULTIPLIER — PHASE CANCELLATION BY THE RECIPROCITY OF υ
+-- The archimedean Levi factor of m(a) is ∏_(τ ∈ Φ) conj τ(det a) (cawp.'s Y-model multiplier, written here over the CM
+-- type of `csign_prod`: units j < N₁, τ_j = `cm_gal_aut d N₁ j`).  For z ∈ E^× and a place list covering the support of z,
+-- the reciprocity law of υ (`cm_upsilon.spec`, field `recip`) gives
+--   ∏_τ conj τ(z) = (∏_j υ(w_j)^(ord_(w_j) z)) · ∏_τ |τ(z)|,
+-- i.e. the finite υ-multiplier χ_f(z)⁻¹ (phase part ∏_j υ(w_j)^(−ord)) turns the archimedean factor into the real number
+-- ∏_τ |τ(z)| (whose cancellation against |z|_f^(1/2) is the product formula, not done here).
+-- ====================================================================================
+
++ cswo.conj_phase (f : ℂ) : complex.mul (complex.conj f) (complex.mul f (complex.inv (complex.of_real (complex.abs f)))) = complex.of_real (complex.abs f)
+  by_cases h0 : complex.of_real (complex.abs f) = complex.zero
+  · rw [h0, complex.inv_zero, complex.mul_zero, complex.mul_zero]
+  · have e1 : complex.mul (complex.conj f) f = complex.mul (complex.of_real (complex.abs f)) (complex.of_real (complex.abs f))
+      rw [complex.mul_comm, complex.mul_conj, ← complex.abs_sq, complex.of_real_mul]
+    calc complex.mul (complex.conj f) (complex.mul f (complex.inv (complex.of_real (complex.abs f)))) = complex.mul (complex.mul (complex.conj f) f) (complex.inv (complex.of_real (complex.abs f))) := by ring
+      _ = complex.mul (complex.of_real (complex.abs f)) (complex.mul (complex.of_real (complex.abs f)) (complex.inv (complex.of_real (complex.abs f)))) := by rw [e1]; ring
+      _ = complex.of_real (complex.abs f) := by rw [complex.mul_inv_cancel (complex.of_real (complex.abs f)) h0, complex.mul_one]
+
+-- ∏_τ conj τ(z) · ∏_τ τ(z)/|τ(z)| = ∏_τ |τ(z)|.
++ cswo.arch_sign (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (z : ℂ) :
+    complex.mul (cprod_c r (fun j => if J j then complex.conj (phi j z) else complex.one)) (csign_prod r J phi z) =
+      complex.of_real (∏ j < r, if J j then complex.abs (phi j z) else (1 : ℝ))
+  unfold csign_prod
+  rw [← cprod_c.mul r (fun j => if J j then complex.conj (phi j z) else complex.one) (fun j => if J j then complex.mul (phi j z) (complex.inv (complex.of_real (complex.abs (phi j z)))) else complex.one)]
+  rw [← cprod_c.of_real r (fun j => if J j then complex.abs (phi j z) else (1 : ℝ))]
+  apply cprod_c.congr
+  intro j hj
+  by_cases hJ : J j
+  · simp only [if_pos hJ]
+    exact cswo.conj_phase (phi j z)
+  · simp only [if_neg hJ]
+    rw [complex.mul_one, complex.of_real_one]
+
++ cswo.alg_lp (X F S R : ℂ) (h1 : complex.mul F S = complex.one) (h2 : complex.mul X S = R) : X = complex.mul F R
+  calc X = complex.mul X (complex.mul F S) := by rw [h1, complex.mul_one]
+    _ = complex.mul F (complex.mul X S) := by ring
+    _ = complex.mul F R := by rw [h2]
+
+-- THE FINITE LEVI MULTIPLIER CANCELS THE ARCHIMEDEAN PHASE: ∏_τ conj τ(z) = (∏_j υ(w_j)^(ord_(w_j) z)) · ∏_τ |τ(z)|.
++ cswo.levi_phase (N0 d s : ℕ) (hP : cm_params N0 d) (z : ℂ) (hz : cm_field d (cm_N1 N0 s) z) (hz0 : z ≠ complex.zero) (M : ℕ)
+    (w : ℕ → ℂ → ℝ) (hw : cplace_list (cm_field d (cm_N1 N0 s)) M w)
+    (hcov : ∀ v : ℂ → ℝ, cfin_place v → v z ≠ 1 → ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j)) :
+    cprod_c (cm_N1 N0 s) (fun j => if zmod.is_unit (cm_N1 N0 s) j then complex.conj (cm_gal_aut d (cm_N1 N0 s) j z) else complex.one) =
+      complex.mul (cprod_c M (fun j => cpow_int (cm_upsilon N0 d s (w j)) (cnf_ord (cm_field d (cm_N1 N0 s)) (w j) z)))
+        (complex.of_real (∏ j < cm_N1 N0 s, if zmod.is_unit (cm_N1 N0 s) j then complex.abs (cm_gal_aut d (cm_N1 N0 s) j z) else (1 : ℝ)))
+  have rc := (cm_upsilon.spec N0 d s hP).recip z hz hz0 M w hw hcov
+  have pb := cswo.arch_sign (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) z
+  exact cswo.alg_lp (cprod_c (cm_N1 N0 s) (fun j => if zmod.is_unit (cm_N1 N0 s) j then complex.conj (cm_gal_aut d (cm_N1 N0 s) j z) else complex.one)) (cprod_c M (fun j => cpow_int (cm_upsilon N0 d s (w j)) (cnf_ord (cm_field d (cm_N1 N0 s)) (w j) z))) (csign_prod (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) z) (complex.of_real (∏ j < cm_N1 N0 s, if zmod.is_unit (cm_N1 N0 s) j then complex.abs (cm_gal_aut d (cm_N1 N0 s) j z) else (1 : ℝ))) rc pb
+
+#axioms cswo.bw_mv
+#axioms cswo.omega_heis
+#axioms cswo.sources_heis
+#axioms cswo.heis_comp
+#axioms cswo.omega_parabolic
+#axioms cswo.zt_comm
+#axioms cswo.theta_W_parabolic
+#axioms cswo.nplus_data
+#axioms cswo.levi_data
+#axioms cswo.omega_vac_class
+#axioms cswo.theta_W_nplus
+#axioms cswo.theta_W_levi
+#axioms cswo.mixed_permute
+#axioms cswo.levi_phase
+#axioms cswo.phase_eq

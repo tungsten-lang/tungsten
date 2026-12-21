@@ -1,0 +1,58 @@
+-- Divisibility by an ordinary integer saves its logarithm in the finite-place height.
+import number_theory.height_common_denominator
+
++ height_le.nat_numerator (p : α → ℕ) (w : α → ℂ → ℝ) (places : place_family p w) (k : ℕ) (pos : 0<k) :
+    height_le p w (-(log (k:ℝ))) (fun _ => complex.of_real (k:ℝ))
+  set z := complex.of_real (k:ℝ) with hz; have nz : z≠complex.zero := by rw [hz]; exact complex.of_real_nat_ne_zero k pos
+  have kp := (cast_pos.real k).mpr pos
+  have size : complex.abs z=(k:ℝ) := by rw [hz]; exact complex.abs_of_real_nonneg _ (cast_nonneg.real k)
+  have inv := complex.inv_mul_cancel z nz
+  have inzero : complex.inv z≠complex.zero := by intro bad; rw [bad,complex.zero_mul] at inv; exact complex.one_ne_zero inv.symm
+  refine ⟨complex.inv z,-(log (k:ℝ)),fun _ => (0:ℝ),inzero,?_,?_,0,?_⟩
+  · intro f aut; have fix : f z=z := by rw [hz]; exact cfield_aut.of_nat f aut k
+    rw [cfield_aut.inv f aut,fix,complex.abs_inv_eq z nz,size,exp_neg',exp_log _ kp]; linarith
+  · intro i; rw [inv,cpadic_place.one (p i) (w i) (places i),exp_zero]; linarith
+  · intro M big
+    have empty : (∑ l<M, if is_prime_nat l then (0:ℝ) else 0)=∑ l<M, (0:ℝ) := by
+      apply sum_below.congr; intro l ll
+      by_cases pr : is_prime_nat l
+      · rw [if_pos pr]
+      · rw [if_neg pr]
+    rw [empty,sum_const.real]; linarith
+
++ height_le.restore_numerator (p : α → ℕ) (w : α → ℂ → ℝ) (places : place_family p w) (k : ℕ) (kp : 0<k)
+    (x : α → ℂ) (c : ℝ) (h : height_le p w c (fun i => complex.mul (x i) (complex.inv (complex.of_real (k:ℝ))))) : height_le p w (c-log (k:ℝ)) x
+  set z := complex.of_real (k:ℝ) with hz; have nz : z≠complex.zero := by rw [hz]; exact complex.of_real_nat_ne_zero k kp
+  have num := height_le.nat_numerator p w places k kp; rw [←hz] at num
+  have total := height_le.mul p w places c (-(log (k:ℝ))) (fun i => complex.mul (x i) (complex.inv z)) (fun _ => z) h num
+  have cancel : (fun i => complex.mul (complex.mul (x i) (complex.inv z)) z)=x := by funext i; rw [complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.mul_one]
+  have cost : c+(-(log (k:ℝ)))=c-log (k:ℝ) := by ring
+  rw [cancel,cost] at total; exact total
+
+#axioms height_le.nat_numerator
+#axioms height_le.restore_numerator
+
++ height_le.of_varying_levels_with_divisor (p : α → ℕ) (w : α → ℂ → ℝ) (places : place_family p w) (q a b k : ℕ) (qp : 0<q) (kp : 0<k)
+    (u : α → ℕ) (positive : ∀ i, 0<u i) (x : α → ℂ)
+    (local : ∀ i, w i (complex.mul (complex.of_real (((q^a)*(u i)^b:ℕ):ℝ)) (x i))≤w i (complex.of_real (k:ℝ))) :
+    (∀ L : ℕ, 0<L → (∀ i, vp (p i) (u i)≤vp (p i) L) → height_le p w ((a:ℝ)*log (q:ℝ)+(b:ℝ)*log (L:ℝ)-log (k:ℝ)) x) ∧
+    height_le p w ((a:ℝ)*log (q:ℝ)-log (k:ℝ)) (fun i => if (p i)∣(u i) then complex.zero else x i)
+  set z := complex.of_real (k:ℝ) with hz; have nz : z≠complex.zero := by rw [hz]; exact complex.of_real_nat_ne_zero k kp
+  set y := fun i => complex.mul (x i) (complex.inv z) with hy
+  have reduced : ∀ i, w i (complex.mul (complex.of_real (((q^a)*(u i)^b:ℕ):ℝ)) (y i))≤1
+    intro i; set a0 := complex.of_real (((q^a)*(u i)^b:ℕ):ℝ) with ha
+    have bound := local i; rw [←ha] at bound
+    have est := mul_le_mul_of_nonneg_right.real _ _ _ bound (cpadic_place.nonneg (p i) (w i) (places i) (complex.inv z))
+    rw [←cpadic_place.mul (p i) (w i) (places i),←cpadic_place.mul (p i) (w i) (places i),complex.mul_inv_cancel z nz,cpadic_place.one (p i) (w i) (places i)] at est
+    rw [hy,←complex.mul_assoc]; exact est
+  have bounds := height_le.of_varying_levels p w places q a b qp u positive y reduced
+  constructor
+  · intro L lp ord; have full := bounds.1 L lp ord; rw [hy,hz] at full; exact height_le.restore_numerator p w places k kp x _ full
+  · set trim := fun i => if (p i)∣(u i) then complex.zero else x i with ht
+    have align : (fun i => if (p i)∣(u i) then complex.zero else y i)=(fun i => complex.mul (trim i) (complex.inv z))
+      funext i; rw [ht,hy]; by_cases hit : (p i)∣(u i)
+      · rw [if_pos hit,if_pos hit,complex.zero_mul]
+      · rw [if_neg hit,if_neg hit]
+    have away := bounds.2; rw [align,hz] at away; exact height_le.restore_numerator p w places k kp trim _ away
+
+#axioms height_le.of_varying_levels_with_divisor

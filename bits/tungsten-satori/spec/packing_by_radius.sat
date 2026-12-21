@@ -1,0 +1,9 @@
+import modular.packing_by_radius
+
+#axioms box_seminorm.reverse
+#axioms box_seminorm.diam
+#axioms rule_packing.of_radius
+#axioms rule_packing.mono
+#axioms rule_packing.ratio
+#axioms rule_packing.base
+#axioms rule_packing.layer

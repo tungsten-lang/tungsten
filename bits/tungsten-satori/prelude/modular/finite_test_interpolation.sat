@@ -1,0 +1,65 @@
+-- Point evaluations on a finite list of tests suffice for every
+-- linear functional. Only the coefficients depend on the functional.
+import algebra.finite_function_samples
+import algebra.finite_fibre_sums
+import modular.finite_oscillator_functional
+
++ FunctionSamples.basis.expand (I : FunctionSamples α) (n : ℕ) (F : ℕ → α → ℂ) (D : α → Prop)
+    (base : I.basis n F D) (i : ℕ) (hi : i<n) (x : α) (dx : D x) :
+    F i x=csum I.size (fun j => complex.mul (F i (I.point j)) (period.columns n F (I.cardinals n F) j x))
+  set v := fun k => if k=i then complex.one else complex.zero with hv
+  have unit : period.synthesis n F v=F i
+    funext y; unfold period.synthesis
+    have eq := csum.single n i (fun k => F k y) hi
+    rw [←eq]
+    apply csum.congr; intro k hk; rw [hv]
+    by_cases e : k=i
+    · rw [if_pos e,if_pos e,complex.mul_one]
+    rw [if_neg e,if_neg e,complex.mul_zero]
+  have h := FunctionSamples.basis.reconstruct I n F D base v x dx
+  rw [unit] at h; rw [h]; unfold period.synthesis FunctionSamples.values
+  apply csum.congr; intro j hj; exact complex.mul_comm _ _
+
++ finlim.synthesis (d N m p : ℕ) (F : ℕ → (((ℂ → ℝ) → ℕ → ℂ) → ℂ))
+    (fin : ∀ i<p, cwfc.fin d N m (F i)) (v : ℕ → ℂ) :
+    cwfc.fin d N m (period.synthesis p F v)
+  have eq : period.synthesis p F v=(fun y => csum p (fun i => complex.mul (v i) (F i y)))
+    funext y; unfold period.synthesis; apply csum.congr; intro i hi; exact complex.mul_comm _ _
+  rw [eq]; exact cwfc.fin_csum d N m p v F fin
+
++ finlim.interpolation (d N m p : ℕ) (F : ℕ → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : ∀ i<p, cwfc.fin d N m (F i)) :
+    ∃ (l : ℕ) (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)), l≤p ∧ (∀ j<l, csdr.rep_pt d N m (X j)) ∧
+      ∀ L, finlim.linear d N m L → ∃ w, ∀ i<p, L (F i)=csum l (fun j => complex.mul (w j) (F i (X j)))
+  obtain ⟨I,ok⟩ := FunctionSamples.exists_basis (csdr.rep_pt d N m) p F
+  refine ⟨I.size,I.point,ok.bound,ok.domain,?_⟩
+  intro L lin
+  set H := period.columns p F (I.cardinals p F) with hH
+  have tests : ∀ j<I.size, cwfc.fin d N m (H j)
+    intro j hj; rw [hH]; unfold period.columns
+    exact finlim.synthesis d N m p F fin (fun k => I.cardinals p F k j)
+  use fun j => L (H j)
+  intro i hi
+  set a := fun j => F i (I.point j) with ha
+  have ev : ∀ x, csdr.rep_pt d N m x → F i x=csum I.size (fun j => complex.mul (a j) (H j x))
+    intro x dx; rw [ha,hH]; exact FunctionSamples.basis.expand I p F (csdr.rep_pt d N m) ok i hi x dx
+  rw [lin.add.congr _ _ (fin i hi) (cwfc.fin_csum d N m I.size a H tests) ev,finlim.linear.sum_scaled d N m L lin I.size a H tests,ha]
+  apply csum.congr; intro j hj; exact complex.mul_comm _ _
+
+-- A cancellation on point values passes to every common linear
+-- combination of those values. There is no support condition on F.
++ csum.keep.interpolate (p : ℕ) (P : ℕ → Prop) (a F : ℕ → ℂ)
+    (m : ℕ) (w : ℕ → ℂ) (G : ℕ → ℕ → ℂ)
+    (ev : ∀ k<p, F k=csum m (fun j => complex.mul (w j) (G j k)))
+    (test : ∀ j<m, csum.keep p P (fun k => complex.mul (a k) (G j k))=csum p (fun k => complex.mul (a k) (G j k))) :
+    csum.keep p P (fun k => complex.mul (a k) (F k))=csum p (fun k => complex.mul (a k) (F k))
+  have move : ∀ k<p, complex.mul (a k) (F k)=csum m (fun j => complex.mul (w j) (complex.mul (a k) (G j k)))
+    intro k hk; rw [ev k hk,←csum.scale_left]; apply csum.congr; intro j hj; ring
+  have all := csum.congr p _ _ move
+  have part : csum.keep p P (fun k => complex.mul (a k) (F k))=csum p (fun k => csum m (fun j => complex.mul (w j) (if P k then complex.mul (a k) (G j k) else complex.zero)))
+    unfold csum.keep; apply csum.congr; intro k hk
+    by_cases h : P k
+    · simp only [if_pos h]; exact move k hk
+    rw [if_neg h]; symm; apply csum.zero_of_all_zero; intro j hj; rw [if_neg h,complex.mul_zero]
+  rw [part,all,csum.swap p,csum.swap p]
+  apply csum.congr; intro j hj; rw [csum.scale_left,csum.scale_left]
+  congr 1; exact test j hj

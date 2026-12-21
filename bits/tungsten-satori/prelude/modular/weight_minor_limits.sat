@@ -1,0 +1,55 @@
+-- The only possible denominator in a weighted minor is a
+-- power of the full determinant.
+import modular.matrix_subsequence_criterion
+
++ ctends_to.cpow_nat (a : ℕ → ℂ) (A : ℂ) (h : ctends_to a A) (m : ℕ) :
+    ctends_to (fun t => cpow_nat (a t) m) (cpow_nat A m)
+  induction m with k ih
+  · exact ctends_to.const complex.one
+  exact ctends_to.mul _ _ _ _ ih h
+
++ ctends_to.czpow (a : ℕ → ℂ) (A : ℂ) (h : ctends_to a A) (ne : A≠complex.zero) (m : ℤ) :
+    ctends_to (fun t => hmat.czpow (a t) m) (hmat.czpow A m)
+  unfold hmat.czpow; by_cases k : 0≤m
+  · simp only [if_pos k]; exact ctends_to.cpow_nat a A h _
+  simp only [if_neg k]
+  exact ctends_to.inv _ _ (ctends_to.cpow_nat a A h (nat_of_int (-m))) (hmat.cpow_nat_ne_zero A ne _)
+
++ ctends_to.cprod (n : ℕ) (F : ℕ → ℕ → ℂ) (A : ℕ → ℂ) (h : ∀ i<n, ctends_to (fun t => F t i) (A i)) :
+    ctends_to (fun t => cprod_c n (F t)) (cprod_c n A)
+  induction n with h m ih h
+  · simp only [cprod_c.zero_eq]; exact ctends_to.const complex.one
+  rw [succ_eq_add_one.nat] at h ⊢
+  simp only [cprod_c.succ_eq]
+  exact ctends_to.mul _ _ _ _ (ih (by intro i hi; exact h i (by omega))) (h m (by omega))
+
++ cmat.tends.det (n : ℕ) : ∀ F : ℕ → Mat n n, ∀ A : Mat n n, cmat.tends n F A →
+    ctends_to (fun t => cmat.det n (F t)) (cmat.det n A)
+  induction n with F A h m ih F A h
+  · simp only [cmat.det_zero_eq]; exact ctends_to.const complex.one
+  rw [succ_eq_add_one.nat] at h ⊢
+  simp only [cmat.det_succ_eq]
+  apply cfk.tends_csum (m+1) (fun j t => complex.mul (csign (m+j)) (complex.mul (F t m j) (cmat.det m (minor_mat (F t) m j))))
+  intro j hj; apply ctends_to.mul _ _ _ _ (ctends_to.const (csign (m+j)))
+  apply ctends_to.mul _ _ _ _ (h m (by omega) j hj)
+  apply ih (fun t => minor_mat (F t) m j) (minor_mat A m j)
+  intro i hi k hk
+  have u : (if i<m then i else i+1)<m+1 := by rw [if_pos hi]; omega
+  have v : (if k<j then k else k+1)<m+1 := by by_cases a : k<j; (rw [if_pos a]; omega); (rw [if_neg a]; omega)
+  exact h _ u _ v
++ cmat.tends.principal (n : ℕ) (F : ℕ → Mat n n) (A : Mat n n) (h : cmat.tends n F A) (p : ℕ → Prop) :
+    ctends_to (fun t => cmat.principal_minor n p (F t)) (cmat.principal_minor n p A)
+  unfold cmat.principal_minor
+  apply cmat.tends.det n (fun t => cmat.principal_minor_mat p (F t)) (cmat.principal_minor_mat p A)
+  intro i hi j hj; unfold cmat.principal_minor_mat; by_cases k : p i
+  · simp only [if_pos k]; exact h i hi j hj
+  simp only [if_neg k]; exact ctends_to.const _
+
++ cmat.tends.weight (n : ℕ) (F : ℕ → Mat n n) (A : Mat n n) (h : cmat.tends n F A) (ne : cmat.det n A≠complex.zero) (w : ℕ → ℤ) :
+    ctends_to (fun t => hmat.weight_minors n w (F t)) (hmat.weight_minors n w A)
+  unfold hmat.weight_minors; by_cases k : n=0
+  · simp only [if_pos k]; exact ctends_to.const complex.one
+  simp only [if_neg k]; unfold hmat.weight_minors_bounds
+  apply ctends_to.mul _ _ _ _ (ctends_to.czpow _ _ (cmat.tends.det n F A h) ne (hmat.int_min_of n w))
+  apply ctends_to.cprod
+  intro i hi; exact cmat.tends.principal n F A h _

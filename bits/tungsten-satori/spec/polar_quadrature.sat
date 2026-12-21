@@ -1,0 +1,7 @@
+import modular.polar_quadrature
+
+#axioms polar.quotient
+#axioms AmpRule.polar
+#axioms AmpRule.polar.limit
+#axioms AmpRule.sum.agree
+#axioms AmpRule.limit.agree

@@ -1,0 +1,66 @@
+-- A Frobenius ball contained in the region for the two-factor lower bound.
+import modular.discrete_weight_bounds
+import modular.discrete_gaussian_average
+
++ dsnear.small.scale (β T r : ℝ) (big : (10 : ℝ)^12≤β) (time : 1≤T) (up : T≤β^3)
+    (nn : 0≤r) (tiny : r≤1/(200*β^5)) :
+    r≤10*((1/(10 : ℝ)^13)/T) ∧ r≤1/2 ∧ r*β^5≤1/200
+  have hp : 1≤β := by linarith
+  have large := one_le_pow.real β 5 hp
+  have small := (le_div_iff.real r 1 (200*β^5) (by linarith)).mp tiny
+  have a := mul_le_mul_of_nonneg_left.real _ _ r large nn
+  have b := mul_le_mul_of_nonneg_left.real _ _ T big (by linarith)
+  have c := mul_le_mul_of_nonneg_left.real _ _ β up (by linarith)
+  have d := pow_le_pow_right.real β 4 5 hp (by omega)
+  have w : (10 : ℝ)^12*T≤β^5 := by linarith
+  have e := mul_le_mul_of_nonneg_left.real _ _ r w nn
+  refine ⟨?_,?_,?_⟩
+  · rw [←mul_div_assoc.real]
+    apply (le_div_iff.real _ _ T (by linarith)).mpr
+    rw [←mul_div_assoc.real]
+    apply (le_div_iff.real _ _ ((10 : ℝ)^13) (by linarith)).mpr
+    linarith
+  · linarith
+  linarith
+
++ dsnear.small.weight (n L : ℕ) (β : ℝ) (dim : n≤L) (bound : (L : ℝ)≤β) (big : (10 : ℝ)^12≤β) :
+    (L : ℝ)≤β^5 ∧ (n : ℝ)*(L : ℝ)≤β^5
+  have up := (cast_le.real n L).mpr dim
+  have a := mul_le_mul_of_nonneg_right.real _ _ (L : ℝ) up (by positivity)
+  have b := pow_le_pow_left.real (L : ℝ) β 2 (by positivity) bound
+  have c := pow_le_pow_right.real β 2 5 (by linarith) (by omega)
+  have d := pow_le_pow_right.real β 1 5 (by linarith) (by omega)
+  constructor <;> linarith
+
++ dsnear.small.gap (n L : ℕ) (l : ℕ → ℤ) (lab : dsnear.labels n L l) (X : ℕ → ℕ → ℂ)
+    (half : cmat.radius n X≤1/2) (tiny : cmat.radius n X*(L : ℝ)≤1/200) :
+    dsnear.gap_weighted_norm_sq n (fun i => -(dsnear.param_add_rho n l i)) X≤1/2
+  have h := dsnear.labels.gap n L l lab X
+  rw [←cmat.radius.square] at h
+  have le := mul_le_mul_of_nonneg_right.real _ _ _ tiny (cmat.radius.nn n X)
+  linarith
+
++ dsnear.small.phase (n L : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (lab : dsnear.labels n L l) (X : ℕ → ℕ → ℂ)
+    (half : cmat.radius n X≤1/2) (tiny : cmat.radius n X*((n : ℝ)*(L : ℝ))≤1/200) :
+    -(1/4)≤complex.re (cmat.trace n (cmat.mul n (dsnear.int_diag (dsnear.lowest_k_type n s l)) (dsnear.log_one_add n X)))
+  have sq : cmat.frob_norm_sq n X≤(1 / 2)*(1 / 2)
+    rw [←cmat.radius.square]; nlinarith [cmat.radius.nn n X]
+  have log : cmat.radius n (dsnear.log_one_add n X)≤2*cmat.radius n X := dsnear.frob_log_one_add_le n X sq
+  have diag := dsnear.labels.diagonal n L s l lab
+  have tr := dsnear.trace.lower n (dsnear.int_diag (dsnear.lowest_k_type n s l)) (dsnear.log_one_add n X)
+  have a := mul_le_mul_of_nonneg_right.real _ _ _ diag (cmat.radius.nn n (dsnear.log_one_add n X))
+  have b := mul_le_mul_of_nonneg_left.real _ _ ((n : ℝ)*(2*(L : ℝ))) log (by positivity)
+  linarith
+
++ dsnear.small.ball (n L : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (lab : dsnear.labels n L l)
+    (β T : ℝ) (big : (10 : ℝ)^12≤β) (bound : (L : ℝ)≤β) (time : 1≤T) (up : T≤β^3)
+    (g : ℕ → ℕ → ℂ) (tiny : cmat.radius n (dsnear.mat_sub g cmat.id)≤1/(200*β^5)) :
+    dsnear.small n s l T g
+  have nn := cmat.radius.nn n (dsnear.mat_sub g cmat.id)
+  obtain ⟨near,half,small⟩ := dsnear.small.scale β T _ big time up nn tiny
+  obtain ⟨a,b⟩ := dsnear.small.weight n L β lab.1 bound big
+  have u := mul_le_mul_of_nonneg_left.real _ _ _ a nn
+  have v := mul_le_mul_of_nonneg_left.real _ _ _ b nn
+  refine ⟨near,?_,?_⟩
+  · exact dsnear.small.gap n L l lab (dsnear.mat_sub g cmat.id) half (by linarith)
+  exact dsnear.small.phase n L s l lab (dsnear.mat_sub g cmat.id) half (by linarith)

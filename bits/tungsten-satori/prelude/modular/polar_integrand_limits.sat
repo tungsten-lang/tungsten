@@ -1,0 +1,46 @@
+-- Joint continuity with respect to the two polar factors
+-- and the integration variable on the maximal compact.
+import modular.weight_minor_limits
+import modular.polar_matrix_limits
+
++ cmat.compact.regular (n : ℕ) (s : ℕ → ℝ) (X : Mat n n) (u : cmat.in_max_compact n s X) :
+    cmat.det n X≠complex.zero
+  have h := cmat.det_unitary_norm_sq n X u.2.1
+  intro z; have t := (complex.norm_sq_eq_zero _).mpr z; linarith
+
++ dsnear.polar.term.tends (n : ℕ) (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s) (w μ : ℕ → ℤ)
+    (K Z X : ℕ → Mat n n) (A L Y U : Mat n n)
+    (a : cmat.is_indef_unitary n s A) (v : cmat.polar.factors n s A L Y) (u : cmat.in_max_compact n s U)
+    (k : cmat.tends n K L) (z : cmat.tends n Z Y) (x : cmat.tends n X U) :
+    ctends_to (fun t => dsnear.polar.term n w μ (K t) (Z t) (X t)) (dsnear.polar.term n w μ L Y U)
+  have prod := cmat.in_max_compact.mul n s L U v.compact u
+  have left := cmat.tends.weight n _ _ (cmat.tends.mul n _ _ _ _ k x) (cmat.compact.regular n s _ prod) w
+  have right := cmat.tends.weight n _ _ x (cmat.compact.regular n s U u) w
+  have unit : cmat.det n (cmat.mul n (cmat.mul n (cmat.adj U) Y) U)≠complex.zero
+    rw [cmat.det_unitary_conj n Y U u.2.1]; exact (cmat.indef_unitary_inv_eq n s hs Y v.unit).1
+  have r := cmat.tends.mul n _ _ _ _ (cmat.tends.mul n _ _ _ _ (cmat.tends.adj n X U x) z) x
+  have den := cmat.tends.weight n _ _ r unit (fun i => -μ i)
+  have ne : hmat.weight_minors n (fun i => -μ i) (cmat.mul n (cmat.mul n (cmat.adj U) Y) U)≠complex.zero
+    have bound := dsnear.polar.nonzero n s hs A L Y a v.compact v.unit v.positive v.product μ U u
+    intro e; have t := (complex.abs_eq_zero _).mpr e; linarith
+  unfold dsnear.polar.term complex.div
+  exact ctends_to.mul _ _ _ _ (ctends_to.mul _ _ _ _ left (ctends_to.adjoint _ _ right)) (ctends_to.inv _ _ den ne)
++ cmat.compact.uniform_limit (n : ℕ) (s : ℕ → ℝ) (F : ℕ → Mat n n → ℂ) (A : Mat n n → ℂ)
+    (joint : ∀ f : ℕ → ℕ, (∀ t, t≤f t) → ∀ X : ℕ → Mat n n, ∀ U, cmat.in_max_compact n s U →
+      cmat.tends n X U → ctends_to (fun t => complex.sub (F (f t) (X t)) (A (X t))) complex.zero) :
+    ∀ ε : ℝ, 0<ε → ∃ N : ℕ, ∀ t, N≤t → ∀ x, cmat.in_max_compact n s x → complex.abs (complex.sub (F t x) (A x))≤ε
+  intro ε p; by_contra bad
+  have ex : ∀ N : ℕ, ∃ t, N≤t ∧ ∃ x, cmat.in_max_compact n s x ∧ ε<complex.abs (complex.sub (F t x) (A x))
+    intro N; by_contra no; apply bad; refine ⟨N,?_⟩; intro t ht x hx
+    by_contra fail; exact no ⟨t,ht,x,hx,not_le.real _ _ fail⟩
+  set f := fun N : ℕ => choice (fun t => N≤t ∧ ∃ x, cmat.in_max_compact n s x ∧ ε<complex.abs (complex.sub (F t x) (A x))) with hf
+  have h : ∀ t, t≤f t ∧ ∃ x, cmat.in_max_compact n s x ∧ ε<complex.abs (complex.sub (F (f t) x) (A x))
+    intro t; rw [hf]; exact choice.spec _ (ex t)
+  set X := fun t => choice (fun x => cmat.in_max_compact n s x ∧ ε<complex.abs (complex.sub (F (f t) x) (A x))) with hX
+  have u : ∀ t, cmat.in_max_compact n s (X t) ∧ ε<complex.abs (complex.sub (F (f t) (X t)) (A (X t)))
+    intro t; rw [hX]; exact choice.spec _ (h t).2
+  obtain ⟨U,g,hg,c,v⟩ := cmat.compact.select n s X (fun t => (u t).1)
+  have w : ∀ t, t≤f (g t) := by intro t; have a := hg t; have b := (h (g t)).1; omega
+  obtain ⟨M,m⟩ := joint (fun t => f (g t)) w (fun t => X (g t)) U c v ε p
+  have z : ∀ x, complex.sub x complex.zero=x := by intro x; ring
+  have t := m M (by omega); rw [z] at t; linarith [(u (g M)).2]

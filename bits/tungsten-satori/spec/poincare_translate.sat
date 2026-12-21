@@ -1,0 +1,5 @@
+import modular.poincare_translate
+
+#axioms amp.period.reindex
+#axioms amp.fiber.left
+#axioms amp.fiber.right

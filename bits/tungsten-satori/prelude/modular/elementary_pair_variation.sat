@@ -1,0 +1,57 @@
+-- Read off a directional derivative from an exact scalar
+-- identity in a neighborhood of the identity matrix.
+import modular.integer_power_variation
+
++ expansion.matrix.fixed_line (C : α → Prop) (n : ℕ) (H : Mat n n) :
+    expansion.matrix C n (fun t _ => cmat.line cmat.id H t) (fun _ => cmat.id) (fun _ => H)
+  apply expansion.matrix.line
+  intro i hi j hj
+  refine ⟨complex.abs (H i j)+1,by linarith [complex.abs_nonneg (H i j)],?_⟩
+  intro x k; linarith
+
++ first_order.at.local (F G : ℝ → ℂ) (f d : ℂ) (h : first_order.at F f d)
+    (e : ∀ t : ℝ, |t|<1 → F t=G t) : first_order.at G f d
+  intro ε pos; obtain ⟨δ,p,b⟩ := h ε pos
+  refine ⟨min δ 1,lt_min.real _ _ _ p (by linarith),?_⟩; intro t ht
+  have a := lt_of_lt_of_le.real _ _ _ ht (min_le_left.real δ 1)
+  have c := lt_of_lt_of_le.real _ _ _ ht (min_le_right.real δ 1)
+  rw [←e t c]; exact b t a
+
++ first_order.at.power (m : ℤ) (z : ℂ) :
+    first_order.at (fun t => complex.mul z (hmat.czpow (cmat.step_factor t) m)) z (complex.mul z (complex.of_real (m : ℝ)))
+  have p := expansion.scalar (fun _ : ℕ => True) z
+  have q := expansion.step_integer (fun _ : ℕ => True) m
+  have r := expansion.mul _ _ _ _ _ _ _ p q
+  have u := first_order.pointwise _ _ _ _ (expansion.first _ _ _ _ r) 0 trivial
+  rw [complex.zero_mul,complex.zero_add,complex.mul_one] at u; exact u
+
++ pair_diff.has.power (C : α → Prop) (n : ℕ) (F D : α → Mat n n → Mat n n → ℂ) (f : α → ℂ)
+    (i j : ℕ) (x : α) (m : ℤ) (p : pair_diff.has C n F f D) (k : C x)
+    (e : ∀ t : ℝ, |t|<1 → F x (cmat.step_unit i j t) cmat.id=complex.mul (f x) (hmat.czpow (cmat.step_factor t) m)) :
+    D x (cmat.matrix_unit i j) cmat.null_matrix=complex.mul (f x) (complex.of_real (m : ℝ))
+  have a := expansion.matrix.fixed_line C n (cmat.matrix_unit i j)
+  have u := p.2 _ _ _ _ a (expansion.matrix.identity C n)
+  have z := first_order.pointwise _ _ _ _ (expansion.first _ _ _ _ u) x k
+  unfold cmat.step_unit at e
+  have h := first_order.at.local _ (fun t => complex.mul (f x) (hmat.czpow (cmat.step_factor t) m)) _ _ z e
+  exact first_order.at.unique _ _ _ _ h (first_order.at.power m (f x))
+
++ first_order.at.constant (z : ℂ) : first_order.at (fun _ => z) z complex.zero
+  have h := expansion.scalar (fun _ : ℕ => True) z
+  exact first_order.pointwise _ _ _ _ (expansion.first _ _ _ _ h) 0 trivial
+
++ pair_diff.has.left_fixed (C : α → Prop) (n : ℕ) (F D : α → Mat n n → Mat n n → ℂ) (f : α → ℂ)
+    (i j : ℕ) (x : α) (p : pair_diff.has C n F f D) (k : C x)
+    (e : ∀ t : ℝ, |t|<1 → F x cmat.id (cmat.step_unit i j t)=f x) :
+    D x (cmat.matrix_unit i j) (cmat.minus (cmat.matrix_unit i j))=D x (cmat.matrix_unit i j) cmat.null_matrix
+  have a := expansion.matrix.fixed_line C n (cmat.matrix_unit i j)
+  have u := p.2 _ _ _ _ (expansion.matrix.identity C n) a
+  have z := first_order.pointwise _ _ _ _ (expansion.first _ _ _ _ u) x k
+  unfold cmat.step_unit at e
+  have h := first_order.at.local _ (fun _ => f x) _ _ z e
+  have y := first_order.at.unique _ _ _ _ h (first_order.at.constant (f x))
+  have m : cmat.combination n complex.one (complex.neg complex.one) (cmat.matrix_unit i j) cmat.null_matrix (cmat.matrix_unit i j)
+    intro r hr c hc; unfold cmat.null_matrix; ring
+  have l : cmat.combination n complex.one (complex.neg complex.one) cmat.null_matrix (cmat.matrix_unit i j) (cmat.minus (cmat.matrix_unit i j))
+    intro r hr c hc; unfold cmat.null_matrix cmat.minus; ring
+  rw [p.1 x _ _ _ _ _ _ _ _ m l,y]; ring

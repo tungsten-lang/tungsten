@@ -1,0 +1,7 @@
+import modular.bessel_string_scales
+
+#axioms bframe.scale.head
+#axioms bframe.positive
+#axioms bframe.scale.nonzero
+#axioms bframe.scale.middle
+#axioms bframe.scale.ratio

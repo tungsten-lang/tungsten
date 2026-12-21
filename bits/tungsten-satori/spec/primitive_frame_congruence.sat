@@ -1,0 +1,15 @@
+import modular.primitive_frame_congruence
+
+#axioms frame_cong.scale
+#axioms frame_cong.row
+#axioms frame_cong.preserves
+#axioms frame_cong.pivot
+#axioms frame_cong.first
+#axioms frame_cong.defect
+#axioms frame_cong.correct
+#axioms frame_cong.column
+#axioms frame_cong.finish
+#axioms frame_cong.gram_mul
+#axioms frame_cong.agree_mul
+#axioms frame_cong.advance
+#axioms frame_cong.witt

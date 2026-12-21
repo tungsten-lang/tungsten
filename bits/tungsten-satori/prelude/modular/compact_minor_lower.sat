@@ -1,0 +1,105 @@
+-- Uniform elementary neighborhood for the compact normalization.
+import modular.discrete_weight_bounds
+import modular.unitary_axis_expansion
+
++ dsnear.coord_proj.radius (n : ℕ) (p : ℕ → Prop) (N : ℝ) (hn : (n : ℝ)≤N) (one : 1≤N) :
+    cmat.radius n (dsnear.coord_proj p)≤N
+  have le : cmat.frob_norm_sq n (dsnear.coord_proj p)≤∑ i<n, ∑ j<n, (1 : ℝ)
+    unfold cmat.frob_norm_sq; apply sum_le_sum_real_m50; intro i hi; apply sum_le_sum_real_m50; intro j hj
+    unfold dsnear.coord_proj; by_cases a : i=j
+    · rw [if_pos a]; by_cases b : p i
+      · rw [if_pos b]; unfold complex.norm_sq; simp <;> linarith
+      rw [if_neg b]; unfold complex.norm_sq; simp <;> linarith
+    rw [if_neg a]; unfold complex.norm_sq; simp <;> linarith
+  rw [←cmat.radius.square,sum_const.real,sum_const.real] at le
+  nlinarith [cast_nonneg.real n,cmat.radius.nn n (dsnear.coord_proj p)]
+
++ dsnear.minor.error (N δ D r t : ℝ) (one : 1≤N) (nn : 0≤δ) (small : δ≤1/2)
+    (dn : 0≤D) (cost : D≤δ*δ) (err : -(101*δ*D)≤r) (low : -(N*(2*δ))≤t) :
+    -(30*N*δ)≤t-D/4+r
+  have a : D≤δ/2 := by nlinarith
+  have b : δ*D≤δ/4 := by nlinarith
+  nlinarith
+
++ dsnear.minor.lower (n : ℕ) (N : ℝ) (hn : (n : ℝ)≤N) (one : 1≤N) (p : ℕ → Prop)
+    (U : ℕ → ℕ → ℂ) (unit : cmat.is_unitary n cmat.id U)
+    (small : cmat.radius n (dsnear.mat_sub U cmat.id)≤1/2) :
+    1-30*N*cmat.radius n (dsnear.mat_sub U cmat.id)≤complex.abs (cmat.principal_minor n p U)
+  obtain ⟨r,det,err⟩ := dsnear.comm.expand n _ U (dsnear.is_star_proj_coord_proj n p) unit small
+  rw [dsnear.principal_minor_eq_det_one_add,det,complex.abs_exp]
+  have cost := dsnear.coord_proj.bound n p U
+  set X := dsnear.mat_sub U cmat.id with hx
+  have nn := cmat.radius.nn n X
+  have a : cmat.frob_norm_sq n X≤1/2*(1/2) := by rw [←cmat.radius.square]; nlinarith
+  have b : cmat.radius n (dsnear.log_one_add n X)≤2*cmat.radius n X := dsnear.frob_log_one_add_le n X a
+  have proj := dsnear.coord_proj.radius n p N hn one
+  have c := mul_le_mul_of_nonneg_right.real _ _ _ proj (cmat.radius.nn n (dsnear.log_one_add n X))
+  have d := mul_le_mul_of_nonneg_left.real _ _ N b (by linarith)
+  have lower := dsnear.trace.lower n (dsnear.coord_proj p) (dsnear.log_one_add n X)
+  have dn : 0≤cmat.frob_norm_sq n (dsnear.comm n (dsnear.coord_proj p) U)
+    rw [←cmat.radius.square]; apply mul_nonneg.real <;> apply cmat.radius.nn
+  rw [←cmat.radius.square n X] at cost
+  have neg : -(101*cmat.radius n X*cmat.frob_norm_sq n (dsnear.comm n (dsnear.coord_proj p) U))≤complex.re r
+    linarith [complex.re_abs_le r,neg_abs_le.real (complex.re r)]
+  have h := dsnear.minor.error N _ _ (complex.re r) (complex.re (cmat.trace n (cmat.mul n (dsnear.coord_proj p) (dsnear.log_one_add n X)))) one nn small dn cost neg (by linarith)
+  have f : ∀ x : ℝ, -(30*N*cmat.radius n X)≤x → 1-30*N*cmat.radius n X≤exp x
+    intro x lo; linarith [exp_ge_one_add x]
+  apply f; simp; exact h
+
++ hmat.czpow.unit (z : ℂ) (h : complex.norm_sq z=1) (k : ℤ) : complex.abs (hmat.czpow z k)=1
+  have ne : z≠complex.zero := by intro e; rw [e] at h; unfold complex.norm_sq at h; simp at h
+  have one : complex.abs z=1 := by unfold complex.abs; rw [h,sqrt_one]
+  have p : ∀ m : ℕ, complex.abs (cpow_nat z m)=1
+    intro m; rw [hmat.abs_cpow_nat,one]
+    linarith [pow_le_one.real 1 m (by linarith) (by linarith),one_le_pow.real 1 m (by linarith)]
+  unfold hmat.czpow; by_cases a : 0≤k
+  · rw [if_pos a,p]
+  rw [if_neg a]
+  have e := complex.abs_mul (cpow_nat z (nat_of_int (-k))) (complex.inv (cpow_nat z (nat_of_int (-k))))
+  have b : complex.abs complex.one=1 := by unfold complex.abs complex.norm_sq; simp; exact sqrt_one
+  rw [complex.mul_inv_cancel _ (hmat.cpow_nat_ne_zero z ne (nat_of_int (-k))),p,b] at e; linarith
+
++ dsnear.minor.product (n L : ℕ) (w : ℕ → ℤ) (U : ℕ → ℕ → ℂ) (unit : cmat.is_unitary n cmat.id U)
+    (dim : 1≤n) (lab : ∀ i<n, -((2*L : ℕ) : ℤ)≤w i ∧ w i≤((2*L : ℕ) : ℤ))
+    (d : ℝ) (small : 0≤d) (size : d≤1) (pt : ∀ p, 1-d≤complex.abs (cmat.principal_minor n p U)) :
+    1-4*(L : ℝ)*d≤complex.abs (hmat.weight_minors n w U)
+  have norm := cmat.det_unitary_norm_sq n U unit
+  have ne : cmat.det n U≠complex.zero := by intro e; rw [e] at norm; unfold complex.norm_sq at norm; simp at norm
+  rw [hmat.weight_minors_eq_bounds n dim w U ne (-((2*L : ℕ) : ℤ)) ((2*L : ℕ) : ℤ) (fun i hi => (lab i hi).1) (fun i hi => (lab i hi).2)]
+  have count : nat_of_int (((2*L : ℕ) : ℤ)- -((2*L : ℕ) : ℤ))=4*L
+    have h := int_of_nat_of_int (((2*L : ℕ) : ℤ)- -((2*L : ℕ) : ℤ)) (by omega); omega
+  unfold hmat.weight_minors_bounds
+  rw [complex.abs_mul,hmat.czpow.unit _ norm,one_mul.real,count,hmat.abs_cprod_c]
+  have low : 1-4*(L : ℝ)*d≤hmat.rprod (4*L) (fun _ => 1-d)
+    rw [hmat.rprod_const]
+    have h := one_add_mul_le_pow.real (-d) (4*L) (by linarith)
+    have e : 1+ -d=1-d := by ring
+    rw [e,cast_mul.real] at h; linarith
+  apply le_trans.real _ _ _ low
+  apply hmat.rprod_le
+  · intro i hi; linarith
+  intro i hi; apply pt
+
++ dsnear.minor.scale (β r : ℝ) (big : 2400≤β) (nn : 0≤r) (tiny : r≤1/(200*β^5)) :
+    r≤1/2 ∧ 0≤30*β*r ∧ 30*β*r≤1 ∧ 4*β*(30*β*r)≤1/4
+  have b : 1≤β := by linarith
+  have l := one_le_pow.real β 5 b
+  have h := (le_div_iff.real r 1 (200*β^5) (by linarith)).mp tiny
+  have u := mul_le_mul_of_nonneg_left.real _ _ r l nn
+  have w := mul_le_mul_of_nonneg_left.real _ _ r (pow_le_pow_right.real β 3 5 b (by omega)) nn
+  have a := mul_nonneg.real _ _ (le_trans.real 0 2400 β (by linarith) big) nn
+  have c := mul_le_mul_of_nonneg_left.real _ _ (β*r) b a
+  have d := mul_le_mul_of_nonneg_left.real _ _ (β*(β*r)) big (by nlinarith)
+  refine ⟨by linarith,by linarith,by linarith,by linarith⟩
+
++ dsnear.minor.mass (n L : ℕ) (w : ℕ → ℤ) (dim : 1≤n) (rank : n≤L)
+    (lab : ∀ i<n, -((2*L : ℕ) : ℤ)≤w i ∧ w i≤((2*L : ℕ) : ℤ))
+    (β : ℝ) (big : 2400≤β) (size : (L : ℝ)≤β) (U : ℕ → ℕ → ℂ) (unit : cmat.is_unitary n cmat.id U)
+    (near : cmat.radius n (dsnear.mat_sub U cmat.id)≤1/(200*β^5)) :
+    1/2≤complex.norm_sq (hmat.weight_minors n w U)
+  have hn := (cast_le.real _ _).mpr rank
+  obtain ⟨small,nn,d,low⟩ := dsnear.minor.scale β _ big (cmat.radius.nn n (dsnear.mat_sub U cmat.id)) near
+  have pt := fun (p : ℕ → Prop) => dsnear.minor.lower n β (by linarith) (by linarith) p U unit small
+  have h := dsnear.minor.product n L w U unit dim lab _ nn d pt
+  have s := mul_le_mul_of_nonneg_right.real _ _ _ size nn
+  rw [←complex.abs_sq]; nlinarith

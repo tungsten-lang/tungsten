@@ -1,0 +1,1124 @@
+import algebra.rh_schur_3
+
+-- CHUNK 2B-2b: WEYL ALTERNANT RECURSION (`Bordering.lean:106`) &
+-- UNIVERSAL MINOR-PRODUCT STANDARD BASIS THEOREM (`MinorBasis.lean:20`)
+-- ====================================================================================
+
+-- Every integer `z : ℂ` (`czint z`) belongs to every subring `R` of `ℂ`:
++ rh_schur.sw_csubring_of_czint (R : ℂ → Prop) (hR : csubring R) (z : ℂ) (hz : czint z) : R z
+  obtain ⟨m, hm⟩ := hz; rw [hm]
+  have hnat : ∀ n : ℕ, R (complex.of_real (n : ℝ)) := by
+    intro n; induction n with w ihw
+    · have h0 : complex.of_real ((0 : ℕ) : ℝ) = complex.zero := by
+        apply complex.ext <;> simp
+      rw [h0]; exact hR.1
+    · rw [succ_eq_add_one.nat]
+      have hs : complex.of_real (((w + 1 : ℕ) : ℝ)) = complex.add (complex.of_real (w : ℝ)) complex.one := by
+        apply complex.ext <;> simp
+      rw [hs]; exact hR.2.2.1 _ _ ihw hR.2.1
+  by_cases hnn : 0 ≤ m
+  · set k := nat_of_int m with hk_def
+    have hk : (k : ℤ) = m := by rw [hk_def]; exact int_of_nat_of_int m hnn
+    rw [← hk, c_of_int.of_nat]; exact hnat k
+  · have hnn2 : 0 ≤ -m := by omega
+    set k := nat_of_int (-m) with hk_def
+    have hk : (k : ℤ) = -m := by rw [hk_def]; exact int_of_nat_of_int (-m) hnn2
+    have hmeq : m = -(k : ℤ) := by omega
+    rw [hmeq, c_of_int.neg, c_of_int.of_nat]; exact hR.2.2.2.1 _ (hnat k)
+
++ rh_schur.sw_csubring_csum (R : ℂ → Prop) (hR : csubring R) (m : ℕ) (f : ℕ → ℂ)
+    (hf : ∀ i < m, R (f i)) : R (csum m f)
+  induction m with _ r ihr hr
+  · rw [csum.zero]; exact hR.1
+  · rw [succ_eq_add_one.nat] at hr ⊢; rw [csum.succ]
+    exact hR.2.2.1 _ _ (ihr (fun i hi => hr i (by omega))) (hr r (by omega))
+
+-- Reindexing `csum` along a bijection between `{i < M1 | P i}` and `{j < M2 | Q j}`:
++ rh_schur.sw_csum_bij (M1 M2 : ℕ) (P Q : ℕ → Prop) (f g : ℕ → ℂ) (to inv : ℕ → ℕ)
+    (hf0 : ∀ i < M1, ¬ P i → f i = complex.zero)
+    (hg0 : ∀ j < M2, ¬ Q j → g j = complex.zero)
+    (hto : ∀ i < M1, P i → to i < M2 ∧ Q (to i) ∧ inv (to i) = i ∧ f i = g (to i))
+    (hinv : ∀ j < M2, Q j → inv j < M1 ∧ P (inv j) ∧ to (inv j) = j) :
+    csum M1 f = csum M2 g
+  have hL : csum M1 f = csum M1 (fun i => csum M2 (fun j => if P i ∧ to i = j then f i else complex.zero)) := by
+    apply csum.congr; intro i hi
+    by_cases hpi : P i
+    · have ht := hto i hi hpi
+      have hz : ∀ j < M2, j ≠ to i → (if P i ∧ to i = j then f i else complex.zero) = complex.zero := by
+        intro j _ hne; have hn : ¬ (P i ∧ to i = j) := by intro hp; exact hne hp.2.symm
+        rw [if_neg hn]
+      rw [(sernau.csum_zero_and_single).2 M2 (to i) _ ht.1 hz, if_pos ⟨hpi, rh_schur.sw_eq_refl (to i)⟩]
+    · rw [hf0 i hi hpi]; symm; apply csum.zero_of_all_zero; intro j _
+      have hn : ¬ (P i ∧ to i = j) := by intro hp; exact hpi hp.1
+      rw [if_neg hn]
+  have hR : csum M2 g = csum M2 (fun j => csum M1 (fun i => if P i ∧ to i = j then f i else complex.zero)) := by
+    apply csum.congr; intro j hj
+    by_cases hqj : Q j
+    · have hi := hinv j hj hqj
+      have ht := hto (inv j) hi.1 hi.2.1
+      have hz : ∀ i < M1, i ≠ inv j → (if P i ∧ to i = j then f i else complex.zero) = complex.zero := by
+        intro i hi1 hne
+        have hn : ¬ (P i ∧ to i = j) := by
+          intro hp; have h1 := (hto i hi1 hp.1).2.2.1; rw [hp.2] at h1; exact hne h1.symm
+        rw [if_neg hn]
+      rw [(sernau.csum_zero_and_single).2 M1 (inv j) _ hi.1 hz, if_pos ⟨hi.2.1, hi.2.2⟩, ht.2.2.2, hi.2.2]
+    · rw [hg0 j hj hqj]; symm; apply csum.zero_of_all_zero; intro i hi1
+      have hn : ¬ (P i ∧ to i = j) := by
+        intro hp; have hq := (hto i hi1 hp.1).2.1; rw [hp.2] at hq; exact hqj hq
+      rw [if_neg hn]
+  rw [hL, hR, csum.swap]
+
+-- Determinant column addition: adding `s * col c2` to `col c1` (`c1 ≠ c2`) preserves `cmat.det n`:
+private + sw_det_add_col_mul (n : ℕ) (A : ℕ → ℕ → ℂ) (c1 c2 : ℕ) (hc1 : c1 < n) (hc2 : c2 < n)
+    (hne : c1 ≠ c2) (s : ℂ) :
+    cmat.det n (set_col A c1 (fun i => complex.add (A i c1) (complex.mul s (A i c2)))) = cmat.det n A
+  rw [← cmat.det_transpose n, ← cmat.det_transpose n A]
+  have htr : cmat.det n (cmat.transpose (set_col A c1 (fun i => complex.add (A i c1) (complex.mul s (A i c2))))) =
+      cmat.det n (set_row (cmat.transpose A) c1 (fun j => complex.add (cmat.transpose A c1 j) (complex.mul s (cmat.transpose A c2 j)))) := by
+    apply cmat.det_congr; intro r _ c _
+    unfold cmat.transpose set_col set_row; trivial
+  rw [htr]; exact cmat.det_add_row_mul n (cmat.transpose A) c1 c2 hc1 hc2 hne s
+
+-- Columnwise sum linearity of `cmat.det n`:
+private + sw_det_col_csum (n c m : ℕ) (A : ℕ → ℕ → ℂ) (F : ℕ → ℕ → ℂ) (hc : c < n) :
+    cmat.det n (set_col A c (fun i => csum m (fun t => F t i))) =
+    csum m (fun t => cmat.det n (set_col A c (F t)))
+  induction m with r ihr
+  · rw [csum.zero]
+    have h0 : set_col A c (fun i => csum 0 (fun t => F t i)) =
+        set_col A c (fun i => complex.add (complex.mul complex.zero (F 0 i)) (complex.mul complex.zero (F 0 i))) := by
+      funext i; funext j; unfold set_col
+      by_cases h : j = c
+      · rw [if_pos h, if_pos h, csum.zero]; ring
+      · rw [if_neg h, if_neg h]
+    rw [h0, cmat.det_col_linear n A c complex.zero complex.zero (F 0) (F 0) hc]; ring
+  · rw [succ_eq_add_one.nat, csum.succ]
+    have hs : set_col A c (fun i => csum (r + 1) (fun t => F t i)) =
+        set_col A c (fun i => complex.add (complex.mul complex.one (csum r (fun t => F t i))) (complex.mul complex.one (F r i))) := by
+      funext i; funext j; unfold set_col
+      by_cases h : j = c
+      · rw [if_pos h, if_pos h, csum.succ]; ring
+      · rw [if_neg h, if_neg h]
+    rw [hs, cmat.det_col_linear n A c complex.one complex.one _ (F r) hc, ihr]; ring
+
+-- Full multilinearity over all `n` columns (expanding `∏_{c < n} ∑_{v ≤ ub c}` into `csum (box_card n ub)`):
+private + sw_det_all_cols_csum (n : ℕ) (ub : ℕ → ℕ) (F : ℕ → ℕ → ℕ → ℂ) :
+    cmat.det n (fun r c => csum (ub c + 1) (fun v => F c v r)) =
+    csum (sernau.box_card n ub) (fun idx => cmat.det n (fun r c => F c (sernau.box_at n ub idx c) r))
+  have hrec : ∀ m ≤ n,
+      cmat.det n (fun r c => csum (ub c + 1) (fun v => F c v r)) =
+      csum (sernau.box_card m ub) (fun idx =>
+        cmat.det n (fun r c => if c < m then F c (sernau.box_at m ub idx c) r else csum (ub c + 1) (fun v => F c v r))) := by
+    intro m; induction m with _ q ihq hq
+    · rw [rh_schur.sw_box_card_zero]
+      have h10 : (1 : ℕ) = 0 + 1 := rfl
+      rw [h10, csum.succ, csum.zero, complex.zero_add]
+      apply cmat.det_congr; intro r _ c _; have hn : ¬ (c < 0) := by omega; rw [if_neg hn]
+    · rw [succ_eq_add_one.nat] at hq ⊢
+      rw [ihq (by omega), rh_schur.sw_box_card_succ, rh_schur.sw_csum_split_mul]
+      apply csum.congr; intro idx hidx
+      set M_q : ℕ → ℕ → ℂ := fun r c => if c < q then F c (sernau.box_at q ub idx c) r else csum (ub c + 1) (fun v => F c v r) with hMq_def
+      have hsc : cmat.det n M_q = cmat.det n (set_col M_q q (fun r => csum (ub q + 1) (fun v => F q v r))) := by
+        apply cmat.det_congr; intro r _ c _; unfold set_col
+        by_cases hcq : c = q
+        · rw [if_pos hcq, hcq, hMq_def]; have hn : ¬ (q < q) := by omega; rw [if_neg hn]
+        · rw [if_neg hcq]
+      rw [hsc, sw_det_col_csum n q (ub q + 1) M_q (F q) (by omega)]
+      apply csum.congr; intro v hv
+      have hdm := rh_schur.sw_div_mod_mul_add idx v (ub q + 1) hv
+      have hcm : (ub q + 1) * idx + v = idx * (ub q + 1) + v := by ring
+      apply cmat.det_congr; intro r _ c _
+      unfold set_col; rw [hMq_def, rh_schur.sw_box_at_succ, hcm, hdm.1, hdm.2]
+      by_cases hcq : c = q
+      · have hlt1 : c < q + 1 := by omega; rw [if_pos hcq, if_pos hlt1, if_pos hcq, hcq]
+      · by_cases hcltq : c < q
+        · have hlt1 : c < q + 1 := by omega; rw [if_neg hcq, if_pos hcltq, if_pos hlt1, if_neg hcq, if_pos hcltq]
+        · have hnl1 : ¬ (c < q + 1) := by omega; rw [if_neg hcq, if_neg hcltq, if_neg hnl1]
+  rw [hrec n (by omega)]; apply csum.congr; intro idx _
+  apply cmat.det_congr; intro r _ c hc; rw [if_pos hc]
+
+-- Geometric difference identity: `a^{d0 + 1} - b^{d0 + 1} = (a - b) * ∑_{t ≤ d0} b^t * a^{d0 - t}`:
+private + sw_geom_diff (d0 : ℕ) (a b : ℂ) :
+    complex.sub (cpow_nat a (d0 + 1)) (cpow_nat b (d0 + 1)) =
+    complex.mul (complex.sub a b) (csum (d0 + 1) (fun t => complex.mul (cpow_nat b t) (cpow_nat a (d0 - t))))
+  induction d0 with w ihw
+  · rw [csum.succ, csum.zero, complex.zero_add, rh_schur.sw_cpow_succ, rh_schur.sw_cpow_succ, rh_schur.sw_cpow_zero, rh_schur.sw_cpow_zero]; ring
+  · rw [succ_eq_add_one.nat, csum.succ]
+    have hsub0 : (w + 1) - (w + 1) = 0 := by omega
+    have hcon : csum (w + 1) (fun t => complex.mul (cpow_nat b t) (cpow_nat a ((w + 1) - t))) =
+        complex.mul a (csum (w + 1) (fun t => complex.mul (cpow_nat b t) (cpow_nat a (w - t)))) := by
+      rw [← csum.scale_left]; apply csum.congr; intro t ht
+      have hst : (w + 1) - t = (w - t) + 1 := by omega
+      rw [hst, rh_schur.sw_cpow_succ]; ring
+    rw [hsub0, rh_schur.sw_cpow_zero, hcon]
+    have hdist : complex.mul (complex.sub a b)
+        (complex.add (complex.mul a (csum (w + 1) (fun t => complex.mul (cpow_nat b t) (cpow_nat a (w - t)))))
+                     (complex.mul (cpow_nat b (w + 1)) complex.one)) =
+        complex.add (complex.mul a (complex.mul (complex.sub a b) (csum (w + 1) (fun t => complex.mul (cpow_nat b t) (cpow_nat a (w - t))))))
+                    (complex.mul (complex.sub a b) (cpow_nat b (w + 1))) := by ring
+    rw [hdist, ← ihw, rh_schur.sw_cpow_succ a (w + 1), rh_schur.sw_cpow_succ b (w + 1)]; ring
+
+-- ====================================================================================
+-- WEYL ALTERNANT `schur.weyl_alternant` & ROW-`N` RECURSION (`Bordering.lean:106`)
+-- ====================================================================================
+
+-> schur.weyl_alternant (N : ℕ) (x : ℕ → ℂ) (l : ℕ → ℕ) : ℂ :=
+  if l N = 0 then cmat.det N (fun r c => cpow_nat (x r) (l (N - 1 - c) + c)) else complex.zero
+
++ schur.weyl_alternant_zero (x : ℕ → ℂ) (l : ℕ → ℕ) :
+    schur.weyl_alternant 0 x l = if l 0 = 0 then complex.one else complex.zero
+  unfold schur.weyl_alternant; rw [cmat.det_zero_eq]
+
++ schur.weyl_alternant_succ (N k : ℕ) (x : ℕ → ℂ) (l : ℕ → ℕ)
+    (hanti : ∀ i j, i ≤ j → l j ≤ l i) (hsupp : ∀ c, k ≤ c → l c = 0) :
+    schur.weyl_alternant (N + 1) x l =
+    complex.mul (complex.mul (csign N) (cprod_c N (fun r => complex.sub (x r) (x N))))
+      (csum (sernau.box_card k (fun c => l c - l (c + 1))) (fun idx =>
+        complex.mul (cpow_nat (x N) (sernau.midx_deg k (sernau.box_at k (fun c => l c - l (c + 1)) idx)))
+                    (schur.weyl_alternant N x (fun c => l c - sernau.box_at k (fun c => l c - l (c + 1)) idx c))))
+  set ub : ℕ → ℕ := fun c => l c - l (c + 1) with hub_def
+  by_cases hlN1 : l (N + 1) = 0
+  · -- Main case `l (N + 1) = 0`:
+    unfold schur.weyl_alternant; rw [if_pos hlN1]
+    set e : ℕ → ℕ := fun c => l (N - c) + c with he_def
+    have he_lt : ∀ c < N, e c < e (c + 1) := by
+      intro c hc; rw [he_def]; have h1 := hanti (N - (c + 1)) (N - c) (by omega); omega
+    have hM_eq : (fun r c => cpow_nat (x r) (l (N + 1 - 1 - c) + c)) = (fun r c => cpow_nat (x r) (e c)) := by
+      funext r; funext c; rw [he_def]; congr 1; congr 1; congr 1; omega
+    rw [hM_eq]
+    -- Step 1: Column operations from `c = N` down to `1`: `col c ← col c - x_N^{e c - e(c-1)} * col (c - 1)`!
+    set M_step : ℕ → ℕ → ℕ → ℂ := fun m r c =>
+      if N + 1 - m ≤ c ∧ 1 ≤ c then complex.sub (cpow_nat (x r) (e c)) (complex.mul (cpow_nat (x N) (e c - e (c - 1))) (cpow_nat (x r) (e (c - 1))))
+      else cpow_nat (x r) (e c) with hMs_def
+    have hcol_ops : ∀ m ≤ N, cmat.det (N + 1) (M_step m) = cmat.det (N + 1) (fun r c => cpow_nat (x r) (e c)) := by
+      intro m; induction m with _ q ihq hq
+      · apply cmat.det_congr; intro r _ c hc; rw [hMs_def]; have hn : ¬ (N + 1 - 0 ≤ c ∧ 1 ≤ c) := by omega; rw [if_neg hn]
+      · rw [succ_eq_add_one.nat] at hq ⊢
+        set c1 := N - q with hc1_def
+        have hstep : cmat.det (N + 1) (M_step (q + 1)) =
+            cmat.det (N + 1) (set_col (M_step q) c1 (fun r => complex.add (M_step q r c1) (complex.mul (complex.neg (cpow_nat (x N) (e c1 - e (c1 - 1)))) (M_step q r (c1 - 1))))) := by
+          apply cmat.det_congr; intro r _ c hc; unfold set_col; rw [hMs_def]
+          by_cases hce : c = c1
+          · rw [if_pos hce, hce]
+            have h1 : N + 1 - (q + 1) ≤ c1 ∧ 1 ≤ c1 := by omega
+            have h2 : ¬ (N + 1 - q ≤ c1 ∧ 1 ≤ c1) := by omega
+            have h3 : ¬ (N + 1 - q ≤ c1 - 1 ∧ 1 ≤ c1 - 1) := by omega
+            rw [if_pos h1, if_neg h2, if_neg h3]; ring
+          · rw [if_neg hce]
+            by_cases hgt : N + 1 - q ≤ c ∧ 1 ≤ c
+            · have hgt1 : N + 1 - (q + 1) ≤ c ∧ 1 ≤ c := by omega
+              rw [if_pos hgt1, if_pos hgt]
+            · have hng1 : ¬ (N + 1 - (q + 1) ≤ c ∧ 1 ≤ c) := by
+                intro hp; apply hgt; exact ⟨by omega, hp.2⟩
+              rw [if_neg hng1, if_neg hgt]
+        rw [hstep, sw_det_add_col_mul (N + 1) (M_step q) c1 (c1 - 1) (by omega) (by omega) (by omega), ihq (by omega)]
+    rw [← hcol_ops N (by omega), cmat.det_succ_eq N (M_step N)]
+    -- Step 2: At row `N`, ONLY `j = 0` is nonzero (`M_step N N 0 = x_N^{l N}`)!
+    have hrowN_zero : ∀ j < N + 1, j ≠ 0 →
+        complex.mul (csign (N + j)) (complex.mul (M_step N N j) (cmat.det N (minor_mat (M_step N) N j))) = complex.zero := by
+      intro j hj hne; rw [hMs_def]
+      have hcond : N + 1 - N ≤ j ∧ 1 ≤ j := by omega
+      rw [if_pos hcond]
+      have hpow : complex.mul (cpow_nat (x N) (e j - e (j - 1))) (cpow_nat (x N) (e (j - 1))) = cpow_nat (x N) (e j) := by
+        rw [← cpow_nat.add]; congr 1; have hlt := he_lt (j - 1) (by omega); have hj1 : (j - 1) + 1 = j := by omega; rw [hj1] at hlt; omega
+      rw [hpow]; ring
+    rw [(sernau.csum_zero_and_single).2 (N + 1) 0 _ (by omega) hrowN_zero, add_zero.nat]
+    have hMN0 : M_step N N 0 = cpow_nat (x N) (l N) := by
+      rw [hMs_def]; have hn : ¬ (N + 1 - N ≤ 0 ∧ 1 ≤ 0) := by omega
+      have h0 : N - 0 = N := by omega
+      rw [if_neg hn, he_def, h0, add_zero.nat]
+    rw [hMN0]
+    -- Step 3: Factor `(x r - x N)` out of every row `r < N` of `minor_mat (M_step N) N 0`!
+    set ub_rev : ℕ → ℕ := fun c => l (N - 1 - c) - l (N - c) with hubr_def
+    have hmin_eq : cmat.det N (minor_mat (M_step N) N 0) =
+        cmat.det N (fun r c => complex.mul (complex.sub (x r) (x N))
+          (csum (ub_rev c + 1) (fun t => complex.mul (cpow_nat (x N) t) (cpow_nat (x r) ((l (N - 1 - c) - t) + c))))) := by
+      apply cmat.det_congr; intro r hr c hc
+      unfold minor_mat; have hn0 : ¬ (c < 0) := by omega; rw [if_pos hr, if_neg hn0, hMs_def]
+      have hcond : N + 1 - N ≤ c + 1 ∧ 1 ≤ c + 1 := by omega
+      have hsub1 : (c + 1) - 1 = c := by omega
+      rw [if_pos hcond, hsub1]
+      have hgap : e (c + 1) - e c = ub_rev c + 1 := by
+        rw [he_def, hubr_def]; have h1 := hanti (N - (c + 1)) (N - c) (by omega); have h2 : N - (c + 1) = N - 1 - c := by omega; rw [h2] at h1 ⊢; omega
+      have hsplit : cpow_nat (x r) (e (c + 1)) = complex.mul (cpow_nat (x r) (e c)) (cpow_nat (x r) (ub_rev c + 1)) := by
+        rw [← cpow_nat.add]; congr 1; have hlt := he_lt c hc; omega
+      rw [hgap, hsplit]
+      have hfac : complex.sub (complex.mul (cpow_nat (x r) (e c)) (cpow_nat (x r) (ub_rev c + 1)))
+          (complex.mul (cpow_nat (x N) (ub_rev c + 1)) (cpow_nat (x r) (e c))) =
+          complex.mul (cpow_nat (x r) (e c)) (complex.sub (cpow_nat (x r) (ub_rev c + 1)) (cpow_nat (x N) (ub_rev c + 1))) := by ring
+      rw [hfac, sw_geom_diff (ub_rev c) (x r) (x N)]
+      have hass : complex.mul (cpow_nat (x r) (e c))
+          (complex.mul (complex.sub (x r) (x N)) (csum (ub_rev c + 1) (fun t => complex.mul (cpow_nat (x N) t) (cpow_nat (x r) (ub_rev c - t))))) =
+          complex.mul (complex.sub (x r) (x N))
+            (complex.mul (cpow_nat (x r) (e c)) (csum (ub_rev c + 1) (fun t => complex.mul (cpow_nat (x N) t) (cpow_nat (x r) (ub_rev c - t))))) := by ring
+      rw [hass, ← csum.scale_left]; congr 1; apply csum.congr; intro t ht
+      have hexp : complex.mul (cpow_nat (x r) (e c)) (complex.mul (cpow_nat (x N) t) (cpow_nat (x r) (ub_rev c - t))) =
+          complex.mul (cpow_nat (x N) t) (complex.mul (cpow_nat (x r) (e c)) (cpow_nat (x r) (ub_rev c - t))) := by ring
+      rw [hexp, ← cpow_nat.add]; congr 1; congr 1
+      rw [he_def, hubr_def]; rw [hubr_def] at ht; have h1 := hanti (N - 1 - c) (N - c) (by omega)
+      set a := l (N - c); set b := l (N - 1 - c)
+      have h2 : t ≤ b - a := by omega
+      have h3 : t ≤ b := by omega
+      omega
+    rw [hmin_eq, cmat.det_row_scale N (fun r => complex.sub (x r) (x N))
+        (fun r c => csum (ub_rev c + 1) (fun t => complex.mul (cpow_nat (x N) t) (cpow_nat (x r) ((l (N - 1 - c) - t) + c))))]
+    rw [sw_det_all_cols_csum N ub_rev (fun c t r => complex.mul (cpow_nat (x N) t) (cpow_nat (x r) ((l (N - 1 - c) - t) + c)))]
+    -- Step 4: Pull `cprod_c N (fun c => x_N^{v c}) = x_N^{∑ v c}` out of each determinant!
+    have hpull : complex.mul (csign N) (complex.mul (cpow_nat (x N) (l N))
+        (complex.mul (cprod_c N (fun r => complex.sub (x r) (x N)))
+          (csum (sernau.box_card N ub_rev) (fun idx => cmat.det N (fun r c =>
+            complex.mul (cpow_nat (x N) (sernau.box_at N ub_rev idx c))
+                        (cpow_nat (x r) ((l (N - 1 - c) - sernau.box_at N ub_rev idx c) + c))))))) =
+        complex.mul (complex.mul (csign N) (cprod_c N (fun r => complex.sub (x r) (x N))))
+          (csum (sernau.box_card N ub_rev) (fun idx =>
+            complex.mul (cpow_nat (x N) (l N + ∑ c < N, sernau.box_at N ub_rev idx c))
+                        (cmat.det N (fun r c => cpow_nat (x r) ((l (N - 1 - c) - sernau.box_at N ub_rev idx c) + c))))) := by
+      have h1 : ∀ (a b c d : ℂ), complex.mul a (complex.mul b (complex.mul c d)) = complex.mul (complex.mul a c) (complex.mul b d) := fun a b c d => by ring
+      rw [h1, ← csum.scale_left]; congr 1; apply csum.congr; intro idx _
+      have hcs := cmat.det_col_scale N (fun c => cpow_nat (x N) (sernau.box_at N ub_rev idx c))
+        (fun r c => cpow_nat (x r) ((l (N - 1 - c) - sernau.box_at N ub_rev idx c) + c))
+      rw [hcs]
+      have hcp : ∀ m : ℕ, cprod_c m (fun c => cpow_nat (x N) (sernau.box_at N ub_rev idx c)) =
+          cpow_nat (x N) (∑ c < m, sernau.box_at N ub_rev idx c) := by
+        intro m; induction m with q ihq
+        · rw [rh_schur.sw_cprod_c_zero, sum_below_zero, rh_schur.sw_cpow_zero]
+        · rw [succ_eq_add_one.nat, rh_schur.sw_cprod_c_succ, ihq, sum_below_succ, cpow_nat.add]
+      rw [hcp N, cpow_nat.add]; ring
+    rw [hpull]; congr 1
+    -- Step 5: Bijection between `idx < box_card N ub_rev` and surviving `jdx < box_card k ub` (those with `g N = l N`)!
+    have hl_above : ∀ c : ℕ, N + 1 ≤ c → l c = 0 := by
+      intro c hc; have h1 := hanti (N + 1) c hc; omega
+    have hNk_or : l N = 0 ∨ N < k := by
+      by_cases hlt : N < k
+      · right; exact hlt
+      · left; exact hsupp N (by omega)
+    set to_g : ℕ → ℕ → ℕ := fun idx c => if c < N then sernau.box_at N ub_rev idx (N - 1 - c) else if c = N then l N else 0 with htog_def
+    set inv_v : ℕ → ℕ → ℕ := fun jdx c => if c < N then sernau.box_at k ub jdx (N - 1 - c) else 0 with hinvv_def
+    set to_idx : ℕ → ℕ := fun idx => sernau.box_idx k ub (to_g idx) with htoi_def
+    set inv_idx : ℕ → ℕ := fun jdx => sernau.box_idx N ub_rev (inv_v jdx) with hinvi_def
+    apply rh_schur.sw_csum_bij (sernau.box_card N ub_rev) (sernau.box_card k ub)
+        (fun _ => True)
+        (fun jdx => sernau.box_at k ub jdx N = l N)
+        _ _ to_idx inv_idx
+    · intro i _ hn; exfalso; exact hn trivial
+    · intro j hj hne
+      have hsp := (sernau.box_at_spec k ub).2.1 j hj
+      have hge : sernau.box_at k ub j N ≤ l N := by
+        by_cases hNk : N < k
+        · have h1 := hsp.2.1 N hNk; have hubN : ub N = l N := by rw [hub_def, hlN1]; omega
+          rw [hubN] at h1; exact h1
+        · rw [hsp.1 N (by omega)]; omega
+      have hnz : l N - sernau.box_at k ub j N ≠ 0 := by omega
+      rw [if_neg hnz, complex.mul_zero]
+    · intro i hi _
+      have hsp := (sernau.box_at_spec N ub_rev).2.1 i hi
+      have hgm : sernau.is_midx k (to_g i) := by
+        intro c hc; rw [htog_def]
+        by_cases hltN : c < N
+        · rw [if_pos hltN]
+          have h1 := hsp.2.1 (N - 1 - c) (by omega)
+          have hsub : N - 1 - (N - 1 - c) = c := by omega
+          have hub_eq : ub_rev (N - 1 - c) = l c - l (N - (N - 1 - c)) := by rw [hubr_def, hsub]
+          rw [hub_eq, hsupp c hc] at h1; omega
+        · by_cases heqN : c = N
+          · rw [if_neg hltN, if_pos heqN, ← heqN, hsupp c hc]
+          · rw [if_neg hltN, if_neg heqN]
+      have hgle : ∀ c < k, to_g i c ≤ ub c := by
+        intro c hc; rw [htog_def]
+        by_cases hltN : c < N
+        · rw [if_pos hltN]
+          have h1 := hsp.2.1 (N - 1 - c) (by omega)
+          have ha : N - 1 - (N - 1 - c) = c := by omega
+          have hb : N - (N - 1 - c) = c + 1 := by omega
+          have hub_eq : ub_rev (N - 1 - c) = ub c := by rw [hubr_def, hub_def, ha, hb]
+          rw [hub_eq] at h1; exact h1
+        · by_cases heqN : c = N
+          · rw [if_neg hltN, if_pos heqN, heqN, hub_def, hlN1]; omega
+          · rw [if_neg hltN, if_neg heqN]; omega
+      have hbox := (sernau.box_at_spec k ub).2.2 (to_g i) hgm hgle
+      have hto_eq : sernau.box_at k ub (to_idx i) = to_g i := by rw [htoi_def]; exact hbox.2
+      have hinv_eq : inv_v (to_idx i) = sernau.box_at N ub_rev i := by
+        funext c
+        by_cases hc : c < N
+        · rw [hinvv_def, if_pos hc, hto_eq, htog_def]
+          have hlt : N - 1 - c < N := by omega
+          have hrev : N - 1 - (N - 1 - c) = c := by omega
+          rw [if_pos hlt, hrev]
+        · rw [hsp.1 c (by omega), hinvv_def, if_neg hc]
+      refine ⟨?_, ?_, ?_, ?_⟩
+      · rw [htoi_def]; exact hbox.1
+      · rw [hto_eq, htog_def]; have hn : ¬ (N < N) := by omega; rw [if_neg hn, if_pos (rh_schur.sw_eq_refl N)]
+      · rw [hinvi_def, hinv_eq]; exact hsp.2.2
+      · rw [hto_eq]
+        -- Show `deg_k (to_g i) = l N + ∑ c < N, box_at N ub_rev i c` AND `det` matches!
+        have hgn : to_g i N = l N := by rw [htog_def]; have hn : ¬ (N < N) := by omega; rw [if_neg hn, if_pos (rh_schur.sw_eq_refl N)]
+        have hsubN : l N - to_g i N = 0 := by omega
+        rw [if_pos hsubN]
+        have hdeg : sernau.midx_deg k (to_g i) = l N + ∑ c < N, sernau.box_at N ub_rev i c := by
+          unfold sernau.midx_deg
+          have hsum_rev : (∑ c < N, to_g i c) = ∑ c < N, sernau.box_at N ub_rev i c := by
+            have h1 : ∀ t ≤ N, (∑ c < t, sernau.box_at N ub_rev i (N - 1 - c)) + (∑ c < N - t, sernau.box_at N ub_rev i c) =
+                ∑ c < N, sernau.box_at N ub_rev i c := by
+              intro t; induction t with _ q ihq hq
+              · have h0 : N - 0 = N := by omega; rw [sum_below_zero, h0]; omega
+              · rw [succ_eq_add_one.nat] at hq ⊢; rw [sum_below_succ]
+                have hih := ihq (by omega)
+                have hsp1 : N - q = (N - (q + 1)) + 1 := by omega
+                rw [hsp1, sum_below_succ] at hih
+                have heq : N - 1 - q = N - (q + 1) := by omega
+                rw [heq]; omega
+            have hf := h1 N (by omega); have hs0 : N - N = 0 := by omega; rw [hs0, sum_below_zero] at hf
+            have hcon : (∑ c < N, to_g i c) = ∑ c < N, sernau.box_at N ub_rev i (N - 1 - c) := by
+              apply sum_below.congr; intro c hc; rw [htog_def, if_pos hc]
+            rw [hcon]; omega
+          have hsplit_k : (∑ c < k, to_g i c) = (∑ c < N, to_g i c) + l N := by
+            by_cases hNk : N < k
+            · have hrec : ∀ m, N < m → (∑ c < m, to_g i c) = (∑ c < N, to_g i c) + l N
+                intro m; induction m with _ q ihq hq
+                · omega
+                · rw [succ_eq_add_one.nat] at hq ⊢; rw [sum_below_succ]
+                  by_cases hqN : q = N
+                  · rw [hqN, hgn]
+                  · have hgt : N < q := by omega
+                    have h0 : to_g i q = 0 := by rw [htog_def]; have h1 : ¬ (q < N) := by omega; rw [if_neg h1, if_neg hqN]
+                    rw [h0, ihq hgt]; omega
+              exact hrec k hNk
+            · have hlN0 : l N = 0 := hsupp N (by omega)
+              have hrec : ∀ m, k ≤ m → (∑ c < m, to_g i c) = ∑ c < k, to_g i c
+                intro m; induction m with _ q ihq hq
+                · have hk0 : k = 0 := by omega; rw [hk0]
+                · rw [succ_eq_add_one.nat] at hq ⊢
+                  by_cases hqk : q + 1 = k
+                  · rw [hqk]
+                  · rw [sum_below_succ, hgm q (by omega), ihq (by omega)]; omega
+              rw [hrec N (by omega), hlN0]; omega
+          rw [hsplit_k, hsum_rev]; omega
+        rw [hdeg]; congr 1; apply cmat.det_congr; intro r _ c hc
+        congr 1; congr 1; congr 1; rw [htog_def]
+        have hlt : N - 1 - c < N := by omega
+        have hrev : N - 1 - (N - 1 - c) = c := by omega
+        rw [if_pos hlt, hrev]
+    · intro j hj hqj
+      have hsp := (sernau.box_at_spec k ub).2.1 j hj
+      have hvm : sernau.is_midx N (inv_v j) := by
+        intro c hc; rw [hinvv_def]; have hn : ¬ (c < N) := by omega; rw [if_neg hn]
+      have hvle : ∀ c < N, inv_v j c ≤ ub_rev c := by
+        intro c hc; rw [hinvv_def, if_pos hc]
+        by_cases hlt : N - 1 - c < k
+        · have h1 := hsp.2.1 (N - 1 - c) hlt
+          have heq : (N - 1 - c) + 1 = N - c := by omega
+          have hub_eq : ub (N - 1 - c) = ub_rev c := by rw [hub_def, hubr_def, heq]
+          rw [hub_eq] at h1; exact h1
+        · rw [hsp.1 (N - 1 - c) (by omega)]; omega
+      have hbox := (sernau.box_at_spec N ub_rev).2.2 (inv_v j) hvm hvle
+      have hto_back : to_g (inv_idx j) = sernau.box_at k ub j := by
+        funext c; rw [htog_def, hinvi_def, hbox.2]
+        by_cases hltN : c < N
+        · rw [if_pos hltN, hinvv_def]
+          have hlt2 : N - 1 - c < N := by omega
+          have hrev : N - 1 - (N - 1 - c) = c := by omega
+          rw [if_pos hlt2, hrev]
+        · by_cases heqN : c = N
+          · rw [if_neg hltN, if_pos heqN, heqN, hqj]
+          · rw [if_neg hltN, if_neg heqN]
+            by_cases hck : c < k
+            · have h1 := hsp.2.1 c hck; have hub0 : ub c = 0 := by rw [hub_def, hl_above c (by omega)]; omega
+              rw [hub0] at h1; omega
+            · rw [hsp.1 c (by omega)]
+      refine ⟨?_, trivial, ?_⟩
+      · rw [hinvi_def]; exact hbox.1
+      · rw [htoi_def, hto_back]; exact hsp.2.2
+  · -- Case `l (N + 1) ≠ 0`: both sides are `0`!
+    unfold schur.weyl_alternant; rw [if_neg hlN1]
+    have h0 : csum (sernau.box_card k ub) (fun idx =>
+        complex.mul (cpow_nat (x N) (sernau.midx_deg k (sernau.box_at k ub idx)))
+                    (if l N - sernau.box_at k ub idx N = 0 then cmat.det N (fun r c => cpow_nat (x r) ((l (N - 1 - c) - sernau.box_at k ub idx (N - 1 - c)) + c)) else complex.zero)) = complex.zero := by
+      apply csum.zero_of_all_zero; intro idx hidx
+      have hsp := (sernau.box_at_spec k ub).2.1 idx hidx
+      have hge : l (N + 1) ≤ l N - sernau.box_at k ub idx N := by
+        have hle := hanti N (N + 1) (by omega)
+        by_cases hNk : N < k
+        · have h1 := hsp.2.1 N hNk; have hubN : ub N = l N - l (N + 1) := by rw [hub_def]
+          rw [hubN] at h1; omega
+        · rw [hsp.1 N (by omega)]; omega
+      have hnz : l N - sernau.box_at k ub idx N ≠ 0 := by omega
+      rw [if_neg hnz, complex.mul_zero]
+    rw [h0, complex.mul_zero]
+
+
+-- ====================================================================================
+-- DISJOINT UNION FLATTENING & UNIVERSAL MINOR-PRODUCT BASIS (`MinorBasis.lean:20`)
+-- ====================================================================================
+
++ rh_schur.sw_eq_refl_c (z : ℂ) : z = z := by rfl
+
+-- Flattening `Σ_{r < M} Fin (d_fam r)` into `Fin (∑ r < M, d_fam r)`:
+private + sw_sigma_decode (M : ℕ) (d_fam : ℕ → ℕ) :
+    ∃ (dec_r dec_q : ℕ → ℕ),
+      (∀ i < ∑ r < M, d_fam r,
+        dec_r i < M ∧ dec_q i < d_fam (dec_r i) ∧ (∑ s < dec_r i, d_fam s) + dec_q i = i) ∧
+      (∀ r < M, ∀ q < d_fam r,
+        dec_r ((∑ s < r, d_fam s) + q) = r ∧ dec_q ((∑ s < r, d_fam s) + q) = q)
+  induction M with m ihm
+  · rw [sum_below_zero]; refine ⟨fun _ => 0, fun _ => 0, ?_, ?_⟩
+    · intro i hi; omega
+    · intro r hr; omega
+  · rw [succ_eq_add_one.nat, sum_below_succ]
+    obtain ⟨dr, dq, hdec, henc⟩ := ihm
+    set P_m := ∑ r < m, d_fam r with hPm_def
+    set dr' : ℕ → ℕ := fun i => if i < P_m then dr i else m with hdr'_def
+    set dq' : ℕ → ℕ := fun i => if i < P_m then dq i else i - P_m with hdq'_def
+    refine ⟨dr', dq', ?_, ?_⟩
+    · intro i hi
+      by_cases hlt : i < P_m
+      · have h1 := hdec i hlt
+        rw [hdr'_def, hdq'_def, if_pos hlt, if_pos hlt]
+        exact ⟨by omega, h1.2.1, h1.2.2⟩
+      · rw [hdr'_def, hdq'_def, if_neg hlt, if_neg hlt]
+        exact ⟨by omega, by omega, by omega⟩
+    · intro r hr q hq
+      by_cases hrm : r < m
+      · have hsum_le : (∑ s < r, d_fam s) + d_fam r ≤ P_m := by
+          rw [hPm_def]
+          have hrec : ∀ t, r < t → (∑ s < r, d_fam s) + d_fam r ≤ ∑ s < t, d_fam s
+            intro t; induction t with _ w ihw hw
+            · omega
+            · rw [succ_eq_add_one.nat] at hw ⊢; rw [sum_below_succ]
+              by_cases hwr : w = r
+              · rw [hwr]; omega
+              · have hih := ihw (by omega); omega
+          exact hrec m hrm
+        have hlt : (∑ s < r, d_fam s) + q < P_m := by omega
+        rw [hdr'_def, hdq'_def, if_pos hlt, if_pos hlt]
+        exact henc r hrm q hq
+      · have hreq : r = m := by omega
+        have hnlt : ¬ ((∑ s < r, d_fam s) + q < P_m) := by rw [hreq, hPm_def]; omega
+        rw [hdr'_def, hdq'_def, if_neg hnlt, if_neg hnlt, hreq, hPm_def]
+        exact ⟨rh_schur.sw_eq_refl m, by omega⟩
+
+private + sw_csum_sigma (M : ℕ) (d_fam : ℕ → ℕ) (f : ℕ → ℂ) :
+    csum (∑ r < M, d_fam r) f =
+    csum M (fun r => csum (d_fam r) (fun q => f ((∑ s < r, d_fam s) + q)))
+  induction M with m ihm
+  · rw [sum_below_zero, csum.zero, csum.zero]
+  · rw [succ_eq_add_one.nat, sum_below_succ, csum.split_add, ihm, csum.succ]
+
++ rh_schur.sw_mem_nabla_csum (n k D m : ℕ) (l : ℕ → ℕ) (c : ℕ → ℂ) (P : ℕ → (ℕ → ℕ) → ℂ)
+    (hP : ∀ i < m, mvpoly.mem_nabla n k D l (P i)) :
+    mvpoly.mem_nabla n k D l (fun d => csum m (fun i => complex.mul (c i) (P i d)))
+  induction m with _ r ihr hr
+  · have hz : (fun d => csum 0 (fun i => complex.mul (c i) (P i d))) = sernau.mvps_zero := by
+      funext d; rw [csum.zero]; rfl
+    rw [hz]; exact mvpoly.mem_nabla_zero n k D l
+  · rw [succ_eq_add_one.nat] at hr ⊢
+    have hadd : (fun d => csum (r + 1) (fun i => complex.mul (c i) (P i d))) =
+        sernau.mvps_add (fun d => csum r (fun i => complex.mul (c i) (P i d))) (sernau.mvps_smul (c r) (P r)) := by
+      funext d; rw [csum.succ]; rfl
+    rw [hadd]
+    have h1 := ihr (fun i hi => hr i (by omega))
+    have h2 := mvpoly.mem_nabla_smul n k D l (c r) (P r) (hr r (by omega))
+    exact mvpoly.mem_nabla_add n k D l _ _ h1 h2
+
+-- ====================================================================================
+-- UNIVERSAL MINOR-PRODUCT STANDARD BASIS THEOREM (`MinorBasis.lean:20`):
+-- For any `(n, k, J, h)` (`∀ j < J, h j ≤ k`), there exists a finite family of
+-- minor products `B i = minor_prod n k J h (T_fam i)` (`i < d`) which:
+--   (1) uses valid row indices `< n`,
+--   (2) is linearly independent over `ℂ`,
+--   (3) spans `nabla (n, k, col_deg J h, col_weight J h)` with exact `csubring`-integrality
+--       preservation (so it is a free `R`-basis over EVERY subring `R ⊆ ℂ`!), and
+--   (4) satisfies Weyl's alternant character identity!
+-- ====================================================================================
+
++ schur.exists_minor_product_basis (n : ℕ) :
+    ∀ (k J : ℕ) (h : ℕ → ℕ), (∀ j < J, h j ≤ k) →
+      ∃ (d : ℕ) (T_fam : ℕ → ℕ → ℕ → ℕ),
+        (∀ i < d, ∀ j < J, ∀ s < h j, T_fam i j s < n) ∧
+        (∀ c : ℕ → ℂ,
+          (∀ a : ℕ → ℕ, sernau.is_midx (n * k) a →
+            csum d (fun i => complex.mul (c i) (mvpoly.minor_prod n k J h (T_fam i) a)) = complex.zero) →
+          ∀ i < d, c i = complex.zero) ∧
+        (∀ P : (ℕ → ℕ) → ℂ, mvpoly.mem_nabla n k (mvpoly.col_deg J h) (mvpoly.col_weight J h) P →
+          ∃ c : ℕ → ℂ,
+            (∀ a : ℕ → ℕ, sernau.is_midx (n * k) a →
+              P a = csum d (fun i => complex.mul (c i) (mvpoly.minor_prod n k J h (T_fam i) a))) ∧
+            (∀ R : ℂ → Prop, csubring R → (∀ a : ℕ → ℕ, sernau.is_midx (n * k) a → R (P a)) →
+              ∀ i < d, R (c i))) ∧
+        (∀ x : ℕ → ℂ,
+          complex.mul
+            (csum d (fun i => cprod_c J (fun j => cprod_c (h j) (fun s => x (T_fam i j s)))))
+            (schur.weyl_alternant n x (fun _ => 0)) =
+          schur.weyl_alternant n x (mvpoly.col_weight J h))
+  induction n with k J h hh m ihm k J h hh
+  · -- BASE CASE `n = 0`:
+    have his0 : ∀ a : ℕ → ℕ, sernau.is_midx (0 * k) a → a = sernau.midx_zero := by
+      intro a ha; funext v; unfold sernau.midx_zero; rw [zero_mul.nat] at ha; exact ha v (by omega)
+    by_cases hall0 : ∀ j < J, h j = 0
+    · -- All column heights are `0`: 1 basis element (`1 = minor_prod 0 k J h _`)!
+      have hmp1 : ∀ (T : ℕ → ℕ → ℕ), mvpoly.minor_prod 0 k J h T sernau.midx_zero = complex.one := by
+        intro T; unfold mvpoly.minor_prod
+        have hrec : ∀ t ≤ J, sernau.mvps_prod (0 * k) t (fun j => mvpoly.minor 0 k (h j) (T j)) sernau.midx_zero = complex.one := by
+          intro t; induction t with _ q ihq hq
+          · unfold sernau.mvps_prod sernau.mvps_one sernau.midx_zero
+            have htriv : ∀ _ : ℕ, True := fun _ => trivial
+            rw [if_pos htriv]
+          · rw [succ_eq_add_one.nat] at hq ⊢
+            have hs : sernau.mvps_prod (0 * k) (q + 1) (fun j => mvpoly.minor 0 k (h j) (T j)) =
+                sernau.mvps_mul (0 * k) (sernau.mvps_prod (0 * k) q (fun j => mvpoly.minor 0 k (h j) (T j))) (mvpoly.minor 0 k (h q) (T q)) := rfl
+            rw [hs]; unfold sernau.mvps_mul
+            have hbc : sernau.box_card (0 * k) sernau.midx_zero = 1 := by rw [zero_mul.nat, rh_schur.sw_box_card_zero]
+            have h10 : (1 : ℕ) = 0 + 1 := rfl
+            rw [hbc, h10, csum.succ, csum.zero, complex.zero_add]
+            have hba0 : sernau.box_at (0 * k) sernau.midx_zero 0 = sernau.midx_zero := by
+              funext v; rw [zero_mul.nat]; unfold sernau.box_at sernau.midx_zero; trivial
+            have hsub0 : sernau.midx_sub sernau.midx_zero sernau.midx_zero = sernau.midx_zero := by
+              funext v; unfold sernau.midx_sub sernau.midx_zero; omega
+            have hmq1 : mvpoly.minor 0 k (h q) (T q) sernau.midx_zero = complex.one := by
+              rw [hall0 q (by omega)]; unfold mvpoly.minor; rw [rh_schur.sw_subminor_zero]; unfold sernau.mvps_one sernau.midx_zero
+              have htriv : ∀ _ : ℕ, True := fun _ => trivial
+              rw [if_pos htriv]
+            rw [hba0, hsub0, ihq (by omega), hmq1, complex.mul_one]
+        exact hrec J (by omega)
+      refine ⟨1, fun _ _ _ => 0, ?_, ?_, ?_, ?_⟩
+      · intro _ _ j hj s hs; rw [hall0 j hj] at hs; omega
+      · intro c hc i hi
+        have hi0 : i = 0 := by omega
+        have hz := hc sernau.midx_zero (rh_schur.sw_is_midx_zero (0 * k))
+        have h10 : (1 : ℕ) = 0 + 1 := rfl
+        rw [h10, csum.succ, csum.zero, complex.zero_add, hmp1, complex.mul_one] at hz
+        rw [hi0]; exact hz
+      · intro P _
+        refine ⟨fun _ => P sernau.midx_zero, ?_, ?_⟩
+        · intro a ha; rw [his0 a ha]
+          have h10 : (1 : ℕ) = 0 + 1 := rfl
+          rw [h10, csum.succ, csum.zero, complex.zero_add, hmp1, complex.mul_one]
+        · intro R _ hPR i _; exact hPR sernau.midx_zero (rh_schur.sw_is_midx_zero (0 * k))
+      · intro x; rw [schur.weyl_alternant_zero, schur.weyl_alternant_zero]
+        have hcw0 : mvpoly.col_weight J h 0 = 0 := by
+          unfold mvpoly.col_weight
+          have hrec : ∀ t ≤ J, (∑ j < t, if 0 < h j then 1 else 0) = 0
+            intro t; induction t with _ q ihq hq
+            · rw [sum_below_zero]
+            · rw [succ_eq_add_one.nat] at hq ⊢; rw [sum_below_succ, ihq (by omega), hall0 q (by omega)]
+              have hn : ¬ (0 < 0) := by omega; rw [if_neg hn]; omega
+          exact hrec J (by omega)
+        have h10 : (1 : ℕ) = 0 + 1 := rfl
+        have hpr1 : cprod_c J (fun j => cprod_c (h j) (fun _ => x 0)) = complex.one := by
+          have hrec : ∀ t ≤ J, cprod_c t (fun j => cprod_c (h j) (fun _ => x 0)) = complex.one
+            intro t; induction t with _ q ihq hq
+            · rw [rh_schur.sw_cprod_c_zero]
+            · rw [succ_eq_add_one.nat] at hq ⊢; rw [rh_schur.sw_cprod_c_succ, ihq (by omega), hall0 q (by omega), rh_schur.sw_cprod_c_zero, complex.mul_one]
+          exact hrec J (by omega)
+        rw [h10, csum.succ, csum.zero, complex.zero_add, hpr1, hcw0, if_pos (rh_schur.sw_eq_refl 0), complex.mul_one]
+    · -- Some column has positive height `h j0 > 0`: `col_weight J h 0 > 0`, `nabla = {0}`, `d = 0`!
+      have hex_pos : ∃ j0 < J, 0 < h j0 := by
+        by_contra hno; apply hall0; intro j hj
+        by_contra hnz; apply hno; exact ⟨j, hj, by omega⟩
+      obtain ⟨j0, hj0, hhj0⟩ := hex_pos
+      have hcw_pos : 0 < mvpoly.col_weight J h 0 := by
+        unfold mvpoly.col_weight
+        have hrec : ∀ t, j0 < t → 0 < ∑ j < t, if 0 < h j then 1 else 0
+          intro t; induction t with _ q ihq hq
+          · omega
+          · rw [succ_eq_add_one.nat] at hq ⊢; rw [sum_below_succ]
+            by_cases hqj : q = j0
+            · rw [hqj, if_pos hhj0]; omega
+            · have hih := ihq (by omega); omega
+        exact hrec J hj0
+      have hk_pos : 0 < k := by have h1 := hh j0 hj0; omega
+      refine ⟨0, fun _ _ _ => 0, ?_, ?_, ?_, ?_⟩
+      · intro i hi; omega
+      · intro _ _ i hi; omega
+      · intro P hP
+        refine ⟨fun _ => complex.zero, ?_, ?_⟩
+        · intro a ha; rw [his0 a ha, csum.zero]
+          -- Evaluate `hP.2` at `W = 0, B = 0`:
+          have hB0 : cmat.is_upper_tri k (fun _ _ => complex.zero) := fun _ _ _ _ _ => rh_schur.sw_eq_refl_c complex.zero
+          have hinv := hP.2 (fun _ _ => complex.zero) (fun _ _ => complex.zero) hB0
+          have hev : ∀ v : ℕ → ℂ, mvpoly.eval (0 * k) (mvpoly.col_deg J h) P v = P sernau.midx_zero := by
+            intro v; unfold mvpoly.eval
+            have hbc : sernau.box_card (0 * k) (fun _ => mvpoly.col_deg J h) = 1 := by rw [zero_mul.nat, rh_schur.sw_box_card_zero]
+            have h10 : (1 : ℕ) = 0 + 1 := rfl
+            rw [hbc, h10, csum.succ, csum.zero, complex.zero_add]
+            have hba0 : sernau.box_at (0 * k) (fun _ => mvpoly.col_deg J h) 0 = sernau.midx_zero := by
+              funext u; rw [zero_mul.nat]; unfold sernau.box_at sernau.midx_zero; trivial
+            rw [hba0, mvpoly.monom_eval_zero, complex.mul_one]
+          have hpr0 : cprod_c k (fun c => cpow_nat complex.zero (mvpoly.col_weight J h c)) = complex.zero := by
+            have hrec : ∀ t, 0 < t → cprod_c t (fun c => cpow_nat complex.zero (mvpoly.col_weight J h c)) = complex.zero
+              intro t; induction t with _ q ihq hq
+              · omega
+              · rw [succ_eq_add_one.nat] at hq ⊢; rw [rh_schur.sw_cprod_c_succ]
+                by_cases hq0 : q = 0
+                · rw [hq0, rh_schur.sw_cprod_c_zero, complex.one_mul]
+                  have hs : mvpoly.col_weight J h 0 = (mvpoly.col_weight J h 0 - 1) + 1 := by omega
+                  rw [hs, rh_schur.sw_cpow_succ, complex.mul_zero]
+                · rw [ihq (by omega), complex.zero_mul]
+            exact hrec k hk_pos
+          rw [hev, hev, hpr0, complex.zero_mul] at hinv; exact hinv
+        · intro _ _ _ i hi; omega
+      · intro x; rw [csum.zero, complex.zero_mul, schur.weyl_alternant_zero]
+        have hnz : mvpoly.col_weight J h 0 ≠ 0 := by omega
+        rw [if_neg hnz]
+  · -- INDUCTIVE STEP `n = m + 1`:
+    rw [succ_eq_add_one.nat]
+    set l := mvpoly.col_weight J h with hl_def
+    set D := mvpoly.col_deg J h with hD_def
+    set ub : ℕ → ℕ := fun c => l c - l (c + 1) with hub_def
+    set M := sernau.box_card k ub with hM_def
+    have hbox := sernau.box_at_spec k ub
+    -- For each `r < M`, `g_r := box_at k ub r` interlaces `l`, so bordering gives `h_r` and IH gives `(d_r, T_r)`!
+    have hl_supp : ∀ c : ℕ, k ≤ c → l c = 0 := by
+      intro c hc; rw [hl_def]; unfold mvpoly.col_weight
+      have hrec : ∀ t ≤ J, (∑ j < t, if c < h j then 1 else 0) = 0
+        intro t; induction t with _ q ihq hq
+        · rw [sum_below_zero]
+        · rw [succ_eq_add_one.nat] at hq ⊢; rw [sum_below_succ, ihq (by omega)]
+          have h1 := hh q (by omega); have hn : ¬ (c < h q) := by omega; rw [if_neg hn]; omega
+      exact hrec J (by omega)
+    have hl_anti : ∀ i j : ℕ, i ≤ j → l j ≤ l i := by
+      intro i j hij; rw [hl_def]; exact mvpoly.col_weight_antitone J h i j hij
+    have hg_int_r : ∀ r < M, sernau.is_midx k (sernau.box_at k ub r) ∧
+        (∀ c < k, sernau.box_at k ub r c ≤ mvpoly.col_weight J h c - mvpoly.col_weight J h (c + 1)) := by
+      intro r hr; have hsp := hbox.2.1 r (by rw [← hM_def]; exact hr)
+      refine ⟨rh_schur.sw_of_is_midx k _ hsp.1, ?_⟩
+      intro c hc; have h1 := hsp.2.1 c hc
+      have hub_eq : ub c = mvpoly.col_weight J h c - mvpoly.col_weight J h (c + 1) := by rw [hub_def, hl_def]
+      rw [hub_eq] at h1; exact h1
+    have hbord_r : ∀ r < M,
+        (∀ j < J, schur.border_h h (sernau.box_at k ub r) j ≤ k) ∧
+        (∀ c < k, mvpoly.col_weight J (schur.border_h h (sernau.box_at k ub r)) c = l c - sernau.box_at k ub r c) ∧
+        (mvpoly.col_deg J (schur.border_h h (sernau.box_at k ub r)) + sernau.midx_deg k (sernau.box_at k ub r) = D) ∧
+        (∀ T : ℕ → ℕ → ℕ, (∀ j < J, ∀ s < schur.border_h h (sernau.box_at k ub r) j, T j s < m) →
+          let T' := schur.border_T m (schur.border_h h (sernau.box_at k ub r)) T in
+          (∀ j < J, ∀ s < h j, T' j s < m + 1) ∧
+          mvpoly.has_row_lead m k D (mvpoly.minor_prod (m + 1) k J h T') (sernau.box_at k ub r)
+            (mvpoly.minor_prod m k J (schur.border_h h (sernau.box_at k ub r)) T) ∧
+          (∀ x : ℕ → ℂ,
+            cprod_c J (fun j => cprod_c (h j) (fun s => x (T' j s))) =
+            complex.mul (cpow_nat (x m) (sernau.midx_deg k (sernau.box_at k ub r)))
+                        (cprod_c J (fun j => cprod_c (schur.border_h h (sernau.box_at k ub r) j) (fun s => x (T j s)))))) := by
+      intro r hr; have hgi := hg_int_r r hr
+      have hb := schur.exists_bordering m k J h (sernau.box_at k ub r) hh hgi.1 hgi.2
+      rw [← hl_def, ← hD_def] at hb; exact hb
+    -- Choose `(d_fam r, T_sub r)` from IH for each `r < M`:
+    set P_ih : ℕ → ℕ → (ℕ → ℕ → ℕ → ℕ) → Prop := fun r dr Tr =>
+      let hr_fn := schur.border_h h (sernau.box_at k ub r) in
+      (∀ q < dr, ∀ j < J, ∀ s < hr_fn j, Tr q j s < m) ∧
+      (∀ c : ℕ → ℂ,
+        (∀ a : ℕ → ℕ, sernau.is_midx (m * k) a →
+          csum dr (fun q => complex.mul (c q) (mvpoly.minor_prod m k J hr_fn (Tr q) a)) = complex.zero) →
+        ∀ q < dr, c q = complex.zero) ∧
+      (∀ Q : (ℕ → ℕ) → ℂ, mvpoly.mem_nabla m k (mvpoly.col_deg J hr_fn) (mvpoly.col_weight J hr_fn) Q →
+        ∃ c : ℕ → ℂ,
+          (∀ a : ℕ → ℕ, sernau.is_midx (m * k) a →
+            Q a = csum dr (fun q => complex.mul (c q) (mvpoly.minor_prod m k J hr_fn (Tr q) a))) ∧
+          (∀ R : ℂ → Prop, csubring R → (∀ a : ℕ → ℕ, sernau.is_midx (m * k) a → R (Q a)) →
+            ∀ q < dr, R (c q))) ∧
+      (∀ x : ℕ → ℂ,
+        complex.mul (csum dr (fun q => cprod_c J (fun j => cprod_c (hr_fn j) (fun s => x (Tr q j s)))))
+                    (schur.weyl_alternant m x (fun _ => 0)) =
+        schur.weyl_alternant m x (mvpoly.col_weight J hr_fn)) with hPih_def
+    have hex_d : ∀ r < M, ∃ dr : ℕ, ∃ Tr : ℕ → ℕ → ℕ → ℕ, P_ih r dr Tr := by
+      intro r hr; rw [hPih_def]; exact ihm k J (schur.border_h h (sernau.box_at k ub r)) (hbord_r r hr).1
+    set d_fam : ℕ → ℕ := fun r => choice (fun dr => ∃ Tr : ℕ → ℕ → ℕ → ℕ, P_ih r dr Tr) with hdf_def
+    have hex_T : ∀ r < M, ∃ Tr : ℕ → ℕ → ℕ → ℕ, P_ih r (d_fam r) Tr := by
+      intro r hr; rw [hdf_def]; exact choice.spec _ (hex_d r hr)
+    set T_sub : ℕ → ℕ → ℕ → ℕ → ℕ := fun r => choice (fun Tr => P_ih r (d_fam r) Tr) with hTs_def
+    have hih_r : ∀ r < M, P_ih r (d_fam r) (T_sub r) := by
+      intro r hr; rw [hTs_def]; exact choice.spec _ (hex_T r hr)
+    rw [hPih_def] at hih_r
+    -- Flatten `Σ_{r < M} Fin (d_fam r)` into `Fin d_tot` using `sw_sigma_decode`:
+    set d_tot := ∑ r < M, d_fam r with hdt_def
+    obtain ⟨dec_r, dec_q, hdec, henc⟩ := sw_sigma_decode M d_fam
+    set T_fam : ℕ → ℕ → ℕ → ℕ := fun i =>
+      schur.border_T m (schur.border_h h (sernau.box_at k ub (dec_r i))) (T_sub (dec_r i) (dec_q i)) with hTf_def
+    have hTf_at : ∀ r < M, ∀ q < d_fam r,
+        T_fam ((∑ s < r, d_fam s) + q) =
+        schur.border_T m (schur.border_h h (sernau.box_at k ub r)) (T_sub r q) := by
+      intro r hr q hq; have he := henc r hr q hq; rw [hTf_def, he.1, he.2]
+    -- Property (1): Valid row indices `< m + 1`:
+    have hvalid : ∀ i < d_tot, ∀ j < J, ∀ s < h j, T_fam i j s < m + 1 := by
+      intro i hi j hj s hs
+      have hd := hdec i (by rw [← hdt_def]; exact hi)
+      have hb := hbord_r (dec_r i) hd.1
+      have hsub_v := (hih_r (dec_r i) hd.1).1 (dec_q i) hd.2.1
+      rw [hTf_def]; exact (hb.2.2.2 (T_sub (dec_r i) (dec_q i)) hsub_v).1 j hj s hs
+    -- Helper: leading term of a linear combination within block `r`:
+    have hblock_lead : ∀ r < M, ∀ c_b : ℕ → ℂ,
+        mvpoly.has_row_lead m k D
+          (fun d => csum (d_fam r) (fun q => complex.mul (c_b q) (mvpoly.minor_prod (m + 1) k J h (T_fam ((∑ s < r, d_fam s) + q)) d)))
+          (sernau.box_at k ub r)
+          (fun a => csum (d_fam r) (fun q => complex.mul (c_b q) (mvpoly.minor_prod m k J (schur.border_h h (sernau.box_at k ub r)) (T_sub r q) a))) := by
+      intro r hr c_b
+      have hgi := hg_int_r r hr
+      have hb := hbord_r r hr
+      have hgleD : ∀ c < k, sernau.box_at k ub r c ≤ D := by
+        intro c hc
+        have h1 := rh_schur.sw_entry_le_deg k (sernau.box_at k ub r) c hc
+        have h2 := hb.2.2.1; omega
+      apply mvpoly.has_row_lead_csum m k D (d_fam r) c_b _ _ (sernau.box_at k ub r) hgi.1 hgleD
+      intro q hq; rw [hTf_at r hr q hq]
+      exact (hb.2.2.2 (T_sub r q) ((hih_r r hr).1 q hq)).2.1
+    -- Property (2): Linear independence over `ℂ`:
+    have hlin_ind : ∀ c : ℕ → ℂ,
+        (∀ a : ℕ → ℕ, sernau.is_midx ((m + 1) * k) a →
+          csum d_tot (fun i => complex.mul (c i) (mvpoly.minor_prod (m + 1) k J h (T_fam i) a)) = complex.zero) →
+        ∀ i < d_tot, c i = complex.zero := by
+      intro c hc_zero
+      by_contra hnot
+      have hex_nz : ∃ i0 < d_tot, c i0 ≠ complex.zero := by
+        by_contra hno; apply hnot; intro i hi
+        by_contra hne; apply hno; exact ⟨i, hi, hne⟩
+      obtain ⟨i0, hi0, hci0⟩ := hex_nz
+      set block_nz : ℕ → Prop := fun r => ∃ q < d_fam r, c ((∑ s < r, d_fam s) + q) ≠ complex.zero with hbnz_def
+      have hex_bnz : ∃ r < M, block_nz r := by
+        have hd := hdec i0 (by rw [← hdt_def]; exact hi0)
+        refine ⟨dec_r i0, hd.1, ?_⟩
+        rw [hbnz_def]; refine ⟨dec_q i0, hd.2.1, ?_⟩; rw [hd.2.2]; exact hci0
+      -- Pick `r_max < M` maximizing `col_lex_rank k D (box_at k ub r)` among nonzero blocks!
+      have hex_rmax : ∀ t ≤ M, (∃ r < t, block_nz r) →
+          ∃ r_max < t, block_nz r_max ∧ ∀ r < t, block_nz r →
+            mvpoly.col_lex_rank k D (sernau.box_at k ub r) ≤ mvpoly.col_lex_rank k D (sernau.box_at k ub r_max) := by
+        intro t; induction t with _ hex q ihq hq hex
+        · obtain ⟨r, hr, _⟩ := hex; omega
+        · rw [succ_eq_add_one.nat] at hq hex ⊢
+          by_cases hprev : ∃ r < q, block_nz r
+          · obtain ⟨rm, hrm, hrm_nz, hrm_max⟩ := ihq (by omega) hprev
+            by_cases hq_nz : block_nz q
+            · by_cases hcmp : mvpoly.col_lex_rank k D (sernau.box_at k ub rm) ≤ mvpoly.col_lex_rank k D (sernau.box_at k ub q)
+              · refine ⟨q, by omega, hq_nz, ?_⟩
+                intro r hr hrz
+                by_cases hrq : r = q
+                · rw [hrq]; omega
+                · have h1 := hrm_max r (by omega) hrz; omega
+              · refine ⟨rm, by omega, hrm_nz, ?_⟩
+                intro r hr hrz
+                by_cases hrq : r = q
+                · rw [hrq]; omega
+                · exact hrm_max r (by omega) hrz
+            · refine ⟨rm, by omega, hrm_nz, ?_⟩
+              intro r hr hrz
+              by_cases hrq : r = q
+              · rw [hrq] at hrz; exfalso; exact hq_nz hrz
+              · exact hrm_max r (by omega) hrz
+          · obtain ⟨r, hr, hrz⟩ := hex
+            have hrq : r = q := by by_contra hne; apply hprev; exact ⟨r, by omega, hrz⟩
+            refine ⟨q, by omega, by rw [← hrq]; exact hrz, ?_⟩
+            intro r1 hr1 hr1z
+            have hr1q : r1 = q := by by_contra hne; apply hprev; exact ⟨r1, by omega, hr1z⟩
+            rw [hr1q]; omega
+      obtain ⟨rm, hrm, hrm_nz, hrm_max⟩ := hex_rmax M (by omega) hex_bnz
+      -- Extract the row-`m` slice at `g_{rm}`: every block `r ≠ rm` vanishes!
+      have hslice_rm_0 : ∀ a : ℕ → ℕ, sernau.is_midx (m * k) a →
+          csum (d_fam rm) (fun q => complex.mul (c ((∑ s < rm, d_fam s) + q))
+            (mvpoly.minor_prod m k J (schur.border_h h (sernau.box_at k ub rm)) (T_sub rm q) a)) = complex.zero := by
+        intro a ha
+        have hmul_eq : (m + 1) * k = m * k + k := by ring
+        have hjm : sernau.is_midx ((m + 1) * k) (mvpoly.midx_join (m * k) k a (sernau.box_at k ub rm)) := by
+          rw [hmul_eq]; exact rh_schur.sw_midx_join_is_midx (m * k) k a _
+        have h0 := hc_zero (mvpoly.midx_join (m * k) k a (sernau.box_at k ub rm)) hjm
+        rw [hdt_def, sw_csum_sigma M d_fam] at h0
+        have hz_oth : ∀ r < M, r ≠ rm →
+            csum (d_fam r) (fun q => complex.mul (c ((∑ s < r, d_fam s) + q))
+              (mvpoly.minor_prod (m + 1) k J h (T_fam ((∑ s < r, d_fam s) + q)) (mvpoly.midx_join (m * k) k a (sernau.box_at k ub rm)))) = complex.zero := by
+          intro r hr hne
+          by_cases hrz : block_nz r
+          · have hle_rk := hrm_max r hr hrz
+            have hgi_r := hg_int_r r hr; have hgi_rm := hg_int_r rm hrm
+            have hle_r : ∀ j < k, sernau.box_at k ub r j ≤ D := fun j hj => by
+              have h1 := rh_schur.sw_entry_le_deg k (sernau.box_at k ub r) j hj; have h2 := (hbord_r r hr).2.2.1; omega
+            have hle_rm : ∀ j < k, sernau.box_at k ub rm j ≤ D := fun j hj => by
+              have h1 := rh_schur.sw_entry_le_deg k (sernau.box_at k ub rm) j hj; have h2 := (hbord_r rm hrm).2.2.1; omega
+            have hlt_rk : mvpoly.col_lex_rank k D (sernau.box_at k ub r) < mvpoly.col_lex_rank k D (sernau.box_at k ub rm) := by
+              by_contra hge
+              have heq_rk : mvpoly.col_lex_rank k D (sernau.box_at k ub r) = mvpoly.col_lex_rank k D (sernau.box_at k ub rm) := by omega
+              have heq_g := mvpoly.col_lex_rank_inj k D _ _ hgi_r.1 hgi_rm.1 hle_r hle_rm heq_rk
+              have hsp_r := hbox.2.1 r (by rw [← hM_def]; exact hr)
+              have hsp_rm := hbox.2.1 rm (by rw [← hM_def]; exact hrm)
+              exact hne (by rw [← hsp_r.2.2, heq_g, hsp_rm.2.2])
+            have hclt := (mvpoly.col_lt_iff_rank_lt k D _ _ hle_r hle_rm).mpr hlt_rk
+            have hbl := hblock_lead r hr (fun q => c ((∑ s < r, d_fam s) + q))
+            have hz := hbl.2.2.2 (sernau.box_at k ub rm) hgi_rm.1 hclt a ha
+            unfold mvpoly.row_slice at hz; exact hz
+          · apply csum.zero_of_all_zero; intro q hq
+            have hc0 : c ((∑ s < r, d_fam s) + q) = complex.zero := by
+              by_contra hne0; apply hrz; rw [hbnz_def]; exact ⟨q, hq, hne0⟩
+            rw [hc0, complex.zero_mul]
+        rw [(sernau.csum_zero_and_single).2 M rm _ hrm hz_oth] at h0
+        have hbl := hblock_lead rm hrm (fun q => c ((∑ s < rm, d_fam s) + q))
+        have heq := hbl.2.2.1 a ha; unfold mvpoly.row_slice at heq
+        rw [← heq]; exact h0
+      have hall_rm0 := (hih_r rm hrm).2.1 (fun q => c ((∑ s < rm, d_fam s) + q)) hslice_rm_0
+      rw [hbnz_def] at hrm_nz
+      obtain ⟨q0, hq0, hq0_ne⟩ := hrm_nz
+      exact hq0_ne (hall_rm0 q0 hq0)
+    -- Property (3): Spanning of `nabla (m + 1, k, D, l)` with `csubring`-integrality preservation!
+    have hspan : ∀ P : (ℕ → ℕ) → ℂ, mvpoly.mem_nabla (m + 1) k D l P →
+        ∃ c : ℕ → ℂ,
+          (∀ a : ℕ → ℕ, sernau.is_midx ((m + 1) * k) a →
+            P a = csum d_tot (fun i => complex.mul (c i) (mvpoly.minor_prod (m + 1) k J h (T_fam i) a))) ∧
+          (∀ R : ℂ → Prop, csubring R → (∀ a : ℕ → ℕ, sernau.is_midx ((m + 1) * k) a → R (P a)) →
+            ∀ i < d_tot, R (c i)) := by
+      -- Strong induction on `rk : ℕ` bounding `col_lex_rank k D g`:
+      have hind : ∀ rk : ℕ, ∀ P : (ℕ → ℕ) → ℂ, mvpoly.mem_nabla (m + 1) k D l P →
+          (∀ g : ℕ → ℕ, sernau.is_midx k g → (∀ j < k, g j ≤ D) → rk ≤ mvpoly.col_lex_rank k D g →
+            ∀ a : ℕ → ℕ, sernau.is_midx (m * k) a → mvpoly.row_slice m k P g a = complex.zero) →
+          ∃ c : ℕ → ℂ,
+            (∀ a : ℕ → ℕ, sernau.is_midx ((m + 1) * k) a →
+              P a = csum d_tot (fun i => complex.mul (c i) (mvpoly.minor_prod (m + 1) k J h (T_fam i) a))) ∧
+            (∀ R : ℂ → Prop, csubring R → (∀ a : ℕ → ℕ, sernau.is_midx ((m + 1) * k) a → R (P a)) →
+              ∀ i < d_tot, R (c i)) := by
+        intro rk; induction rk with P hP hbd r ihr P hP hbd
+        · -- `rk = 0`: every `g` has `0 ≤ rank g`, so `P = 0`!
+          refine ⟨fun _ => complex.zero, ?_, ?_⟩
+          · intro a ha
+            have h0 : csum d_tot (fun i => complex.mul complex.zero (mvpoly.minor_prod (m + 1) k J h (T_fam i) a)) = complex.zero := by
+              apply csum.zero_of_all_zero; intro i _; rw [complex.zero_mul]
+            rw [h0]
+            by_cases hgt : D < sernau.midx_deg ((m + 1) * k) a
+            · exact hP.1 a ha hgt
+            · set a_lo : ℕ → ℕ := fun v => if v < m * k then a v else 0 with halo_def
+              set g_hi : ℕ → ℕ := fun c => if c < k then a (m * k + c) else 0 with hghi_def
+              have hmul : (m + 1) * k = m * k + k := by ring
+              have halo_m : sernau.is_midx (m * k) a_lo := by
+                intro v hv; rw [halo_def]; have hn : ¬ (v < m * k) := by omega; rw [if_neg hn]
+              have hghi_m : sernau.is_midx k g_hi := by
+                intro c hc; rw [hghi_def]; have hn : ¬ (c < k) := by omega; rw [if_neg hn]
+              have hghi_le : ∀ c < k, g_hi c ≤ D := by
+                intro c hc; rw [hghi_def, if_pos hc]
+                have h1 := rh_schur.sw_entry_le_deg ((m + 1) * k) a (m * k + c) (by omega)
+                omega
+              have hjoin : mvpoly.midx_join (m * k) k a_lo g_hi = a := by
+                funext v; unfold mvpoly.midx_join
+                by_cases hv1 : v < m * k
+                · rw [if_pos hv1, halo_def, if_pos hv1]
+                · by_cases hv2 : v < m * k + k
+                  · rw [if_neg hv1, if_pos hv2, hghi_def]
+                    have hlt : v - m * k < k := by omega
+                    have hadd : m * k + (v - m * k) = v := by omega
+                    rw [if_pos hlt, hadd]
+                  · rw [if_neg hv1, if_neg hv2, ha v (by omega)]
+              have hz := hbd g_hi hghi_m hghi_le (by omega) a_lo halo_m
+              unfold mvpoly.row_slice at hz; rw [hjoin] at hz; exact hz
+          · intro R hR _ _ _; exact hR.1
+        · rw [succ_eq_add_one.nat] at hbd
+          by_cases hP0 : ∀ a : ℕ → ℕ, sernau.is_midx ((m + 1) * k) a → P a = complex.zero
+          · refine ⟨fun _ => complex.zero, ?_, ?_⟩
+            · intro a ha; rw [hP0 a ha]; symm; apply csum.zero_of_all_zero; intro i _; rw [complex.zero_mul]
+            · intro R hR _ _ _; exact hR.1
+          · have hPne : ∃ a : ℕ → ℕ, sernau.is_midx ((m + 1) * k) a ∧ P a ≠ complex.zero := by
+              by_contra hno; apply hP0; intro a ha; by_contra hne; apply hno; exact ⟨a, ha, hne⟩
+            obtain ⟨g, hLg, hCg_ne⟩ := mvpoly.exists_max_row_lead m k D P hP.1 hPne
+            set C := mvpoly.row_slice m k P g with hC_def
+            have hrk_lt : mvpoly.col_lex_rank k D g < r + 1 := by
+              by_contra hge
+              obtain ⟨a0, ha0_m, ha0_ne⟩ := hCg_ne
+              rw [hC_def] at ha0_ne; exact ha0_ne (hbd g hLg.1 hLg.2.1 (by omega) a0 ha0_m)
+            -- By leading-coeff invariance + interlacing, `g` interlaces `l` and `C ∈ nabla (m, k, D - deg g, l - g)`!
+            have hlead_sp := mvpoly.nabla_leading_coeff_mem_nabla m k D l g P C hP hLg hCg_ne
+            have hinter := mvpoly.nabla_interlacing m k D l g P C hP hLg hCg_ne
+            have hg_le_ub : ∀ c < k, g c ≤ ub c := by
+              intro c hc; rw [hub_def]
+              by_cases hc1 : c + 1 < k
+              · have h1 := hinter c hc1; omega
+              · have h0 := hl_supp (c + 1) (by omega); have h2 := hlead_sp.1 c hc; omega
+            have hgi0 := hbox.2.2 g hLg.1 hg_le_ub
+            set r0 := sernau.box_idx k ub g with hr0_def
+            have hr0_lt : r0 < M := by rw [hM_def]; exact hgi0.1
+            have hgr0 : sernau.box_at k ub r0 = g := hgi0.2
+            -- Apply IH spanning on block `r0` to `C`:
+            have hC_mem : mvpoly.mem_nabla m k (mvpoly.col_deg J (schur.border_h h (sernau.box_at k ub r0)))
+                (mvpoly.col_weight J (schur.border_h h (sernau.box_at k ub r0))) C := by
+              have hb0 := hbord_r r0 hr0_lt
+              have hdeg0 : mvpoly.col_deg J (schur.border_h h (sernau.box_at k ub r0)) = D - sernau.midx_deg k g := by
+                have h1 := hb0.2.2.1
+                have hdg : sernau.midx_deg k (sernau.box_at k ub r0) = sernau.midx_deg k g := by rw [hgr0]
+                rw [hdg] at h1; omega
+              rw [hdeg0]
+              refine mvpoly.mem_nabla_congr m k (D - sernau.midx_deg k g) (fun c => l c - g c) _ C C ?_ (fun _ _ => rh_schur.sw_eq_refl_c _) hlead_sp.2
+              intro c hc; rw [hb0.2.1 c hc, hgr0]
+            obtain ⟨c0, hc0_eq, hc0_sub⟩ := (hih_r r0 hr0_lt).2.2.1 C hC_mem
+            -- Subtract block `r0`'s contribution `G` from `P`:
+            set G : (ℕ → ℕ) → ℂ := fun d => csum (d_fam r0) (fun q =>
+              complex.mul (c0 q) (mvpoly.minor_prod (m + 1) k J h (T_fam ((∑ s < r0, d_fam s) + q)) d)) with hG_def
+            set P' : (ℕ → ℕ) → ℂ := sernau.mvps_add P (sernau.mvps_smul (complex.neg complex.one) G) with hP'_def
+            have hG_nabla : mvpoly.mem_nabla (m + 1) k D l G := by
+              rw [hG_def]
+              apply rh_schur.sw_mem_nabla_csum (m + 1) k D (d_fam r0) l c0
+              intro q hq; rw [hD_def, hl_def]
+              have hidx_lt : (∑ s < r0, d_fam s) + q < d_tot := by
+                rw [hdt_def]
+                have hrec : ∀ t, r0 < t → (∑ s < r0, d_fam s) + d_fam r0 ≤ ∑ s < t, d_fam s
+                  intro t; induction t with _ w ihw hw
+                  · omega
+                  · rw [succ_eq_add_one.nat] at hw ⊢; rw [sum_below_succ]
+                    by_cases hwr : w = r0
+                    · rw [hwr]; omega
+                    · have hih := ihw (by omega); omega
+                have h1 := hrec M hr0_lt; omega
+              exact mvpoly.minor_prod_mem_nabla (m + 1) k J h _ hh (hvalid _ hidx_lt)
+            have hP'_nabla : mvpoly.mem_nabla (m + 1) k D l P' := by
+              rw [hP'_def]; exact mvpoly.mem_nabla_add (m + 1) k D l P _ hP (mvpoly.mem_nabla_smul (m + 1) k D l (complex.neg complex.one) G hG_nabla)
+            have hG_lead := hblock_lead r0 hr0_lt c0
+            rw [← hG_def, hgr0] at hG_lead
+            -- Show `P'` vanishes on EVERY row-`m` slice with `rank ≥ r` (strictly below `rk = r + 1`!):
+            have hP'_bd : ∀ g1 : ℕ → ℕ, sernau.is_midx k g1 → (∀ j < k, g1 j ≤ D) → r ≤ mvpoly.col_lex_rank k D g1 →
+                ∀ a : ℕ → ℕ, sernau.is_midx (m * k) a → mvpoly.row_slice m k P' g1 a = complex.zero := by
+              intro g1 hg1_m hg1_le hrk1 a ha
+              rw [hP'_def]; unfold mvpoly.row_slice sernau.mvps_add sernau.mvps_smul
+              by_cases hgt : mvpoly.col_lex_rank k D g < mvpoly.col_lex_rank k D g1
+              · have hclt := (mvpoly.col_lt_iff_rank_lt k D g g1 hLg.2.1 hg1_le).mpr hgt
+                have h1 := hLg.2.2.2 g1 hg1_m hclt a ha; unfold mvpoly.row_slice at h1
+                have h2 := hG_lead.2.2.2 g1 hg1_m hclt a ha; unfold mvpoly.row_slice at h2
+                rw [h1, h2]; ring
+              · have heq_rk : mvpoly.col_lex_rank k D g1 = mvpoly.col_lex_rank k D g := by omega
+                have heq_g : g1 = g := mvpoly.col_lex_rank_inj k D g1 g hg1_m hLg.1 hg1_le hLg.2.1 heq_rk
+                rw [heq_g]
+                have h1 : P (mvpoly.midx_join (m * k) k a g) = C a := by rw [hC_def]; rfl
+                have h2 := hG_lead.2.2.1 a ha; unfold mvpoly.row_slice at h2
+                rw [h1, h2, ← hgr0, ← hc0_eq a ha]; ring
+            -- Apply strong IH at `r` to `P'`!
+            obtain ⟨c', hc'_eq, hc'_sub⟩ := ihr P' hP'_nabla hP'_bd
+            set p0 := ∑ s < r0, d_fam s with hp0_def
+            set c_tot : ℕ → ℂ := fun i =>
+              complex.add (c' i) (if p0 ≤ i ∧ i < p0 + d_fam r0 then c0 (i - p0) else complex.zero) with hct_def
+            refine ⟨c_tot, ?_, ?_⟩
+            · intro a ha
+              have hG_sum : G a = csum d_tot (fun i =>
+                  complex.mul (if p0 ≤ i ∧ i < p0 + d_fam r0 then c0 (i - p0) else complex.zero)
+                              (mvpoly.minor_prod (m + 1) k J h (T_fam i) a)) := by
+                rw [hdt_def, sw_csum_sigma M d_fam]
+                have hz : ∀ r1 < M, r1 ≠ r0 →
+                    csum (d_fam r1) (fun q => complex.mul
+                      (if p0 ≤ (∑ s < r1, d_fam s) + q ∧ (∑ s < r1, d_fam s) + q < p0 + d_fam r0
+                       then c0 ((∑ s < r1, d_fam s) + q - p0) else complex.zero)
+                      (mvpoly.minor_prod (m + 1) k J h (T_fam ((∑ s < r1, d_fam s) + q)) a)) = complex.zero := by
+                  intro r1 hr1 hne; apply csum.zero_of_all_zero; intro q hq
+                  have hdisj : ¬ (p0 ≤ (∑ s < r1, d_fam s) + q ∧ (∑ s < r1, d_fam s) + q < p0 + d_fam r0) := by
+                    rw [hp0_def]
+                    by_cases hlt : r1 < r0
+                    · have hle : (∑ s < r1, d_fam s) + d_fam r1 ≤ ∑ s < r0, d_fam s := by
+                        have hrec : ∀ t, r1 < t → (∑ s < r1, d_fam s) + d_fam r1 ≤ ∑ s < t, d_fam s
+                          intro t; induction t with _ w ihw hw
+                          · omega
+                          · rw [succ_eq_add_one.nat] at hw ⊢; rw [sum_below_succ]
+                            by_cases hwr : w = r1
+                            · rw [hwr]; omega
+                            · have h1 := ihw (by omega); omega
+                        exact hrec r0 hlt
+                      omega
+                    · have hgt1 : r0 < r1 := by omega
+                      have hle : (∑ s < r0, d_fam s) + d_fam r0 ≤ ∑ s < r1, d_fam s := by
+                        have hrec : ∀ t, r0 < t → (∑ s < r0, d_fam s) + d_fam r0 ≤ ∑ s < t, d_fam s
+                          intro t; induction t with _ w ihw hw
+                          · omega
+                          · rw [succ_eq_add_one.nat] at hw ⊢; rw [sum_below_succ]
+                            by_cases hwr : w = r0
+                            · rw [hwr]; omega
+                            · have h1 := ihw (by omega); omega
+                        exact hrec r1 hgt1
+                      omega
+                  rw [if_neg hdisj, complex.zero_mul]
+                rw [(sernau.csum_zero_and_single).2 M r0 _ hr0_lt hz, hG_def]
+                apply csum.congr; intro q hq
+                have hin : p0 ≤ (∑ s < r0, d_fam s) + q ∧ (∑ s < r0, d_fam s) + q < p0 + d_fam r0 := by rw [hp0_def]; omega
+                have hsb : (∑ s < r0, d_fam s) + q - p0 = q := by rw [hp0_def]; omega
+                rw [if_pos hin, hsb, hp0_def]
+              have hsplit : csum d_tot (fun i => complex.mul (c_tot i) (mvpoly.minor_prod (m + 1) k J h (T_fam i) a)) =
+                  complex.add (csum d_tot (fun i => complex.mul (c' i) (mvpoly.minor_prod (m + 1) k J h (T_fam i) a))) (G a) := by
+                rw [hG_sum, ← csum.add]; apply csum.congr; intro i _; rw [hct_def]; ring
+              rw [hsplit, ← hc'_eq a ha, hP'_def]; unfold sernau.mvps_add sernau.mvps_smul; ring
+            · intro R hR hPR i hi
+              have hCR : ∀ a : ℕ → ℕ, sernau.is_midx (m * k) a → R (C a) := by
+                intro a ha; rw [hC_def]; unfold mvpoly.row_slice
+                have hmul_eq : (m + 1) * k = m * k + k := by ring
+                exact hPR _ (by rw [hmul_eq]; exact rh_schur.sw_midx_join_is_midx (m * k) k a g)
+              have hc0_R : ∀ q < d_fam r0, R (c0 q) := hc0_sub R hR hCR
+              have hP'_R : ∀ a : ℕ → ℕ, sernau.is_midx ((m + 1) * k) a → R (P' a) := by
+                intro a ha; rw [hP'_def]; unfold sernau.mvps_add sernau.mvps_smul
+                have hGR : R (G a) := by
+                  rw [hG_def]; apply rh_schur.sw_csubring_csum R hR (d_fam r0); intro q hq
+                  exact hR.2.2.2.2 _ _ (hc0_R q hq) (rh_schur.sw_csubring_of_czint R hR _ (mvpoly.minor_prod_czint (m + 1) k J h (T_fam (p0 + q)) a))
+                exact hR.2.2.1 _ _ (hPR a ha) (hR.2.2.2.2 _ _ (hR.2.2.2.1 _ hR.2.1) hGR)
+              have hc'_R := hc'_sub R hR hP'_R i hi
+              rw [hct_def]; apply hR.2.2.1 _ _ hc'_R
+              by_cases hin : p0 ≤ i ∧ i < p0 + d_fam r0
+              · rw [if_pos hin]; exact hc0_R (i - p0) (by omega)
+              · rw [if_neg hin]; exact hR.1
+      intro P hP
+      set rk_max := mvpoly.col_lex_rank k D (fun _ => D) + 1 with hrkm_def
+      apply hind rk_max P hP
+      intro g _ hgle hge_rk _ _
+      -- Impossible: `col_lex_rank k D g ≤ col_lex_rank k D (fun _ => D) < rk_max`!
+      have hle_max : mvpoly.col_lex_rank k D g ≤ mvpoly.col_lex_rank k D (fun _ => D) := by
+        unfold mvpoly.col_lex_rank
+        have hrec : ∀ t ≤ k, (∑ c < t, g c * (D + 1) ^ c) ≤ ∑ c < t, D * (D + 1) ^ c
+          intro t; induction t with _ q ihq hq
+          · rw [sum_below_zero, sum_below_zero]; omega
+          · rw [succ_eq_add_one.nat] at hq ⊢; rw [sum_below_succ, sum_below_succ]
+            have h1 := hgle q (by omega); have h2 := ihq (by omega); nlinarith
+        exact hrec k (by omega)
+      omega
+    -- Property (4): Weyl's character / alternant identity (`MinorBasis.lean:53-56`)!
+    have hchar : ∀ x : ℕ → ℂ,
+        complex.mul
+          (csum d_tot (fun i => cprod_c J (fun j => cprod_c (h j) (fun s => x (T_fam i j s)))))
+          (schur.weyl_alternant (m + 1) x (fun _ => 0)) =
+        schur.weyl_alternant (m + 1) x l := by
+      intro x
+      -- Expand `weyl_alternant (m + 1) x 0` and `weyl_alternant (m + 1) x l` via `weyl_alternant_succ`:
+      have h0_alt : schur.weyl_alternant (m + 1) x (fun _ => 0) =
+          complex.mul (complex.mul (csign m) (cprod_c m (fun r => complex.sub (x r) (x m))))
+                      (schur.weyl_alternant m x (fun _ => 0)) := by
+        rw [schur.weyl_alternant_succ m 0 x (fun _ => 0) (fun _ _ _ => by omega) (fun _ _ => rh_schur.sw_eq_refl 0)]
+        rw [rh_schur.sw_box_card_zero]
+        have h10 : (1 : ℕ) = 0 + 1 := rfl
+        rw [h10, csum.succ, csum.zero, complex.zero_add]
+        have hd0 : sernau.midx_deg 0 (sernau.box_at 0 (fun _ => 0 - 0) 0) = 0 := by unfold sernau.midx_deg; rw [sum_below_zero]
+        have hsub0 : (fun c => 0 - sernau.box_at 0 (fun _ => 0 - 0) 0 c) = (fun _ => 0) := by funext c; omega
+        rw [hd0, rh_schur.sw_cpow_zero, hsub0, complex.one_mul]
+      have hl_alt := schur.weyl_alternant_succ m k x l hl_anti hl_supp
+      rw [h0_alt, hl_alt]
+      have hrearr : complex.mul (csum d_tot (fun i => cprod_c J (fun j => cprod_c (h j) (fun s => x (T_fam i j s)))))
+          (complex.mul (complex.mul (csign m) (cprod_c m (fun r => complex.sub (x r) (x m)))) (schur.weyl_alternant m x (fun _ => 0))) =
+          complex.mul (complex.mul (csign m) (cprod_c m (fun r => complex.sub (x r) (x m))))
+            (complex.mul (csum d_tot (fun i => cprod_c J (fun j => cprod_c (h j) (fun s => x (T_fam i j s)))))
+                         (schur.weyl_alternant m x (fun _ => 0))) := by ring
+      rw [hrearr]; congr 1
+      rw [hdt_def, sw_csum_sigma M d_fam, ← csum.scale_right, ← hub_def, ← hM_def]
+      apply csum.congr; intro r hr
+      have hb := hbord_r r hr
+      have hblk : csum (d_fam r) (fun q => cprod_c J (fun j => cprod_c (h j) (fun s => x (T_fam ((∑ s < r, d_fam s) + q) j s)))) =
+          complex.mul (cpow_nat (x m) (sernau.midx_deg k (sernau.box_at k ub r)))
+                      (csum (d_fam r) (fun q => cprod_c J (fun j => cprod_c (schur.border_h h (sernau.box_at k ub r) j) (fun s => x (T_sub r q j s))))) := by
+        rw [← csum.scale_left]; apply csum.congr; intro q hq
+        rw [hTf_at r hr q hq]
+        exact (hb.2.2.2 (T_sub r q) ((hih_r r hr).1 q hq)).2.2 x
+      have hih_w := (hih_r r hr).2.2.2 x
+      have hcw_all : mvpoly.col_weight J (schur.border_h h (sernau.box_at k ub r)) = fun c => l c - sernau.box_at k ub r c := by
+        funext c
+        by_cases hc : c < k
+        · exact hb.2.1 c hc
+        · rw [hl_supp c (by omega)]
+          have hcw0 : mvpoly.col_weight J (schur.border_h h (sernau.box_at k ub r)) c = 0 := by
+            unfold mvpoly.col_weight
+            have hrec : ∀ t ≤ J, (∑ j < t, if c < schur.border_h h (sernau.box_at k ub r) j then 1 else 0) = 0
+              intro t; induction t with _ q ihq hq
+              · rw [sum_below_zero]
+              · rw [succ_eq_add_one.nat] at hq ⊢; rw [sum_below_succ, ihq (by omega)]
+                have h1 := hb.1 q (by omega); have hn : ¬ (c < schur.border_h h (sernau.box_at k ub r) q) := by omega
+                rw [if_neg hn]; omega
+            exact hrec J (by omega)
+          rw [hcw0]; omega
+      rw [hblk, ← hcw_all]
+      have hass : complex.mul (complex.mul (cpow_nat (x m) (sernau.midx_deg k (sernau.box_at k ub r)))
+          (csum (d_fam r) (fun q => cprod_c J (fun j => cprod_c (schur.border_h h (sernau.box_at k ub r) j) (fun s => x (T_sub r q j s))))))
+          (schur.weyl_alternant m x (fun _ => 0)) =
+          complex.mul (cpow_nat (x m) (sernau.midx_deg k (sernau.box_at k ub r)))
+            (complex.mul (csum (d_fam r) (fun q => cprod_c J (fun j => cprod_c (schur.border_h h (sernau.box_at k ub r) j) (fun s => x (T_sub r q j s)))))
+                         (schur.weyl_alternant m x (fun _ => 0))) := by ring
+      rw [hass, hih_w]
+    exact ⟨d_tot, T_fam, hvalid, hlin_ind, hspan, hchar⟩
+
+
+-- ====================================================================================

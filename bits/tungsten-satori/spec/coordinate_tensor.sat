@@ -1,0 +1,3 @@
+import algebra.coordinate_tensor
+
+#axioms galg.pi_tensor.product

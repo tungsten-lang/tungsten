@@ -1,0 +1,81 @@
+-- The first residue class of the halved divided argument at the marked inclusion.
+import modular.conjugate_residue_balls
+import modular.doubled_marked_period
+
++ SplitDividedLattice.pair_argument_right_scalar (L : SplitDividedLattice (ℂ → ℝ)) (r : ℕ) (a : ℂ) (g X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) :
+    L.pair_argument r (fun v => cmat.scalar_multiple a (g v)) X w=cmat.scalar_multiple a (L.pair_argument r g X w)
+  funext i; funext j; unfold SplitDividedLattice.pair_argument cmat.place_product; rw [cmat.mul_scalar_multiple]; rfl
+
++ SplitPrincipalPlaces.divided_inclusion_ball_congr (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s z g X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : ℂ)
+    (split : V.at_split d N piG) (near : ∀ k<V.count, ∀ i<e, ∀ l<B.large, V.place k (complex.sub (s (V.place k) i l) (z (V.place k) i l))≤1/(V.prime k:ℝ)) :
+    let M := fun rows => (B.lattice e piG rows).pair_argument B.columns g X in
+    (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (cmat.scalar_multiple a (M s (V.place k)))) ↔
+    (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (cmat.scalar_multiple a (M z (V.place k))))
+  set M := fun rows => (B.lattice e piG rows).pair_argument B.columns g X with hM
+  have law : ∀ k<V.count, ∀ j : ℕ,
+      (∀ i<B.large+B.small, V.place k (complex.sub (cmat.scalar_multiple a (M s (V.place k)) i j) (B.inclusion i j))≤V.place k (complex.conj piG)) ↔
+      (∀ i<B.large+B.small, V.place k (complex.sub (cmat.scalar_multiple a (M z (V.place k)) i j) (B.inclusion i j))≤V.place k (complex.conj piG))
+    intro k kk j; have pw := split.valid k kk
+    have bound := DividedBlock.chosen_pair_ball_congr B e (V.prime k) piG s z (V.place k) pw (split.chosen k kk)
+      (by intro i ii l ll; rw [split.uniformizer k kk]; exact near k kk i ii l ll) (fun v => cmat.scalar_multiple a (g v)) X B.inclusion j (V.place k (complex.conj piG))
+      (cpadic_place.nonneg _ _ pw _) (by intro i ii; unfold DividedBlock.inclusion cmat.from_rows; rw [if_pos ii])
+    simp only [SplitDividedLattice.pair_argument_right_scalar] at bound; rw [hM]; exact bound
+  constructor
+  · intro hit k kk i ii j jj; have v := (law k kk j).mp (by intro t tt; rw [hM]; exact hit k kk t tt j jj) i ii; rw [hM] at v; exact v
+  · intro hit k kk i ii j jj; have v := (law k kk j).mpr (by intro t tt; rw [hM]; exact hit k kk t tt j jj) i ii; rw [hM] at v; exact v
+
++ SplitPrincipalPlaces.half_sample_at_inclusion_ball (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t : ℕ) (piG : ℂ) (par : cm_params N0 d) (M : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in V.at_split d N piG →
+    (∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, E (M (V.place k) i j)) →
+    (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (cmat.half_input (M (V.place k)))) →
+    V.prime_half_sample B M=V.prime_inclusion_point B
+  intro split field close
+  set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set H := fun k => cmat.half_input (M (V.place k)) with hH
+  have dp := par.d_prime; have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d t par; have nd := cm_params.not_dvd_N1_d N0 d t par; rw [←hN] at np nd
+  have ring := cm_field.subfield d N dp d4 np nd; rw [←hE] at ring
+  have rat : crat (complex.of_real (1/2)) := by refine ⟨1,2,by decide,?_⟩; left; norm_num
+  have half := csubfield.contains_crat E ring _ rat
+  have eq := SplitPrincipalPlaces.prime_sample_congr V B d N piG dp d4 np nd split H (fun _ => B.inclusion)
+  have entries : ∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, E (H k i j) ∧ E (B.inclusion i j) ∧ V.place k (H k i j)≤1 ∧ V.place k (B.inclusion i j)≤1 ∧ V.place k (complex.sub (H k i j) (B.inclusion i j))≤1/(V.prime k:ℝ)
+    intro k kk i ii j jj; obtain ⟨p,pw,pos,small,unit⟩ := split.chosen k kk
+    have hit : B.prime_test (V.place k) (V.place k (complex.conj piG)) (H k) := by rw [hH]; exact close k kk
+    have mem : E (H k i j) := by rw [hH]; unfold cmat.half_input cmat.scalar_multiple; exact ring.1.2.2.2.2 _ _ half (field k kk i ii j jj)
+    have val := DividedBlock.prime_test_integral B (V.prime k) (V.place k) (split.valid k kk) _ small (H k) hit i j ii jj
+    have near := hit i ii j jj; rw [split.uniformizer k kk] at near
+    exact ⟨mem,DividedBlock.inclusion_mem B E ring i j,val,DividedBlock.inclusion_integral B _ _ (split.valid k kk) i j,near⟩
+  have use := eq (by rw [←hE]; exact entries)
+  unfold SplitPrincipalPlaces.prime_half_sample SplitPrincipalPlaces.prime_inclusion_point; rw [hH] at use; exact use
+
+#axioms SplitDividedLattice.pair_argument_right_scalar
+#axioms SplitPrincipalPlaces.divided_inclusion_ball_congr
+#axioms SplitPrincipalPlaces.half_sample_at_inclusion_ball
+
++ SplitPrincipalPlaces.prime_packet_value_congr_at_inclusion (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d t D e : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (s z g X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let M := fun rows => (B.lattice e piG rows).pair_argument B.columns g X in
+    V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) → 1≤D → (∀ k<V.count, (V.prime k)∣D) →
+    (∀ w : ℂ → ℝ, cm_split.divided_support piG w → V.supported d N w) →
+    (∀ k<V.count, ∀ i<e, ∀ l<B.large, V.place k (complex.sub (s (V.place k) i l) (z (V.place k) i l))≤1/(V.prime k:ℝ)) →
+    (∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, E (M s (V.place k) i j) ∧ E (M z (V.place k) i j)) →
+    (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (cmat.half_input (M s (V.place k)))) →
+    V.prime_packet_value T B d N (M s)=V.prime_packet_value T B d N (M z)
+  intro split ep distinct dp mult cover near mem hit
+  set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set M := fun rows => (B.lattice e piG rows).pair_argument B.columns g X with hM
+  have cell := SplitPrincipalPlaces.divided_inclusion_ball_congr V B d N e piG s z g X (complex.of_real (1/2)) split near
+  have source : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (cmat.half_input (M s (V.place k))) := by rw [hM]; exact hit
+  have dest : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (cmat.half_input (M z (V.place k)))
+    rw [hM]; exact cell.mp hit
+  have marked : ∀ (rows : (ℂ → ℝ) → ℕ → ℕ → ℂ), (∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, E (M rows (V.place k) i j)) →
+      (∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) (cmat.half_input (M rows (V.place k)))) →
+      V.prime_packet_value T B d N (M rows)=V.marked_packet_value T B d N (M rows)
+    intro rows fm box; have mark := SplitPrincipalPlaces.half_sample_at_inclusion_ball V B N0 d t piG par (M rows); rw [←hN,←hE] at mark
+    have val := SplitPrincipalPlaces.prime_packet_at_mark V T B N0 d t D piG par; rw [←hN,←hE] at val
+    exact val split ep distinct dp mult (M rows) (mark split fm box)
+  have a := marked s (by intro k kk i ii j jj; rw [hM]; exact (mem k kk i ii j jj).1) source
+  have b := marked z (by intro k kk i ii j jj; rw [hM]; exact (mem k kk i ii j jj).2) dest
+  have dom : V.prime_pair_domain B (M s) ↔ V.prime_pair_domain B (M z) := by rw [hM]; exact SplitPrincipalPlaces.prime_pair_domain_congr_rows V B d N e piG s z split near g X
+  have src : cm_adelic.outside (V.split_pairs d N) (cm_adelic.flatten B.columns (M s))=cm_adelic.outside (V.split_pairs d N) (cm_adelic.flatten B.columns (M z)) := by rw [hM]; exact SplitPrincipalPlaces.complement_source_congr V B d N e piG s z g X cover
+  have eq : V.prime_packet_value T B d N (M s)=V.prime_packet_value T B d N (M z) := by rw [a,b]; unfold SplitPrincipalPlaces.marked_packet_value SplitPrincipalPlaces.complement_value; rw [dom,src]
+  simp only [hM] at eq ⊢; exact eq
+
+#axioms SplitPrincipalPlaces.prime_packet_value_congr_at_inclusion

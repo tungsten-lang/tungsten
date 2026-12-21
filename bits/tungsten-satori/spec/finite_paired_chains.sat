@@ -1,0 +1,7 @@
+import modular.finite_paired_chains
+
+#axioms ctch.lift.weighted
+#axioms ctch.chain.prefix
+#axioms ctch.pair_lift.weighted
+#axioms ctch.chain.last_pair
+#axioms ctch.chain2.expand

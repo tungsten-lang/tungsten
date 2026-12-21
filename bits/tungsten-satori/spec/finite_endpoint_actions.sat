@@ -1,0 +1,6 @@
+import modular.finite_endpoint_actions
+
+#axioms cwct.rows.times_columns
+#axioms chwp.arrows.finish_left
+#axioms chwp.arrows.pass_target
+#axioms cwct.rows.diagonal

@@ -1,0 +1,69 @@
+-- Flensted–Jensen on g = K Z, with Z positive definite.
+import modular.polar_quadrature
+import modular.two_factor_coefficients
+import modular.fock_compact_matrix_input
+
++ cmat.in_max_compact.mul (n : ℕ) (s : ℕ → ℝ) (U V : ℕ → ℕ → ℂ)
+    (u : cmat.in_max_compact n s U) (v : cmat.in_max_compact n s V) :
+    cmat.in_max_compact n s (cmat.mul n U V)
+  have unit := unitary.mul_mem n cmat.id U V u.2.1 v.2.1
+  have a : cmat.is_unitary n (cmat.diag_real s) U := u.1
+  have b : cmat.is_unitary n (cmat.diag_real s) V := v.1
+  exact ⟨unitary.mul_mem n (cmat.diag_real s) U V a b,unit,cmat.unitary_adjoint n _ unit⟩
+
+-> dsnear.polar.mass (n : ℕ) (w : ℕ → ℤ) (x : ℕ → ℕ → ℂ) : ℝ :=
+  complex.norm_sq (hmat.weight_minors n w x)
+
+-> dsnear.polar.term (n : ℕ) (w μ : ℕ → ℤ) (K Z x : ℕ → ℕ → ℂ) : ℂ :=
+  complex.div
+    (complex.mul (hmat.weight_minors n w (cmat.mul n K x)) (complex.conj (hmat.weight_minors n w x)))
+    (hmat.weight_minors n (fun i => -μ i) (cmat.mul n (cmat.mul n (cmat.adj x) Z) x))
+
+prop_structure dsnear.polar (n : ℕ) (s : ℕ → ℝ) (w μ : ℕ → ℤ) (gap : ℕ) (ψ : (ℕ → ℕ → ℂ) → ℂ) (R : ℕ → AmpRule (ℕ → ℕ → ℂ)) (H : ℝ) :=
+  sign : cmat.is_sign_vec n s
+  separated : ∀ i<n, ∀ j<n, s i≠s j → (gap : ℤ)≤μ i-μ j ∨ (gap : ℤ)≤μ j-μ i
+  norm : 0<H
+  positive : ∀ t, (R t).positive (cmat.in_max_compact n s)
+  base : tends_to (fun t => (R t).mean (dsnear.polar.mass n w)) H
+  shifted : ∀ K, cmat.in_max_compact n s K → tends_to (fun t => (R t).mean (fun x => dsnear.polar.mass n w (cmat.mul n K x))) H
+  formula : ∀ g K Z, cmat.is_indef_unitary n s g → cmat.in_max_compact n s K → cmat.is_indef_unitary n s Z → cmat.is_pd n Z → cmat.eq_on n g (cmat.mul n K Z) → ctends_to (fun t => (R t).sum (dsnear.polar.term n w μ K Z)) (complex.mul (complex.of_real H) (ψ g))
+
++ dsnear.polar.off (n : ℕ) (s : ℕ → ℝ) (w μ : ℕ → ℤ) (gap : ℕ) (ψ : (ℕ → ℕ → ℂ) → ℂ)
+    (R : ℕ → AmpRule (ℕ → ℕ → ℂ)) (H : ℝ) (p : dsnear.polar n s w μ gap ψ R H)
+    (g : ℕ → ℕ → ℂ) (hg : cmat.is_indef_unitary n s g) :
+    complex.abs (ψ g)^4*dsnear.block n s g gap≤1
+  obtain ⟨K,Z,Y,k,z,pd,lie,expZ,eq⟩ := cmat.exists_polar_indef_unitary n s p.sign g hg
+  have den := (hds.polar_decay_conj_and_op_bound n s p.sign g K Z hg k z pd eq gap μ p.separated).1
+  have v := p.formula g K Z hg k z pd eq
+  set d := cmat.det n (cmat.block_diag_part s g) with hd
+  have dn := pow_nonneg.real _ gap (complex.abs_nonneg d)
+  have pt : ∀ x, cmat.in_max_compact n s x →
+      2*sqrt (complex.abs d^gap)*complex.abs (dsnear.polar.term n w μ K Z x)≤
+      dsnear.polar.mass n w (cmat.mul n K x)+dsnear.polar.mass n w x
+    intro x hx; unfold dsnear.polar.term dsnear.polar.mass
+    exact polar.quotient _ _ _ _ dn (den x hx)
+  have b := AmpRule.polar.limit R _ p.positive _ _ _ _ H (ψ g) dn p.norm (p.shifted K k) p.base v pt
+  have e : dsnear.block n s g gap=(complex.abs d^gap)^2
+    unfold dsnear.block; rw [hd,←complex.abs_sq,mul_pow.real]; ring
+  rw [e]; exact b
+
++ dsnear.polar.coefficient (n : ℕ) (s : ℕ → ℝ) (w μ : ℕ → ℤ) (gap : ℕ) (ψ : (ℕ → ℕ → ℂ) → ℂ)
+    (R : ℕ → AmpRule (ℕ → ℕ → ℂ)) (H : ℝ) (p : dsnear.polar n s w μ gap ψ R H) :
+    dsnear.coefficient n s w gap ψ
+  refine ⟨?_,fun g hg => dsnear.polar.off n s w μ gap ψ R H p g hg⟩
+  intro A X Y a x y stab eq
+  obtain ⟨K,Z,T,k,z,pd,lie,expZ,f⟩ := cmat.exists_polar_indef_unitary n s p.sign X x
+  have ak := cmat.in_max_compact.mul n s A K a k
+  have prod : cmat.eq_on n Y (cmat.mul n (cmat.mul n A K) Z)
+    intro i hi j hj
+    rw [eq i hi j hj,cmat.mul_assoc,cmat.mul_congr_right n A X (cmat.mul n K Z) i j (fun l hl => f l hl j hj)]
+  have L := p.formula Y (cmat.mul n A K) Z y ak z pd prod
+  have M := p.formula X K Z x k z pd f
+  have agree : ∀ t, cmat.in_max_compact n s t →
+      dsnear.polar.term n w μ (cmat.mul n A K) Z t=dsnear.polar.term n w μ K Z t
+    intro t ht
+    have e : cmat.mul n (cmat.mul n A K) t=cmat.mul n A (cmat.mul n K t)
+      funext i; funext j; exact cmat.mul_assoc n A K t i j
+    have ne := (cmat.indef_unitary_inv_eq n s p.sign (cmat.mul n K t) (cmat.in_max_compact.mul n s K t k ht).1).1
+    unfold dsnear.polar.term; rw [e,stab _ ne]
+  exact AmpRule.limit.agree R _ p.positive _ _ H p.norm (ψ Y) (ψ X) L M agree

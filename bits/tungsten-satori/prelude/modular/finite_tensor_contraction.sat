@@ -1,0 +1,20 @@
+-- The adjoint of a tensor product on row-major vectors.
+-- Test a whole kernel by contracting the second coordinate first.
+import modular.cm_hom_weil_action
+import algebra.weyl_cartan_branching
+
++ cmat.kron_contract (m b r : ℕ) (A B : ℕ → ℕ → ℂ) (x : ℕ → ℂ) (i : ℕ) :
+    csum (m*b) (fun t => complex.mul (cmat.adj (cmat.kron_rect b r A B) i t) (x t)) =
+    csum m (fun j => complex.mul (cmat.adj A (i/r) j)
+      (csum b (fun t => complex.mul (cmat.adj B (i%r) t) (x (b*j+t)))))
+  rw [csum.split_mul]; apply csum.congr; intro j hj
+  rw [←csum.scale_left]; apply csum.congr; intro t ht
+  have ix := div_mod_unique.nat (b*j+t) b j t (by ring) ht
+  unfold cmat.adj cmat.kron_rect
+  rw [←ix.1,←ix.2,complex.conj_mul,complex.mul_assoc]
+
++ cmat.kron_contract_zero (m b r : ℕ) (rp : 0<r) (A B : ℕ → ℕ → ℂ) (x : ℕ → ℂ)
+    (orth : ∀ j<m, ∀ k<r, csum b (fun t => complex.mul (cmat.adj B k t) (x (b*j+t)))=complex.zero) (i : ℕ) :
+    csum (m*b) (fun t => complex.mul (cmat.adj (cmat.kron_rect b r A B) i t) (x t))=complex.zero
+  rw [cmat.kron_contract]; apply csum.zero_of_all_zero; intro j hj
+  rw [orth j hj (i%r) (mod_lt.nat i r rp),complex.mul_zero]

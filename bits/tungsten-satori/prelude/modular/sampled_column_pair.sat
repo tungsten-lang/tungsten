@@ -1,0 +1,23 @@
+-- Normalized pairing of a source with one periodized column.
+-- The sum over rational points is evaluated at each sample time.
+import modular.fixed_bessel_diagonal
+
+-> amp.pair (m x : ℕ) (W : β → ℕ → ℂ) (C : ℕ → β → Prop) (k : ℕ → ℕ)
+    (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ) (V : β → ℂ) : ℂ :=
+  ltest.mean (fun t => complex.mul (complex.inv ν)
+    (csum (k t) (fun i => amp.pair_value m x W C (Y t i) (q t i) (V (Y t i)))))
+
++ amp.pair.split (n m x y : ℕ) (hy : y<n*m) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop) (s : ℕ)
+    (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ) (V : β → ℂ)
+    (sum : ∀ u, cfam_sum (fun a => O (x/m) s (y/m) a ∧ C (y/m) (pull a u)) (fun a => W (pull a u) (y%m)) (V u)) :
+    amp.pair m x W C k Y q ν V=
+      complex.add (ltest.mean (fun t => amp.fixed_part n m x O H True pull W C k Y q ν s t y))
+        (ltest.mean (fun t => amp.fixed_part n m x O H False pull W C k Y q ν s t y))
+  set A := fun t => amp.fixed_part n m x O H True pull W C k Y q ν s t y with hA
+  set E := fun t => amp.fixed_part n m x O H False pull W C k Y q ν s t y with hE
+  have eq : (fun t => complex.mul (complex.inv ν) (csum (k t) (fun i => amp.pair_value m x W C (Y t i) (q t i) (V (Y t i)))))=(fun t => complex.add (A t) (E t))
+    funext t; rw [hA,hE]; unfold amp.fixed_part
+    have a := amp.fixed.unfold n m x y hy O s pull W C (k t) (Y t) (q t) (fun i => V (Y t i)) (by intro i hi; exact sum (Y t i))
+    exact amp.all_terms.split n (x/m) s O H _ _ ν a
+  unfold amp.pair; rw [eq,ltest.add ltest.mean ltest.mean.spec.1 A E]

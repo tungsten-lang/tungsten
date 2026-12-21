@@ -1,0 +1,172 @@
+-- Separate a single nonzero finite coordinate using self-duality.
+import analysis.translation_mean
+import modular.finite_heisenberg_cycles
+import modular.finite_frame_duality
+import modular.cm_lattice_charts
+
++ cm_adelic.test_scale (E : ℂ → Prop) (nf : csubfield E) (p : ℕ) (w : ℂ → ℝ)
+    (pw : cpadic_place p w) (a : ℂ) (ea : E a) (nz : a≠complex.zero) :
+    ∃ b, E b ∧ 1<w (complex.mul b a)
+  set t := ccm_box.den p with ht
+  have pos := pw.1.1
+  have et : E t := by rw [ht]; exact csubfield.of_nat_mem E nf p
+  have nt : t≠complex.zero := by rw [ht]; exact ccm_box.den_ne_zero p (by omega)
+  have low : w t<1
+    have val := nfapx.val_prime p w pw
+    have two := (cast_le.real 2 p).mpr pos; norm_num at two
+    rw [ht]; unfold ccm_box.den; nlinarith
+  set b := complex.inv (complex.mul t a) with hb
+  have nzp := complex.mul_ne_zero t a nt nz
+  refine ⟨b,?_,?_⟩
+  · rw [hb]; exact nf.2 _ (nf.1.2.2.2.2 _ _ et ea) nzp
+  · have e : complex.mul t (complex.mul b a)=complex.one
+      rw [complex.mul_comm b a,←complex.mul_assoc,hb,complex.mul_inv_cancel _ nzp]
+    have q := cpadic_place.mul p w pw t (complex.mul b a)
+    rw [e,cpadic_place.one p w pw] at q
+    nlinarith [cpadic_place.nonneg p w pw t]
+
++ cm_adelic.annihilator (N0 d s k : ℕ) (par : cm_params N0 d)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) k x)
+    (ann : ∀ z, csdr.rep_pt d (cm_N1 N0 s) k z → cm_adelic.pairing d (cm_N1 N0 s) k x z=complex.one)
+    (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : fher.rep (cm_field d (cm_N1 N0 s)) 1 k A) :
+    cm_adelic.integral_at cfin_place 1 (clus.mv k A x)
+  have field := ctf.field_ok_of_params N0 d s par
+  have r := fher.mv_rep d _ 1 k field A a x rx
+  apply (cm_adelic.self_dual N0 d s 1 par _ r).mpr
+  intro z rz iz
+  have rep := fher.star_rep _ (frame_ring.cm N0 d s par) 1 k A a
+  have t := ann _ (fher.mv_rep d _ k 1 field _ rep z rz)
+  rw [fher.pairing,fher.star_star] at t
+  exact t
+
++ cm_adelic.separate (N0 d s k : ℕ) (par : cm_params N0 d)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) k x)
+    (nz : ∃ w, cfin_place w ∧ ∃ j<k, x w j≠complex.zero) :
+    ∃ z, csdr.rep_pt d (cm_N1 N0 s) k z ∧ cm_adelic.pairing d (cm_N1 N0 s) k x z≠complex.one
+  by_contra no
+  have ann : ∀ z, csdr.rep_pt d (cm_N1 N0 s) k z → cm_adelic.pairing d (cm_N1 N0 s) k x z=complex.one
+    intro z rz; by_contra ne; exact no ⟨z,rz,ne⟩
+  obtain ⟨w,fw,i,hi,xi⟩ := nz
+  obtain ⟨p,pw⟩ := fw
+  have field := ctf.field_ok_of_params N0 d s par
+  set N := cm_N1 N0 s with hN
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  have mem : cm_field d N (x w i)
+    obtain ⟨Y,hY,e⟩ := rx i hi
+    rw [e w ⟨p,pw⟩]; exact hY.mem w ⟨p,pw⟩
+  obtain ⟨b,mb,large⟩ := cm_adelic.test_scale _ nf.1 p w pw _ mem xi
+  set A := fun (_ : ℂ → ℝ) (_ j : ℕ) => if j=i then b else complex.zero with hA
+  have a : fher.rep (cm_field d N) 1 k A
+    intro l hl j hj; rw [hA]
+    apply clic.rep_const _ _ nf
+    by_cases e : j=i
+    · rw [if_pos e]; exact mb
+    · rw [if_neg e]; exact nf.1.1.1
+  have sum : clus.mv k A x w 0=complex.mul b (x w i)
+    rw [←csum.single k i (fun j => complex.mul b (x w j)) hi]
+    unfold clus.mv; apply csum.congr; intro j hj; rw [hA]
+    by_cases e : j=i
+    · rw [if_pos e,if_pos e]
+    · rw [if_neg e,if_neg e,complex.zero_mul]
+  rw [hN] at rx ann a
+  have h := cm_adelic.annihilator N0 d s k par x rx ann A a w ⟨p,pw⟩ 0 (by omega)
+  rw [sum] at h; linarith
+
+-> cm_adelic.steps (z : ((ℂ → ℝ) → ℕ → ℂ)) : ℕ → ((ℂ → ℝ) → ℕ → ℂ)
+  | 0 => fun _ _ => complex.zero
+  | i+1 => cm_adelic.shift (cm_adelic.steps z i) z
+
++ cm_adelic.steps_rep (d N k : ℕ) (field : ctp.field_ok d N) (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d N k z)
+    (i : ℕ) : csdr.rep_pt d N k (cm_adelic.steps z i)
+  induction i with i ih
+  · have e : cm_adelic.steps z 0=(fun _ _ => complex.zero) := by rfl
+    rw [e]; exact cwop.rep_zero d N k field
+  · have e : cm_adelic.steps z (i+1)=cm_adelic.shift (cm_adelic.steps z i) z := by rfl
+    rw [succ_eq_add_one.nat,e]; exact csdr.rep_pt_shift d N k field _ _ ih rz
+
++ cm_adelic.root_mode (d N k : ℕ) (field : ctp.field_ok d N) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ))
+    (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d N k z)
+    (c : ℂ) (ne : c≠complex.one) (h : ∃ l : ℕ, 1≤l ∧ cpow_nat c l=complex.one)
+    (eig : ∀ y, csdr.rep_pt d N k y → f (cm_adelic.shift y z)=complex.mul c (f y)) :
+    tmean.mode (csdr.rep_pt d N k) cm_adelic.shift f
+  obtain ⟨l,pos,root⟩ := h
+  have rep := cm_adelic.steps_rep d N k field z rz
+  apply tmean.eigen (csdr.rep_pt d N k) cm_adelic.shift f (cm_adelic.steps z) rep c ne l pos root
+  intro y ry i
+  induction i with i ih
+  · have e : cm_adelic.steps z 0=(fun _ _ => complex.zero) := by rfl
+    have u : cm_adelic.shift y (cm_adelic.steps z 0)=y
+      rw [e]; funext w; funext j; unfold cm_adelic.shift; ring
+    rw [u,cpow_nat.zero_eq,complex.one_mul]
+  · have e : cm_adelic.steps z (i+1)=cm_adelic.shift (cm_adelic.steps z i) z := by rfl
+    have u : cm_adelic.shift y (cm_adelic.steps z (i+1))=cm_adelic.shift (cm_adelic.shift y (cm_adelic.steps z i)) z
+      rw [e]; funext w; funext j; unfold cm_adelic.shift; ring
+    rw [succ_eq_add_one.nat,u,eig _ (csdr.rep_pt_shift d N k field _ _ ry (rep i)),ih,cpow_nat.succ_eq]; ring
+
++ cm_adelic.mode (N0 d s k : ℕ) (par : cm_params N0 d)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) k x)
+    (nz : ∃ w, cfin_place w ∧ ∃ j<k, x w j≠complex.zero) (a : ℂ) :
+    let N := cm_N1 N0 s in
+    tmean.mode (csdr.rep_pt d N k) cm_adelic.shift (fun y => complex.mul a (cm_adelic.pairing d N k x y))
+  obtain ⟨z,rz,ne⟩ := cm_adelic.separate N0 d s k par x rx nz
+  have field := ctf.field_ok_of_params N0 d s par
+  set N := cm_N1 N0 s with hN
+  have root := hcycle.root d N k field x z rx rz
+  apply cm_adelic.root_mode d N k field _ z rz _ ne root
+  intro y ry
+  unfold cm_adelic.pairing
+  rw [(cm_adelic.bicharacter_add_represented d N k field y z x ry rz rx).1]; ring
+
++ cm_adelic.rational_nonzero (d N k : ℕ) (field : ctp.field_ok d N) (x : ℕ → ℂ)
+    (rx : cthj.rat_vec d N k x) (nz : x≠(fun _ => complex.zero)) :
+    ∃ w, cfin_place w ∧ ∃ j<k, cm_adelic.diagonal d N x w j≠complex.zero
+  obtain ⟨w,pw⟩ := cpadic_place.exists 2 (prime.to_is_prime_nat_ci 2 (by decide))
+  have some : ∃ i<k, x i≠complex.zero
+    by_contra no; apply nz; funext i
+    by_cases hi : i<k
+    · by_contra ne; exact no ⟨i,hi,ne⟩
+    · exact rx.2 i (by omega)
+  obtain ⟨i,hi,b⟩ := some
+  exact ⟨w,⟨2,pw⟩,i,hi,complex.mul_ne_zero _ _ (cluf.inv_ne_zero _ (ctf.alpha_ne_zero d N field.N1_pos w)) b⟩
+
++ cm_adelic.constant (d N k : ℕ) (field : ctp.field_ok d N) (a : (ℕ → ℂ) → ℂ) (z : ((ℂ → ℝ) → ℕ → ℂ)) :
+    let O := fun (_ : ℕ) => complex.zero in
+    cfam_sum (fun x => cthj.rat_vec d N k x ∧ x=O)
+      (fun x => complex.mul (a x) (cm_adelic.pairing d N k (cm_adelic.diagonal d N x) z)) (a O)
+  set O := fun (_ : ℕ) => complex.zero with hO
+  set Q := fun x => cthj.rat_vec d N k x ∧ x=O with hQ
+  set g := fun x => complex.mul (a x) (cm_adelic.pairing d N k (cm_adelic.diagonal d N x) z) with hg
+  have list : cfam_list Q 1 (fun _ => O)
+    rw [hQ,hO]; exact ⟨fun _ _ => ⟨cfi.rat_vec_zero d N k field,by rfl⟩,by intro i hi j hj ne; omega⟩
+  have all : ∀ x, Q x → ∃ j<1, (fun (_ : ℕ) => O) j=x
+    intro x hx; rw [hQ] at hx; exact ⟨0,by omega,hx.2.symm⟩
+  have t := cfam_sum.finite Q g 1 (fun _ => O) list all
+  have one : cm_adelic.bicharacter d N k z (cm_adelic.diagonal d N O)=complex.one
+    apply cm_adelic.bicharacter_one d N k field.prime field.d4 field.N1_pos field.not_dvd
+    intro w i hi; rw [hO]; unfold cm_adelic.diagonal; rw [complex.mul_zero,complex.mul_zero]
+  have val : g O=a O
+    rw [hg]; unfold cm_adelic.pairing; rw [one,complex.one_mul,complex.mul_one]
+  have e : csum 1 (fun _ => g O)=a O
+    have h1 : (1 : ℕ)=0+1 := by omega
+    rw [h1,csum.succ,csum.zero,complex.zero_add,val]
+  rw [e] at t; exact t
+
++ cm_adelic.fourier_mean (N0 d s k : ℕ) (par : cm_params N0 d) (F : (((ℂ → ℝ) → ℕ → ℂ) → ℂ))
+    (a : (ℕ → ℂ) → ℂ) (B : ℝ)
+    (abs : cfam_abs (cthj.rat_vec d (cm_N1 N0 s) k) a B)
+    (expansion : ∀ z, csdr.rep_pt d (cm_N1 N0 s) k z →
+      cfam_sum (cthj.rat_vec d (cm_N1 N0 s) k)
+        (fun x => complex.mul (a x) (cm_adelic.pairing d (cm_N1 N0 s) k (cm_adelic.diagonal d (cm_N1 N0 s) x) z)) (F z)) :
+    tmean.has (csdr.rep_pt d (cm_N1 N0 s) k) cm_adelic.shift F (a (fun _ => complex.zero))
+  have field := ctf.field_ok_of_params N0 d s par
+  set N := cm_N1 N0 s with hN
+  apply tmean.extract (csdr.rep_pt d N k) cm_adelic.shift F _ (cthj.rat_vec d N k) (fun x => x=(fun _ => complex.zero)) (fun x z => complex.mul (a x) (cm_adelic.pairing d N k (cm_adelic.diagonal d N x) z)) a B abs
+  · intro x rx nz
+    have v := cm_adelic.rational_nonzero d N k field x rx nz
+    have r := csdr.rep_pt_diag d N k field _ rx
+    rw [hN] at r v ⊢
+    exact cm_adelic.mode N0 d s k par _ r v (a x)
+  · intro x rx z rz; unfold cm_adelic.pairing
+    rw [complex.abs_mul,complex.abs_mul,ccl.bichar_abs]; linarith
+  · exact expansion
+  · intro z rz; exact cm_adelic.constant d N k field a z

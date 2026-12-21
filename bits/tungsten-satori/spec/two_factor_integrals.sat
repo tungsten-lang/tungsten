@@ -1,0 +1,4 @@
+import modular.two_factor_integrals
+
+#axioms dsnear.integrals.bounds
+#axioms LaplacePair.integrals.axis

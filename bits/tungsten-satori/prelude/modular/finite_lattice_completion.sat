@@ -1,0 +1,85 @@
+-- Finite denominator lattices admit no proper embedding into themselves
+-- that separates all residue classes.
+import transversal_injection
+import modular.finite_lattice_samples
+import modular.finite_gram_phase
+import modular.cm_weil_block_sources
+
+-> finlim.grid (d N m D : ℕ) (x : ((ℂ → ℝ) → ℕ → ℂ)) : Prop :=
+  csdr.rep_pt d N m x ∧ finlim.cleared m D x
+
++ finlim.grid.split (d N a b D : ℕ) (x : ((ℂ → ℝ) → ℕ → ℂ)) (mem : finlim.grid d N (a+b) D x) :
+    finlim.grid d N a D x ∧ finlim.grid d N b D (cm_adelic.tail a x)
+  have r := (csdr.rep_pt.split_blocks d N a b x).mp mem.1
+  refine ⟨⟨r.1,?_⟩,r.2,?_⟩
+  · intro i hi; exact mem.2 i (by omega)
+  · intro i hi; exact mem.2 (a+i) (by omega)
+
++ finlim.grid.add (d N m D : ℕ) (field : ctp.field_ok d N)
+    (x y : ((ℂ → ℝ) → ℕ → ℂ)) (a : finlim.grid d N m D x) (b : finlim.grid d N m D y) :
+    finlim.grid d N m D (cm_adelic.shift x y)
+  exact ⟨csdr.rep_pt_shift d N m field x y a.1 b.1,finlim.cleared_add m D x y a.2 b.2⟩
+
++ finlim.grid.sub (d N m D : ℕ) (field : ctp.field_ok d N)
+    (x y : ((ℂ → ℝ) → ℕ → ℂ)) (a : finlim.grid d N m D x) (b : finlim.grid d N m D y) :
+    finlim.grid d N m D (cm_adelic.difference x y)
+  refine ⟨?_,finlim.cleared.sub m D y x b.2 a.2⟩
+  have E := cm_field.subfield d N field.prime field.d4 field.N1_pos field.not_dvd
+  intro i hi; exact cm_finite_phase.represented.sub _ E _ _ (b.1 i hi) (a.1 i hi)
+
++ finlim.grid.onto (d N m D : ℕ) (field : ctp.field_ok d N) (pos : 1≤D)
+    (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ))
+    (map : ∀ x, finlim.grid d N m D x → finlim.grid d N m D (G x))
+    (sub : ∀ x y, G (cm_adelic.difference x y)=cm_adelic.difference (G x) (G y))
+    (reflect : ∀ x, finlim.grid d N m D x → cm_adelic.integral_at cfin_place m (G x) →
+      cm_adelic.integral_at cfin_place m x)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (hx : finlim.grid d N m D x) :
+    ∃ z, finlim.grid d N m D z ∧ cwop.near m (G z) x
+  obtain ⟨n,f,t⟩ := finlim.lattice_list d N m D field pos (finlim.grid d N m D) (by intro y hy; exact hy.1) (by intro y hy; exact hy.2)
+  have common : ∀ a b c, cwop.near m a b → cwop.near m a c → cwop.near m b c
+    intro a b c p q; exact cwop.near_trans m _ _ _ (cwop.near_symm m _ _ p) q
+  have e : ∀ a b : ((ℂ → ℝ) → ℕ → ℂ), cm_adelic.shift a (fun w i => complex.neg (b w i))=cm_adelic.difference b a
+    intro a b; funext w; funext i; unfold cm_adelic.shift cm_adelic.difference; ring
+  have inj : ∀ a b, finlim.grid d N m D a → finlim.grid d N m D b → cwop.near m (G a) (G b) → cwop.near m a b
+    intro a b p q near
+    rw [cwop.near_def,e,←sub] at near; rw [cwop.near_def,e]
+    exact reflect _ (finlim.grid.sub d N m D field b a q p) near
+  have u := transversal.onto _ _ common n f t G map inj
+  obtain ⟨i,hi,hit⟩ := u.2.2 x hx
+  exact ⟨f i,t.1 i hi,hit⟩
+
+prop_structure finlim.grid.map (d N m k D : ℕ) (A : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) :=
+  maps : ∀ x, finlim.grid d N k D x → finlim.grid d N m D (A x)
+  sub : ∀ x y, A (cm_adelic.difference x y)=cm_adelic.difference (A x) (A y)
+  integral : ∀ x, cm_adelic.integral_at cfin_place k x → cm_adelic.integral_at cfin_place m (A x)
+
++ finlim.grid.blocks (d N m p k D : ℕ) (field : ctp.field_ok d N) (pos : 1≤D)
+    (size : m=p+(k+p)) (A T U : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ))
+    (a : finlim.grid.map d N m p D A) (t : finlim.grid.map d N m k D T) (u : finlim.grid.map d N m p D U)
+    (reflect : ∀ x y z, finlim.grid d N p D x → finlim.grid d N k D y → finlim.grid d N p D z →
+      cm_adelic.integral_at cfin_place m (cm_adelic.shift (cm_adelic.shift (A x) (T y)) (U z)) →
+      cm_adelic.integral_at cfin_place p x ∧ cm_adelic.integral_at cfin_place k y ∧ cm_adelic.integral_at cfin_place p z)
+    (v : ((ℂ → ℝ) → ℕ → ℂ)) (hv : finlim.grid d N m D v) :
+    ∃ x y z, finlim.grid d N p D x ∧ finlim.grid d N k D y ∧ finlim.grid d N p D z ∧
+      cwop.near m (cm_adelic.shift (cm_adelic.shift (A x) (T y)) (U z)) v
+  set G := fun w => cm_adelic.shift (cm_adelic.shift (A w) (T (cm_adelic.tail p w))) (U (cm_adelic.tail k (cm_adelic.tail p w))) with hG
+  have split : ∀ w, finlim.grid d N m D w → finlim.grid d N p D w ∧ finlim.grid d N k D (cm_adelic.tail p w) ∧ finlim.grid d N p D (cm_adelic.tail k (cm_adelic.tail p w))
+    intro w hw; rw [size] at hw
+    have h := finlim.grid.split d N p (k+p) D w hw
+    exact ⟨h.1,finlim.grid.split d N k p D _ h.2⟩
+  have map : ∀ w, finlim.grid d N m D w → finlim.grid d N m D (G w)
+    intro w hw; obtain ⟨r,s,q⟩ := split w hw
+    rw [hG]; exact finlim.grid.add d N m D field _ _ (finlim.grid.add d N m D field _ _ (a.maps _ r) (t.maps _ s)) (u.maps _ q)
+  have sub : ∀ x y, G (cm_adelic.difference x y)=cm_adelic.difference (G x) (G y)
+    have tail : ∀ n x y, cm_adelic.tail n (cm_adelic.difference x y)=cm_adelic.difference (cm_adelic.tail n x) (cm_adelic.tail n y)
+      intro n x y; funext w; funext i; rfl
+    intro x y; rw [hG,tail,tail,a.sub,t.sub,u.sub]
+    funext w; funext i; unfold cm_adelic.difference cm_adelic.shift; ring
+  have inj : ∀ w, finlim.grid d N m D w → cm_adelic.integral_at cfin_place m (G w) → cm_adelic.integral_at cfin_place m w
+    intro w hw intg
+    obtain ⟨r,s,q⟩ := split w hw; rw [hG] at intg
+    rw [size,cm_adelic.integral_blocks,cm_adelic.integral_blocks cfin_place k p]
+    exact reflect _ _ _ r s q intg
+  obtain ⟨w,hw,e⟩ := finlim.grid.onto d N m D field pos G map sub inj v hv
+  obtain ⟨r,s,q⟩ := split w hw; rw [hG] at e
+  exact ⟨w,cm_adelic.tail p w,cm_adelic.tail k (cm_adelic.tail p w),r,s,q,e⟩

@@ -1,0 +1,6 @@
+import algebra.coordinate_minor
+
+#axioms fmat.columns.rect
+#axioms fmat.columns.apply
+#axioms fmat.columns.nonzero
+#axioms fmat.columns.minor

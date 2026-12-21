@@ -1,0 +1,18 @@
+-- A fixed vector at a marked class reads a single density row in the sampled theta matrix.
+import modular.class_kernel_image
+import modular.glued_theta_kernel
+
++ ClassThetaKernel.fixed_point (W : ClassValueFrame) (rho : ℕ → ℕ → Mat (W.fiber) (W.fiber))
+    (density : α → ℕ → ℕ → ℂ) (D : α → Prop) (c : ℕ) (u : Vec (W.fiber))
+    (pd : cmat.is_pd (W.classes*W.fiber) W.space.metric) (occ : c<W.classes) (pos : 0<W.aut c)
+    (fixed : ∀ t<W.aut c, ∀ i<W.fiber, cmat.apply W.fiber (rho c t) u i=u i) :
+    let F := W.stabilizer_frame rho in let K := ClassThetaKernel.mk F density in let I := K.sites D in
+    let v := fun t => cmat.apply W.fiber (rho c t) u in let point := F.point_coordinates c v in ∀ x, D x →
+    period.synthesis I.size (K.source D) ((K.matrix D : Mat I.size (F.space.dim))*(point : Vec (F.space.dim))) x=
+      csum W.fiber (fun i => complex.mul (density x c i) (u i))
+  intro x dx
+  have read := ClassThetaKernel.stabilizer_point W rho density D c u (pd := pd) (hc := occ)
+  rw [read x dx]; apply def_forms.class_sum_delta W.classes W.fiber W.aut c (density x) _ _ occ pos
+  intro t tt; apply csum.congr; intro i ii; rw [fixed t tt i ii]
+
+#axioms ClassThetaKernel.fixed_point

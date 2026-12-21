@@ -1,0 +1,92 @@
+-- The finite Heisenberg operator on a divided-lattice vacuum uses the CM semicharacter.
+import modular.divided_input_orbit
+import modular.cm_theta_dictionary
+
+-> cm_adelic.neg_matrix (Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (i j : ℕ) : ℂ := complex.neg (Y w i j)
+
++ cm_adelic.neg_matrix.integral (n r : ℕ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (iz : cmat.integral_box cfin_place n r Z) :
+    cmat.integral_box cfin_place n r (cm_adelic.neg_matrix Z)
+  intro w fw i ii j jj; obtain ⟨p,pw⟩ := fw; unfold cm_adelic.neg_matrix; rw [cpadic_place.neg p w pw]; exact iz w ⟨p,pw⟩ i ii j jj
+
++ cm_adelic.neg_matrix.represented (E : ℂ → Prop) (deg n r : ℕ) (nf : cnf E deg) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (fz : ∀ i<n*r, cm_finite_phase.represented E (fun w => cm_adelic.flatten r Z w i)) : ∀ i<n*r, cm_finite_phase.represented E (fun w => cm_adelic.flatten r (cm_adelic.neg_matrix Z) w i)
+  intro i ii; set z := fun (_ : ℂ → ℝ) => complex.zero with hz; have f0 : cm_finite_phase.represented E z := by use z; rw [hz]; exact ⟨cm_finite_phase.family.constant E deg nf _ nf.1.1.1,by intro w fw; rfl⟩
+  have law := cm_finite_phase.represented.sub E nf.1 z (fun w => cm_adelic.flatten r Z w i) f0 (fz i ii)
+  have eq : (fun w => complex.sub (z w) (cm_adelic.flatten r Z w i))=(fun w => cm_adelic.flatten r (cm_adelic.neg_matrix Z) w i) := by funext w; rw [hz]; unfold cm_adelic.flatten cm_adelic.neg_matrix; ring
+  rw [eq] at law; exact law
+
++ SplitDividedLattice.forward_neg (L : SplitDividedLattice (ℂ → ℝ)) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    L.forward_action (cm_adelic.neg_matrix Z)=cm_adelic.neg_matrix (L.forward_action Z)
+  funext w; funext i; funext j; unfold SplitDividedLattice.forward_action cm_adelic.neg_matrix cmat.mul; rw [←csum.neg]; apply csum.congr; intro l ll; ring
+
++ SplitDividedLattice.input_coset_neg (L : SplitDividedLattice (ℂ → ℝ)) (r : ℕ) (Z Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    L.input_coset r (cm_adelic.neg_matrix Z) Y ↔ L.input_coset r Z (cm_adelic.neg_matrix Y)
+  set T := fun w i j => complex.sub (Z w i j) (cm_adelic.neg_matrix Y w i j) with hT
+  have eq : (fun w i j => complex.sub (cm_adelic.neg_matrix Z w i j) (Y w i j))=cm_adelic.neg_matrix T := by funext w; funext i; funext j; rw [hT]; unfold cm_adelic.neg_matrix; ring
+  unfold SplitDividedLattice.input_coset; rw [eq,←hT,SplitDividedLattice.forward_neg]
+  constructor
+  · intro h w fw i ii j jj; obtain ⟨p,pw⟩ := fw; have a := h w ⟨p,pw⟩ i ii j jj; unfold cm_adelic.neg_matrix at a; rw [cpadic_place.neg p w pw] at a; exact a
+  · exact cm_adelic.neg_matrix.integral L.rank r (L.forward_action T)
+
++ SplitDividedLattice.input_representatives.neg (L : SplitDividedLattice (ℂ → ℝ)) (d N r k deg : ℕ) (nf : cnf (cm_field d N) deg)
+    (Y : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (grid : L.input_representatives d N r k Y) : L.input_representatives d N r k (fun j => cm_adelic.neg_matrix (Y j))
+  set E := cm_field d N with hE; set n := L.rank with hn; have rows := grid.row; have unique := grid.unique; simp only [←hE,←hn] at rows unique
+  constructor
+  · intro j jj; simp only [←hE,←hn]; have valid := rows j jj
+    exact ⟨cm_adelic.neg_matrix.represented E deg n r nf (Y j) valid.1,cm_adelic.neg_matrix.integral n r (Y j) valid.2⟩
+  · intro Z fz iz; simp only [←hE,←hn] at fz iz
+    obtain ⟨j,jj,cell,only⟩ := unique (cm_adelic.neg_matrix Z) (cm_adelic.neg_matrix.represented E deg n r nf Z fz) (cm_adelic.neg_matrix.integral n r Z iz)
+    use j; exact ⟨jj,(SplitDividedLattice.input_coset_neg L r Z (Y j)).mp cell,by intro i ii hit; exact only i ii ((SplitDividedLattice.input_coset_neg L r Z (Y i)).mpr hit)⟩
+
++ SplitDividedLattice.semichar_forward (L : SplitDividedLattice (ℂ → ℝ)) (d N r : ℕ) (fac : L.factors) (star : L.star=cm_conj_place) (Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let m := L.rank*r in ctd.semichar d N m (cm_adelic.flatten r (L.forward_action Y))=ctd.semichar d N m (cm_adelic.flatten r Y)
+  set n := L.rank with hn; set m := n*r with hm; set T := L.forward_action Y with hT; set Z := L.inverse_action T with hZ
+  have xy := cm_adelic.flatten_coordinates n r Z Y (by intro w i ii j jj; rw [hZ,hT]; exact (SplitDividedLattice.inverse_cancels L fac Y w i (by rw [←hn]; exact ii) j).2)
+  rw [←hm] at xy
+  have inv := SplitDividedLattice.phase_inverse L fac star d N r (quad_c0 d) T T; simp only [←hn,←hm,←hZ] at inv
+  have same := cm_adelic.argument_coordinates d N m (quad_c0 d) (cm_adelic.flatten r Z) (cm_adelic.flatten r Y) (cm_adelic.flatten r Z) (cm_adelic.flatten r Y) xy xy
+  unfold ctd.semichar; rw [←inv,same]
+
++ SplitDividedLattice.fin_heis_source_term (L : SplitDividedLattice (ℂ → ℝ)) (d N r : ℕ) (fac : L.factors) (star : L.star=cm_conj_place)
+    (Y X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (inside : cmat.integral_box cfin_place L.rank r Y) :
+    let n := L.rank in let m := n*r in let Z := cm_adelic.neg_matrix Y in
+    complex.mul (cm_adelic.translated_vacuum_kernel d N n r X (L.forward_action Z)) (cm_adelic.vacuum d N m (cm_adelic.flatten r Z))=
+      ctd.fin_heis d N m (cm_adelic.flatten r (L.forward_action Y)) (cm_adelic.vacuum d N m) (cm_adelic.flatten r X)
+  set n := L.rank with hn; set m := n*r with hm; set Z := cm_adelic.neg_matrix Y with hZ; set T := L.forward_action Y with hT
+  have iz := cm_adelic.neg_matrix.integral n r Y inside; rw [←hZ] at iz; have box := (cm_adelic.integral_at_flat cfin_place n r Z).mpr iz; rw [←hm] at box
+  have phase := SplitDividedLattice.semichar_forward L d N r fac star Y; simp only [←hn,←hm,←hT] at phase
+  have neg : ∀ W, cm_adelic.flatten r (cm_adelic.neg_matrix W)=(fun w i => complex.neg (cm_adelic.flatten r W w i)) := by intro W; funext w; funext i; unfold cm_adelic.flatten cm_adelic.neg_matrix; trivial
+  have norm : cm_adelic.vacuum d N m (cm_adelic.flatten r Z)=ctd.semichar d N m (cm_adelic.flatten r T)
+    rw [cm_adelic.vacuum_eq,if_pos box,phase]; change ctd.semichar d N m (cm_adelic.flatten r Z)=ctd.semichar d N m (cm_adelic.flatten r Y)
+    rw [hZ,neg,ctd.semichar_neg]
+  have eq : (fun w i => complex.neg (cm_adelic.flatten r (L.forward_action Z) w i))=cm_adelic.flatten r T
+    rw [hZ,SplitDividedLattice.forward_neg,←hT,neg]; funext w; funext i; rw [complex.neg_neg]
+  unfold ctd.fin_heis cm_adelic.translated_vacuum_kernel; rw [←hm,eq,norm,complex.mul_comm]
+
+#axioms cm_adelic.neg_matrix.represented
+#axioms SplitDividedLattice.input_representatives.neg
+#axioms SplitDividedLattice.semichar_forward
+#axioms SplitDividedLattice.fin_heis_source_term
+
+-> SplitDividedLattice.heisenberg_vacuum (L : SplitDividedLattice (ℂ → ℝ)) (d N r k : ℕ) (beta : ℂ) (Y : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  let m := L.rank*r in complex.mul (complex.inv (complex.conj beta)) (csum k (fun i => ctd.fin_heis d N m (cm_adelic.flatten r (L.forward_action (Y i))) (cm_adelic.vacuum d N m) (cm_adelic.flatten r X)))
+
++ SplitDividedLattice.heisenberg_vacuum.eq_input (L : SplitDividedLattice (ℂ → ℝ)) (d N r k : ℕ) (fac : L.factors) (star : L.star=cm_conj_place) (beta : ℂ)
+    (Y : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (grid : L.input_representatives d N r k Y) :
+    L.heisenberg_vacuum d N r k beta Y=L.input_vacuum d N r k beta (fun i => cm_adelic.neg_matrix (Y i))
+  funext X; unfold SplitDividedLattice.heisenberg_vacuum SplitDividedLattice.input_vacuum; congr 1; apply csum.congr; intro i ii
+  exact (SplitDividedLattice.fin_heis_source_term L d N r fac star (Y i) X (grid.row i ii).2).symm
+
++ SplitDividedLattice.input_representatives.fin_heis_sum (L : SplitDividedLattice (ℂ → ℝ)) (d N r k deg : ℕ) (Y : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (grid : L.input_representatives d N r k Y) (fac : L.factors) (star : L.star=cm_conj_place) (nf : cnf (cm_field d N) deg)
+    (closed : ∀ z, cm_field d N z → cm_field d N (complex.conj z)) (inv : ∀ i<L.rank, ∀ j<L.rank, cm_finite_phase.represented (cm_field d N) (fun w => L.inverse w i j))
+    (beta : ℂ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (bd : L.vacuum_boundary d N r beta g) :
+    L.vacuum_boundary d N r beta (L.heisenberg_vacuum d N r k beta Y) ∧ ∀ X, (∀ i<L.rank*r, cm_finite_phase.represented (cm_field d N) (fun w => cm_adelic.flatten r X w i)) →
+      g X=L.heisenberg_vacuum d N r k beta Y X
+  have neg := SplitDividedLattice.input_representatives.neg L d N r k deg nf Y grid
+  have val := SplitDividedLattice.input_representatives.value L d N r k deg (fun i => cm_adelic.neg_matrix (Y i)) neg fac star nf closed inv beta g bd
+  rw [←SplitDividedLattice.heisenberg_vacuum.eq_input L d N r k fac star beta Y grid] at val
+  exact ⟨SplitDividedLattice.vacuum_boundary.congr L d N r beta g (L.heisenberg_vacuum d N r k beta Y) bd val,by intro X fx; exact (val X fx).symm⟩
+
+#axioms SplitDividedLattice.heisenberg_vacuum.eq_input
+#axioms SplitDividedLattice.input_representatives.fin_heis_sum

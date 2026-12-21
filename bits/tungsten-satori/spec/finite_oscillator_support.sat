@@ -1,0 +1,5 @@
+import modular.finite_oscillator_support
+
+#axioms finlim.linear.witness
+#axioms finlim.linear.pullback_witness
+#axioms cwfc.op.witness

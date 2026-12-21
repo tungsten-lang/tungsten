@@ -1,0 +1,1017 @@
+-- Conjugate growth and archimedean bounds for the jets of vacuum combinations (Lean:
+-- New/UpperBound/Kernels/JetConjugatesAndBounds.lean, at the identity points g = h = 1).
+--
+-- Model as in modular/cm_standard_data_divisibility.sat: cm_params N0 d, q₁ = N1 = cm_N1 N0 s, E = cm_field d N1 with the
+-- places a < φ(q₁) (embeddings `ctp.emb`), rank n, X = φ(q₁) n variables, the generators H(α⁻¹x)(κ f*) = `csd.gen` of an
+-- integral datum (f*, κ) (`csd.int_datum`, Lean's intVacuum), jet series `csd.jet_series` at scale c · jetScale
+-- (`ctf.jet_scale N0 d s u`), jets `mv_jet X D Q`, field automorphisms `cfield_aut σ`.  Lean's `P.constantBound` and
+-- `P.bigOmega s` are parameters cb, Om (Satori's prelude has neither).
+--
+-- This module proves:
+--   1. Elementary estimates: `cjg.exp_neg_pi_div_mul_sq_le`, `cjg.sqrt_mul_sq_add_le_of_le`, `cjg.pow_le_exp_log_fact`,
+--      `cjg.sqrt_prod_pow_le_exp` (Lean `exp_neg_pi_div_mul_sq_le`, `sqrt_mul_sq_add_le_of_le`,
+--      `pow_le_exp_log_factorial_add`, `sqrt_prod_pow_le_exp`); `cjg.sum_diagram_weight_eq_boxes` (Lean
+--      `FitsRanks.sum_diagramWeight_eq_boxes`); `cjg.abs_fock_vacuum` (Lean `norm_realVac`).
+--   2. `cjg.has_conjugate_growth` (Lean `HasConjugateGrowth`), `cjg.jet_size_bound` / `cjg.jet_size_bound_eq` (Lean
+--      `jetSizeBound`, `jetSizeBound_eq`), `cjg.schur_growth_exponent`, `cjg.schur_coeff_poly`, and
+--      `cjg.has_conjugate_growth_schur_coeff_poly` (Lean `hasConjugateGrowth_schurCoeffPoly`).
+--   3. `cjg.sqrt_weyl_norm_sq_le_of_dual` (Lean `sqrt_weylNormSq_le_of_dual`).
+--   4. Vacuum combinations `cjg.is_vacuum_combination` (Lean `IsVacuumCombination`), `cjg.is_vacuum_combination_gen`
+--      (Lean `isVacuumCombination_finHeisenbergOp`), and, from the bound for one translate `cjg.translate_jet_bound`
+--      (Lean `norm_jet_translate_le` at g = 1, NOT proved here), `cjg.norm_jet_le_of_is_vacuum_combination` and
+--      `cjg.sqrt_weyl_norm_sq_schur_jet_le_of_is_vacuum_combination` (Lean `norm_jet_le_of_isVacuumCombination`,
+--      `sqrt_weylNormSq_schurJet_le_of_isVacuumCombination`, g = h = 1).
+--   5. The lattice and the vacuum on the standard space: `cjg.exists_nat_eq_arch_norm_sq`, `cjg.one_le_norm_arch_sub`,
+--      `cjg.abs_vacuum_value_le` (Lean `exists_intCast_eq_norm_archCoords_sq`, `one_le_norm_archCoords_sub`,
+--      `norm_vacuumFn_vecAtPoint_le`, W = stdSpace).
+--   6. `cjg.exists_aut_jet_series_zero_le`: the degree-zero (constant coefficient) case of the translate bound in rank
+--      one, from `civ.exists_mul_vac_integral_bounded`.
+--
+-- Not ported.  Lean's `IsJetConjugation`/`exists_isJetConjugation` (a σ-semilinear map on tests), `norm_omega_vac_le`,
+-- `norm_map_intVacuum_le` (Weil operators ω(g) and adelic points), the Gaussian integrals `integral_exp_neg…`,
+-- `norm_integral_normalizedVolume_le`, `map_jet_eq_integral` (Satori's prelude has no Lebesgue integral on ℂ^X), hence
+-- `norm_jet_translate_le`; it enters the main results as the hypothesis `cjg.translate_jet_bound`.
+--
+-- Deviations.  (a) g = h = 1, so `pairWeil` is the identity.  (b) Vacuum combinations are finite lists (Lean: finsupp
+-- support) and σ ranges over `cfield_aut`.  (c) Polynomials carry a degree bound D (`mvpoly.eval X D`, `mv_jet X D`).
+-- (d) `cjg.has_conjugate_growth_schur_coeff_poly` assumes only that κ fits the ranks (Lean `IsLiftWeight`, of which only
+-- this part is used), L ≥ 1 (Lean ℕ+).  (e) ‖archCoords γ − archCoords δ‖ is written coordinatewise.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_standard_data_divisibility
+
+-- ====================================================================================
+-- SECTION 1: ELEMENTARY ESTIMATES
+-- ====================================================================================
+
+-- Lean `New.exp_neg_pi_div_mul_sq_le`: completing the square, exp(−π t²/a) ≤ exp(a D²) · (exp t)^(−D) for a > 0.
++ cjg.exp_neg_pi_div_mul_sq_le (a : ℝ) (ha : 0 < a) (t D : ℝ) :
+    exp (-(pi / a * t ^ 2)) ≤ exp (a * D ^ 2) * rpow (exp t) (-D)
+  have hw : a * (pi / a * t ^ 2) = pi * t ^ 2 := by field_simp
+  have hpi := pi_bounds.1
+  have ht2 : 0 ≤ t ^ 2 := by positivity
+  have hsq : 0 ≤ (a * D - t / 2) ^ 2 := by positivity
+  have h1 : 0 ≤ a * (a * D ^ 2 + -D * t + pi / a * t ^ 2) := by nlinarith
+  have h2 : 0 ≤ a * D ^ 2 + -D * t + pi / a * t ^ 2 := by nlinarith
+  unfold rpow
+  rw [log_exp, ← exp_add, exp_le_exp]
+  linarith
+
+-- Lean `New.sqrt_mul_sq_add_le_of_le`: if δ ≤ 2 M then √d (δ + 1)² + 3 δ ≤ 2 (2 d + 6) (M + 1)².
++ cjg.sqrt_mul_sq_add_le_of_le (d M δ : ℕ) (hδ : δ ≤ 2 * M) :
+    sqrt (d : ℝ) * ((δ : ℝ) + 1) ^ 2 + ((δ : ℝ) * 2 + (δ : ℝ)) ≤ 2 * ((2 * (d : ℝ) + 6) * ((M : ℝ) + 1) ^ 2)
+  have hdn : d ≤ d * d := by nlinarith
+  have hdr : (d : ℝ) ≤ (d : ℝ) ^ 2
+    have c := cast_le.real d (d * d)
+    rw [cast_mul.real] at c
+    have c2 := c.mpr hdn
+    nlinarith
+  have d0 := cast_nonneg.real d
+  have hs : sqrt (d : ℝ) ≤ (d : ℝ) := (sqrt_le_iff (d : ℝ) (d : ℝ) d0 d0).mpr hdr
+  have s0 := sqrt_nonneg (d : ℝ)
+  have δ0 := cast_nonneg.real δ
+  have M0 := cast_nonneg.real M
+  have hδr : (δ : ℝ) ≤ 2 * (M : ℝ)
+    have c := (cast_le.real δ (2 * M)).mpr hδ
+    rw [cast_mul.real] at c
+    norm_num at c
+  have p1 : 0 ≤ ((δ : ℝ) + 1) ^ 2 := by positivity
+  have k1 : sqrt (d : ℝ) * ((δ : ℝ) + 1) ^ 2 ≤ (d : ℝ) * ((δ : ℝ) + 1) ^ 2 := mul_le_mul_of_nonneg_right.real _ _ _ hs p1
+  have k2 : ((δ : ℝ) + 1) ^ 2 ≤ (2 * (M : ℝ) + 1) ^ 2 := by nlinarith
+  have k3 : (d : ℝ) * ((δ : ℝ) + 1) ^ 2 ≤ (d : ℝ) * (2 * (M : ℝ) + 1) ^ 2 := mul_le_mul_of_nonneg_left.real _ _ _ k2 d0
+  have k4 : (d : ℝ) * (2 * (M : ℝ) + 1) ^ 2 ≤ 4 * (d : ℝ) * ((M : ℝ) + 1) ^ 2 := by nlinarith
+  nlinarith
+
+-- ====================================================================================
+-- SECTION 2: ROW LENGTHS OF DIAGRAMS
+-- ====================================================================================
+
++ cjg.sum_ite_lt_low (m c : ℕ) : ∀ k : ℕ, k ≤ m → (∑ i < k, (if i < m then c else 0)) = k * c
+  intro k
+  induction k with h0 r ih hr
+  · rw [sum_below_zero]; omega
+  · rw [succ_eq_add_one.nat] at hr ⊢
+    have hrm : r < m := by omega
+    rw [sum_below_succ, ih (by omega), if_pos hrm]
+    ring
+
++ cjg.sum_ite_lt_high (m c : ℕ) : ∀ k : ℕ, m ≤ k → (∑ i < k, (if i < m then c else 0)) = m * c
+  intro k
+  induction k with h0 r ih hr
+  · rw [sum_below_zero]
+    have hm : m = 0 := by omega
+    rw [hm]; omega
+  · rw [succ_eq_add_one.nat] at hr ⊢
+    rw [sum_below_succ]
+    by_cases hrm : r < m
+    · have hm : m = r + 1 := by omega
+      rw [if_pos hrm, cjg.sum_ite_lt_low m c r (by omega)]
+      rw [hm]; ring
+    · rw [if_neg hrm, ih (by omega)]
+      omega
+
+-- One place: the row lengths of the first n rows add up to the number of boxes ∑ h κ_h (h < n').
++ cjg.sum_diagram_weight_one (n n' : ℕ) (κ : ℕ → ℕ) (hκ : schur.fits_ranks n n' κ) :
+    (∑ i < n, schur.diagram_weight n' κ i) = ∑ h < n', h * κ h
+  have hrec : ∀ m : ℕ, m ≤ n' → (∑ i < n, schur.diagram_weight m κ i) = ∑ h < m, h * κ h
+    intro m
+    induction m with h0 r ih hr
+    · have e : ∀ i < n, schur.diagram_weight 0 κ i = 0
+        intro i hi
+        unfold schur.diagram_weight
+        rw [sum_below_zero]
+      rw [sum_congr.nat _ (fun (_ : ℕ) => 0) n e, sum_const.nat, sum_below_zero]
+      omega
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      have e : ∀ i < n, schur.diagram_weight (r + 1) κ i = schur.diagram_weight r κ i + (if i < r then κ r else 0)
+        intro i hi
+        unfold schur.diagram_weight
+        rw [sum_below_succ]
+      rw [sum_congr.nat _ (fun (i : ℕ) => schur.diagram_weight r κ i + (if i < r then κ r else 0)) n e]
+      rw [sum_add.nat, ih (by omega), sum_below_succ]
+      by_cases hrn : r ≤ n
+      · rw [cjg.sum_ite_lt_high r (κ r) n hrn]
+      · have hz : κ r = 0 := hκ.2 r (by omega) (by omega)
+        rw [hz, cjg.sum_ite_lt_low r 0 n (by omega)]
+        omega
+  exact hrec n' (by omega)
+
+-- Lean `FitsRanks.sum_diagramWeight_eq_boxes`: if κ τ fits the ranks n ≤ n' at every place τ < nP, the lengths of the
+-- first n rows of the diagrams of columns of height below n', summed over the places, add up to `boxes nP n' κ`.
++ cjg.sum_diagram_weight_eq_boxes (nP n n' : ℕ) (κ : ℕ → ℕ → ℕ) (hκ : ∀ τ < nP, schur.fits_ranks n n' (κ τ)) :
+    (∑ τ < nP, ∑ i < n, schur.diagram_weight n' (κ τ) i) = boxes nP n' κ
+  unfold boxes
+  apply sum_congr.nat
+  intro τ hτ
+  exact cjg.sum_diagram_weight_one n n' (κ τ) (hκ τ hτ)
+
+-- ====================================================================================
+-- SECTION 3: CONJUGATE GROWTH, THE SIZE FACTOR, MONOMIAL BOUNDS
+-- ====================================================================================
+
+-- Lean `HasConjugateGrowth σ Q T L w A` for a polynomial Q in X variables of degree ≤ D (Satori polynomials
+-- `(ℕ → ℕ) → ℂ`, evaluated by `mvpoly.eval X D`): |σ Q(z)| ≤ A exp(w + L R) whenever ∑ |σ z_i|² ≤ T (2 L + 2) R.
+-> cjg.has_conjugate_growth (X D : ℕ) (σ : ℂ → ℂ) (Q : (ℕ → ℕ) → ℂ) (T : ℝ) (L : ℕ) (w A : ℝ) : Prop :=
+  ∀ (z : ℕ → ℂ) (R : ℝ), (∑ i < X, complex.norm_sq (σ (z i))) ≤ T * (2 * (L : ℝ) + 2) * R →
+    complex.abs (σ (mvpoly.eval X D Q z)) ≤ A * exp (w + (L : ℝ) * R)
+
+-- Lean `Parameters.jetSizeBound s n n' B L w` on Hom(stdSpace n, stdSpace n') (m = card (n' × n) coordinates, φ(q₁)
+-- places), with Lean's `P.constantBound` as the parameter cb:  B exp(cb (q₁ m + 1)² + φ(q₁) m log(2 L + 2) + w).
+-> cjg.jet_size_bound (cb : ℝ) (N1 m : ℕ) (B : ℝ) (L : ℕ) (w : ℝ) : ℝ :=
+  B * exp (cb * ((N1 : ℝ) * (m : ℝ) + 1) ^ 2 + ((euler_totient N1 * m : ℕ) : ℝ) * log (2 * (L : ℝ) + 2) + w)
+
+-- Lean `Parameters.jetSizeBound_eq`.
++ cjg.jet_size_bound_eq (cb : ℝ) (N1 m : ℕ) (B : ℝ) (L : ℕ) (w : ℝ) :
+    cjg.jet_size_bound cb N1 m B L w = B * (exp (cb * ((N1 : ℝ) * (m : ℝ) + 1) ^ 2 + w) * (2 * (L : ℝ) + 2) ^ (euler_totient N1 * m))
+  have hL := cast_nonneg.real L
+  have hp : 0 < 2 * (L : ℝ) + 2 := by linarith
+  have e1 : exp (((euler_totient N1 * m : ℕ) : ℝ) * log (2 * (L : ℝ) + 2)) = (2 * (L : ℝ) + 2) ^ (euler_totient N1 * m)
+    rw [exp_nat_mul, exp_log (2 * (L : ℝ) + 2) hp]
+  unfold cjg.jet_size_bound
+  have e2 : cb * ((N1 : ℝ) * (m : ℝ) + 1) ^ 2 + ((euler_totient N1 * m : ℕ) : ℝ) * log (2 * (L : ℝ) + 2) + w = (cb * ((N1 : ℝ) * (m : ℝ) + 1) ^ 2 + w) + ((euler_totient N1 * m : ℕ) : ℝ) * log (2 * (L : ℝ) + 2) := by ring
+  rw [e2, exp_add, e1]
+
+-- Products of nonnegative numbers below exponentials.
++ cjg.prod_le_exp_sum (f g : ℕ → ℝ) : ∀ n : ℕ, (∀ i < n, 0 ≤ f i ∧ f i ≤ exp (g i)) →
+    0 ≤ (∏ i < n, f i) ∧ (∏ i < n, f i) ≤ exp (∑ i < n, g i)
+  intro n
+  induction n with h0 r ih hr
+  · rw [prod_below_zero, sum_below_zero, exp_zero]
+    constructor
+    · norm_num
+    · norm_num
+  · rw [succ_eq_add_one.nat] at hr ⊢
+    have a := ih (by intro i hi; exact hr i (by omega))
+    have b := hr r (by omega)
+    rw [prod_below_succ, sum_below_succ, exp_add]
+    have e0 := exp_pos (∑ i < r, g i)
+    constructor
+    · exact mul_nonneg.real _ _ a.1 b.1
+    · exact mul_le_mul.real _ _ _ _ a.2 b.2 b.1 (by linarith)
+
+-- Lean `pow_le_exp_log_factorial_add`: ρ^l ≤ l! exp(l v + ρ / exp v) for ρ ≥ 0.
++ cjg.pow_le_exp_log_fact (ρ v : ℝ) (hρ : 0 ≤ ρ) (l : ℕ) :
+    ρ ^ l ≤ exp (log ((fact l : ℕ) : ℝ) + (l : ℝ) * v + ρ / exp v)
+  have ev := exp_pos v
+  have hx : 0 ≤ ρ / exp v := div_nonneg.real _ _ hρ (by linarith)
+  have k := cthl.pow_fact_le_exp (ρ / exp v) hx l
+  have fp : (0 : ℝ) < ((fact l : ℕ) : ℝ) := (cast_pos.real (fact l)).mpr (fact_pos l)
+  have hρe : ρ = ρ / exp v * exp v := by field_simp
+  have e1 : ρ ^ l = (ρ / exp v) ^ l * exp ((l : ℝ) * v)
+    rw [exp_nat_mul, ← mul_pow.real, ← hρe]
+  have e2 : exp (log ((fact l : ℕ) : ℝ) + (l : ℝ) * v + ρ / exp v) = ((fact l : ℕ) : ℝ) * exp (ρ / exp v) * exp ((l : ℝ) * v)
+    rw [exp_add, exp_add, exp_log _ fp]
+    ring
+  rw [e1, e2]
+  have k2 : (ρ / exp v) ^ l ≤ ((fact l : ℕ) : ℝ) * exp (ρ / exp v)
+    have e3 : (ρ / exp v) ^ l = ((fact l : ℕ) : ℝ) * (1 / ((fact l : ℕ) : ℝ) * (ρ / exp v) ^ l) := by field_simp
+    rw [e3]
+    exact mul_le_mul_of_nonneg_left.real _ _ _ k (by linarith)
+  have elv := exp_pos ((l : ℝ) * v)
+  exact mul_le_mul_of_nonneg_right.real _ _ _ k2 (by linarith)
+
+-- Lean `sqrt_prod_pow_le_exp`: for ρ ≥ 0 with ∑_(τ < nP, i < n) ρ_(τ i) ≤ exp u (2 L + 2) R and L > 0,
+-- √(∏ ρ^l) ≤ exp((∑ (l / L + log l! + l u)) / 2 + L R).
++ cjg.sqrt_prod_pow_le_exp (nP n : ℕ) (ρ : ℕ → ℕ → ℝ) (hρ : ∀ τ < nP, ∀ i < n, 0 ≤ ρ τ i) (l : ℕ → ℕ → ℕ) (L u R : ℝ) (hL : 0 < L)
+    (h_sum : (∑ τ < nP, ∑ i < n, ρ τ i) ≤ exp u * (2 * L + 2) * R) :
+    sqrt (∏ τ < nP, ∏ i < n, ρ τ i ^ l τ i) ≤
+      exp ((∑ τ < nP, ∑ i < n, ((l τ i : ℝ) / L + log ((fact (l τ i) : ℕ) : ℝ) + (l τ i : ℝ) * u)) / 2 + L * R)
+  set v : ℝ := u + 1 / L with hv
+  have ev := exp_pos v
+  have hterm : ∀ τ < nP, ∀ i < n, 0 ≤ ρ τ i ^ l τ i ∧ ρ τ i ^ l τ i ≤ exp (((l τ i : ℝ) / L + log ((fact (l τ i) : ℕ) : ℝ) + (l τ i : ℝ) * u) + 1 / exp v * ρ τ i)
+    intro τ hτ i hi
+    have k := cjg.pow_le_exp_log_fact (ρ τ i) v (hρ τ hτ i hi) (l τ i)
+    have e : log ((fact (l τ i) : ℕ) : ℝ) + (l τ i : ℝ) * v + ρ τ i / exp v = ((l τ i : ℝ) / L + log ((fact (l τ i) : ℕ) : ℝ) + (l τ i : ℝ) * u) + 1 / exp v * ρ τ i
+      rw [hv]
+      field_simp
+    rw [e] at k
+    exact ⟨pow_nonneg.real _ _ (hρ τ hτ i hi), k⟩
+  have hinner : ∀ τ < nP, 0 ≤ (∏ i < n, ρ τ i ^ l τ i) ∧ (∏ i < n, ρ τ i ^ l τ i) ≤ exp (∑ i < n, (((l τ i : ℝ) / L + log ((fact (l τ i) : ℕ) : ℝ) + (l τ i : ℝ) * u) + 1 / exp v * ρ τ i))
+    intro τ hτ
+    have a : ∀ i < n, 0 ≤ ρ τ i ^ l τ i ∧ ρ τ i ^ l τ i ≤ exp (((l τ i : ℝ) / L + log ((fact (l τ i) : ℕ) : ℝ) + (l τ i : ℝ) * u) + 1 / exp v * ρ τ i)
+      intro i hi
+      exact hterm τ hτ i hi
+    exact cjg.prod_le_exp_sum (fun (i : ℕ) => ρ τ i ^ l τ i) (fun (i : ℕ) => ((l τ i : ℝ) / L + log ((fact (l τ i) : ℕ) : ℝ) + (l τ i : ℝ) * u) + 1 / exp v * ρ τ i) n a
+  have houter := cjg.prod_le_exp_sum (fun (τ : ℕ) => ∏ i < n, ρ τ i ^ l τ i) (fun (τ : ℕ) => ∑ i < n, (((l τ i : ℝ) / L + log ((fact (l τ i) : ℕ) : ℝ) + (l τ i : ℝ) * u) + 1 / exp v * ρ τ i)) nP hinner
+  have hsplit : (∑ τ < nP, ∑ i < n, (((l τ i : ℝ) / L + log ((fact (l τ i) : ℕ) : ℝ) + (l τ i : ℝ) * u) + 1 / exp v * ρ τ i)) = (∑ τ < nP, ∑ i < n, ((l τ i : ℝ) / L + log ((fact (l τ i) : ℕ) : ℝ) + (l τ i : ℝ) * u)) + 1 / exp v * (∑ τ < nP, ∑ i < n, ρ τ i)
+    rw [← sum_const_mul.real, ← sum_add.real]
+    apply sum_congr.real
+    intro τ hτ
+    rw [← sum_const_mul.real, ← sum_add.real]
+  set W : ℝ := ∑ τ < nP, ∑ i < n, ((l τ i : ℝ) / L + log ((fact (l τ i) : ℕ) : ℝ) + (l τ i : ℝ) * u) with hW
+  set S : ℝ := ∑ τ < nP, ∑ i < n, ρ τ i with hS
+  have hS0 : 0 ≤ S
+    rw [hS]
+    apply sum_nonneg.real
+    intro τ hτ
+    apply sum_nonneg.real
+    intro i hi
+    exact hρ τ hτ i hi
+  have eu := exp_pos u
+  have hR : 0 ≤ R := by nlinarith
+  have hiL : 1 / L * L = 1 := by field_simp
+  have hexpv : exp u * (1 + 1 / L) ≤ exp v
+    rw [hv, exp_add]
+    have k := exp_ge_one_add (1 / L)
+    nlinarith
+  have k1 : exp u * (2 * L + 2) * R = exp u * (1 + 1 / L) * (2 * L * R) := by linear_combination (-(2 * exp u * R)) * hiL
+  have hLR : 0 ≤ 2 * L * R := by nlinarith
+  have k2 : exp u * (2 * L + 2) * R ≤ exp v * (2 * L * R)
+    rw [k1]
+    exact mul_le_mul_of_nonneg_right.real _ _ _ hexpv hLR
+  have hiv : 0 < 1 / exp v := one_div_pos.real (exp v) ev
+  have hive : 1 / exp v * exp v = 1 := by field_simp
+  have k3 : 1 / exp v * S ≤ 2 * L * R
+    have k4 := mul_le_mul_of_nonneg_left.real S (exp v * (2 * L * R)) (1 / exp v) (by linarith) (by linarith)
+    have e : 1 / exp v * (exp v * (2 * L * R)) = 2 * L * R := by field_simp
+    linarith
+  have hP : (∏ τ < nP, ∏ i < n, ρ τ i ^ l τ i) ≤ exp (W + 2 * L * R)
+    have k5 := houter.2
+    rw [hsplit] at k5
+    have k6 : exp (W + 1 / exp v * S) ≤ exp (W + 2 * L * R) := (exp_le_exp _ _).mpr (by linarith)
+    linarith
+  have hsq : exp (W + 2 * L * R) = exp (W / 2 + L * R) ^ 2
+    rw [← exp_nat_mul]
+    have e : W + 2 * L * R = ((2 : ℕ) : ℝ) * (W / 2 + L * R) := by norm_num
+    rw [e]
+  have hfin := sqrt_le_sqrt _ _ houter.1 hP
+  rw [hsq, sqrt_sq (exp (W / 2 + L * R)) (by linarith [exp_pos (W / 2 + L * R)])] at hfin
+  exact hfin
+
+-- Lean `schurGrowthExponent n n' κ L u`: half the sum over places τ < nP and rows i < n of l / L + log l! + l u, l the
+-- length of row i of the diagram of columns of height below n' (`schur.diagram_weight n' (κ τ) i`).
+-> cjg.schur_growth_exponent (nP n n' : ℕ) (κ : ℕ → ℕ → ℕ) (L : ℕ) (u : ℝ) : ℝ :=
+  (∑ τ < nP, ∑ i < n, ((schur.diagram_weight n' (κ τ) i : ℝ) / (L : ℝ) + log ((fact (schur.diagram_weight n' (κ τ) i) : ℕ) : ℝ) + (schur.diagram_weight n' (κ τ) i : ℝ) * u)) / 2
+
+-- ====================================================================================
+-- SECTION 4: GROWTH OF THE SCHUR COEFFICIENT POLYNOMIALS
+-- ====================================================================================
+
+-- The Gram norm only reads the coordinates below the dimension.
++ cjg.weyl_norm_sq_congr (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (u v : ℕ → ℂ)
+    (h : ∀ i < schur.fam_dim F n_fam κ_fam, u i = v i) : schur.weyl_norm_sq F n_fam κ_fam u = schur.weyl_norm_sq F n_fam κ_fam v
+  unfold schur.weyl_norm_sq schur.gram_form cmat.pairing cdot cmat.apply
+  have e : ∀ i < schur.fam_dim F n_fam κ_fam, complex.mul (complex.conj (u i)) (csum (schur.fam_dim F n_fam κ_fam) (fun j => complex.mul (schur.weyl_gram_fam F n_fam κ_fam i j) (u j))) = complex.mul (complex.conj (v i)) (csum (schur.fam_dim F n_fam κ_fam) (fun j => complex.mul (schur.weyl_gram_fam F n_fam κ_fam i j) (v j)))
+    intro i hi
+    have e2 : csum (schur.fam_dim F n_fam κ_fam) (fun j => complex.mul (schur.weyl_gram_fam F n_fam κ_fam i j) (u j)) = csum (schur.fam_dim F n_fam κ_fam) (fun j => complex.mul (schur.weyl_gram_fam F n_fam κ_fam i j) (v j))
+      apply csum.congr
+      intro j hj
+      rw [h j hj]
+    rw [e2, h i hi]
+  rw [csum.congr (schur.fam_dim F n_fam κ_fam) _ _ e]
+
++ cjg.fam_card_eq (n : ℕ) (κ : ℕ → ℕ → ℕ) : ∀ F : ℕ, schur.fam_card F n κ = schur.fam_dim F (fun _ => n) κ
+  intro F
+  induction F with r ih
+  · have e1 : schur.fam_card 0 n κ = 1 := by rfl
+    rw [e1, schur.fam_dim_zero]
+  · rw [succ_eq_add_one.nat, schur.fam_card_succ, schur.fam_dim_succ, ih]
+
++ cjg.sum_split (f : ℕ → ℝ) (k : ℕ) : ∀ m : ℕ, (∑ x < k + m, f x) = (∑ x < k, f x) + ∑ a < m, f (k + a)
+  intro m
+  induction m with r ih
+  · rw [sum_below_zero]
+    have e : k + 0 = k := by omega
+    rw [e]
+    ring
+  · rw [succ_eq_add_one.nat]
+    have e : k + (r + 1) = (k + r) + 1 := by omega
+    rw [e, sum_below_succ, sum_below_succ, ih]
+    ring
+
++ cjg.sum_flat (f : ℕ → ℝ) (m : ℕ) : ∀ A : ℕ, (∑ q < A, ∑ a < m, f (q * m + a)) = ∑ x < A * m, f x
+  intro A
+  induction A with r ih
+  · rw [sum_below_zero]
+    have e : 0 * m = 0 := by omega
+    rw [e, sum_below_zero]
+  · rw [succ_eq_add_one.nat, sum_below_succ, ih]
+    have e : (r + 1) * m = r * m + m := by ring
+    rw [e, cjg.sum_split f (r * m) m]
+
++ cjg.sum_flat3 (f : ℕ → ℝ) (nP N n : ℕ) :
+    (∑ τ < nP, ∑ b < N, ∑ a < n, f ((τ * N + b) * n + a)) = ∑ x < nP * (N * n), f x
+  have hin : ∀ τ < nP, (∑ b < N, ∑ a < n, f ((τ * N + b) * n + a)) = ∑ y < N * n, f (τ * (N * n) + y)
+    intro τ hτ
+    have e : ∀ b < N, (∑ a < n, f ((τ * N + b) * n + a)) = ∑ a < n, (fun (y : ℕ) => f (τ * (N * n) + y)) (b * n + a)
+      intro b hb
+      apply sum_congr.real
+      intro a ha
+      have e2 : (τ * N + b) * n + a = τ * (N * n) + (b * n + a) := by ring
+      rw [e2]
+    rw [sum_congr.real _ _ N e]
+    exact cjg.sum_flat (fun (y : ℕ) => f (τ * (N * n) + y)) n N
+  rw [sum_congr.real _ _ nP hin]
+  exact cjg.sum_flat f (N * n) nP
+
+-- The singular-value data of one place (Lean `weylNormSq_schur_le`, from `schur.weyl_norm_sq_rect_le_svd`).
+-> cjg.svd_ok (n N : ℕ) (k : ℕ → ℕ) (Z : ℕ → ℕ → ℂ) (ρ : ℕ → ℝ) : Prop :=
+  (∀ r < n, 0 ≤ ρ r) ∧ ((∑ r < n, ρ r) = ∑ r < N, ∑ c < n, complex.norm_sq (Z r c)) ∧
+    ∀ ξ : ℕ → ℂ, schur.weyl_norm_sq_single N k (cmat.apply (schur.dim n k) (schur.rect_mat n N k Z) ξ) ≤
+      (∏ r < n, (ρ r) ^ (schur.diagram_weight N k r)) * schur.weyl_norm_sq_single n k ξ
+
+-> cjg.svd_rho (n N : ℕ) (k : ℕ → ℕ) (Z : ℕ → ℕ → ℂ) : ℕ → ℝ := choice (cjg.svd_ok n N k Z)
+
++ cjg.svd_rho_spec (n N : ℕ) (k : ℕ → ℕ) (hF : schur.fits_ranks n N k) (Z : ℕ → ℕ → ℂ) :
+    cjg.svd_ok n N k Z (cjg.svd_rho n N k Z)
+  obtain ⟨ρ, h1, h2, h3, h4, h5, h6⟩ := schur.weyl_norm_sq_rect_le_svd n N k hF Z
+  have hex : ∃ ρ' : ℕ → ℝ, cjg.svd_ok n N k Z ρ'
+    refine ⟨ρ, ?_⟩
+    unfold cjg.svd_ok
+    exact ⟨h1, h3, h6⟩
+  unfold cjg.svd_rho
+  exact choice.spec (cjg.svd_ok n N k Z) hex
+
+-- Lean `schurCoeffPoly y ξ` = ∑_(i', i) y_(i') ξ_i schur(z)_(i' i): the generic entries `schur.generic_entry` at the
+-- families `schur.fam_index` (rows of rank N, columns of rank n), a polynomial in the nP (N n) variables z.
+-> cjg.schur_coeff_poly (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (y ξ : ℕ → ℂ) : (ℕ → ℕ) → ℂ :=
+  csm.lc (schur.fam_card nP N κ) y (fun I => csm.lc (schur.fam_card nP n κ) ξ
+    (fun J => schur.generic_entry nP N n κ (schur.fam_index nP N κ I) (schur.fam_index nP n κ J)))
+
+-- Lean `eval_schurCoeffPoly`: the value at z is y · (S_κ(z) ξ), S_κ(z) the Kronecker product of the Schur matrices of the
+-- blocks z_τ.
++ cjg.eval_schur_coeff_poly (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (hκ : ∀ τ < nP, schur.fits_ranks n N (κ τ)) (y ξ z : ℕ → ℂ) :
+    mvpoly.eval (nP * (N * n)) (boxes nP N κ) (cjg.schur_coeff_poly nP N n κ y ξ) z =
+      csum (schur.fam_card nP N κ) (fun I => complex.mul (y I) (csum (schur.fam_card nP n κ) (fun J => complex.mul (ξ J) (schur.rect_mat_fam nP (fun _ => n) (fun _ => N) κ (csm.zblock N n z) I J))))
+  unfold cjg.schur_coeff_poly
+  rw [csm.eval_lc]
+  apply csum.congr
+  intro I hI
+  rw [csm.eval_lc]
+  have e : csum (schur.fam_card nP n κ) (fun t => complex.mul (ξ t) (mvpoly.eval (nP * (N * n)) (boxes nP N κ) (schur.generic_entry nP N n κ (schur.fam_index nP N κ I) (schur.fam_index nP n κ t)) z)) = csum (schur.fam_card nP n κ) (fun J => complex.mul (ξ J) (schur.rect_mat_fam nP (fun _ => n) (fun _ => N) κ (csm.zblock N n z) I J))
+    apply csum.congr
+    intro J hJ
+    rw [schur.generic_entry_eval_fam nP N n κ hκ I J hI hJ z]
+  rw [e]
+
++ cjg.prod_nonneg (f : ℕ → ℝ) : ∀ n : ℕ, (∀ i < n, 0 ≤ f i) → 0 ≤ ∏ i < n, f i
+  intro n
+  induction n with h0 r ih hr
+  · rw [prod_below_zero]; norm_num
+  · rw [succ_eq_add_one.nat] at hr ⊢
+    rw [prod_below_succ]
+    exact mul_nonneg.real _ _ (ih (by intro i hi; exact hr i (by omega))) (hr r (by omega))
+
+-- Lean `Parameters.hasConjugateGrowth_schurCoeffPoly`: if the conjugate of the covector y has dual Gram norm at most one,
+-- the coefficient polynomial z ↦ y · S_κ(z) ξ has conjugate growth with T = exp u, exponent
+-- `cjg.schur_growth_exponent nP n N κ L u` and constant √(‖σ ξ‖²_Weyl).  (Lean assumes `IsLiftWeight`; only the
+-- fitting of the ranks is used.)
++ cjg.has_conjugate_growth_schur_coeff_poly (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (hκ : ∀ τ < nP, schur.fits_ranks n N (κ τ))
+    (σ : ℂ → ℂ) (hσ : cfield_aut σ) (y : ℕ → ℂ)
+    (hy : ∀ η : ℕ → ℂ, complex.abs (σ (csum (schur.fam_card nP N κ) (fun I => complex.mul (y I) (η I)))) ≤ sqrt (schur.weyl_norm_sq nP (fun _ => N) κ (fun I => σ (η I))))
+    (ξ : ℕ → ℂ) (L : ℕ) (hL : 1 ≤ L) (u : ℝ) :
+    cjg.has_conjugate_growth (nP * (N * n)) (boxes nP N κ) σ (cjg.schur_coeff_poly nP N n κ y ξ) (exp u) L
+      (cjg.schur_growth_exponent nP n N κ L u) (sqrt (schur.weyl_norm_sq nP (fun _ => n) κ (fun J => σ (ξ J))))
+  unfold cjg.has_conjugate_growth
+  intro z R hz
+  rw [cjg.eval_schur_coeff_poly nP N n κ hκ y ξ z]
+  have h1 := hy (fun I => csum (schur.fam_card nP n κ) (fun J => complex.mul (ξ J) (schur.rect_mat_fam nP (fun _ => n) (fun _ => N) κ (csm.zblock N n z) I J)))
+  have h2 : schur.weyl_norm_sq nP (fun _ => N) κ (fun I => σ (csum (schur.fam_card nP n κ) (fun J => complex.mul (ξ J) (schur.rect_mat_fam nP (fun _ => n) (fun _ => N) κ (csm.zblock N n z) I J)))) = schur.weyl_norm_sq nP (fun _ => N) κ (cmat.apply (schur.fam_dim nP (fun _ => n) κ) (schur.rect_mat_fam nP (fun _ => n) (fun _ => N) κ (fun τ r c => σ (csm.zblock N n z τ r c))) (fun J => σ (ξ J)))
+    apply cjg.weyl_norm_sq_congr
+    intro I hI
+    rw [cfield_aut.csum σ hσ, cjg.fam_card_eq n κ nP]
+    unfold cmat.apply
+    apply csum.congr
+    intro J hJ
+    rw [hσ.2.2.1, schur.rect_mat_fam_aut nP (fun _ => n) (fun _ => N) κ hκ σ hσ (csm.zblock N n z) I hI J hJ]
+    ring
+  rw [h2] at h1
+  have hCnn : ∀ τ < nP, 0 ≤ ∏ r < n, (cjg.svd_rho n N (κ τ) (fun r c => σ (csm.zblock N n z τ r c)) r) ^ (schur.diagram_weight N (κ τ) r)
+    intro τ hτ
+    have sp := cjg.svd_rho_spec n N (κ τ) (hκ τ hτ) (fun r c => σ (csm.zblock N n z τ r c))
+    apply cjg.prod_nonneg
+    intro r hr
+    exact pow_nonneg.real _ _ (sp.1 r hr)
+  have hC : ∀ τ < nP, ∀ ξ' : ℕ → ℂ, schur.weyl_norm_sq_single N (κ τ) (cmat.apply (schur.dim n (κ τ)) (schur.rect_mat n N (κ τ) (fun r c => σ (csm.zblock N n z τ r c))) ξ') ≤ (∏ r < n, (cjg.svd_rho n N (κ τ) (fun r c => σ (csm.zblock N n z τ r c)) r) ^ (schur.diagram_weight N (κ τ) r)) * schur.weyl_norm_sq_single n (κ τ) ξ'
+    intro τ hτ ξ'
+    exact (cjg.svd_rho_spec n N (κ τ) (hκ τ hτ) (fun r c => σ (csm.zblock N n z τ r c))).2.2 ξ'
+  have h3 := schur.weyl_norm_sq_rect_fam_le nP (fun _ => n) (fun _ => N) κ (fun τ r c => σ (csm.zblock N n z τ r c)) (fun τ => ∏ r < n, (cjg.svd_rho n N (κ τ) (fun r c => σ (csm.zblock N n z τ r c)) r) ^ (schur.diagram_weight N (κ τ) r)) hCnn hC (fun J => σ (ξ J))
+  have hρ : ∀ τ < nP, ∀ i < n, 0 ≤ cjg.svd_rho n N (κ τ) (fun r c => σ (csm.zblock N n z τ r c)) i
+    intro τ hτ i hi
+    exact (cjg.svd_rho_spec n N (κ τ) (hκ τ hτ) (fun r c => σ (csm.zblock N n z τ r c))).1 i hi
+  have hrow : ∀ τ < nP, (∑ i < n, cjg.svd_rho n N (κ τ) (fun r c => σ (csm.zblock N n z τ r c)) i) = ∑ b < N, ∑ a < n, (fun (x : ℕ) => complex.norm_sq (σ (z x))) ((τ * N + b) * n + a)
+    intro τ hτ
+    rw [(cjg.svd_rho_spec n N (κ τ) (hκ τ hτ) (fun r c => σ (csm.zblock N n z τ r c))).2.1]
+    apply sum_congr.real
+    intro b hb
+    apply sum_congr.real
+    intro a ha
+    rw [csm.zblock_apply]
+  have hsum : (∑ τ < nP, ∑ i < n, cjg.svd_rho n N (κ τ) (fun r c => σ (csm.zblock N n z τ r c)) i) ≤ exp u * (2 * (L : ℝ) + 2) * R
+    rw [sum_congr.real _ _ nP hrow, cjg.sum_flat3 (fun (x : ℕ) => complex.norm_sq (σ (z x))) nP N n]
+    exact hz
+  have hLr : (0 : ℝ) < (L : ℝ)
+    have c := (cast_le.real 1 L).mpr hL
+    norm_num at c
+  have hP := cjg.sqrt_prod_pow_le_exp nP n (fun τ i => cjg.svd_rho n N (κ τ) (fun r c => σ (csm.zblock N n z τ r c)) i) hρ (fun τ i => schur.diagram_weight N (κ τ) i) (L : ℝ) u R hLr hsum
+  have hPC : sqrt (∏ i < nP, (fun τ => ∏ r < n, (cjg.svd_rho n N (κ τ) (fun r c => σ (csm.zblock N n z τ r c)) r) ^ (schur.diagram_weight N (κ τ) r)) i) ≤ exp (cjg.schur_growth_exponent nP n N κ L u + (L : ℝ) * R)
+    unfold cjg.schur_growth_exponent
+    exact hP
+  have hw0 := schur.weyl_norm_sq_nonneg nP (fun _ => n) κ (fun J => σ (ξ J))
+  have hwN := schur.weyl_norm_sq_nonneg nP (fun _ => N) κ (cmat.apply (schur.fam_dim nP (fun _ => n) κ) (schur.rect_mat_fam nP (fun _ => n) (fun _ => N) κ (fun τ r c => σ (csm.zblock N n z τ r c))) (fun J => σ (ξ J)))
+  have hC0 := cjg.prod_nonneg (fun τ => ∏ r < n, (cjg.svd_rho n N (κ τ) (fun r c => σ (csm.zblock N n z τ r c)) r) ^ (schur.diagram_weight N (κ τ) r)) nP hCnn
+  have k1 := sqrt_le_sqrt _ _ hwN h3
+  rw [sqrt_mul _ _ hC0 hw0] at k1
+  have s0 := sqrt_nonneg (schur.weyl_norm_sq nP (fun _ => n) κ (fun J => σ (ξ J)))
+  have k2 := mul_le_mul_of_nonneg_right.real _ _ _ hPC s0
+  nlinarith
+
+-- ====================================================================================
+-- SECTION 5: VACUUM COMBINATIONS AND THEIR JETS (g = h = 1)
+-- ====================================================================================
+
+-- Lean `Parameters.IsVacuumCombination V B f` on the standard space of rank n over E = cm_field d N1: f is a finite
+-- combination ∑_k r_k H(α⁻¹x_k)(κ f*) of generators (`csd.gen`, Lean `V.finHeisenbergOp x (intVacuum V)`) at rational
+-- points x_k, with ∑_k |σ(r_k)| ≤ B for every field automorphism σ of ℂ.
+-> cjg.is_vacuum_combination (d N1 n : ℕ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℂ) (B : ℝ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : Prop :=
+  ∃ (K : ℕ) (r : ℕ → ℂ) (x : ℕ → ℕ → ℂ), (∀ k < K, cthj.rat_vec d N1 n (x k)) ∧
+    (∀ σ : ℂ → ℂ, cfield_aut σ → (∑ k < K, complex.abs (σ (r k))) ≤ B) ∧
+    f = (fun z => csum K (fun k => complex.mul (r k) (csd.gen d N1 n fs kp (x k) z)))
+
+-- Lean `Parameters.isVacuumCombination_finHeisenbergOp`.
++ cjg.is_vacuum_combination_gen (d N1 n : ℕ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℂ) (x : ℕ → ℂ) (hx : cthj.rat_vec d N1 n x) :
+    cjg.is_vacuum_combination d N1 n fs kp 1 (csd.gen d N1 n fs kp x)
+  unfold cjg.is_vacuum_combination
+  refine ⟨0 + 1, fun _ => complex.one, fun _ => x, ?_, ?_, ?_⟩
+  · intro k hk
+    exact hx
+  · intro σ hσ
+    rw [sum_below_succ, sum_below_zero, hσ.1, civ.abs_one]
+    norm_num
+  · funext z
+    rw [csum.succ, csum.zero, complex.zero_add, complex.one_mul]
+
+-- Finite combinations of generators are charted.
++ cjg.charted_comb (d N1 n : ℕ) (hF : ctp.field_ok d N1) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hcc : cti.common_charts d N1 n fs) (kp : ℂ)
+    (K : ℕ) (r : ℕ → ℂ) (x : ℕ → ℕ → ℂ) (hx : ∀ k < K, cthj.rat_vec d N1 n (x k)) :
+    crp.charted d N1 n (fun z => csum K (fun k => complex.mul (r k) (csd.gen d N1 n fs kp (x k) z)))
+  have ch := csdp.charted_csum_rho d N1 n K hF fs hcc (fun k => complex.mul (r k) (complex.mul (ctd.semichar d N1 n (cm_adelic.diagonal d N1 (x k))) kp)) x hx
+  apply csdp.charted_congr d N1 n _ _ ch
+  intro g hg
+  apply csum.congr
+  intro k hk
+  rw [csdp.gen_eq_rho]
+  ring
+
++ cjg.charted_gen (d N1 n : ℕ) (hF : ctp.field_ok d N1) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hcc : cti.common_charts d N1 n fs) (kp : ℂ)
+    (x : ℕ → ℂ) (hx : cthj.rat_vec d N1 n x) : crp.charted d N1 n (csd.gen d N1 n fs kp x)
+  have hx1 : ∀ k < 0 + 1, cthj.rat_vec d N1 n ((fun (_ : ℕ) => x) k)
+    intro k hk
+    exact hx
+  have ch := cjg.charted_comb d N1 n hF fs hcc kp (0 + 1) (fun _ => complex.one) (fun _ => x) hx1
+  apply csdp.charted_congr d N1 n _ _ ch
+  intro g hg
+  rw [csum.succ, csum.zero, complex.zero_add, complex.one_mul]
+
+-- The jet is linear in the series.
++ cjg.jet_csum (X D K : ℕ) (P : (ℕ → ℕ) → ℂ) (c : ℕ → ℂ) (G : ℕ → (ℕ → ℕ) → ℂ) :
+    mv_jet X D P (fun e => csum K (fun k => complex.mul (c k) (G k e))) = csum K (fun k => complex.mul (c k) (mv_jet X D P (G k)))
+  unfold mv_jet mvpoly.fock_pairing
+  have e1 : ∀ idx < sernau.box_card X (fun _ => D), complex.mul (complex.of_real ((mvpoly.mfact X (sernau.box_at X (fun _ => D) idx) : ℕ) : ℝ)) (complex.mul (P (sernau.box_at X (fun _ => D) idx)) (csum K (fun k => complex.mul (c k) (G k (sernau.box_at X (fun _ => D) idx))))) = csum K (fun k => complex.mul (c k) (complex.mul (complex.of_real ((mvpoly.mfact X (sernau.box_at X (fun _ => D) idx) : ℕ) : ℝ)) (complex.mul (P (sernau.box_at X (fun _ => D) idx)) (G k (sernau.box_at X (fun _ => D) idx)))))
+    intro idx hidx
+    rw [← csum.scale_left, ← csum.scale_left]
+    apply csum.congr
+    intro k hk
+    ring
+  rw [csum.congr (sernau.box_card X (fun _ => D)) _ _ e1, csum.swap]
+  apply csum.congr
+  intro k hk
+  rw [csum.scale_left]
+
+-- Lean `Parameters.norm_jet_translate_le` at g = 1 (Cauchy's estimate for the jets of one translate of the integral
+-- vacuum), stated as a property of (σ, c) with Lean's `P.constantBound` = cb and Ω = `P.bigOmega s` = Om: for every
+-- polynomial Q with conjugate growth (T, L, w, A ≥ 0) and |σ c|² / Ω ≤ T, the conjugate of the jet along Q of the jet
+-- series at c · jetScale of every generator H(α⁻¹x)(κ f*) is at most exp(cb (q₁ n + 1)² + w) (2 L + 2)^(φ(q₁) n) A.
+-- Satori's prelude does not prove it (see the report): Lean derives it from the σ-semilinear jet conjugation
+-- (`exists_isJetConjugation`), the Gaussian integral formula for jets (`map_jet_eq_integral`) and the bound
+-- `norm_map_intVacuum_le` for the conjugated vacuum.  The results below are proved from it.
+-> cjg.translate_jet_bound (N0 d s n : ℕ) (u : ℂ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℂ) (cb Om : ℝ) (σ : ℂ → ℂ) (c : ℂ) : Prop :=
+  ∀ (Q : (ℕ → ℕ) → ℂ) (D L : ℕ) (w A T : ℝ), 0 ≤ A → complex.norm_sq (σ c) / Om ≤ T →
+    cjg.has_conjugate_growth (euler_totient (cm_N1 N0 s) * n) D σ Q T L w A → ∀ x : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n x →
+      complex.abs (σ (mv_jet (euler_totient (cm_N1 N0 s) * n) D Q (csd.jet_series d (cm_N1 N0 s) n (complex.mul c (ctf.jet_scale N0 d s u)) (csd.gen d (cm_N1 N0 s) n fs kp x)))) ≤
+        exp (cb * (((cm_N1 N0 s) : ℝ) * (n : ℝ) + 1) ^ 2 + w) * (2 * (L : ℝ) + 2) ^ (euler_totient (cm_N1 N0 s) * n) * A
+
+-- The jet series of a vacuum combination is the combination of the jet series of its generators.
++ cjg.jet_comb (N0 d s n : ℕ) (hP : cm_params N0 d) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hcc : cti.common_charts d (cm_N1 N0 s) n fs) (kp : ℂ)
+    (K : ℕ) (r : ℕ → ℂ) (x : ℕ → ℕ → ℂ) (hx : ∀ k < K, cthj.rat_vec d (cm_N1 N0 s) n (x k)) (a : ℂ) (D : ℕ) (Q : (ℕ → ℕ) → ℂ) :
+    mv_jet (euler_totient (cm_N1 N0 s) * n) D Q (csd.jet_series d (cm_N1 N0 s) n a (fun z => csum K (fun k => complex.mul (r k) (csd.gen d (cm_N1 N0 s) n fs kp (x k) z)))) =
+      csum K (fun k => complex.mul (r k) (mv_jet (euler_totient (cm_N1 N0 s) * n) D Q (csd.jet_series d (cm_N1 N0 s) n a (csd.gen d (cm_N1 N0 s) n fs kp (x k)))))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hG : ∀ k < K, crp.charted d (cm_N1 N0 s) n ((fun (j : ℕ) => csd.gen d (cm_N1 N0 s) n fs kp (x j)) k)
+    intro k hk
+    exact cjg.charted_gen d (cm_N1 N0 s) n hF fs hcc kp (x k) (hx k hk)
+  have hf := cjg.charted_comb d (cm_N1 N0 s) n hF fs hcc kp K r x hx
+  have hth : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (fun z => csum K (fun k => complex.mul (r k) (csd.gen d (cm_N1 N0 s) n fs kp (x k) z))) y = csum K (fun k => complex.mul (r k) (ctd.theta d (cm_N1 N0 s) n ((fun (j : ℕ) => csd.gen d (cm_N1 N0 s) n fs kp (x j)) k) y))
+    intro y
+    exact cti.theta_csum d (cm_N1 N0 s) n K r (fun (j : ℕ) => csd.gen d (cm_N1 N0 s) n fs kp (x j)) hG y
+  have heq := csd.jet_series_eq_of_theta_eq d (cm_N1 N0 s) n K a _ hf r (fun (j : ℕ) => csd.gen d (cm_N1 N0 s) n fs kp (x j)) hG hth
+  rw [csdd.jet_congr (euler_totient (cm_N1 N0 s) * n) D Q _ _ heq]
+  exact cjg.jet_csum (euler_totient (cm_N1 N0 s) * n) D K Q r (fun (j : ℕ) => csd.jet_series d (cm_N1 N0 s) n a (csd.gen d (cm_N1 N0 s) n fs kp (x j)))
+
+-- Lean `Parameters.norm_jet_le_of_isVacuumCombination` at g = h = 1 (so `pairWeil` is the identity), from the bound for
+-- one translate (`cjg.translate_jet_bound`): for a vacuum combination f of size B, 0 ≤ A, |σ c|² / Ω ≤ T and Q with
+-- conjugate growth, |σ(jet_Q (jet series of f at c · jetScale))| ≤ jetSizeBound · A.
++ cjg.norm_jet_le_of_is_vacuum_combination (N0 d s n : ℕ) (hP : cm_params N0 d) (u : ℂ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℂ)
+    (hD : csd.int_datum N0 d s n fs kp) (cb Om : ℝ) (σ : ℂ → ℂ) (hσ : cfield_aut σ) (c : ℂ)
+    (htr : cjg.translate_jet_bound N0 d s n u fs kp cb Om σ c) (B : ℝ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hf : cjg.is_vacuum_combination d (cm_N1 N0 s) n fs kp B f) (Q : (ℕ → ℕ) → ℂ) (D L : ℕ) (w A T : ℝ) (hA : 0 ≤ A)
+    (hT : complex.norm_sq (σ c) / Om ≤ T) (hQ : cjg.has_conjugate_growth (euler_totient (cm_N1 N0 s) * n) D σ Q T L w A) :
+    complex.abs (σ (mv_jet (euler_totient (cm_N1 N0 s) * n) D Q (csd.jet_series d (cm_N1 N0 s) n (complex.mul c (ctf.jet_scale N0 d s u)) f))) ≤
+      cjg.jet_size_bound cb (cm_N1 N0 s) n B L w * A
+  unfold csd.int_datum at hD
+  have hcc := hD.1.2.2
+  unfold cjg.is_vacuum_combination at hf
+  obtain ⟨K, r, x, hx, hr, hfe⟩ := hf
+  rw [hfe, cjg.jet_comb N0 d s n hP fs hcc kp K r x hx (complex.mul c (ctf.jet_scale N0 d s u)) D Q, cfield_aut.csum σ hσ]
+  set C : ℝ := exp (cb * (((cm_N1 N0 s) : ℝ) * (n : ℝ) + 1) ^ 2 + w) * (2 * (L : ℝ) + 2) ^ (euler_totient (cm_N1 N0 s) * n) with hC
+  have t1 := cti.abs_csum_le K (fun k => σ (complex.mul (r k) (mv_jet (euler_totient (cm_N1 N0 s) * n) D Q (csd.jet_series d (cm_N1 N0 s) n (complex.mul c (ctf.jet_scale N0 d s u)) (csd.gen d (cm_N1 N0 s) n fs kp (x k))))))
+  have t2 : (∑ k < K, complex.abs (σ (complex.mul (r k) (mv_jet (euler_totient (cm_N1 N0 s) * n) D Q (csd.jet_series d (cm_N1 N0 s) n (complex.mul c (ctf.jet_scale N0 d s u)) (csd.gen d (cm_N1 N0 s) n fs kp (x k))))))) ≤ ∑ k < K, (C * A) * complex.abs (σ (r k))
+    apply sum_le.real
+    intro k hk
+    rw [hσ.2.2.1, complex.abs_mul]
+    have b := htr Q D L w A T hA hT hQ (x k) (hx k hk)
+    rw [← hC] at b
+    have n1 := complex.abs_nonneg (σ (r k))
+    have k2 := mul_le_mul_of_nonneg_left.real _ _ _ b n1
+    linarith
+  rw [sum_const_mul.real] at t2
+  have hL := cast_nonneg.real L
+  have hC0 : 0 ≤ C
+    rw [hC]
+    have e0 := exp_pos (cb * (((cm_N1 N0 s) : ℝ) * (n : ℝ) + 1) ^ 2 + w)
+    have p0 := pow_nonneg.real (2 * (L : ℝ) + 2) (euler_totient (cm_N1 N0 s) * n) (by linarith)
+    exact mul_nonneg.real _ _ (by linarith) p0
+  have hCA : 0 ≤ C * A := mul_nonneg.real _ _ hC0 hA
+  have hB := hr σ hσ
+  have t3 := mul_le_mul_of_nonneg_left.real _ _ _ hB hCA
+  rw [cjg.jet_size_bound_eq, ← hC]
+  nlinarith
+
+-- ====================================================================================
+-- SECTION 6: DUALITY FOR THE GRAM NORM AND THE SCHUR JETS
+-- ====================================================================================
+
+-- (Ports of two private helpers of algebra/weyl_cartan_products.sat.)
++ cjg.pairing_hermitian_conj (n : ℕ) (G : ℕ → ℕ → ℂ) (hG : cmat.is_hermitian n G) (u v : ℕ → ℂ) :
+    complex.conj (cmat.pairing n G u v) = cmat.pairing n G v u
+  rw [cmat.pairing_double_sum, cmat.pairing_double_sum, csum.conj, csum.swap]
+  apply csum.congr; intro j hj; rw [csum.conj]
+  apply csum.congr; intro i hi
+  rw [complex.conj_mul, complex.conj_mul, complex.conj_conj, ← hG i hi j hj]; ring
+
++ cjg.psd_pairing_cauchy_schwarz (n : ℕ) (G : ℕ → ℕ → ℂ) (hG : cmat.is_psd n G) (u v : ℕ → ℂ) :
+    complex.norm_sq (cmat.pairing n G u v) ≤
+    complex.re (cmat.pairing n G u u) * complex.re (cmat.pairing n G v v)
+  set f : ℕ → ℕ → ℂ := fun a => if a = 0 then u else v with hf_def
+  set M : ℕ → ℕ → ℂ := fun a b => cmat.pairing n G (f a) (f b) with hM_def
+  have hM_psd : cmat.is_psd 2 M := by
+    refine ⟨?_, ?_⟩
+    · intro a _ b _; rw [hM_def]; exact (cjg.pairing_hermitian_conj n G hG.1 (f b) (f a)).symm
+    · intro w
+      set z : ℕ → ℂ := fun i => complex.add (complex.mul (w 0) (u i)) (complex.mul (w 1) (v i)) with hz_def
+      have hpair : cmat.pairing 2 M w w = cmat.pairing n G z z := by
+        rw [cmat.pairing_double_sum 2 M w w, cmat.pairing_double_sum n G z z]
+        have h2 : (2 : ℕ) = 0 + 1 + 1 := rfl
+        have h01 : (0 : ℕ) + 1 = 1 := rfl
+        have h00 : (0 : ℕ) = 0 := rfl
+        have h10 : (1 : ℕ) ≠ 0 := by omega
+        rw [h2, csum.succ, csum.succ, csum.zero, complex.add_zero_l]
+        rw [csum.succ, csum.succ, csum.zero, complex.add_zero_l]
+        rw [csum.succ, csum.succ, csum.zero, complex.add_zero_l]
+        rw [h01, hM_def, hf_def, if_pos h00, if_neg h10]
+        rw [cmat.pairing_double_sum, cmat.pairing_double_sum, cmat.pairing_double_sum, cmat.pairing_double_sum]
+        have hpull : ∀ (a b : ℂ) (p q : ℕ → ℂ),
+            complex.mul a (complex.mul (csum n (fun i => csum n (fun j => complex.mul (complex.conj (p i)) (complex.mul (G i j) (q j))))) b) =
+            csum n (fun i => csum n (fun j => complex.mul a (complex.mul (complex.mul (complex.conj (p i)) (complex.mul (G i j) (q j))) b))) := by
+          intro a b p q
+          rw [← csum.scale_right, ← csum.scale_left]
+          apply csum.congr; intro i _; rw [← csum.scale_right, ← csum.scale_left]
+        rw [hpull, hpull, hpull, hpull, ← csum.add, ← csum.add, ← csum.add]
+        apply csum.congr; intro i _
+        rw [← csum.add, ← csum.add, ← csum.add]
+        apply csum.congr; intro j _
+        rw [hz_def, complex.conj_add, complex.conj_mul, complex.conj_mul]; ring
+      rw [hpair]; exact hG.2 z
+  have hcs := cmat.psd_cauchy_schwarz 2 M hM_psd 0 1 (by omega) (by omega)
+  have h00 : (0 : ℕ) = 0 := rfl
+  have h10 : (1 : ℕ) ≠ 0 := by omega
+  rw [hM_def, hf_def, if_pos h00, if_neg h10] at hcs
+  exact hcs
+
++ cjg.abs_of_real (x : ℝ) (hx : 0 ≤ x) : complex.abs (complex.of_real x) = x
+  have s := complex.abs_sq (complex.of_real x)
+  have e : complex.norm_sq (complex.of_real x) = x * x := by unfold complex.norm_sq; simp
+  rw [e] at s
+  have nn := complex.abs_nonneg (complex.of_real x)
+  nlinarith
+
+-- Lean `sqrt_weylNormSq_le_of_dual`: the Gram norm of σ ∘ v is at most B if |σ(y · v)| ≤ B for every covector y whose
+-- conjugate has dual Gram norm at most one.
++ cjg.sqrt_weyl_norm_sq_le_of_dual (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (σ : ℂ → ℂ) (hσ : cfield_aut σ) (v : ℕ → ℂ) (B : ℝ) (hB : 0 ≤ B)
+    (h : ∀ y : ℕ → ℂ, (∀ η : ℕ → ℂ, complex.abs (σ (csum (schur.fam_dim F n_fam κ_fam) (fun I => complex.mul (y I) (η I)))) ≤ sqrt (schur.weyl_norm_sq F n_fam κ_fam (fun I => σ (η I)))) →
+      complex.abs (σ (csum (schur.fam_dim F n_fam κ_fam) (fun I => complex.mul (y I) (v I)))) ≤ B) :
+    sqrt (schur.weyl_norm_sq F n_fam κ_fam (fun I => σ (v I))) ≤ B
+  have hpsd := cmat.pd_implies_psd (schur.fam_dim F n_fam κ_fam) (schur.weyl_gram_fam F n_fam κ_fam) (schur.weyl_gram_fam_pos_def F n_fam κ_fam)
+  have hnw : schur.weyl_norm_sq F n_fam κ_fam (fun I => σ (v I)) = complex.re (cmat.pairing (schur.fam_dim F n_fam κ_fam) (schur.weyl_gram_fam F n_fam κ_fam) (fun I => σ (v I)) (fun I => σ (v I))) := by rfl
+  have hn0 := schur.weyl_norm_sq_nonneg F n_fam κ_fam (fun I => σ (v I))
+  by_cases hz : schur.weyl_norm_sq F n_fam κ_fam (fun I => σ (v I)) = 0
+  · rw [hz, sqrt_zero]
+    exact hB
+  · have hpos : 0 < schur.weyl_norm_sq F n_fam κ_fam (fun I => σ (v I)) := by
+      by_contra hle
+      have e : schur.weyl_norm_sq F n_fam κ_fam (fun I => σ (v I)) = 0 := by linarith
+      exact hz e
+    set nw : ℝ := schur.weyl_norm_sq F n_fam κ_fam (fun I => σ (v I)) with hnw_def
+    have ss := sqrt_spec nw hn0
+    set s : ℝ := sqrt nw with hs_def
+    have hs : 0 < s := by nlinarith
+    obtain ⟨g, hg⟩ := hσ.2.2.2
+    have hkey : ∀ η : ℕ → ℂ, σ (csum (schur.fam_dim F n_fam κ_fam) (fun I => complex.mul (g (complex.mul (complex.of_real (1 / s)) (csum (schur.fam_dim F n_fam κ_fam) (fun J => complex.mul (complex.conj (σ (v J))) (schur.weyl_gram_fam F n_fam κ_fam J I))))) (η I))) = complex.mul (complex.of_real (1 / s)) (cmat.pairing (schur.fam_dim F n_fam κ_fam) (schur.weyl_gram_fam F n_fam κ_fam) (fun I => σ (v I)) (fun I => σ (η I)))
+      intro η
+      rw [cfield_aut.csum σ hσ, cmat.pairing_double_sum, csum.swap, ← csum.scale_left]
+      apply csum.congr
+      intro I hI
+      rw [hσ.2.2.1, (hg _).1, ← csum.scale_left, ← csum.scale_right, ← csum.scale_left]
+      apply csum.congr
+      intro J hJ
+      ring
+    have hy : ∀ η : ℕ → ℂ, complex.abs (σ (csum (schur.fam_dim F n_fam κ_fam) (fun I => complex.mul (g (complex.mul (complex.of_real (1 / s)) (csum (schur.fam_dim F n_fam κ_fam) (fun J => complex.mul (complex.conj (σ (v J))) (schur.weyl_gram_fam F n_fam κ_fam J I))))) (η I)))) ≤ sqrt (schur.weyl_norm_sq F n_fam κ_fam (fun I => σ (η I)))
+      intro η
+      rw [hkey η, complex.abs_mul, cjg.abs_of_real (1 / s) (by have k := one_div_pos.real s hs; linarith)]
+      have cs := cjg.psd_pairing_cauchy_schwarz (schur.fam_dim F n_fam κ_fam) (schur.weyl_gram_fam F n_fam κ_fam) hpsd (fun I => σ (v I)) (fun I => σ (η I))
+      have hm : schur.weyl_norm_sq F n_fam κ_fam (fun I => σ (η I)) = complex.re (cmat.pairing (schur.fam_dim F n_fam κ_fam) (schur.weyl_gram_fam F n_fam κ_fam) (fun I => σ (η I)) (fun I => σ (η I))) := by rfl
+      rw [← hnw, ← hm] at cs
+      have m0 := schur.weyl_norm_sq_nonneg F n_fam κ_fam (fun I => σ (η I))
+      have sm := sqrt_spec (schur.weyl_norm_sq F n_fam κ_fam (fun I => σ (η I))) m0
+      have sq := complex.abs_sq (cmat.pairing (schur.fam_dim F n_fam κ_fam) (schur.weyl_gram_fam F n_fam κ_fam) (fun I => σ (v I)) (fun I => σ (η I)))
+      have a0 := complex.abs_nonneg (cmat.pairing (schur.fam_dim F n_fam κ_fam) (schur.weyl_gram_fam F n_fam κ_fam) (fun I => σ (v I)) (fun I => σ (η I)))
+      have t0 : 0 ≤ s * sqrt (schur.weyl_norm_sq F n_fam κ_fam (fun I => σ (η I))) := mul_nonneg.real _ _ (by linarith) (sqrt_nonneg (schur.weyl_norm_sq F n_fam κ_fam (fun I => σ (η I))))
+      have tt : (s * sqrt (schur.weyl_norm_sq F n_fam κ_fam (fun I => σ (η I)))) * (s * sqrt (schur.weyl_norm_sq F n_fam κ_fam (fun I => σ (η I)))) = (s * s) * (sqrt (schur.weyl_norm_sq F n_fam κ_fam (fun I => σ (η I))) * sqrt (schur.weyl_norm_sq F n_fam κ_fam (fun I => σ (η I)))) := by ring
+      rw [ss.2, sm.2] at tt
+      have hP : complex.abs (cmat.pairing (schur.fam_dim F n_fam κ_fam) (schur.weyl_gram_fam F n_fam κ_fam) (fun I => σ (v I)) (fun I => σ (η I))) ≤ s * sqrt (schur.weyl_norm_sq F n_fam κ_fam (fun I => σ (η I)))
+        by_contra hlt
+        have hlt2 : s * sqrt (schur.weyl_norm_sq F n_fam κ_fam (fun I => σ (η I))) < complex.abs (cmat.pairing (schur.fam_dim F n_fam κ_fam) (schur.weyl_gram_fam F n_fam κ_fam) (fun I => σ (v I)) (fun I => σ (η I))) := by linarith
+        nlinarith
+      have hiv : 1 / s * s = 1 := by field_simp
+      have k1 := mul_le_mul_of_nonneg_left.real _ _ (1 / s) hP (by have k := one_div_pos.real s hs; linarith)
+      have e1 : 1 / s * (s * sqrt (schur.weyl_norm_sq F n_fam κ_fam (fun I => σ (η I)))) = sqrt (schur.weyl_norm_sq F n_fam κ_fam (fun I => σ (η I))) := by field_simp
+      linarith
+    have hb := h _ hy
+    rw [hkey v] at hb
+    have hherm := cjg.pairing_hermitian_conj (schur.fam_dim F n_fam κ_fam) (schur.weyl_gram_fam F n_fam κ_fam) hpsd.1 (fun I => σ (v I)) (fun I => σ (v I))
+    have hreal : cmat.pairing (schur.fam_dim F n_fam κ_fam) (schur.weyl_gram_fam F n_fam κ_fam) (fun I => σ (v I)) (fun I => σ (v I)) = complex.of_real nw
+      apply complex.ext
+      · rw [complex.of_real_re, hnw_def]
+        rfl
+      · rw [complex.of_real_im]
+        have c1 : complex.im (complex.conj (cmat.pairing (schur.fam_dim F n_fam κ_fam) (schur.weyl_gram_fam F n_fam κ_fam) (fun I => σ (v I)) (fun I => σ (v I)))) = complex.im (cmat.pairing (schur.fam_dim F n_fam κ_fam) (schur.weyl_gram_fam F n_fam κ_fam) (fun I => σ (v I)) (fun I => σ (v I))) := by rw [hherm]
+        rw [complex.conj_im] at c1
+        linarith
+    rw [hreal, complex.abs_mul, cjg.abs_of_real (1 / s) (by have k := one_div_pos.real s hs; linarith), cjg.abs_of_real nw hn0] at hb
+    have e : 1 / s * nw = s := by rw [← ss.2]; field_simp
+    linarith
+
+-- Lean `dotProduct_schurJet_mulVec`: y · (schurJet F ξ) is the jet of F along the coefficient polynomial.
++ cjg.jet_schur_coeff_poly (nP N n : ℕ) (κ : ℕ → ℕ → ℕ) (y ξ : ℕ → ℂ) (G : (ℕ → ℕ) → ℂ) :
+    mv_jet (nP * (N * n)) (boxes nP N κ) (cjg.schur_coeff_poly nP N n κ y ξ) G =
+      csum (schur.fam_card nP N κ) (fun I => complex.mul (y I) (csum (schur.fam_card nP n κ) (fun J => complex.mul (schur_jet nP N n κ G (schur.fam_index nP N κ I) (schur.fam_index nP n κ J)) (ξ J))))
+  unfold cjg.schur_coeff_poly mv_jet
+  rw [csm.fock_lc]
+  apply csum.congr
+  intro I hI
+  rw [csm.fock_lc]
+  have e : csum (schur.fam_card nP n κ) (fun t => complex.mul (ξ t) (mvpoly.fock_pairing (nP * (N * n)) (boxes nP N κ) (schur.generic_entry nP N n κ (schur.fam_index nP N κ I) (schur.fam_index nP n κ t)) G)) = csum (schur.fam_card nP n κ) (fun J => complex.mul (schur_jet nP N n κ G (schur.fam_index nP N κ I) (schur.fam_index nP n κ J)) (ξ J))
+    apply csum.congr
+    intro J hJ
+    unfold schur_jet mv_jet
+    ring
+  rw [e]
+
+-- Lean `Parameters.sqrt_weylNormSq_schurJet_le_of_isVacuumCombination` at g = h = 1, from the bound for one translate
+-- (`cjg.translate_jet_bound`, on the space of N × n matrices: rank N n): for a vacuum combination f of size B, every
+-- L ≥ 1 and κ fitting the ranks n ≤ N, the Schur jet matrix of the jet series of f at c · jetScale multiplies the Gram
+-- norm of σ ∘ ξ by at most jetSizeBound(B, L, w) with w = `cjg.schur_growth_exponent` at u = log(|σ c|² / Ω).
++ cjg.sqrt_weyl_norm_sq_schur_jet_le_of_is_vacuum_combination (N0 d s N n : ℕ) (hP : cm_params N0 d) (u : ℂ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℂ)
+    (hD : csd.int_datum N0 d s (N * n) fs kp) (cb Om : ℝ) (σ : ℂ → ℂ) (hσ : cfield_aut σ) (c : ℂ)
+    (htr : cjg.translate_jet_bound N0 d s (N * n) u fs kp cb Om σ c) (B : ℝ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hf : cjg.is_vacuum_combination d (cm_N1 N0 s) (N * n) fs kp B f) (L : ℕ) (hL : 1 ≤ L) (κ : ℕ → ℕ → ℕ)
+    (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ)) (ξ : ℕ → ℂ) :
+    sqrt (schur.weyl_norm_sq (euler_totient (cm_N1 N0 s)) (fun _ => N) κ (fun I => σ (csum (schur.fam_card (euler_totient (cm_N1 N0 s)) n κ) (fun J => complex.mul (schur_jet (euler_totient (cm_N1 N0 s)) N n κ (csd.jet_series d (cm_N1 N0 s) (N * n) (complex.mul c (ctf.jet_scale N0 d s u)) f) (schur.fam_index (euler_totient (cm_N1 N0 s)) N κ I) (schur.fam_index (euler_totient (cm_N1 N0 s)) n κ J)) (ξ J))))) ≤
+      cjg.jet_size_bound cb (cm_N1 N0 s) (N * n) B L (cjg.schur_growth_exponent (euler_totient (cm_N1 N0 s)) n N κ L (log (complex.norm_sq (σ c) / Om))) * sqrt (schur.weyl_norm_sq (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (fun J => σ (ξ J)))
+  have hf2 := hf
+  unfold cjg.is_vacuum_combination at hf2
+  obtain ⟨K, r, x, hx, hr, hfe⟩ := hf2
+  have hB0 : 0 ≤ B
+    have a := hr σ hσ
+    have b : 0 ≤ ∑ k < K, complex.abs (σ (r k))
+      apply sum_nonneg.real
+      intro k hk
+      exact complex.abs_nonneg (σ (r k))
+    linarith
+  have hJ0 : 0 ≤ cjg.jet_size_bound cb (cm_N1 N0 s) (N * n) B L (cjg.schur_growth_exponent (euler_totient (cm_N1 N0 s)) n N κ L (log (complex.norm_sq (σ c) / Om)))
+    unfold cjg.jet_size_bound
+    exact mul_nonneg.real _ _ hB0 (by have e := exp_pos (cb * (((cm_N1 N0 s) : ℝ) * ((N * n : ℕ) : ℝ) + 1) ^ 2 + ((euler_totient (cm_N1 N0 s) * (N * n) : ℕ) : ℝ) * log (2 * (L : ℝ) + 2) + cjg.schur_growth_exponent (euler_totient (cm_N1 N0 s)) n N κ L (log (complex.norm_sq (σ c) / Om))); linarith)
+  have hA0 := sqrt_nonneg (schur.weyl_norm_sq (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (fun J => σ (ξ J)))
+  apply cjg.sqrt_weyl_norm_sq_le_of_dual (euler_totient (cm_N1 N0 s)) (fun _ => N) κ σ hσ _ _ (mul_nonneg.real _ _ hJ0 hA0)
+  intro y hy
+  rw [← cjg.fam_card_eq N κ (euler_totient (cm_N1 N0 s))] at hy ⊢
+  rw [← cjg.jet_schur_coeff_poly (euler_totient (cm_N1 N0 s)) N n κ y ξ]
+  have hQ := cjg.has_conjugate_growth_schur_coeff_poly (euler_totient (cm_N1 N0 s)) N n κ hκ σ hσ y hy ξ L hL (log (complex.norm_sq (σ c) / Om))
+  have hT : complex.norm_sq (σ c) / Om ≤ exp (log (complex.norm_sq (σ c) / Om))
+    by_cases hpos : 0 < complex.norm_sq (σ c) / Om
+    · rw [exp_log _ hpos]
+      linarith
+    · have e := exp_pos (log (complex.norm_sq (σ c) / Om))
+      linarith
+  exact cjg.norm_jet_le_of_is_vacuum_combination N0 d s (N * n) hP u fs kp hD cb Om σ hσ c htr B f hf (cjg.schur_coeff_poly (euler_totient (cm_N1 N0 s)) N n κ y ξ) (boxes (euler_totient (cm_N1 N0 s)) N κ) L (cjg.schur_growth_exponent (euler_totient (cm_N1 N0 s)) n N κ L (log (complex.norm_sq (σ c) / Om))) (sqrt (schur.weyl_norm_sq (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (fun J => σ (ξ J)))) (exp (log (complex.norm_sq (σ c) / Om))) hA0 hT hQ
+
+-- ====================================================================================
+-- SECTION 7: THE LATTICE OF RATIONAL VECTORS AND THE VACUUM (standard space, identity point)
+-- ====================================================================================
+
+-- ‖archCoords γ‖² for γ ∈ Eⁿ on the standard space: ∑_(i < n) ∑_(a < φ(q₁)) |Φ_a(γ_i)|².
+-> cjg.arch_norm_sq (d N1 n : ℕ) (γ : ℕ → ℂ) : ℝ := ∑ i < n, ∑ a < euler_totient N1, complex.norm_sq (ctp.emb d N1 a (γ i))
+
+-- Lean `Parameters.exists_intCast_eq_norm_archCoords_sq` (W = stdSpace, point 1): if every α⁻¹γ_i is integral
+-- (γ_i ∈ 𝔞₀, `ctf.in_lattice`), ‖archCoords γ‖² is an integer (here a natural number).
++ cjg.exists_nat_eq_arch_norm_sq (N0 d s n : ℕ) (hP : cm_params N0 d) (γ : ℕ → ℂ) (hγ : ∀ i < n, ctf.in_lattice d (cm_N1 N0 s) (γ i)) :
+    ∃ ν : ℕ, (ν : ℝ) = cjg.arch_norm_sq d (cm_N1 N0 s) n γ
+  have hrec : ∀ m : ℕ, m ≤ n → ∃ ν : ℕ, (ν : ℝ) = ∑ i < m, ∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (ctp.emb d (cm_N1 N0 s) a (γ i))
+    intro m
+    induction m with h0 r ih hr
+    · refine ⟨0, ?_⟩
+      rw [sum_below_zero]
+      norm_num
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      obtain ⟨ν, hν⟩ := ih (by omega)
+      obtain ⟨μ, hμ⟩ := csv.exists_nat_eq_sum_norm_sq N0 d s hP (γ r) (hγ r (by omega))
+      refine ⟨ν + μ, ?_⟩
+      rw [sum_below_succ, cast_add.real, hν, hμ]
+  unfold cjg.arch_norm_sq
+  exact hrec n (by omega)
+
++ cjg.term_le_sum (f : ℕ → ℝ) (n : ℕ) (h : ∀ i < n, 0 ≤ f i) (j : ℕ) (hj : j < n) : f j ≤ ∑ i < n, f i
+  have hrec : ∀ m : ℕ, m ≤ n → j < m → f j ≤ ∑ i < m, f i
+    intro m
+    induction m with hb1 hb2 r ih hr1 hr2
+    · omega
+    · rw [succ_eq_add_one.nat] at hr1 hr2 ⊢
+      rw [sum_below_succ]
+      have s0 : 0 ≤ ∑ i < r, f i := sum_nonneg.real f r (by intro i hi; exact h i (by omega))
+      by_cases hjr : j = r
+      · rw [hjr]
+        linarith
+      · have a := ih (by omega) (by omega)
+        have b := h r (by omega)
+        linarith
+  exact hrec n (by omega) hj
+
+-- Lean `Parameters.one_le_norm_archCoords_sub` (W = stdSpace, point 1): distinct vectors γ ≠ δ of 𝔞₀ⁿ have archimedean
+-- images at distance at least 1.
++ cjg.one_le_norm_arch_sub (N0 d s n : ℕ) (hP : cm_params N0 d) (γ δ : ℕ → ℂ) (hγ : ∀ i < n, ctf.in_lattice d (cm_N1 N0 s) (γ i))
+    (hδ : ∀ i < n, ctf.in_lattice d (cm_N1 N0 s) (δ i)) (hne : ∃ i : ℕ, i < n ∧ γ i ≠ δ i) :
+    1 ≤ sqrt (∑ i < n, ∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (complex.sub (ctp.emb d (cm_N1 N0 s) a (γ i)) (ctp.emb d (cm_N1 N0 s) a (δ i))))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hsub : ∀ i < n, ctf.in_lattice d (cm_N1 N0 s) (complex.sub (γ i) (δ i))
+    intro i hi
+    have hm1 : cm_int d (cm_N1 N0 s) (c_of_int (-1)) := cm_int.of_quad_int d (cm_N1 N0 s) hF.d4 hF.N1_pos (c_of_int (-1)) (quad_int.of_int d (-1))
+    have a := csv.in_lattice_int_mul d (cm_N1 N0 s) hF (c_of_int (-1)) (δ i) hm1 (hδ i hi)
+    have b := csv.in_lattice_add d (cm_N1 N0 s) hF (γ i) (complex.mul (c_of_int (-1)) (δ i)) (hγ i hi) a
+    have e : complex.add (γ i) (complex.mul (c_of_int (-1)) (δ i)) = complex.sub (γ i) (δ i)
+      unfold c_of_int
+      apply complex.ext <;> simp <;> ring
+    rw [e] at b
+    exact b
+  have hsum : (∑ i < n, ∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (complex.sub (ctp.emb d (cm_N1 N0 s) a (γ i)) (ctp.emb d (cm_N1 N0 s) a (δ i)))) = cjg.arch_norm_sq d (cm_N1 N0 s) n (fun i => complex.sub (γ i) (δ i))
+    unfold cjg.arch_norm_sq
+    apply sum_congr.real
+    intro i hi
+    apply sum_congr.real
+    intro a ha
+    have hpl := ctp.place_spec (cm_N1 N0 s) a ha
+    unfold ctp.emb
+    rw [cm_gal.map_sub d (cm_N1 N0 s) (ctp.place (cm_N1 N0 s) a) hF.prime hF.d4 hF.N1_pos hF.not_dvd hpl.2.1 (γ i) (δ i) (hγ i hi).1 (hδ i hi).1]
+  rw [hsum]
+  obtain ⟨ν, hν⟩ := cjg.exists_nat_eq_arch_norm_sq N0 d s n hP (fun i => complex.sub (γ i) (δ i)) hsub
+  obtain ⟨i0, hi0, hne0⟩ := hne
+  have hφ := euler_totient.pos (cm_N1 N0 s) hF.N1_pos
+  have hz : complex.sub (γ i0) (δ i0) ≠ complex.zero
+    intro h0
+    apply hne0
+    have e : γ i0 = complex.add (complex.sub (γ i0) (δ i0)) (δ i0) := by ring
+    rw [h0] at e
+    rw [e]
+    ring
+  have hemb : ctp.emb d (cm_N1 N0 s) 0 (complex.sub (γ i0) (δ i0)) ≠ complex.zero
+    rw [ctp.emb_eq_aut d (cm_N1 N0 s) 0 hF (by omega) _ (hsub i0 hi0).1]
+    exact cfield_aut.ne_zero _ (ctp.emb_aut d (cm_N1 N0 s) 0 hF (by omega)) _ hz
+  have hpos := complex.norm_sq_pos _ hemb
+  have hin : ∀ i < n, 0 ≤ ∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (ctp.emb d (cm_N1 N0 s) a ((fun i => complex.sub (γ i) (δ i)) i))
+    intro i hi
+    apply sum_nonneg.real
+    intro a ha
+    exact complex.norm_sq_nonneg _
+  have t1 := cjg.term_le_sum (fun a => complex.norm_sq (ctp.emb d (cm_N1 N0 s) a (complex.sub (γ i0) (δ i0)))) (euler_totient (cm_N1 N0 s)) (by intro a ha; exact complex.norm_sq_nonneg (ctp.emb d (cm_N1 N0 s) a (complex.sub (γ i0) (δ i0)))) 0 (by omega)
+  have t2 := cjg.term_le_sum (fun i => ∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (ctp.emb d (cm_N1 N0 s) a ((fun i => complex.sub (γ i) (δ i)) i))) n hin i0 hi0
+  have hνpos : (0 : ℝ) < (ν : ℝ)
+    rw [hν]
+    unfold cjg.arch_norm_sq
+    linarith
+  have hν1 : 1 ≤ ν := by
+    have c := (cast_pos.real ν).mp hνpos
+    omega
+  have hν1r : (1 : ℝ) ≤ (ν : ℝ)
+    have c := (cast_le.real 1 ν).mpr hν1
+    norm_num at c
+  have s1 := sqrt_le_sqrt 1 (ν : ℝ) (by norm_num) hν1r
+  have e1 : sqrt 1 = 1 := sqrt_eq_of_mul_self 1 1 (by norm_num) (by norm_num)
+  rw [e1, hν] at s1
+  exact s1
+
++ cjg.sum_swap (f : ℕ → ℕ → ℝ) (m : ℕ) : ∀ n : ℕ, (∑ i < n, ∑ a < m, f i a) = ∑ a < m, ∑ i < n, f i a
+  intro n
+  induction n with r ih
+  · rw [sum_below_zero]
+    have e : ∀ a < m, (∑ i < 0, f i a) = 0
+      intro a ha
+      rw [sum_below_zero]
+    rw [sum_congr.real _ (fun (_ : ℕ) => 0) m e, sum_const.real]
+    ring
+  · rw [succ_eq_add_one.nat, sum_below_succ, ih]
+    have e : ∀ a < m, (∑ i < r + 1, f i a) = (∑ i < r, f i a) + f r a
+      intro a ha
+      rw [sum_below_succ]
+    rw [sum_congr.real _ (fun (a : ℕ) => (∑ i < r, f i a) + f r a) m e, sum_add.real]
+
+-- ∑_(p < φ(q₁) n) |Φ_(p / n)(γ_(p % n))|² = ‖archCoords γ‖².
++ cjg.sum_norm_sq_coord (d N1 n : ℕ) (γ : ℕ → ℂ) :
+    (∑ p < euler_totient N1 * n, complex.norm_sq (ctp.coord d N1 n γ p)) = cjg.arch_norm_sq d N1 n γ
+  rw [← cjg.sum_flat (fun (p : ℕ) => complex.norm_sq (ctp.coord d N1 n γ p)) n (euler_totient N1)]
+  unfold cjg.arch_norm_sq
+  rw [cjg.sum_swap (fun (i : ℕ) (a : ℕ) => complex.norm_sq (ctp.emb d N1 a (γ i))) (euler_totient N1) n]
+  apply sum_congr.real
+  intro a ha
+  apply sum_congr.real
+  intro i hi
+  have dm := ctd.div_mod a i n hi
+  unfold ctp.coord
+  rw [dm.1, dm.2]
+
++ cjg.abs_fin_vacuum_le_one (d N n : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ) : complex.abs (cm_adelic.vacuum d N n z) ≤ 1
+  rw [cm_adelic.vacuum_eq d N n z]
+  by_cases yes : cm_adelic.integral_at cfin_place n z
+  · rw [if_pos yes, cm_finite_phase.unit]
+    linarith
+  · rw [if_neg yes, complex.abs_zero]
+    linarith
+
+-- Lean `norm_realVac`: the archimedean vacuum has modulus exp(−|y|²/2).
++ cjg.abs_fock_vacuum (X : ℕ) (y : ℕ → ℂ) : complex.abs (fock.vacuum X y) = exp (-(∑ i < X, complex.norm_sq (y i)) / 2)
+  unfold fock.vacuum
+  rw [cjg.abs_of_real (exp (-complex.re (cdot X y y) / 2)) (exp_nonneg (-complex.re (cdot X y y) / 2)), cdot.self_re]
+
+-- Lean `Parameters.norm_vacuumFn_vecAtPoint_le` (W = stdSpace, point 1): the vacuum at the rational vector γ, i.e. the
+-- archimedean Gaussian at the real image of γ times the finite vacuum at α⁻¹γ, has modulus at most
+-- exp(−π ‖archCoords γ‖² / √d).
++ cjg.abs_vacuum_value_le (d N1 n : ℕ) (γ : ℕ → ℂ) :
+    complex.abs (complex.mul (fock.vacuum (euler_totient N1 * n) (ctd.real_image d N1 n γ)) (cm_adelic.vacuum d N1 n (cm_adelic.diagonal d N1 γ))) ≤
+      exp (-(pi / sqrt (d : ℝ) * cjg.arch_norm_sq d N1 n γ))
+  rw [complex.abs_mul, cjg.abs_fock_vacuum]
+  have e1 : ∀ p < euler_totient N1 * n, complex.norm_sq (ctd.real_image d N1 n γ p) = (2 * pi / sqrt (d : ℝ)) * complex.norm_sq (ctp.coord d N1 n γ p)
+    intro p hp
+    unfold ctd.real_image
+    rw [if_pos hp, complex.norm_sq_mul]
+    have k : complex.norm_sq (ctd.kap d) = 2 * pi / sqrt (d : ℝ)
+      have a := complex.mul_conj (ctd.kap d)
+      have b : complex.conj (ctd.kap d) = ctd.kap d := by unfold ctd.kap; rw [complex.conj_of_real]
+      rw [b, ctd.kap_sq] at a
+      have c : complex.re (complex.of_real (2 * pi / sqrt (d : ℝ))) = complex.re (complex.of_real (complex.norm_sq (ctd.kap d))) := by rw [a]
+      rw [complex.of_real_re, complex.of_real_re] at c
+      linarith
+    rw [k]
+  rw [sum_congr.real _ _ (euler_totient N1 * n) e1, sum_const_mul.real, cjg.sum_norm_sq_coord]
+  have hv := cjg.abs_fin_vacuum_le_one d N1 n (cm_adelic.diagonal d N1 γ)
+  have hv0 := complex.abs_nonneg (cm_adelic.vacuum d N1 n (cm_adelic.diagonal d N1 γ))
+  have e2 : -(2 * pi / sqrt (d : ℝ) * cjg.arch_norm_sq d N1 n γ) / 2 = -(pi / sqrt (d : ℝ) * cjg.arch_norm_sq d N1 n γ) := by rw [div_def.real (2 * pi) (sqrt (d : ℝ)), div_def.real pi (sqrt (d : ℝ))]; ring
+  rw [e2]
+  have ep := exp_pos (-(pi / sqrt (d : ℝ) * cjg.arch_norm_sq d N1 n γ))
+  nlinarith
+
+-- ====================================================================================
+-- SECTION 8: THE CONSTANT TERM OF THE JETS OF A GENERATOR (rank one, degree zero)
+-- ====================================================================================
+
++ cjg.mfact_zero (X : ℕ) : mvpoly.mfact X sernau.midx_zero = 1
+  unfold mvpoly.mfact sernau.midx_zero
+  have hr : ∀ t : ℕ, nat_prod t (fun _ => fact 0) = 1
+    intro t; induction t with r ihr; exact nat_prod.zero _; rw [succ_eq_add_one.nat, nat_prod.succ, ihr]; have hf0 : fact 0 = 1 := rfl; rw [hf0]; ring
+  exact hr X
+
+-- The constant coefficient of the jet series is the theta value of the vacuum (Lean `constantCoeff_jetSeries`).
++ cjg.jet_series_zero (d N1 n : ℕ) (a : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    csd.jet_series d N1 n a f sernau.midx_zero = cthj.theta (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) (fock.vacuum (euler_totient N1 * n)) f
+  have hm : sernau.is_midx (euler_totient N1 * n) sernau.midx_zero
+    intro x hx
+    rfl
+  have hc : cthj.jet_coeff (euler_totient N1 * n) a sernau.midx_zero = complex.one
+    unfold cthj.jet_coeff
+    rw [cms2.deg_zero, cjg.mfact_zero, ctf.pow_zero, cast_one.real, complex.of_real_one, complex.inv_one, complex.one_mul]
+  unfold csd.jet_series cthj.jet_series
+  rw [hc, complex.one_mul]
+  apply cthj.theta_congr
+  · intro g hg
+    rw [cthj.mono_vec_eq (euler_totient N1 * n) sernau.midx_zero hm, mvpoly.monom_eval_zero, complex.one_mul]
+  · intro g hg
+    rfl
+
+-- The degree-zero case of the translate bound in rank one, from `civ.exists_mul_vac_integral_bounded` (Lean
+-- `norm_gal_intVacuum_le`): there is C such that for every s an integral datum (f*, κ) of rank one exists whose
+-- generators H(α⁻¹x)(κ f*) have jet series with constant coefficient of conjugates at most exp(C q₁²), for every
+-- automorphism σ of ℂ fixing √−d, every scale a and every rational x.
++ cjg.exists_aut_jet_series_zero_le (N0 d : ℕ) (hP : cm_params N0 d) :
+    ∃ C : ℕ, ∀ s : ℕ, ∃ (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℂ), csd.int_datum N0 d s 1 fs kp ∧
+      ∀ σ : ℂ → ℂ, cfield_aut σ → σ (quad_c0 d) = quad_c0 d → ∀ (a : ℂ) (x : ℕ → ℂ), cthj.rat_vec d (cm_N1 N0 s) 1 x →
+        complex.abs (σ (csd.jet_series d (cm_N1 N0 s) 1 a (csd.gen d (cm_N1 N0 s) 1 fs kp x) sernau.midx_zero)) ≤ exp ((C : ℝ) * (cm_N1 N0 s : ℝ) ^ 2)
+  obtain ⟨C, hC⟩ := civ.exists_mul_vac_integral_bounded N0 d hP
+  refine ⟨C, ?_⟩
+  intro s
+  have hF := ctf.field_ok_of_params N0 d s hP
+  obtain ⟨fs, c, hfs, hc, hint, hconj⟩ := hC s
+  have hD : csd.int_datum N0 d s 1 fs c
+    unfold csd.int_datum
+    exact ⟨hfs, hc, hint⟩
+  refine ⟨fs, c, hD, ?_⟩
+  intro σ hσ hw a x hx
+  rw [cjg.jet_series_zero]
+  have e1 : cthj.theta (cthj.rat_vec d (cm_N1 N0 s) 1) (ctd.real_image d (cm_N1 N0 s) 1) (cm_adelic.diagonal d (cm_N1 N0 s)) (fock.vacuum (euler_totient (cm_N1 N0 s) * 1)) (csd.gen d (cm_N1 N0 s) 1 fs c x) = cthj.theta (cthj.rat_vec d (cm_N1 N0 s) 1) (ctd.real_image d (cm_N1 N0 s) 1) (cm_adelic.diagonal d (cm_N1 N0 s)) (fock.vacuum (euler_totient (cm_N1 N0 s) * 1)) (fun z => complex.mul (complex.mul (ctd.semichar d (cm_N1 N0 s) 1 (cm_adelic.diagonal d (cm_N1 N0 s) x)) c) (ctd.rho d (cm_N1 N0 s) 1 x fs z))
+    apply cthj.theta_congr
+    · intro g hg
+      rfl
+    · intro g hg
+      exact csdp.gen_eq_rho d (cm_N1 N0 s) 1 fs c x g
+  rw [e1, cthj.theta_smul_test]
+  have e2 : complex.mul (complex.mul (ctd.semichar d (cm_N1 N0 s) 1 (cm_adelic.diagonal d (cm_N1 N0 s) x)) c) (cthj.theta (cthj.rat_vec d (cm_N1 N0 s) 1) (ctd.real_image d (cm_N1 N0 s) 1) (cm_adelic.diagonal d (cm_N1 N0 s)) (fock.vacuum (euler_totient (cm_N1 N0 s) * 1)) (ctd.rho d (cm_N1 N0 s) 1 x fs)) = complex.mul (ctd.semichar d (cm_N1 N0 s) 1 (cm_adelic.diagonal d (cm_N1 N0 s) x)) (complex.mul c (cthj.theta (cthj.rat_vec d (cm_N1 N0 s) 1) (ctd.real_image d (cm_N1 N0 s) 1) (cm_adelic.diagonal d (cm_N1 N0 s)) (fock.vacuum (euler_totient (cm_N1 N0 s) * 1)) (ctd.rho d (cm_N1 N0 s) 1 x fs))) := by ring
+  rw [e2, hσ.2.2.1, complex.abs_mul, civ.abs_aut_semichar d (cm_N1 N0 s) 1 hF σ hσ x hx, one_mul.real]
+  exact hconj σ hσ hw x hx
+
+#axioms cjg.exp_neg_pi_div_mul_sq_le
+#axioms cjg.sqrt_mul_sq_add_le_of_le
+#axioms cjg.sum_diagram_weight_eq_boxes
+#axioms cjg.jet_size_bound_eq
+#axioms cjg.pow_le_exp_log_fact
+#axioms cjg.sqrt_prod_pow_le_exp
+#axioms cjg.eval_schur_coeff_poly
+#axioms cjg.has_conjugate_growth_schur_coeff_poly
+#axioms cjg.is_vacuum_combination_gen
+#axioms cjg.jet_comb
+#axioms cjg.norm_jet_le_of_is_vacuum_combination
+#axioms cjg.sqrt_weyl_norm_sq_le_of_dual
+#axioms cjg.jet_schur_coeff_poly
+#axioms cjg.sqrt_weyl_norm_sq_schur_jet_le_of_is_vacuum_combination
+#axioms cjg.exists_nat_eq_arch_norm_sq
+#axioms cjg.one_le_norm_arch_sub
+#axioms cjg.abs_fock_vacuum
+#axioms cjg.abs_vacuum_value_le
+#axioms cjg.jet_series_zero
+#axioms cjg.exists_aut_jet_series_zero_le

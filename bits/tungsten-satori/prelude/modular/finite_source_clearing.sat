@@ -1,0 +1,137 @@
+-- Clearing a represented finite source at a bounded set of rational primes.
+import modular.principal_source_datum
+import modular.cm_matrix_reindex
+import modular.column_residue_kernel
+import modular.cm_joint_level_denominator
+
+-> cmat.right_denominator (places_at : (ℂ → ℝ) → Prop) (r m : ℕ) (g : (ℂ → ℝ) → Mat r r) : Prop :=
+  ∀ w : ℂ → ℝ, places_at w → ∃ J : Mat r r,
+    cmat.eq_on r (cmat.mul r (g w) J) cmat.id ∧ cmat.is_val_int w r (cmat.scalar_multiple (ccm_box.den m) J)
+
+-> cmat.cleared_right_at (p q r m : ℕ) (g : (ℂ → ℝ) → Mat r r) : Prop :=
+  cmat.right_denominator (fun w => cpadic_place p w ∨ cpadic_place q w) r m g
+
++ cmat.cleared_right_at.of_compact (p q r m : ℕ) (g : (ℂ → ℝ) → Mat r r)
+    (compact : ∀ w : ℂ → ℝ, (cpadic_place p w ∨ cpadic_place q w) → cmat.is_val_gl w r (g w)) : cmat.cleared_right_at p q r m g
+  intro w side; obtain ⟨_,J,int,right,_⟩ := compact w side; use J; refine ⟨right,?_⟩; intro i ii j jj
+  obtain a | b := side
+  · exact nfres.mul_le_one p w a _ _ (cpadic_place.nat_le_one p w a m) (int i ii j jj)
+  · exact nfres.mul_le_one q w b _ _ (cpadic_place.nat_le_one q w b m) (int i ii j jj)
+
++ cmat.right_denominator.multiple (places_at : (ℂ → ℝ) → Prop) (finite : ∀ w, places_at w → cfin_place w) (r m k : ℕ) (g : (ℂ → ℝ) → Mat r r) (clear : cmat.right_denominator places_at r m g) :
+    cmat.right_denominator places_at r (m*k) g
+  intro w fw; obtain ⟨J,inv,int⟩ := clear w fw; use J; refine ⟨inv,?_⟩; intro i ii j jj
+  obtain ⟨p,pw⟩ := finite w fw; exact cpadic_place.clear_multiple p w pw (m*k) m k rfl _ 1 (int i ii j jj)
+
++ cmat.right_denominator.finite_family (places_at : (ℂ → ℝ) → Prop) (finite : ∀ w, places_at w → cfin_place w) (r b count : ℕ) (g : ℕ → (ℂ → ℝ) → Mat r r) :
+    (∀ i<count, ∃ m : ℕ, 1≤m ∧ cmat.right_denominator places_at r m (g i)) →
+    ∃ k : ℕ, 1≤k ∧ ∀ i<count, cmat.right_denominator places_at r (b*k) (g i)
+  induction count with zero t ih sites
+  · use 1; exact ⟨by decide,by intro h hh; omega⟩
+  · obtain ⟨k,kp,all⟩ := ih (by intro i ii; exact sites i (by omega)); obtain ⟨z,zp,one⟩ := sites t (by omega)
+    use k*z; refine ⟨by nlinarith,?_⟩; intro i ii; by_cases earlier : i<t
+    · rw [←mul_assoc.nat]; exact cmat.right_denominator.multiple places_at finite r (b*k) z (g i) (all i earlier)
+    · have eq : i=t := by omega; rw [eq]; have prod : b*(k*z)=z*(b*k) := by ring
+      rw [prod]; exact cmat.right_denominator.multiple places_at finite r z (b*k) (g t) one
+
++ cmat.cleared_right_at.multiple (p q r m k : ℕ) (g : (ℂ → ℝ) → Mat r r) (clear : cmat.cleared_right_at p q r m g) :
+    cmat.cleared_right_at p q r (m*k) g
+  have finite : ∀ w : ℂ → ℝ, (cpadic_place p w ∨ cpadic_place q w) → cfin_place w := by intro w side; obtain a | b := side; exact ⟨p,a⟩; exact ⟨q,b⟩
+  exact cmat.right_denominator.multiple (fun w => cpadic_place p w ∨ cpadic_place q w) finite r m k g clear
+
++ cmat.integral_cleared_right (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (n r m : ℕ) (A : Mat n r) (G J : Mat r r)
+    (right : cmat.eq_on r (cmat.mul r G J) cmat.id) (clear : cmat.is_val_int w r (cmat.scalar_multiple (ccm_box.den m) J))
+    (bound : ∀ i<n, ∀ l<r, w (cmat.mul r A G i l)≤1) : ∀ i<n, ∀ l<r, w (complex.mul (ccm_box.den m) (A i l))≤1
+  intro i ii l ll
+  have back := is_ultrametric_norm.matrix_product_le w (cpadic_place.ultrametric p w pw) r (cmat.mul r A G) (cmat.scalar_multiple (ccm_box.den m) J) i l 1 1 (by decide) (by decide) (bound i ii) (by intro j jj; exact clear j jj l ll)
+  rw [cmat.mul_scalar_multiple,cmat.mul_rect_assoc,cmat.mul_congr_right r A (cmat.mul r G J) cmat.id i l (fun k kk => right k kk l ll),cmat.mul_id_right r A i l ll,one_mul.real] at back
+  exact back
+
++ cmat.right_denominator.exists_below (d N b r : ℕ) (ok : ctp.field_ok d N) (g : (ℂ → ℝ) → Mat r r) (places_at : (ℂ → ℝ) → Prop)
+    (below : ∀ v, places_at v → ∃ l : ℕ, l≤b ∧ cpadic_place l v) :
+    let E := cm_field d N in (∀ i<r, ∀ j<r, cm_finite_phase.represented E (fun w => g w i j)) →
+    (∀ w : ℂ → ℝ, places_at w → cmat.det r (g w)≠complex.zero) →
+    ∃ m : ℕ, 1≤m ∧ cmat.right_denominator places_at r m g
+  intro rep regular; set E := cm_field d N with hE
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨c,prime,w,places,cover⟩ := cnf.places_below (cm_field d N) (2*euler_totient N) nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) (cm_field.norm_data d N ok.prime ok.d4 ok.N1_pos ok.not_dvd) b
+  rw [←hE] at nf cover
+  set A := fun k i j => if cmat.det r (g (w k))≠complex.zero then cmat.inv r (g (w k)) i j else complex.zero with hA
+  have at_sites : ∀ k<c, ∀ i<r, ∀ j<r, E (A k i j)
+    intro k kk i ii j jj; rw [hA]; by_cases nz : cmat.det r (g (w k))≠complex.zero
+    · rw [if_pos nz]
+      have mem : ∀ a<r, ∀ b<r, E (g (w k) a b)
+        intro a aa b bb; obtain ⟨Y,f,eq⟩ := rep a aa b bb; have fw : cfin_place (w k) := ⟨prime k,places k kk⟩
+        rw [eq (w k) fw]; exact f.mem (w k) fw
+      exact (cmat.field_inverse.of_det E nf.1 r (g (w k)) mem nz).inverse_entries i ii j jj
+    · rw [if_neg nz]; exact nf.1.1.1
+  set a := r*r with ha; set row := fun t => A (t/a) ((t%a)/r) ((t%a)%r) with hrow
+  have positions := nfmk.matrix_slots c r r (fun k i j t => E (A k i j)); rw [←ha] at positions
+  obtain ⟨m,mp,ints⟩ := cnf.common_denominator E (2*euler_totient N) nf (c*a) row (by rw [hrow]; exact positions.mpr at_sites)
+  have cleared := nfmk.matrix_slots c r r (fun k i j t => cnf_int E (complex.mul (ccm_box.den m) (A k i j))); rw [←ha] at cleared
+  have all := cleared.mp (by rw [hrow] at ints; exact ints)
+  use m; refine ⟨mp,?_⟩; intro v side
+  obtain ⟨l,lb,pv⟩ := below v side; obtain ⟨k,kk,same⟩ := cover l v lb pv
+  have fv : cfin_place v := ⟨l,pv⟩; have fw : cfin_place (w k) := ⟨prime k,places k kk⟩
+  have eq : cmat.eq_on r (g v) (g (w k))
+    intro i ii j jj; obtain ⟨Y,f,id⟩ := rep i ii j jj; rw [id v fv,id (w k) fw,f.coherent v (w k) same]
+  have nz := regular v side; have nk : cmat.det r (g (w k))≠complex.zero := by rw [←cmat.det_congr r _ _ eq]; exact nz
+  have inv := cmat.inv_congr r (g v) (g (w k)) eq nz
+  use (cmat.inv r (g v)); refine ⟨cmat.mul_inv_eq_id r (g v) nz,?_⟩
+  intro i ii j jj; have integral := all k kk i ii j jj
+  rw [hA,if_pos nk] at integral; unfold cmat.scalar_multiple; rw [inv i ii j jj]; exact integral.2 l v pv
+
++ cmat.cleared_right_at.exists_of_represented (d N p q r : ℕ) (ok : ctp.field_ok d N) (g : (ℂ → ℝ) → Mat r r) :
+    let E := cm_field d N in (∀ i<r, ∀ j<r, cm_finite_phase.represented E (fun w => g w i j)) →
+    (∀ w : ℂ → ℝ, (cpadic_place p w ∨ cpadic_place q w) → cmat.det r (g w)≠complex.zero) →
+    ∃ m : ℕ, 1≤m ∧ cmat.cleared_right_at p q r m g
+  intro rep regular; have below : ∀ w : ℂ → ℝ, (cpadic_place p w ∨ cpadic_place q w) → ∃ l : ℕ, l≤p+q ∧ cpadic_place l w := by intro w side; obtain a | b := side; (use p; exact ⟨by omega,a⟩); (use q; exact ⟨by omega,b⟩)
+  exact cmat.right_denominator.exists_below d N (p+q) r ok g _ below rep regular
+
++ cmat.cleared_right_at.common (d N p q r b count : ℕ) (ok : ctp.field_ok d N) (g : ℕ → (ℂ → ℝ) → Mat r r) :
+    let E := cm_field d N in
+    (∀ h<count, (∀ i<r, ∀ j<r, cm_finite_phase.represented E (fun w => g h w i j)) ∧
+      (∀ w : ℂ → ℝ, (cpadic_place p w ∨ cpadic_place q w) → cmat.det r (g h w)≠complex.zero)) →
+    ∃ k : ℕ, 1≤k ∧ ∀ h<count, cmat.cleared_right_at p q r (b*k) (g h)
+  intro sites
+  have finite : ∀ w : ℂ → ℝ, (cpadic_place p w ∨ cpadic_place q w) → cfin_place w := by intro w side; obtain a | z := side; exact ⟨p,a⟩; exact ⟨q,z⟩
+  apply cmat.right_denominator.finite_family (fun w => cpadic_place p w ∨ cpadic_place q w) finite r b count g
+  intro i ii; have at_i := sites i ii; exact cmat.cleared_right_at.exists_of_represented d N p q r ok (g i) at_i.1 at_i.2
+
+-- For a restricted adelic matrix, the remaining local inverses are already integral.
++ cmat.right_denominator.adelic (d N r : ℕ) (ok : ctp.field_ok d N) (g : (ℂ → ℝ) → Mat r r) :
+    let E := cm_field d N in (∀ i<r, ∀ j<r, cm_finite_phase.represented E (fun w => g w i j)) →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.det r (g w)≠complex.zero) →
+    (∃ b : ℕ, ∀ (l : ℕ) (w : ℂ → ℝ), cpadic_place l w → b<l → cmat.is_val_gl w r (g w)) →
+    ∃ m : ℕ, 1≤m ∧ cmat.right_denominator cfin_place r m g
+  intro rep reg restricted; obtain ⟨b,good⟩ := restricted
+  set low := fun w => ∃ l : ℕ, l≤b ∧ cpadic_place l w with hlow
+  have small := cmat.right_denominator.exists_below d N b r ok g low (by intro w sel; rw [hlow] at sel; exact sel) rep
+  obtain ⟨m,mp,cleared⟩ := small (by intro w sel; rw [hlow] at sel; obtain ⟨l,_,pw⟩ := sel; exact reg w ⟨l,pw⟩)
+  use m; refine ⟨mp,?_⟩; intro w fw; obtain ⟨l,pw⟩ := fw; by_cases early : l≤b
+  · apply cleared w; rw [hlow]; exact ⟨l,early,pw⟩
+  · obtain ⟨_,J,int,right,_⟩ := good l w pw (by omega); use J; refine ⟨right,?_⟩; intro i ii j jj
+    exact nfres.mul_le_one l w pw _ _ (cpadic_place.nat_le_one l w pw m) (int i ii j jj)
+
+-- CM-valued representatives of a restricted finite general linear matrix.
+prop_structure cmat.represented_finite_gl (E : ℂ → Prop) (r : ℕ) (g : (ℂ → ℝ) → Mat r r) :=
+  entries : ∀ i<r, ∀ j<r, cm_finite_phase.represented E (fun w => g w i j)
+  regular : ∀ w : ℂ → ℝ, cfin_place w → cmat.det r (g w)≠complex.zero
+  restricted : ∃ b : ℕ, ∀ (l : ℕ) (w : ℂ → ℝ), cpadic_place l w → b<l → cmat.is_val_gl w r (g w)
+
++ cmat.represented_finite_gl.common (d N r base count : ℕ) (ok : ctp.field_ok d N) (g : ℕ → (ℂ → ℝ) → Mat r r)
+    (sites : ∀ i<count, cmat.represented_finite_gl (cm_field d N) r (g i)) :
+    ∃ k : ℕ, 1≤k ∧ ∀ i<count, cmat.right_denominator cfin_place r (base*k) (g i)
+  apply cmat.right_denominator.finite_family cfin_place (by intro w finite; exact finite) r base count g
+  intro i ii; have h := sites i ii; exact cmat.right_denominator.adelic d N r ok (g i) h.entries h.regular h.restricted
+
+#axioms cmat.represented_finite_gl.common
+#axioms cmat.right_denominator.multiple
+#axioms cmat.right_denominator.finite_family
+#axioms cmat.right_denominator.exists_below
+#axioms cmat.right_denominator.adelic
+#axioms cmat.cleared_right_at.of_compact
+#axioms cmat.cleared_right_at.multiple
+#axioms cmat.integral_cleared_right
+#axioms cmat.cleared_right_at.exists_of_represented
+#axioms cmat.cleared_right_at.common

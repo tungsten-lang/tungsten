@@ -1,0 +1,55 @@
+-- Row-major coordinates for the rational points in a rectangular CM theta sum.
+import modular.cm_unordered_period
+import modular.cm_theta_dictionary
+
+-> cmat.entry_vector (n r : ℕ) (Y : Mat n r) (k : ℕ) : ℂ := if k<n*r then Y (k/r) (k%r) else complex.zero
+
+-> cmat.of_entry_vector (n r : ℕ) (x : ℕ → ℂ) : Mat n r := cmat.pad_matrix n r (fun i j => x (i*r+j))
+
++ cmat.rational_row_coordinates (d N n r : ℕ) :
+    let field := cmat.bounded_matrix (cm_field d N) n r in let rat := cthj.rat_vec d N (n*r) in
+    let pack := cmat.entry_vector n r in let rows := cmat.of_entry_vector n r in
+    (∀ Y, field Y → rat (pack Y) ∧ rows (pack Y)=Y) ∧ (∀ x, rat x → field (rows x) ∧ pack (rows x)=x)
+  have index : ∀ i<n, ∀ j<r, i*r+j<n*r := by intro i ii j jj; have hit := mul_le_mul_right.nat r (i+1) n (by omega); nlinarith
+  have parts : ∀ k<n*r, k/r<n ∧ k%r<r ∧ (k/r)*r+k%r=k
+    intro k kk; have pos : 0<r := by by_contra no; have zero : r=0 := by omega; rw [zero,mul_zero.nat] at kk; omega
+    exact ⟨(div_lt_iff_lt_mul.nat k n r pos).mpr kk,mod_lt.nat k r pos,by have h := div_add_mod.nat k r; nlinarith⟩
+  constructor
+  · intro Y fy; constructor
+    · constructor
+      · intro k kk; unfold cmat.entry_vector; rw [if_pos kk]; exact fy.1 (k/r) (parts k kk).1 (k%r) (parts k kk).2.1
+      · intro k kk; unfold cmat.entry_vector; rw [if_neg (by omega)]
+    · funext i; funext j; unfold cmat.of_entry_vector cmat.pad_matrix
+      by_cases hit : i<n ∧ j<r
+      · rw [if_pos hit]; unfold cmat.entry_vector; have pos := div_mod_unique.nat (i*r+j) r i j (by ring) hit.2
+        rw [if_pos (index i hit.1 j hit.2),←pos.1,←pos.2]
+      · rw [if_neg hit,fy.2 i j hit]
+  · intro x rx; constructor
+    · unfold cmat.of_entry_vector; apply cmat.pad_matrix_mem; intro i ii j jj; exact rx.1 (i*r+j) (index i ii j jj)
+    · funext k; unfold cmat.entry_vector
+      by_cases hit : k<n*r
+      · rw [if_pos hit]; unfold cmat.of_entry_vector cmat.pad_matrix; have p := parts k hit; rw [if_pos ⟨p.1,p.2.1⟩,p.2.2]
+      · rw [if_neg hit,rx.2 k (by omega)]
+
++ cmat.rational_matrix_sum (d N n r : ℕ) (f : Mat n r → ℂ) (v : ℂ) :
+    cfam_sum (cmat.bounded_matrix (cm_field d N) n r) f v ↔ cfam_sum (cthj.rat_vec d N (n*r)) (fun x => f (cmat.of_entry_vector n r x)) v
+  have both := cmat.rational_row_coordinates d N n r
+  set rat := cthj.rat_vec d N (n*r) with hr; set field := cmat.bounded_matrix (cm_field d N) n r with hf
+  set rows := cmat.of_entry_vector n r with hR; set pack := cmat.entry_vector n r with hp
+  have inj : ∀ x y, rat x → rat y → rows x=rows y → x=y
+    intro x y fx fy same; have a := (both.2 x fx).2; have b := (both.2 y fy).2; rw [←a,←b,same]
+  have surj : ∀ Y, field Y → ∃ x, rat x ∧ rows x=Y := by intro Y fy; use pack Y; exact both.1 Y fy
+  constructor
+  · intro sum; exact cfam_sum.reindex rat field rows (fun x fx => (both.2 x fx).1) inj surj f v sum
+  · intro sum; exact cfam_sum.reindex_rev rat field rows (fun x fx => (both.2 x fx).1) inj surj f v sum
+
++ cm_adelic.diagonal_rows (d N n r : ℕ) (x : ℕ → ℂ) (w : ℂ → ℝ) :
+    cmat.of_entry_vector n r (cm_adelic.diagonal d N x w)=cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) (cmat.of_entry_vector n r x)
+  funext i; funext j; unfold cmat.of_entry_vector cmat.pad_matrix cmat.scalar_multiple cm_adelic.diagonal
+  by_cases hit : i<n ∧ j<r
+  · rw [if_pos hit,if_pos hit]
+  · rw [if_neg hit,if_neg hit,complex.mul_zero]
+
+#axioms cmat.rational_row_coordinates
+#axioms cmat.rational_matrix_sum
+#axioms cm_adelic.diagonal_rows

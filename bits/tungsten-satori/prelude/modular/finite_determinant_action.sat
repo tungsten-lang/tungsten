@@ -1,0 +1,38 @@
+-- Put the determinant of a unitary action in a single coordinate.
+import modular.finite_unitary_dilation
+import modular.finite_unitary_determinant
+
+-> cwct.det_action (m k : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : ((ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  fun w => cmat.dilate k (cmat.det m (g w))
+
++ cwct.det_action.unitary (m n k : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cm_adelic.left_unitary m g) :
+    cm_adelic.left_unitary n (cwct.det_action m k g)
+  intro w
+  have t := cmat.det_congr m (cmat.mul m (cmat.adj (g (cm_conj_place w))) (g w)) cmat.id (a w)
+  rw [cmat.det_mul,cmat.det_adj,cmat.det_id] at t
+  have u := cmat.dilate.mul n k (complex.conj (cmat.det m (g (cm_conj_place w)))) (cmat.det m (g w))
+  rw [t,cmat.dilate.one] at u
+  unfold cwct.det_action; rw [cmat.dilate.adj]; exact u
+
++ cwct.det_action.ok (N0 d s m n k : ℕ) (par : cm_params N0 d)
+    (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d (cm_N1 N0 s) m g) :
+    cwct.ok d (cm_N1 N0 s) n (cwct.det_action m k g)
+  have F := frame_ring.cm N0 d s par
+  have det := cm_adelic.left_unitary.determinant _ F.field F.closed m g a.2 a.1
+  refine ⟨cwct.det_action.unitary m n k g a.1,?_⟩
+  intro i hi j hj
+  by_cases e : i=k ∧ j=k
+  · have t : (fun w => cwct.det_action m k g w i j)=(fun w => cmat.det m (g w))
+      funext w; rw [e.1,e.2]; unfold cwct.det_action cmat.dilate cmat.diag; rfl
+    rw [t]; exact det.represented
+  have t : (fun w => cwct.det_action m k g w i j)=(fun w => cmat.id i j)
+    funext w; unfold cwct.det_action; exact cmat.dilate.off k _ i j e
+  rw [t]; exact (chwp.one_ok N0 d s n par).2 i hi j hj
+
++ cwct.det_action.same (n : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) :
+    cmat.det n (cwct.det_action n 0 g w)=cmat.det n (g w)
+  unfold cwct.det_action; rw [cmat.dilate.det]
+  by_cases p : 0<n
+  · rw [if_pos p]
+  have e : n=0 := by omega
+  rw [if_neg p,e,cmat.det_zero_eq]

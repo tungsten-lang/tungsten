@@ -1,0 +1,7 @@
+import algebra.subspace_preimage
+#axioms cmat.inj_cols.of_frame
+#axioms cmat.inj_cols.mul
+#axioms cmat.apply_zero_on
+#axioms MetricFrame.kernel_in
+#axioms cmat.apply_from_cols
+#axioms MetricFrame.preimage_basis

@@ -1,0 +1,94 @@
+-- A term over (i,s,j) is a rational element whose relative position
+-- is integral and reduces to s. Only identities, inverses and composable
+-- products are used. Indices i,j need not be distinct.
+import modular.cm_split_pairing
+import modular.translated_matrix_sums
+import algebra.class_action
+
+prop_structure amp.positions (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (O : ℕ → ℕ → ℕ → α → Prop) :=
+  carrier : ∀ i<n, ∀ s<N, ∀ j<n, ∀ a, O i s j a → D a
+  id : ∀ i<n, O i e i one
+  inverse : ∀ i<n, ∀ s<N, ∀ j<n, ∀ a, O i s j a → O j (v s) i (inv a)
+  compose : ∀ i<n, ∀ s<N, ∀ j<n, ∀ t<N, ∀ k<n, ∀ a b, O i s j a → O j t k b → O i (r s t) k (mul a b)
+
+-- The Boolean choice is represented by a proposition. Use True for
+-- the subgroup and False for its complement.
+-> amp.terms (n : ℕ) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop) (B : Prop)
+    (i s : ℕ) (p : ℕ × α) : Prop := fst p<n ∧ O i s (fst p) (snd p) ∧ (H (snd p) ↔ B)
+
++ amp.right_mem (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (a b : α) (ha : D a) (hb : H b) (B : Prop) (sel : H a ↔ B) : H (mul a b) ↔ B
+  constructor
+  · intro mem
+    have u := h.mul_in _ _ mem (h.inv_in b hb)
+    rw [cspa.mul_inv_cancel_right D one mul inv g a b ha (h.le b hb)] at u
+    exact sel.mp u
+  · intro ok; exact h.mul_in a b (sel.mpr ok) hb
+
++ amp.terms.right (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (B : Prop) (i : ℕ) (hi : i<n) (s : ℕ) (hs : s<N)
+    (k j : ℕ) (hk : k<n) (hj : j<n) (a b : α) (o : O i e k a) (sel : H a ↔ B) (p : O k s j b) (hb : H b) :
+    amp.terms n O H B i s (j,mul a b)
+  have u := pos.compose i hi e G.one_lt k hk s hs j hj a b o p
+  rw [G.one_mul s hs] at u
+  exact ⟨hj,u,amp.right_mem D H one mul inv g h a b (pos.carrier i hi e G.one_lt k hk a o) hb B sel⟩
+
++ amp.terms.back (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (B : Prop) (i : ℕ) (hi : i<n) (s : ℕ) (hs : s<N)
+    (k j : ℕ) (hk : k<n) (hj : j<n) (a b : α) (o : O i s j a) (sel : H a ↔ B) (p : O k s j b) (hb : H b) :
+    amp.terms n O H B i e (k,mul a (inv b)) ∧ mul (mul a (inv b)) b=a
+  have u := pos.compose i hi s hs j hj (v s) (G.inv_lt s hs) k hk a (inv b) o (pos.inverse k hk s hs j hj b p)
+  rw [G.mul_inv s hs] at u
+  have da := pos.carrier i hi s hs j hj a o
+  have db := h.le b hb
+  refine ⟨⟨hk,u,amp.right_mem D H one mul inv g h a (inv b) da (h.inv_in b hb) B sel⟩,?_⟩
+  rw [g.assoc a (inv b) b da (g.inv_in b db) db,g.inv_mul b db,g.mul_one a da]
+
++ amp.terms.transport (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (B : Prop) (i : ℕ) (hi : i<n) (s : ℕ) (hs : s<N)
+    (σ π : ℕ → ℕ) (bound : ∀ j<n, σ j<n) (back : ∀ j<n, π j<n)
+    (left : ∀ j<n, π (σ j)=j) (right : ∀ j<n, σ (π j)=j)
+    (A : ℕ → α) (lift : ∀ j<n, O (σ j) s j (A j) ∧ H (A j))
+    (d : ℕ) (L : ℕ → ℕ → ℂ) (f t : (ℕ × α) → ℕ → ℂ)
+    (law : ∀ j<n, ∀ a, O i e (σ j) a → (H a ↔ B) → ∀ y<d, t (j,mul a (A j)) y=cmat.apply d L (f (σ j,a)) y) :
+    cfam_sum.transport (amp.terms n O H B i e) (amp.terms n O H B i s) d L f t
+  set u := fun p : ℕ × α => (π (fst p),mul (snd p) (A (π (fst p)))) with hu
+  set w := fun p : ℕ × α => (σ (fst p),mul (snd p) (inv (A (fst p)))) with hw
+  have eta : ∀ p : ℕ × α, (fst p,snd p)=p := by intro p; cases p with j a; rfl
+  have ret : ∀ p, amp.terms n O H B i e p → w (u p)=p
+    intro p hp; obtain ⟨hj,o,sel⟩ := hp
+    have da := pos.carrier i hi e G.one_lt (fst p) hj (snd p) o
+    have db := h.le _ (lift _ (back _ hj)).2
+    have eq := cspa.mul_inv_cancel_right D one mul inv g (snd p) (A (π (fst p))) da db
+    rw [hw,hu]
+    change (σ (π (fst p)),mul (mul (snd p) (A (π (fst p)))) (inv (A (π (fst p)))))=p
+    rw [eq,right _ hj,eta]
+  refine ⟨u,?_,?_,?_,?_⟩
+  · intro p hp; obtain ⟨hj,o,sel⟩ := hp
+    obtain ⟨ap,am⟩ := lift _ (back _ hj)
+    rw [right _ hj] at ap
+    rw [hu]
+    exact amp.terms.right N e r v G n D H one mul inv g h O pos B i hi s hs (fst p) (π (fst p)) hj (back _ hj) (snd p) _ o sel ap am
+  · intro p q hp hq eq
+    have z := ret p hp; rw [eq,ret q hq] at z; exact z.symm
+  · intro p hp; obtain ⟨hj,o,sel⟩ := hp
+    obtain ⟨ap,am⟩ := lift _ hj
+    obtain ⟨mem,eq⟩ := amp.terms.back N e r v G n D H one mul inv g h O pos B i hi s hs (σ (fst p)) (fst p) (bound _ hj) hj (snd p) _ o sel ap am
+    refine ⟨(σ (fst p),mul (snd p) (inv (A (fst p)))),mem,?_⟩
+    rw [hu]
+    change (π (σ (fst p)),mul (mul (snd p) (inv (A (fst p)))) (A (π (σ (fst p)))))=p
+    rw [left _ hj,eq,eta]
+  · intro p hp y hy; obtain ⟨hj,o,sel⟩ := hp
+    have ok : O i e (σ (π (fst p))) (snd p) := by rw [right _ hj]; exact o
+    have z := law _ (back _ hj) (snd p) ok sel y hy
+    rw [hu]; rw [right _ hj,eta] at z; exact z

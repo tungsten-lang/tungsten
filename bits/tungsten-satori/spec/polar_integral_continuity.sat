@@ -1,0 +1,7 @@
+import modular.polar_integral_continuity
+
+#axioms AmpRule.sum.difference
+#axioms AmpRule.uniform_limit
+#axioms dsnear.polar.term.uniform
+#axioms dsnear.polar.integral.limit
+#axioms dsnear.polar.integral.tends

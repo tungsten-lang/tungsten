@@ -1,0 +1,3 @@
+import modular.finite_hom_reversal
+
+#axioms fher.hom.reverse

@@ -1,0 +1,8 @@
+import modular.finite_frame_contraction
+
+#axioms fher.clear
+#axioms fher.clear_triple
+#axioms fher.contraction
+#axioms fher.recombine
+#axioms fher.increment
+#axioms fher.contraction.integral

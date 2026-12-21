@@ -1,0 +1,80 @@
+-- Matrix coefficients in the orthonormal basis used by graph sums.
+import modular.bessel_graph_action
+import modular.schur_commutant
+import algebra.weyl_cartan_products
+import algebra.orthogonal_preimage
+import algebra.dyad_spread
+import algebra.projection_denominator
+
++ cmat.metric_basis.coeff (m : ℕ) (H B A : ℕ → ℕ → ℂ) (basis : cmat.metric_basis m H B) (v : ℕ → ℂ) :
+    cdot m (cmat.apply m B v) (cmat.apply m (cmat.in_basis m B A) (cmat.apply m B v))=
+      cmat.pairing m H v (cmat.apply m A v)
+  have gram : cmat.eq_on m (cmat.mul m (cmat.adj B) B) H
+    intro i hi j hj; have eq := basis.2 i hi j hj
+    unfold cmat.pull_metric at eq
+    rw [cmat.mul_congr_left m (cmat.mul m (cmat.adj B) cmat.id) (cmat.adj B) B i j (fun k hk => cmat.mul_id_right m (cmat.adj B) i k hk)] at eq
+    exact eq
+  have act := cmat.in_basis.intertwines m B A basis.1
+  have eq : ∀ i<m, cmat.apply m (cmat.in_basis m B A) (cmat.apply m B v) i=cmat.apply m B (cmat.apply m A v) i
+    intro i hi; rw [←cmat.apply_mul_rect,←cmat.apply_mul_rect]
+    exact cmat.apply_of_agree m _ _ v v i (act i hi) (fun j hj => by rfl)
+  rw [cdot.congr_right m _ _ _ eq,cdot.apply_adj]
+  unfold cmat.pairing; apply cdot.congr_right; intro i hi
+  rw [←cmat.apply_mul_rect m m (cmat.adj B) B (cmat.apply m A v) i]
+  exact cmat.apply_of_agree m _ _ (cmat.apply m A v) (cmat.apply m A v) i (gram i hi) (fun j hj => by rfl)
+
+-> schur.based.highest (n : ℕ) (κ : ℕ → ℕ) (B P : ℕ → ℕ → ℂ) : ℕ → ℂ :=
+  cmat.apply (schur.dim n κ) B (cmat.apply (schur.dim n κ) (schur.mat n κ P) (schur.highest_vec n κ))
+
++ schur.based.coeff (n : ℕ) (κ : ℕ → ℕ) (e : ℤ) (B P A : ℕ → ℕ → ℂ)
+    (basis : cmat.metric_basis (schur.dim n κ) (schur.weyl_gram n κ) B) :
+    cdot (schur.dim n κ) (schur.based.highest n κ B P)
+      (cmat.apply (schur.dim n κ) (schur.based n κ e B A) (schur.based.highest n κ B P))=
+    complex.mul (cpow_int (cmat.det n A) e)
+      (schur.prod_weight_minors n κ (cmat.mul n (cmat.adj P) (cmat.mul n A P)))
+  unfold schur.based.highest schur.based
+  rw [cmat.metric_basis.coeff _ _ _ _ basis]
+  exact schur.weyl_rep_coeff_eq_prod_weight_minors_single n κ e P A
+
++ schur.prod_weight_minors.row (n : ℕ) (κ : ℕ → ℕ) (A : ℕ → ℕ → ℂ)
+    (dim : 2≤n) (row : ∀ j<n, j≠1 → κ j=0) :
+    schur.prod_weight_minors n κ A=cpow_nat (A 0 0) (κ 1)
+  unfold schur.prod_weight_minors
+  induction n with dim row m ih dim row
+  · omega
+  rw [succ_eq_add_one.nat] at dim row ⊢
+  by_cases h : m=1
+  · have k := row 0 (by omega) (by omega)
+    have z : cprod_c 1 (fun j => cpow_nat (cmat.det j A) (κ j))=complex.mul complex.one (cpow_nat (cmat.det 0 A) (κ 0)) := by rfl
+    rw [cprod_c.succ_eq,h,z,cmat.det_rank_one_entry,k]
+    have e : cpow_nat (cmat.det 0 A) 0=complex.one := by rfl
+    rw [e]; ring
+  have e := ih (by omega) (by intro j hj; exact row j (by omega))
+  have z : cpow_nat (cmat.det m A) 0=complex.one := by rfl
+  rw [cprod_c.succ_eq,e,row m (by omega) h,z]; ring
+
++ schur.based.row (n : ℕ) (κ : ℕ → ℕ) (B P A : ℕ → ℕ → ℂ)
+    (basis : cmat.metric_basis (schur.dim n κ) (schur.weyl_gram n κ) B) (dim : 2≤n) (row : ∀ j<n, j≠1 → κ j=0) :
+    cdot (schur.dim n κ) (schur.based.highest n κ B P)
+      (cmat.apply (schur.dim n κ) (schur.based n κ 0 B A) (schur.based.highest n κ B P))=
+    cpow_nat (cmat.mul n (cmat.adj P) (cmat.mul n A P) 0 0) (κ 1)
+  rw [schur.based.coeff n κ 0 B P A basis,cpow_int.zero,schur.prod_weight_minors.row n κ _ dim row]; ring
+
+-- Only column zero enters the one-row coefficient.
+-> schur.based.axis (n : ℕ) (κ : ℕ → ℕ) (B : ℕ → ℕ → ℂ) (u : ℕ) : ℕ → ℂ :=
+  schur.based.highest n κ B (fun i j => cmat.id i u)
+
++ schur.based.diagonal (n : ℕ) (κ : ℕ → ℕ) (B A : ℕ → ℕ → ℂ) (u : ℕ)
+    (basis : cmat.metric_basis (schur.dim n κ) (schur.weyl_gram n κ) B) (dim : 2≤n)
+    (row : ∀ j<n, j≠1 → κ j=0) (hu : u<n) :
+    cdot (schur.dim n κ) (schur.based.axis n κ B u)
+      (cmat.apply (schur.dim n κ) (schur.based n κ 0 B A) (schur.based.axis n κ B u))=
+    cpow_nat (A u u) (κ 1)
+  unfold schur.based.axis
+  rw [schur.based.row n κ B _ A basis dim row]
+  have d : cmat.mul n (cmat.adj (fun i j => cmat.id i u)) (cmat.mul n A (fun i j => cmat.id i u)) 0 0=A u u
+    have f : cmat.mul n (cmat.adj (fun i j => cmat.id i u)) (cmat.mul n A (fun i j => cmat.id i u)) 0 0=
+        cmat.mul n (cmat.adj cmat.id) (cmat.mul n A cmat.id) u u
+      unfold cmat.mul cmat.adj; trivial
+    rw [f,cmat.mul_congr_left n (cmat.adj cmat.id) cmat.id _ u u (fun i hi => cmat.adj_id u i),cmat.mul_id_left n _ u u hu,cmat.mul_id_right n _ u u hu]
+  rw [d]

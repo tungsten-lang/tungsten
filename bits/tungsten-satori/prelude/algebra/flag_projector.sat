@@ -1,0 +1,171 @@
+-- Project onto the complement of a primitive flag and its dual.
+-- X,Y are the columns on opposite sides of a Hermitian pair.
+import algebra.frame_transport
+import algebra.smith_hecke
+
++ flagproj.mul_sub (n : ℕ) (A B C : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n A (fun r s => complex.sub (B r s) (C r s)) i j =
+      complex.sub (cmat.mul n A B i j) (cmat.mul n A C i j)
+  unfold cmat.mul; rw [←csum.sub]; apply csum.congr; intro k hk; ring
+
++ flagproj.sub_mul (n : ℕ) (A B C : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n (fun r s => complex.sub (A r s) (B r s)) C i j =
+      complex.sub (cmat.mul n A C i j) (cmat.mul n B C i j)
+  unfold cmat.mul; rw [←csum.sub]; apply csum.congr; intro k hk; ring
+
+-> flagproj.drop (k : ℕ) (X B : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  complex.sub (cmat.id i j) (cmat.mul k X B i j)
+
++ flagproj.adj (k : ℕ) (X B : ℕ → ℕ → ℂ) :
+    cmat.adj (flagproj.drop k X B)=flagproj.drop k (cmat.adj B) (cmat.adj X)
+  funext i; funext j
+  have e := cmat.adj_mul k X B i j; have d := cmat.adj_id i j
+  unfold cmat.adj at e d
+  unfold flagproj.drop cmat.adj
+  rw [complex.conj_sub,d,e]
+
++ flagproj.left (n k : ℕ) (X B U : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i<n) :
+    cmat.mul n (flagproj.drop k X B) U i j =
+      complex.sub (U i j) (cmat.mul k X (cmat.mul n B U) i j)
+  have e : flagproj.drop k X B=(fun i j => complex.sub (cmat.id i j) (cmat.mul k X B i j)) := by rfl
+  rw [e,flagproj.sub_mul n cmat.id (cmat.mul k X B) U i j,cmat.mul_id_left n _ i j hi,cmat.mul_rect_assoc]
+
++ flagproj.zero (n k : ℕ) (X B : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on k (cmat.mul n B X) cmat.id) (i j : ℕ) (hi : i<n) (hj : j<k) :
+    cmat.mul n (flagproj.drop k X B) X i j=complex.zero
+  rw [flagproj.left n k X B X i j hi]
+  have e : ∀ l<k, cmat.mul n B X l j=cmat.id l j := by intro l hl; exact inv l hl j hj
+  rw [cmat.mul_congr_right k _ _ _ i j e,cmat.mul_id_right k X i j hj,complex.sub_self]
+
++ flagproj.right (n k : ℕ) (U X B : ℕ → ℕ → ℂ) (i j : ℕ) (hj : j<n)
+    (h : ∀ l<k, cmat.mul n U X i l=complex.zero) :
+    cmat.mul n U (flagproj.drop k X B) i j=U i j
+  have e : flagproj.drop k X B=(fun i j => complex.sub (cmat.id i j) (cmat.mul k X B i j)) := by rfl
+  rw [e,flagproj.mul_sub n U cmat.id (cmat.mul k X B) i j,cmat.mul_id_right n _ i j hj,←cmat.mul_rect_assoc]
+  have z : cmat.mul k (cmat.mul n U X) B i j=complex.zero
+    apply csum.zero_of_all_zero k (fun l => complex.mul (cmat.mul n U X i l) (B l j)); intro l hl; rw [h l hl,complex.zero_mul]
+  rw [z]; ring
+
++ flagproj.square (n k : ℕ) (X B : ℕ → ℕ → ℂ) (inv : cmat.eq_on k (cmat.mul n B X) cmat.id) :
+    let A := flagproj.drop k X B in cmat.eq_on n (cmat.mul n A A) A
+  intro i hi j hj
+  apply flagproj.right n k _ X B i j hj
+  intro l hl; exact flagproj.zero n k X B inv i l hi hl
+
+-- The second dual frame Z has its exceptional column in the
+-- span of X. This suffices even for a degenerate flag.
+-> flagproj.proj (n k : ℕ) (X B Y Z : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul n (flagproj.drop k X B) (flagproj.drop k Z Y)
+
++ flagproj.kill (n k : ℕ) (X B Y Z : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on k (cmat.mul n B X) cmat.id)
+    (clean : ∀ l<k, ∀ j<k, cmat.mul n Y X l j≠complex.zero →
+      ∀ i<n, cmat.mul n (flagproj.drop k X B) Z i l=complex.zero)
+    (i j : ℕ) (hi : i<n) (hj : j<k) :
+    cmat.mul n (flagproj.proj n k X B Y Z) X i j=complex.zero
+  set A := flagproj.drop k X B with hA
+  have e : flagproj.drop k Z Y=(fun i j => complex.sub (cmat.id i j) (cmat.mul k Z Y i j)) := by rfl
+  have sub : flagproj.proj n k X B Y Z=(fun i j => complex.sub (cmat.mul n A cmat.id i j) (cmat.mul n A (cmat.mul k Z Y) i j))
+    funext i; funext j; unfold flagproj.proj
+    rw [hA,e,flagproj.mul_sub n _ cmat.id (cmat.mul k Z Y) i j]
+  have eq : cmat.mul n A (cmat.mul k Z Y)=cmat.mul k (cmat.mul n A Z) Y
+    funext i; funext j; rw [cmat.mul_rect_assoc]
+  have zero : cmat.mul k (cmat.mul n A Z) (cmat.mul n Y X) i j=complex.zero
+    apply csum.zero_of_all_zero k (fun l => complex.mul (cmat.mul n A Z i l) (cmat.mul n Y X l j))
+    intro l hl
+    by_cases z : cmat.mul n Y X l j=complex.zero
+    · rw [z,complex.mul_zero]
+    · rw [clean l hl j hj z i hi,complex.zero_mul]
+  rw [sub,flagproj.sub_mul n (cmat.mul n A cmat.id) (cmat.mul n A (cmat.mul k Z Y)) X i j,eq,cmat.mul_rect_assoc k n,zero]
+  have id : ∀ l<n, cmat.mul n A cmat.id i l=A i l := by intro l hl; exact cmat.mul_id_right n A i l hl
+  rw [cmat.mul_congr_left n _ _ X i j id,hA,flagproj.zero n k X B inv i j hi hj,complex.sub_self]
+
++ flagproj.idem (n k : ℕ) (X B Y Z : ℕ → ℕ → ℂ)
+    (right : cmat.eq_on k (cmat.mul n Y Z) cmat.id)
+    (kill : ∀ i<n, ∀ j<k, cmat.mul n (flagproj.proj n k X B Y Z) X i j=complex.zero) :
+    let P := flagproj.proj n k X B Y Z in cmat.eq_on n (cmat.mul n P P) P
+  intro i hi j hj
+  have e : ∀ l<n, cmat.mul n (flagproj.proj n k X B Y Z) (flagproj.drop k X B) i l=(flagproj.proj n k X B Y Z) i l
+    intro l hl; exact flagproj.right n k (flagproj.proj n k X B Y Z) X B i l hl (kill i hi)
+  have q : ∀ l<n, cmat.mul n (flagproj.drop k Z Y) (flagproj.drop k Z Y) l j=flagproj.drop k Z Y l j
+    intro l hl; exact flagproj.square n k Z Y right l hl j hj
+  change cmat.mul n (flagproj.proj n k X B Y Z) (cmat.mul n (flagproj.drop k X B) (flagproj.drop k Z Y)) i j=(flagproj.proj n k X B Y Z) i j
+  rw [←cmat.mul_assoc,cmat.mul_congr_left n _ _ _ i j e]
+  unfold flagproj.proj; rw [cmat.mul_assoc,cmat.mul_congr_right n _ _ _ i j q]
+
++ flagproj.quotient (n k : ℕ) (X B Y Z R S : ℕ → ℕ → ℂ) (i j : ℕ)
+    (l : ∀ a<k, cmat.mul n R X i a=complex.zero)
+    (r : ∀ a<k, cmat.mul n Y S a j=complex.zero) :
+    cmat.mul n R (cmat.mul n (flagproj.proj n k X B Y Z) S) i j=cmat.mul n R S i j
+  have e : ∀ a<n, cmat.mul n R (flagproj.drop k X B) i a=R i a
+    intro a ha; exact flagproj.right n k R X B i a ha l
+  have f : ∀ a<n, cmat.mul n (flagproj.drop k Z Y) S a j=S a j
+    intro a ha; rw [flagproj.left n k Z Y S a j ha]
+    have z : cmat.mul k Z (cmat.mul n Y S) a j=complex.zero
+      apply csum.zero_of_all_zero k (fun u => complex.mul (Z a u) (cmat.mul n Y S u j))
+      intro u hu; rw [r u hu,complex.mul_zero]
+    rw [z]; ring
+  have g : cmat.mul n (flagproj.proj n k X B Y Z) S=cmat.mul n (flagproj.drop k X B) (cmat.mul n (flagproj.drop k Z Y) S)
+    funext a; funext b; unfold flagproj.proj; rw [cmat.mul_assoc]
+  rw [g,←cmat.mul_assoc,cmat.mul_congr_left n _ _ _ i j e,cmat.mul_congr_right n _ _ _ i j f]
+
+-- Rotate the image by a scalar, leaving the kernel fixed.
+-> flagproj.turn (P : ℕ → ℕ → ℂ) (a : ℂ) (i j : ℕ) : ℂ :=
+  complex.add (cmat.id i j) (complex.mul (complex.sub a complex.one) (P i j))
+
++ flagproj.turn_one (P : ℕ → ℕ → ℂ) : flagproj.turn P complex.one=cmat.id
+  funext i; funext j; unfold flagproj.turn; ring
+
++ flagproj.turn_left (n : ℕ) (P X : ℕ → ℕ → ℂ) (a : ℂ) (i j : ℕ) (hi : i<n) :
+    cmat.mul n (flagproj.turn P a) X i j=complex.add (X i j) (complex.mul (complex.sub a complex.one) (cmat.mul n P X i j))
+  rw [←cmat.mul_id_left n X i j hi]
+  unfold cmat.mul flagproj.turn
+  rw [←csum.scale_left,←csum.add]; apply csum.congr; intro l hl; ring
+
++ flagproj.turn_right (n : ℕ) (X P : ℕ → ℕ → ℂ) (a : ℂ) (i j : ℕ) (hj : j<n) :
+    cmat.mul n X (flagproj.turn P a) i j=complex.add (X i j) (complex.mul (complex.sub a complex.one) (cmat.mul n X P i j))
+  rw [←cmat.mul_id_right n X i j hj]
+  unfold cmat.mul flagproj.turn
+  rw [←csum.scale_left,←csum.add]; apply csum.congr; intro l hl; ring
+
++ flagproj.turn_inv (n : ℕ) (P : ℕ → ℕ → ℂ) (a b : ℂ)
+    (inv : complex.mul a b=complex.one) (idem : cmat.eq_on n (cmat.mul n P P) P) :
+    cmat.eq_on n (cmat.mul n (flagproj.turn P a) (flagproj.turn P b)) cmat.id
+  intro i hi j hj
+  rw [flagproj.turn_left n _ _ _ i j hi,flagproj.turn_right n _ _ _ i j hj,idem i hi j hj]
+  unfold flagproj.turn
+  have z : complex.mul (complex.sub (complex.mul a b) complex.one) (P i j)=complex.zero
+    rw [inv,complex.sub_self,complex.zero_mul]
+  have h : complex.add (complex.add (cmat.id i j) (complex.mul (complex.sub b complex.one) (P i j)))
+      (complex.mul (complex.sub a complex.one) (complex.add (P i j) (complex.mul (complex.sub b complex.one) (P i j)))) =
+      complex.add (cmat.id i j) (complex.mul (complex.sub (complex.mul a b) complex.one) (P i j)) := by ring
+  rw [h,z,complex.add_zero]
+
++ flagproj.turn_quotient (n k : ℕ) (X B Y Z R S : ℕ → ℕ → ℂ) (a : ℂ) (i j : ℕ)
+    (l : ∀ u<k, cmat.mul n R X i u=complex.zero)
+    (r : ∀ u<k, cmat.mul n Y S u j=complex.zero) :
+    cmat.mul n R (cmat.mul n (flagproj.turn (flagproj.proj n k X B Y Z) a) S) i j=complex.mul a (cmat.mul n R S i j)
+  set P := flagproj.proj n k X B Y Z with hp
+  have eq : cmat.mul n R (cmat.mul n (flagproj.turn P a) S) i j=
+      complex.add (cmat.mul n R S i j) (complex.mul (complex.sub a complex.one) (cmat.mul n R (cmat.mul n P S) i j))
+    have f : ∀ t<n, cmat.mul n (flagproj.turn P a) S t j=complex.add (S t j) (complex.mul (complex.sub a complex.one) (cmat.mul n P S t j))
+      intro t ht; exact flagproj.turn_left n P S a t j ht
+    unfold cmat.mul at f ⊢
+    rw [←csum.scale_left,←csum.add]; apply csum.congr; intro t ht; rw [f t ht]; ring
+  rw [eq,hp,flagproj.quotient n k _ _ _ _ _ _ i j l r]; ring
+
++ flagproj.turn_adj (P : ℕ → ℕ → ℂ) (a : ℂ) :
+    cmat.adj (flagproj.turn P a)=flagproj.turn (cmat.adj P) (complex.conj a)
+  funext i; funext j
+  have d := cmat.adj_id i j; unfold cmat.adj at d
+  have t : complex.conj complex.one=complex.one := by apply complex.ext <;> simp <;> ring
+  unfold cmat.adj flagproj.turn
+  rw [complex.conj_add,d,complex.conj_mul,complex.conj_sub,t]
+
++ flagproj.proj_adj (n k : ℕ) (X B T C : ℕ → ℕ → ℂ) :
+    cmat.adj (flagproj.proj n k T C (cmat.adj X) (cmat.adj B))=
+      flagproj.proj n k X B (cmat.adj T) (cmat.adj C)
+  have d : ∀ U : ℕ → ℕ → ℂ, cmat.adj (cmat.adj U)=U
+    intro U; funext i; funext j; rw [cmat.adj_adj]
+  funext i; funext j; unfold flagproj.proj
+  rw [cmat.adj_mul,flagproj.adj,flagproj.adj,d,d]

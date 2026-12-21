@@ -1,0 +1,190 @@
+-- All translates in one denominator box form a finite family.
+-- This larger table works before the argument of evaluation is known.
+import modular.finite_isotropic_sum
+import modular.target_level_character
+
++ finlim.box_classes (d N m D : ℕ) (field : ctp.field_ok d N) (pos : 1≤D) :
+    ∃ L : ℕ, ∃ B : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → Prop,
+      (∀ t, csdr.rep_pt d N m t → finlim.cleared m D t → ∃ j<L, B j t) ∧
+      (∀ j<L, ∀ t u, B j t → B j u → ∃ U, cm_adelic.integral_input m U ∧ finlim.square m D t u U)
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  set b := ccm_box.den D with hb
+  have nb : b≠complex.zero := by rw [hb]; exact ccm_box.den_ne_zero D pos
+  have mb : cm_field d N b := by rw [hb]; exact csubfield.of_nat_mem _ nf.1 D
+  have den := nf.1.2 b mb nb
+  set a := complex.mul (complex.inv b) (complex.inv b) with ha
+  have ma : cm_field d N a := by rw [ha]; exact nf.1.1.2.2.2.2 _ _ den den
+  obtain ⟨L,Y,cover⟩ := finlim.residues d N m field (complex.mul a (complex.inv b)) (nf.1.1.2.2.2.2 _ _ ma den)
+  set O := fun (w : ℂ → ℝ) (i : ℕ) => complex.zero with hO
+  set V := fun j w i => complex.mul (complex.inv b) (Y j w i) with hV
+  refine ⟨L,fun j t => finlim.residue m a (finlim.hit O t O) (V j),?_,?_⟩
+  · intro t rt small
+    have h : clic.P0 d N m (fun w i => complex.mul b (t w i))
+      refine ⟨cwsc.rep_smul d N m field b mb t rt,?_⟩
+      intro w fw i hi; obtain ⟨p,pw⟩ := fw; rw [hb]; exact small i hi p w pw
+    obtain ⟨j,hj,l⟩ := cover _ h; refine ⟨j,hj,?_⟩
+    intro w fw i hi
+    have eq : ∀ z v, complex.mul (complex.mul a (complex.inv b)) (complex.sub (complex.mul b z) v)=complex.mul a (complex.sub z (complex.mul (complex.inv b) v))
+      intro z v
+      have r : complex.mul (complex.mul a (complex.inv b)) (complex.sub (complex.mul b z) v)=
+          complex.mul a (complex.sub (complex.mul (complex.mul b (complex.inv b)) z) (complex.mul (complex.inv b) v)) := by ring
+      rw [r,complex.mul_inv_cancel _ nb,complex.one_mul]
+    have g := l w fw i hi; rw [eq] at g
+    rw [hO,hV]; unfold finlim.hit cm_adelic.shift; rw [complex.zero_add,complex.add_zero]; exact g
+  · intro j hj t u r s
+    rw [ha,hb] at r s
+    exact finlim.hit_close m D pos O O t u (V j) r s
+
+-> finlim.packet (d N m D : ℕ) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) : Prop :=
+  1≤D ∧ cm_adelic.clears D (cm_adelic.phase_scale d N complex.one) ∧
+    cm_adelic.clears D (cm_adelic.phase_scale d N (quad_c0 d)) ∧
+    ∃ r a T, (∀ i<r, csdr.rep_pt d N m (T i)) ∧ (∀ i<r, finlim.cleared m D (T i)) ∧
+      ∀ x, csdr.rep_pt d N m x → f x=cwfc.comb d N m r a T x
+
++ finlim.packet_exists (d N m : ℕ) (field : ctp.field_ok d N) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d N m f) :
+    ∃ D, finlim.packet d N m D f
+  obtain ⟨r,a,T,rt,comb⟩ := fin
+  set F := FiniteVacuumPacket.mk m r T (fun _ => complex.one) (fun _ _ => complex.one) with hF
+  obtain ⟨D,c⟩ := FiniteVacuumPacket.represented_phase_denominator F d N field (by rw [hF]; intro i hi; exact rt i hi)
+  rw [hF] at c
+  exact ⟨D,c.positive,c.linear,c.quadratic,r,a,T,rt,c.centers,comb⟩
+
+-> finlim.bounded (d N m k : ℕ) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (D : ℕ) (z : ((ℂ → ℝ) → ℕ → ℂ)) : Prop :=
+  csdr.rep_pt d N k z ∧ ∃ t, csdr.rep_pt d N m t ∧ finlim.cleared m D t ∧
+    ∀ w, csdr.rep_pt d N m w → ctd.fin_heis d N m t f w=finlim.orbit d N m k K z f w
+
++ finlim.bounded_table (d N m k : ℕ) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (field : ctp.field_ok d N) (D : ℕ) (packet : finlim.packet d N m D f) :
+    ∃ l v, transversal (finlim.bounded d N m k K f D) (finlim.equivalent d N m k K f) l v
+  obtain ⟨pos,cl,cq,r,a,T,rt,ct,comb⟩ := packet
+  obtain ⟨L,B,cover,same⟩ := finlim.box_classes d N m D field pos
+  set P := fun i z => ∃ t, csdr.rep_pt d N m t ∧ finlim.cleared m D t ∧ B i t ∧
+      ∀ w, csdr.rep_pt d N m w → ctd.fin_heis d N m t f w=finlim.orbit d N m k K z f w with hP
+  have u : ∀ z, finlim.bounded d N m k K f D z → ∃ i<L, ∃ j<1, P i z
+    intro z hz
+    obtain ⟨t,h,g,e⟩ := hz.2
+    obtain ⟨i,hi,b⟩ := cover t h g
+    rw [hP]; exact ⟨i,hi,0,by omega,t,h,g,b,e⟩
+  have v : ∀ i<L, ∀ j<1, ∀ z y, finlim.bounded d N m k K f D z → finlim.bounded d N m k K f D y → P i z → P i y → finlim.equivalent d N m k K f z y
+    intro i hi j hj z y p q g l; rw [hP] at g l
+    obtain ⟨t,tr,tc,b,e⟩ := g; obtain ⟨s,sr,sc,c,ds⟩ := l
+    obtain ⟨U,small,lift⟩ := same i hi t s b c
+    intro w rw0; rw [←e w rw0,←ds w rw0]
+    exact finlim.packet_square d N m D r field a T rt ct f comb cl cq t s U tr sr tc small lift w rw0
+  obtain ⟨l,le,z,tab⟩ := transversal.of_fibres (finlim.bounded d N m k K f D) (finlim.equivalent d N m k K f) (finlim.common d N m k K f) L 1 (fun i j => P i) u v
+  exact ⟨l,z,tab⟩
+
++ finlim.bounded_zero (d N m k : ℕ) (field : ctp.field_ok d N) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (h : finlim.null_gram d N m k K)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d N m f) (D : ℕ) :
+    finlim.bounded d N m k K f D (fun _ _ => complex.zero)
+  have rz := cwop.rep_zero d N k field
+  obtain ⟨J,e⟩ := finlim.orbit_spec d N m k field K h f fin _ rz
+  have n := fher.mv_rep d N m k field _ (h.1.rep (J+1)) _ rz
+  refine ⟨rz,clus.mv k (K (J+1)) (fun _ _ => complex.zero),n,?_,e (J+1) (by omega)⟩
+  intro i hi p w pw; rw [clic.mv_zero,complex.mul_zero,cpadic_place.zero p w pw]; norm_num
+
++ finlim.inside (d N m k : ℕ) (field : ctp.field_ok d N) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (h : finlim.null_gram d N m k K)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d N m f) (D : ℕ)
+    (packet : finlim.packet d N m D f) (x z : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x)
+    (cx : finlim.cleared m D x) (live : finlim.active d N m k K f x z) :
+    finlim.bounded d N m k K f D z
+  obtain ⟨pos,cl,cq,r,a,T,rt,ct,comb⟩ := packet
+  obtain ⟨J,e⟩ := finlim.orbit_spec d N m k field K h f fin z live.1
+  have n := fher.mv_rep d N m k field _ (h.1.rep (J+1)) z live.1
+  have g := e (J+1) (by omega)
+  obtain ⟨i,hi,hit⟩ := finlim.hits d N m r field a T f comb x _ rx n (by rw [g x rx]; exact live.2)
+  exact ⟨live.1,clus.mv k (K (J+1)) z,n,finlim.cleared_hit m D x (T i) _ cx (ct i hi) hit,g⟩
+
++ finlim.outside (d N m k : ℕ) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (field : ctp.field_ok d N) (D : ℕ)
+    (packet : finlim.packet d N m D f) (x z : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x)
+    (cx : ¬finlim.cleared m D x) (small : finlim.bounded d N m k K f D z) :
+    finlim.orbit d N m k K z f x=complex.zero
+  obtain ⟨pos,cl,cq,r,a,T,rt,ct,comb⟩ := packet
+  obtain ⟨t,tr,tc,e⟩ := small.2
+  rw [←e x rx]; by_contra nz
+  obtain ⟨i,hi,hit⟩ := finlim.hits d N m r field a T f comb x t rx tr nz
+  have eq : finlim.hit x t (T i)=cm_adelic.shift (cm_adelic.shift t x) (T i)
+    funext w; funext j; unfold finlim.hit cm_adelic.shift; ring
+  rw [eq] at hit; exact cx (finlim.cleared_hit m D t (T i) x tc (ct i hi) hit)
+
+-- Restrict a transversal to a subset containing every nonzero term.
++ transversal.csum_restrict (P Q : α → Prop) (R : α → α → Prop)
+    (common : ∀ a b c, R a b → R a c → R b c)
+    (n m : ℕ) (f g : ℕ → α) (xs : transversal P R n f) (ys : transversal Q R m g)
+    (a : α → ℂ) (same : ∀ x y, R x y → a x=a y)
+    (incl : ∀ x, P x → Q x) (hit : ∀ y, Q y → a y≠complex.zero → P y) :
+    csum n (fun i => a (f i))=csum m (fun i => a (g i))
+  set e := fun i => choice (fun j => j<m ∧ R (g j) (f i)) with he
+  have p : ∀ i<n, e i<m ∧ R (g (e i)) (f i)
+    intro i hi; rw [he]; exact choice.spec _ (ys.2.2 _ (incl _ (xs.1 i hi)))
+  have inj : ∀ i<n, ∀ j<n, e i=e j → i=j
+    intro i hi j hj eq
+    have r := (p i hi).2; rw [eq] at r
+    exact xs.2.1 i hi j hj (common _ _ _ r (p j hj).2)
+  have h := csum.on_injection m n e (fun j => a (g j)) (fun i hi => (p i hi).1) inj
+  have eq : csum n (fun i => a (f i))=csum n (fun i => a (g (e i)))
+    apply csum.congr; intro i hi; exact (same _ _ (p i hi).2).symm
+  rw [eq,←h]; apply csum.congr; intro j hj
+  by_cases live : ∃ i<n, e i=j
+  · rw [if_pos live]
+  rw [if_neg live]; symm; by_contra nz
+  obtain ⟨i,hi,r⟩ := xs.2.2 _ (hit _ (ys.1 j hj) nz)
+  have v := (p i hi).2
+  apply live; refine ⟨i,hi,?_⟩
+  obtain ⟨q,hq,s⟩ := ys.2.2 _ (ys.1 _ (p i hi).1)
+  exact ys.2.1 _ (p i hi).1 j hj (common _ _ _ (common _ _ _ v (common _ _ _ s s)) r)
+
++ finlim.box_total (d N m k : ℕ) (field : ctp.field_ok d N) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (h : finlim.null_gram d N m k K)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d N m f) (D : ℕ) (packet : finlim.packet d N m D f) (l : ℕ) (v : ℕ → ((ℂ → ℝ) → ℕ → ℂ))
+    (tab : transversal (finlim.bounded d N m k K f D) (finlim.equivalent d N m k K f) l v)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) (cx : finlim.cleared m D x) :
+    finlim.total d N m k K f x=csum l (fun i => finlim.orbit d N m k K (v i) f x)
+  obtain ⟨n,y,s⟩ := finlim.table_exists d N m k field K h f fin x rx
+  rw [finlim.total_eq d N m k K f x rx n y s]; unfold finlim.table at s
+  apply transversal.csum_restrict (finlim.active d N m k K f x) (finlim.bounded d N m k K f D) (finlim.equivalent d N m k K f) (finlim.common d N m k K f) n l y v s tab (fun z => finlim.orbit d N m k K z f x)
+  · intro a b r; exact r x rx
+  · intro z live; exact finlim.inside d N m k field K h f fin D packet x z rx cx live
+  · intro z small ne; exact ⟨small.1,ne⟩
+
+-- Each coordinate of a linear zero-term map has these two properties.
+-- Only additivity and invariance on the orbit in question are needed.
+prop_structure finlim.additive (d N m : ℕ) (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) :=
+  congr : ∀ f g, cwfc.fin d N m f → cwfc.fin d N m g → (∀ x, csdr.rep_pt d N m x → f x=g x) → L f=L g
+  sum : ∀ n, ∀ F : ℕ → (((ℂ → ℝ) → ℕ → ℂ) → ℂ), (∀ i<n, cwfc.fin d N m (F i)) →
+    L (fun x => csum n (fun i => F i x))=csum n (fun i => L (F i))
+
++ finlim.nonzero_sum (d N m : ℕ) (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.additive d N m L)
+    (c : ℂ) (nz : c≠complex.zero) (l : ℕ) (pos : 1≤l) (F : ℕ → (((ℂ → ℝ) → ℕ → ℂ) → ℂ))
+    (fin : ∀ i<l, cwfc.fin d N m (F i)) (eq : ∀ i<l, L (F i)=c) :
+    ∃ x, csdr.rep_pt d N m x ∧ csum l (fun i => F i x)≠complex.zero
+  have sf : cwfc.fin d N m (fun x => csum l (fun i => F i x))
+    apply cwfc.fin_congr d N m _ _ (cwfc.fin_csum d N m l (fun _ => complex.one) F fin)
+    intro x rx; apply csum.congr; intro i hi; rw [complex.one_mul]
+  have zero : L (fun _ => complex.zero)=complex.zero
+    have q := lin.sum 0 F (by intro i hi; omega)
+    simp only [csum.zero] at q; exact q
+  have scale : csum l (fun i => L (F i))=complex.mul (complex.of_real (l:ℝ)) c
+    rw [csum.congr l _ (fun _ => c) eq,csum.const]; apply complex.ext <;> simp <;> ring
+  by_contra no
+  have e : ∀ x, csdr.rep_pt d N m x → csum l (fun i => F i x)=complex.zero
+    intro x rx; by_contra hit; exact no ⟨x,rx,hit⟩
+  have u := lin.congr _ _ sf (cwfc.fin_zero d N m) e
+  rw [lin.sum l F fin,scale,zero] at u
+  exact complex.mul_ne_zero _ _ (ccm_box.den_ne_zero l pos) nz u
+
++ finlim.detect (d N m k : ℕ) (field : ctp.field_ok d N) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (h : finlim.null_gram d N m k K)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d N m f)
+    (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.additive d N m L)
+    (inv : ∀ z, csdr.rep_pt d N k z → L (finlim.orbit d N m k K z f)=L f)
+    (live : L f≠complex.zero) :
+    ∃ x, csdr.rep_pt d N m x ∧ finlim.total d N m k K f x≠complex.zero
+  obtain ⟨D,packet⟩ := finlim.packet_exists d N m field f fin
+  obtain ⟨l,v,tab⟩ := finlim.bounded_table d N m k K f field D packet
+  obtain ⟨i,hi,e⟩ := tab.2.2 _ (finlim.bounded_zero d N m k field K h f fin D)
+  have a : ∀ j<l, cwfc.fin d N m (finlim.orbit d N m k K (v j) f)
+    intro j hj
+    exact finlim.action_fin d N m field _ (finlim.mv d N k field m K h.1 _ (finlim.vec_const d N k (v j) (tab.1 j hj).1)) f fin
+  obtain ⟨x,rx,hx⟩ := finlim.nonzero_sum d N m L lin (L f) live l (by omega) (fun j => finlim.orbit d N m k K (v j) f) a (fun j hj => inv _ (tab.1 j hj).1)
+  have cx : finlim.cleared m D x
+    by_contra no; apply hx; apply csum.zero_of_all_zero
+    intro j hj; exact finlim.outside d N m k K f field D packet x (v j) rx no (tab.1 j hj)
+  refine ⟨x,rx,?_⟩; rw [finlim.box_total d N m k field K h f fin D packet l v tab x rx cx]; exact hx

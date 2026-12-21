@@ -1,0 +1,32 @@
+-- Select a witness for each label. Labels with the same possible
+-- sources get the same source, even when their witnesses differ.
+import nat
+import choice
+
++ finite_common_sources (n : ℕ) (R : ℕ → ℕ → α → Prop)
+    (own : ∀ i<n, ∃ x, R i i x) :
+    ∃ (b : ℕ → ℕ) (X : ℕ → α), (∀ i<n, b i<n ∧ R i (b i) (X i)) ∧
+      ∀ i<n, ∀ j<n, (∀ k<n, (∃ x, R i k x) ↔ ∃ x, R j k x) → b i=b j
+  set P := fun i k => k<n ∧ ∃ x, R i k x with hP
+  set M := fun i k => P i k ∧ ∀ l<k, ¬P i l with hM
+  set b := fun i => choice (M i) with hb
+  have best : ∀ i<n, P i (b i) ∧ ∀ l<b i, ¬P i l
+    intro i hi
+    have self : P i i := by rw [hP]; exact ⟨hi,own i hi⟩
+    have ex : ∃ k, M i k := by rw [hM]; exact nat.exists_least_of (P i) i self
+    have e : M i (b i) := by rw [hb]; exact choice.spec (M i) ex
+    rw [hM] at e; exact e
+  refine ⟨b,fun i => choice (R i (b i)),?_,?_⟩
+  · intro i hi; have p := (best i hi).1; rw [hP] at p
+    exact ⟨p.1,choice.spec (R i (b i)) p.2⟩
+  intro i hi j hj eq
+  have left := best i hi; have right := best j hj
+  have a : P i (b j)
+    have r := right.1; rw [hP] at r ⊢
+    exact ⟨r.1,(eq _ r.1).mpr r.2⟩
+  have b0 : P j (b i)
+    have l := left.1; rw [hP] at l ⊢
+    exact ⟨l.1,(eq _ l.1).mp l.2⟩
+  have u := nat.least_le (P i) (b i) (b j) left.2 a
+  have v := nat.least_le (P j) (b j) (b i) right.2 b0
+  omega

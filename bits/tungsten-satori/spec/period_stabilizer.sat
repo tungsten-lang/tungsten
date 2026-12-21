@@ -1,0 +1,4 @@
+import modular.period_stabilizer
+
+#axioms amp.period.stabilizer
+#axioms amp.pair.unselected

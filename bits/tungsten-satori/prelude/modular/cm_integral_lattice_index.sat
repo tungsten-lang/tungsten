@@ -1,0 +1,190 @@
+-- Finite CM lattice quotients for integral conductors, with exact index at a rational conjugate norm.
+
+import modular.cm_scalar_lattice_index
+
+-- Every intermediate additive quotient has representatives and order dividing the known finite index.
++ ctd.rep_system.intermediate (K H J : (ℕ → ℂ) → Prop) (gK : ctd.subgroup K) (gH : ctd.subgroup H) (gJ : ctd.subgroup J)
+    (hk : ∀ x, H x → K x) (jh : ∀ x, J x → H x) (m : ℕ) (y : ℕ → ℕ → ℂ) (base : ctd.rep_system K J m y) :
+    ∃ (b c : ℕ) (v w : ℕ → ℕ → ℂ), ctd.rep_system K H b v ∧ ctd.rep_system H J c w ∧ m=b*c
+  set code := ctd.rep_of J m y with hcode
+  have hit : ∀ x, K x → code x<m ∧ ctd.same_coset J x (y (code x))
+    intro x hx; rw [hcode]; exact ctd.rep_of_spec K J m y base x hx
+  have rel := ctd.same_coset.equiv J gJ
+  have common : ∀ x z, K x → K z → code x=code z → ctd.same_coset J x z
+    intro x z hx hz eq; have a := (hit x hx).2; rw [eq] at a; exact rel.2.2 _ _ _ a (rel.2.1 _ _ (hit z hz).2)
+  obtain ⟨b,v,top⟩ := ctd.rep_system.of_codes K H gH m code (by intro x hx; exact (hit x hx).1) (by intro x z hx hz eq; exact jh _ (common x z hx hz eq))
+  obtain ⟨c,w,bot⟩ := ctd.rep_system.of_codes H J gJ m code (by intro x hx; exact (hit x (hk x hx)).1) (by intro x z hx hz eq; exact common x z (hk x hx) (hk z hz) eq)
+  have full := ctd.rep_system.tower K H J gK gH hk jh b c v w top bot
+  use b,c,v,w; exact ⟨top,bot,ctd.rep_system.size_eq K J gJ m (b*c) y _ base full⟩
+
+
++ ctd.rep_system.congr_groups (K H K1 H1 : (ℕ → ℂ) → Prop) (ke : ∀ x, K x ↔ K1 x) (he : ∀ x, H x ↔ H1 x) (m : ℕ) (v : ℕ → ℕ → ℂ) (old : ctd.rep_system K H m v) : ctd.rep_system K1 H1 m v
+  constructor
+  · intro i ii; exact (ke _).mp (old.mem i ii)
+  · intro x hx; obtain ⟨i,ii,near,unique⟩ := old.unique x ((ke x).mpr hx)
+    use i; exact ⟨ii,(he _).mp near,fun j jj e => unique j jj ((he _).mpr e)⟩
+
+
+
+-- The CM field norm supplies a positive rational multiple of any nonzero algebraic integer.
++ cfi.norm_multiple (d N : ℕ) (ok : ctp.field_ok d N) (delta : ℂ) (iz : cm_int d N delta) (nz : delta≠complex.zero) :
+    ∃ (q : ℕ) (b : ℂ), 1≤q ∧ ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) delta=(q : ℝ) ∧ cm_int d N b ∧ complex.mul b delta=ccm_box.den q
+  have L := cm_field.ccm_lattice_basis d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have integer := (cm_int.iff_cnf_int d N ok.prime ok.d4 ok.N1_pos ok.not_dvd delta).mp iz
+  obtain ⟨q,eq⟩ := ccm_norm.int _ _ _ _ _ _ L delta integer
+  have one := ccm_norm.ge_one _ _ _ _ _ _ L delta integer nz; rw [eq] at one
+  have positive := (cast_le.real 1 q).mp (by rw [cast_one.real]; exact one)
+  have integral := nflc.norm_div_int _ _ _ _ _ _ L delta integer nz; rw [eq] at integral
+  have elem := (cm_int.iff_cnf_int d N ok.prime ok.d4 ok.N1_pos ok.not_dvd _).mpr integral
+  use q,complex.mul (complex.of_real (q : ℝ)) (complex.inv delta); refine ⟨positive,eq,elem,?_⟩
+  rw [complex.mul_assoc,complex.inv_mul_cancel delta nz,complex.mul_one]; rfl
+
+
+-- Integral divisibility reverses the inclusion for inverse-scaled lattices and preserves it for the conjugate-scaled ones.
++ ctd.norm_lattice_inclusions (d N n q : ℕ) (ok : ctp.field_ok d N) (qp : 1≤q) (delta b : ℂ) (nz : delta≠complex.zero)
+    (ib : cm_int d N b) (multiple : complex.mul b delta=ccm_box.den q) :
+    (∀ x, ctd.inv_lattice d N n delta x → ctd.inv_lattice d N n (ccm_box.den q) x) ∧
+    ∀ x, ctd.star_lattice d N n (ccm_box.den q) x → ctd.star_lattice d N n delta x
+  set z := ccm_box.den q with hz
+  have z0 : z≠complex.zero := by rw [hz]; exact ccm_box.den_ne_zero q qp
+  have bar : complex.conj z=z := by rw [hz]; unfold ccm_box.den; rw [complex.conj_of_real]
+  have product : complex.mul (complex.conj b) (complex.conj delta)=z := by rw [←complex.conj_mul,multiple,bar]
+  have d0 := complex.conj_ne_zero delta nz
+  have factor : complex.conj b=complex.mul (complex.inv (complex.conj delta)) z
+    calc complex.conj b=complex.mul (complex.conj b) (complex.mul (complex.conj delta) (complex.inv (complex.conj delta))) := by rw [complex.mul_inv_cancel _ d0,complex.mul_one]
+      _=complex.mul (complex.inv (complex.conj delta)) (complex.mul (complex.conj b) (complex.conj delta)) := by ring
+      _=complex.mul (complex.inv (complex.conj delta)) z := by rw [product]
+  constructor
+  · intro x hx; refine ⟨hx.1,?_⟩
+    have h := (ctd.lattice_le_inv d N n ok b ib _ hx.2).2
+    have e : (fun i => complex.mul b (complex.mul delta (x i)))=(fun i => complex.mul z (x i)) := by funext i; rw [←complex.mul_assoc,multiple]
+    rw [e] at h; exact h
+  · intro x hx; refine ⟨hx.1,?_⟩
+    have cb := cm_int.conj_closed d N ok.d4 ok.N1_pos b ib
+    have h := (ctd.lattice_le_inv d N n ok (complex.conj b) cb _ hx.2).2
+    have e : (fun i => complex.mul (complex.conj b) (complex.mul (complex.inv (complex.conj z)) (x i)))=(fun i => complex.mul (complex.inv (complex.conj delta)) (x i))
+      funext i; rw [bar,factor,complex.mul_assoc,←complex.mul_assoc z,complex.mul_inv_cancel z z0,complex.one_mul]
+    rw [e] at h; exact h
+
+
+-- Every nonzero integral conductor has finite, equally sized tables whose order divides a power of its field norm.
++ cfi.integral_representatives (N0 d s n : ℕ) (par : cm_params N0 d) (delta : ℂ) :
+    let N := cm_N1 N0 s in let A := ctd.lattice d N n in
+    cm_int d N delta → delta≠complex.zero → ∃ (q m : ℕ) (y gam : ℕ → ℕ → ℂ),
+    1≤q ∧ ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) delta=(q : ℝ) ∧ 0<m ∧ m ∣ q^(2*euler_totient N*n) ∧
+    ctd.rep_system (ctd.inv_lattice d N n delta) A m y ∧ ctd.rep_system A (ctd.star_lattice d N n delta) m gam
+  intro iz nz; set N := cm_N1 N0 s with hN; set A := ctd.lattice d N n with hA
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  obtain ⟨q,b,qp,norm,ib,mul⟩ := cfi.norm_multiple d N ok delta iz nz
+  have inc := ctd.norm_lattice_inclusions d N n q ok qp delta b nz ib mul
+  have inner := ctd.lattice_le_inv d N n ok delta iz; rw [←hA] at inner
+  have outer := ctd.star_le_lattice d N n ok delta iz nz; rw [←hA] at outer
+  obtain ⟨t,v,high,low⟩ := cfi.scalar_representatives_sized N0 d s n q par qp
+  simp only [←hN,←hA] at high low
+  have ga := ctd.lattice_subgroup d N n ok; rw [←hA] at ga
+  obtain ⟨k,m,u,y,top,shifts,prod⟩ := ctd.rep_system.intermediate (ctd.inv_lattice d N n (ccm_box.den q)) (ctd.inv_lattice d N n delta) A
+    (ctd.inv_lattice_subgroup d N n ok _) (ctd.inv_lattice_subgroup d N n ok _) ga inc.1 inner _ t high
+  obtain ⟨l,j,gam,w,freq,bot,prod2⟩ := ctd.rep_system.intermediate A (ctd.star_lattice d N n delta) (ctd.star_lattice d N n (ccm_box.den q))
+    ga (ctd.star_lattice_subgroup d N n ok _) (ctd.star_lattice_subgroup d N n ok _) outer inc.2 _ v low
+  have count := cfi.card_representatives_eq N0 d s n par delta; simp only [←hN,←hA] at count
+  have eq := count m l y gam iz nz shifts freq; rw [←eq] at freq
+  obtain ⟨i,ii,rest⟩ := shifts.unique _ (inner _ ga.zero)
+  use q,m,y,gam; refine ⟨qp,norm,by omega,?_,shifts,freq⟩
+  apply (dvd.iff_exists m _ (by omega)).mpr; use k; rw [prod]; ring
+
+
++ ctd.rep_system.conjugate_scale (d N n q m : ℕ) (ok : ctp.field_ok d N) (delta : ℂ) (iz : cm_int d N delta) (nz : delta≠complex.zero)
+    (norm : complex.mul delta (complex.conj delta)=ccm_box.den q) (t : ℕ → ℕ → ℂ)
+    (table : ctd.rep_system (ctd.inv_lattice d N n (ccm_box.den q)) (ctd.lattice d N n) m t) :
+    ctd.rep_system (ctd.inv_lattice d N n delta) (ctd.star_lattice d N n delta) m (fun i p => complex.mul (complex.conj delta) (t i p))
+  set b := complex.conj delta with hb; set z := ccm_box.den q with hz
+  have bn : b≠complex.zero := by rw [hb]; exact complex.conj_ne_zero delta nz
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have be : cm_field d N b := by rw [hb]; exact cm_int.to_cm_field d N _ (cm_int.conj_closed d N ok.d4 ok.N1_pos delta iz)
+  have bi := field.2 b be bn
+  have ratmul : ∀ a : ℂ, cm_field d N a → ∀ x : ℕ → ℂ, cthj.rat_vec d N n x → cthj.rat_vec d N n (fun i => complex.mul a (x i))
+    intro a ha x hx; constructor
+    · intro i ii; exact field.1.2.2.2.2 _ _ ha (hx.1 i ii)
+    · intro i ii; rw [hx.2 i ii,complex.mul_zero]
+  have rat : ∀ x : ℕ → ℂ, cthj.rat_vec d N n (fun i => complex.mul (complex.inv b) (x i)) ↔ cthj.rat_vec d N n x
+    intro x; constructor
+    · intro hx; have h := ratmul b be _ hx
+      have cancel : (fun i => complex.mul b (complex.mul (complex.inv b) (x i)))=x := by funext i; rw [←complex.mul_assoc,complex.mul_inv_cancel b bn,complex.one_mul]
+      rw [cancel] at h; exact h
+    · exact ratmul (complex.inv b) bi x
+  have product : complex.mul z (complex.inv b)=delta := by rw [←norm,complex.mul_assoc,complex.mul_inv_cancel b bn,complex.mul_one]
+  have top : ∀ x, ctd.scaled_group b (ctd.inv_lattice d N n z) x ↔ ctd.inv_lattice d N n delta x
+    intro x
+    have eq : (fun i => complex.mul z (complex.mul (complex.inv b) (x i)))=(fun i => complex.mul delta (x i)) := by funext i; rw [←complex.mul_assoc,product]
+    unfold ctd.scaled_group; unfold ctd.inv_lattice; rw [eq]; constructor
+    · intro h; exact ⟨(rat x).mp h.1,h.2⟩
+    · intro h; exact ⟨(rat x).mpr h.1,h.2⟩
+  have bot : ∀ x, ctd.scaled_group b (ctd.lattice d N n) x ↔ ctd.star_lattice d N n delta x
+    intro x; unfold ctd.scaled_group; unfold ctd.star_lattice; rw [←hb]; constructor
+    · intro hx; exact ⟨(rat x).mp hx.1,hx⟩
+    · intro hx; exact hx.2
+  have scaled := ctd.rep_system.scale (ctd.inv_lattice d N n z) (ctd.lattice d N n) b bn m t table
+  exact ctd.rep_system.congr_groups _ _ _ _ top bot m _ scaled
+
+
++ ctd.equal_index_of_square (q e m : ℕ) (square : m*m=q^(e+e)) : m=q^e
+  rw [pow_add.nat] at square
+  have strict : ∀ a b : ℕ, a<b → a*a<b*b
+    intro a b lt; have low := mul_le_mul_left.nat a a b (by omega)
+    have hi := mul_lt_mul_of_pos_right.nat a b b lt (by omega); nlinarith
+  by_contra neq; by_cases lt : m<q^e
+  · have bad := strict m (q^e) lt; omega
+  · have bad := strict (q^e) m (by omega); omega
+
+
+-- When delta times its complex conjugate is rational, the two equal Fourier indices are the square root of the rational index.
++ cfi.quadratic_conductor_size (N0 d s n q m : ℕ) (par : cm_params N0 d) (qp : 1≤q) (delta : ℂ) (iz : cm_int d (cm_N1 N0 s) delta) (nz : delta≠complex.zero)
+    (norm : complex.mul delta (complex.conj delta)=ccm_box.den q) (y gam : ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 s in let A := ctd.lattice d N n in
+    ctd.rep_system (ctd.inv_lattice d N n delta) A m y → ctd.rep_system A (ctd.star_lattice d N n delta) m gam → m=q^(euler_totient N*n)
+  intro shifts freq; set N := cm_N1 N0 s with hN; set A := ctd.lattice d N n with hA
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  obtain ⟨t,v,upper,lower⟩ := cfi.scalar_representatives_sized N0 d s n q par qp; simp only [←hN,←hA] at upper
+  rw [hA] at upper
+  have scaled := ctd.rep_system.conjugate_scale d N n q _ ok delta iz nz norm t upper
+  have inside := ctd.lattice_le_inv d N n ok delta iz; rw [←hA] at inside
+  have outside := ctd.star_le_lattice d N n ok delta iz nz; rw [←hA] at outside
+  have ga := ctd.lattice_subgroup d N n ok; rw [←hA] at ga
+  have both := ctd.rep_system.tower (ctd.inv_lattice d N n delta) A (ctd.star_lattice d N n delta)
+    (ctd.inv_lattice_subgroup d N n ok delta) ga inside outside m m y gam shifts freq
+  have eq := ctd.rep_system.size_eq (ctd.inv_lattice d N n delta) (ctd.star_lattice d N n delta) (ctd.star_lattice_subgroup d N n ok delta) (m*m) _ _ _ both scaled
+  have e : 2*euler_totient N*n=euler_totient N*n+euler_totient N*n := by ring
+  rw [e] at eq; exact ctd.equal_index_of_square q (euler_totient N*n) m eq
+
+
++ cfi.quadratic_representatives (N0 d s n q : ℕ) (par : cm_params N0 d) (qp : 1≤q) (delta : ℂ) (iz : cm_int d (cm_N1 N0 s) delta)
+    (norm : complex.mul delta (complex.conj delta)=ccm_box.den q) :
+    let N := cm_N1 N0 s in let A := ctd.lattice d N n in let m := q^(euler_totient N*n) in
+    ∃ y gam : ℕ → ℕ → ℂ, ctd.rep_system (ctd.inv_lattice d N n delta) A m y ∧ ctd.rep_system A (ctd.star_lattice d N n delta) m gam
+  have nz : delta≠complex.zero := by intro zero; rw [zero,complex.zero_mul] at norm; exact ccm_box.den_ne_zero q qp norm.symm
+  obtain ⟨k,m,y,gam,kp,eq,pos,div,shifts,freq⟩ := cfi.integral_representatives N0 d s n par delta iz nz
+  have size := cfi.quadratic_conductor_size N0 d s n q m par qp delta iz nz norm y gam shifts freq
+  rw [size] at shifts freq; exact ⟨y,gam,shifts,freq⟩
+
+#axioms cfi.norm_multiple
+#axioms ctd.norm_lattice_inclusions
+#axioms cfi.integral_representatives
+#axioms ctd.rep_system.conjugate_scale
+#axioms cfi.quadratic_conductor_size
+#axioms cfi.quadratic_representatives
+
++ vp.two_prime_power (a b p e : ℕ) (pa : is_prime_nat a) (pb : is_prime_nat b) (ne : a≠b) (hp : is_prime_nat p) :
+    vp p ((a*b)^e)=(if p=a ∨ p=b then e else 0)
+  have ap := pa.1; have bp := pb.1; have pp := hp.1
+  have product : 0<a*b := mul_pos.nat a b (by omega) (by omega)
+  rw [vp.pow p (a*b) e hp product]
+  by_cases side : p=a ∨ p=b
+  · rw [if_pos side]; obtain left | right := side
+    · rw [left,vp.mul_p a b ap (by omega),vp.eq_zero_of_not_dvd a b ap (by omega) (distinct_primes_not_dvd a b pa pb ne)]; ring
+    · have away : b≠a := by intro eq; exact ne eq.symm
+      rw [right,mul_comm.nat a b,vp.mul_p b a bp (by omega),vp.eq_zero_of_not_dvd b a bp (by omega) (distinct_primes_not_dvd b a pb pa away)]; ring
+  · have na : p≠a := by intro eq; apply side; left; exact eq
+    have nb : p≠b := by intro eq; apply side; right; exact eq
+    rw [if_neg side,vp.mul p a b hp (by omega) (by omega),vp.eq_zero_of_not_dvd p a pp (by omega) (distinct_primes_not_dvd p a hp pa na),vp.eq_zero_of_not_dvd p b pp (by omega) (distinct_primes_not_dvd p b hp pb nb)]; ring
+
+#axioms vp.two_prime_power

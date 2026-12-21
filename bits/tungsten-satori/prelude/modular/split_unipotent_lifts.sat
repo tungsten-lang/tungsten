@@ -1,0 +1,101 @@
+-- Exact lifts in the ordered split bases. Their paired matrices
+-- have opposite support and negated transposed simple-root entries.
+import algebra.shift_phase
+import number_theory.cm_split_level_gl
+import modular.graded_cayley
+
++ cuwa.unipotent.diff (n : ℕ) (d : ℕ → ℕ) (U : ℕ → ℕ → ℂ) (u : cuwa.unipotent n d U) :
+    cuwa.strict n d (cuwa.msub U cmat.id)
+  intro i hi j hj h; unfold cuwa.msub; rw [u i hi j hj h,complex.sub_self]
+
++ cuwa.strict.jump (n : ℕ) (d : ℕ → ℕ) (X Y : ℕ → ℕ → ℂ)
+    (x : cuwa.strict n d X) (y : cuwa.strict n d Y)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (low : d j≤d i+1) :
+    cmat.mul n X Y i j=complex.zero
+  unfold cmat.mul; apply csum.zero_of_all_zero; intro k hk
+  by_cases h : d i<d k
+  · rw [y k hk j hj (by omega),complex.mul_zero]
+  · rw [x i hi k hk h,complex.zero_mul]
+
++ cuwa.unipotent.step (n : ℕ) (d : ℕ → ℕ) (U V : ℕ → ℕ → ℂ)
+    (u : cuwa.unipotent n d U) (v : cuwa.unipotent n d V)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (adj : d j=d i+1) :
+    cmat.mul n U V i j=complex.add (U i j) (V i j)
+  have h := cuwa.strict.jump n d _ _ (cuwa.unipotent.diff n d U u) (cuwa.unipotent.diff n d V v) i j hi hj (by omega)
+  have ne : i≠j := by intro g; rw [g] at adj; omega
+  have off : cmat.id i j=complex.zero := by unfold cmat.id; rw [if_neg ne]
+  rw [cuwa.mul_sub_l,cuwa.mul_sub_r,cuwa.mul_sub_r,cmat.mul_id_right n U i j hj,cmat.mul_id_left n V i j hi,cmat.mul_id_left n cmat.id i j hi,off] at h
+  have e : ∀ a b c : ℂ, complex.sub (complex.sub a b) (complex.sub c complex.zero)=complex.zero → a=complex.add b c
+    intro a b c t
+    have eq : a=complex.add (complex.sub (complex.sub a b) (complex.sub c complex.zero)) (complex.add b c) := by ring
+    rw [eq,t,complex.zero_add]
+  exact e _ _ _ h
+
++ cuwa.unipotent.reverse (n : ℕ) (d : ℕ → ℕ) (U : ℕ → ℕ → ℂ) (u : cuwa.unipotent n d U)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (adj : d j=d i+1) :
+    cmat.inv n U i j=complex.neg (U i j)
+  have ne : i≠j := by intro g; rw [g] at adj; omega
+  have off : cmat.id i j=complex.zero := by unfold cmat.id; rw [if_neg ne]
+  have h := cuwa.unipotent.step n d U _ u (cuwa.unipotent.inv n d U u) i j hi hj adj
+  rw [cmat.mul_inv_eq_id n U (cuwa.unipotent.det n d U u) i hi j hj,off] at h
+  have e : ∀ a b : ℂ, complex.zero=complex.add a b → b=complex.neg a
+    intro a b t; have z : b=complex.sub (complex.add a b) a := by ring
+    rw [z,←t]; ring
+  exact e _ _ h
+
++ cslg.mat_lift.unipotent (p n k : ℕ) (prime : is_prime_nat p) (A : ℕ → ℕ → ℕ) (a : fmat.flag_unipotent n k A) :
+    cuwa.unipotent n (fmat.grade k) (cslg.mat_lift p n A)
+  intro i hi j hj h; have pp := prime.1
+  unfold cslg.mat_lift; rw [if_pos ⟨hi,hj⟩,a i hi j hj (by omega)]
+  unfold fmat.id rmat.id cmat.id
+  by_cases e : i=j
+  · rw [if_pos e,if_pos e,(div_mod_of_lt.nat 1 p (by omega)).2,cast_one.real,complex.of_real_one]
+  · rw [if_neg e,if_neg e,(div_mod_of_lt.nat 0 p (by omega)).2,cast_zero.real,complex.of_real_zero]
+
++ cuwa.unipotent.adjoint_inverse (n : ℕ) (d : ℕ → ℕ) (U : ℕ → ℕ → ℂ) (u : cuwa.unipotent n d U) :
+    cmat.supports_order n (fun i j => d j<d i) (cmat.adj (cmat.inv n U))
+  intro i hi j hj h
+  have eq := cmat.adj_id i j
+  unfold cmat.adj at eq ⊢
+  have v := cuwa.unipotent.inv n d U u
+  rw [v j hj i hi h,eq]
+
+prop_structure cuwa.split_pair (n k : ℕ) (U V : ℕ → ℕ → ℂ) :=
+  direct : cuwa.unipotent n (fmat.grade k) U
+  dual : cmat.supports_order n (fun i j => fmat.grade k j<fmat.grade k i) V
+  step : ∀ i<n, ∀ j<n, fmat.grade k j=fmat.grade k i+1 → V j i=complex.neg (U i j)
+
++ cslg.mat_lift.pair (p n k : ℕ) (prime : is_prime_nat p) (A : ℕ → ℕ → ℕ) (a : fmat.flag_unipotent n k A) :
+    cuwa.split_pair n k (cslg.mat_lift p n A) (cmat.adj (cslg.mat_lift_inv p n A))
+  have u := cslg.mat_lift.unipotent p n k prime A a
+  refine ⟨u,cuwa.unipotent.adjoint_inverse n _ _ u,?_⟩
+  intro i hi j hj adj; unfold cmat.adj cslg.mat_lift_inv
+  rw [cuwa.unipotent.reverse n _ _ u i j hi hj adj]
+  unfold cslg.mat_lift; rw [if_pos ⟨hi,hj⟩]; apply complex.ext <;> simp <;> ring
+
++ cslg.lift_gl.pair (d M p f n k : ℕ) (field : ctp.field_ok d M) (W : ℕ → ℂ → ℝ)
+    (lev : cslg.is_split_level d M p f W) (A : ℕ → ℕ → ℕ → ℕ) (a : ∀ u<f, fmat.flag_unipotent n k (A u)) (u : ℕ) (hu : u<f) :
+    cuwa.split_pair n k (cslg.lift_gl (cm_field d M) p f W n A (W u)) (cslg.lift_gl (cm_field d M) p f W n A (cm_conj_place (W u)))
+  have e := cslg.embed_gl_at d M p f field W lev (fun i => cslg.mat_lift p n (A i)) (fun i => cslg.mat_lift_inv p n (A i)) u hu
+  unfold cslg.lift_gl; rw [e.1,e.2]; exact cslg.mat_lift.pair p n k lev.N_prime _ (a u hu)
+
++ cuwa.split_pair.change (n k : ℕ) (U V A B : ℕ → ℕ → ℂ)
+    (p : cuwa.split_pair n k U V) (a : cmat.eq_on n A U) (b : cmat.eq_on n B V) :
+    cuwa.split_pair n k A B
+  refine ⟨?_,?_,?_⟩
+  · intro i hi j hj low; rw [a i hi j hj]; exact p.direct i hi j hj low
+  · intro i hi j hj low; rw [b i hi j hj]; exact p.dual i hi j hj low
+  · intro i hi j hj adj; rw [b j hj i hi,a i hi j hj,p.step i hi j hj adj]
+
++ cuwa.split_pair.same (E : ℂ → Prop) (closed : ∀ z, E z → E (complex.conj z))
+    (n k : ℕ) (U : (ℂ → ℝ) → ℕ → ℕ → ℂ) (rep : ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => U w i j))
+    (v w : ℂ → ℝ) (fv : cfin_place v) (fw : cfin_place w) (same : cnf_same E v w)
+    (h : cuwa.split_pair n k (U w) (U (cm_conj_place w))) :
+    cuwa.split_pair n k (U v) (U (cm_conj_place v))
+  have f : ∀ x, cfin_place x → cfin_place (cm_conj_place x)
+    intro x fx; obtain ⟨p,pw⟩ := fx; exact ⟨p,cm_conj_place.is_place p x pw⟩
+  have g : cnf_same E (cm_conj_place v) (cm_conj_place w)
+    intro z ez; exact same _ (closed z ez)
+  apply cuwa.split_pair.change n k _ _ _ _ h
+  · intro i hi j hj; exact (cuwa.rep_facts E _ (rep i hi j hj)).2 v w fv fw same
+  · intro i hi j hj; exact (cuwa.rep_facts E _ (rep i hi j hj)).2 _ _ (f v fv) (f w fw) g

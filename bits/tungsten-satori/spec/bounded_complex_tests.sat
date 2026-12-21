@@ -1,0 +1,9 @@
+import modular.bounded_complex_tests
+
+#axioms ctest.const
+#axioms ctest.add
+#axioms ctest.mul
+#axioms ctest.sum
+#axioms ctest.prod
+#axioms ctest.det
+#axioms ctest.principal

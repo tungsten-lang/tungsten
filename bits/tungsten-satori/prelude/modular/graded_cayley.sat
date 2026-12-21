@@ -1,0 +1,65 @@
+-- Cayley coordinates for a graded unipotent group. Grades may repeat.
+-- The inverse chart only inverts the unitriangular matrix (I+U)/2.
+import algebra.graded_unitriangular
+import algebra.smith_hecke
+import modular.cm_unitary_weak_approx
+
+-> cuwa.strict (n : ℕ) (d : ℕ → ℕ) (X : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, ∀ j<n, ¬d i<d j → X i j=complex.zero
+
+-> cuwa.unipotent (n : ℕ) (d : ℕ → ℕ) (U : ℕ → ℕ → ℂ) : Prop :=
+  cmat.supports_order n (fun i j => d i<d j) U
+
++ cuwa.unipotent.det (n : ℕ) (d : ℕ → ℕ) (U : ℕ → ℕ → ℂ) (u : cuwa.unipotent n d U) :
+    cmat.det n U≠complex.zero
+  rw [cmat.supports_order.det n d U u]; exact complex.one_ne_zero
+
++ cuwa.unipotent.inv (n : ℕ) (d : ℕ → ℕ) (U : ℕ → ℕ → ℂ) (u : cuwa.unipotent n d U) :
+    cuwa.unipotent n d (cmat.inv n U)
+  have h := cmat.inv_mul_eq_id n U (cuwa.unipotent.det n d U u)
+  exact cmat.supports_order.inverse n (fun i j => d i<d j) d (by intro i hi k hk j hj a b; omega) (by intro i hi j hj a; exact a) U _ u h
+
++ cuwa.strict.add (n : ℕ) (d : ℕ → ℕ) (X : ℕ → ℕ → ℂ) (h : cuwa.strict n d X) :
+    cuwa.unipotent n d (cuwa.madd cmat.id X)
+  intro i hi j hj no; unfold cuwa.madd; rw [h i hi j hj no,complex.add_zero]
+
++ cuwa.cayley_entry (n : ℕ) (X : ℕ → ℕ → ℂ) (reg : cmat.det n (cuwa.madd cmat.id X)≠complex.zero)
+    (i : ℕ) (hi : i<n) (j : ℕ) (hj : j<n) :
+    cuwa.cayley n X i j=complex.sub (complex.add (cmat.inv n (cuwa.madd cmat.id X) i j) (cmat.inv n (cuwa.madd cmat.id X) i j)) (cmat.id i j)
+  have id := cmat.mul_inv_eq_id n (cuwa.madd cmat.id X) reg i hi j hj
+  rw [cuwa.mul_add_l,cmat.mul_id_left n _ i j hi] at id
+  rw [cuwa.cayley_eq,cuwa.mul_sub_l,cmat.mul_id_left n _ i j hi,←id]; ring
+
++ cuwa.strict.image (n : ℕ) (d : ℕ → ℕ) (X : ℕ → ℕ → ℂ) (h : cuwa.strict n d X) :
+    cuwa.unipotent n d (cuwa.cayley n X)
+  have u := cuwa.strict.add n d X h
+  have v := cuwa.unipotent.inv n d _ u
+  intro i hi j hj no
+  rw [cuwa.cayley_entry n X (cuwa.unipotent.det n d _ u) i hi j hj,v i hi j hj no]; ring
+
+-> cuwa.half_sum (U : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.scalar_multiple (complex.of_real (1/2)) (cuwa.madd cmat.id U)
+
+-> cuwa.coordinate (n : ℕ) (U : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cuwa.msub (cmat.inv n (cuwa.half_sum U)) cmat.id
+
++ cuwa.unipotent.half (n : ℕ) (d : ℕ → ℕ) (U : ℕ → ℕ → ℂ) (u : cuwa.unipotent n d U) :
+    cuwa.unipotent n d (cuwa.half_sum U)
+  intro i hi j hj no; unfold cuwa.half_sum cmat.scalar_multiple cuwa.madd
+  rw [u i hi j hj no,cuwa.half_double]
+
++ cuwa.unipotent.coordinate (n : ℕ) (d : ℕ → ℕ) (U : ℕ → ℕ → ℂ) (u : cuwa.unipotent n d U) :
+    cuwa.strict n d (cuwa.coordinate n U)
+  have b := cuwa.unipotent.inv n d _ (cuwa.unipotent.half n d U u)
+  intro i hi j hj no; unfold cuwa.coordinate cuwa.msub; rw [b i hi j hj no,complex.sub_self]
+
++ cuwa.unipotent.recover (n : ℕ) (d : ℕ → ℕ) (U : ℕ → ℕ → ℂ) (u : cuwa.unipotent n d U) :
+    cmat.eq_on n (cuwa.cayley n (cuwa.coordinate n U)) U
+  have r := cuwa.unipotent.det n d _ (cuwa.strict.add n d _ (cuwa.unipotent.coordinate n d U u))
+  have a : cuwa.madd cmat.id (cuwa.coordinate n U)=cmat.inv n (cuwa.half_sum U)
+    funext i; funext j; unfold cuwa.coordinate cuwa.madd cuwa.msub; ring
+  have b := cmat.inv_inv_eq n _ (cuwa.unipotent.det n d _ (cuwa.unipotent.half n d U u))
+  intro i hi j hj
+  rw [cuwa.cayley_entry n _ r i hi j hj,a,←b i hi j hj]
+  unfold cuwa.half_sum cmat.scalar_multiple cuwa.madd
+  rw [←complex.left_distrib,cuwa.half_double]; ring

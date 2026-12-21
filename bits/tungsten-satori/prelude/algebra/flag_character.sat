@@ -1,0 +1,157 @@
+-- On and below the first block superdiagonal the product of two
+-- strictly upper block matrices vanishes. This works for repeated grades.
+import algebra.shift_phase
+import algebra.brauer_induction
+
++ fmat.flag_unipotent.entry (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n k : ℕ) (X Y : ℕ → ℕ → ℕ)
+    (U : fmat.valid q n X) (V : fmat.valid q n Y)
+    (a : fmat.flag_unipotent n k X) (b : fmat.flag_unipotent n k Y)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (low : fmat.grade k j≤fmat.grade k i+1) :
+    fmat.mul add mul n X Y i j=add (fmat.flag_upper k X i j) (Y i j)
+  have R := FinField.to_sub_comm_ring q add neg mul inv F
+  have H := fmat.id_valid q add neg mul inv F n
+  have W := fmat.flag_upper.valid q n k (FinField.zero_lt q add neg mul inv F) X U
+  have e : fmat.mul add mul n X Y i j=
+      add (fmat.mul add mul n (fmat.flag_upper k X) fmat.id i j) (fmat.mul add mul n fmat.id Y i j)
+    unfold fmat.mul rmat.mul
+    rw [←scr.sum_add (fun z => z<q) 0 1 add neg mul R n
+      (fun t => mul (fmat.flag_upper k X i t) (fmat.id t j)) (fun t => mul (fmat.id i t) (Y t j))
+      (by intro t ht; exact F.mul_lt _ (W i hi t ht) _ (H t ht j hj))
+      (by intro t ht; exact F.mul_lt _ (H i hi t ht) _ (V t ht j hj))]
+    apply scr.sum_congr; intro t ht
+    unfold fmat.flag_upper
+    by_cases lt : fmat.grade k i<fmat.grade k t
+    · have ne : i≠t := by intro e; rw [e] at lt; omega
+      have z : fmat.id i t=0 := by unfold fmat.id rmat.id; rw [if_neg ne]
+      rw [if_pos lt,z,FinField.zero_mul q add neg mul inv F _ (V t ht j hj)]
+      rw [FinField.add_zero q add neg mul inv F _ (F.mul_lt _ (U i hi t ht) _ (H t ht j hj)),b t ht j hj (by omega)]
+    rw [if_neg lt,FinField.zero_mul q add neg mul inv F _ (H t ht j hj)]
+    rw [F.zero_add _ (F.mul_lt _ (H i hi t ht) _ (V t ht j hj)),a i hi t ht (by omega)]
+  rw [e,fmat.mul_id q add neg mul inv F n _ W i hi j hj,fmat.id_mul q add neg mul inv F n _ V i hi j hj]
+
++ fmat.flag_unipotent.closed (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n k : ℕ) (X Y : ℕ → ℕ → ℕ)
+    (U : fmat.valid q n X) (V : fmat.valid q n Y)
+    (a : fmat.flag_unipotent n k X) (b : fmat.flag_unipotent n k Y) :
+    fmat.flag_unipotent n k (fmat.mul add mul n X Y)
+  intro i hi j hj low
+  rw [fmat.flag_unipotent.entry q add neg mul inv F n k X Y U V a b i j hi hj (by omega)]
+  unfold fmat.flag_upper; rw [if_neg (by omega),F.zero_add _ (V i hi j hj),b i hi j hj low]
+
++ fmat.simple_roots.lt (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n k : ℕ) (X : ℕ → ℕ → ℕ) (U : fmat.valid q n X) :
+    fmat.simple_roots add n k X<q
+  unfold fmat.simple_roots
+  apply scr.sum_mem (fun z => z<q) 0 1 add neg mul (FinField.to_sub_comm_ring q add neg mul inv F)
+  intro i hi; by_cases ok : 0<i ∧ i≤2*k
+  · rw [if_pos ok]; exact U _ (by omega) i hi
+  rw [if_neg ok]; exact FinField.zero_lt q add neg mul inv F
+
++ fmat.simple_roots.product (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n k : ℕ) (X Y : ℕ → ℕ → ℕ)
+    (U : fmat.valid q n X) (V : fmat.valid q n Y)
+    (a : fmat.flag_unipotent n k X) (b : fmat.flag_unipotent n k Y)
+    (Z : ℕ → ℕ → ℕ) (prod : fmat.eq_on n Z (fmat.mul add mul n X Y)) :
+    fmat.simple_roots add n k Z=add (fmat.simple_roots add n k X) (fmat.simple_roots add n k Y)
+  have R := FinField.to_sub_comm_ring q add neg mul inv F
+  have pos := FinField.zero_lt q add neg mul inv F
+  have good : ∀ T : ℕ → ℕ → ℕ, fmat.valid q n T → ∀ i<n, (if 0<i ∧ i≤2*k then T (i-1) i else 0)<q
+    intro T v i hi; by_cases ok : 0<i ∧ i≤2*k
+    · rw [if_pos ok]; exact v _ (by omega) i hi
+    rw [if_neg ok]; exact pos
+  unfold fmat.simple_roots
+  rw [←scr.sum_add (fun z => z<q) 0 1 add neg mul R n _ _ (good X U) (good Y V)]
+  apply scr.sum_congr; intro i hi
+  by_cases ok : 0<i ∧ i≤2*k
+  · have a0 := fmat.grade.chain k (i-1) (by omega)
+    have a1 := fmat.grade.chain k i ok.2
+    have low : fmat.grade k i≤fmat.grade k (i-1)+1 := by omega
+    have lt : fmat.grade k (i-1)<fmat.grade k i := by omega
+    have ht : i-1<n := by omega
+    rw [if_pos ok,if_pos ok,if_pos ok,prod _ ht i hi,fmat.flag_unipotent.entry q add neg mul inv F n k X Y U V a b _ _ ht hi low]
+    unfold fmat.flag_upper; rw [if_pos lt]
+  rw [if_neg ok,if_neg ok,if_neg ok,F.zero_add _ pos]
+
++ FinSubgroup.of_closed (N e : ℕ) (R : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e R v)
+    (S : ℕ → Prop) (one : S e) (closed : ∀ x<N, ∀ y<N, S x → S y → S (R x y)) :
+    FinSubgroup N e R v S
+  refine ⟨one,closed,?_⟩
+  intro x hx mem
+  have all : ∀ j : ℕ, S (fg.pow e R x j)
+    intro j; induction j with i ih
+    · rw [fg.pow.zero]; exact one
+    rw [succ_eq_add_one.nat,fg.pow.succ]
+    exact closed _ (fg.pow_lt N e R v G x hx i) x hx ih mem
+  obtain ⟨j,hj,_,eq⟩ := FinGroup.exists_pos_pow_eq_one N e R v G x hx
+  have eq' : R (fg.pow e R x (j-1)) x=e
+    have t : j-1+1=j := by omega
+    rw [←fg.pow.succ,t,eq]
+  have h : v x=fg.pow e R x (j-1)
+    have a := fg.pow_lt N e R v G x hx (j-1)
+    apply FinGroup.mul_right_cancel N e R v G _ _ x (G.inv_lt x hx) a hx
+    rw [G.inv_mul x hx,eq']
+  rw [h]; exact all (j-1)
+
++ galg.subgroup_phase.of_closed (N e : ℕ) (R : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e R v)
+    (S : ℕ → Prop) (one : S e) (closed : ∀ x<N, ∀ y<N, S x → S y → S (R x y))
+    (p : ℕ → ℂ) (off : ∀ x<N, ¬ S x → p x=complex.zero)
+    (unit : ∀ x<N, S x → complex.norm_sq (p x)=1)
+    (product : ∀ x<N, ∀ y<N, S x → S y → p (R x y)=complex.mul (p x) (p y)) :
+    galg.subgroup_phase N e R p
+  have H := FinSubgroup.of_closed N e R v G S one closed
+  have support : ∀ x<N, p x≠complex.zero → S x
+    intro x hx nz; by_contra no; exact nz (off x hx no)
+  refine ⟨?_,?_,?_⟩
+  · have nz : p e≠complex.zero
+      intro h; have u := unit e G.one_lt one; rw [h] at u; unfold complex.norm_sq at u; simp at u
+    have sq := product e G.one_lt e G.one_lt one one
+    rw [G.one_mul e G.one_lt] at sq
+    have a : complex.mul (complex.inv (p e)) (complex.mul (p e) (p e))=complex.one
+      rw [←sq,complex.inv_mul_cancel _ nz]
+    rw [←complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.one_mul] at a; exact a
+  · intro x hx nz; exact unit x hx (support x hx nz)
+  intro x hx nz y hy; have mem := support x hx nz
+  by_cases ok : S y
+  · exact product x hx y hy mem ok
+  have no : ¬ S (R x y)
+    intro h
+    have bad := closed _ (G.inv_lt x hx) _ (G.mul_lt x hx y hy) (H.inv_mem x hx mem) h
+    rw [←G.mul_assoc _ (G.inv_lt x hx) x hx y hy,G.inv_mul x hx,G.one_mul y hy] at bad
+    exact ok bad
+  rw [off _ (G.mul_lt x hx y hy) no,off y hy ok,complex.mul_zero]
+
++ fmat.unipotent_phase.character (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n k : ℕ) (ψ : ℕ → ℂ) (h : ff.faithful_additive q add ψ) :
+    galg.subgroup_phase (fmat.gl_card q add neg mul n) (fmat.gl_one q add neg mul n) (fmat.gl_mul q add neg mul n) (fmat.unipotent_phase q add neg mul n k ψ)
+  have G := fmat.gl_is_group q add neg mul inv F n
+  have rep := fmat.gl_code.rep q add neg mul inv F n
+  have valid : ∀ x<(fmat.gl_card q add neg mul n), fmat.valid q n (fmat.gl_mat q add neg mul n x)
+    intro x hx; exact (fmat.gl_mat_spec q add neg mul inv F n x hx).1
+  have prod : ∀ x<(fmat.gl_card q add neg mul n), ∀ y<(fmat.gl_card q add neg mul n),
+      fmat.eq_on n (fmat.gl_mat q add neg mul n (fmat.gl_mul q add neg mul n x y)) (fmat.mul add mul n (fmat.gl_mat q add neg mul n x) (fmat.gl_mat q add neg mul n y))
+    intro x hx y hy i hi j hj
+    have t := rep.mul x hx y hy; unfold fmat.gl_code at t
+    unfold fmat.gl_mat; rw [t]
+    have u := fmat.code_mul.decode q add neg mul inv F n (fmat.gl_code q add neg mul n x) (fmat.gl_code q add neg mul n y) i hi j hj
+    unfold fmat.gl_code at u; exact u
+  have one : fmat.flag_unipotent n k (fmat.gl_mat q add neg mul n (fmat.gl_one q add neg mul n))
+    intro i hi j hj low; have t := rep.one; unfold fmat.gl_code at t
+    unfold fmat.gl_mat; rw [t]
+    exact fmat.decode_encode q n (FinField.zero_lt q add neg mul inv F) _ (fmat.id_valid q add neg mul inv F n) i hi j hj
+  have closed : ∀ x<(fmat.gl_card q add neg mul n), ∀ y<(fmat.gl_card q add neg mul n), fmat.flag_unipotent n k (fmat.gl_mat q add neg mul n x) →
+      fmat.flag_unipotent n k (fmat.gl_mat q add neg mul n y) → fmat.flag_unipotent n k (fmat.gl_mat q add neg mul n (fmat.gl_mul q add neg mul n x y))
+    intro x hx y hy a b i hi j hj low
+    rw [prod x hx y hy i hi j hj]
+    exact fmat.flag_unipotent.closed q add neg mul inv F n k _ _ (valid x hx) (valid y hy) a b i hi j hj low
+  apply galg.subgroup_phase.of_closed _ _ _ _ G (fun x => fmat.flag_unipotent n k (fmat.gl_mat q add neg mul n x)) one closed
+  · intro x hx no; unfold fmat.unipotent_phase; rw [if_neg no]
+  · intro x hx mem; unfold fmat.unipotent_phase; rw [if_pos mem]
+    exact h.unit _ (fmat.simple_roots.lt q add neg mul inv F n k _ (valid x hx))
+  intro x hx y hy a b
+  have u := valid x hx
+  have w := valid y hy
+  unfold fmat.unipotent_phase
+  rw [if_pos (closed x hx y hy a b),if_pos a,if_pos b]
+  rw [fmat.simple_roots.product q add neg mul inv F n k _ _ u w a b _ (prod x hx y hy)]
+  exact h.map _ (fmat.simple_roots.lt q add neg mul inv F n k _ u) _ (fmat.simple_roots.lt q add neg mul inv F n k _ w)

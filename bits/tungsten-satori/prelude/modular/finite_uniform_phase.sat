@@ -1,0 +1,40 @@
+import modular.finite_split_scalar
+import modular.finite_uniform_scalar
+
++ cwct.uniform.one (u : ((ℂ → ℝ) → ℂ)) :
+    cwct.uniform 1 u=cwct.axis u
+  funext w; funext i; funext j
+  have a := div_mod_unique.nat i 1 i 0 (by ring) (by omega)
+  have b := div_mod_unique.nat j 1 j 0 (by ring) (by omega)
+  unfold cwct.uniform cwct.rows cmat.kron_rect
+  rw [←a.1,←b.1,←a.2,←b.2]
+  have h : cmat.id 0 0=complex.one := by rfl
+  rw [h,complex.mul_one]
+
++ cwct.uniform.power (N0 d s p : ℕ) (par : cm_params N0 d) (u : ((ℂ → ℝ) → ℂ))
+    (ok : cwct.ok d (cm_N1 N0 s) 1 (cwct.axis u)) :
+    cwop.act_scalar N0 d s p (cwct.uniform p u)=cpow_nat (cwop.act_scalar N0 d s 1 (cwct.axis u)) p
+  induction p with p ih
+  · have a := cwct.uniform.ok d _ 0 (ctf.field_ok_of_params N0 d s par) u ok
+    rw [cpow_nat.zero_eq]
+    have id := cwct.ident d (cm_N1 N0 s) 0 (ctf.field_ok_of_params N0 d s par)
+    have e : ∀ w, cfin_place w → cmat.eq_on 0 (cwct.uniform 0 u w) cmat.id
+      intro w fw i hi; exfalso; omega
+    have t := cwop.act_scalar.matrix_congr N0 d s 0 par (cwct.uniform 0 u) (fun _ => cmat.id) a.1 id.1 e a.2 id.2
+    rw [t,cwct.scalar_identity N0 d s 0 par]
+  · rw [succ_eq_add_one.nat,cwct.uniform.add N0 d s p 1 par u ok,ih,cwct.uniform.one,cpow_nat.succ_eq]
+
++ cwct.uniform.phase (N0 d s p : ℕ) (par : cm_params N0 d) (w : ℂ → ℝ) (fw : cfin_place w)
+    (sp : ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w))
+    (u : ((ℂ → ℝ) → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) 1 (cwct.axis u))
+    (supp : cwct.supp_on (cm_field d (cm_N1 N0 s)) w 1 (cwct.axis u)) :
+    cwop.act_scalar N0 d s p (cwct.uniform p u)=
+      complex.mul (cpow_nat (csplit_u1 (cm_field d (cm_N1 N0 s)) (cm_upsilon N0 d s) w (u w)) p)
+        (cwop.act_scalar N0 d s p (cwct.uniform p (cwct.star_value u)))
+  have t := cwls.split_factor N0 d s 1 par w fw sp (cwct.axis u) ok supp
+  have det : cmat.det 1 (cwct.axis u w)=u w
+    unfold cwct.axis; rw [cmat.dilate.det,if_pos (by omega)]
+  have inv := cwct.ok.inverse d _ 1 (ctf.field_ok_of_params N0 d s par) _ ok
+  rw [cwct.axis.inverse] at inv
+  rw [cwct.axis.inverse,det] at t
+  rw [cwct.uniform.power N0 d s p par u ok,cwct.uniform.power N0 d s p par _ inv,t,cpow_nat.mul_dist]

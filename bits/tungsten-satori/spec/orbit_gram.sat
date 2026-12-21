@@ -1,0 +1,13 @@
+import algebra.orbit_gram
+
+#axioms cdot.determine_pair
+#axioms cmat.gram_determines
+#axioms galg.orbit_coeff.cross
+#axioms galg.orbit_coeff.base
+#axioms galg.orbit_coeff.self
+#axioms cmat.gram_post
+#axioms galg.orbit_coeff.intertwine
+#axioms galg.orbit_coeff.intertwine_on
+#axioms galg.orbit_coeff.scale
+#axioms galg.orbit_coeff.normalize
+#axioms galg.orbit_residual.intertwine_on

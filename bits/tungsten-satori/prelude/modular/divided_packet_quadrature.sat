@@ -1,0 +1,232 @@
+-- Change origins inside an ordinary lattice coset and evaluate a translated divided vacuum.
+import modular.divided_lattice_mass
+
++ SplitPrincipalPlaces.kernel_rule_on_support (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) → ℂ) (chosen : V.chosen_matrix_integral (B.large+B.small) B.columns X) :
+    V.kernel_coset_rule B d N X J ↔ V.coset_integral_rule B d N X J
+  set n := B.large+B.small with hn; set r := B.columns with hr; set E := cm_field d N with hE
+  unfold SplitPrincipalPlaces.kernel_coset_rule; simp only [←hn,←hr,←hE]; constructor
+  · intro h; exact h.2 chosen
+  · intro rule; refine ⟨?_,by intro ix; exact rule⟩; unfold SplitPrincipalPlaces.coset_integral_rule at rule; simp only [←hn,←hr,←hE] at rule
+    intro f v on; rw [rule.congruent f (fun _ => v) on,rule.constant v]
+
++ SplitPrincipalPlaces.recenter_origin_rule (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (X W : (ℂ → ℝ) → ℕ → ℕ → ℂ) (J : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) → ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in let o := cm_adelic.zero_matrix in
+    V.at_split d N piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
+    (∀ i<n*r, cm_finite_phase.represented E (fun w => cm_adelic.flatten r X w i)) → cm_adelic.matrix_coset E n r X W → V.coset_integral_rule B d N o J →
+    ∃ H, V.coset_integral_rule B d N o H ∧ ∀ f, J (fun Z => f (split_osc.add X Z))=H (fun Z => f (split_osc.add W Z))
+  intro split ec distinct fx cw rule; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set o := cm_adelic.zero_matrix with ho
+  set T := split_osc.difference X W with hT; have ok := ctf.field_ok_of_params N0 d t par; rw [←hN] at ok; have field := cm_field.subfield d N par.d_prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at field
+  have data := (cm_adelic.matrix_coset_entries E n r X W).mp cw
+  have ft : ∀ i<n*r, cm_finite_phase.represented E (fun w => cm_adelic.flatten r T w i)
+    intro i ii; have diff := cm_finite_phase.represented.sub E field _ _ (fx i ii) (data.1 i ii); rw [hT]; unfold cm_adelic.flatten split_osc.difference; unfold cm_adelic.flatten at diff; exact diff
+  have it : cmat.integral_box cfin_place n r T := by intro w fw i ii j jj; rw [hT]; unfold split_osc.difference; exact data.2 w fw i ii j jj
+  have iz : V.chosen_matrix_integral n r o := by intro k kk i ii j jj; rw [ho]; unfold cm_adelic.zero_matrix; rw [cpadic_place.zero _ _ (split.valid k kk)]; norm_num
+  have law := SplitPrincipalPlaces.translate_kernel_rule V B N0 d t piG par o T J; simp only [←hN,←hE,←hn,←hr] at law
+  have at0 := SplitPrincipalPlaces.kernel_rule_on_support V B d N o J (by rw [←hn,←hr]; exact iz)
+  set H := fun (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) => J (fun Z => f (split_osc.add T Z)) with hH
+  have shifted := law split ec distinct (at0.mpr rule) ft it
+  use H; refine ⟨(SplitPrincipalPlaces.kernel_rule_on_support V B d N o H (by rw [←hn,←hr]; exact iz)).mp shifted,?_⟩
+  intro f; rw [hH]; congr 1; funext Z; have back : split_osc.add W (split_osc.add T Z)=split_osc.add X Z := by funext w; funext i; funext j; rw [hT]; unfold split_osc.add split_osc.difference; ring
+  rw [back]
+
++ cm_adelic.integral_shift_iff (m : ℕ) (a b : (ℂ → ℝ) → ℕ → ℂ) (box : cm_adelic.integral_at cfin_place m a) :
+    cm_adelic.integral_at cfin_place m (cm_adelic.shift a b) ↔ cm_adelic.integral_at cfin_place m b
+  constructor
+  · intro hit v fv i ii; obtain ⟨p,pw⟩ := fv; have near := nfres.sub_le p v pw _ _ 1 (hit v ⟨p,pw⟩ i ii) (box v ⟨p,pw⟩ i ii)
+    have eq : ∀ x y : ℂ, complex.sub (complex.add x y) x=y := by intro x y; ring
+    unfold cm_adelic.shift at near; rw [eq] at near; exact near
+  · intro hit v fv i ii; obtain ⟨p,pw⟩ := fv; unfold cm_adelic.shift; exact nfres.add_le p v pw _ _ 1 (box v ⟨p,pw⟩ i ii) (hit v ⟨p,pw⟩ i ii)
+
++ SplitDividedLattice.common_ball_add_unit (L : SplitDividedLattice (ℂ → ℝ)) (r : ℕ) (W U : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (ordinary : cmat.integral_box cfin_place L.rank r U) (divided : cmat.integral_box cfin_place L.rank r (L.inverse_action U)) : L.common_ball r W (split_osc.add W U)
+  set n := L.rank with hn
+  have dist : ∀ (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ), cmat.integral_box cfin_place n r B →
+      cm_adelic.integral_at cfin_place (n*r) (cm_adelic.shift (cm_adelic.flatten r A) (fun w i => complex.neg (cm_adelic.flatten r (split_osc.add A B) w i)))
+    intro A B box; have flat : cm_adelic.integral_at cfin_place (n*r) (cm_adelic.flatten r B) := (cm_adelic.flatten_box n r B).mpr box
+    intro w fw i ii; obtain ⟨p,pw⟩ := fw; have h := flat w ⟨p,pw⟩ i ii
+    have eq : ∀ a b : ℂ, complex.add a (complex.neg (complex.add a b))=complex.neg b := by intro a b; ring
+    unfold cm_adelic.shift cm_adelic.flatten split_osc.add; unfold cm_adelic.flatten at h; rw [eq,cpadic_place.neg p w pw]; exact h
+  constructor
+  · rw [←hn]; exact dist W U ordinary
+  · rw [←hn,SplitDividedLattice.inverse_action_add]; exact dist _ _ divided
+
+-> FiniteVacuumPacket.single_mode (d N m : ℕ) (a : (ℂ → ℝ) → ℕ → ℂ) : FiniteVacuumPacket :=
+  FiniteVacuumPacket.mk m 1 (fun _ => a) (fun _ => complex.one) (fun _ => cm_adelic.translate_phase d N m a)
+
++ FiniteVacuumPacket.single_mode_act (d N m : ℕ) (a x : (ℂ → ℝ) → ℕ → ℂ) :
+    (FiniteVacuumPacket.single_mode d N m a).act d N (cm_adelic.vacuum d N m) x=cm_adelic.vacuum_translate d N m a x
+  set F := FiniteVacuumPacket.single_mode d N m a with hF
+  have t : F.terms=1 := by rw [hF]; rfl
+  have c : F.coefficient=(fun _ => complex.one) := by rw [hF]; rfl
+  have pos : F.center=(fun _ => a) := by rw [hF]; rfl
+  have dim : F.coordinates=m := by rw [hF]; rfl
+  unfold FiniteVacuumPacket.act cm_adelic.vacuum_translate; rw [t,c,pos,dim]
+  have one : (1 : ℕ)=0+1 := by norm_num
+  rw [one,csum.succ,csum.zero,complex.zero_add,complex.one_mul]
+
+#axioms SplitPrincipalPlaces.kernel_rule_on_support
+#axioms SplitPrincipalPlaces.recenter_origin_rule
+#axioms cm_adelic.integral_shift_iff
+#axioms SplitDividedLattice.common_ball_add_unit
+#axioms FiniteVacuumPacket.single_mode_act
+
+-> SplitDividedLattice.mode_support (L : SplitDividedLattice (ℂ → ℝ)) (r : ℕ) (a : (ℂ → ℝ) → ℕ → ℂ) (W : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  cm_adelic.integral_at cfin_place (L.rank*r) (cm_adelic.shift (cm_adelic.flatten r (L.inverse_action W)) a)
+
++ SplitDividedLattice.mode_support_add (L : SplitDividedLattice (ℂ → ℝ)) (r : ℕ) (a : (ℂ → ℝ) → ℕ → ℂ) (W U : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (live : L.mode_support r a W) : L.mode_support r a (split_osc.add W U) ↔ cmat.integral_box cfin_place L.rank r (L.inverse_action U)
+  set x := cm_adelic.flatten r (L.inverse_action W) with hx; set u := cm_adelic.flatten r (L.inverse_action U) with hu
+  have eq : cm_adelic.shift (cm_adelic.flatten r (L.inverse_action (split_osc.add W U))) a=cm_adelic.shift (cm_adelic.shift x a) u
+    funext w; funext i; rw [SplitDividedLattice.inverse_action_add,hx,hu]; unfold cm_adelic.shift cm_adelic.flatten split_osc.add; ring
+  unfold SplitDividedLattice.mode_support at live; rw [←hx] at live
+  have iff := cm_adelic.integral_shift_iff (L.rank*r) (cm_adelic.shift x a) u live
+  unfold SplitDividedLattice.mode_support; rw [eq,iff,hu]; exact cm_adelic.flatten_box L.rank r (L.inverse_action U)
+
++ SplitDividedLattice.mode_off (L : SplitDividedLattice (ℂ → ℝ)) (d N r : ℕ) (a : (ℂ → ℝ) → ℕ → ℂ) (W : (ℂ → ℝ) → ℕ → ℕ → ℂ) (miss : ¬L.mode_support r a W) :
+    cm_adelic.vacuum_translate d N (L.rank*r) a (cm_adelic.flatten r (L.inverse_action W))=complex.zero
+  unfold SplitDividedLattice.mode_support at miss; unfold cm_adelic.vacuum_translate cm_adelic.heisenberg; rw [cm_adelic.vacuum_eq,if_neg miss,complex.mul_zero]
+
++ SplitDividedLattice.mode_cell (L : SplitDividedLattice (ℂ → ℝ)) (N0 d t r : ℕ) (par : cm_params N0 d) (factor : L.factors) (star : L.star=cm_conj_place) (a : (ℂ → ℝ) → ℕ → ℂ)
+    (X W U : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := L.rank in let m := n*r in let rep := fun Y => ∀ i<m, cm_finite_phase.represented E (fun w => cm_adelic.flatten r Y w i) in
+    let p := fun Y => cm_adelic.vacuum_translate d N m a (cm_adelic.flatten r (L.inverse_action Y)) in let K := cm_adelic.translated_vacuum_kernel d N n r in
+    (∀ i<m, cm_finite_phase.represented E (fun w => a w i)) → (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => L.inverse w i j)) →
+    rep X → rep W → cm_adelic.matrix_coset E n r cm_adelic.zero_matrix U → L.mode_support r a W →
+      complex.mul (K X (split_osc.add W U)) (p (split_osc.add W U))=(if cmat.integral_box cfin_place n r (L.inverse_action U) then complex.mul (K X W) (p W) else complex.zero)
+  intro fa inv fx fw unit live; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := L.rank with hn; set m := n*r with hm
+  set Z := split_osc.add W U with hZ; set p := fun Y => cm_adelic.vacuum_translate d N m a (cm_adelic.flatten r (L.inverse_action Y)) with hp
+  set K := cm_adelic.translated_vacuum_kernel d N n r with hK
+  by_cases iu : cmat.integral_box cfin_place n r (L.inverse_action U)
+  · rw [if_pos iu]; have ok := ctf.field_ok_of_params N0 d t par; rw [←hN] at ok; have field := cm_field.subfield d N par.d_prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at field
+    have cell := cm_adelic.matrix_coset_from_origin E field n r W U (by rw [←hm]; exact fw) unit; rw [←hZ] at cell
+    have fz := ((cm_adelic.matrix_coset_entries E n r W Z).mp cell).1; rw [←hm] at fz
+    have i0 := ((cm_adelic.zero_coset E n r U).mp unit).2
+    have near := SplitDividedLattice.common_ball_add_unit L r W U (by rw [←hn]; exact i0) (by rw [←hn]; exact iu); rw [←hZ] at near
+    set F := FiniteVacuumPacket.single_mode d N m a with hF; have dim : F.coordinates=m := by rw [hF]; rfl
+    have id : F.center=(fun _ => a) := by rw [hF]; rfl
+    have ctr : ∀ h<F.terms, ∀ i<m, cm_finite_phase.represented E (fun w => F.center h w i) := by intro h hh i ii; rw [id]; exact fa i ii
+    have local := FiniteVacuumPacket.divided_common_coset F L N0 d t r par factor star X W Z; simp only [←hN,←hE,←hn,←hm,←hK] at local
+    have test := local dim ctr inv fx fw fz near
+    have eval : ∀ y, F.act d N (cm_adelic.vacuum d N m) y=cm_adelic.vacuum_translate d N m a y := by intro y; rw [hF]; exact FiniteVacuumPacket.single_mode_act d N m a y
+    rw [eval,eval] at test; exact test
+  · rw [if_neg iu]; have support := SplitDividedLattice.mode_support_add L r a W U live; simp only [←hn,←hZ] at support
+    have miss : ¬L.mode_support r a Z := by intro hit; exact iu (support.mp hit)
+    have zero := SplitDividedLattice.mode_off L d N r a Z miss; rw [←hn,←hm] at zero; rw [zero,complex.mul_zero]
+
+#axioms SplitDividedLattice.mode_support_add
+#axioms SplitDividedLattice.mode_off
+#axioms SplitDividedLattice.mode_cell
+
+-> SplitDividedLattice.mode_site (L : SplitDividedLattice (ℂ → ℝ)) (E : ℂ → Prop) (r : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : (ℂ → ℝ) → ℕ → ℂ) (W : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  cm_adelic.matrix_coset E L.rank r X W ∧ L.mode_support r a W
+
+-> SplitDividedLattice.mode_amplitude (L : SplitDividedLattice (ℂ → ℝ)) (d N r : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : (ℂ → ℝ) → ℕ → ℂ) (W : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  complex.mul (cm_adelic.translated_vacuum_kernel d N L.rank r X W) (cm_adelic.vacuum_translate d N (L.rank*r) a (cm_adelic.flatten r (L.inverse_action W)))
+
+-> SplitDividedLattice.mode_value (L : SplitDividedLattice (ℂ → ℝ)) (d N r : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  let site := L.mode_site (cm_field d N) r X a in if ∃ W, site W then L.mode_amplitude d N r X a (choice site) else complex.zero
+
++ SplitPrincipalPlaces.divided_mode_at_site (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t e : ℕ) (piG beta : ℂ) (par : cm_params N0 d)
+    (s X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : (ℂ → ℝ) → ℕ → ℂ) (J : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) → ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in let L := B.lattice e piG s in let m := n*r in let o := cm_adelic.zero_matrix in
+    let f := fun W => complex.mul beta (L.mode_amplitude d N r X a W) in let site := L.mode_site E r X a in
+    V.at_split d N piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
+    (∀ k<V.count, ∀ i<e, ∀ j<B.large, E (s (V.place k) i j)) → (∀ w, cm_split.divided_support piG w → V.supported d N w) → (∀ w : ℂ → ℝ, cm_split.divided_support piG w → ∀ i<e, ∀ j<B.large, w (s w i j)≤1) →
+    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => L.inverse w i j)) → V.coset_integral_rule B d N o J → ((V.residue_index B (V.gamma_digits B e piG s) : ℕ) : ℝ)=(complex.abs beta)^2 →
+    (∀ i<m, cm_finite_phase.represented E (fun w => cm_adelic.flatten r X w i)) → (∀ i<m, cm_finite_phase.represented E (fun w => a w i)) →
+      (∀ W, site W → J (fun Z => f (split_osc.add X Z))=complex.mul (complex.inv (complex.conj beta)) (L.mode_amplitude d N r X a W)) ∧
+      J (fun Z => f (split_osc.add X Z))=complex.mul (complex.inv (complex.conj beta)) (L.mode_value d N r X a)
+  intro split ec distinct entries cover ints inv unit index fx fa; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  set L := B.lattice e piG s with hL; set A := V.gamma_digits B e piG s with hA; set k := V.residue_index B A with hk
+  set amp := L.mode_amplitude d N r X a with ha; set f := fun W => complex.mul beta (amp W) with hf; set site := L.mode_site E r X a with hs
+  set P := cm_adelic.matrix_coset E n r cm_adelic.zero_matrix with hP
+  have rank : L.rank=n := by rw [hL,hn]; rfl
+  have fac := DividedBlock.factors B e piG s; rw [←hL] at fac; have star : L.star=cm_conj_place := by rw [hL]; rfl
+  have ok := ctf.field_ok_of_params N0 d t par; rw [←hN] at ok; have field := cm_field.subfield d N par.d_prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at field
+  have ep := cm_int.to_cm_field d N _ ec; rw [←hE] at ep
+  have pos := SplitPrincipalPlaces.residue_index_pos V B A split.valid; rw [←hk] at pos
+  have scalar := complex.weil_overlap_scalar k beta pos index
+  have same : ∀ W, site W → J (fun Z => f (split_osc.add X Z))=complex.mul (complex.inv (complex.conj beta)) (amp W)
+    intro W hit; rw [hs] at hit; unfold SplitDividedLattice.mode_site at hit; rw [rank] at hit
+    have fw := ((cm_adelic.matrix_coset_entries E n r X W).mp hit.1).1; rw [←hm] at fw
+    have rec := SplitPrincipalPlaces.recenter_origin_rule V B N0 d t piG par X W J; simp only [←hN,←hE,←hn,←hr,←hm] at rec
+    obtain ⟨H,hrule,change⟩ := rec split ec distinct fx hit.1 unit
+    have mass := SplitPrincipalPlaces.divided_intersection_average V B N0 d t e piG par s (complex.mul beta (amp W)) (fun Z => f (split_osc.add W Z)) H; simp only [←hN,←hE,←hn,←hr,←hL,←hP,←hA,←hk] at mass
+    have test : ∀ Z, P Z → f (split_osc.add W Z)=(if cmat.integral_box cfin_place n r (L.inverse_action Z) then complex.mul beta (amp W) else complex.zero)
+      intro Z pz; have law := SplitDividedLattice.mode_cell L N0 d t r par fac star a X W Z; simp only [←hN,←hE,rank,←hm,←hP] at law
+      have point := law fa inv fx fw pz hit.2
+      have names : ∀ U, amp U=complex.mul (cm_adelic.translated_vacuum_kernel d N n r X U) (cm_adelic.vacuum_translate d N m a (cm_adelic.flatten r (L.inverse_action U))) := by intro U; rw [ha]; unfold SplitDividedLattice.mode_amplitude; rw [rank,←hm]
+      rw [←names,←names] at point; rw [hf,point]; by_cases yes : cmat.integral_box cfin_place n r (L.inverse_action Z)
+      · rw [if_pos yes,if_pos yes]
+      · rw [if_neg yes,if_neg yes,complex.mul_zero]
+    have weighted := mass split ep entries cover ints inv hrule test
+    have commute : ∀ a b c : ℂ, complex.mul (complex.mul a b) c=complex.mul (complex.mul a c) b := by intro a b c; ring
+    rw [change f,weighted,commute,scalar]
+  rw [hf] at same
+  refine ⟨?_,?_⟩
+  · intro W hit; exact same W hit
+  · unfold SplitDividedLattice.mode_value; simp only [←hE,←hs,←ha]
+    by_cases live : ∃ W, site W
+    · rw [if_pos live]; exact same _ (choice.spec site live)
+    · rw [if_neg live,complex.mul_zero]; unfold SplitPrincipalPlaces.coset_integral_rule at unit; simp only [←hn,←hr,←hm,←hE,←hP] at unit
+      have vanish : ∀ Z, P Z → f (split_osc.add X Z)=complex.zero
+        intro Z pz; set W := split_osc.add X Z with hW
+        have cell := cm_adelic.matrix_coset_from_origin E field n r X Z (by rw [←hm]; exact fx) (by rw [←hP]; exact pz); rw [←hW] at cell
+        have off : ¬L.mode_support r a W := by intro occ; apply live; use W; rw [hs]; unfold SplitDividedLattice.mode_site; rw [rank]; exact ⟨cell,occ⟩
+        have zero := SplitDividedLattice.mode_off L d N r a W off; rw [hf,ha]; unfold SplitDividedLattice.mode_amplitude; rw [zero,complex.mul_zero,complex.mul_zero]
+      rw [hf] at vanish; rw [unit.congruent _ (fun _ => complex.zero) vanish,unit.constant complex.zero]
+
+#axioms SplitPrincipalPlaces.divided_mode_at_site
+
++ haar_avg.finite_combination (q n : ℕ) (c : ℕ → ℂ) (g : ℕ → ℕ → ℂ) :
+    haar_avg q (fun b => csum n (fun h => complex.mul (c h) (g h b)))=csum n (fun h => complex.mul (c h) (haar_avg q (g h)))
+  have linear : ∀ p : ℕ → ℕ → ℂ, haar_avg q (fun b => csum n (fun h => p h b))=csum n (fun h => haar_avg q (p h))
+    intro p; unfold haar_avg; rw [csum.swap q n (fun b h => p h b)]; simp only [nfres.smul_eq,csum.scale_left]; have eta : ∀ h, (fun i => p h i)=p h := by intro h; funext i; rfl
+    simp only [eta]
+  rw [linear (fun h b => complex.mul (c h) (g h b))]; apply csum.congr; intro h hh; exact haar_avg.scale_left q (c h) (g h)
+
+-> SplitDividedLattice.packet_value (L : SplitDividedLattice (ℂ → ℝ)) (d N r : ℕ) (F : FiniteVacuumPacket) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  csum F.terms (fun h => complex.mul (F.coefficient h) (L.mode_value d N r X (F.center h)))
+
++ SplitPrincipalPlaces.integrated_packet_modes (V : SplitPrincipalPlaces) (B : DividedBlock) (F : FiniteVacuumPacket) (N0 d t e : ℕ) (piG beta : ℂ) (par : cm_params N0 d)
+    (s X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in let L := B.lattice e piG s in let m := n*r in
+    let data := fun Y => F.act d N (cm_adelic.vacuum d N m) (cm_adelic.flatten r Y) in
+    V.at_split d N piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
+    (∀ k<V.count, ∀ i<e, ∀ j<B.large, E (s (V.place k) i j)) → (∀ w, cm_split.divided_support piG w → V.supported d N w) → (∀ w : ℂ → ℝ, cm_split.divided_support piG w → ∀ i<e, ∀ j<B.large, w (s w i j)≤1) →
+    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => L.inverse w i j)) → ((V.residue_index B (V.gamma_digits B e piG s) : ℕ) : ℝ)=(complex.abs beta)^2 →
+    (∀ i<m, cm_finite_phase.represented E (fun w => cm_adelic.flatten r X w i)) → F.coordinates=m → (∀ h<F.terms, ∀ i<m, cm_finite_phase.represented E (fun w => F.center h w i)) →
+      L.integrated_pull d N r beta (V.centered_integral B d N X) data X=complex.mul (complex.inv (complex.conj beta)) (L.packet_value d N r F X)
+  intro split ec distinct entries cover ints inv index fx dim centers; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  set L := B.lattice e piG s with hL; set K := cm_adelic.translated_vacuum_kernel d N n r X with hK; set o := cm_adelic.zero_matrix with ho; set U := V.column_quadrature B d N o with hU
+  set q := (V.sample_frame B).ambient with hq; set sample := fun b => split_osc.add X (V.column_sample_at B d N b o) with hsamp
+  set g := fun h b => complex.mul beta (L.mode_amplitude d N r X (F.center h) (sample b)) with hg
+  have rank : L.rank=n := by rw [hL,hn]; rfl
+  have rule := SplitPrincipalPlaces.origin_rule V B N0 d t piG par; simp only [←hN,←ho,←hU] at rule
+  have step : ∀ h<F.terms, haar_avg q (g h)=complex.mul (complex.inv (complex.conj beta)) (L.mode_value d N r X (F.center h))
+    intro h hh; have law := SplitPrincipalPlaces.divided_mode_at_site V B N0 d t e piG beta par s X (F.center h) U; simp only [←hN,←hE,←hn,←hr,←hm,←hL,←ho] at law
+    have value := (law split ec distinct entries cover ints inv (rule split ec distinct) index fx (centers h hh)).2
+    rw [hU] at value; unfold SplitPrincipalPlaces.column_quadrature at value; rw [hg,hsamp,hq]; exact value
+  set vec := fun Z => cm_adelic.flatten r (L.inverse_action Z) with hvec
+  have expand : ∀ Z, complex.mul beta (complex.mul (K Z) (F.act d N (cm_adelic.vacuum d N m) (vec Z)))=
+      csum F.terms (fun h => complex.mul (F.coefficient h) (complex.mul beta (L.mode_amplitude d N r X (F.center h) Z)))
+    intro Z; unfold FiniteVacuumPacket.act; rw [dim,←csum.scale_left,←csum.scale_left]; apply csum.congr; intro h hh
+    unfold SplitDividedLattice.mode_amplitude cm_adelic.vacuum_translate; rw [rank,←hm,←hK,hvec]; ring
+  have first : L.integrated_pull d N r beta (V.centered_integral B d N X) (fun Y => F.act d N (cm_adelic.vacuum d N m) (cm_adelic.flatten r Y)) X=haar_avg q (fun b => csum F.terms (fun h => complex.mul (F.coefficient h) (g h b)))
+    unfold SplitDividedLattice.integrated_pull SplitPrincipalPlaces.centered_integral SplitPrincipalPlaces.column_quadrature; rw [rank,←hK,←ho,←hq]; apply haar_avg.congr; intro b bb
+    rw [hg,hsamp]; rw [hvec] at expand; exact expand _
+  unfold SplitDividedLattice.packet_value; rw [first,haar_avg.finite_combination,←csum.scale_left]; apply csum.congr; intro h hh; rw [step h hh]; ring
+
+#axioms haar_avg.finite_combination
+#axioms SplitPrincipalPlaces.integrated_packet_modes
+
++ SplitDividedLattice.origin_integral_factor (L : SplitDividedLattice (ℂ → ℝ)) (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (beta c : ℂ) (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) :
+    V.column_quadrature B d N cm_adelic.zero_matrix (fun Z => let W := split_osc.add X Z in complex.mul (cm_adelic.translated_vacuum_kernel d N L.rank B.columns X W)
+      (complex.mul (f (L.inverse_action W)) (complex.mul beta c)))=complex.mul c (L.integrated_pull d N B.columns beta (V.centered_integral B d N X) f X)
+  unfold SplitDividedLattice.integrated_pull SplitPrincipalPlaces.centered_integral SplitPrincipalPlaces.column_quadrature
+  rw [←haar_avg.scale_left]; apply haar_avg.congr; intro b bb; ring
+
+#axioms SplitDividedLattice.origin_integral_factor

@@ -1,0 +1,119 @@
+-- Cauchy representatives at a finite place. Two sequences name
+-- the same element if their tails lie in a common ball of every
+-- positive radius. The two tail indices vary independently.
+import number_theory.nf_approx
+import number_theory.nf_residue
+
+-> finlim.same (w : ℂ → ℝ) (x y : ℕ → ℂ) : Prop :=
+  ∀ e : ℝ, 0<e → ∃ N : ℕ, ∀ n m : ℕ, N≤n → N≤m → w (complex.sub (x n) (y m))≤e
+
+-> finlim.cauchy (w : ℂ → ℝ) (x : ℕ → ℂ) : Prop := finlim.same w x x
+
++ finlim.const (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (a : ℂ) :
+    finlim.cauchy w (fun n => a)
+  intro e pos; refine ⟨0,?_⟩; intro n m hn hm
+  rw [complex.sub_self,cpadic_place.zero p w pw]; linarith
+
++ finlim.separate (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (a b : ℂ)
+    (h : finlim.same w (fun n => a) (fun n => b)) : a=b
+  by_contra ne
+  have nz : complex.sub a b≠complex.zero
+    intro eq; apply ne
+    have id : a=complex.add (complex.sub a b) b := by ring
+    rw [id,eq,complex.zero_add]
+  have pos := pw.2.2 _ nz
+  obtain ⟨N,hN⟩ := h (w (complex.sub a b)/2) (by linarith)
+  have t := hN N N (by omega) (by omega); linarith
+
++ finlim.flip (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (a b : ℂ) :
+    w (complex.sub b a)=w (complex.sub a b)
+  have f : complex.sub b a=complex.neg (complex.sub a b) := by ring
+  rw [f,cpadic_place.neg_val p w pw]
+
++ finlim.symm (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (x y : ℕ → ℂ)
+    (h : finlim.same w x y) : finlim.same w y x
+  intro e pos; obtain ⟨N,f⟩ := h e pos
+  refine ⟨N,?_⟩; intro n m hn hm
+  rw [finlim.flip p w pw (x m) (y n)]; exact f m n hm hn
+
++ finlim.chain (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (a b c : ℂ) (e : ℝ)
+    (h : w (complex.sub a b)≤e) (g : w (complex.sub b c)≤e) : w (complex.sub a c)≤e
+  have eq : complex.sub a c=complex.add (complex.sub a b) (complex.sub b c) := by ring
+  rw [eq]; exact nfres.add_le p w pw _ _ e h g
+
++ finlim.trans (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (x y z : ℕ → ℂ)
+    (h : finlim.same w x y) (g : finlim.same w y z) : finlim.same w x z
+  intro e pos; obtain ⟨N,f⟩ := h e pos; obtain ⟨M,k⟩ := g e pos
+  refine ⟨N+M,?_⟩; intro n m hn hm
+  exact finlim.chain p w pw _ (y m) _ e (f n m (by omega) (by omega)) (k m m (by omega) (by omega))
+
++ finlim.decay (e : ℝ) (pos : 0<e) : ∃ N : ℕ, ∀ n : ℕ, N≤n → (1/2 : ℝ)^(2^n)≤e
+  obtain ⟨N,h⟩ := nfapx.pow_small (1/2) e (by norm_num) (by norm_num) pos
+  refine ⟨N,?_⟩; intro n hn
+  have g := h (2^n) (by have t := lt_two_pow.nat n; omega); linarith
+
++ finlim.tail (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (x : ℕ → ℂ)
+    (h : ∀ n k : ℕ, w (complex.sub (x (n+k)) (x n))≤(1/2 : ℝ)^(2^n)) :
+    finlim.cauchy w x
+  intro e pos; obtain ⟨N,t⟩ := finlim.decay e pos
+  refine ⟨N,?_⟩; intro n m hn hm
+  have near : ∀ i : ℕ, N≤i → w (complex.sub (x i) (x N))≤e
+    intro i hi
+    have r := h N (i-N); have eq : N+(i-N)=i := by omega; rw [eq] at r
+    exact le_trans.real r (t N (by omega))
+  apply finlim.chain p w pw _ (x N) _ e (near n hn)
+  rw [finlim.flip p w pw (x m) (x N)]; exact near m hm
+
++ finlim.approx (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (x y : ℕ → ℂ)
+    (a : finlim.cauchy w x) (h : ∀ n : ℕ, w (complex.sub (x n) (y n))≤(1/2 : ℝ)^(2^n)) :
+    finlim.same w x y
+  intro e pos; obtain ⟨N,t⟩ := finlim.decay e pos; obtain ⟨M,g⟩ := a e pos
+  refine ⟨N+M,?_⟩; intro n m hn hm
+  exact finlim.chain p w pw _ (x m) _ e (g n m (by omega) (by omega)) (le_trans.real (h m) (t m (by omega)))
+
++ finlim.add (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (a b c d : ℕ → ℂ)
+    (x : finlim.same w a b) (y : finlim.same w c d) :
+    finlim.same w (fun n => complex.add (a n) (c n)) (fun n => complex.add (b n) (d n))
+  intro e pos; obtain ⟨N,f⟩ := x e pos; obtain ⟨M,g⟩ := y e pos
+  refine ⟨N+M,?_⟩; intro n m hn hm
+  have eq : complex.sub (complex.add (a n) (c n)) (complex.add (b m) (d m))=
+    complex.add (complex.sub (a n) (b m)) (complex.sub (c n) (d m)) := by ring
+  rw [eq]; exact nfres.add_le p w pw _ _ e (f n m (by omega) (by omega)) (g n m (by omega) (by omega))
+
++ finlim.bound (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (x y : ℕ → ℂ) (h : finlim.same w x y) :
+    ∃ B : ℝ, 0<B ∧ ∃ N : ℕ, ∀ n : ℕ, N≤n → w (x n)≤B
+  obtain ⟨N,g⟩ := h 1 (by norm_num)
+  have u := cpadic_place.nonneg p w pw (y N)
+  refine ⟨1+w (y N),by linarith,N,?_⟩; intro n hn
+  have eq : x n=complex.add (complex.sub (x n) (y N)) (y N) := by ring
+  have a := g n N hn (by omega)
+  rw [eq]; exact nfres.add_le p w pw _ _ (1+w (y N)) (by linarith) (by linarith)
+
++ finlim.scale (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (a b : ℂ) (e B : ℝ)
+    (pos : 0<e) (hp : 0<B) (ha : w a≤e/B) (hb : w b≤B) : w (complex.mul a b)≤e
+  rw [cpadic_place.mul p w pw]
+  have z := mul_le_mul.real _ _ _ _ ha hb (cpadic_place.nonneg p w pw b) (by have t := div_pos.real e B pos hp; linarith)
+  rw [mul_div_cancel.real e B (by linarith)] at z; exact z
+
++ finlim.mul (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (a b c d : ℕ → ℂ)
+    (x : finlim.same w a b) (y : finlim.same w c d) :
+    finlim.same w (fun n => complex.mul (a n) (c n)) (fun n => complex.mul (b n) (d n))
+  obtain ⟨B,bp,K,bk⟩ := finlim.bound p w pw b a (finlim.symm p w pw a b x)
+  obtain ⟨C,cp,L,cl⟩ := finlim.bound p w pw c d y
+  intro e pos
+  obtain ⟨N,f⟩ := x (e/C) (div_pos.real e C pos cp)
+  obtain ⟨M,g⟩ := y (e/B) (div_pos.real e B pos bp)
+  refine ⟨N+M+K+L,?_⟩; intro n m hn hm
+  have eq : complex.sub (complex.mul (a n) (c n)) (complex.mul (b m) (d m))=
+    complex.add (complex.mul (complex.sub (a n) (b m)) (c n)) (complex.mul (complex.sub (c n) (d m)) (b m)) := by ring
+  rw [eq]; apply nfres.add_le p w pw
+  · exact finlim.scale p w pw _ _ e C pos cp (f n m (by omega) (by omega)) (cl n (by omega))
+  · exact finlim.scale p w pw _ _ e B pos bp (g n m (by omega) (by omega)) (bk m (by omega))
+
++ finlim.sum (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (r : ℕ) (x y : ℕ → ℕ → ℂ)
+    (h : ∀ i<r, finlim.same w (fun n => x n i) (fun n => y n i)) :
+    finlim.same w (fun n => csum r (x n)) (fun n => csum r (y n))
+  induction r with h0 k ih hk
+  · simp only [csum.zero]; exact finlim.const p w pw complex.zero
+  · simp only [succ_eq_add_one.nat,csum.succ]
+    exact finlim.add p w pw _ _ _ _ (ih (by intro i hi; exact hk i (by omega))) (hk k (by omega))

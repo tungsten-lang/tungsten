@@ -1,0 +1,21 @@
+import modular.finite_symplectic_kernel
+
+#axioms cwfc.symplectic.neg
+#axioms cwfc.symplectic.kernel
+#axioms cwfc.same.common
+#axioms cwfc.disk.list
+#axioms cwfc.summand.period
+#axioms cwfc.disk.valid
+#axioms cwfc.average.eval
+#axioms cwfc.disk.move
+#axioms cwfc.average.repro
+#axioms cwfc.class_sum
+#axioms cwfc.fin.of_support
+#axioms cwfc.fin.bounded
+#axioms cwfc.average.fin
+#axioms cwfc.summand.heis
+#axioms cwfc.disk.shift
+#axioms cwfc.average.heis
+#axioms cwfc.kernel_sum
+#axioms cwfc.kernel_scale
+#axioms cwfc.average.op

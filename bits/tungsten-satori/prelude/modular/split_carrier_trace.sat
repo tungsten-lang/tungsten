@@ -1,0 +1,151 @@
+-- Integral inputs for the inclusion and carrier trace character over the split square residue rings.
+import modular.inclusion_residue_column
+import modular.cm_joint_level_denominator
+import number_theory.cm_local_trace_character
+
+-> SplitPrincipalPlaces.square_gl (V : SplitPrincipalPlaces) (r g : ℕ) : Prop :=
+  ∀ k<V.count, V.place k (cmat.det r (V.matrix_lift r r g k))=1
+
++ SplitPrincipalPlaces.square_gl_card_pos (V : SplitPrincipalPlaces) (r : ℕ) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) :
+    1≤ccm_count (V.matrix_count r r) (V.square_gl r)
+  set I := fun (_ i j : ℕ) => if i=j then 1 else 0 with hI
+  have code := SplitPrincipalPlaces.encode_matrix_spec V r r I (by intro k kk; have p := (valid k kk).1.1; omega) (by intro k kk i ii j jj; rw [hI]; have p := (valid k kk).1.1; by_cases e : i=j; (rw [if_pos e]; nlinarith); (rw [if_neg e]; nlinarith))
+  apply nfmk.count_pos (V.matrix_count r r) (V.square_gl r) (V.encode_matrix r r I) code.1
+  intro k kk
+  have det : cmat.det r (V.matrix_lift r r (V.encode_matrix r r I) k)=cmat.det r cmat.id
+    apply cmat.det_congr; intro i ii j jj; rw [code.2 k kk i ii j jj,hI]; unfold cmat.id cmat.nat_entry
+    by_cases e : i=j
+    · rw [if_pos e,if_pos e,cast_one.real,complex.of_real_one]
+    · rw [if_neg e,if_neg e,cast_zero.real,complex.of_real_zero]
+  rw [det,cmat.det_id,cpadic_place.one (V.prime k) (V.place k) (valid k kk)]
+
+-> cmat.line_inclusion (offset fixed i c : ℕ) : ℕ := if c<fixed ∧ i=offset+c then 1 else 0
+
+-> SplitPrincipalPlaces.line_fixed (V : SplitPrincipalPlaces) (Q : TamePlaceList) (n offset fixed : ℕ) (Z : ℕ → ℕ → ℕ) : Prop :=
+  ∀ i<n, ∀ c<fixed, (∀ k<V.count, Z i c%((V.prime k)*(V.prime k))=cmat.line_inclusion offset fixed i c%((V.prime k)*(V.prime k))) ∧
+    ∀ k<Q.count, Q.place k (complex.sub (cmat.nat_entry (Z i c)) (cmat.nat_entry (cmat.line_inclusion offset fixed i c)))<1
+
+-- Trace of the reduced carrier block times the group element times u. Traces outside the place list are zero.
+-> SplitPrincipalPlaces.carrier_trace (V : SplitPrincipalPlaces) (n r fixed g : ℕ) (Z : ℕ → ℕ → ℕ) (u : ℕ → ℕ → ℕ → ℕ) (k : ℕ) : ℕ :=
+  let p2 := V.prime k*V.prime k in let A := frect.decode p2 r r (V.matrix_label r r g k) in
+  if k<V.count then (∑ i<n, ∑ a<r, ∑ b<r, ((Z i (fixed+a))%p2)*A a b*u k b i)%p2 else 0
+
+-> SplitPrincipalPlaces.line_datum (V : SplitPrincipalPlaces) (Q : TamePlaceList) (n r offset fixed : ℕ) (Z : ℕ → ℕ → ℕ)
+    (u : ℕ → ℕ → ℕ → ℕ) (chi : (ℕ → ℕ) → ℂ) : ℂ :=
+  if V.line_fixed Q n offset fixed Z then csum (V.matrix_count r r) (fun g => if V.square_gl r g then chi (V.carrier_trace n r fixed g Z u) else complex.zero) else complex.zero
+
++ SplitPrincipalPlaces.line_datum_at_zero_carrier (V : SplitPrincipalPlaces) (Q : TamePlaceList) (n r offset fixed : ℕ) (Z : ℕ → ℕ → ℕ)
+    (u : ℕ → ℕ → ℕ → ℕ) (chi : (ℕ → ℕ) → ℂ) (at_zero : chi (fun _ => 0)=complex.one)
+    (hit : V.line_fixed Q n offset fixed Z) (zero : ∀ k<V.count, ∀ i<n, ∀ a<r, Z i (fixed+a)%((V.prime k)*(V.prime k))=0) :
+    V.line_datum Q n r offset fixed Z u chi=cmat.nat_entry (ccm_count (V.matrix_count r r) (V.square_gl r))
+  have trace : ∀ g : ℕ, V.carrier_trace n r fixed g Z u=(fun _ => 0)
+    intro g; funext k; unfold SplitPrincipalPlaces.carrier_trace; by_cases live : k<V.count
+    · rw [if_pos live]; set p2 := V.prime k*V.prime k with hp; set A := frect.decode p2 r r (V.matrix_label r r g k) with hA
+      have eq : (∑ i<n, ∑ a<r, ∑ b<r, Z i (fixed+a)%p2*A a b*u k b i)=0
+        rw [←sum_below.zero.nat n]; apply sum_below.congr; intro i ii; rw [←sum_below.zero.nat r]; apply sum_below.congr; intro a aa
+        rw [←sum_below.zero.nat r]; apply sum_below.congr; intro b bb; rw [hp,zero k live i ii a aa]; ring
+      rw [eq]; by_cases none : p2=0
+      · rw [none]; decide
+      · exact (div_mod_of_lt.nat 0 p2 (by omega)).2
+    · rw [if_neg live]
+  unfold SplitPrincipalPlaces.line_datum; rw [if_pos hit]
+  set G := V.matrix_count r r with hG
+  have same : csum G (fun g => if V.square_gl r g then chi (V.carrier_trace n r fixed g Z u) else complex.zero)=csum G (fun g => if V.square_gl r g then complex.one else complex.zero)
+    apply csum.congr; intro g gg; rw [trace g,at_zero]
+  rw [same,ccm_count.scalar_sum,complex.mul_one]; rfl
+
+#axioms SplitPrincipalPlaces.square_gl_card_pos
+#axioms SplitPrincipalPlaces.line_datum_at_zero_carrier
+
++ cmat.nat_progression_residue (a b m h k : ℕ) (eq : a=b+(m*h)*k) : a%m=b%m
+  have fact : a=b+m*(h*k) := by rw [eq]; ring
+  rw [fact,add_mul_mod.nat]
+
++ cmat.nat_progression_tame (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (a b h k : ℕ)
+    (eq : a=b+(p*h)*k) : w (complex.sub (cmat.nat_entry a) (cmat.nat_entry b))<1
+  have diff : complex.sub (cmat.nat_entry a) (cmat.nat_entry b)=complex.mul (cmat.nat_entry p) (cmat.nat_entry (h*k))
+    have e : a=b+p*(h*k) := by rw [eq]; ring
+    unfold cmat.nat_entry; rw [e,cast_add.real,cast_mul.real p (h*k),complex.of_real_add,complex.of_real_mul]; ring
+  rw [diff,cpadic_place.mul p w pw]; exact nfres.mul_lt_one (w (cmat.nat_entry p)) (w (cmat.nat_entry (h*k))) (cpadic_place.nonneg p w pw (cmat.nat_entry p)) (nfres.val_l_lt_one p w pw) (cpadic_place.nonneg p w pw (cmat.nat_entry (h*k))) (cpadic_place.nat_le_one p w pw (h*k))
+
+-- For integral arguments the square components and the tame residue fields have one common rational period.
++ SplitPrincipalPlaces.line_modulus (V : SplitPrincipalPlaces) (Q : TamePlaceList)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (tame : ∀ k<Q.count, cfin_place (Q.place k)) :
+    ∃ q : ℕ, 0<q ∧ (∀ k<V.count, ∃ h : ℕ, q=(V.prime k*V.prime k)*h) ∧
+      ∀ k<Q.count, ∃ p h : ℕ, cpadic_place p (Q.place k) ∧ q=p*h
+  set s := fun k => V.prime k*V.prime k with hs
+  set t := fun k => choice (fun p => cpadic_place p (Q.place k)) with ht
+  have chosen : ∀ k<V.count, 0<s k := by intro k kk; rw [hs]; have pp := (valid k kk).1.1; nlinarith
+  have pv : ∀ k<Q.count, cpadic_place (t k) (Q.place k) := by intro k kk; rw [ht]; exact choice.spec _ (tame k kk)
+  have tp : ∀ k<Q.count, 0<t k := by intro k kk; have p := (pv k kk).1.1; omega
+  set a := prod_below V.count s with ha; set b := prod_below Q.count t with hb
+  use a*b; refine ⟨mul_pos.nat a b (by rw [ha]; exact nfmk.prod_positive V.count s chosen) (by rw [hb]; exact nfmk.prod_positive Q.count t tp),?_,?_⟩
+  · intro k kk; have self : (s k)∣(s k) := (dvd.iff_exists (s k) (s k) (chosen k kk)).mpr ⟨1,by ring⟩
+    have div := prod_below.dvd_of_factor (s k) V.count (chosen k kk) s ⟨k,kk,self⟩
+    obtain ⟨h,e⟩ := (dvd.iff_exists (s k) _ (chosen k kk)).mp div; rw [←ha] at e; use h*b; rw [e,hs]; ring
+  · intro k kk; have self : (t k)∣(t k) := (dvd.iff_exists (t k) (t k) (tp k kk)).mpr ⟨1,by ring⟩
+    have div := prod_below.dvd_of_factor (t k) Q.count (tp k kk) t ⟨k,kk,self⟩
+    obtain ⟨h,e⟩ := (dvd.iff_exists (t k) _ (tp k kk)).mp div; rw [←hb] at e
+    use t k; use a*h; exact ⟨pv k kk,by rw [e]; ring⟩
+
++ SplitPrincipalPlaces.line_datum_on_inclusion (V : SplitPrincipalPlaces) (Q : TamePlaceList) (n r offset fixed q : ℕ)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k))
+    (sq : ∀ k<V.count, ∃ h : ℕ, q=(V.prime k*V.prime k)*h) (tame : ∀ k<Q.count, ∃ p h : ℕ, cpadic_place p (Q.place k) ∧ q=p*h)
+    (Z : ℕ → ℕ → ℕ) (near : ∀ i<n, ∀ c<fixed+r, ∃ l : ℕ, Z i c=cmat.line_inclusion offset fixed i c+q*l) :
+    ∀ (u : ℕ → ℕ → ℕ → ℕ) (chi : (ℕ → ℕ) → ℂ), chi (fun _ => 0)=complex.one →
+      V.line_datum Q n r offset fixed Z u chi=cmat.nat_entry (ccm_count (V.matrix_count r r) (V.square_gl r)) ∧ V.line_datum Q n r offset fixed Z u chi≠complex.zero
+  have hit : V.line_fixed Q n offset fixed Z
+    intro i ii c cc; obtain ⟨l,eq⟩ := near i ii c (by omega); constructor
+    · intro k kk; obtain ⟨h,e⟩ := sq k kk; rw [e] at eq; exact cmat.nat_progression_residue _ _ _ h l eq
+    · intro k kk; obtain ⟨p,h,pw,e⟩ := tame k kk; rw [e] at eq; exact cmat.nat_progression_tame p (Q.place k) pw _ _ h l eq
+  have zero : ∀ k<V.count, ∀ i<n, ∀ a<r, Z i (fixed+a)%((V.prime k)*(V.prime k))=0
+    intro k kk i ii a aa; obtain ⟨l,eq⟩ := near i ii (fixed+a) (by omega); obtain ⟨h,e⟩ := sq k kk; rw [e] at eq
+    have value := cmat.nat_progression_residue _ _ _ h l eq; unfold cmat.line_inclusion at value
+    rw [if_neg (by intro both; have low := both.1; omega)] at value; have p := (valid k kk).1.1
+    rw [(div_mod_of_lt.nat 0 ((V.prime k)*(V.prime k)) (by nlinarith)).2] at value; exact value
+  intro u chi norm; have eq := SplitPrincipalPlaces.line_datum_at_zero_carrier V Q n r offset fixed Z u chi norm hit zero
+  refine ⟨eq,?_⟩; rw [eq]; unfold cmat.nat_entry; exact complex.of_real_nat_ne_zero _ (by have pos := SplitPrincipalPlaces.square_gl_card_pos V r valid; omega)
+
+#axioms cmat.nat_progression_residue
+#axioms cmat.nat_progression_tame
+#axioms SplitPrincipalPlaces.line_modulus
+#axioms SplitPrincipalPlaces.line_datum_on_inclusion
+
++ SplitPrincipalPlaces.square_gl_iff_integral_gl (V : SplitPrincipalPlaces) (r g : ℕ) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) :
+    V.square_gl r g ↔ ∀ k<V.count, cmat.is_val_gl (V.place k) r (V.matrix_lift r r g k)
+  constructor
+  · intro unit k kk
+    have ints : cmat.is_val_int (V.place k) r (V.matrix_lift r r g k)
+      intro i ii j jj; unfold SplitPrincipalPlaces.matrix_lift frect.square_lift cmat.nat_entry
+      exact cpadic_place.nat_le_one (V.prime k) (V.place k) (valid k kk) _
+    exact (cmat.mem_int_gl_iff_det (V.place k) (cpadic_place.ultrametric (V.prime k) (V.place k) (valid k kk)) r (V.matrix_lift r r g k)).mpr ⟨ints,unit k kk⟩
+  · intro gl k kk; have unit := (cmat.mem_int_gl_iff_det (V.place k) (cpadic_place.ultrametric (V.prime k) (V.place k) (valid k kk)) r (V.matrix_lift r r g k)).mp (gl k kk); exact unit.2
+
+-> cmat.line_seed (p offset fixed i c : ℕ) : ℕ := if c<p then 0 else cmat.line_inclusion offset fixed i (c-p)
+
++ cmat.line_seed_tail (p offset fixed i c : ℕ) : cmat.line_seed p offset fixed i (p+c)=cmat.line_inclusion offset fixed i c
+  unfold cmat.line_seed; rw [if_neg (by omega)]; have eq : p+c-p=c := by omega; rw [eq]
+
+#axioms SplitPrincipalPlaces.square_gl_iff_integral_gl
+#axioms cmat.line_seed_tail
+
++ ccm_count.abs_sum_le (n : ℕ) (live : ℕ → Prop) (u : ℕ → ℂ) (bounded : ∀ i<n, live i → complex.abs (u i)≤1) :
+    complex.abs (csum n (fun i => if live i then u i else complex.zero))≤((ccm_count n live : ℕ) : ℝ)
+  induction n with base k ih good
+  · rw [csum.zero,complex.abs_zero,nfmk.count_zero,cast_zero.real]; linarith
+  · rw [succ_eq_add_one.nat] at good ⊢; rw [csum.succ]
+    set S := csum k (fun i => if live i then u i else complex.zero) with hS
+    have old := ih (by intro i ii; exact good i (by omega))
+    by_cases on : live k
+    · rw [if_pos on,nfmk.count_succ_pos k live on,cast_add.real,cast_one.real]; linarith [complex.abs_add_le S (u k),good k (by omega) on]
+    · rw [if_neg on,complex.add_zero,nfmk.count_succ_neg k live on]; exact old
+
++ SplitPrincipalPlaces.line_datum_abs_le (V : SplitPrincipalPlaces) (Q : TamePlaceList) (n r offset fixed : ℕ) (Z : ℕ → ℕ → ℕ)
+    (u : ℕ → ℕ → ℕ → ℕ) (chi : (ℕ → ℕ) → ℂ) (bounded : ∀ x : ℕ → ℕ, complex.abs (chi x)≤1) :
+    complex.abs (V.line_datum Q n r offset fixed Z u chi)≤((ccm_count (V.matrix_count r r) (V.square_gl r) : ℕ) : ℝ)
+  unfold SplitPrincipalPlaces.line_datum; by_cases hit : V.line_fixed Q n offset fixed Z
+  · rw [if_pos hit]; apply ccm_count.abs_sum_le; intro i ii live; exact bounded _
+  · rw [if_neg hit,complex.abs_zero]; apply cast_nonneg.real
+
+#axioms ccm_count.abs_sum_le
+#axioms SplitPrincipalPlaces.line_datum_abs_le

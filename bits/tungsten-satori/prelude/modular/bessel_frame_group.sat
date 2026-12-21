@@ -1,0 +1,64 @@
+-- Archimedean Bessel matrices on the full function type.
+-- Retain both metric identities so the two factors are visible.
+import modular.bessel_two_factor_phase
+import modular.graded_block_inverse
+import modular.graded_block_isometry
+
+-> bframe.metric (d k : ℕ) (N : ℝ) : ℕ → ℕ → ℂ :=
+  cmat.block_diag d cmat.id (bframe.form k (complex.of_real N))
+
+prop_structure bframe.member (d k : ℕ) (N : ℝ) (g : ℕ → ℕ → ℂ) :=
+  regular : cmat.det (d+(2*k+2)) g≠complex.zero
+  shape : cuwa.string_block (d+(2*k+2)) (d+1) k g
+  unit : cmat.is_unitary (d+(2*k+2)) (bframe.metric d k N) g
+  head : cmat.is_unitary (d+1) cmat.id g
+
++ unitary.change_metric (n : ℕ) (H G g : ℕ → ℕ → ℂ) (e : cmat.eq_on n H G)
+    (a : cmat.is_unitary n H g) : cmat.is_unitary n G g
+  have t := cmat.pull_metric.congr n g g H G (cmat.eq_on_refl n g) e
+  intro i hi j hj; unfold cmat.pull_metric at t
+  rw [←t i hi j hj,a i hi j hj,e i hi j hj]
+
++ unitary.inverse_mem (n : ℕ) (H g : ℕ → ℕ → ℂ) (nz : cmat.det n g≠complex.zero)
+    (u : cmat.is_unitary n H g) : cmat.is_unitary n H (cmat.inv n g)
+  have t : cmat.eq_on n (cmat.mul n g (cmat.inv n g)) cmat.id := cmat.mul_inv_eq_id n g nz
+  have a : cmat.eq_on n (cmat.pull_metric n g H) H := u
+  have l := cmat.pull_metric.product n g (cmat.inv n g) H
+  have e := cmat.pull_metric.congr n _ _ _ _ t (cmat.eq_on_refl n H)
+  have r := cmat.pull_metric.congr n _ _ _ _ (cmat.eq_on_refl n (cmat.inv n g)) a
+  have p : cmat.eq_on n (cmat.pull_metric n cmat.id H) H := unitary.id_mem n H
+  have b := cmat.eq_on_trans n _ _ _ l r
+  exact cmat.eq_on_trans n _ _ _ (cmat.eq_on_symm n _ _ b) (cmat.eq_on_trans n _ _ _ e p)
+
++ bframe.member.one (d k : ℕ) (N : ℝ) : bframe.member d k N cmat.id
+  refine ⟨?_,?_,unitary.id_mem _ _,unitary.id_mem _ _⟩
+  · rw [cmat.det_id]; exact complex.one_ne_zero
+  intro i hi j hj no; rfl
+
++ bframe.member.inverse_shape (d k : ℕ) (N : ℝ) (g : ℕ → ℕ → ℂ) (h : bframe.member d k N g) :
+    cuwa.string_block (d+(2*k+2)) (d+1) k (cmat.inv (d+(2*k+2)) g)
+  have e : d+(2*k+2)=d+1+(2*k+1) := by omega
+  have a := h.shape; have z := h.regular
+  rw [e] at a z ⊢
+  exact cuwa.string_block.inverse_unitary_head (d+1) (2*k+1) k g a h.head z
+
++ bframe.member.mul (d k : ℕ) (N : ℝ) (g r : ℕ → ℕ → ℂ) (a : bframe.member d k N g) (b : bframe.member d k N r) :
+    bframe.member d k N (cmat.mul (d+(2*k+2)) g r)
+  have u := cuwa.string_block.project (d+(2*k+2)) (d+1) k (by omega) g r a.shape b.shape
+  have h := cmat.pull_metric.congr _ _ _ _ _ u (cmat.eq_on_refl (d+1) cmat.id)
+  refine ⟨?_,cuwa.string_block.mul _ _ _ g r a.shape b.shape,unitary.mul_mem _ _ g r a.unit b.unit,?_⟩
+  · rw [cmat.det_mul]; exact complex.mul_ne_zero _ _ a.regular b.regular
+  intro i hi j hj; unfold cmat.pull_metric at h
+  rw [h i hi j hj]; exact unitary.mul_mem (d+1) cmat.id g r a.head b.head i hi j hj
++ bframe.member.phase (d k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ) (U g : ℕ → ℕ → ℂ)
+    (h : bframe.basis k (fun j => w (d+j)) a N p U) (nz : complex.of_real N≠complex.zero)
+    (full : cmat.det (d+(2*k+2)) (cmat.block_diag d cmat.id U)≠complex.zero) (z : ∀ i<d, w i=0)
+    (v : bframe.member d k N g) :
+    btwo.phase (d+(2*k+2)) (d+1) w (bframe.head_weight d a)
+      (dsnear.mat_sub (cmat.in_basis (d+(2*k+2)) (cmat.block_diag d cmat.id U) g) cmat.id)
+      (dsnear.mat_sub g cmat.id)=bframe.phase d k p g
+  have u := unitary.inverse_mem (d+(2*k+2)) (bframe.metric d k N) g v.regular v.unit
+  have t := bframe.member.inverse_shape d k N g v
+  apply bframe.basis.phase d k w a N p U g (cmat.inv (d+(2*k+2)) g) h nz full z u v.shape t
+  · exact cmat.mul_inv_eq_id _ g v.regular
+  exact cmat.inv_mul_eq_id _ g v.regular

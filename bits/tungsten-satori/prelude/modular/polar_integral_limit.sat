@@ -1,0 +1,39 @@
+-- Convergence of the polar integral without a gap condition.
+import modular.matrix_minor_tests
+
++ dsnear.polar.nonzero (n : ℕ) (s : ℕ → ℝ) (sign : cmat.is_sign_vec n s)
+    (g K Z : ℕ → ℕ → ℂ) (hg : cmat.is_indef_unitary n s g) (k : cmat.in_max_compact n s K)
+    (z : cmat.is_indef_unitary n s Z) (pd : cmat.is_pd n Z) (eq : cmat.eq_on n g (cmat.mul n K Z))
+    (μ : ℕ → ℤ) (x : ℕ → ℕ → ℂ) (hx : cmat.in_max_compact n s x) :
+    1≤complex.abs (hmat.weight_minors n (fun i => -μ i) (cmat.mul n (cmat.mul n (cmat.adj x) Z) x))
+  have e := (hds.polar_decay_conj_and_op_bound n s sign g K Z hg k z pd eq 0 μ (by intro i hi j hj d; omega)).1 x hx
+  rw [pow_zero.real] at e
+  nlinarith [complex.abs_nonneg (hmat.weight_minors n (fun i => -μ i) (cmat.mul n (cmat.mul n (cmat.adj x) Z) x))]
+
++ dsnear.polar.test (n : ℕ) (s : ℕ → ℝ) (sign : cmat.is_sign_vec n s)
+    (g K Z : ℕ → ℕ → ℂ) (hg : cmat.is_indef_unitary n s g) (k : cmat.in_max_compact n s K)
+    (z : cmat.is_indef_unitary n s Z) (pd : cmat.is_pd n Z) (eq : cmat.eq_on n g (cmat.mul n K Z))
+    (w μ : ℕ → ℤ) :
+    ctest (cmat.in_max_compact n s) (cmat.dist n) (dsnear.polar.term n w μ K Z)
+  have nn := cmat.dist.nn n s
+  have u : ctest.matrix (cmat.in_max_compact n s) (cmat.dist n) n (fun x => x)
+    intro i hi j hj; exact cmat.compact.entry n s i j hi hj
+  have v : ctest.matrix (cmat.in_max_compact n s) (cmat.dist n) n (fun _ => K)
+    intro i hi j hj; exact ctest.const _ _ nn _
+  have L := cmat.compact.unit_weight n s w _ (ctest.matrix.mul _ _ nn n _ _ v u) (fun x hx => (cmat.in_max_compact.mul n s K x k hx).2.1)
+  have R := cmat.compact.unit_weight n s w _ u (fun x hx => hx.2.1)
+  have a := cmat.compact.conjugate n s (fun i => -μ i) Z
+  have b := ctest.inv _ _ nn _ a 1 (by linarith) (dsnear.polar.nonzero n s sign g K Z hg k z pd eq μ)
+  have c := ctest.mul _ _ _ _ (ctest.mul _ _ _ _ L (ctest.conj _ _ _ R)) b
+  apply ctest.congr _ _ _ _ c
+  intro x hx; unfold dsnear.polar.term complex.div; trivial
+
+-> dsnear.polar.value (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (K Z : ℕ → ℕ → ℂ) : ℂ :=
+  cmat.compact.integral n s (dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) K Z)
+
++ dsnear.polar.limit (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (sign : cmat.is_sign_vec n s)
+    (g K Z : ℕ → ℕ → ℂ) (hg : cmat.is_indef_unitary n s g) (k : cmat.in_max_compact n s K)
+    (z : cmat.is_indef_unitary n s Z) (pd : cmat.is_pd n Z) (eq : cmat.eq_on n g (cmat.mul n K Z)) :
+    ctends_to (fun t => (cmat.compact.rule n s t).sum (dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) K Z)) (dsnear.polar.value n s l K Z)
+  have test := dsnear.polar.test n s sign g K Z hg k z pd eq (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l)
+  exact (cmat.compact.integral.spec n s _ test).1

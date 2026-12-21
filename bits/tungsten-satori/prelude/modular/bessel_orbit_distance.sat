@@ -1,0 +1,52 @@
+-- The quotient of two translated points cancels their common
+-- right argument. Only the first point needs an inverse here.
+import modular.basis_radius_control
+import modular.bessel_orbit_moment
+import modular.bessel_level_separation
+
++ cuwa.position.change (n : ℕ) (U V X Y Z : Mat n n) (reg : cmat.det n V≠complex.zero)
+    (e : cmat.eq_on n Z (cmat.mul n X Y)) :
+    cmat.eq_on n (cmat.mul n (cuwa.position n U (cmat.inv n V) X) (cmat.mul n V Y)) (cmat.mul n U Z)
+  have eq := cuwa.undo n (cmat.inv n V) V Y (cmat.inv_mul_eq_id n V reg)
+  have t := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (cmat.mul n U X)) eq
+  have h := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n U) e
+  intro i hi j hj; unfold cuwa.position
+  rw [cmat.mul_assoc,t i hi j hj,cmat.mul_assoc,h i hi j hj]
+
++ bframe.orbit.shift (n : ℕ) (W U V X Y Z : Mat n n)
+    (w : cmat.det n W≠complex.zero) (v : cmat.det n V≠complex.zero)
+    (e : cmat.eq_on n Z (cmat.mul n X Y)) (reg : cmat.det n (bframe.orbit n W Y V)≠complex.zero) :
+    cmat.eq_on n (bframe.matrix n W (cuwa.position n U (cmat.inv n V) X))
+      (cmat.mul n (bframe.orbit n W Z U) (cmat.inv n (bframe.orbit n W Y V)))
+  set P := cuwa.position n U (cmat.inv n V) X with hP
+  have diff := cuwa.position.change n U V X Y Z v e
+  rw [←hP] at diff
+  have eq : bframe.matrix n W (cmat.mul n P (cmat.mul n V Y))=bframe.orbit n W Z U
+    unfold bframe.orbit bframe.matrix; rw [chsp.trunc.ext n _ _ diff]
+  have u := bframe.matrix.product n W P (cmat.mul n V Y) w
+  rw [eq] at u
+  have r := cmat.mul_eq_on n _ _ _ _ u (cmat.eq_on_refl n (cmat.inv n (bframe.orbit n W Y V)))
+  intro i hi j hj; rw [r i hi j hj]
+  have vi : cmat.eq_on n (cmat.mul n (bframe.orbit n W Y V) (cmat.inv n (bframe.orbit n W Y V))) cmat.id := cmat.mul_inv_eq_id n _ reg
+  exact (cmat.cancel_right_entries n (bframe.matrix n W P) (bframe.orbit n W Y V) _ vi i j hj).symm
+
++ bframe.orbit.distance (n d k : ℕ) (M ε : ℝ) (size : n=d+(2*k+2)) (s : ℕ → ℝ)
+    (hs : cmat.is_sign_vec n s) (W U V X Y Z : Mat n n)
+    (w : cmat.det n W≠complex.zero) (u : bframe.member d k M U) (v : bframe.member d k M V)
+    (e : cmat.eq_on n Z (cmat.mul n X Y)) (unit : cmat.is_indef_unitary n s (bframe.orbit n W Y V)) :
+    let A := bframe.orbit n W Y V in let B := bframe.orbit n W Z U in
+    cmat.radius n (dsnear.mat_sub B A)*cmat.radius n A*bframe.distortion n W≤ε →
+      bframe.near d k M ε X
+  intro near
+  have vn : cmat.det n V≠complex.zero := by rw [size]; exact v.regular
+  have reg := (cmat.indef_unitary_inv_eq n s hs _ unit).1
+  have h := bframe.orbit.shift n W U V X Y Z w vn e reg
+  have a := cmat.radius.shift n s hs _ _ _ unit h
+  set P := cuwa.position n U (cmat.inv n V) X with hP
+  have b := bframe.matrix.control n W P w
+  have t := mul_le_mul_of_nonneg_right.real _ _ _ a (bframe.distortion.nn n W)
+  have c : cmat.radius n (dsnear.mat_sub P cmat.id)≤ε := by linarith
+  have vi : bframe.member d k M (cmat.inv n V) := by rw [size]; exact bframe.member.inv d k M V v
+  refine ⟨U,cmat.inv n V,u,vi,?_⟩
+  intro i hi j hj; rw [←size] at hi hj ⊢
+  rw [←hP]; exact le_trans.real _ _ _ (cmat.radius.ge_entry n (dsnear.mat_sub P cmat.id) i hi j hj) c

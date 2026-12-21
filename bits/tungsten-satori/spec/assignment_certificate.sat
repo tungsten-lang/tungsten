@@ -33,3 +33,6 @@ import combinatorics.assignment
 #axioms assignment.cutoff
 #axioms assignment.remaining
 #axioms assignment.repair_bound
+#axioms assignment.inherit
+#axioms assignment.extend
+#axioms assignment.inherit_bound

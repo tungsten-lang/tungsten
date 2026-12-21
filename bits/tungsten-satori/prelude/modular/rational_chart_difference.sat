@@ -1,0 +1,67 @@
+-- Compare an outgoing slice with the incoming slice along the inverse.
+import modular.rational_chart_sum
+
++ amp.atlas.reindex (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (P : ℕ → ℕ → α → Prop) (h : amp.atlas n D one mul inv P)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (f : α → ℂ) (s : ℂ) (sum : cfam_sum (P j i) f s) :
+    cfam_sum (P i j) (fun a => f (inv a)) s
+  have inj : ∀ a b, P i j a → P i j b → inv a=inv b → a=b
+    intro a b ha hb eq
+    rw [←cspa.inv_inv D one mul inv g a (h.carrier _ hi _ hj _ ha),eq,cspa.inv_inv D one mul inv g b (h.carrier _ hi _ hj _ hb)]
+  have onto : ∀ b, P j i b → ∃ a, P i j a ∧ inv a=b
+    intro b hb; exact ⟨inv b,h.inverse _ hj _ hi _ hb,cspa.inv_inv D one mul inv g b (h.carrier _ hj _ hi _ hb)⟩
+  exact cfam_sum.reindex (P i j) (P j i) inv (h.inverse i hi j hj) inj onto f s sum
+
+-> amp.chart_difference (inv : α → α) (pull : α → β → β) (C G : β → Prop)
+    (k : ℕ) (X Y : ℕ → β) (q : ℕ → ℂ) (F : β → ℂ) (a : α) : ℂ :=
+  complex.sub
+    (amp.chart_sum k X (fun l => complex.mul (q l) (F (X l))) pull G (fun _ => complex.one) a)
+    (amp.chart_sum k Y (fun l => if G (Y l) then q l else complex.zero) pull C F (inv a))
+
++ amp.chart_difference.sum (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (P : ℕ → ℕ → α → Prop) (h : amp.atlas n D one mul inv P)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ((ℕ × β) → Prop) → ℕ × β) (i j k : ℕ) (hi : i<n) (hj : j<n)
+    (X Y : ℕ → β) (q : ℕ → ℂ) (C : β → Prop) (F : β → ℂ)
+    (free : ∀ l<k, ∀ a b, D a → D b → pull a (X l)=pull b (X l) → a=b)
+    (ab : ∀ l<k, ∃ B, cfam_abs (fun a => P j i a ∧ C (pull a (Y l))) (fun a => F (pull a (Y l))) B) :
+    let G := amp.class_cell n D P pull pick in
+    cfam_sum (P i j) (amp.chart_difference inv pull C (G j) k X Y q F)
+      (complex.sub (amp.chart_slice P pull G i j k X q F)
+        (amp.cell_integral k q Y (G j) (amp.period (P j i) pull C F)))
+  have left := amp.chart_slice.sum n D one mul inv g P h pull act pick i j k hi hj X q F free
+  have right := amp.chart_sum.restricted (P j i) k Y q (amp.class_cell n D P pull pick j) pull C F ab
+  have back := amp.atlas.reindex n D one mul inv g P h i j hi hj _ _ right
+  exact cfam_sum.sub (P i j) _ _ _ _ left back
+
+-- When the target is the source class, there is no discrepancy from
+-- the stabilizer. The identity agrees and the other terms vanish.
++ amp.chart_difference.stabilizer (U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp U one mul inv) (pull : α → β → β)
+    (act : ∀ a b, U a → U b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : (β → Prop) → β) (G : β → Prop)
+    (sub : ∀ y, G y → amp.cell U one pull pick y)
+    (k : ℕ) (X : ℕ → β) (q : ℕ → ℂ) (F : β → ℂ)
+    (mem : ∀ l<k, amp.cell U one pull pick (X l)) (a : α) (ha : U a) :
+    amp.chart_difference inv pull (amp.cell U one pull pick) G k X X q F a=complex.zero
+  have e : inv one=one
+    have b := g.inv_mul one g.one_in
+    rw [g.mul_one _ (g.inv_in _ g.one_in)] at b; exact b
+  have same : amp.chart_sum k X (fun l => complex.mul (q l) (F (X l))) pull G (fun _ => complex.one) a=
+      amp.chart_sum k X (fun l => if G (X l) then q l else complex.zero) pull (amp.cell U one pull pick) F (inv a)
+    unfold amp.chart_sum; apply csum.congr; intro l hl
+    have c := mem l hl
+    unfold amp.cell_value
+    by_cases id : a=one
+    · rw [id,e,c.2.1,if_pos c]
+      by_cases hit : G (X l)
+      · rw [if_pos hit,if_pos hit,complex.mul_one]
+      rw [if_neg hit,if_neg hit,complex.mul_zero,complex.mul_zero_l]
+    have out : ¬G (pull a (X l))
+      intro h; exact id (amp.cell.separate U one mul inv g pull act pick a ha _ c (sub _ h))
+    have back : ¬amp.cell U one pull pick (pull (inv a) (X l))
+      intro h
+      have v := amp.cell.separate U one mul inv g pull act pick (inv a) (g.inv_in _ ha) _ c h
+      apply id; rw [←cspa.inv_inv U one mul inv g a ha,v,e]
+    rw [if_neg out,if_neg back,complex.mul_zero,complex.mul_zero]
+  unfold amp.chart_difference; rw [same,complex.sub_self]

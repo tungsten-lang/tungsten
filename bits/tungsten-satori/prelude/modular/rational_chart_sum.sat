@@ -1,0 +1,79 @@
+-- Unfold a chart integral one rational element at a time. The
+-- weights may include a test at the original point, or a cutoff.
+import modular.class_grid_restriction
+import modular.cm_stabilizer_period
+import analysis.family_sum_support
+
+-> amp.cell_value (C : β → Prop) (F : β → ℂ) (y : β) : ℂ :=
+  if C y then F y else complex.zero
+
++ amp.period.masked (P : α → Prop) (pull : α → β → β) (C : β → Prop) (F : β → ℂ)
+    (y : β) (B : ℝ) (h : cfam_abs (fun a => P a ∧ C (pull a y)) (fun a => F (pull a y)) B) :
+    cfam_sum P (fun a => amp.cell_value C F (pull a y)) (amp.period P pull C F y)
+  have sum := (amp.period.bound P pull C F y B h).1
+  set Q := fun a => P a ∧ C (pull a y) with hQ
+  have same : ∀ a, Q a ↔ Q a := by intro a; constructor <;> intro v <;> exact v
+  have eq : ∀ a, Q a → F (pull a y)=amp.cell_value C F (pull a y)
+    intro a ha; rw [hQ] at ha; unfold amp.cell_value; rw [if_pos ha.2]
+  have off : ∀ a, P a → ¬Q a → amp.cell_value C F (pull a y)=complex.zero
+    intro a ha no; rw [hQ] at no; unfold amp.cell_value
+    rw [if_neg (by intro c; exact no ⟨ha,c⟩)]
+  have ab := cfam_abs.congr Q Q _ _ B same eq h
+  have sub := cfam_sum.congr Q Q _ _ _ same eq sum
+  exact (cfam_sum.extend_by_zero P Q _ B _ (by intro a ha; rw [hQ] at ha; exact ha.1) off ab sub).2
+
+-> amp.chart_sum (k : ℕ) (Y : ℕ → β) (w : ℕ → ℂ) (pull : α → β → β)
+    (C : β → Prop) (F : β → ℂ) (a : α) : ℂ :=
+  csum k (fun l => complex.mul (w l) (amp.cell_value C F (pull a (Y l))))
+
++ amp.chart_sum.total (P : α → Prop) (k : ℕ) (Y : ℕ → β) (w : ℕ → ℂ) (pull : α → β → β)
+    (C : β → Prop) (F : β → ℂ)
+    (h : ∀ l<k, ∃ B, cfam_abs (fun a => P a ∧ C (pull a (Y l))) (fun a => F (pull a (Y l))) B) :
+    cfam_sum P (amp.chart_sum k Y w pull C F) (csum k (fun l => complex.mul (w l) (amp.period P pull C F (Y l))))
+  apply cfam_sum.csum P k (fun l a => complex.mul (w l) (amp.cell_value C F (pull a (Y l)))) _
+  intro l hl; obtain ⟨B,b⟩ := h l hl
+  exact cfam_sum.const_mul P _ _ (w l) (amp.period.masked P pull C F (Y l) B b)
+
++ amp.chart_sum.restricted (P : α → Prop) (k : ℕ) (Y : ℕ → β) (q : ℕ → ℂ) (D : β → Prop)
+    (pull : α → β → β) (C : β → Prop) (F : β → ℂ)
+    (h : ∀ l<k, ∃ B, cfam_abs (fun a => P a ∧ C (pull a (Y l))) (fun a => F (pull a (Y l))) B) :
+    cfam_sum P (amp.chart_sum k Y (fun l => if D (Y l) then q l else complex.zero) pull C F)
+      (amp.cell_integral k q Y D (amp.period P pull C F))
+  have e : amp.cell_integral k q Y D (amp.period P pull C F)=
+      csum k (fun l => complex.mul (if D (Y l) then q l else complex.zero) (amp.period P pull C F (Y l)))
+    unfold amp.cell_integral; apply csum.congr; intro l hl
+    by_cases c : D (Y l)
+    · rw [if_pos c,if_pos c]
+    rw [if_neg c,if_neg c,complex.mul_zero_l]
+  rw [e]; exact amp.chart_sum.total P k Y _ pull C F h
+
++ cfam_abs.unique_hit (P : α → Prop) (only : ∀ a b, P a → P b → a=b) :
+    cfam_abs P (fun _ => complex.one) (complex.abs complex.one)
+  intro k x hx
+  have small : k≤1
+    by_contra no
+    exact hx.2 0 (by omega) 1 (by omega) (by omega) (only _ _ (hx.1 0 (by omega)) (hx.1 1 (by omega)))
+  by_cases z : k=0
+  · rw [z,sum_below_zero]; exact complex.abs_nonneg _
+  have one : k=0+1 := by omega
+  rw [one,sum_below_succ,sum_below_zero]; linarith
+
++ amp.chart_slice.sum (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (P : ℕ → ℕ → α → Prop) (h : amp.atlas n D one mul inv P)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ((ℕ × β) → Prop) → ℕ × β) (i j k : ℕ) (hi : i<n) (hj : j<n)
+    (Y : ℕ → β) (q : ℕ → ℂ) (F : β → ℂ)
+    (free : ∀ l<k, ∀ a b, D a → D b → pull a (Y l)=pull b (Y l) → a=b) :
+    let C := amp.class_cell n D P pull pick in
+    cfam_sum (P i j) (amp.chart_sum k Y (fun l => complex.mul (q l) (F (Y l))) pull (C j) (fun _ => complex.one))
+      (amp.chart_slice P pull C i j k Y q F)
+  unfold amp.chart_slice amp.cell_count
+  apply amp.chart_sum.total
+  intro l hl; use complex.abs complex.one
+  apply cfam_abs.unique_hit; intro a b ha hb
+  have u := ha.2.1; have v := hb.2.1
+  rw [amp.class_orbit.translate n D one mul inv g P h pull act i j hi hj a ha.1 (Y l)] at u
+  rw [amp.class_orbit.translate n D one mul inv g P h pull act i j hi hj b hb.1 (Y l),u] at v
+  apply free l hl a b (h.carrier _ hi _ hj _ ha.1) (h.carrier _ hi _ hj _ hb.1)
+  have e : snd (j,pull a (Y l))=snd (j,pull b (Y l)) := by rw [v]
+  exact e

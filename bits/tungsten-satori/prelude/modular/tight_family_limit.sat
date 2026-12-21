@@ -1,0 +1,65 @@
+-- Uniform tail control and pointwise convergence allow passage to
+-- the limit in an unordered sum. No enumeration is needed.
+import modular.quadrature_mass_bound
+
+-> cfam_abs.tight (P : α → Prop) (F : ℕ → α → ℂ) : Prop :=
+  ∀ ε : ℝ, 0<ε → ∃ K x, cfam_list P K x ∧ ∃ N, ∀ t : ℕ, N≤t →
+    cfam_abs (fun a => P a ∧ ¬cfs.mem K x a) (F t) ε
+
++ cfam_abs.core_tail (P : α → Prop) (f : α → ℂ) (K : ℕ) (x : ℕ → α) (hx : cfam_list P K x)
+    (b : ℝ) (tail : cfam_abs (fun a => P a ∧ ¬cfs.mem K x a) f b) :
+    cfam_abs P f ((∑ i<K, complex.abs (f (x i)))+b)
+  intro L y hy
+  obtain ⟨M,z,hz,cx,cy⟩ := cfs.merge P K x hx L y hy
+  obtain ⟨I,s,hs,off,_,_,a⟩ := cfs.diff P K x hx M z hz cx
+  obtain ⟨J,r,hr,_,_,_,d⟩ := cfs.diff P L y hy M z hz cy
+  have small : cfam_list (fun v => P v ∧ ¬cfs.mem K x v) I s
+    refine ⟨?_,hs.2⟩
+    intro i hi; refine ⟨hs.1 i hi,?_⟩
+    intro hit; obtain ⟨j,hj,e⟩ := hit
+    exact off i hi j hj e.symm
+  have nn : 0≤∑ i<J, complex.abs (f (r i))
+    apply sum_nonneg.real; intro i hi; exact complex.abs_nonneg _
+  have first := a (fun v => complex.abs (f v))
+  have second := d (fun v => complex.abs (f v))
+  linarith [tail I s small]
+
++ cfam_abs.tight.limit_zero (P : α → Prop) (F : ℕ → α → ℂ)
+    (point : ∀ a, P a → ctends_to (fun t => F t a) complex.zero)
+    (tail : cfam_abs.tight P F) :
+    ∀ ε : ℝ, 0<ε → ∃ N, ∀ t : ℕ, N≤t → cfam_abs P (F t) ε
+  intro ε ep
+  have pos : 0<ε/2 := by linarith
+  obtain ⟨K,x,hx,N,b⟩ := tail (ε/2) pos
+  have h := cfam_list.error_limit P F (fun _ => complex.zero) point K x hx
+  have eq : ∀ z : ℂ, complex.sub z complex.zero=z := by intro z; ring
+  simp only [eq] at h
+  obtain ⟨M,near⟩ := h (ε/2) pos
+  use N+M; intro t ht
+  have c := cfam_abs.core_tail P (F t) K x hx (ε/2) (b t (by omega))
+  have head := (abs_lt.real _ _).mp (near t (by omega))
+  exact cfam_abs.mono_bound P (F t) _ ε (by linarith [head.2]) c
+
++ cfam_sum.tight_limit_zero (P : α → Prop) (F : ℕ → α → ℂ) (s : ℕ → ℂ)
+    (sum : ∀ t, cfam_sum P (F t) (s t))
+    (point : ∀ a, P a → ctends_to (fun t => F t a) complex.zero)
+    (tail : cfam_abs.tight P F) : ctends_to s complex.zero
+  intro ε ep
+  obtain ⟨N,h⟩ := cfam_abs.tight.limit_zero P F point tail (ε/2) (by linarith)
+  use N; intro t ht
+  have le := cfam_sum.abs_le P (F t) (ε/2) _ (h t ht) (sum t)
+  have eq : complex.sub (s t) complex.zero=s t := by ring
+  rw [eq]; linarith
+
++ cfam_abs.tight.of_dominated (P : α → Prop) (F : ℕ → α → ℂ) (w : α → ℂ) (B : ℝ)
+    (h : cfam_abs P w B) (dom : ∀ t a, P a → complex.abs (F t a)≤complex.abs (w a)) :
+    cfam_abs.tight P F
+  intro ε ep
+  obtain ⟨K,x,hx,small⟩ := cfs.tail P w B h ε ep
+  refine ⟨K,x,hx,0,?_⟩; intro t ht L y hy
+  have list : cfam_list P L y := ⟨fun i hi => (hy.1 i hi).1,hy.2⟩
+  have off : ∀ i<L, ∀ j<K, y i≠x j
+    intro i hi j hj eq; exact (hy.1 i hi).2 ⟨j,hj,eq.symm⟩
+  have bound : (∑ i<L, complex.abs (F t (y i)))≤∑ i<L, complex.abs (w (y i))
+    apply sum_le.real; intro i hi; exact dom t _ (list.1 i hi)
+  linarith [small L y list off]

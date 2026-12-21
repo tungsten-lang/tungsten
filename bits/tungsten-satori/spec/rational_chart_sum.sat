@@ -1,0 +1,7 @@
+import modular.rational_chart_sum
+
+#axioms amp.period.masked
+#axioms amp.chart_sum.total
+#axioms amp.chart_sum.restricted
+#axioms cfam_abs.unique_hit
+#axioms amp.chart_slice.sum

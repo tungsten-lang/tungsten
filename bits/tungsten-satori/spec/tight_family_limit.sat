@@ -1,0 +1,6 @@
+import modular.tight_family_limit
+
+#axioms cfam_abs.core_tail
+#axioms cfam_abs.tight.limit_zero
+#axioms cfam_sum.tight_limit_zero
+#axioms cfam_abs.tight.of_dominated

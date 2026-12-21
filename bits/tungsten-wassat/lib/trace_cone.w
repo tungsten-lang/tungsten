@@ -141,10 +141,11 @@ use preprocess
 # fanins, negative uses require at least one negated fanin. In particular
 # the asserted output stays true. Thus refuting the full definitions
 # after constant folding and merging is sufficient to refute the input.
--> wassat_trace_query(f, deadline, work, owner)
+-> wassat_trace_query(f, deadline, work, owner, proof = nil)
   n = f["nvars"]
   gates = wassat_query_i32(owner,2*n+2)
-  base = wassat_trace_read(f,n,gates,wassat_query_i8(owner,n+1),deadline)
+  mode = wassat_query_i8(owner,n+1)
+  base = wassat_trace_read(f,n,gates,mode,deadline)
   return nil if base == 0
   work[0] = base-2
   names = wassat_query_i32(owner,n+1)
@@ -178,6 +179,7 @@ use preprocess
   while work[4] < 1000000 && clock_ms() < deadline
     r = solver.solve_budget(10000)
     if r["status"] == 1
+      return nil if proof != nil
       phase = wassat_query_i8(owner,size+2)
       phase[1] = 1
       i = 0
@@ -187,13 +189,15 @@ use preprocess
         i += 1
       return wassat_trace_extend(names,phase)
     if r["status"] == -1
+      if proof != nil
+        return nil unless proof.finish(gates,names,mode,base,count,r["drat"],deadline,owner)
       work[5] = -1
       return nil
     return nil if r["conflicts"] <= work[4]
     work[4] = r["conflicts"]
   nil
 
--> wassat_trace_model(f, deadline, work)
+-> wassat_trace_model(f, deadline, work, proof = nil)
   n = f["nvars"]; nc = f["flat_ncl"]
   return nil if work.size < 6
   work[5] = 0
@@ -201,7 +205,7 @@ use preprocess
   owner = wassat_query_storage()
   model = nil
   begin
-    model = wassat_trace_query(f,deadline,work,owner)
+    model = wassat_trace_query(f,deadline,work,owner,proof)
   ensure
     z = wassat_query_destroy(owner)
   model != nil && wassat_model_satisfies?(f,model) ? model : nil

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Generate small proofs with the Wassat CLI and independently replay each one."""
 import argparse
-from itertools import combinations, product
+import gzip
+from itertools import combinations, count, product
 import os
 from pathlib import Path
 import subprocess
@@ -230,6 +231,11 @@ def obligation(open_case):
     return rows + ([] if open_case else [[-3, 6]])
 
 
+def empty_obligation(open_case):
+    # A required row has no witnesses. Emit one empty clause.
+    return [[-1, -3], [-2, -4], [-3], [-4, 2]] + ([] if open_case else [[3]])
+
+
 def mycielski(open_case):
     # Two layers on an edge need four colors. The three bit labels
     # are related by XOR gates, with a complemented bit at vertex 0.
@@ -300,6 +306,15 @@ def ramsey(open_case):
             for sign in (1, -1) for triple in combinations(vertices, 3)]
 
 
+def sparse_ramsey(open_case):
+    # A cycle on eight vertices with opposite vertices joined avoids
+    # triangles and independent four-sets. Nine vertices are impossible.
+    vertices = range(8 if open_case else 9)
+    edges = {e: i for i, e in enumerate(combinations(vertices, 2), 1)}
+    return [[sign * edges[e] for e in combinations(group, 2)]
+            for sign, size in ((1, 3), (-1, 4)) for group in combinations(vertices, size)]
+
+
 def sum_counts(open_case):
     rows = []
     for x in (1, 5):
@@ -365,6 +380,88 @@ def adder(open_case):
     for i in range(1, 9):
         rows.extend([[i, -i-8], [-i, i+8]])
     return rows + [[first], [second if open_case else -second]]
+
+
+def synthesis(opened, width=4, size=5):
+    # Low two bits of the population count, or two attainable partial sums.
+    ids = count(1)
+    rows = []
+
+    def choose(n):
+        choices = [next(ids) for _ in range(n)]
+        rows.append(choices)
+        rows.extend([[-x, -y] for x, y in combinations(choices, 2)])
+        return choices
+
+    gates = []
+    for g in range(size):
+        a = choose(width+g)
+        b = choose(width+g)
+        for i, x in enumerate(a):
+            for j in range(i+1):
+                rows.append([-b[j], -x])
+        gates.append((a, b, [next(ids) for _ in range(4)]))
+    low, high = choose(size), choose(size)
+    for pattern in range(1 << width):
+        pins = [next(ids) for _ in range(width+size)]
+        rows.extend([[v if pattern & (1 << i) else -v] for i, v in enumerate(pins[:width])])
+        target = (pattern & 3).bit_count() if opened else pattern.bit_count()
+        for g, (a, b, table) in enumerate(gates):
+            z = pins[width+g]
+            rows.extend([[-low[g], z if target & 1 else -z], [-high[g], z if target & 2 else -z]])
+            for i, j in combinations(range(width+g), 2):
+                for k, t in enumerate(table):
+                    x, y = pins[i], pins[j]
+                    guard = [-a[i], -b[j], -x if k & 2 else x, -y if k & 1 else y]
+                    rows.extend([guard + [t, -z], guard + [-t, z]])
+    return rows
+
+
+def fold(opened):
+    # The four one-sided gate definitions exclude all input pairs.
+    # Switching one polarity leaves a satisfying assignment.
+    rows = [[1], [4, -2, -3], [5, -2, 3], [6, 2, -3], [7, 2, 3],
+            [-8, -4], [-8, -5], [-9, -6], [-9, -7], [-10, 8], [-10, 9], [10]]
+    if opened:
+        rows[1:2] = [[-4, 2], [-4, 3]]
+    return rows
+
+
+def chart(opened):
+    # One master and one private key per lock. With two positions,
+    # four private keys fit, but five cannot all exclude one another.
+    locks = 4 if opened else 5
+    grants = [list(range(locks)), *[[i] for i in range(locks)]]
+    # A repeated column in the middle must preserve the original
+    # indices of keys that follow it.
+    grants.insert(2, grants[1])
+    width = 6
+    primary = width*len(grants)
+    n = primary+width*locks
+    rows = [[i, i+1, i+2] for i in range(1, primary+1, 3)]
+    for i in range(1, primary+1, 3):
+        rows.extend([[-i, -i-1], [-i, -i-2], [-i-1, -i-2]])
+    denied, implications = [], []
+    for lock in range(locks):
+        for j in range(1, width+1):
+            flag = primary+lock*width+j
+            keys = [k*width+j for k, allowed in enumerate(grants) if lock in allowed]
+            rows.extend([[-k, flag] for k in keys])
+            rows.append([-flag, *keys])
+        for k, allowed in enumerate(grants):
+            if lock in allowed:
+                continue
+            denied.append(list(range(n+1, n+width+1)))
+            for j in range(1, width+1):
+                n += 1
+                implications.extend([[-n, k*width+j], [-n, -primary-lock*width-j]])
+    rows.extend(denied)
+    rows.extend(implications)
+    for k in range(len(grants)):
+        for j in range(1, width-2, 3):
+            x = k*width+j
+            rows.extend([[-x, -x-5], [-x-2, -x-3]])
+    return rows
 
 
 def product_miter(opened, booth, width=4, bit=None, word=False):
@@ -613,6 +710,7 @@ def exercise(binary, checker, folder, fixture, arm=None):
                  full_resolution: "resolution", full_tables: "tables", sum_counts: "sum",
                  factored_trace: "trace", recoded_product: "product", ordinary_product: "product",
                  word_product: "product", small_product: "product",
+                 sparse_ramsey: "ramsey", empty_obligation: "obligation",
                  mux_closure: "closure", xor_closure: "closure"}
         name = modes.get(fixture, fixture.__name__)
         cmd = [binary, "certify", cnf, f"--{name}-drat", proof]
@@ -622,6 +720,15 @@ def exercise(binary, checker, folder, fixture, arm=None):
         cnf.write_text(f"p cnf {n} {len(rows)}\n" +
                        "".join(" ".join(map(str, row)) + " 0\n" for row in rows))
         r = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=20)
+        if fixture in (obligation, empty_obligation, ramsey, sparse_ramsey, closure, xor_closure, mux_closure):
+            archive = proof.with_suffix(".drat.gz")
+            compressed = subprocess.run([*cmd[:-1], archive], env=env, capture_output=True, timeout=20)
+            assert compressed.returncode == r.returncode, compressed
+            if opened:
+                assert not archive.exists()
+            else:
+                assert gzip.decompress(archive.read_bytes()) == proof.read_bytes()
+                assert proof.read_text().splitlines().count("0") == 1
         if opened:
             # Reuse the destination to catch stale proofs on declined inputs.
             assert r.returncode == (10 if arm else 0) and not proof.exists(), (cmd, r)
@@ -642,9 +749,10 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="wassat-drat-") as tmp:
         fixtures = (matching, hall, slot, shared_slots, tight_slots, window, mux, threshold, residue, resource, balance,
                     tables, full_tables, resolution, full_resolution, trace, factored_trace, cases, projected_cases,
-                    twins, block, mixed, bdd, adder, ordinary_product, recoded_product, word_product, small_product,
+                    twins, block, mixed, bdd, adder, chart, fold, synthesis,
+                    ordinary_product, recoded_product, word_product, small_product,
                     sum_counts, quota, circuit, closure, mux_closure, xor_closure,
-                    overlap, ramsey, path, independent, mycielski, obligation, teacher)
+                    overlap, ramsey, sparse_ramsey, path, independent, mycielski, obligation, empty_obligation, teacher)
         for fixture in fixtures:
             exercise(args.wassat.resolve(), args.drat_trim.resolve(), Path(tmp), fixture)
         for mode in ("scout", "light", "heavy"):

@@ -17,6 +17,7 @@ namespace {
 using namespace std;
 using Row = vector<int>;
 constexpr int limit = 8000000;
+constexpr int large_limit = 75000000; // explicit opt-in for large gate projections
 constexpr int gate_limit = 16000000; // maximum ordered circuit size
 
 void require(bool ok, const char* why) {
@@ -33,9 +34,9 @@ struct Database {
     bool conflict = false;
     int tick = 0;
 
-    void reserve(int v) {
+    void reserve(int v, int maximum = limit) {
         if (v >= int(value.size())) {
-            size_t n = max(v+1, min(limit+1, int(value.size())*2));
+            size_t n = max(v+1, min(maximum+1, int(value.size())*2));
             value.resize(n);
             lists.resize(2*n);
             if (!cold.empty()) cold.resize(lists.size());
@@ -168,7 +169,7 @@ struct Database {
 
 struct Checker {
     Database db;
-    unique_ptr<Database> branch;
+    unique_ptr<Database> branch, projection;
     Row base;
     int learned = 0;
     int guard = 0;
@@ -184,6 +185,7 @@ struct Checker {
     // literal is tautological. Index the unsimplified input AND every
     // accepted addition before propagation can shorten or drop it.
     // Even an extension clause can constrain a subsequent input pivot.
+    bool large = false;
     bool blocked = false;
     struct Occurrence { int offset, next; };
     vector<Occurrence> occurrences;
@@ -224,7 +226,8 @@ struct Checker {
     // propagation under -P and -x, pop -x and propagate x under -P using
     // that newly proved clause. Forget it when leaving P. This can reject
     // proofs needing older lemmas but never assumes an unchecked clause.
-    bool prefix = false;
+    bool prefix = false, subtree = false;
+    int rat_floor = 0;
     struct Level { int literal; size_t mark; bool conflict; };
     vector<Level> path;
 
@@ -315,7 +318,7 @@ struct Checker {
     // All clauses mentioning that variable, with either sign and in
     // any position, are recorded until it ceases to be the newest.
     bool extension(const Row& row) {
-        if (row.empty() || largest == original || abs(row[0]) != largest) return false;
+        if (row.empty() || largest == original || largest <= rat_floor || abs(row[0]) != largest) return false;
         int pivot = row[0];
         const auto& opposite = recent[pivot > 0];
         // A factored clause product can have thousands of rows on one
@@ -396,17 +399,27 @@ struct Checker {
 
     void consume(Row& row, bool proof) {
         if (proof) ++steps;
-        if (proof && prefix) return check_prefix(row);
+        if (proof && prefix) {
+            check_prefix(row);
+            if (subtree && row.size() == 1) {
+                // The last pop restored the root. check_prefix has
+                // installed the proved unit there. No sibling survives.
+                require(path.empty(), "unfinished subtree");
+                prefix = subtree = false;
+            }
+            return;
+        }
         int hi = largest;
         for (int x : row) hi = max(hi, abs(x));
         if (hi > largest) {
             require(proof && !guards, "variable outside DIMACS header");
+            projection.reset();
             largest = hi;
             recent[0].clear();
             recent[1].clear();
             branch.reset();
             run = 0;
-            db.reserve(hi);
+            db.reserve(hi, large ? large_limit : limit);
         }
         if (seen.size() < db.lists.size()) seen.resize(db.lists.size());
         require(stamp < 2000000000, "too many clauses");
@@ -437,11 +450,19 @@ struct Checker {
             return;
         }
         if (!proof && !prefix && !blocked && !guards) remember(row);
-        if (proof && !(blocked && is_blocked(row)) && !check(row)) {
+        // A local RUP witness is sufficient because this database
+        // contains only earlier validated clauses. All misses and
+        // all RAT obligations still go to the complete database.
+        if (proof && !(projection && projection->rup(row)) &&
+            !(blocked && is_blocked(row)) && !check(row)) {
             cerr << "unproved clause";
             for (int x : row) cerr << " " << x;
             cerr << "\n";
             throw runtime_error("failed RUP and restricted RAT");
+        }
+        if (projection) {
+            Row copy(row);
+            projection->add(copy);
         }
         if (blocked) index_clause(row);
         if (side && largest > original) recent[side < 0].push_back(row);
@@ -454,7 +475,7 @@ struct Checker {
         bool separated = false;
         bool progress = proof && getenv("WASSAT_CHECK_PROGRESS");
         string line;
-        const int maximum = guards ? gate_limit : limit;
+        const int maximum = large ? large_limit : (guards ? gate_limit : limit);
         int count = -1;
         bool done = false;
         Row row;
@@ -472,6 +493,10 @@ struct Checker {
                 return x;
             };
             space();
+            if (proof && !guards && !blocked && !prefix && line == "c wassat projection") {
+                projection = make_unique<Database>();
+                projection->reserve(largest, large ? large_limit : limit);
+            }
             if (proof && guards && assigned() && line == "c wassat projection") {
                 branch = make_unique<Database>();
                 projected.assign(original+1, 0);
@@ -487,6 +512,15 @@ struct Checker {
                     db.separate(bound);
                     separated = true;
                 }
+            }
+            // A postorder subtree ends at its first proved unit. Its
+            // temporary clauses are forgotten, so any later RAT pivot
+            // must be fresh even relative to the forgotten clauses.
+            if (proof && !guards && !blocked && !prefix && line == "c wassat subtree") {
+                branch.reset();
+                run = 0;
+                rat_floor = largest;
+                subtree = prefix = true;
             }
             // An optional DRAT comment lets a producer switch to the
             // restricted check after the initial extension definitions.
@@ -544,11 +578,12 @@ int main(int argc, char** argv) {
     try {
         Checker checker;
         checker.prefix = argc == 4 && string(argv[3]) == "--prefix";
+        checker.large = argc == 4 && string(argv[3]) == "--large";
         checker.blocked = argc == 4 && string(argv[3]) == "--blocked";
         if (argc == 4 && string(argv[3]) == "--guards=3") checker.workers = 3;
         checker.guards = argc == 4 && (string(argv[3]) == "--guards" || checker.workers > 1);
-        require(argc == 3 || checker.prefix || checker.blocked || checker.guards,
-                "usage: check_extensions CNF PROOF [--prefix|--blocked|--guards[=3]]");
+        require(argc == 3 || checker.prefix || checker.blocked || checker.guards || checker.large,
+                "usage: check_extensions CNF PROOF [--prefix|--blocked|--guards[=3]|--large]");
         vector<future<size_t>> jobs;
         for (int i = 1; i < checker.workers; ++i) {
             jobs.push_back(async(launch::async, [argv, i, count = checker.workers]() {

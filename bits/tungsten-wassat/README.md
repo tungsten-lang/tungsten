@@ -780,6 +780,31 @@ Wassat proofs for the 216 UNSAT inputs separately. The ledger identifies
 the release, command, generation time and independent checker for each
 verified proof. Run `python3 benchmarks/sc2025_drat.py` to audit it.
 
+For a three-depth lock chart, use
+`wassat certify input.cnf --chart-drat proof.drat`. For a two-output
+circuit synthesis lower bound, use `--synthesis-drat`. Both modes derive
+a smaller problem inside the proof, then exhaust the remaining choices.
+Replay either with `check_extensions input.cnf proof.drat`.
+
+For an ordered AND circuit with a constant input and an asserted output,
+`--fold-drat` merges duplicate gates, proves each link back to the input
+and translates the search proof. For very large circuits use
+`check_extensions input.cnf proof.drat --large`. This raises the variable
+limit to 75 million and can require several gigabytes of memory.
+
+For a cover with conditional requirements, use
+`wassat certify input.cnf --obligation-drat proof.drat.gz` to stream
+the search tree into a gzip archive. Omit `.gz` for plain ASCII.
+Decompress before replay with `check_extensions`.
+
+For complete Ramsey clique families, use `--ramsey-drat`. It can also
+derive a smaller graph on the nonneighbors of a vertex and bound that
+graph's edge count. For large sparse circuits, `--closure-drat` can
+pack the live variables after elimination and map the subsequent search
+proof back to the original numbering. Both modes accept a `.drat.gz`
+destination. After decompression, use `check_extensions` for the Ramsey
+proofs and `drat-trim` for the gate proofs with deletions.
+
 For an unsigned multiplier comparison, use
 `wassat certify input.cnf --product-drat proof.drat` and replay with
 `check_extensions input.cnf proof.drat`. This mode looks for ordered

@@ -18,12 +18,14 @@ EVIDENCE = ("mode", "env", "solver_sha256", "input_sha256", "wall_s", "proof_byt
             "proof_sha256", "checker", "checker_sha256", "check_s")
 FIELDS = ("instanceid", "name", "status", "attempts", *OUTCOMES, *EVIDENCE)
 CHECKERS = {"drat-trim", "dsr-trim", "check_extensions", "check_extensions --blocked",
-            "check_extensions --guards", "check_extensions --guards=3"}
+            "check_extensions --guards", "check_extensions --guards=3", "check_extensions --large"}
 MODES = {"drat", "comparisons", "aig", "assertions"} | {
     name + "-drat" for name in (
-        "adder", "bdd", "block", "branch", "bva", "cases", "circuit", "closure", "cover", "hall", "independent", "latin", "matching", "mixed", "mux",
+        "adder", "bdd", "block", "branch", "bva", "cases", "chart", "circuit", "closure", "cover", "fold", "hall",
+        "independent", "latin", "matching", "mixed", "mux",
         "mycielski", "naked", "obligation", "order", "overlap", "path", "product", "teacher", "twins",
-        "quota", "quotient", "ramsey", "rank", "residue", "resolution", "resource", "rotation", "slot", "sum", "tables", "threshold", "trace", "window"
+        "quota", "quotient", "ramsey", "rank", "residue", "resolution", "resource", "rotation", "slot", "sum",
+        "synthesis", "tables", "threshold", "trace", "window"
     )
 }
 ENV = {

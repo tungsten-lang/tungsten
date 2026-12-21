@@ -2,7 +2,7 @@ use spec
 use ../lib/solver
 
 + ShiftFixture < Wassat
-  ro :shift_trials, :shift_added
+  ro :shift_trials, :shift_added, :drat
 
   -> queue_implication
     names = i32[7]
@@ -58,6 +58,14 @@ describe "Checked translations of learned clauses" ->
     expect(s.shift_added).to eq(1)
     expect(s.solve_assuming_budget([4,-6],100)["status"]).to eq(-1)
     expect(s.solve_assuming_budget([4,6],100)["status"]).to eq(1)
+
+  it "logs only the neighboring implications that passed propagation" ->
+    proved = ShiftFixture.new(6,[[-1,2],[-2,3],[-4,5],[-5,6]],WASSAT_PROOF_DRAT)
+    expect(proved.queue_implication).to eq(1)
+    expect(proved.drat).to eq(["-4 6 0"])
+    open = ShiftFixture.new(6,[[-1,2],[-2,3],[-4,5],[-5,-6]],WASSAT_PROOF_DRAT)
+    expect(open.queue_implication).to eq(0)
+    expect(open.drat).to eq([])
 
   it "keeps a countermodel when the neighboring circuit differs" ->
     s = ShiftFixture.new(6,[[-1,2],[-2,3],[-4,5],[-5,-6]],WASSAT_PROOF_NONE)

@@ -4,6 +4,7 @@
 # final empty clause. Keep all additions across queries and ignore
 # deletions. This is valid for RUP, not for arbitrary RAT additions.
 use solver
+use drat_output
 
 # A guard can also occur inside the lifted lemma, and counter
 # endpoints can name the same constant. Keep first occurrences in
@@ -34,9 +35,10 @@ use solver
 
 + WassatProjectedDRAT
   ro :path, :segment
-  ro :closed
+  ro :closed, :compressed
 
-  -> new(@path, @segment, nv)
+  -> new(@path, @segment, nv, compressed = false)
+    @compressed = compressed
     @limit = nv
     @clause = i64[nv+4]
     @unique = i64[nv+4]
@@ -46,9 +48,12 @@ use solver
     @guard = 0
     @closed = false
 
+  -> append(bytes,n)
+    raise "cannot append projected DRAT" unless wassat_drat_chunk(@path,bytes,n,@compressed)
+
   -> flush
     if @used > 0
-      raise "cannot append projected DRAT" unless wassat_append_bytes_n(@path, @bytes, @used)
+      append(@bytes,@used)
       @used = 0
     0
 
@@ -164,8 +169,16 @@ use solver
   # A forward checker can try the following small set of projected
   # premises first. This comment changes no DRAT inference.
   -> start_projection
+    marker("c wassat projection\n")
+
+  # The first verified unit returns the checker to ordinary DRAT.
+  -> start_subtree
+    marker("c wassat subtree\n")
+
+  -> marker(text)
     flush
-    raise "cannot start projected query" unless wassat_append_text(@path,"c wassat projection\n")
+    text.size.times -> (i) @bytes[i] = text.byte_at(i)
+    @used = text.size
 
   -> start_prefix
     flush
@@ -205,39 +218,64 @@ use solver
     if prefix != nil
       prefix.each -> (x)
         @clause[base] = x; base += 1
-    text = read_file(@segment)
-    raise "cannot read projected DRAT" if text == nil
+    translate_segment(reverse,count,base,false)
+
+  # A one-to-one renaming of an entire search preserves deletions.
+  # A guarded query only lifts RUP additions, as before.
+  -> translate_segment(reverse,count,base,whole)
+    # The segment is private and closed before translation. Release
+    # each view before the next search slice truncates the file.
+    mapping = File.mmap(@segment)
+    begin
+      return 0 if mapping.size == 0
+      translate_bytes(mapping.as_u8,reverse,count,base,whole)
+    ensure
+      mapping.close
+
+  -> translate_bytes(text,reverse,count,base,whole)
     i = 0 ## i64
     limit = text.size ## i64
     while i < limit
-      if text.byte_at(i) == 100
-        while i < limit && text.byte_at(i) != 10
+      deletion = text[i] == 100
+      if deletion
+        unless whole
+          while i < limit && text[i] != 10
+            i += 1
           i += 1
-        i += 1
-        next
+          next
+        raise "bad deletion" if i+1 >= limit || text[i+1] != 32
+        i += 2
       n = base
       while true
         raise "incomplete projected proof" if i >= limit
-        neg = text.byte_at(i) == 45
+        neg = text[i] == 45
         i += 1 if neg
         start = i
         x = 0 ## i64
-        while i < limit && text.byte_at(i) >= 48 && text.byte_at(i) <= 57
-          x = 10*x + text.byte_at(i)-48
+        while i < limit && text[i] >= 48 && text[i] <= 57
+          x = 10*x + text[i]-48
           raise "literal outside projection" if x > count
           i += 1
         raise "invalid projection literal" if start == i || i == limit
         if x == 0
-          raise "bad end of projection clause" unless text.byte_at(i) == 10
+          raise "bad end of projection clause" unless text[i] == 10
           i += 1
-          emit(n)
+          if whole
+            raise "empty deletion" if deletion && n == 0
+            flush if @used >= 1048576
+            @used = wassat_drat_put(@bytes,@used,@bytes.size,@clause,0,n,deletion ? 1 : 0)
+            raise "translated proof overflow" if @used < 0
+            @closed = true if n == 0
+          else
+            emit(n)
           # A failed assumption can already refute the whole
           # formula. In an unguarded stream that ends the proof,
           # even if the private solver ran further queries.
           return 0 if n == 0
           break
-        raise "missing projection wire" if reverse[x] == 0 || n >= @clause.size || text.byte_at(i) != 32
-        @clause[n] = neg ? 0-reverse[x] : reverse[x]
+        y = reverse == nil ? x : reverse[x]
+        raise "missing projection wire" if y == 0 || n >= @clause.size || text[i] != 32
+        @clause[n] = neg ? 0-y : y
         n += 1
         i += 1
     0

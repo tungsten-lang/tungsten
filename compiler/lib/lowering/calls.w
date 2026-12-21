@@ -1254,6 +1254,9 @@
       << "ccall: first argument must be a string literal"
       exit(1)
     fn_name = fn_node.value
+    # Only compilers with the shared-array store guard can request
+    # sharing. An older bootstrap compiler still gets an eager copy.
+    fn_name = "w_array_dup_cow" if fn_name == "w_array_dup"
 
     # Top-level fns compile under `__w_<name>` (the seam namespace that
     # lets source fns override weak runtime defaults), and every call to

@@ -53,24 +53,32 @@ use xorshift
     index[t] = t
     parity[t] = triples[3*t] ^ triples[3*t+1] ^ triples[3*t+2]
     t += 1
-  # Fixed-point weights (2/5)^breaks. Three fit in 31 bits, so the
-  # product with a 32-bit draw is safe in a signed machine word.
+  # Fixed-point weights (10/den)^breaks, cycling cb across restarts after an
+  # initial cb=2.5 (den=25) run. Three weights fit in 31 bits, so the product
+  # with a 32-bit draw is safe in a signed machine word.
   weights = i64[129]
-  weights[0] = 1 << 29
-  i = 1 ## i64
-  while i < weights.size
-    weights[i] = (weights[i-1]*2) / 5
-    weights[i] = 1 if weights[i] == 0
-    i += 1
+  cb_dens = i64[5]
+  cb_dens[0] = 25; cb_dens[1] = 22; cb_dens[2] = 20; cb_dens[3] = 23; cb_dens[4] = 21
   step = 0 ## i64
+  next_restart = 0 ## i64
+  restart = 0 ## i64
   while step < limit
     return -1 if (step & 16383) == 0 && clock_ms() >= deadline
-    if step%5000000 == 0
+    if step == next_restart
+      den = cb_dens[restart % 5]
+      weights[0] = 1 << 29
+      i = 1 ## i64
+      while i < weights.size
+        weights[i] = (weights[i-1]*10) / den
+        weights[i] = 1 if weights[i] == 0
+        i += 1
       i = 1
       while i < bits.size
         if offset[i] != offset[i+1] && wassat_xorshift32(rng) >= 2147483648
           count = wassat_triple_flip(i,offset,refs,parity,odd,breaks,bits,bad,index,count)
         i += 1
+      next_restart = restart == 0 ? 5000000 : step + 12000000
+      restart += 1
     work[0] = step
     return 0 if count == 0
     if count == 1 && paired[bad[0]] == 0
@@ -113,7 +121,7 @@ use xorshift
     c += 1
   true
 
--> wassat_triple_walk_model(f, deadline, work, limit = 120000000)
+-> wassat_triple_walk_model(f, deadline, work, limit = 300000000)
   nv = f["nvars"]
   nc = f["flat_ncl"]
   return nil if nv < 3 || nv > 500000 || nc < 2 || nc > 2000000 || f["flat_lits_bits"] == 32

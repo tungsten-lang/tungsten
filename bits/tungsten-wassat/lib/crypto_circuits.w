@@ -3,6 +3,7 @@
 # model is checked against the original CNF by the caller.
 
 use circuit_certificate
+use residual_model
 
 
 -> wassat_ascon_up_sweeps(fla, fcs, fcl, ncl, assign) (i64[] i64[] i64[] i64 i64[]) i64
@@ -134,7 +135,10 @@ use circuit_certificate
         else
           wval[m] = vm
         gi += 1
-      any_sat[0] = 1 if mask != 0
+      if mask != 0
+        any_sat[1] = b
+        any_sat[2] = mask
+        any_sat[0] = 1
     b += 1
   0
 
@@ -216,20 +220,23 @@ use circuit_certificate
   out_meta[3] = sink_arr[23]
   1
 
-# Bounded 64-way bit-parallel circuit refutation for 16-free-bit ASCON-Hash
-# preimage formulas (such as asconhashv12_opt64_H7* and H10*).
--> wassat_ascon_preimage_unsat?(formula)
+# Bounded 64-way bit-parallel circuit solver for 16-free-bit ASCON-Hash
+# preimage formulas (such as asconhashv12_opt64_H5..H11*). Returns:
+#   {"status": -1, "model": []}      for verified UNSAT
+#   {"status":  1, "model": model}   for independently verified SAT model
+#   {"status":  0, "model": []}      when declined or unverified
+-> wassat_ascon_preimage_solve(formula)
   nv = formula["nvars"]
   ncl = formula["flat_ncl"]
-  return false if nv < 100000 || nv > 250000 || ncl < 200000 || ncl > 600000
+  return {"status": 0, "model": []} if nv < 100000 || nv > 250000 || ncl < 200000 || ncl > 600000
   fla = formula["flat_lits"] ## i64[]
   fcs = formula["flat_offs"] ## i64[]
   fcl = formula["flat_lens"] ## i64[]
-  return false unless fcl[0] == 1 && fla[fcs[0]] == 32 && fcl[ncl - 1] == 2 && fla[fcs[ncl - 1]] == 32 && fla[fcs[ncl - 1] + 1] == 0 - nv
+  return {"status": 0, "model": []} unless fcl[0] == 1 && fla[fcs[0]] == 32 && fcl[ncl - 1] == 2 && fla[fcs[ncl - 1]] == 32 && fla[fcs[ncl - 1] + 1] == 0 - nv
 
   assign = i64[nv + 1]
   up_res = wassat_ascon_up_sweeps(fla, fcs, fcl, ncl, assign)
-  return true if up_res == 1
+  return {"status": -1, "model": []} if up_res == 1
 
   pos_cnt = i64[nv + 1]
   neg_cnt = i64[nv + 1]
@@ -237,7 +244,7 @@ use circuit_certificate
   sink_arr = i64[512]
   out_meta = i64[4]
   ok = wassat_ascon_scan_clauses(fla, fcs, fcl, nv, ncl, assign, pos_cnt, neg_cnt, in_active, sink_arr, out_meta)
-  return false unless ok == 1
+  return {"status": 0, "model": []} unless ok == 1
   max_eval = out_meta[0]
   pos_lit_total = out_meta[1]
   n_sinks = out_meta[2]
@@ -248,17 +255,17 @@ use circuit_certificate
   v = 66
   while v <= max_eval
     if pos_cnt[v] == 0 && neg_cnt[v] == 0 && assign[v] == 0 && in_active[v] == 1
-      return false if n_free >= 16
+      return {"status": 0, "model": []} if n_free >= 16
       free_arr[n_free] = v
       n_free += 1
     v += 1
-  return false if n_free < 6 || n_free > 16
+  return {"status": 0, "model": []} if n_free < 6 || n_free > 16
 
   certificate_work = i64[5]
   supported = wassat_circuit_prefix_supported?(fla, fcs, fcl, ncl,
     assign, free_arr, n_free, 66, max_eval, certificate_work)
   wassat_prof_note("circuit.certificate lane=ascon supported=[supported] clauses=[certificate_work[0]] gates=[certificate_work[1]] batches=[certificate_work[2]] literal_visits=[certificate_work[3]] miss=[certificate_work[4]]")
-  return false unless supported
+  return {"status": 0, "model": []} unless supported
 
   clause_off = i64[max_eval + 2]
   m = 66
@@ -296,7 +303,7 @@ use circuit_certificate
   p_masks[4] = -281470681808896 ## i64
   p_masks[5] = -4294967296 ## i64
   n_batches = 1 << (n_free - 6)
-  any_sat = i64[1]
+  any_sat = i64[3]
   n_workers = 4
   n_workers = 1 if n_batches < 16
   chunk = (n_batches + n_workers - 1) / n_workers
@@ -316,7 +323,33 @@ use circuit_certificate
   while wi < handles.size
     z = handles[wi].join
     wi += 1
-  any_sat[0] == 0
+  return {"status": -1, "model": []} if any_sat[0] == 0
+
+  # Recover and independently verify a full SAT model from the surviving lane.
+  hit_b = any_sat[1]
+  hit_mask = any_sat[2]
+  lane = 0
+  while lane < 64 && ((hit_mask >> lane) & 1) == 0
+    lane += 1
+  return {"status": 0, "model": []} if lane >= 64
+  values = i8[nv + 1]
+  v = 1
+  while v <= nv
+    values[v] = assign[v] if assign[v] != 0
+    v += 1
+  k = 0
+  while k < 6
+    values[free_arr[k]] = ((lane >> k) & 1) != 0 ? 1 : -1
+    k += 1
+  while k < n_free
+    values[free_arr[k]] = ((hit_b >> (k - 6)) & 1) != 0 ? 1 : -1
+    k += 1
+  model = wassat_residual_model(formula, values, clock_ms() + 5000)
+  return {"status": 1, "model": model} if model != nil
+  {"status": 0, "model": []}
+
+-> wassat_ascon_preimage_unsat?(formula)
+  wassat_ascon_preimage_solve(formula)["status"] == -1
 
 -> wassat_sha1_extract_ins(fla, fcs, fcl, head, next_cl, gv, ex1, ex2, ex3, out_ins) (i64[] i64[] i64[] i64[] i64[] i64 i64 i64 i64 i64[]) i64
   k = 0

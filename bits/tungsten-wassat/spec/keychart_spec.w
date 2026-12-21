@@ -132,3 +132,70 @@ describe "Input-derived keychart recognition and kernels" ->
     wassat_keychart_phases(v, c, a, d, p["mutable"], p["wkey"], p["wlock"], p["phases"], p["sign"], 4, 2, 2, f["nvars"])
     expect(keychart_test_cnf_model(f, p["phases"])).to eq(true)
     expect(p["mutable"].to_s).to eq(i8[4].to_s)
+
+  it "keeps incremental walk state bit-for-bit identical to a full rebuild" ->
+    f = keychart_test_formula([])
+    p = wassat_keychart_plan(f)
+    st = p["state"]
+    a = p["allowed"]
+    v = p["value"]
+    c = p["count"]
+    o = p["other"]
+    d = p["dist"]
+    w = p["weight"]
+    g = p["gain"]
+    wassat_keychart_seed(a, v, c, o, d, w, g, st, 4, 2, 2)
+    st[8] = -1
+    wassat_keychart_walk(a, v, c, o, d, w, g, st, 4, 2, 2, 4, 1, 120, i64[4])
+    inc_bad = st[2]
+    inc_score = st[3]
+    inc_cnt = c.to_s
+    inc_dist = d.to_s
+    inc_other = o.to_s
+    inc_gain = g.to_s
+    wassat_keychart_rebuild(a, v, c, o, d, w, g, st, 4, 2, 2, 4)
+    expect(st[2]).to eq(inc_bad)
+    expect(st[3]).to eq(inc_score)
+    expect(c.to_s).to eq(inc_cnt)
+    expect(d.to_s).to eq(inc_dist)
+    expect(o.to_s).to eq(inc_other)
+    expect(g.to_s).to eq(inc_gain)
+
+  it "generates all jump-1 four-depth bittings and solves sparse lockcharts" ->
+    bittings = i64[4096]
+    bpin = i8[4096 * 8]
+    expect(wassat_keychart_gen_bittings(bittings, bpin, 2)).to eq(10)
+    expect(wassat_keychart_gen_bittings(bittings, bpin, 8)).to eq(3194)
+    # Build a synthetic sparse 66-key, 4-lock, 3-pin chart (nk=66 > 64 triggers sparse route)
+    nk = 66
+    nl = 4
+    np = 3
+    stride = np * 4
+    primary = nk * stride
+    base = primary + nl * stride
+    allowed = i8[nl * nk]
+    # Key 0 is a master key opening all 4 locks; key l+1 opens lock l; remaining keys open nothing
+    l = 0
+    while l < nl
+      allowed[l * nk + 0] = 1
+      allowed[l * nk + l + 1] = 1
+      l += 1
+    nb = wassat_keychart_gen_bittings(bittings, bpin, np)
+    k_idx = i32[nk]
+    ok = wassat_keychart_sparse_walk(allowed, nk, nl, np, bittings, bpin, nb, k_idx, 500, 0)
+    expect(ok).to eq(1)
+    # Verify every forbidden (l, k) pair is excluded by lock l's mask.
+    l = 0
+    while l < nl
+      lm = 0
+      k = 0
+      while k < nk
+        lm = lm | bittings[k_idx[k]] if allowed[l * nk + k] == 1
+        k += 1
+      k = 0
+      while k < nk
+        if allowed[l * nk + k] == 0
+          km = bittings[k_idx[k]]
+          expect((km & lm) == km).to eq(false)
+        k += 1
+      l += 1

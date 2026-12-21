@@ -45,6 +45,7 @@ use crypto_circuits
 use circuit
 use fermat
 use sum_of_three_cubes
+use dislog
 use circuit_cone_parallel
 use sdp
 use vdwb
@@ -208,6 +209,7 @@ use quota_cover
 use quota_drat
 use lut_congruence
 use cover_split
+use xor_and_gauss
 
 # Allocate one bounded CDCL stage from the aggregate --conflicts budget.
 # A zero total is the public unlimited value; a zero return for a finite total
@@ -1528,6 +1530,41 @@ use cover_split
       wassat_status(quiet, "c sum3 target=[sum3["target"]], operands=[sum3["x"]],[sum3["y"]],[sum3["z"]]")
       wassat_status(quiet, "c conflicts: [budget_used], decisions: [sum3["decisions"]], props: [sum3["props"]]")
       exit(10)
+  # Fixed-base modular-exponentiation circuits expose their base, stage muxes,
+  # strict `< n` comparator modulus, and pinned final residue. Solve the
+  # discrete logarithm via Baby-Step Giant-Step, complete the auxiliary wires
+  # under the recovered stage values, and publish only after verifying every
+  # original clause. Model-only: safe in both --fast and --proof/--drat modes.
+  if !flat32_raw && env("WASSAT_DISLOG") != "0" && (options["conflicts"] == 0 || budget_used < options["conflicts"])
+    dislog_cap = wassat_stage_conflict_cap(
+      options["conflicts"], budget_used, WASSAT_DISLOG_CONFLICT_CAP
+    )
+    dislog = wassat_dislog_solve_budget(formula, dislog_cap)
+    tprof = wassat_prof("cli.dislog", tprof)
+    budget_used += dislog["conflicts"]
+    if dislog["status"] == 1
+      wassat_discard_output(wrat_out, wrat_final)
+      wassat_discard_output(drat_out, drat_final)
+      output.emit(dislog["model"])
+      wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified modular-exponentiation BSGS model)")
+      wassat_status(quiet, "c dislog a=[dislog["a"]], n=[dislog["n"]], r=[dislog["r"]], x=[dislog["x"]], bits=[dislog["k"]]/[dislog["w"]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: [dislog["decisions"]], props: [dislog["props"]]")
+      exit(10)
+  # Large sparse four-depth key/lock charts (nk > 64 or nl > 64): recover the
+  # incidence matrix and run a bounded model-only 32-bit bitmask whole-key
+  # search with zero CDCL arena allocation. Model-only: safe in both --fast
+  # and --proof/--drat modes; unrelated formulas reject in O(1) on clause 0.
+  if !flat32_raw && env("WASSAT_KEYCHART") != "0" && env("WASSAT_KEYCHART_SPARSE") != "0"
+    kc_sparse = wassat_keychart_sparse_solve(formula, 3000)
+    tprof = wassat_prof("cli.keychart_sparse", tprof)
+    if kc_sparse["status"] == 1
+      wassat_discard_output(wrat_out, wrat_final)
+      wassat_discard_output(drat_out, drat_final)
+      output.emit(kc_sparse["model"])
+      wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified sparse keychart model)")
+      wassat_status(quiet, "c keychart keys=[kc_sparse["nk"]], locks=[kc_sparse["nl"]], pins=[kc_sparse["np"]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(10)
   # Minimum Disagreement Parity formulas expose complete GF(2) sample chains
   # followed by a canonical unary disagreement counter. On an MDP miss the
   # same entry point continues into the fingerprint-gated specialist
@@ -2511,6 +2548,39 @@ use cover_split
       else
         << "c mode: fast (verified parity sum over [ps_work[5]] equations)"
       << "c conflicts: [budget_used], decisions: 0, props: 0"
+      exit(20)
+  # General XOR+AND GF(2) Gaussian-elimination and direct-substitution search
+  # (xor_and_gauss.w). Fast mode only; proof modes keep their clausal
+  # derivation contract. Unrelated formulas exit Stage A in microseconds.
+  xa_forced = env("WASSAT_XOR_AND_FORCE") == "1"
+  if !flat32_raw && pair_quotient == nil && proof_mode == WASSAT_PROOF_NONE && (options["conflicts"] == 0 || xa_forced) && env("WASSAT_XOR_AND") != "0"
+    xa_prof = wassat_prof_clock
+    xa_threads = 1
+    unless wassat_sequential?
+      if env("WASSAT_XOR_AND_THREADS") != nil
+        xa_threads = wassat_decimal_in_range("WASSAT_XOR_AND_THREADS", env("WASSAT_XOR_AND_THREADS"), 1, 8)
+      else
+        xa_threads = System.cpu_count ## i64
+        xa_threads = 8 if xa_threads > 8
+        xa_threads = 1 if xa_threads < 1
+    xa_max_ms = WASSAT_XA_DEFAULT_MS
+    if env("WASSAT_XOR_AND_MAX_MS") != nil
+      xa_max_ms = wassat_decimal_in_range("WASSAT_XOR_AND_MAX_MS", env("WASSAT_XOR_AND_MAX_MS"), 1, 600000)
+    xa = wassat_xor_and_solve(formula, xa_max_ms, xa_threads, xa_forced, 0)
+    tprof = wassat_prof("cli.xor_and_gauss", xa_prof)
+    if tprof != 0
+      wassat_prof_note("xor_and_gauss status=[xa["status"]] admitted=[xa["admitted"] ? 1 : 0] reason=[xa["reason"]] f_vars=[xa["f_vars"]] xors=[xa["xors"]] and2=[xa["and2"]] andk=[xa["andk"]] res2=[xa["res2"]] resk=[xa["resk"]] relaxed=[xa["relaxed"]] nodes=[xa["nodes"]] leaves=[xa["leaves"]] forced=[xa["forced"]] cubes=[xa["cubes"]] nar32=[xa["nar32"]] nar21=[xa["nar21"]] ms=[xa["ms"]]")
+    if xa["status"] == 1
+      output.emit(xa["model"])
+      wassat_status(quiet, "c mode: fast (verified XOR+AND GF(2)-Gauss model)")
+      wassat_status(quiet, "c xorand f_vars=[xa["f_vars"]], xors=[xa["xors"]], ands=[xa["and2"] + xa["andk"]], nodes=[xa["nodes"]], leaves=[xa["leaves"]], cubes=[xa["cubes"]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(10)
+    if xa["status"] == 0 - 1
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c mode: fast (exact XOR+AND GF(2)-Gauss refutation)")
+      wassat_status(quiet, "c xorand f_vars=[xa["f_vars"]], xors=[xa["xors"]], ands=[xa["and2"] + xa["andk"]], nodes=[xa["nodes"]], leaves=[xa["leaves"]], cubes=[xa["cubes"]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
       exit(20)
   # Demand against room (threshold_cover.w): a root asserted by a unit clause
   # implies more true variables than the at-most-one clauses allow.
@@ -3546,11 +3616,12 @@ use cover_split
           exit(20)
       long_staged = art["raw"] == true && (eliminate || table_search)
       staged_pre = long_staged || (art["raw"] == true && config.stage_pre_after_scout?)
+      staged_pre = false if art["arena_consumed"] == true
       # After the scout, the staged pipeline can factor complete parity
       # tables. Only the preprocessor and its CDCL continuation see the
       # fresh suffix. The output object still checks the parsed input.
       if (
-        extended_search && art["raw"] == true && pre == nil && pair_quotient == nil &&
+        extended_search && art["raw"] == true && art["arena_consumed"] != true && pre == nil && pair_quotient == nil &&
         quad_shift == 0 && ramsey_lex == nil && env("WASSAT_PARITY_FACTOR") == "1"
       )
         factor_work = i64[4]
@@ -3561,7 +3632,7 @@ use cover_split
           output.extended_nvars = factored["nvars"]
           staged_pre = true
           wassat_prof_note("parity_factor rows=[factor_work[0]] new=[factor_work[1]] shared=[factor_work[2]] clauses=[factor_work[3]]") if tprof != 0
-      if art["raw"] == true && !staged_pre && (options["conflicts"] == 0 || budget_used < options["conflicts"])
+      if art["raw"] == true && !staged_pre && art["arena_consumed"] != true && (options["conflicts"] == 0 || budget_used < options["conflicts"])
         arms = config.raw_race_arms
         # Preprocessing joins the race as ARMS, each in its own thread, each
         # rendering the formula and then solving what it rendered. Nothing is

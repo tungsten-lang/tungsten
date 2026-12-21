@@ -4266,7 +4266,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
     hints = []
     if args.size > 0
       if args.size < 2 || args[0].text != "\[" || args[args.size - 1].text != "]"
-        fail("field_simp: expected optional [h1, h2, ...] hints")
+        fail("field_simp: expected optional \[h1, h2, ...] hints")
       inner = arr_sub(args, 1, args.size - 2)
       if inner.size > 0
         split_top(inner, ",").each -> (item)
@@ -4842,7 +4842,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
     extra_rules = []
     if args.size > 0
       if args.size < 2 || args[0].text != "\[" || args[args.size - 1].text != "]"
-        fail("continuity: expected optional [h1, h2, ...] hints")
+        fail("continuity: expected optional \[h1, h2, ...] hints")
       inner = arr_sub(args, 1, args.size - 2)
       if inner.size > 0
         split_top(inner, ",").each -> (item)
@@ -4902,7 +4902,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
     rules = push_cast_rules
     if pre_args.size > 0
       if pre_args.size < 2 || pre_args[0].text != "\[" || pre_args[pre_args.size - 1].text != "]"
-        fail("push_cast: expected optional [r1, ...] rules")
+        fail("push_cast: expected optional \[r1, ...] rules")
       inner = arr_sub(pre_args, 1, pre_args.size - 2)
       if inner.size > 0
         split_top(inner, ",").each -> (item)
@@ -5478,7 +5478,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
     extra_rules = []
     if args.size > 0
       if args.size < 2 || args[0].text != "\[" || args[args.size - 1].text != "]"
-        fail("canalytic: expected optional [h1, h2, ...] hints")
+        fail("canalytic: expected optional \[h1, h2, ...] hints")
       inner = arr_sub(args, 1, args.size - 2)
       if inner.size > 0
         split_top(inner, ",").each -> (item)
